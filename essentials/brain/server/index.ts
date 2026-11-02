@@ -179,7 +179,7 @@ const updates = defineAction(
   app,
   {
     description:
-      'The page changes knowledge led to, newest first: of given contributions, of the contributions handed in from a message or a conversation, or the latest of the workspace. Each change says whether it can still be reverted.',
+      'The page changes knowledge led to, newest first: of given contributions, of the contributions handed in from a message or a conversation, or the latest of the workspace. Each change says whether it can still be reverted. For given contributions or a message, also how far each contribution is.',
     effect: 'read',
     input: {
       contributions: f.json<string[]>({ description: 'Up to 32 contribution ids' }),

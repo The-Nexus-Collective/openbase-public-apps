@@ -848,7 +848,7 @@ export async function updates(ctx: Ctx, filter: UpdatesFilter): Promise<{ update
     })
   }
   const statuses = []
-  for (const id of filter.contributions?.slice(0, 32) ?? []) {
+  for (const id of filter.contributions?.slice(0, 32) ?? (filter.message ? (ids ?? []) : [])) {
     const c = contribCache.get(id) ?? (await ctx.db.collection('contributions').get(id))
     if (c) statuses.push({ id: c.id, status: c.status, revisionsProduced: revs.filter((r) => r.contribution === c.id && r.kind !== 'retract').length })
   }
