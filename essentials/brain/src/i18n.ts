@@ -70,6 +70,8 @@ const en = {
   failedList: 'Could not be sorted in',
   nothingWaiting: 'Nothing is waiting.',
   nothingFailed: 'Nothing failed.',
+  recentChanges: 'Recent changes',
+  noChanges: 'No page has changed yet.',
   about: 'About',
   aboutText:
     'Brain keeps what your workspace knows as pages. Whatever people or the assistant hand in (a note, a document, a correction) is read by the model, sorted onto the page of its subject and kept with its source. Every change keeps the version before it, so any version can be restored, and a contribution can be taken back.',
@@ -171,6 +173,8 @@ const de: Strings = {
   failedList: 'Konnte nicht eingeordnet werden',
   nothingWaiting: 'Nichts wartet.',
   nothingFailed: 'Nichts ist fehlgeschlagen.',
+  recentChanges: 'Letzte Änderungen',
+  noChanges: 'Noch hat sich keine Seite geändert.',
   about: 'Über',
   aboutText:
     'Brain hält fest, was dein Workspace weiß, als Seiten. Was Menschen oder der Assistent einreichen (eine Notiz, ein Dokument, eine Korrektur), liest das Modell, ordnet es der Seite seines Themas zu und behält es mit seiner Quelle. Jede Änderung bewahrt die Version davor, sodass jede Version wiederhergestellt und jeder Beitrag zurückgenommen werden kann.',
@@ -270,6 +274,8 @@ const nb: Strings = {
   failedList: 'Kunne ikke sorteres inn',
   nothingWaiting: 'Ingenting venter.',
   nothingFailed: 'Ingenting mislyktes.',
+  recentChanges: 'Siste endringer',
+  noChanges: 'Ingen sider er endret ennå.',
   about: 'Om',
   aboutText:
     'Brain tar vare på det arbeidsområdet ditt vet, som sider. Det folk eller assistenten leverer inn (et notat, et dokument, en rettelse) leses av modellen, sorteres inn på siden for emnet og beholdes med kilden. Hver endring tar vare på versjonen før, så enhver versjon kan gjenopprettes og et bidrag kan trekkes tilbake.',
@@ -369,6 +375,8 @@ const pl: Strings = {
   failedList: 'Nie udało się przyporządkować',
   nothingWaiting: 'Nic nie czeka.',
   nothingFailed: 'Nic się nie zepsuło.',
+  recentChanges: 'Ostatnie zmiany',
+  noChanges: 'Żadna strona jeszcze się nie zmieniła.',
   about: 'O aplikacji',
   aboutText:
     'Brain przechowuje wiedzę przestrzeni roboczej w postaci stron. To, co przekażą ludzie lub asystent (notatkę, dokument, korektę), model odczytuje, przypisuje do strony tematu i zachowuje wraz ze źródłem. Każda zmiana zachowuje poprzednią wersję, więc każdą wersję można przywrócić, a każdy wkład wycofać.',
