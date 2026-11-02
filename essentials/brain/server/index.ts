@@ -316,6 +316,12 @@ const ingestContribution = defineTrigger(
   },
 )
 
+export type PageViewResult = Awaited<ReturnType<typeof pageView>>
+export type RevisionResult = Awaited<ReturnType<typeof revision>>
+export type ConsolidateActionResult = Awaited<ReturnType<typeof consolidatePageAction>>
+export type DigestActionResult = Awaited<ReturnType<typeof digest>>
+export type JobsResult = Awaited<ReturnType<typeof jobs>>
+
 export default createWorker(app, {
   actions: {
     contribute,

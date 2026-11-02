@@ -1,0 +1,6 @@
+{
+  "name": "Brain",
+  "subtitle": "What your workspace knows, as pages",
+  "description": "Brain keeps the knowledge of your workspace as pages. Notes, documents, corrections and what the assistant learns in conversations are read, sorted onto the page of their subject and kept with their source. Every change keeps the version before it, so pages can be restored and contributions taken back. The assistant reads and extends the pages for everyone.",
+  "releaseNotes": "Brain as an app: pages, history, sources, document upload and the assistant's knowledge in one place."
+}
