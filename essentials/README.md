@@ -39,11 +39,14 @@ OPENBASE_URL=... OPENBASE_ESSENTIALS_KEY=... DATABASE_URL=... npx tsx scripts/es
 `--dry-run` needs no platform: it stages the app's tracked files with locally
 packed SDK and CLI, installs them, runs the builder's build script
 (`services/app-builder/assets/ob-build.mjs`) and checks (`runChecks`), and
-reads the store page. CI runs it too.
+reads the store page. It also runs the platform's design check on
+`design.json` and looks, by name, for a test that calls each action and
+transition and a test named `[S…]` for each scenario, and fails on what the
+publish gate would refuse. CI runs it too.
 
 A real publish, per app:
 
-1. Creates the app in the Openbase.one workspace if it is not there, clones its repository, replaces its contents with the staged files and pushes.
+1. Creates the app in the Openbase.one workspace if it is not there and submits its `design.json`; stops unless the platform answers it `confirmed`. Then clones its repository, replaces its contents with the staged files and pushes.
 2. Waits for the builder's build and checks.
 3. Starts a test run of that build on the platform and waits for it to pass.
 4. Publishes the build into the App Store.
