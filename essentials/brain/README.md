@@ -65,9 +65,9 @@ See `essentials/README.md` for publishing.
 
 ## Parity with the Company Brain in the shell
 
-The old Brain lives in `apps/web` and stays untouched until the assistant is
-switched over. Each feature below names the old code (`file:function`) and
-where it lives now. `[x]` is ported, `[ ]` is not (with the reason). Paths
+The old Brain lived in `apps/web` and was removed when the assistant switched
+over to this app (the old code is the state before that switch). Each feature
+below names the old code (`file:function`) and where it lives now. `[x]` is ported, `[ ]` is not (with the reason). Paths
 are relative to `apps/web/src/` for the old code and to this folder for the new.
 
 ### Capture
@@ -77,7 +77,7 @@ are relative to `apps/web/src/` for the old code and to this folder for the new.
 - [x] Contribution title fallback — `engine.ts:renderContributionTitle` → `server/wiki.ts:contributionTitle`
 - [x] Capture policy (empty, raw connector context, secrets, too short unless an explicit knowledge event) — `engine.ts:evaluateBrainCapture`, `engine.ts:shouldCaptureAssistantMessage` → `server/wiki.ts:evaluateCapture`
 - [x] Capture with dedupe — `engine.ts:captureBrainContribution`, `engine.ts:hashContent` → `server/engine.ts:capture`, action `contribute`. Changed: the hash covers source, person and content (the old one tenant-wide per source), because a contribution is only visible to the person who handed it in
-- [ ] Capture scopes and listening mode — `engine.ts:getBrainScope`, `ensureBrainScope`, `setBrainScopeMode`, `isProjectConversation`, `replayBrainScope`, `api/company-brain/scopes/route.ts` — stay with the assistant: whether a conversation is listened to is the assistant's decision, it then calls `contribute`
+- [x] Capture scopes and listening mode — `engine.ts:getBrainScope`, `ensureBrainScope`, `setBrainScopeMode`, `isProjectConversation`, `replayBrainScope`, `api/company-brain/scopes/route.ts` → stay with the assistant (`apps/web/src/lib/knowledge/capture.ts`, table `capture_modes`): whether a conversation is listened to is the assistant's decision, it then calls `contribute` as the person
 - [x] Manual note — `components/knowledge/knowledge-upload-card.tsx` (summary form) → action `note`, screen Add knowledge
 
 ### Ingest
@@ -118,7 +118,7 @@ are relative to `apps/web/src/` for the old code and to this folder for the new.
 - [x] Attachments — `engine.ts:listPageAttachments`, `findPageAttachment`, `api/wiki/pages/[slug]/attachments/[docId]/route.ts` → `server/engine.ts:attachmentsOf`, page screen (opens the file in Files)
 - [x] Wiki links and backlinks — `engine.ts:parseWikiLinks`, `getPageTitleMap`, `findBacklinks`, `api/wiki/pages/[slug]/backlinks/route.ts`, chat tool `list_wiki_backlinks` → `server/wiki.ts:parseWikiLinks`, collection `links`, `server/engine.ts:backlinks`, `linkedPages`, action `listBacklinks`
 - [x] Read a page for the assistant — chat tool `read_wiki_page`, `lib/wiki-engine.ts:readWikiFile` → action `readPage`, `server/engine.ts:pageMarkdown`
-- [ ] Table of contents on the page screen — `components/knowledge/knowledge-browser.tsx` (`toc`) — not ported; the page renders its H2 sections without a separate index
+- [ ] Table of contents on the page screen — `components/knowledge/knowledge-browser.tsx` (`toc`) — not ported: `RichText` gives headings no anchors to jump to; the page renders all its sections, so nothing on it is out of reach
 
 ### Documents and jobs
 
@@ -127,7 +127,7 @@ are relative to `apps/web/src/` for the old code and to this folder for the new.
 - [x] Job status and scheduler health — `api/wiki/jobs/route.ts`, `lib/queue.ts:isSchedulerHealthy` → action `jobs`, screen Status (the platform runs triggers; there is no separate scheduler)
 - [x] Ingest audit for debugging — `api/wiki/debug/contributions/route.ts` → `audit` on each contribution (admins read every contribution); the Status screen shows why one failed
 - [x] Reprocess a failed contribution — re-run by the worker → action `reprocess`
-- [ ] Raw source ingest and wiki query — `lib/wiki-engine.ts:ingestSource` (already a no-op), `queryWiki`, `listWikiPages` — `queryWiki` is the assistant's `search_company_knowledge`, which stays in the shell for now
+- [x] Raw source ingest and wiki query — `lib/wiki-engine.ts:ingestSource` (already a no-op, nothing to port), `queryWiki`, `listWikiPages` → the assistant's `search_company_knowledge` and `read_workspace_item` over the workspace index, which covers `pages` (`apps/web/src/lib/chat/workspace-knowledge.ts`)
 
 ### Tests
 
