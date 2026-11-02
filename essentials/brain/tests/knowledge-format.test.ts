@@ -9,7 +9,7 @@ type Updates = {
 // knowledge@1 maps contribute, correct and retract onto these actions with
 // the format's input; the format layer itself answers `none` in test runs.
 describe('knowledge@1', () => {
-  it('contribute takes the format input and answers the contribution', async () => {
+  it('[S37] contribute takes the format input and answers the contribution', async () => {
     await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Parking', sectionHeading: 'Spaces', markdown: 'Twelve spaces behind the hall.' }])])
     const res = await client.action<{ id: string }>('contribute', {
       source: { kind: 'assistant_message', ref: 'msg-1', conversation: 'conv-1', message: 'msg-1' },
@@ -32,7 +32,7 @@ describe('knowledge@1', () => {
     )
   })
 
-  it('correct rewrites the section that contradicts it', async () => {
+  it('[S21] [S22] correct rewrites the section that contradicts it, and refuses an unclear or unknown page', async () => {
     const page = await pageBySlug('parking')
     await script([ingestAnswer([{ action: 'rewrite_section', targetPageSlug: 'parking', sectionHeading: 'Spaces', sectionRewrite: 'Fifteen spaces behind the hall.' }])])
     const res = await client.action<{ id: string }>('correct', { page: page.id, correction: 'There are fifteen spaces, not twelve.', supersedes: 'Twelve spaces', reason: 'Recounted' })
@@ -54,7 +54,7 @@ describe('knowledge@1', () => {
     await settle()
   })
 
-  it('retract takes a contribution back and every page it changed records it', async () => {
+  it('[S23] retract takes a contribution back and every page it changed records it', async () => {
     const [c] = await client.collection('contributions').list({ where: { message: 'msg-1' } })
     const res = await client.action<{ id: string; retracted: boolean; pagesAffected: number }>('retract', { contribution: c!.id })
     expect(res).toEqual({ id: c!.id, retracted: true, pagesAffected: 1 })
@@ -71,7 +71,7 @@ describe('knowledge@1', () => {
     expect(status.updates.every((u) => !u.reversible)).toBe(true)
   })
 
-  it('shows a contribution only to the person who handed it in and to admins, who alone take it back', async () => {
+  it('[S12] shows a contribution only to the person who handed it in and to admins, who alone take it back', async () => {
     await script([])
     const employee = as('employee')
     const mine = await contribute({ ref: 'access-1', content: fact('The archive room key hangs in the porter lodge.') }, employee)

@@ -61,7 +61,8 @@ npx tsc --noEmit -p essentials/brain
 npx tsx scripts/essentials/publish.ts --dry-run brain                 # what the builder would decide
 ```
 
-See `essentials/README.md` for publishing.
+See `essentials/README.md` for publishing. The publish submits `design.json`
+first and stops unless the platform answers it `confirmed`.
 
 ## Parity with the Company Brain in the shell
 
@@ -136,5 +137,7 @@ are relative to `apps/web/src/` for the old code and to this folder for the new.
 - [x] Revert, edit, archive, backlinks, read, access — `tests/pages.test.ts`
 - [x] One subject, one page: concurrent contributions proposing the same page, title variants — `lib/company-brain/evals/ingest-scenarios.ts`, `__tests__/ingest-scenarios.test.ts` → `tests/scenarios.test.ts`
 - [x] knowledge@1 contribute, correct, retract, access — `tests/knowledge-format.test.ts`
-- [ ] Digest of a file — not covered: the local harness has no file text extraction
+- [x] Double submit, personal data, note, summary, jobs, page view, revision, refusals — `tests/actions.test.ts`
+- [x] Rules and scenarios — `design.json`; each test that proves a scenario carries its id (`[S1]` …), and every action is called by a test
+- [ ] Digest of a file — only the refusal of a file the person cannot read: the local harness has no file text extraction
 - [ ] Ingest prompt quality against a real model — not covered: tests script the model's answers, so they check what the app does with an answer, not what the model answers

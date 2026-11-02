@@ -1,0 +1,965 @@
+{
+  "summary": "The Company Brain: what the workspace knows, as one page per subject. People, the assistant, documents and meetings hand in knowledge (contributions); the ingest sorts each onto the page of its subject, folding aspects and siblings into it. Everyone in the workspace reads the pages; pages change only through the app's actions, and every change is a revision that can be restored. Contributions are personal: only the person who handed one in and admins see it and take it back. Corrections rewrite what a page says, retractions are recorded on every page they touched, and consolidation never drops a source. Documents from Files can be digested, people keep their own notes, and the progress overview shows how far sorting is.",
+  "collections": {
+    "pages": {
+      "label": "Pages",
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "search": "semantic",
+          "label": "Title"
+        },
+        "slug": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Slug",
+          "description": "Lowercase letters, digits and hyphens; how other pages link here as [[slug]]."
+        },
+        "summary": {
+          "type": "text",
+          "maxLength": 2000,
+          "search": "semantic",
+          "label": "Summary",
+          "description": "A short identity card: what the page is about and which facts belong on it."
+        },
+        "body": {
+          "type": "text",
+          "maxLength": 100000,
+          "search": "semantic",
+          "label": "Body",
+          "description": "Markdown with H2 sections; <!-- contrib:<id> --> comments name the contribution a block came from."
+        },
+        "aliases": {
+          "type": "json",
+          "label": "Other names"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "active",
+            "archived"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "summaryBodyLength": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Body length when the summary was written",
+          "description": "0 when the summary is a snippet and should be rewritten on the next change."
+        }
+      },
+      "unique": [
+        [
+          "slug"
+        ]
+      ],
+      "opens": "/pages/:id"
+    },
+    "revisions": {
+      "label": "Revisions",
+      "kind": "journal",
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "number": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Number"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "create",
+            "ingest",
+            "correction",
+            "manual_edit",
+            "retract",
+            "consolidate"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "actorKind": {
+          "type": "enum",
+          "values": [
+            "user",
+            "llm_ingest",
+            "system"
+          ],
+          "required": true,
+          "label": "Made by"
+        },
+        "actor": {
+          "type": "person",
+          "label": "Person"
+        },
+        "contribution": {
+          "type": "ref",
+          "collection": "contributions",
+          "label": "Contribution"
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "meeting",
+            "assistant_message",
+            "artifact",
+            "decision_record",
+            "manual_summary",
+            "manual_correction",
+            "document"
+          ],
+          "label": "Source of the contribution"
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Title before"
+        },
+        "summary": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Summary before"
+        },
+        "body": {
+          "type": "text",
+          "maxLength": 100000,
+          "label": "Body before"
+        },
+        "changeSummary": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Change"
+        }
+      }
+    },
+    "contributions": {
+      "label": "Contributions",
+      "access": {
+        "owner": "capturedBy",
+        "read": [
+          "owner",
+          "admin"
+        ],
+        "write": [
+          "owner",
+          "admin"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "sourceKind": {
+          "type": "enum",
+          "values": [
+            "meeting",
+            "assistant_message",
+            "artifact",
+            "decision_record",
+            "manual_summary",
+            "manual_correction",
+            "document"
+          ],
+          "required": true,
+          "label": "Source"
+        },
+        "sourceRef": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Source id"
+        },
+        "conversation": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Conversation"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Message"
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "search": true,
+          "label": "Title"
+        },
+        "content": {
+          "type": "text",
+          "required": true,
+          "maxLength": 12000,
+          "search": true,
+          "label": "Content"
+        },
+        "contentHash": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "label": "Content hash"
+        },
+        "provenance": {
+          "type": "json",
+          "label": "Provenance"
+        },
+        "metadata": {
+          "type": "json",
+          "label": "Metadata"
+        },
+        "explicit": {
+          "type": "boolean",
+          "label": "Asked for by a person"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "pending",
+            "processed",
+            "redundant",
+            "failed",
+            "retracted"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "audit": {
+          "type": "json",
+          "label": "Ingest audit"
+        },
+        "capturedBy": {
+          "type": "person",
+          "label": "Handed in by"
+        }
+      },
+      "unique": [
+        [
+          "contentHash"
+        ]
+      ]
+    },
+    "links": {
+      "label": "Links",
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "From page"
+        },
+        "target": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "To slug"
+        }
+      },
+      "unique": [
+        [
+          "page",
+          "target"
+        ]
+      ]
+    },
+    "attachments": {
+      "label": "Attachments",
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "file": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "label": "Drive file"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "File name"
+        },
+        "contribution": {
+          "type": "ref",
+          "collection": "contributions",
+          "onDelete": "nullify",
+          "label": "Contribution"
+        }
+      },
+      "unique": [
+        [
+          "page",
+          "file"
+        ]
+      ]
+    }
+  },
+  "actions": {
+    "contribute": {
+      "effect": "write",
+      "description": "Hands in knowledge to be sorted onto the pages; declines empty, too short or secret-bearing content unless a person asked for it to be kept; the same content from the same source and person is kept once."
+    },
+    "correct": {
+      "effect": "write",
+      "description": "Corrects what a page says: handed in like any knowledge, it rewrites the page where it contradicts it."
+    },
+    "retract": {
+      "effect": "write",
+      "description": "Takes back a contribution: it no longer counts as a source and every page it changed records the retraction."
+    },
+    "readPage": {
+      "effect": "read",
+      "description": "Reads one page in full as markdown, by id, title, slug or another name."
+    },
+    "listBacklinks": {
+      "effect": "read",
+      "description": "Lists the active pages that link to a page."
+    },
+    "updates": {
+      "effect": "read",
+      "description": "The page changes knowledge led to, newest first, and how far given contributions are."
+    },
+    "pageView": {
+      "effect": "read",
+      "description": "Everything known about one page: record, links, backlinks, sources, attachments and revision history."
+    },
+    "revision": {
+      "effect": "read",
+      "description": "One earlier state of a page as a given revision left it."
+    },
+    "editPage": {
+      "effect": "write",
+      "description": "Replaces what a page says with text a person wrote, as a new revision."
+    },
+    "archivePage": {
+      "effect": "write",
+      "description": "Archives a page: it leaves the knowledge and stops counting as a link target."
+    },
+    "revertPage": {
+      "effect": "write",
+      "description": "Restores a page to how an earlier revision left it, as a new revision."
+    },
+    "consolidatePage": {
+      "effect": "write",
+      "description": "Rewrites a grown page into one coherent text, refusing a rewrite that loses content or a source."
+    },
+    "regenerateSummary": {
+      "effect": "write",
+      "description": "Writes the short summary at the top of a page anew from its body, as a new revision."
+    },
+    "digest": {
+      "effect": "write",
+      "description": "Reads a document from Files and hands in what it teaches as knowledge."
+    },
+    "note": {
+      "effect": "write",
+      "description": "Keeps a note a person wrote themselves as knowledge, without the capture checks."
+    },
+    "reprocess": {
+      "effect": "write",
+      "description": "Sorts a contribution onto the pages again after it failed; retracted contributions stay retracted."
+    },
+    "jobs": {
+      "effect": "read",
+      "description": "How far sorting knowledge onto the pages is: contributions and pages per status, the latest waiting and failed."
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Everyone in the workspace reads every page, its history, its links and its attachments.",
+      "enforcedBy": [
+        "pages.access",
+        "revisions.access",
+        "links.access",
+        "attachments.access",
+        "readPage"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Pages, revisions, links and attachments change only through the app's actions; nobody writes them directly, admins included.",
+      "enforcedBy": [
+        "pages.writes",
+        "revisions.writes",
+        "links.writes",
+        "attachments.writes"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Every change of a page is a revision that keeps the state before it, what kind of change it was, who made it (a person, the ingest or the system) and when.",
+      "enforcedBy": [
+        "revisions.journal",
+        "revisions.kind",
+        "revisions.actorKind",
+        "revisions.actor",
+        "editPage"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Restoring an earlier revision creates a new revision and erases nothing; restoring revision 0 of a page knowledge created takes the page back out (archives it). An archived page cannot be restored further.",
+      "enforcedBy": [
+        "revertPage",
+        "revisions.journal"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "One subject, one page: the slug is the canonical key of a page, so titles that differ only in case, punctuation or diacritics are the same page and no second page with that slug is created.",
+      "enforcedBy": [
+        "pages.unique(slug)",
+        "pages.slug"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "A contribution is kept once per source and person: the same content handed in again from the same source by the same person answers the first contribution instead of keeping a second.",
+      "enforcedBy": [
+        "contributions.unique(contentHash)",
+        "contributions.contentHash",
+        "contribute"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "A contribution is personal data: only the person who handed it in and admins see it, and only they take it back. Others see at most that a page block came from a source of some kind.",
+      "enforcedBy": [
+        "contributions.access",
+        "contributions.capturedBy",
+        "retract"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Unless a person asked for it to be kept, content that is empty, too short to be knowledge or carries a secret (password, key, token) is declined and not kept. Empty content is always declined.",
+      "enforcedBy": [
+        "contribute",
+        "contributions.content"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "The ingest sorts knowledge onto the page of its subject: an aspect of a subject goes onto the subject's page instead of a new sibling page, a sibling page is folded into the subject page and archived, and knowledge the page already holds changes nothing.",
+      "enforcedBy": [
+        "contribute",
+        "reprocess",
+        "pages.status",
+        "contributions.status"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Consolidating a page keeps every fact and every source marker; a rewrite that would drop a source or lose content is refused and the page stays as it was.",
+      "enforcedBy": [
+        "consolidatePage"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "A correction is handed in like any knowledge for one named page and rewrites the section it contradicts, recorded as a correction revision; it names its page by id or by title, not both, and an unknown page is refused.",
+      "enforcedBy": [
+        "correct",
+        "revisions.kind"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Retracting a contribution keeps the page text but every page it changed records the retraction; retracting again changes nothing, and a retracted contribution is not sorted onto pages again.",
+      "enforcedBy": [
+        "retract",
+        "reprocess",
+        "contributions.status"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "A person edits or archives a page through the actions; an archived page leaves the knowledge, stops counting as a link target and cannot be edited or archived again.",
+      "enforcedBy": [
+        "editPage",
+        "archivePage",
+        "pages.status",
+        "links.target"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "Digesting a document reads it from Files with the asking person's rights and hands in what it teaches; a file the person cannot read is refused.",
+      "enforcedBy": [
+        "digest",
+        "attachments.file"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "A note a person writes themselves is kept as knowledge without the capture checks; an empty note is refused.",
+      "enforcedBy": [
+        "note"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "Rewriting a page's summary writes it from the current body as a new revision; an archived page is refused.",
+      "enforcedBy": [
+        "regenerateSummary",
+        "pages.summary"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "The progress overview counts pages and the contributions the asking person may see, and lists the latest waiting and failed ones with why.",
+      "enforcedBy": [
+        "jobs",
+        "contributions.access"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "Reading answers what the pages say: a page as markdown without source markers, its backlinks, its full view with history, any earlier revision, and the page changes knowledge led to.",
+      "enforcedBy": [
+        "readPage",
+        "listBacklinks",
+        "pageView",
+        "revision",
+        "updates"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [
+        "readPage"
+      ],
+      "expect": "allowed",
+      "given": "a page written by the admin's contributions",
+      "when": "a member opens it",
+      "then": "the member reads its title and body"
+    },
+    {
+      "id": "S2",
+      "rule": "R2",
+      "covers": [],
+      "expect": "refused",
+      "given": "a page exists",
+      "when": "a member writes the page record directly instead of through an action",
+      "then": "the write is refused and the page is unchanged"
+    },
+    {
+      "id": "S3",
+      "rule": "R3",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "allowed",
+      "given": "no page about the harbour office",
+      "when": "the admin hands in a fact about it and the ingest runs",
+      "then": "a page exists with revision 0 (create) and revision 1 (ingest) naming the contribution, its source, the admin and the time"
+    },
+    {
+      "id": "S4",
+      "rule": "R3",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "allowed",
+      "given": "the harbour office page",
+      "when": "a contribution adds opening hours",
+      "then": "the page gains a section and an alias, and the new revision keeps the body as it was before"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": [
+        "editPage"
+      ],
+      "expect": "allowed",
+      "given": "a page about the loading dock",
+      "when": "the admin edits its body by hand with a [[link]]",
+      "then": "a manual_edit revision by the admin keeps the previous state and the page's links follow the new body"
+    },
+    {
+      "id": "S6",
+      "rule": "R4",
+      "covers": [
+        "revertPage"
+      ],
+      "expect": "allowed",
+      "given": "a page with two ingest revisions",
+      "when": "the admin restores revision 2, then revision 0",
+      "then": "restoring revision 2 adds revision 3 holding what was undone; restoring revision 0 archives the page"
+    },
+    {
+      "id": "S7",
+      "rule": "R4",
+      "covers": [
+        "revertPage"
+      ],
+      "expect": "refused",
+      "given": "a page archived by restoring its creation",
+      "when": "the admin restores another revision of it",
+      "then": "the restore is refused as a conflict"
+    },
+    {
+      "id": "S8",
+      "rule": "R5",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "allowed",
+      "given": "no page about the mill",
+      "when": "two contributions handed in at the same moment both propose a new page with the same title",
+      "then": "there is exactly one page with that slug and it holds both texts"
+    },
+    {
+      "id": "S9",
+      "rule": "R5",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "refused",
+      "given": "a page about the mill",
+      "when": "contributions propose new pages whose titles differ only in punctuation, case or diacritics",
+      "then": "no second page is created; all land on the one page"
+    },
+    {
+      "id": "S10",
+      "rule": "R6",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "refused",
+      "given": "a contribution handed in from a source",
+      "when": "the same person hands in the same content from the same source again",
+      "then": "no second contribution is kept; the answer is the first one with created false. Another source or another person keeps a new one"
+    },
+    {
+      "id": "S11",
+      "rule": "R6",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "refused",
+      "given": "nothing handed in",
+      "when": "the same person sends the same content from the same source twice at the same moment",
+      "then": "exactly one contribution is created; the other answers that same contribution with created false"
+    },
+    {
+      "id": "S12",
+      "rule": "R7",
+      "covers": [
+        "retract"
+      ],
+      "expect": "refused",
+      "given": "an employee handed in a contribution",
+      "when": "a colleague opens or retracts it",
+      "then": "the colleague does not find it and cannot retract it; the employee and the admin see it, and the admin retracts it"
+    },
+    {
+      "id": "S13",
+      "rule": "R7",
+      "covers": [
+        "pageView",
+        "jobs"
+      ],
+      "expect": "refused",
+      "given": "an employee's contribution landed on a page",
+      "when": "an unrelated colleague lists contributions, opens it, looks at the page's sources and at the progress overview",
+      "then": "the colleague sees nothing of it: no record, no title or status on the page's sources, and it is not counted"
+    },
+    {
+      "id": "S14",
+      "rule": "R8",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "refused",
+      "given": "nothing handed in",
+      "when": "someone hands in a two-word reply without asking for it to be kept",
+      "then": "it is declined; the same short text with explicit is kept"
+    },
+    {
+      "id": "S15",
+      "rule": "R8",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "refused",
+      "given": "nothing handed in",
+      "when": "someone hands in a fact that mentions a password",
+      "then": "it is declined and nothing is kept"
+    },
+    {
+      "id": "S16",
+      "rule": "R9",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "allowed",
+      "given": "the harbour office page",
+      "when": "a contribution proposes a new page 'Harbour Office Parking'",
+      "then": "no sibling page is created; the parking fact lands on the harbour office page"
+    },
+    {
+      "id": "S17",
+      "rule": "R9",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "allowed",
+      "given": "pages for the tram depot and the Mill Road sheds",
+      "when": "a contribution says the sheds are part of the depot and the ingest merges them",
+      "then": "the depot page holds both, takes the sheds' name as an alias, and the sheds page is archived with a revision saying where it went"
+    },
+    {
+      "id": "S18",
+      "rule": "R9",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "allowed",
+      "given": "the harbour office page",
+      "when": "a contribution repeats what the page already says",
+      "then": "the contribution is marked redundant and the page is unchanged"
+    },
+    {
+      "id": "S19",
+      "rule": "R10",
+      "covers": [
+        "consolidatePage"
+      ],
+      "expect": "allowed",
+      "given": "a page grown from several contributions",
+      "when": "the admin consolidates it and the rewrite keeps every source marker",
+      "then": "the page holds the tidy text as a consolidate revision by the admin"
+    },
+    {
+      "id": "S20",
+      "rule": "R10",
+      "covers": [
+        "consolidatePage"
+      ],
+      "expect": "refused",
+      "given": "a page grown from several contributions",
+      "when": "the rewrite would drop a source marker",
+      "then": "consolidation is refused as unsafe and the page stays as it was"
+    },
+    {
+      "id": "S21",
+      "rule": "R11",
+      "covers": [
+        "correct"
+      ],
+      "expect": "allowed",
+      "given": "a parking page saying twelve spaces",
+      "when": "the admin corrects it to fifteen",
+      "then": "the section is rewritten, the old claim is gone and the revision is a correction naming the contribution; naming the page by title works too"
+    },
+    {
+      "id": "S22",
+      "rule": "R11",
+      "covers": [
+        "correct"
+      ],
+      "expect": "refused",
+      "given": "a parking page",
+      "when": "a correction names the page both by id and by title, or names a page that does not exist",
+      "then": "the correction is refused"
+    },
+    {
+      "id": "S23",
+      "rule": "R12",
+      "covers": [
+        "retract",
+        "updates"
+      ],
+      "expect": "allowed",
+      "given": "a contribution that created and changed a page",
+      "when": "the admin retracts it, then retracts it again",
+      "then": "the page records the retraction as a system revision; the second retraction changes nothing; its changes can no longer be reverted"
+    },
+    {
+      "id": "S24",
+      "rule": "R12",
+      "covers": [
+        "reprocess"
+      ],
+      "expect": "refused",
+      "given": "a retracted contribution",
+      "when": "the admin asks to sort it onto the pages again",
+      "then": "the request is refused as a conflict and it stays retracted"
+    },
+    {
+      "id": "S25",
+      "rule": "R9",
+      "covers": [
+        "reprocess"
+      ],
+      "expect": "allowed",
+      "given": "a processed contribution",
+      "when": "the admin asks to sort it again",
+      "then": "it is processed again and its page gains the new section"
+    },
+    {
+      "id": "S26",
+      "rule": "R13",
+      "covers": [
+        "archivePage",
+        "listBacklinks"
+      ],
+      "expect": "allowed",
+      "given": "the loading dock page links to the harbour office",
+      "when": "the admin archives the loading dock page, then archives it again",
+      "then": "the harbour office has no backlinks any more; the second archive is refused"
+    },
+    {
+      "id": "S27",
+      "rule": "R13",
+      "covers": [
+        "editPage"
+      ],
+      "expect": "refused",
+      "given": "an archived page",
+      "when": "the admin edits it",
+      "then": "the edit is refused as a conflict"
+    },
+    {
+      "id": "S28",
+      "rule": "R14",
+      "covers": [
+        "digest"
+      ],
+      "expect": "refused",
+      "given": "no such file in Files for the person",
+      "when": "the person asks to digest it",
+      "then": "the digest is refused and nothing is handed in"
+    },
+    {
+      "id": "S29",
+      "rule": "R15",
+      "covers": [
+        "note"
+      ],
+      "expect": "allowed",
+      "given": "nothing handed in",
+      "when": "a person keeps a short note of their own",
+      "then": "the note is kept as their contribution although it is short"
+    },
+    {
+      "id": "S30",
+      "rule": "R15",
+      "covers": [
+        "note"
+      ],
+      "expect": "refused",
+      "given": "nothing handed in",
+      "when": "a person keeps an empty note",
+      "then": "the note is refused"
+    },
+    {
+      "id": "S31",
+      "rule": "R16",
+      "covers": [
+        "regenerateSummary"
+      ],
+      "expect": "allowed",
+      "given": "an active page with a body",
+      "when": "the admin rewrites its summary",
+      "then": "the page carries the new summary and a manual_edit revision 'Summary rewritten' by the admin"
+    },
+    {
+      "id": "S32",
+      "rule": "R16",
+      "covers": [
+        "regenerateSummary"
+      ],
+      "expect": "refused",
+      "given": "an archived page",
+      "when": "the admin rewrites its summary",
+      "then": "the request is refused"
+    },
+    {
+      "id": "S33",
+      "rule": "R17",
+      "covers": [
+        "jobs"
+      ],
+      "expect": "allowed",
+      "given": "contributions that wait, were processed or were retracted, and active and archived pages",
+      "when": "the admin opens the progress overview after the latest contribution was sorted",
+      "then": "counts per contribution status and per page status; the sorted contribution is no longer listed as waiting"
+    },
+    {
+      "id": "S34",
+      "rule": "R18",
+      "covers": [
+        "pageView"
+      ],
+      "expect": "allowed",
+      "given": "a page with sources, a link and history",
+      "when": "a member opens its full view",
+      "then": "the record, its links, its sources and its revisions newest first"
+    },
+    {
+      "id": "S35",
+      "rule": "R18",
+      "covers": [
+        "revision"
+      ],
+      "expect": "allowed",
+      "given": "a page with several revisions",
+      "when": "someone opens revision 1, then a revision that does not exist",
+      "then": "revision 1 shows the title, summary and body as it left them; the missing one is not found"
+    },
+    {
+      "id": "S36",
+      "rule": "R18",
+      "covers": [
+        "readPage",
+        "listBacklinks"
+      ],
+      "expect": "allowed",
+      "given": "the harbour office page linked from the loading dock",
+      "when": "someone reads it by title or by another name and lists its backlinks",
+      "then": "the markdown has no source markers and the loading dock is a backlink; an unknown title is not found"
+    },
+    {
+      "id": "S37",
+      "rule": "R18",
+      "covers": [
+        "contribute",
+        "updates"
+      ],
+      "expect": "allowed",
+      "given": "the assistant hands in knowledge from a message",
+      "when": "someone asks for the page changes of that message",
+      "then": "the create and ingest revisions of the page are listed"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

@@ -14,7 +14,7 @@ const proposeNewPage = (title: string, markdown: string) =>
   ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: title, sectionHeading: 'Overview', markdown }])
 
 describe('one subject, one page', () => {
-  it('two contributions handed in together that both propose the same new page end on one page', async () => {
+  it('[S8] two contributions handed in together that both propose the same new page end on one page', async () => {
     await script([proposeNewPage('Ölmühle Nord', 'The first description.'), proposeNewPage('Ölmühle Nord', 'A second, longer description.')])
     await Promise.all([
       contribute({ title: 'Ölmühle Nord', content: fact('The first description of the mill.') }),
@@ -28,7 +28,7 @@ describe('one subject, one page', () => {
     expect(page?.body).toContain('A second, longer description.')
   })
 
-  it('titles that differ only in punctuation, case or diacritics collapse to one page', async () => {
+  it('[S9] titles that differ only in punctuation, case or diacritics collapse to one page', async () => {
     await script([
       proposeNewPage('Ölmühle-Süd', 'Initial body.'),
       proposeNewPage('Ölmühle Süd', 'Variant without hyphen.'),

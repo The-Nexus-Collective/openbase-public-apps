@@ -4,7 +4,7 @@ import { as, client, contribute, fact, ingestAnswer, pageBySlug, revisionsOf, sc
 type Read = { id: string; slug: string; title: string; markdown: string; backlinks: { id: string; slug: string; title: string }[] }
 
 describe('pages', () => {
-  it('restores a revision as a new one, and archives the page when going back to its creation', async () => {
+  it('[S6] [S7] restores a revision as a new one, and archives the page when going back to its creation', async () => {
     await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Canteen', sectionHeading: 'Menu', markdown: 'Soup on Mondays.' }])])
     await contribute({ title: 'Canteen', content: fact('The canteen serves soup on Mondays.') })
     await settle()
@@ -29,7 +29,7 @@ describe('pages', () => {
     await expect(client.action('revertPage', { page: page.id, number: 1 })).rejects.toMatchObject({ status: 409 })
   })
 
-  it('edits a page by hand with a revision and keeps links in step', async () => {
+  it('[S5] edits a page by hand with a revision and keeps links in step', async () => {
     await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Loading Dock', sectionHeading: 'Access', markdown: 'Trucks enter from the east gate.' }])])
     await contribute({ title: 'Loading dock', content: fact('Trucks enter the loading dock from the east gate.') })
     await settle()
@@ -44,7 +44,7 @@ describe('pages', () => {
     expect(links.map((l) => l.target)).toEqual(['harbour-office'])
   })
 
-  it('lists backlinks and reads a page as markdown without provenance markers', async () => {
+  it('[S36] lists backlinks and reads a page as markdown without provenance markers', async () => {
     const read = await client.action<Read>('readPage', { title: 'Harbour Office' })
     expect(read.slug).toBe('harbour-office')
     expect(read.markdown).toMatch(/^# Harbour Office/)
@@ -60,7 +60,7 @@ describe('pages', () => {
     await expect(client.action('readPage', { title: 'Nothing like this' })).rejects.toMatchObject({ status: 404 })
   })
 
-  it('drops the backlink when the linking page is archived', async () => {
+  it('[S26] drops the backlink when the linking page is archived', async () => {
     const dock = await pageBySlug('loading-dock')
     await client.action('archivePage', { id: dock.id })
     const back = await client.action<{ backlinks: unknown[] }>('listBacklinks', { title: 'harbour-office' })
@@ -68,7 +68,7 @@ describe('pages', () => {
     await expect(client.action('archivePage', { id: dock.id })).rejects.toMatchObject({ status: 409 })
   })
 
-  it('lets every member read pages, and changes them only through the actions', async () => {
+  it('[S1] [S2] lets every member read pages, and changes them only through the actions', async () => {
     const page = await pageBySlug('harbour-office')
     const member = as('member')
     expect((await member.collection('pages').get(page.id))?.title).toBe('Harbour Office')

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { client, contribute, fact, identityAnswer, ingestAnswer, pageBySlug, people, revisionsOf, script, settle } from './helpers'
 
 describe('sorting knowledge onto pages', () => {
-  it('creates a page from a contribution, with its creation and the change as revisions', async () => {
+  it('[S3] creates a page from a contribution, with its creation and the change as revisions', async () => {
     await script([
       ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Harbour Office', sectionHeading: 'Location', markdown: 'The harbour office is at Pier 4.' }]),
       identityAnswer('The Harbour Office page: where the office is and how to reach it.'),
@@ -29,7 +29,7 @@ describe('sorting knowledge onto pages', () => {
     expect(stored?.audit).toMatchObject({ candidateSlugs: expect.any(Array), fallback: null })
   })
 
-  it('updates the page of the subject with a new section and an alias, as a revision', async () => {
+  it('[S4] updates the page of the subject with a new section and an alias, as a revision', async () => {
     await script([
       ingestAnswer([
         { action: 'insert', targetPageSlug: 'harbour-office', sectionHeading: 'Opening hours', markdown: 'Open weekdays from 8 to 16.', aliases: ['Port office'] },
@@ -49,7 +49,7 @@ describe('sorting knowledge onto pages', () => {
     expect(revs.at(-1)?.body).not.toContain('Opening hours')
   })
 
-  it('marks a contribution the page already holds as redundant and changes nothing', async () => {
+  it('[S18] marks a contribution the page already holds as redundant and changes nothing', async () => {
     const before = await pageBySlug('harbour-office')
     await script([ingestAnswer([{ action: 'skip_redundant', targetPageSlug: 'harbour-office', sectionHeading: 'Location', redundantReason: 'Already on the page.' }])])
     const c = await contribute({ title: 'Harbour office again', content: fact('Reminder: the harbour office is at Pier 4.') })
@@ -70,7 +70,7 @@ describe('sorting knowledge onto pages', () => {
     expect((await client.collection('pages').list({ where: { slug: 'no-such-page' } })).length).toBe(0)
   })
 
-  it('runs a failed contribution again on request', async () => {
+  it('[S25] sorts a contribution onto the pages again on request', async () => {
     await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Night Shift', sectionHeading: 'Staffing', markdown: 'Two people cover the night shift.' }])])
     const c = await contribute({ title: 'Night shift', content: fact('Two people cover the night shift.') })
     await settle()
@@ -82,7 +82,7 @@ describe('sorting knowledge onto pages', () => {
     expect((await pageBySlug('night-shift')).body).toContain('## Handover')
   })
 
-  it('puts an aspect of a subject onto its page instead of minting a sibling page', async () => {
+  it('[S16] puts an aspect of a subject onto its page instead of minting a sibling page', async () => {
     await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Harbour Office Parking', sectionHeading: 'Parking', markdown: 'Visitors park at the gate.' }])])
     await contribute({ title: 'Harbour office parking', content: fact('Visitors of the harbour office park at the gate.') })
     await settle()
@@ -90,7 +90,7 @@ describe('sorting knowledge onto pages', () => {
     expect((await pageBySlug('harbour-office')).body).toContain('Visitors park at the gate.')
   })
 
-  it('folds a sibling page into the page of its subject and archives it', async () => {
+  it('[S17] folds a sibling page into the page of its subject and archives it', async () => {
     await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Tram Depot', sectionHeading: 'Location', markdown: 'The tram depot is on Mill Road.' }])])
     const a = await contribute({ title: 'Tram depot', content: fact('The tram depot is on Mill Road.') })
     await settle()
@@ -112,7 +112,7 @@ describe('sorting knowledge onto pages', () => {
     expect((await revisionsOf(source.id)).at(-1)).toMatchObject({ kind: 'retract', changeSummary: 'Merged into tram-depot' })
   })
 
-  it('consolidates a page once it has history, and refuses an answer that drops a source', async () => {
+  it('[S19] [S20] consolidates a page once it has history, and refuses an answer that drops a source', async () => {
     const page = await pageBySlug('harbour-office')
     const markers = (page.body ?? '').match(/<!-- contrib:[0-9a-f-]+ -->/g) ?? []
     expect(markers.length).toBeGreaterThan(1)
