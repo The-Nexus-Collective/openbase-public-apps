@@ -265,7 +265,7 @@ const editPageAction = defineAction(
       id: f.ref('pages', { required: true }),
       title: f.string({ maxLength: 300 }),
       summary: f.text({ maxLength: 2_000 }),
-      body: f.text({ required: true, maxLength: 100_000 }),
+      body: f.text({ required: true, maxLength: 50_000 }),
     },
   },
   async (input, ctx) => {

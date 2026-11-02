@@ -111,6 +111,67 @@ function renderSections(sections: SectionBlock[]): string {
 
 const sameHeading = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0
 
+// ---------------------------------------------------------------------------
+// Full pages
+// ---------------------------------------------------------------------------
+
+// A page is one record of at most 64 KB with its title, summary and aliases.
+export const MAX_PAGE_BODY_CHARS = 50_000
+const MAX_PAGE_BODY_BYTES = 54_000
+const utf8 = new TextEncoder()
+
+export function bodyFits(body: string): boolean {
+  return body.length <= MAX_PAGE_BODY_CHARS && utf8.encode(JSON.stringify(body)).length <= MAX_PAGE_BODY_BYTES
+}
+
+/** A full page ends with a line linking the page it continues on. */
+export function withContinuation(body: string, slug: string): string {
+  return `${body.trimEnd()}\n\n→ [[${slug}]]`
+}
+
+export function continuedOn(body: string): string | null {
+  const lines = [...body.matchAll(/^→ \[\[([a-z0-9-]+)\]\]$/gm)]
+  return lines.at(-1)?.[1] ?? null
+}
+
+/** The title of the next page a page continues on: `Title (2)`, `Title (3)`, ... */
+export function continuationTitle(title: string, n: number): string {
+  return `${title.replace(/ \(\d+\)$/, '')} (${n})`
+}
+
+/**
+ * A body too long for one page as parts that each fit with a continuation
+ * line: cut between sections, a section too long between paragraphs, a
+ * paragraph too long by length.
+ */
+export function splitBody(body: string): string[] {
+  const fits = (s: string) => bodyFits(withContinuation(s, 'x'.repeat(80)))
+  const pieces: string[] = []
+  for (const section of parseSections(body)) {
+    const rendered = renderSections([section])
+    if (fits(rendered)) {
+      pieces.push(rendered)
+      continue
+    }
+    for (const paragraph of rendered.split(/\n{2,}/)) {
+      if (fits(paragraph)) pieces.push(paragraph)
+      else for (let i = 0; i < paragraph.length; i += MAX_PAGE_BODY_CHARS / 4) pieces.push(paragraph.slice(i, i + MAX_PAGE_BODY_CHARS / 4))
+    }
+  }
+  const parts: string[] = []
+  let current = ''
+  for (const piece of pieces) {
+    const next = current ? `${current}\n\n${piece}` : piece
+    if (fits(next)) current = next
+    else {
+      if (current) parts.push(current)
+      current = piece
+    }
+  }
+  if (current) parts.push(current)
+  return parts
+}
+
 /** Appends `block` to the H2 section `heading`, creating the section when it is missing. */
 export function upsertSection(body: string, heading: string, block: string): string {
   const clean = heading.trim()

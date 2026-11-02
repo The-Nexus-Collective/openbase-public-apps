@@ -15,7 +15,7 @@ export const pages = defineCollection({
     title: f.string({ required: true, maxLength: 300, search: 'semantic', label: 'Title' }),
     slug: f.string({ required: true, maxLength: 80, label: 'Slug', description: 'Lowercase letters, digits and hyphens; how other pages link here as [[slug]].' }),
     summary: f.text({ maxLength: 2_000, search: 'semantic', label: 'Summary', description: 'A short identity card: what the page is about and which facts belong on it.' }),
-    body: f.text({ maxLength: 100_000, search: 'semantic', label: 'Body', description: 'Markdown with H2 sections; <!-- contrib:<id> --> comments name the contribution a block came from.' }),
+    body: f.text({ maxLength: 50_100, search: 'semantic', label: 'Body', description: 'Markdown with H2 sections; <!-- contrib:<id> --> comments name the contribution a block came from.' }),
     aliases: f.json<string[]>({ label: 'Other names' }),
     status: f.enum(['active', 'archived'], { required: true, label: 'Status' }),
     summaryBodyLength: f.number({ integer: true, min: 0, label: 'Body length when the summary was written', description: '0 when the summary is a snippet and should be rewritten on the next change.' }),
@@ -37,7 +37,7 @@ export const revisions = defineCollection({
     source: f.enum(SOURCE_KINDS, { label: 'Source of the contribution' }),
     title: f.string({ required: true, maxLength: 300, label: 'Title before' }),
     summary: f.text({ maxLength: 2_000, label: 'Summary before' }),
-    body: f.text({ maxLength: 100_000, label: 'Body before' }),
+    body: f.text({ maxLength: 50_100, label: 'Body before' }),
     changeSummary: f.string({ maxLength: 500, label: 'Change' }),
   },
 })

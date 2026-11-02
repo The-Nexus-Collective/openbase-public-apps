@@ -3,7 +3,10 @@ import type { RecordOf } from '@openbase/app-sdk'
 import app, { MODEL, SOURCE_KINDS, type attachments, type contributions, type pages, type revisions } from '../openbase.app'
 import {
   annotate,
+  bodyFits,
   CONSOLIDATE_MAX_SHRINK_RATIO,
+  continuationTitle,
+  continuedOn,
   contributionIdsIn,
   contributionTitle,
   evaluateCapture,
@@ -24,6 +27,7 @@ import {
   stripComments,
   stripFence,
   upsertSection,
+  withContinuation,
   type CandidatePage,
   type Demotion,
   type IngestDecision,
@@ -357,24 +361,71 @@ async function applyDecision(ctx: Ctx, decision: IngestDecision, { contribution 
   const rewrite = decision.action === 'rewrite_section'
   const block = annotate(rewrite ? decision.sectionRewrite ?? '' : decision.markdown ?? '', contribution.id)
   if (!block) return []
-  const changed = await changePage(ctx, target, async (page) => {
-    const body = rewrite ? replaceSection(page.body, decision.sectionHeading, block) : upsertSection(page.body, decision.sectionHeading, block)
-    const summary = await summaryFor(ctx, page.title, body, page)
-    return {
-      patch: { ...summary, body, aliases: mergeAliases(page.aliases, decision.aliases ?? []) },
-      revision: {
-        kind: rewrite ? 'correction' : 'ingest',
-        actorKind: 'llm_ingest',
-        actor,
-        contribution: contribution.id,
-        source,
-        changeSummary: rewrite
-          ? `Rewrote §${decision.sectionHeading} to reconcile (${page.body.length} → ${body.length} chars)`
-          : `Updated §${decision.sectionHeading} from ${page.body.length} chars`,
-      },
+  const touched: string[] = []
+  for (let hop = 0; target && hop < MAX_CONTINUATIONS; hop++) {
+    let full = false
+    const changed = await changePage(ctx, target, async (page) => {
+      const body = rewrite ? replaceSection(page.body, decision.sectionHeading, block) : upsertSection(page.body, decision.sectionHeading, block)
+      if (!bodyFits(body)) {
+        full = true
+        return null
+      }
+      const summary = await summaryFor(ctx, page.title, body, page)
+      return {
+        patch: { ...summary, body, aliases: mergeAliases(page.aliases, decision.aliases ?? []) },
+        revision: {
+          kind: rewrite ? 'correction' : 'ingest',
+          actorKind: 'llm_ingest',
+          actor,
+          contribution: contribution.id,
+          source,
+          changeSummary: rewrite
+            ? `Rewrote §${decision.sectionHeading} to reconcile (${page.body.length} → ${body.length} chars)`
+            : `Updated §${decision.sectionHeading} from ${page.body.length} chars`,
+        },
+      }
+    })
+    if (!changed) break
+    if (!full) return [...touched, changed.page.id]
+    touched.push(changed.page.id)
+    target = await continuation(ctx, changed.page, { actor, contribution: contribution.id, source })
+  }
+  return touched
+}
+
+const MAX_CONTINUATIONS = 20
+
+/**
+ * The page a full page continues on, created and linked from the full page
+ * on first need. A link to a page that is gone or archived is replaced.
+ */
+async function continuation(ctx: Ctx, full: PageState, args: { actor: string | null; contribution: string; source: SourceKind }): Promise<PageState | null> {
+  const linked = continuedOn(full.body)
+  const existing = linked ? await pageBySlug(ctx, linked) : null
+  if (existing?.status === 'active') return existing
+  let next: PageState | null = null
+  for (let n = 2; !next && n < 2 + MAX_CONTINUATIONS; n++) {
+    const title = continuationTitle(full.title, n)
+    const slug = slugify(title)
+    if (!slug || slug === full.slug) continue
+    try {
+      next = pageState(await ctx.db.collection('pages').insert({ title, slug, summary: '', body: '', aliases: [title], status: 'active', summaryBodyLength: 0 }))
+    } catch (err) {
+      if (!isConflict(err)) throw err
     }
-  })
-  return changed ? [changed.page.id] : []
+  }
+  if (!next) return null
+  await snapshot(ctx, next, 0, { kind: 'create', actorKind: 'llm_ingest', actor: args.actor, contribution: args.contribution, source: args.source, changeSummary: `Continues "${full.title}"` })
+  const slug = next.slug
+  await changePage(ctx, full, async (page) =>
+    continuedOn(page.body) === slug
+      ? null
+      : {
+          patch: { body: withContinuation(page.body, slug) },
+          revision: { kind: 'ingest', actorKind: 'llm_ingest', actor: args.actor, contribution: args.contribution, source: args.source, changeSummary: `Continued on ${slug}` },
+        },
+  )
+  return next
 }
 
 /** Folds sibling pages into the target: the target is rewritten, each source archived, both with a revision. */
@@ -558,6 +609,7 @@ export async function consolidatePage(ctx: Ctx, page: PageState, actor: string |
 export async function editPage(ctx: Ctx, page: PageState, input: { title?: string | null; summary?: string | null; body: string }): Promise<PageState> {
   const title = input.title?.trim() || page.title
   const body = input.body.trim()
+  if (!bodyFits(body)) throw refused('page_too_long', 'The page is too long for one page; move part of it to another page')
   const own = input.summary?.trim() ?? ''
   // A summary the person wrote stays until the body grows; a snippet is replaced on the next change.
   const patch = { title, body, summary: own || snippetSummary(body, title), summaryBodyLength: own ? body.length : 0 }

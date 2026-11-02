@@ -546,6 +546,14 @@
         "revision",
         "updates"
       ]
+    },
+    {
+      "id": "R19",
+      "text": "A page fits one record. Knowledge that would make a page longer continues on a follow-up page the full page links to, and a manual edit too long for one page is refused.",
+      "enforcedBy": [
+        "pages.body",
+        "editPage"
+      ]
     }
   ],
   "scenarios": [
@@ -958,6 +966,28 @@
       "given": "the assistant hands in knowledge from a message",
       "when": "someone asks for the page changes of that message",
       "then": "the create and ingest revisions of the page are listed"
+    },
+    {
+      "id": "S38",
+      "rule": "R19",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "allowed",
+      "given": "a page close to the length of one record",
+      "when": "a contribution adds a section that no longer fits",
+      "then": "the section lands on a follow-up page \"Title (2)\" with its own creation revision, and the full page links to it in a revision naming the contribution"
+    },
+    {
+      "id": "S39",
+      "rule": "R19",
+      "covers": [
+        "editPage"
+      ],
+      "expect": "refused",
+      "given": "a page",
+      "when": "someone saves a body too long for one page",
+      "then": "the edit is refused and the page stays as it was"
     }
   ],
   "answers": {},
