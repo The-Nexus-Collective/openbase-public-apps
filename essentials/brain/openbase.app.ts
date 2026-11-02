@@ -48,7 +48,7 @@ export const revisions = defineCollection({
  */
 export const contributions = defineCollection({
   label: 'Contributions',
-  classification: 'internal',
+  classification: 'personal',
   access: { owner: 'capturedBy', read: ['owner', 'admin'], write: ['owner', 'admin'] },
   unique: [['contentHash']],
   fields: {

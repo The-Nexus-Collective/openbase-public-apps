@@ -198,110 +198,191 @@ const updates = defineAction(
 )
 
 // ---------------------------------------------------------------------------
-// Screens
+// Pages, history and the ingest, as the screens use them
 // ---------------------------------------------------------------------------
 
-type PageViewInput = { id?: unknown }
+const pageView = defineAction(
+  app,
+  {
+    description:
+      'Everything known about one page: its record, the pages it links to and that link to it, the contributions it was built from, its attachments and its revision history.',
+    effect: 'read',
+    input: { id: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.id)
+    const revs = await ctx.db.collection('revisions').list({ where: { page: page.id }, orderBy: { field: 'number', direction: 'desc' }, limit: 200 })
+    return {
+      page,
+      backlinks: await backlinks(ctx, page.slug, page.id),
+      links: await linkedPages(ctx, page.body),
+      provenance: await provenanceOf(ctx, page),
+      attachments: (await attachmentsOf(ctx, page.id)).map((a) => ({ id: a.id, file: a.file, name: a.name, contribution: a.contribution ?? null, at: a.createdAt })),
+      revisions: revs.map((r) => ({
+        id: r.id,
+        number: r.number,
+        kind: r.kind,
+        actorKind: r.actorKind,
+        actor: r.actor ?? null,
+        contribution: r.contribution ?? null,
+        source: r.source ?? null,
+        changeSummary: r.changeSummary ?? null,
+        title: r.title,
+        at: r.createdAt,
+      })),
+    }
+  },
+)
 
-const pageView = defineAction(app, async (input: PageViewInput, ctx) => {
-  const page = await requirePage(ctx, input.id)
-  const revs = await ctx.db.collection('revisions').list({ where: { page: page.id }, orderBy: { field: 'number', direction: 'desc' }, limit: 200 })
-  return {
-    page,
-    backlinks: await backlinks(ctx, page.slug, page.id),
-    links: await linkedPages(ctx, page.body),
-    provenance: await provenanceOf(ctx, page),
-    attachments: (await attachmentsOf(ctx, page.id)).map((a) => ({ id: a.id, file: a.file, name: a.name, contribution: a.contribution ?? null, at: a.createdAt })),
-    revisions: revs.map((r) => ({
-      id: r.id,
-      number: r.number,
-      kind: r.kind,
-      actorKind: r.actorKind,
-      actor: r.actor ?? null,
-      contribution: r.contribution ?? null,
-      source: r.source ?? null,
-      changeSummary: r.changeSummary ?? null,
-      title: r.title,
-      at: r.createdAt,
-    })),
-  }
-})
+const revision = defineAction(
+  app,
+  {
+    description: 'One earlier state of a page: its title, summary and body as revision `number` left them.',
+    effect: 'read',
+    input: { page: f.ref('pages', { required: true }), number: f.number({ required: true, integer: true, min: 0 }) },
+  },
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.page)
+    const [r] = await ctx.db.collection('revisions').list({ where: { page: page.id, number: input.number }, limit: 1 })
+    if (!r) throw notFound('Revision')
+    return { number: r.number, kind: r.kind, title: r.title, summary: r.summary ?? '', body: r.body ?? '', changeSummary: r.changeSummary ?? null, at: r.createdAt }
+  },
+)
 
-type RevisionInput = { page?: unknown; number?: unknown }
+const editPageAction = defineAction(
+  app,
+  {
+    description:
+      'Replaces what a page says with text a person wrote: the new body in markdown, and optionally a new title or summary. The previous state stays in the history and can be restored.',
+    effect: 'write',
+    input: {
+      id: f.ref('pages', { required: true }),
+      title: f.string({ maxLength: 300 }),
+      summary: f.text({ maxLength: 2_000 }),
+      body: f.text({ required: true, maxLength: 100_000 }),
+    },
+  },
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.id)
+    if (page.status !== 'active') throw new OpenBaseError(409, 'conflict', 'An archived page cannot be edited', ['page_archived'])
+    if (!input.body.trim()) throw invalid('The page needs a body', ['body'])
+    return editPage(ctx, page, { title: str(input.title, 300), summary: str(input.summary, 2_000), body: input.body })
+  },
+)
 
-const revision = defineAction(app, async (input: RevisionInput, ctx) => {
-  const page = await requirePage(ctx, input.page)
-  if (typeof input.number !== 'number') throw invalid('A revision number is needed', ['number'])
-  const [r] = await ctx.db.collection('revisions').list({ where: { page: page.id, number: input.number }, limit: 1 })
-  if (!r) throw notFound('Revision')
-  return { number: r.number, kind: r.kind, title: r.title, summary: r.summary ?? '', body: r.body ?? '', changeSummary: r.changeSummary ?? null, at: r.createdAt }
-})
+const archivePageAction = defineAction(
+  app,
+  {
+    description: 'Archives a page: it leaves the knowledge and stops counting as a link target. Restoring an earlier revision brings it back.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => archivePage(ctx, await requirePage(ctx, input.id)),
+)
 
-type EditInput = { id?: unknown; title?: unknown; summary?: unknown; body?: unknown }
+const revertPageAction = defineAction(
+  app,
+  {
+    description:
+      'Restores a page to how revision `number` left it, as a new revision; restoring revision 0 of a page knowledge created takes the page back out.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), number: f.number({ required: true, integer: true, min: 0 }) },
+  },
+  async (input, ctx) => revertPage(ctx, await requirePage(ctx, input.page), input.number),
+)
 
-const editPageAction = defineAction(app, async (input: EditInput, ctx) => {
-  const page = await requirePage(ctx, input.id)
-  if (page.status !== 'active') throw new OpenBaseError(409, 'conflict', 'An archived page cannot be edited', ['page_archived'])
-  if (typeof input.body !== 'string' || !input.body.trim()) throw invalid('The page needs a body', ['body'])
-  if (input.body.length > 100_000) throw invalid('The body is too long', ['body: at most 100000 characters'])
-  return editPage(ctx, page, { title: str(input.title, 300), summary: str(input.summary, 2_000), body: input.body })
-})
+const consolidatePageAction = defineAction(
+  app,
+  {
+    description:
+      'Rewrites a page that grew section by section into one coherent text, keeping every fact and source marker. Refuses when the rewrite would lose content.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.id)
+    if (page.status !== 'active') return { ok: false, reason: 'page_archived' } as const
+    const result = await consolidatePage(ctx, page, ctx.user.id)
+    return result.ok ? { ok: true, changed: result.changed, revisionNumber: result.revisionNumber, bytesBefore: result.bytesBefore, bytesAfter: result.bytesAfter } : result
+  },
+)
 
-const archivePageAction = defineAction(app, async (input: { id?: unknown }, ctx) => archivePage(ctx, await requirePage(ctx, input.id)))
+const regenerateSummaryAction = defineAction(
+  app,
+  {
+    description: 'Writes the short summary at the top of a page anew from its current body.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => ({ summary: await regenerateSummary(ctx, await requirePage(ctx, input.id)) }),
+)
 
-const revertPageAction = defineAction(app, async (input: RevisionInput, ctx) => {
-  if (typeof input.number !== 'number' || !Number.isInteger(input.number) || input.number < 0) throw invalid('A revision number is needed', ['number'])
-  return revertPage(ctx, await requirePage(ctx, input.page), input.number)
-})
+const digest = defineAction(
+  app,
+  {
+    description:
+      'Reads a document from Files and hands in what it teaches as knowledge; the pages it changes keep the document as an attachment.',
+    effect: 'write',
+    input: { file: f.string({ required: true, maxLength: 200, description: 'Id of the file in Files' }) },
+  },
+  async (input, ctx) => {
+    if (!input.file.trim()) throw invalid('Pick a file', ['file'])
+    return digestFile(ctx, input.file)
+  },
+)
 
-const consolidatePageAction = defineAction(app, async (input: { id?: unknown }, ctx) => {
-  const page = await requirePage(ctx, input.id)
-  if (page.status !== 'active') return { ok: false, reason: 'page_archived' } as const
-  const result = await consolidatePage(ctx, page, ctx.user.id)
-  return result.ok ? { ok: true, changed: result.changed, revisionNumber: result.revisionNumber, bytesBefore: result.bytesBefore, bytesAfter: result.bytesAfter } : result
-})
+const note = defineAction(
+  app,
+  {
+    description: 'Keeps a note a person wrote themselves as knowledge, without the checks applied to captured content.',
+    effect: 'write',
+    input: { title: f.string({ maxLength: 300 }), content: f.text({ required: true, maxLength: 50_000 }) },
+  },
+  async (input, ctx) => {
+    const content = str(input.content, 50_000)
+    if (!content) throw invalid('Write something to keep', ['content'])
+    return declined(await capture(ctx, { sourceKind: 'manual_summary', sourceRef: crypto.randomUUID(), title: str(input.title, 300), content, explicit: true }))
+  },
+)
 
-const regenerateSummaryAction = defineAction(app, async (input: { id?: unknown }, ctx) => ({ summary: await regenerateSummary(ctx, await requirePage(ctx, input.id)) }))
+const reprocess = defineAction(
+  app,
+  {
+    description: 'Sorts a contribution onto the pages again, after it failed or was stopped. Retracted contributions stay retracted.',
+    effect: 'write',
+    input: { id: f.ref('contributions', { required: true }) },
+  },
+  async (input, ctx) => {
+    const contribution = await ctx.db.collection('contributions').get(input.id)
+    if (!contribution) throw notFound('Contribution')
+    if (contribution.status === 'retracted') throw new OpenBaseError(409, 'conflict', 'A retracted contribution is not processed again', ['retracted'])
+    await ctx.db.collection('contributions').update(contribution.id, { status: 'pending' })
+    return ingest(ctx, contribution.id)
+  },
+)
 
-const digest = defineAction(app, async (input: { file?: unknown }, ctx) => {
-  if (typeof input.file !== 'string' || !input.file) throw invalid('Pick a file', ['file'])
-  return digestFile(ctx, input.file)
-})
-
-type NoteInput = { title?: unknown; content?: unknown }
-
-/** Knowledge a person writes down on the upload screen. */
-const note = defineAction(app, async (input: NoteInput, ctx) => {
-  const content = str(input.content, 50_000)
-  if (!content) throw invalid('Write something to keep', ['content'])
-  return declined(await capture(ctx, { sourceKind: 'manual_summary', sourceRef: crypto.randomUUID(), title: str(input.title, 300), content, explicit: true }))
-})
-
-/** Runs the ingest again for a contribution that failed or was stopped. */
-const reprocess = defineAction(app, async (input: { id?: unknown }, ctx) => {
-  if (typeof input.id !== 'string') throw invalid('A contribution is needed', ['id'])
-  const contribution = await ctx.db.collection('contributions').get(input.id)
-  if (!contribution) throw notFound('Contribution')
-  if (contribution.status === 'retracted') throw new OpenBaseError(409, 'conflict', 'A retracted contribution is not processed again', ['retracted'])
-  await ctx.db.collection('contributions').update(contribution.id, { status: 'pending' })
-  return ingest(ctx, contribution.id)
-})
-
-/** How far the ingest is: contributions per status, and the latest that failed. */
-const jobs = defineAction(app, async (_input: unknown, ctx) => {
-  const col = ctx.db.collection('contributions')
-  const counts = Object.fromEntries(await Promise.all(CONTRIBUTION_STATUSES.map(async (s) => [s, await col.count({ status: s })] as const)))
-  const failed = await col.list({ where: { status: 'failed' }, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 20 })
-  const pending = await col.list({ where: { status: 'pending' }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 20 })
-  const errorOf = (audit: Record<string, unknown> | null | undefined) => str(audit?.error, 300) ?? str(recordOf(audit?.fallback)?.reason, 300)
-  const brief = (c: (typeof failed)[number]) => ({ id: c.id, title: c.title, sourceKind: c.sourceKind, at: c.updatedAt, error: errorOf(c.audit) })
-  return {
-    counts,
-    pages: { active: await ctx.db.collection('pages').count({ status: 'active' }), archived: await ctx.db.collection('pages').count({ status: 'archived' }) },
-    failed: failed.map(brief),
-    pending: pending.map(brief),
-  }
-})
+const jobs = defineAction(
+  app,
+  {
+    description: 'How far sorting knowledge onto the pages is: contributions per status, pages per status, and the latest that wait or failed with why.',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => {
+    const col = ctx.db.collection('contributions')
+    const counts = Object.fromEntries(await Promise.all(CONTRIBUTION_STATUSES.map(async (s) => [s, await col.count({ status: s })] as const)))
+    const failed = await col.list({ where: { status: 'failed' }, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 20 })
+    const pending = await col.list({ where: { status: 'pending' }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 20 })
+    const errorOf = (audit: Record<string, unknown> | null | undefined) => str(audit?.error, 300) ?? str(recordOf(audit?.fallback)?.reason, 300)
+    const brief = (c: (typeof failed)[number]) => ({ id: c.id, title: c.title, sourceKind: c.sourceKind, at: c.updatedAt, error: errorOf(c.audit) })
+    return {
+      counts,
+      pages: { active: await ctx.db.collection('pages').count({ status: 'active' }), archived: await ctx.db.collection('pages').count({ status: 'archived' }) },
+      failed: failed.map(brief),
+      pending: pending.map(brief),
+    }
+  },
+)
 
 // ---------------------------------------------------------------------------
 // Ingest
