@@ -161,8 +161,8 @@ async function identityCard(ctx: Ctx, title: string, body: string): Promise<stri
   }
 }
 
-async function summaryFor(ctx: Ctx, title: string, newBody: string, current: { summary: string; summaryBodyLength: number }) {
-  if (!shouldRegenerateSummary(newBody.length, current.summaryBodyLength)) return current
+async function summaryFor(ctx: Ctx, title: string, newBody: string, current: { summary: string; summaryBodyLength: number }): Promise<{ summary: string; summaryBodyLength: number }> {
+  if (!shouldRegenerateSummary(newBody.length, current.summaryBodyLength)) return { summary: current.summary, summaryBodyLength: current.summaryBodyLength }
   return { summary: await identityCard(ctx, title, newBody), summaryBodyLength: newBody.length }
 }
 
@@ -461,7 +461,8 @@ export async function ingest(ctx: Ctx, contributionId: string): Promise<IngestRe
       consolidationsApplied: consolidations.filter((c) => c.outcome.ok === true && c.outcome.changed === true).length,
     }
   } catch (err) {
-    await col.update(contribution.id, { status: 'failed', audit: { error: err instanceof Error ? err.message.slice(0, 300) : 'failed', processedAt: new Date().toISOString() } }).catch(() => {})
+    const issues = err instanceof OpenBaseError && err.issues?.length ? `: ${err.issues.join('; ')}` : ''
+    await col.update(contribution.id, { status: 'failed', audit: { error: `${err instanceof Error ? err.message : 'failed'}${issues}`.slice(0, 500), processedAt: new Date().toISOString() } }).catch(() => {})
     throw err
   }
 }
