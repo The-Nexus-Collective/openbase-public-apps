@@ -43,6 +43,9 @@ function sourceOf(raw: unknown): { kind: SourceKind; ref: string | null; convers
   return { kind, ref: str(s.ref, 500), conversation: str(s.conversation, 200), message: str(s.message, 200) }
 }
 
+/** A document handed in by its drive file id is attached to the pages it lands on. */
+const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 function recordOf(raw: unknown): Record<string, unknown> | null {
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null
 }
@@ -61,7 +64,7 @@ const contribute = defineAction(
   app,
   {
     description:
-      'Hands in knowledge to be sorted onto the pages. Without `explicit`, content that is empty, too short or carries secrets is declined; `explicit` says a person asked for it to be kept. The same content from the same source and person is kept once. Answers the contribution.',
+      'Hands in knowledge to be sorted onto the pages. Without `explicit`, content that is empty, too short or carries secrets is declined; `explicit` says a person asked for it to be kept. The same content from the same source and person is kept once. A document whose ref is a drive file id stays attached to the pages it lands on. Answers the contribution.',
     effect: 'write',
     input: {
       source: f.json<{ kind: string; ref?: string; conversation?: string; message?: string }>({
@@ -85,6 +88,9 @@ const contribute = defineAction(
         title: input.title ?? null,
         content: input.content,
         provenance: recordOf(input.provenance),
+        metadata: source.kind === 'document' && source.ref && FILE_ID.test(source.ref)
+          ? { file: source.ref, fileName: (input.title ?? source.ref).slice(0, 300) }
+          : null,
         explicit: input.explicit === true,
       }),
     )
