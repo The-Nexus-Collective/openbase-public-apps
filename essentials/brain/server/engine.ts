@@ -59,6 +59,7 @@ export type PageState = {
   aliases: string[]
   status: 'active' | 'archived'
   summaryBodyLength: number
+  version: number
 }
 
 export function pageState(r: PageRecord): PageState {
@@ -71,6 +72,7 @@ export function pageState(r: PageRecord): PageState {
     aliases: Array.isArray(r.aliases) ? r.aliases.filter((a): a is string => typeof a === 'string') : [],
     status: r.status,
     summaryBodyLength: r.summaryBodyLength ?? 0,
+    version: r.version,
   }
 }
 
@@ -99,16 +101,14 @@ export function cleanSlug(raw: string): string {
   return slugify(raw.replace(/\.md$/, '').replace(/^pages\//, ''))
 }
 
-async function nextRevisionNumber(ctx: Ctx, pageId: string): Promise<number> {
-  const [last] = await ctx.db.collection('revisions').list({ where: { page: pageId }, orderBy: { field: 'number', direction: 'desc' }, limit: 1 })
-  return last ? last.number + 1 : 0
-}
-
 type RevisionArgs = { kind: RevisionKind; actorKind: ActorKind; actor: string | null; contribution: string | null; source?: SourceKind | null; changeSummary: string }
 
-/** Keeps the page as it is before a change; every revision can be restored. */
-async function snapshot(ctx: Ctx, page: PageState, args: RevisionArgs): Promise<number> {
-  const number = await nextRevisionNumber(ctx, page.id)
+/**
+ * Keeps the page as it was before a change; every revision can be restored.
+ * Revision 0 is the creation; every later one is numbered by the page
+ * version the change replaced, which no other change can replace too.
+ */
+async function snapshot(ctx: Ctx, page: PageState, number: number, args: RevisionArgs): Promise<void> {
   await ctx.db.collection('revisions').insert({
     page: page.id,
     number,
@@ -122,7 +122,6 @@ async function snapshot(ctx: Ctx, page: PageState, args: RevisionArgs): Promise<
     body: page.body,
     changeSummary: args.changeSummary.slice(0, 500),
   })
-  return number
 }
 
 /** The links collection mirrors the [[slug]] links of active pages. */
@@ -143,10 +142,41 @@ async function syncLinks(ctx: Ctx, pageId: string, body: string, active: boolean
 
 type PagePatch = Partial<Pick<PageState, 'title' | 'summary' | 'body' | 'aliases' | 'status' | 'summaryBodyLength'>>
 
+/** Writes over exactly the state `page` holds; a page someone changed meanwhile answers 409. */
 async function writePage(ctx: Ctx, page: PageState, patch: PagePatch): Promise<PageState> {
-  const updated = pageState(await ctx.db.collection('pages').update(page.id, patch))
+  const updated = pageState(await ctx.db.collection('pages').update(page.id, patch, { expectedVersion: page.version }))
   if (patch.body !== undefined || patch.status !== undefined) await syncLinks(ctx, updated.id, updated.body, updated.status === 'active')
   return updated
+}
+
+/** A change and its revision, written over the state it was computed from, then kept as that state's revision. */
+async function commit(ctx: Ctx, page: PageState, patch: PagePatch, revision: RevisionArgs): Promise<{ page: PageState; revision: number }> {
+  const updated = await writePage(ctx, page, patch)
+  await snapshot(ctx, page, page.version, revision)
+  return { page: updated, revision: page.version }
+}
+
+type Change = { patch: PagePatch; revision: RevisionArgs } | null
+
+/**
+ * Changes a page the ingest decided on. Ingests run side by side, so when
+ * another one changed the page meanwhile, the change is computed again from
+ * the page as it left it; nothing written is overwritten. `revision` null:
+ * the change found nothing to do.
+ */
+async function changePage(ctx: Ctx, start: PageState, change: (page: PageState) => Promise<Change>): Promise<{ page: PageState; revision: number | null } | null> {
+  let page: PageState | null = start
+  for (let attempt = 0; page; attempt++) {
+    const next = await change(page)
+    if (!next) return { page, revision: null }
+    try {
+      return await commit(ctx, page, next.patch, next.revision)
+    } catch (err) {
+      if (!isConflict(err) || attempt >= 4) throw err
+    }
+    page = await pageById(ctx, page.id)
+  }
+  return null
 }
 
 /** Three to four sentences on what the page is about; the first paragraph when the model fails. */
@@ -177,23 +207,22 @@ async function createPage(ctx: Ctx, args: { title: string; actor: string | null;
     const created = pageState(
       await ctx.db.collection('pages').insert({ title: args.title, slug, summary: '', body: '', aliases: [args.title], status: 'active', summaryBodyLength: 0 }),
     )
-    await snapshot(ctx, created, { kind: 'create', actorKind, actor: args.actor, contribution: args.contribution, source: args.source, changeSummary: `Created "${args.title}"` })
+    await snapshot(ctx, created, 0, { kind: 'create', actorKind, actor: args.actor, contribution: args.contribution, source: args.source, changeSummary: `Created "${args.title}"` })
     return created
   } catch (err) {
     if (!isConflict(err)) throw err
   }
   const existing = await pageBySlug(ctx, slug)
   if (!existing || existing.status === 'active') return existing
-  const revived = await writePage(ctx, existing, { status: 'active' })
-  await snapshot(ctx, revived, {
-    kind: 'create',
-    actorKind,
-    actor: args.actor,
-    contribution: args.contribution,
-    source: args.source,
-    changeSummary: `Re-activated archived page "${existing.title}"`,
-  })
-  return revived
+  const revived = await changePage(ctx, existing, async (page) =>
+    page.status === 'active'
+      ? null
+      : {
+          patch: { status: 'active' },
+          revision: { kind: 'create', actorKind, actor: args.actor, contribution: args.contribution, source: args.source, changeSummary: `Re-activated archived page "${page.title}"` },
+        },
+  )
+  return revived?.page ?? null
 }
 
 // ---------------------------------------------------------------------------
@@ -322,26 +351,30 @@ async function applyDecision(ctx: Ctx, decision: IngestDecision, { contribution 
   }
   if (decision.action === 'merge_pages') return mergePages(ctx, decision, contribution)
 
-  let page = decision.targetPageSlug ? await pageBySlug(ctx, decision.targetPageSlug) : null
-  if (!page && decision.newPageTitle) page = await createPage(ctx, { title: decision.newPageTitle, actor, contribution: contribution.id, source })
-  if (!page) return []
+  let target = decision.targetPageSlug ? await pageBySlug(ctx, decision.targetPageSlug) : null
+  if (!target && decision.newPageTitle) target = await createPage(ctx, { title: decision.newPageTitle, actor, contribution: contribution.id, source })
+  if (!target) return []
   const rewrite = decision.action === 'rewrite_section'
   const block = annotate(rewrite ? decision.sectionRewrite ?? '' : decision.markdown ?? '', contribution.id)
   if (!block) return []
-  const body = rewrite ? replaceSection(page.body, decision.sectionHeading, block) : upsertSection(page.body, decision.sectionHeading, block)
-  await snapshot(ctx, page, {
-    kind: rewrite ? 'correction' : 'ingest',
-    actorKind: 'llm_ingest',
-    actor,
-    contribution: contribution.id,
-    source,
-    changeSummary: rewrite
-      ? `Rewrote §${decision.sectionHeading} to reconcile (${page.body.length} → ${body.length} chars)`
-      : `Updated §${decision.sectionHeading} from ${page.body.length} chars`,
+  const changed = await changePage(ctx, target, async (page) => {
+    const body = rewrite ? replaceSection(page.body, decision.sectionHeading, block) : upsertSection(page.body, decision.sectionHeading, block)
+    const summary = await summaryFor(ctx, page.title, body, page)
+    return {
+      patch: { ...summary, body, aliases: mergeAliases(page.aliases, decision.aliases ?? []) },
+      revision: {
+        kind: rewrite ? 'correction' : 'ingest',
+        actorKind: 'llm_ingest',
+        actor,
+        contribution: contribution.id,
+        source,
+        changeSummary: rewrite
+          ? `Rewrote §${decision.sectionHeading} to reconcile (${page.body.length} → ${body.length} chars)`
+          : `Updated §${decision.sectionHeading} from ${page.body.length} chars`,
+      },
+    }
   })
-  const summary = await summaryFor(ctx, page.title, body, page)
-  await writePage(ctx, page, { ...summary, body, aliases: mergeAliases(page.aliases, decision.aliases ?? []) })
-  return [page.id]
+  return changed ? [changed.page.id] : []
 }
 
 /** Folds sibling pages into the target: the target is rewritten, each source archived, both with a revision. */
@@ -358,20 +391,28 @@ async function mergePages(ctx: Ctx, decision: IngestDecision, contribution: Cont
   const actor = contribution.capturedBy ?? null
   const source = contribution.sourceKind
   const body = annotate(decision.mergedBody ?? '', contribution.id)
-  const aliases = mergeAliases(target.aliases, sources.flatMap((s) => [s.title, ...s.aliases]).concat(decision.aliases ?? []))
-  const summary = await summaryFor(ctx, target.title, body, { summary: target.summary, summaryBodyLength: 0 })
-  await snapshot(ctx, target, {
-    kind: 'correction',
-    actorKind: 'llm_ingest',
-    actor,
-    contribution: contribution.id,
-    source,
-    changeSummary: `Merged ${sources.length} page(s) into ${target.slug}: ${sources.map((s) => s.slug).join(', ')}`,
-  })
-  await writePage(ctx, target, { ...summary, body, aliases })
+  const merged = await changePage(ctx, target, async (page) => ({
+    patch: {
+      ...(await summaryFor(ctx, page.title, body, { summary: page.summary, summaryBodyLength: 0 })),
+      body,
+      aliases: mergeAliases(page.aliases, sources.flatMap((s) => [s.title, ...s.aliases]).concat(decision.aliases ?? [])),
+    },
+    revision: {
+      kind: 'correction',
+      actorKind: 'llm_ingest',
+      actor,
+      contribution: contribution.id,
+      source,
+      changeSummary: `Merged ${sources.length} page(s) into ${page.slug}: ${sources.map((s) => s.slug).join(', ')}`,
+    },
+  }))
+  if (!merged) return []
   for (const src of sources) {
-    await snapshot(ctx, src, { kind: 'retract', actorKind: 'llm_ingest', actor, contribution: contribution.id, source, changeSummary: `Merged into ${target.slug}` })
-    await writePage(ctx, src, { status: 'archived' })
+    await changePage(ctx, src, async (page) =>
+      page.status === 'active'
+        ? { patch: { status: 'archived' }, revision: { kind: 'retract', actorKind: 'llm_ingest', actor, contribution: contribution.id, source, changeSummary: `Merged into ${target.slug}` } }
+        : null,
+    )
   }
   return [target.id, ...sources.map((s) => s.id)]
 }
@@ -473,7 +514,7 @@ export async function ingest(ctx: Ctx, contributionId: string): Promise<IngestRe
 
 export type ConsolidateResult =
   | { ok: true; slug: string; revisionNumber: number; body: string; bytesBefore: number; bytesAfter: number; changed: boolean }
-  | { ok: false; reason: 'page_not_found' | 'page_archived' | 'page_empty' | 'llm_failed' | 'output_unsafe' }
+  | { ok: false; reason: 'page_not_found' | 'page_archived' | 'page_empty' | 'page_changed' | 'llm_failed' | 'output_unsafe' }
 
 /**
  * One model pass that deduplicates and reorganises a page. Refused when the
@@ -494,15 +535,19 @@ export async function consolidatePage(ctx: Ctx, page: PageState, actor: string |
   const dropped = contributionIdsIn(original).some((id) => !kept.has(id))
   if (!body.trim() || body.length < original.length * CONSOLIDATE_MAX_SHRINK_RATIO || dropped) return { ok: false, reason: 'output_unsafe' }
   if (body === original) return { ok: true, slug: page.slug, revisionNumber: -1, body, bytesBefore: original.length, bytesAfter: original.length, changed: false }
-  const revisionNumber = await snapshot(ctx, page, {
-    kind: 'consolidate',
-    actorKind: actor ? 'user' : 'system',
-    actor,
-    contribution: null,
-    changeSummary: `Consolidated ${original.length} → ${body.length} bytes`,
-  })
-  // The identity card no longer fits the new body: a snippet until the next change writes a new one.
-  await writePage(ctx, page, { body, summary: snippetSummary(body, page.title), summaryBodyLength: 0 })
+  let revisionNumber: number
+  try {
+    // The identity card no longer fits the new body: a snippet until the next change writes a new one.
+    ;({ revision: revisionNumber } = await commit(
+      ctx,
+      page,
+      { body, summary: snippetSummary(body, page.title), summaryBodyLength: 0 },
+      { kind: 'consolidate', actorKind: actor ? 'user' : 'system', actor, contribution: null, changeSummary: `Consolidated ${original.length} → ${body.length} bytes` },
+    ))
+  } catch (err) {
+    if (isConflict(err)) return { ok: false, reason: 'page_changed' }
+    throw err
+  }
   return { ok: true, slug: page.slug, revisionNumber, body, bytesBefore: original.length, bytesAfter: body.length, changed: true }
 }
 
@@ -511,18 +556,17 @@ export async function consolidatePage(ctx: Ctx, page: PageState, actor: string |
 // ---------------------------------------------------------------------------
 
 export async function editPage(ctx: Ctx, page: PageState, input: { title?: string | null; summary?: string | null; body: string }): Promise<PageState> {
-  await snapshot(ctx, page, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: 'Manual edit via wiki UI' })
   const title = input.title?.trim() || page.title
   const body = input.body.trim()
   const own = input.summary?.trim() ?? ''
   // A summary the person wrote stays until the body grows; a snippet is replaced on the next change.
-  return writePage(ctx, page, { title, body, summary: own || snippetSummary(body, title), summaryBodyLength: own ? body.length : 0 })
+  const patch = { title, body, summary: own || snippetSummary(body, title), summaryBodyLength: own ? body.length : 0 }
+  return (await commit(ctx, page, patch, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: 'Manual edit via wiki UI' })).page
 }
 
 export async function archivePage(ctx: Ctx, page: PageState): Promise<PageState> {
   if (page.status !== 'active') throw refused('already_archived', 'The page is already archived')
-  await snapshot(ctx, page, { kind: 'retract', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: 'Page deleted by user' })
-  return writePage(ctx, page, { status: 'archived' })
+  return (await commit(ctx, page, { status: 'archived' }, { kind: 'retract', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: 'Page deleted by user' })).page
 }
 
 /**
@@ -534,12 +578,15 @@ export async function revertPage(ctx: Ctx, page: PageState, number: number): Pro
   const [target] = await ctx.db.collection('revisions').list({ where: { page: page.id, number }, limit: 1 })
   if (!target) throw notFound('Revision')
   if (target.number === 0 && target.kind === 'create') {
-    const revision = await snapshot(ctx, page, { kind: 'retract', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: `${REVERT_PREFIX}0 (archive)` })
-    await writePage(ctx, page, { status: 'archived' })
+    const { revision } = await commit(ctx, page, { status: 'archived' }, { kind: 'retract', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: `${REVERT_PREFIX}0 (archive)` })
     return { archived: true, revision }
   }
-  const revision = await snapshot(ctx, page, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: `${REVERT_PREFIX}${target.number}` })
-  await writePage(ctx, page, { title: target.title, summary: target.summary ?? '', body: target.body ?? '' })
+  const { revision } = await commit(
+    ctx,
+    page,
+    { title: target.title, summary: target.summary ?? '', body: target.body ?? '' },
+    { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: `${REVERT_PREFIX}${target.number}` },
+  )
   return { archived: false, revision }
 }
 
@@ -547,7 +594,7 @@ export async function regenerateSummary(ctx: Ctx, page: PageState): Promise<stri
   if (page.status !== 'active') throw refused('page_archived', 'The page is archived')
   if (!page.body.trim()) throw refused('page_empty', 'The page has no body yet')
   const summary = await identityCard(ctx, page.title, page.body)
-  await writePage(ctx, page, { summary, summaryBodyLength: page.body.length })
+  await commit(ctx, page, { summary, summaryBodyLength: page.body.length }, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: 'Summary rewritten' })
   return summary
 }
 
@@ -566,7 +613,11 @@ export async function retract(ctx: Ctx, contributionId: string): Promise<{ id: s
   for (const id of pageIds) {
     const page = await pageById(ctx, id)
     if (!page) continue
-    await snapshot(ctx, page, { kind: 'retract', actorKind: 'system', actor: null, contribution: contribution.id, source: contribution.sourceKind, changeSummary: `Contribution ${contribution.id} retracted` })
+    // The page text stays; writing its status again records the retraction in line with every other change.
+    await changePage(ctx, page, async (current) => ({
+      patch: { status: current.status },
+      revision: { kind: 'retract', actorKind: 'system', actor: null, contribution: contribution.id, source: contribution.sourceKind, changeSummary: `Contribution ${contribution.id} retracted` },
+    }))
   }
   return { id: contribution.id, retracted: true, pagesAffected: pageIds.length }
 }
