@@ -1,0 +1,176 @@
+{
+  "summary": "PDF opens the PDFs of every app of the workspace and of the drive with PdfCraft, an open-source PDF workbench, unchanged and with its own interface. It keeps no records of its own: the shell hands the canvas the file with the person's rights in the app that holds it, holds the lock and stores each save in PdfCraft as a new version of that file. On the computer the same app is the program OpenPDF, built from the same PdfCraft release. The assistant works on the same PDFs without a window, through actions: it lists and reads them (pages, form fields, text), creates new ones from text, turns, removes and reorders pages, fills forms, and makes new PDFs from pages or from several PDFs. Every change is a new version of the file, with the drive's rights and refused on an outdated version. The app stores no file content itself and loads nothing but the PdfCraft release named in upstream, checked against its SHA-256.",
+  "collections": {},
+  "actions": {
+    "listPdfs": {
+      "effect": "read",
+      "description": "Lists the PDFs in the drive the person may read, newest first; with query only those whose name holds every word of it"
+    },
+    "createPdf": {
+      "effect": "write",
+      "description": "Creates a new PDF (A4) in the drive from a title and plain text: blank lines separate paragraphs, lines starting with \"# \" or \"## \" are headings, a paragraph of \"---\" starts a new page. Letters the standard PDF fonts lack are written without their accents"
+    },
+    "readPdf": {
+      "effect": "read",
+      "description": "Reads a PDF: its pages (number, size in points, rotation), title and author, its form fields with their values and options, the version a later change refers to, and for drive files a window of its text (from, maxChars; text.next continues)"
+    },
+    "rotatePages": {
+      "effect": "write",
+      "description": "Turns pages of a PDF by 90, 180, 270 or -90 degrees (clockwise) and saves it as a new version"
+    },
+    "removePages": {
+      "effect": "write",
+      "description": "Removes pages from a PDF and saves it as a new version; earlier versions keep them. A PDF keeps at least one page"
+    },
+    "movePages": {
+      "effect": "write",
+      "description": "Puts the pages of a PDF in a new order, given as every page number once in its new place (e.g. [3, 1, 2]), and saves it as a new version"
+    },
+    "fillForm": {
+      "effect": "write",
+      "description": "Fills form fields of a PDF by their names (readPdf lists them): text for text fields, true or false for checkboxes, one of the options for dropdowns and radio buttons; saves it as a new version"
+    },
+    "extractPages": {
+      "effect": "write",
+      "description": "Makes a new PDF in the drive from some pages of a PDF, in the order given; the PDF itself stays as it is"
+    },
+    "mergePdfs": {
+      "effect": "write",
+      "description": "Makes a new PDF in the drive from several PDFs of the drive, one after the other in the order given; the PDFs themselves stay as they are"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A person reads and changes only the PDFs the drive or the app holding them lets them: PDFs nobody shared with them stay invisible and unchangeable, in the canvas and through the assistant alike.",
+      "enforcedBy": [
+        "listPdfs",
+        "readPdf",
+        "rotatePages",
+        "removePages",
+        "movePages",
+        "fillForm",
+        "extractPages",
+        "mergePdfs"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Every change is a new version of the file, so earlier versions keep what it was; a change based on a version that is no longer the current one is refused instead of overwriting what someone else saved.",
+      "enforcedBy": [
+        "rotatePages",
+        "removePages",
+        "movePages",
+        "fillForm"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A change that would leave a broken PDF is refused with the reason: page numbers outside the PDF, removing every page, an order that skips or repeats pages, form fields it does not have or values they cannot take, encrypted PDFs.",
+      "enforcedBy": [
+        "rotatePages",
+        "removePages",
+        "movePages",
+        "fillForm",
+        "extractPages"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "New PDFs (written, extracted or merged) are real PDF files in the person's own files or a folder they may write to; the PDFs they come from stay unchanged.",
+      "enforcedBy": [
+        "createPdf",
+        "extractPages",
+        "mergePdfs"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "given": "a PDF in the drive or in another app of the workspace",
+      "when": "a member opens it",
+      "then": "it opens in PDF on /open/:file with a grant for exactly that file"
+    },
+    {
+      "id": "S2",
+      "given": "the PdfCraft release named in upstream",
+      "when": "PDF starts PdfCraft in its canvas",
+      "then": "it loads the module and the wasm that release's page names, from upstream/, and nothing from elsewhere"
+    },
+    {
+      "id": "S3",
+      "rule": "R4",
+      "covers": [
+        "createPdf",
+        "listPdfs",
+        "readPdf"
+      ],
+      "given": "a member",
+      "when": "they have the assistant write a PDF 'Angebot' with a heading and two paragraphs",
+      "then": "the list shows Angebot.pdf at version 1 and reading it returns its A4 page and the title"
+    },
+    {
+      "id": "S4",
+      "rule": "R1",
+      "covers": [
+        "listPdfs",
+        "readPdf",
+        "rotatePages",
+        "removePages",
+        "mergePdfs"
+      ],
+      "given": "a PDF of a member nobody shared",
+      "when": "a colleague lists PDFs, reads it, changes it or merges it into their own",
+      "then": "they do not see it, every read and change is refused as not found and the PDF stays at version 1"
+    },
+    {
+      "id": "S5",
+      "rule": "R2",
+      "covers": [
+        "rotatePages",
+        "removePages",
+        "movePages"
+      ],
+      "given": "a PDF with three pages",
+      "when": "the assistant turns page 2, removes page 1 and swaps the other two",
+      "then": "each change is a new version, the pages are in the new order with the turn kept, and a change on version 1 is then refused as a conflict"
+    },
+    {
+      "id": "S6",
+      "rule": "R3",
+      "covers": [
+        "rotatePages",
+        "removePages",
+        "movePages",
+        "extractPages"
+      ],
+      "given": "a PDF with two pages",
+      "when": "someone turns page 3, removes both pages, orders them as [1, 1] or turns a page by 45 degrees",
+      "then": "each is refused with the reason and the PDF stays at version 1"
+    },
+    {
+      "id": "S7",
+      "rule": "R3",
+      "covers": [
+        "fillForm",
+        "readPdf"
+      ],
+      "given": "a PDF form with a name field, a checkbox and a country dropdown, and a PDF without fields",
+      "when": "the assistant fills the name, ticks the box and picks a country, then tries a country the dropdown lacks, and fills a field on the PDF without fields",
+      "then": "the form holds the values, the wrong country is refused, and the PDF without fields lists none and refuses the field, staying at version 1"
+    },
+    {
+      "id": "S8",
+      "rule": "R4",
+      "covers": [
+        "extractPages",
+        "mergePdfs"
+      ],
+      "given": "two PDFs with three and two pages",
+      "when": "a member extracts pages 3 and 1 of the first and merges both PDFs",
+      "then": "two new PDFs have two and five pages, and both originals are unchanged at version 1"
+    }
+  ],
+  "confirmed": true
+}

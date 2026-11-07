@@ -1,0 +1,6 @@
+{
+  "name": "PDF",
+  "subtitle": "Pliki PDF z Twojego dysku, z PdfCraft",
+  "description": "PDF otwiera każdy plik PDF Twojej przestrzeni roboczej w PdfCraft na pełnym ekranie: czytaj, przeszukuj, komentuj, porządkuj i obracaj strony, wypełniaj formularze i podpisuj. Każdy zapis to nowa wersja pliku, z uprawnieniami, które masz w aplikacji, do której należy. Na komputerze ta sama aplikacja to OpenPDF, instalowana za pomocą launchera Openbase. Oparte na PdfCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "PDF jako aplikacja: PdfCraft dla plików PDF Twojej przestrzeni roboczej, w przeglądarce i jako OpenPDF na komputerze."
+}

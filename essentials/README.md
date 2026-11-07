@@ -8,9 +8,11 @@ them against the SDK of the same commit.
 | App | What it is |
 |---|---|
 | [`brain`](brain/README.md) | What the workspace knows, as pages; holds `knowledge@1`; preinstalled |
+| [`pdf`](pdf/README.md) | PDFs of the workspace in PdfCraft, on the web and as OpenPDF on the computer; preinstalled |
 
 An app folder has the template's layout (`openbase.app.ts`, `server/`, `src/`,
-`tests/`, `store/`). Its `package.json` depends on the SDK and CLI with
+`tests/`, `store/`); an app with a desktop program keeps it in `desktop/`
+(`openbase_guide("desktop")`). Its `package.json` depends on the SDK and CLI with
 `file:../../packages/...`; publishing replaces these with the tarballs the
 platform serves, as in every builder's app.
 

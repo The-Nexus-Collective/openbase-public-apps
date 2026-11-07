@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OpenPDF's Windows installer (WiX v4+), built by build.sh windows-x64 with
+       wix build -arch x64 -d Version=… -d BinDir=… -d IconPath=… -d Site=… openpdf.wxs
+     BinDir holds openbase-pdf.exe and the licences. Dual scope like PdfCraft's: the launcher asks
+     for a per-machine install (ALLUSERS=1) the first time and keeps the scope on updates. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="OpenPDF" Manufacturer="Openbase" Version="$(var.Version)" UpgradeCode="587C3E5B-B02E-436C-814C-A66122BF4368"
+           Scope="perUserOrMachine" Compressed="yes" Language="1033">
+    <SummaryInformation Description="OpenPDF" Manufacturer="Openbase" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of OpenPDF is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="OpenPDF.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="OpenPDF.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="$(var.Site)" />
+    <Property Id="ARPURLUPDATEINFO" Value="$(var.Site)" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="OpenbaseFolder" Name="Openbase">
+        <Directory Id="INSTALLFOLDER" Name="OpenPDF" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="OpenbaseMenuFolder" Name="Openbase" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="OpenPDF" Level="1">
+      <ComponentGroupRef Id="OpenPdfFiles" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="OpenPdfFiles" Directory="INSTALLFOLDER">
+      <Component Id="OpenPdfApp" Guid="4D337106-836C-4943-9103-E083D14E6B16">
+        <File Id="OpenPdfExe" Source="$(var.BinDir)\openbase-pdf.exe" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\openbase-pdf.exe" Value="[#OpenPdfExe]" Type="string" />
+
+        <!-- PDFs: offered under "Open with" and in Settings > Default apps (ProgID, OpenWithProgids,
+             Capabilities, RegisteredApplications). .pdf's own default is left alone; the person
+             chooses. Icon resource 2 of the .exe is the document icon (build.rs). -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\OpenPDF.Document" Value="PDF Document" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\OpenPDF.Document" Name="TypeOverlay" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\OpenPDF.Document\DefaultIcon" Value="&quot;[#OpenPdfExe]&quot;,-2" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\OpenPDF.Document\shell\open\command" Value="&quot;[#OpenPdfExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\.pdf\OpenWithProgids" Name="OpenPDF.Document" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\openbase-pdf.exe" Name="FriendlyAppName" Value="OpenPDF" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\openbase-pdf.exe\SupportedTypes" Name=".pdf" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\openbase-pdf.exe\shell\open\command" Value="&quot;[#OpenPdfExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities" Name="ApplicationName" Value="OpenPDF" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities" Name="ApplicationDescription" Value="PDFs of your Openbase workspace" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities" Name="ApplicationIcon" Value="[#OpenPdfExe],0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities\FileAssociations" Name=".pdf" Value="OpenPDF.Document" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities\UrlAssociations" Name="openbase-pdf" Value="OpenPDF.Link" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\RegisteredApplications" Name="OpenPDF" Value="Software\OpenPDF\Capabilities" Type="string" />
+
+        <!-- openbase-pdf:// links: the web app's "Open in OpenPDF" for a drive file. -->
+        <RegistryValue Root="HKMU" Key="Software\Classes\openbase-pdf" Value="URL:OpenPDF" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\openbase-pdf" Name="URL Protocol" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\openbase-pdf\DefaultIcon" Value="&quot;[#OpenPdfExe]&quot;,0" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\openbase-pdf\shell\open\command" Value="&quot;[#OpenPdfExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\OpenPDF.Link" Value="URL:OpenPDF" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\OpenPDF.Link" Name="URL Protocol" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\OpenPDF.Link\shell\open\command" Value="&quot;[#OpenPdfExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\OpenPDF" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+      </Component>
+
+      <!-- A plain link to the .exe, not an advertised shortcut: Windows can't use an advertised
+           one as a file handler. Its own component with a registry key path, so uninstall removes
+           it. -->
+      <Component Id="OpenPdfStartMenu" Directory="OpenbaseMenuFolder" Guid="4BD9D0CD-57DB-4044-9D97-58C03F3CEEF0">
+        <Shortcut Id="OpenPdfStartMenuShortcut" Name="OpenPDF" Description="PDFs of your Openbase workspace" Target="[#OpenPdfExe]" WorkingDirectory="INSTALLFOLDER" Icon="OpenPDF.ico" IconIndex="0" />
+        <RemoveFolder Id="RemoveOpenbaseMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKMU" Key="Software\OpenPDF\Shortcuts" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Component Id="OpenPdfLicences" Guid="471ED0F5-6709-4CD7-9EB7-9C73E3B6A358">
+        <File Id="LicenseMit" Source="$(var.BinDir)\LICENSE-MIT" KeyPath="yes" />
+        <File Id="LicenseApache" Source="$(var.BinDir)\LICENSE-APACHE" />
+        <File Id="Notice" Source="$(var.BinDir)\NOTICE" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest'
+import { toManifest } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { entryPoints } from '../src/canvas/pdfcraft'
+
+const INDEX = `<script type="module">
+import init, * as bindings from './pdfcraft-web-479fd1d14d164a34.js';
+const wasm = await init({ module_or_path: './pdfcraft-web-479fd1d14d164a34_bg.wasm' });
+</script>`
+
+describe('PdfCraft', () => {
+  it('[S2] loads the module and the wasm the web build names, from its own folder only', () => {
+    expect(entryPoints(INDEX)).toEqual({ module: 'pdfcraft-web-479fd1d14d164a34.js', wasm: 'pdfcraft-web-479fd1d14d164a34_bg.wasm' })
+    expect(entryPoints('<html></html>')).toBeNull()
+    expect(entryPoints(INDEX.replace('./pdfcraft-web', 'https://evil.example/pdfcraft-web'))).toBeNull()
+  })
+
+  it('[S1] opens the PDFs of the workspace on /open/:file, from the PdfCraft release it names, and is a program on the computer', () => {
+    const manifest = toManifest(app, [])
+    expect(manifest.opens).toEqual({ formats: ['pdf'], path: '/open/:file' })
+    expect(manifest.upstream).toMatchObject({ repo: 'https://github.com/storytold/pdfcraft', tag: 'v0.19.0', web: { asset: 'pdfcraft-web-0.19.0.zip' } })
+    expect(manifest.desktop).toEqual({ name: 'OpenPDF', program: true })
+  })
+})

@@ -1,0 +1,6 @@
+{
+  "name": "PDF",
+  "subtitle": "PDFs aus deiner Ablage, mit PdfCraft",
+  "description": "PDF öffnet jedes PDF deines Workspaces mit PdfCraft im Vollbild: lesen, durchsuchen, kommentieren, Seiten ordnen und drehen, Formulare ausfüllen und unterschreiben. Jedes Speichern legt eine neue Version der Datei an, mit den Rechten, die du in der App hast, der sie gehört. Auf deinem Computer ist dieselbe App OpenPDF, installiert mit dem Openbase-Launcher. Beruht auf PdfCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "PDF als App: PdfCraft für die PDFs deines Workspaces, im Browser und als OpenPDF auf deinem Computer."
+}

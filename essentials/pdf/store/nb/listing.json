@@ -1,0 +1,6 @@
+{
+  "name": "PDF",
+  "subtitle": "PDF-er fra lagringen din, med PdfCraft",
+  "description": "PDF åpner hver PDF i arbeidsområdet ditt med PdfCraft i fullskjerm: les, søk, kommenter, ordne og roter sider, fyll ut skjemaer og signer. Hver lagring blir en ny versjon av filen, med rettighetene du har i appen som eier den. På datamaskinen er den samme appen OpenPDF, installert med Openbase-launcheren. Bygger på PdfCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "PDF som app: PdfCraft for PDF-ene i arbeidsområdet ditt, i nettleseren og som OpenPDF på datamaskinen."
+}

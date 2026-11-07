@@ -1,0 +1,6 @@
+{
+  "name": "PDF",
+  "subtitle": "PDFs from your drive, with PdfCraft",
+  "description": "PDF opens every PDF of your workspace with PdfCraft, full screen: read, search, annotate, arrange and rotate pages, fill in forms and sign. Every save is a new version of the file, with the rights you have in the app that holds it. On your computer, the same app is OpenPDF, installed with the Openbase launcher. Built on PdfCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "PDF as an app: PdfCraft for the PDFs of your workspace, in the browser and as OpenPDF on your computer."
+}

@@ -1,0 +1,22 @@
+[package]
+name = "openbase-pdf-shell"
+description = "OpenPDF: PdfCraft with the drive of every Openbase workspace and the person's assistant"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+pdfcraft-ui-egui = { workspace = true }
+pdfcraft-automation = { workspace = true }
+openbase-desktop = { path = "../openbase-desktop" }
+openbase-desktop-egui = { path = "../openbase-desktop-egui" }
+eframe = { workspace = true }
+egui = { workspace = true }
+craft-ui = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+url = "2"
