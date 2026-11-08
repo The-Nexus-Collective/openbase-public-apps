@@ -58,8 +58,36 @@ document a record holds (`document`).
   person's own files) and opens it; the Files view offers it under "New"
   (`opens.create`).
 
-The editor runs BetterOffice's worker engine, also in a co-editing room: the
-room is seeded from its replica asynchronously.
+The editor runs BetterOffice's worker engine, always collaborative: the room
+is seeded from its replica asynchronously.
+
+## Donna in the editor
+
+In an open spreadsheet the assistant works with BetterOffice's own agent tools
+(`xlsx_read_range`, `xlsx_write_range`, `xlsx_format`, `xlsx_sort`, …), which the
+editor offers through `document.assist`. Donna edits as a second collaborator
+on the editor's replica: her changes appear live, reach everyone in the room,
+are saved with the file and are selected in the editor. `xlsx_preview` shows
+her a picture of a range she changed.
+
+BetterOffice refuses structural changes in a collaborative workbook (rows and
+columns, sheets, charts, conditional formats, defined names, filters). Those
+tools run on a standalone copy of what the editor holds and are stored with
+`document.replace` as a new version, which opens again for everyone editing.
+
+Undo and Redo (toolbar and Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y) take back the
+latest change, the person's or Donna's (`src/canvas/agent/history.ts`). Donna's
+go back through her copy's history, which leaves what the person changed
+meanwhile. A change stored as a new version is taken back through the file's
+versions.
+
+The tool layer is BetterOffice's `packages/agents` at the `upstream` release,
+vendored into `src/canvas/agent/betteroffice/` by `fork/sync.sh`. The script
+checks out the tag from the manifest, copies the files and applies this
+fork's edits (font size and color in `xlsx_format`, no node APIs). Each edit
+must match, so a new release that moved the code fails loudly. To take over a
+new BetterOffice release, raise `upstream.tag` and run
+`OPENBASE_DESKTOP_SDK=<openbase>/desktop fork/sync.sh`.
 
 ## Development
 

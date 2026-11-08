@@ -1,4 +1,6 @@
 {
+  // No noUncheckedIndexedAccess: BetterOffice's sources the app is a fork of
+  // (src/canvas/agent/betteroffice, fork/sync.sh) are written without it.
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
@@ -6,11 +8,10 @@
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
     "strict": true,
-    "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
     "isolatedModules": true,
     "noEmit": true,
-    "types": ["vite/client"]
+    "types": ["vite/client", "node"]
   },
   "include": ["openbase.app.ts", "server", "src", "tests"]
 }
