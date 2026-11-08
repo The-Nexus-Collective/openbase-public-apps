@@ -15,6 +15,8 @@ import { PhoneFrame, usePhone } from './phone'
 const COLUMN: CSSProperties = { display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }
 const FILL: CSSProperties = { flex: 1, minHeight: 0, width: '100%' }
 const TRANSLATIONS = { de, pl, nb, no: nb }
+/** Donna's changes are stored as a version once she paused this long, so none is lost and each can be gone back to. */
+const AGENT_SAVE_MS = 3_000
 
 function translations(locale: string) {
   const lang = locale.toLowerCase().split(/[-_]/)[0]
@@ -44,6 +46,8 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const dirty = useRef(false)
+  const agentSave = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const storeRef = useRef<() => Promise<boolean>>(async () => false)
   const file = useMemo(() => new Uint8Array(document.bytes), [document])
   const [ready, setReady] = useState(false)
   const editorHistory = useRef<EditorHistory | null>(null)
@@ -55,6 +59,11 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
       changed: () => {
         dirty.current = true
         document.changed()
+        if (agentSave.current) clearTimeout(agentSave.current)
+        agentSave.current = setTimeout(() => {
+          agentSave.current = null
+          void storeRef.current()
+        }, AGENT_SAVE_MS)
       },
       content: async () => (api.current ? await api.current.save() : null),
       replace: (bytes) => document.replace(bytes),
@@ -77,7 +86,13 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
     document.provide(async () => (api.current ? await api.current.save() : null))
   }, [document])
 
-  useEffect(() => () => agent.dispose(), [agent])
+  useEffect(
+    () => () => {
+      agent.dispose()
+      if (agentSave.current) clearTimeout(agentSave.current)
+    },
+    [agent],
+  )
 
   useEffect(
     () => () => {
@@ -92,6 +107,9 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
     dirty.current = false
     return true
   }
+  useEffect(() => {
+    storeRef.current = store
+  })
 
   const done = async () => {
     setBusy(true)

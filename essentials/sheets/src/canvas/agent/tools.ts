@@ -34,9 +34,9 @@ const LIVE = new Set([
 ])
 
 const AS_NEW_VERSION =
-  ' In the open spreadsheet this is saved as a new version right away, and the editor opens again with it for everyone in it; read again (xlsx_outline) before the next change.'
+  ' In the open spreadsheet this is kept as a new version of the file; carry on with xlsx_outline, which gives its new version.'
 const REPLACED =
-  'Saved as a new version: the spreadsheet opens again with this change for everyone in it. Read it again (xlsx_outline) for the current version before the next change. Undo in the editor does not take this back; the previous version stays in the file history.'
+  'Kept as a new version of the file, which the editor shows now. Carry on with xlsx_outline for its current version. Undo in the editor does not take this back; the previous version stays in the file history.'
 
 type Entry = { name: string; description: string; schema: z.ZodObject<z.ZodRawShape>; readOnly: boolean; live: boolean; run: (args: never) => CallToolResult | Promise<CallToolResult> }
 
