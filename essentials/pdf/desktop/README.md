@@ -65,7 +65,7 @@ cargo test -p openbase-pdf-shell
 A package, as the build machines make it:
 
 ```bash
-OPENBASE_DESKTOP_VERSION=26.11.9360 desktop/build.sh linux-x86_64 out/
+OPENBASE_DESKTOP_VERSION=1.0.0 desktop/build.sh linux-x86_64 out/
 ```
 
 | Target | Package |

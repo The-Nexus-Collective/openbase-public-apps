@@ -49,6 +49,7 @@ pub(crate) fn show(shell: &mut Shell, ui: &mut egui::Ui) {
                     if shell.account.signed_in() && shell.account.person_menu(ui, &p) {
                         shell.signed_out();
                     }
+                    shell.updates.button(ui, &p);
                 });
             });
         });
