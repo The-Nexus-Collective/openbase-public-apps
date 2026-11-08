@@ -5,7 +5,7 @@ import { create, fileName, open, settled, type Saved, type Source } from './file
 import { readSlides, replaceText, setNotes } from './pptx'
 import { writePptx } from './write-pptx'
 
-const file = f.string({ maxLength: 100, label: 'File', description: 'Id of the presentation in the drive (from listPresentations, createPresentation or the open dialog)' })
+const file = f.string({ maxLength: 100, label: 'File', description: 'Id of the presentation in the drive (from listPresentations, createPresentation, the open dialog, or the open editor page /edit/<id>)' })
 const document = f.document({ formats: ['pptx'], label: 'Document', description: 'A grant for a presentation another app holds, as the shell or the assistant hands it over; instead of file' })
 const source = (input: Source): Source => ({ file: input.file, document: input.document })
 const version = f.number({ integer: true, min: 1, label: 'Version', description: 'The drive version read before; the change is refused if the file moved on' })
@@ -26,7 +26,7 @@ const result = (saved: Saved) =>
 const listPresentations = defineAction(
   app,
   {
-    description: 'Lists the PowerPoint presentations (.pptx) in the drive the person may read, newest first; with query only those whose name holds every word of it',
+    description: 'Lists the PowerPoint presentations (.pptx) in the drive the person may read, newest first, each with the name of its folder (place); with query only those whose name holds every word of it',
     effect: 'read',
     input: { query: f.string({ maxLength: 200, label: 'Search', description: 'Words the file name holds' }) },
   },
@@ -36,11 +36,13 @@ const listPresentations = defineAction(
       .filter((e) => !e.attachedTo)
       .filter((e) => words.every((w) => String(e.name).toLowerCase().includes(w)))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    const places = new Map((await ctx.drive.list('folder')).map((d) => [d.id, String(d.name)]))
     return {
       presentations: files.map((e) => ({
         id: e.id,
         name: String(e.name),
         folder: typeof e.folder === 'string' ? e.folder : null,
+        place: typeof e.folder === 'string' ? (places.get(e.folder) ?? null) : null,
         size: Number(e.size ?? 0),
         version: e.version,
         updatedAt: e.updatedAt,

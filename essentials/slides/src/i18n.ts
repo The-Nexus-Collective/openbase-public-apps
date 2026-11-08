@@ -24,6 +24,15 @@ const en = {
   components: 'Components and licenses',
   componentsHint: 'Every open-source component this app ships, with its license and the full license text.',
   licensesFooter: 'Built on BetterOffice, open source under Apache-2.0.',
+  search: 'Search presentations',
+  noMatches: 'No presentation matches',
+  start: 'Start a new presentation',
+  blank: 'Blank presentation',
+  blankHint: 'Just a title slide',
+  recent: 'Recent presentations',
+  place: 'Location',
+  myFiles: 'My files',
+  createdBy: 'Created by',
 }
 
 export type Strings = typeof en
@@ -52,6 +61,15 @@ const de: Strings = {
   components: 'Komponenten und Lizenzen',
   componentsHint: 'Jede Open-Source-Komponente dieser App mit ihrer Lizenz und dem vollständigen Lizenztext.',
   licensesFooter: 'Basiert auf BetterOffice, Open Source unter Apache-2.0.',
+  search: 'Präsentationen durchsuchen',
+  noMatches: 'Keine Präsentation passt',
+  start: 'Neue Präsentation beginnen',
+  blank: 'Leere Präsentation',
+  blankHint: 'Nur eine Titelfolie',
+  recent: 'Zuletzt geändert',
+  place: 'Ort',
+  myFiles: 'Meine Dateien',
+  createdBy: 'Erstellt von',
 }
 
 const pl: Strings = {
@@ -78,6 +96,15 @@ const pl: Strings = {
   components: 'Komponenty i licencje',
   componentsHint: 'Każdy komponent open source tej aplikacji z licencją i pełnym tekstem licencji.',
   licensesFooter: 'Oparte na BetterOffice, open source na licencji Apache-2.0.',
+  search: 'Szukaj prezentacji',
+  noMatches: 'Żadna prezentacja nie pasuje',
+  start: 'Utwórz nową prezentację',
+  blank: 'Pusta prezentacja',
+  blankHint: 'Tylko slajd tytułowy',
+  recent: 'Ostatnio zmieniane',
+  place: 'Lokalizacja',
+  myFiles: 'Moje pliki',
+  createdBy: 'Utworzył(a)',
 }
 
 const nb: Strings = {
@@ -104,6 +131,15 @@ const nb: Strings = {
   components: 'Komponenter og lisenser',
   componentsHint: 'Hver komponent med åpen kildekode i denne appen, med lisens og full lisenstekst.',
   licensesFooter: 'Bygget på BetterOffice, åpen kildekode under Apache-2.0.',
+  search: 'Søk i presentasjoner',
+  noMatches: 'Ingen presentasjoner passer',
+  start: 'Start en ny presentasjon',
+  blank: 'Tom presentasjon',
+  blankHint: 'Bare et tittellysbilde',
+  recent: 'Sist endret',
+  place: 'Plassering',
+  myFiles: 'Mine filer',
+  createdBy: 'Opprettet av',
 }
 
 const LOCALES: Record<string, Strings> = { en, de, nb, pl }
@@ -130,4 +166,40 @@ export function sizeText(bytes: number, locale: string): string {
   if (bytes < 1024) return `${bytes} B`
   const kb = bytes / 1024
   return kb < 1024 ? `${Math.round(kb).toLocaleString(locale)} KB` : `${(kb / 1024).toLocaleString(locale, { maximumFractionDigits: 1 })} MB`
+}
+
+/** When a file changed, as a phone's file list says it: the time today, the day this year, else the date. */
+export function whenText(iso: string, locale: string, now = new Date()): string {
+  const at = new Date(iso)
+  if (Number.isNaN(at.getTime())) return ''
+  if (at.toDateString() === now.toDateString()) return at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+  if (at.getFullYear() === now.getFullYear()) return at.toLocaleDateString(locale, { day: 'numeric', month: 'short' })
+  return at.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/** What a new file starts from: its name in the gallery, a line about it, and the input of the create action. */
+export type Template = { id: string; name: string; hint: string; input: Record<string, string> }
+
+const TEMPLATES: Record<string, Template[]> = {
+  en: [
+    { id: 'project', name: 'Project presentation', hint: 'Goal, plan, team and next steps', input: { title: 'Project presentation', subtitle: 'What we want to achieve', outline: '# Goal\n- \n# Plan\n- \n# Team\n- \n# Next steps\n- ' } },
+    { id: 'update', name: 'Team update', hint: 'Done, in progress, blockers, next week', input: { title: 'Team update', subtitle: 'Where we stand', outline: '# Done\n- \n# In progress\n- \n# Blockers\n- \n# Next week\n- ' } },
+  ],
+  de: [
+    { id: 'project', name: 'Projektvorstellung', hint: 'Ziel, Plan, Team und nächste Schritte', input: { title: 'Projektvorstellung', subtitle: 'Was wir erreichen wollen', outline: '# Ziel\n- \n# Plan\n- \n# Team\n- \n# Nächste Schritte\n- ' } },
+    { id: 'update', name: 'Team-Update', hint: 'Erledigt, in Arbeit, Hindernisse, nächste Woche', input: { title: 'Team-Update', subtitle: 'Wo wir stehen', outline: '# Erledigt\n- \n# In Arbeit\n- \n# Hindernisse\n- \n# Nächste Woche\n- ' } },
+  ],
+  pl: [
+    { id: 'project', name: 'Prezentacja projektu', hint: 'Cel, plan, zespół i kolejne kroki', input: { title: 'Prezentacja projektu', subtitle: 'Co chcemy osiągnąć', outline: '# Cel\n- \n# Plan\n- \n# Zespół\n- \n# Kolejne kroki\n- ' } },
+    { id: 'update', name: 'Aktualizacja zespołu', hint: 'Zrobione, w toku, przeszkody, następny tydzień', input: { title: 'Aktualizacja zespołu', subtitle: 'Gdzie jesteśmy', outline: '# Zrobione\n- \n# W toku\n- \n# Przeszkody\n- \n# Następny tydzień\n- ' } },
+  ],
+  nb: [
+    { id: 'project', name: 'Prosjektpresentasjon', hint: 'Mål, plan, team og neste steg', input: { title: 'Prosjektpresentasjon', subtitle: 'Hva vi vil oppnå', outline: '# Mål\n- \n# Plan\n- \n# Team\n- \n# Neste steg\n- ' } },
+    { id: 'update', name: 'Teamoppdatering', hint: 'Ferdig, pågår, hindringer, neste uke', input: { title: 'Teamoppdatering', subtitle: 'Hvor vi står', outline: '# Ferdig\n- \n# Pågår\n- \n# Hindringer\n- \n# Neste uke\n- ' } },
+  ],
+}
+
+export function useTemplates(): Template[] {
+  const lang = useShellContext().locale.toLowerCase().split(/[-_]/)[0] ?? 'en'
+  return TEMPLATES[lang === 'no' || lang === 'nn' ? 'nb' : lang] ?? TEMPLATES.en!
 }

@@ -6,6 +6,8 @@ import { BUNDLED_FONTS, loadBundledFontBytes } from '@betteroffice/fonts'
 import de from './locales/de'
 import nb from './locales/nb'
 import pl from './locales/pl'
+import { slideTools } from './assist'
+import { PhoneFrame, usePhone } from './phone'
 
 const COLUMN: CSSProperties = { display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }
 const FILL: CSSProperties = { flex: 1, minHeight: 0, width: '100%' }
@@ -64,6 +66,10 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   const api = useRef<PptxAsyncEditorApi | null>(null)
   const provider = useRef<CollaborationProvider | null>(null)
   const collab = document.collaboration
+  const phone = usePhone()
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const dirty = useRef(false)
 
   useEffect(() => {
     document.ownSave()
@@ -71,6 +77,32 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   }, [document])
 
   useEffect(() => () => provider.current?.destroy(), [])
+
+  useEffect(
+    () =>
+      document.assist({
+        tools: slideTools(() => api.current, document.writable),
+        state: () => `The presentation "${document.name}" is open.`,
+      }),
+    [document],
+  )
+
+  const store = async () => {
+    if (!api.current || !(await document.save(await api.current.save()))) return false
+    dirty.current = false
+    return true
+  }
+
+  const done = async () => {
+    setBusy(true)
+    try {
+      await api.current?.version()
+      await new Promise((settled) => setTimeout(settled, 100))
+      if (!dirty.current || (await store())) setEditing(false)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const collaboration = useMemo(
     () =>
@@ -92,14 +124,14 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   )
 
   if (!faces) return null
-  return (
+  const editor = (
     <div style={COLUMN}>
       <PptxEditor
         style={FILL}
         file={document.bytes}
         fonts={faces}
         fileName={document.name}
-        readOnly={!document.writable}
+        readOnly={!document.writable || (phone && !editing)}
         downloadOnSave={false}
         onReady={(ready) => {
           api.current = ready
@@ -108,13 +140,22 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
           }
         }}
         onSaveRequest={async () => {
-          if (api.current) await document.save(await api.current.save())
+          await store()
           return false
         }}
-        onDocumentChange={() => document.changed()}
+        onDocumentChange={() => {
+          dirty.current = true
+          document.changed()
+        }}
         {...(collaboration ? { collaboration } : {})}
         i18n={translations(context.locale)}
       />
     </div>
+  )
+  if (!phone) return editor
+  return (
+    <PhoneFrame editing={editing} writable={document.writable} busy={busy} locale={context.locale} onEdit={() => setEditing(true)} onDone={() => void done()}>
+      {editor}
+    </PhoneFrame>
   )
 }

@@ -8,10 +8,10 @@ import { OpenPage } from './pages/open'
 
 mountApp({
   pages: {
-    '/': { title: 'OpenSheets', icon: 'sheet', component: HomePage },
+    '/': { title: 'OpenSheets', icon: 'sheet', sidebar: false, component: HomePage },
     '/edit/:file': { title: 'Spreadsheet', titles: titles('document'), icon: 'sheet', sidebar: false, component: EditPage },
     '/open/:file': { title: 'Spreadsheet', titles: titles('document'), icon: 'sheet', sidebar: false, component: OpenPage },
     '/new/:folder': { title: 'New spreadsheet', titles: titles('newDocument'), icon: 'sheet', sidebar: false, component: NewPage },
-    '/licenses': { title: 'Open-source licenses', titles: titles('licenses'), icon: 'code', component: LicensesPage },
+    '/licenses': { title: 'Open-source licenses', titles: titles('licenses'), icon: 'code', nav: false, sidebar: false, component: LicensesPage },
   },
 })

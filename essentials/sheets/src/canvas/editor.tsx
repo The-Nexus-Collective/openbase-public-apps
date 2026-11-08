@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { CanvasComponentProps, CanvasContext, CanvasDocument } from '@openbase/app-sdk/canvas'
 import { XlsxEditor, type XlsxAsyncEditorApi } from '@betteroffice/xlsx-react'
 import { CollaborationProvider, type AsyncReplicaAdapter, type CollaborationReplica } from '@betteroffice/xlsx/collaboration'
 import de from './locales/de'
 import nb from './locales/nb'
 import pl from './locales/pl'
+import { SheetAssist } from './assist'
+import { PhoneFrame, usePhone } from './phone'
 
 const COLUMN: CSSProperties = { display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }
 const FILL: CSSProperties = { flex: 1, minHeight: 0, width: '100%' }
@@ -33,7 +35,20 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   const api = useRef<XlsxAsyncEditorApi | null>(null)
   const provider = useRef<CollaborationProvider | null>(null)
   const collab = document.collaboration
+  const phone = usePhone()
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const dirty = useRef(false)
   const file = useMemo(() => new Uint8Array(document.bytes), [document])
+  const [ready, setReady] = useState(false)
+  const assist = useMemo(() => new SheetAssist(() => api.current), [])
+  const plugins = useMemo(() => [assist.plugin], [assist])
+
+  useEffect(() => {
+    if (!ready) return
+    void assist.refresh()
+    return document.assist({ tools: assist.tools(document.writable), state: () => assist.state() })
+  }, [ready, assist, document])
 
   useEffect(() => {
     document.ownSave()
@@ -41,6 +56,23 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   }, [document])
 
   useEffect(() => () => provider.current?.destroy(), [])
+
+  const store = async () => {
+    if (!api.current || !(await document.save(await api.current.save()))) return false
+    dirty.current = false
+    return true
+  }
+
+  const done = async () => {
+    setBusy(true)
+    try {
+      await api.current?.version()
+      await new Promise((settled) => setTimeout(settled, 100))
+      if (!dirty.current || (await store())) setEditing(false)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const collaboration = useMemo(
     () =>
@@ -61,28 +93,40 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
     [collab],
   )
 
-  return (
+  const editor = (
     <div style={COLUMN}>
       <XlsxEditor
         style={FILL}
         file={file}
         fileName={document.name}
-        readOnly={!document.writable}
+        readOnly={!document.writable || (phone && !editing)}
         downloadOnSave={false}
+        plugins={plugins}
         onReady={(ready) => {
           api.current = ready
+          setReady(true)
           return () => {
             api.current = null
+            setReady(false)
           }
         }}
         onSaveRequest={async () => {
-          if (api.current) await document.save(await api.current.save())
+          await store()
           return false
         }}
-        onDocumentChange={() => document.changed()}
+        onDocumentChange={() => {
+          dirty.current = true
+          document.changed()
+        }}
         {...(collaboration ? { collaboration } : {})}
         i18n={translations(context.locale)}
       />
     </div>
+  )
+  if (!phone) return editor
+  return (
+    <PhoneFrame editing={editing} writable={document.writable} busy={busy} locale={context.locale} onEdit={() => setEditing(true)} onDone={() => void done()}>
+      {editor}
+    </PhoneFrame>
   )
 }

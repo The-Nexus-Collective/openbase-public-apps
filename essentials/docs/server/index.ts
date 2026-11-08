@@ -7,7 +7,7 @@ import { blocksFromMarkdown, writeDocx } from './write-docx'
 
 type Ctx = ActionContext<typeof app.collections>
 
-const file = f.string({ maxLength: 100, label: 'File', description: 'Id of the Word file in the drive (from listDocuments, createDocument or the open dialog)' })
+const file = f.string({ maxLength: 100, label: 'File', description: 'Id of the Word file in the drive (from listDocuments, createDocument, the open dialog, or the open editor page /edit/<id>)' })
 const document = f.document({ formats: ['docx'], label: 'Document', description: 'A grant for a Word file another app holds, as the shell or the assistant hands it over; instead of file' })
 const source = (input: Source): Source => ({ file: input.file, document: input.document })
 
@@ -28,7 +28,7 @@ const result = (saved: Saved) =>
 const listDocuments = defineAction(
   app,
   {
-    description: 'Lists the Word documents (.docx) in the drive the person may read, newest first; with query only those whose name holds every word of it',
+    description: 'Lists the Word documents (.docx) in the drive the person may read, newest first, each with the name of its folder (place); with query only those whose name holds every word of it',
     effect: 'read',
     input: { query: f.string({ maxLength: 200, label: 'Search', description: 'Words the file name holds' }) },
   },
@@ -38,11 +38,13 @@ const listDocuments = defineAction(
       .filter((e) => !e.attachedTo)
       .filter((e) => words.every((w) => String(e.name).toLowerCase().includes(w)))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    const places = new Map((await ctx.drive.list('folder')).map((d) => [d.id, String(d.name)]))
     return {
       documents: files.map((e) => ({
         id: e.id,
         name: String(e.name),
         folder: typeof e.folder === 'string' ? e.folder : null,
+        place: typeof e.folder === 'string' ? (places.get(e.folder) ?? null) : null,
         size: Number(e.size ?? 0),
         version: e.version,
         updatedAt: e.updatedAt,

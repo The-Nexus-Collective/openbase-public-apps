@@ -4,7 +4,7 @@ import app from '../openbase.app'
 import { create, fileName, open, refusing, type Saved, type Source } from './files'
 import { extract, fill, info, merge, remove, reorder, rotate, write } from './pdf'
 
-const file = f.string({ maxLength: 100, label: 'File', description: 'Id of the PDF in the drive (from listPdfs, createPdf or the open dialog)' })
+const file = f.string({ maxLength: 100, label: 'File', description: 'Id of the PDF in the drive (from listPdfs, createPdf, the open dialog, or the open page /open/<id>)' })
 const document = f.document({ formats: ['pdf'], label: 'Document', description: 'A grant for a PDF another app holds, as the shell or the assistant hands it over; instead of file' })
 const version = f.number({ integer: true, min: 1, label: 'Version', description: 'The version of the drive file the change was decided on (from readPdf); refused when the file has another one now' })
 const pages = f.json<number[]>({ required: true, label: 'Pages', description: 'Page numbers as people count them, from 1' })

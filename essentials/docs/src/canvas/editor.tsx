@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { CanvasComponentProps, CanvasContext, CanvasDocument } from '@openbase/app-sdk/canvas'
-import { configureDefaultFonts, DocxEditor, EditorToolbar, type DocxEditorRef } from '@betteroffice/docx-react'
+import { configureDefaultFonts, DocxEditor, EditorToolbar, ToolbarCommand, ToolbarSeparator, type DocxEditorRef } from '@betteroffice/docx-react'
 import { CollaborationProvider, type CollaborationReplica } from '@betteroffice/docx/collaboration'
 import './preflight.css'
 import '@betteroffice/docx-react/styles.css'
@@ -8,6 +8,8 @@ import './theme.css'
 import de from './locales/de'
 import nb from './locales/nb'
 import pl from './locales/pl'
+import { docTools } from './assist'
+import { PhoneFrame, usePhone } from './phone'
 
 configureDefaultFonts({ load: () => import('@betteroffice/fonts') })
 
@@ -22,6 +24,28 @@ const CHROME = (
     <EditorToolbar.Toolbar />
   </EditorToolbar>
 )
+
+/** On a phone the formatting people reach for while typing, in one short row. */
+const PHONE_CHROME = (
+  <EditorToolbar>
+    <EditorToolbar.Toolbar>
+      <ToolbarCommand id="undo" />
+      <ToolbarCommand id="redo" />
+      <ToolbarSeparator />
+      <ToolbarCommand id="bold" />
+      <ToolbarCommand id="italic" />
+      <ToolbarCommand id="underline" />
+      <ToolbarCommand id="textColor" />
+      <ToolbarSeparator />
+      <ToolbarCommand id="bulletList" />
+      <ToolbarCommand id="numberedList" />
+      <ToolbarCommand id="alignment" />
+    </EditorToolbar.Toolbar>
+  </EditorToolbar>
+)
+
+/** A page as wide as the phone; 816 px is a Letter page at 100 %, A4 is a little narrower. */
+const fitZoom = () => Math.min(1, Math.max(0.3, (window.innerWidth - 16) / 816))
 
 const TRANSLATIONS = { de, pl, nb, no: nb }
 
@@ -45,6 +69,10 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   const ref = useRef<DocxEditorRef>(null)
   const provider = useRef<CollaborationProvider | null>(null)
   const collab = document.collaboration
+  const phone = usePhone()
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const dirty = useRef(false)
 
   useEffect(() => {
     document.ownSave()
@@ -55,6 +83,40 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   }, [document])
 
   useEffect(() => () => provider.current?.destroy(), [])
+
+  const assistant = context.assistant ?? 'Assistant'
+  useEffect(
+    () =>
+      document.assist({
+        tools: docTools(() => ref.current, assistant, document.writable),
+        state: () => `The document "${document.name}" is open.`,
+      }),
+    [document, assistant],
+  )
+
+  useEffect(() => {
+    if (!phone) return
+    const fit = () => ref.current?.setZoom(fitZoom())
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [phone])
+
+  const store = async () => {
+    const bytes = await ref.current?.save()
+    if (!bytes || !(await document.save(new Uint8Array(bytes)))) return false
+    dirty.current = false
+    return true
+  }
+
+  const done = async () => {
+    setBusy(true)
+    try {
+      await ref.current?.flushPendingInput()
+      if (!dirty.current || (await store())) setEditing(false)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const collaboration = useMemo(
     () =>
@@ -76,26 +138,36 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
     [collab],
   )
 
-  return (
+  const editor = (
     <DocxEditor
       ref={ref}
       style={FULL}
       documentBuffer={document.bytes}
       readOnly={!document.writable}
+      mode={phone && !editing ? 'viewing' : 'editing'}
       author={document.author}
       documentName={baseName(document.name)}
       documentNameEditable={false}
-      {...(document.writable ? { toolbar: CHROME } : {})}
+      {...(document.writable ? { toolbar: phone ? (editing ? PHONE_CHROME : null) : CHROME } : {})}
+      {...(phone ? { initialZoom: fitZoom(), showZoomControl: false, showOutlineButton: false } : {})}
       downloadOnSave={false}
       onSaveRequest={async () => {
-        const bytes = await ref.current?.save()
-        if (bytes) await document.save(new Uint8Array(bytes))
+        await store()
         return false
       }}
-      onDocumentChange={() => document.changed()}
+      onDocumentChange={() => {
+        dirty.current = true
+        document.changed()
+      }}
       {...(collaboration ? { collaboration } : {})}
       colorMode={context.theme}
       i18n={translations(context.locale)}
     />
+  )
+  if (!phone) return editor
+  return (
+    <PhoneFrame editing={editing} writable={document.writable} busy={busy} locale={context.locale} onEdit={() => setEditing(true)} onDone={() => void done()}>
+      {editor}
+    </PhoneFrame>
   )
 }

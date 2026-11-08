@@ -5,7 +5,7 @@ import { create, fileName, open, settled, type Saved, type Source } from './file
 import { emptyWorkbook, sheetName } from './write-xlsx'
 import { parseRows, readSheet, writeCells } from './xlsx'
 
-const file = f.string({ maxLength: 100, label: 'File', description: 'Id of the spreadsheet in the drive (from listSpreadsheets, createSpreadsheet or the open dialog)' })
+const file = f.string({ maxLength: 100, label: 'File', description: 'Id of the spreadsheet in the drive (from listSpreadsheets, createSpreadsheet, the open dialog, or the open editor page /edit/<id>)' })
 const document = f.document({ formats: ['xlsx'], label: 'Document', description: 'A grant for a spreadsheet another app holds, as the shell or the assistant hands it over; instead of file' })
 const source = (input: Source): Source => ({ file: input.file, document: input.document })
 const sheet = f.string({ maxLength: 100, label: 'Sheet', description: 'Sheet name; without it the first sheet' })
@@ -22,7 +22,7 @@ const result = (saved: Saved) =>
 const listSpreadsheets = defineAction(
   app,
   {
-    description: 'Lists the Excel spreadsheets (.xlsx) in the drive the person may read, newest first; with query only those whose name holds every word of it',
+    description: 'Lists the Excel spreadsheets (.xlsx) in the drive the person may read, newest first, each with the name of its folder (place); with query only those whose name holds every word of it',
     effect: 'read',
     input: { query: f.string({ maxLength: 200, label: 'Search', description: 'Words the file name holds' }) },
   },
@@ -32,11 +32,13 @@ const listSpreadsheets = defineAction(
       .filter((e) => !e.attachedTo)
       .filter((e) => words.every((w) => String(e.name).toLowerCase().includes(w)))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    const places = new Map((await ctx.drive.list('folder')).map((d) => [d.id, String(d.name)]))
     return {
       spreadsheets: files.map((e) => ({
         id: e.id,
         name: String(e.name),
         folder: typeof e.folder === 'string' ? e.folder : null,
+        place: typeof e.folder === 'string' ? (places.get(e.folder) ?? null) : null,
         size: Number(e.size ?? 0),
         version: e.version,
         updatedAt: e.updatedAt,
