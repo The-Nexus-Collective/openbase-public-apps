@@ -4,7 +4,7 @@ OpenPDF is Openbase's edition of PdfCraft ([storytold/pdfcraft](https://github.c
 by the PdfCraft authors, MIT OR Apache-2.0) for the PDFs of a workspace. It opens a PDF from Files
 or any app that holds one (`opens: pdf` on `/open/:file`), full screen; every save is a new
 version of the file, with the rights the person has in the app that holds it. OpenPDF is an
-official Openbase.one app that every workspace starts with; it keeps no records of its own.
+official Openbase.one app that workspaces install from the App Store; it keeps no records of its own.
 
 ## Variants
 
@@ -75,7 +75,7 @@ openbase dev        # locally, on preview data
 openbase design     # design.json to the platform; it publishes only a confirmed design
 openbase deploy     # push, build and checks
 openbase test       # tests/ against the preview build
-openbase publish    # the next App Store version; it stays official and preinstalled
+openbase publish    # the next App Store version; it stays official
 ```
 
 After a dependency changed, `openbase notices` writes `THIRD-PARTY-NOTICES.md` and

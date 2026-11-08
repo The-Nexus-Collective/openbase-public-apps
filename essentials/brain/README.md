@@ -4,7 +4,7 @@ What a workspace knows, as pages. People and the assistant hand in knowledge
 (a decision, a meeting summary, a document, a correction); the app sorts each
 piece onto the page of its subject, keeps every earlier state of every page,
 and says where each statement came from. Brain is an official Openbase.one app
-that every workspace starts with.
+that workspaces install from the App Store.
 
 ## Data
 
@@ -62,7 +62,7 @@ openbase dev        # locally, on preview data
 openbase design     # design.json to the platform; it publishes only a confirmed design
 openbase deploy     # push, build and checks
 openbase test       # tests/ against the preview build
-openbase publish    # the next App Store version; it stays official and preinstalled
+openbase publish    # the next App Store version; it stays official
 ```
 
 ## Parity with the Company Brain in the shell

@@ -71,7 +71,7 @@ openbase dev        # locally, on preview data
 openbase design     # design.json to the platform; it publishes only a confirmed design
 openbase deploy     # push, build and checks
 openbase test       # tests/ against the preview build
-openbase publish    # the next App Store version; it stays official and preinstalled
+openbase publish    # the next App Store version; it stays official
 ```
 
 After a dependency changed, `openbase notices` writes `THIRD-PARTY-NOTICES.md` and
