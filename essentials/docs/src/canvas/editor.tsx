@@ -8,12 +8,18 @@ import './theme.css'
 import de from './locales/de'
 import nb from './locales/nb'
 import pl from './locales/pl'
-import { docTools } from './assist'
+import { DocAssist } from './assist'
+import { DocHistory } from './agent/history'
+import { asyncOf, SharedReplica } from './agent/replica'
+import { DocAgent } from './agent/tools'
+import { editorHistory as ownHistory, HistoryChrome, useHistoryKeys } from './undo'
 import { PhoneFrame, usePhone } from './phone'
 
 configureDefaultFonts({ load: () => import('@betteroffice/fonts') })
 
 const FULL: CSSProperties = { height: '100%', width: '100%' }
+/** Donna's changes are stored as a version once she paused this long, so none is lost and each can be gone back to. */
+const AGENT_SAVE_MS = 3_000
 
 /** The shell's header names the file, so the editor keeps only its menus, in one row with the formatting rail. */
 const CHROME = (
@@ -56,6 +62,9 @@ function translations(locale: string) {
 
 const baseName = (name: string) => name.replace(/\.docx$/i, '')
 
+/** A Yrs client id of this window alone, for a document nobody else has open. */
+const ownClientId = () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) + 1
+
 export function Editor({ context, document }: CanvasComponentProps) {
   return document ? <DocumentEditor key={document.key} document={document} context={context} /> : null
 }
@@ -63,18 +72,52 @@ export function Editor({ context, document }: CanvasComponentProps) {
 /**
  * A Word file of the drive or of an app record: the shell holds the session,
  * the lock or the room, versions, rights and the file's name; the editor
- * brings its own Save and joins the room when others edit too.
+ * brings its own Save. The editor is always a collaborative replica: Donna
+ * edits beside the person as a second collaborator (agent/), also when
+ * nobody else has the file open.
  */
 function DocumentEditor({ document, context }: { document: CanvasDocument; context: CanvasContext }) {
   const ref = useRef<DocxEditorRef>(null)
   const provider = useRef<CollaborationProvider | null>(null)
+  const shared = useRef<SharedReplica | null>(null)
   const collab = document.collaboration
   const phone = usePhone()
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const dirty = useRef(false)
+  const agentSave = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const storeRef = useRef<() => Promise<boolean>>(async () => false)
   // The shell sends the document again when its room changes; a new buffer would reopen the editor and drop the work on screen.
   const [bytes] = useState(document.bytes)
+  const assistant = context.assistant ?? 'Assistant'
+
+  const { agent, history } = useMemo(() => {
+    let history: DocHistory | null = null
+    const agent = new DocAgent({
+      bytes: new Uint8Array(bytes).slice(),
+      author: () => assistant,
+      shared: () => shared.current,
+      changed: () => {
+        dirty.current = true
+        document.changed()
+        if (agentSave.current) clearTimeout(agentSave.current)
+        agentSave.current = setTimeout(() => {
+          agentSave.current = null
+          void storeRef.current()
+        }, AGENT_SAVE_MS)
+      },
+      undoable: (session) => history?.agentChanged(session),
+    })
+    history = new DocHistory(() => {
+      try {
+        return ref.current ? ownHistory(ref.current.commands) : null
+      } catch {
+        return null
+      }
+    }, agent)
+    return { agent, history }
+  }, [document, bytes, assistant])
+  const assist = useMemo(() => new DocAssist(() => ref.current, agent, () => shared.current), [agent])
 
   useEffect(() => {
     document.ownSave()
@@ -84,17 +127,30 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
     })
   }, [document])
 
-  useEffect(() => () => provider.current?.destroy(), [])
-
-  const assistant = context.assistant ?? 'Assistant'
   useEffect(
     () =>
       document.assist({
-        tools: docTools(() => ref.current, assistant, document.writable),
-        state: () => `The document "${document.name}" is open.`,
+        tools: assist.tools(document.writable),
+        state: () => [`The document "${document.name}" is open.`, assist.state()].filter(Boolean).join(' '),
         replaces: ['readDocument', 'replaceInDocument', 'insertIntoDocument'],
       }),
-    [document, assistant],
+    [document, assist],
+  )
+
+  useEffect(
+    () => () => {
+      agent.dispose()
+      if (agentSave.current) clearTimeout(agentSave.current)
+    },
+    [agent],
+  )
+
+  useEffect(
+    () => () => {
+      provider.current?.destroy()
+      shared.current?.destroy()
+    },
+    [],
   )
 
   useEffect(() => {
@@ -105,11 +161,15 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   }, [phone])
 
   const store = async () => {
+    await shared.current?.settled()
     const bytes = await ref.current?.save()
     if (!bytes || !(await document.save(new Uint8Array(bytes)))) return false
     dirty.current = false
     return true
   }
+  useEffect(() => {
+    storeRef.current = store
+  })
 
   const done = async () => {
     setBusy(true)
@@ -122,24 +182,28 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   }
 
   const collaboration = useMemo(
-    () =>
-      collab
-        ? {
-            clientId: collab.clientId,
-            user: collab.user,
-            ...(collab.initialUpdate ? { initialUpdate: collab.initialUpdate } : {}),
-            onReplica: (replica: CollaborationReplica | null) => {
-              provider.current?.destroy()
-              provider.current = null
-              collab.attach(replica)
-              if (!replica) return
-              provider.current = new CollaborationProvider(replica, collab.transport as ConstructorParameters<typeof CollaborationProvider>[1])
-              provider.current.connect()
-            },
-          }
-        : undefined,
-    [collab],
+    () => ({
+      clientId: collab?.clientId ?? ownClientId(),
+      ...(collab?.user ? { user: collab.user } : {}),
+      ...(collab?.initialUpdate ? { initialUpdate: collab.initialUpdate } : {}),
+      onReplica: (replica: CollaborationReplica | null) => {
+        provider.current?.destroy()
+        provider.current = null
+        shared.current?.destroy()
+        shared.current = replica && new SharedReplica(asyncOf(replica), () => history.personChanged())
+        const seed = shared.current?.replica.async
+        collab?.attach(seed ? { encodeStateAsUpdate: (sv?: Uint8Array) => seed.encodeStateAsUpdate(sv) } : null)
+        if (!collab || !shared.current) return
+        provider.current = new CollaborationProvider(shared.current.replica, collab.transport as ConstructorParameters<typeof CollaborationProvider>[1])
+        provider.current.connect()
+      },
+    }),
+    [collab, history],
   )
+
+  const writing = document.writable && (!phone || editing)
+  useHistoryKeys(history, writing)
+  const chrome = phone ? (editing ? PHONE_CHROME : null) : CHROME
 
   const editor = (
     <DocxEditor
@@ -151,7 +215,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
       author={document.author}
       documentName={baseName(document.name)}
       documentNameEditable={false}
-      {...(document.writable ? { toolbar: phone ? (editing ? PHONE_CHROME : null) : CHROME } : {})}
+      {...(document.writable ? { toolbar: chrome && <HistoryChrome history={history}>{chrome}</HistoryChrome> } : {})}
       {...(phone ? { initialZoom: fitZoom(), showZoomControl: false, showOutlineButton: false } : {})}
       downloadOnSave={false}
       onSaveRequest={async () => {
@@ -162,7 +226,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
         dirty.current = true
         document.changed()
       }}
-      {...(collaboration ? { collaboration } : {})}
+      collaboration={collaboration}
       colorMode={context.theme}
       i18n={translations(context.locale)}
     />

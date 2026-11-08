@@ -6,11 +6,17 @@ import { BUNDLED_FONTS, loadBundledFontBytes } from '@betteroffice/fonts'
 import de from './locales/de'
 import nb from './locales/nb'
 import pl from './locales/pl'
-import { slideTools } from './assist'
+import { SlideAssist } from './assist'
+import { SlideHistory, type EditorHistory } from './agent/history'
+import { SharedReplica } from './agent/replica'
+import { SlideAgent } from './agent/tools'
+import { editorHistory as ownHistory, HistoryToolbar, useHistoryKeys } from './undo'
 import { PhoneFrame, usePhone } from './phone'
 
 const COLUMN: CSSProperties = { display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }
 const FILL: CSSProperties = { flex: 1, minHeight: 0, width: '100%' }
+/** Donna's changes are stored as a version once she paused this long, so none is lost and each can be gone back to. */
+const AGENT_SAVE_MS = 3_000
 /**
  * The bundled Latin faces (the script fallbacks ship in another package),
  * each under its own family and under the Office font it stands in for, so
@@ -51,41 +57,89 @@ function translations(locale: string) {
   return TRANSLATIONS[lang as keyof typeof TRANSLATIONS]
 }
 
+/** A Yrs client id of this window alone, for a presentation nobody else has open. */
+const ownClientId = () => (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) + 1
+
 export function Editor({ context, document }: CanvasComponentProps) {
   return document ? <DocumentEditor key={document.key} document={document} context={context} /> : null
 }
 
 /**
  * A presentation of the drive or of an app record: the shell holds the
- * session, the lock or the room, versions, rights and the file's name; the
- * editor brings its own Save and joins the room when others edit too, with
- * its replica in the worker.
+ * session, the lock or the room, versions, rights and the file's name. The
+ * editor runs in a worker and always as a collaborative replica: Donna edits
+ * beside the person as a second collaborator (agent/), also when nobody else
+ * has the file open.
  */
 function DocumentEditor({ document, context }: { document: CanvasDocument; context: CanvasContext }) {
   const faces = useFonts()
   const api = useRef<PptxAsyncEditorApi | null>(null)
   const provider = useRef<CollaborationProvider | null>(null)
+  const shared = useRef<SharedReplica | null>(null)
   const collab = document.collaboration
   const phone = usePhone()
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const dirty = useRef(false)
+  const agentSave = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const storeRef = useRef<() => Promise<boolean>>(async () => false)
+  const file = useMemo(() => new Uint8Array(document.bytes), [document])
+  const [ready, setReady] = useState(false)
+  const editorHistory = useRef<EditorHistory | null>(null)
+  const { agent, history } = useMemo(() => {
+    let history: SlideHistory | null = null
+    const agent = new SlideAgent({
+      bytes: new Uint8Array(document.bytes).slice(),
+      fonts: loadFonts,
+      shared: () => shared.current,
+      changed: () => {
+        dirty.current = true
+        document.changed()
+        if (agentSave.current) clearTimeout(agentSave.current)
+        agentSave.current = setTimeout(() => {
+          agentSave.current = null
+          void storeRef.current()
+        }, AGENT_SAVE_MS)
+      },
+      content: async () => (api.current ? await api.current.save() : null),
+      replace: (bytes) => document.replace(bytes),
+      undoable: (handle) => history?.agentChanged(handle),
+    })
+    history = new SlideHistory(() => editorHistory.current, agent)
+    return { agent, history }
+  }, [document])
+  const assist = useMemo(() => new SlideAssist(() => api.current, agent, () => shared.current), [agent])
+  const plugins = useMemo(() => [assist.plugin], [assist])
+
+  useEffect(() => {
+    if (!ready) return
+    void assist.refresh()
+    return document.assist({
+      tools: assist.tools(document.writable),
+      state: () => [`The presentation "${document.name}" is open.`, assist.state()].filter(Boolean).join(' '),
+      replaces: ['readPresentation', 'replaceInPresentation', 'setSpeakerNotes'],
+    })
+  }, [ready, assist, document])
 
   useEffect(() => {
     document.ownSave()
     document.provide(async () => (api.current ? await api.current.save() : null))
   }, [document])
 
-  useEffect(() => () => provider.current?.destroy(), [])
+  useEffect(
+    () => () => {
+      agent.dispose()
+      if (agentSave.current) clearTimeout(agentSave.current)
+    },
+    [agent],
+  )
 
   useEffect(
-    () =>
-      document.assist({
-        tools: slideTools(() => api.current, document.writable),
-        state: () => `The presentation "${document.name}" is open.`,
-        replaces: ['readPresentation', 'replaceInPresentation', 'setSpeakerNotes'],
-      }),
-    [document],
+    () => () => {
+      provider.current?.destroy()
+      shared.current?.destroy()
+    },
+    [],
   )
 
   const store = async () => {
@@ -93,6 +147,9 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
     dirty.current = false
     return true
   }
+  useEffect(() => {
+    storeRef.current = store
+  })
 
   const done = async () => {
     setBusy(true)
@@ -106,38 +163,47 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   }
 
   const collaboration = useMemo(
-    () =>
-      collab
-        ? {
-            clientId: collab.clientId,
-            ...(collab.initialUpdate ? { initialUpdate: collab.initialUpdate } : {}),
-            onReplica: (replica: AsyncCollaborationReplica | null) => {
-              provider.current?.destroy()
-              provider.current = null
-              collab.attach(replica)
-              if (!replica) return
-              provider.current = new CollaborationProvider(replica, collab.transport as ConstructorParameters<typeof CollaborationProvider>[1])
-              provider.current.connect()
-            },
-          }
-        : undefined,
-    [collab],
+    () => ({
+      clientId: collab?.clientId ?? ownClientId(),
+      ...(collab?.initialUpdate ? { initialUpdate: collab.initialUpdate } : {}),
+      onReplica: (replica: AsyncCollaborationReplica | null) => {
+        provider.current?.destroy()
+        provider.current = null
+        shared.current?.destroy()
+        shared.current = replica && new SharedReplica(replica, () => history.personChanged())
+        const seed = shared.current?.replica
+        collab?.attach(seed ? { encodeStateAsUpdate: (sv?: Uint8Array) => seed.encodeStateAsUpdate(sv) } : null)
+        if (!collab || !shared.current) return
+        provider.current = new CollaborationProvider(shared.current.replica, collab.transport as ConstructorParameters<typeof CollaborationProvider>[1])
+        provider.current.connect()
+      },
+    }),
+    [collab, history],
   )
+
+  const readOnly = !document.writable || (phone && !editing)
+  useHistoryKeys(history, !readOnly)
 
   if (!faces) return null
   const editor = (
     <div style={COLUMN}>
       <PptxEditor
         style={FILL}
-        file={document.bytes}
+        file={file}
         fonts={faces}
         fileName={document.name}
-        readOnly={!document.writable || (phone && !editing)}
+        readOnly={readOnly}
+        {...(readOnly ? {} : { toolbar: <HistoryToolbar history={history} /> })}
         downloadOnSave={false}
+        plugins={plugins}
         onReady={(ready) => {
           api.current = ready
+          editorHistory.current = ownHistory(ready.commands)
+          setReady(true)
           return () => {
+            editorHistory.current = null
             api.current = null
+            setReady(false)
           }
         }}
         onSaveRequest={async () => {
@@ -148,7 +214,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
           dirty.current = true
           document.changed()
         }}
-        {...(collaboration ? { collaboration } : {})}
+        collaboration={collaboration}
         i18n={translations(context.locale)}
       />
     </div>
