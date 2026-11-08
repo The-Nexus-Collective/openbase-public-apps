@@ -47,7 +47,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   useEffect(() => {
     if (!ready) return
     void assist.refresh()
-    return document.assist({ tools: assist.tools(document.writable), state: () => assist.state() })
+    return document.assist({ tools: assist.tools(document.writable), state: () => assist.state(), replaces: ['setCells'] })
   }, [ready, assist, document])
 
   useEffect(() => {

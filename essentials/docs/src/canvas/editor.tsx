@@ -92,6 +92,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
       document.assist({
         tools: docTools(() => ref.current, assistant, document.writable),
         state: () => `The document "${document.name}" is open.`,
+        replaces: ['replaceInDocument', 'insertIntoDocument'],
       }),
     [document, assistant],
   )

@@ -83,6 +83,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
       document.assist({
         tools: slideTools(() => api.current, document.writable),
         state: () => `The presentation "${document.name}" is open.`,
+        replaces: ['replaceInPresentation', 'setSpeakerNotes'],
       }),
     [document],
   )
