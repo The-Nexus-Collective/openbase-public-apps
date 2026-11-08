@@ -73,6 +73,8 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const dirty = useRef(false)
+  // The shell sends the document again when its room changes; a new buffer would reopen the editor and drop the work on screen.
+  const [bytes] = useState(document.bytes)
 
   useEffect(() => {
     document.ownSave()
@@ -142,7 +144,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
     <DocxEditor
       ref={ref}
       style={FULL}
-      documentBuffer={document.bytes}
+      documentBuffer={bytes}
       readOnly={!document.writable}
       mode={phone && !editing ? 'viewing' : 'editing'}
       author={document.author}

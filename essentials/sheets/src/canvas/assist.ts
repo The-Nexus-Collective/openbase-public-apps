@@ -140,15 +140,19 @@ export class SheetAssist {
     if (!sheet.editable) return `"${sheet.name}" cannot be edited.`
     const width = Math.max(...inputs.map((r) => r.length))
     const end = { row: at.row + inputs.length - 1, col: at.col + width - 1 }
-    const result = await api.applyEdits({
+    const request = {
       expectVersion: await api.version(),
-      source: 'agent',
+      source: 'agent' as const,
       steps: inputs.map((row, i) => ({
         op: 'setCellInputs' as const,
         target: { sheetId: sheet.sheetId, range: { kind: 'a1' as const, a1: rangeA1({ row: at.row + i, col: at.col }, { row: at.row + i, col: at.col + row.length - 1 }) } },
         inputs: [row],
       })),
-    })
+    }
+    // A refused batch stays in the editor's log and breaks its recovery; check first.
+    const check = await api.validateEdits(request)
+    if (!check.ok) return refusal(check)
+    const result = await api.applyEdits(request)
     if (!result.ok) return refusal(result)
     void this.context?.run((context) =>
       context.navigation

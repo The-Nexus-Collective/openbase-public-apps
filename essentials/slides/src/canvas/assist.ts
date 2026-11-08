@@ -24,7 +24,11 @@ export function slideTools(editor: () => PptxAsyncEditorApi | null, writable: bo
   const edit = async (steps: Step[], expectVersion: string) => {
     const api = editor()
     if (!api) return 'The presentation is still opening.'
-    const result = await api.applyEdits({ expectVersion, source: 'agent', steps })
+    const request = { expectVersion, source: 'agent' as const, steps }
+    // A refused batch stays in the editor's log and breaks its recovery; check first.
+    const check = await api.validateEdits(request)
+    if (!check.ok) return refusal(check)
+    const result = await api.applyEdits(request)
     return result.ok ? result : refusal(result)
   }
 

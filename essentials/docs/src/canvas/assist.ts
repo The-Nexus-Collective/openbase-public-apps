@@ -38,15 +38,37 @@ export function docTools(editor: () => DocxEditorRef | null, author: string, wri
   }
   if (!writable) return [read]
 
-  /** Text changes are tracked; the editor tracks no paragraph structure, so those apply directly and undo like typing. */
+  /**
+   * Text changes are tracked; the editor tracks no paragraph structure, so those apply directly and
+   * undo like typing. Each batch is validated first: the editor keeps every applied batch, refused
+   * ones included, to replay when its worker restarts, and a refused one there closes the document.
+   */
   const edit = async (steps: Step[], tracked: boolean) => {
     const ref = editor()
     if (!ref) return 'The document is still opening.'
     const current = await ref.readParagraphs({ story: STORY, view: 'accepted', paraIds: [] })
     if (!current.ok) return refusal(current)
     const suggest = { author, date: new Date().toISOString() }
-    const result = await ref.applyEdits({ expectVersion: current.version, source: 'agent', steps: tracked ? steps.map((s) => ({ ...s, suggest }) as Step) : steps })
+    const request = { expectVersion: current.version, source: 'agent' as const, steps: tracked ? steps.map((s) => ({ ...s, suggest }) as Step) : steps }
+    const check = await ref.validateEdits(request)
+    if (!check.ok) return refusal(check)
+    const result = await ref.applyEdits(request)
     return result.ok ? result : refusal(result)
+  }
+
+  /** Takes an id as read_document lists it, without its story prefix, or the paragraph's number. */
+  const resolve = async (id: unknown): Promise<{ story: string; paraId: string } | string> => {
+    const ref = editor()
+    if (!ref) return 'The document is still opening.'
+    const all = await ref.readParagraphs({ story: STORY, view: 'accepted' })
+    if (!all.ok) return refusal(all)
+    const want = String(id ?? '').trim().replace(/^\[|\]$/g, '')
+    if (!want) return 'Give the paragraph id from read_document.'
+    const found =
+      all.paragraphs.find((p) => p.paraId === want) ??
+      (/^\d+$/.test(want) ? all.paragraphs[Number(want)] : undefined) ??
+      all.paragraphs.find((p) => p.paraId.endsWith(`:${want}`))
+    return found ? { story: STORY, paraId: found.paraId } : `There is no paragraph "${want}"; read_document lists them as "number. [id]".`
   }
 
   const show = (paraId: string | undefined) => {
@@ -54,8 +76,6 @@ export function docTools(editor: () => DocxEditorRef | null, author: string, wri
   }
 
   const TRACKED = ` They see it as a tracked change by ${author} to accept or reject.`
-
-  const paragraph = (id: unknown) => (typeof id === 'string' && id ? { story: STORY, paraId: id } : null)
 
   return [
     read,
@@ -65,13 +85,14 @@ export function docTools(editor: () => DocxEditorRef | null, author: string, wri
         'Replaces text in one paragraph: `find` is an exact, case-sensitive piece of it (omit it to replace the whole paragraph). An empty `replace` deletes. Stays inside the paragraph, without line breaks; use insert_paragraphs for new paragraphs.',
       parameters: {
         type: 'object',
-        properties: { paragraph: { type: 'string', description: 'Paragraph id from read_document' }, find: { type: 'string' }, replace: { type: 'string' } },
+        properties: { paragraph: { type: 'string', description: 'Paragraph id or number from read_document' }, find: { type: 'string' }, replace: { type: 'string' } },
         required: ['paragraph', 'replace'],
       },
       run: async (args) => {
         const { paragraph: id, find, replace } = (args ?? {}) as { paragraph?: unknown; find?: unknown; replace?: unknown }
-        const at = paragraph(id)
-        if (!at || typeof replace !== 'string') return 'Give the paragraph id and the replacement text.'
+        if (typeof replace !== 'string') return 'Give the replacement text.'
+        const at = await resolve(id)
+        if (typeof at === 'string') return at
         const target =
           typeof find === 'string' && find
             ? ({ kind: 'search', text: find, within: { kind: 'paragraph', ...at }, view: 'accepted' } as const)
@@ -92,8 +113,8 @@ export function docTools(editor: () => DocxEditorRef | null, author: string, wri
       parameters: {
         type: 'object',
         properties: {
-          after: { type: 'string', description: 'Paragraph id' },
-          before: { type: 'string', description: 'Paragraph id' },
+          after: { type: 'string', description: 'Paragraph id or number' },
+          before: { type: 'string', description: 'Paragraph id or number' },
           paragraphs: {
             type: 'array',
             items: { type: 'object', properties: { text: { type: 'string' }, style: { type: 'string' } }, required: ['text'] },
@@ -108,8 +129,14 @@ export function docTools(editor: () => DocxEditorRef | null, author: string, wri
           const { text, style } = (p ?? {}) as { text?: unknown; style?: unknown }
           return { text: String(text ?? '').replace(/\s*[\r\n]+\s*/g, ' '), ...(typeof style === 'string' && style ? { styleId: style } : {}) }
         })
-        let anchor = paragraph(after) ?? paragraph(before)
-        if (!anchor) {
+        const given = after ?? before
+        const atStart = after === undefined && before !== undefined
+        let anchor: { story: string; paraId: string }
+        if (given !== undefined && given !== null && given !== '') {
+          const found = await resolve(given)
+          if (typeof found === 'string') return found
+          anchor = found
+        } else {
           const ref = editor()
           const all = ref && (await ref.readParagraphs({ story: STORY, view: 'accepted' }))
           if (!all) return 'The document is still opening.'
@@ -118,7 +145,7 @@ export function docTools(editor: () => DocxEditorRef | null, author: string, wri
           if (!last) return 'The document has no paragraph to add after.'
           anchor = { story: STORY, paraId: last.paraId }
         }
-        const at = paragraph(before) && !paragraph(after) ? 'start' : 'end'
+        const at = atStart ? 'start' : 'end'
         const added = await edit([{ op: 'insertParagraphs', target: anchor, at, paragraphs: input.map((p) => ({ ...p, text: '' })) }], false)
         if (typeof added === 'string') return added
         const fresh = added.receipts[0]?.newParagraphs ?? []
@@ -135,9 +162,10 @@ export function docTools(editor: () => DocxEditorRef | null, author: string, wri
       parameters: { type: 'object', properties: { first: { type: 'string' }, last: { type: 'string' } }, required: ['first'] },
       run: async (args) => {
         const { first, last } = (args ?? {}) as { first?: unknown; last?: unknown }
-        const from = paragraph(first)
-        if (!from) return 'Give the id of the first paragraph to delete.'
-        const to = paragraph(last) ?? from
+        const from = await resolve(first)
+        if (typeof from === 'string') return from
+        const to = last === undefined || last === null || last === '' ? from : await resolve(last)
+        if (typeof to === 'string') return to
         show(from.paraId)
         const result = await edit([{ op: 'deleteParagraphs', story: STORY, firstParaId: from.paraId, lastParaId: to.paraId }], false)
         return typeof result === 'string' ? result : 'Deleted; they can undo it.'
@@ -149,8 +177,9 @@ export function docTools(editor: () => DocxEditorRef | null, author: string, wri
       parameters: { type: 'object', properties: { paragraph: { type: 'string' }, style: { type: 'string' } }, required: ['paragraph', 'style'] },
       run: async (args) => {
         const { paragraph: id, style } = (args ?? {}) as { paragraph?: unknown; style?: unknown }
-        const at = paragraph(id)
-        if (!at || typeof style !== 'string' || !style) return 'Give the paragraph id and the style.'
+        if (typeof style !== 'string' || !style) return 'Give the style.'
+        const at = await resolve(id)
+        if (typeof at === 'string') return at
         const result = await edit([{ op: 'setParagraphStyle', target: at, styleId: style }], false)
         if (typeof result === 'string') return result
         show(at.paraId)
