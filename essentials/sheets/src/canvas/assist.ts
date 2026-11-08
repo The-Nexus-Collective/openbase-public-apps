@@ -71,7 +71,7 @@ export class SheetAssist {
     const write: CanvasTool = {
       name: 'set_cells',
       description:
-        'Writes cells of the open spreadsheet, row by row from a start cell, as the person would type them: numbers, text, dates, or formulas starting with =. "" empties a cell. They see the cells change and get selected.',
+        'Writes cells of the open spreadsheet, row by row from a start cell, as the person would type them: numbers, text, dates, or formulas starting with =. "" empties a cell. They see the cells change and get selected. Keep labels short (columns keep their width) and format the result with format_cells.',
       parameters: {
         type: 'object',
         properties: {
@@ -83,7 +83,33 @@ export class SheetAssist {
       },
       run: (args) => this.write(args),
     }
-    return [read, write]
+    const format: CanvasTool = {
+      name: 'format_cells',
+      description:
+        'Formats a range of the open spreadsheet as the person would with the toolbar: bold or italic text, font size, text and fill color, alignment, wrapping, borders and the number format (e.g. currency for amounts). Give only what should change. Use it after set_cells so tables read well: bold headers and totals, amounts as currency, a border under headers.',
+      parameters: {
+        type: 'object',
+        properties: {
+          range: { type: 'string', description: 'A1 range like A1:D1 or one cell like B12' },
+          sheet: sheetParam,
+          bold: { type: 'boolean' },
+          italic: { type: 'boolean' },
+          fontSize: { type: 'number', description: 'Points, e.g. 14 for a title' },
+          textColor: { type: 'string', description: '#rrggbb' },
+          fillColor: { type: 'string', description: '#rrggbb, e.g. a light #e8f0fe behind headers' },
+          align: { type: 'string', enum: ['left', 'center', 'right'] },
+          wrap: { type: 'boolean', description: 'Wrap long text inside the cell instead of running over the next one' },
+          border: { type: 'string', enum: ['all', 'outer', 'top', 'bottom', 'none'], description: 'Where to draw thin lines' },
+          numberFormat: {
+            type: 'string',
+            description: 'number, currency, percent, date, time, plainText or automatic; or an Excel pattern such as #,##0.00 €',
+          },
+        },
+        required: ['range'],
+      },
+      run: (args) => this.format(args),
+    }
+    return [read, write, format]
   }
 
   private async sheet(name: unknown): Promise<Sheet | string> {
@@ -163,9 +189,65 @@ export class SheetAssist {
     const moved = result.calculation.changed.length
     return `Wrote ${rangeA1(at, end)} on "${sheet.name}" (${changed} cells changed${moved ? `, ${moved} dependent cells recalculated` : ''}). Read it back to check formula results.`
   }
+
+  private async format(args: unknown): Promise<string> {
+    const a = (args ?? {}) as Format
+    const api = this.api()
+    if (!api) return 'The spreadsheet is still opening.'
+    const box = typeof a.range === 'string' ? parseRange(a.range) : null
+    if (!box) return 'Give the range in A1 form, e.g. A1:D1.'
+    const patch: Record<string, unknown> = {}
+    if (typeof a.bold === 'boolean') patch.bold = a.bold
+    if (typeof a.italic === 'boolean') patch.italic = a.italic
+    if (typeof a.fontSize === 'number' && a.fontSize >= 6 && a.fontSize <= 72) patch.fontSize = a.fontSize
+    for (const key of ['textColor', 'fillColor'] as const) {
+      if (a[key] === undefined) continue
+      if (typeof a[key] !== 'string' || !COLOR.test(a[key])) return `${key} must be a color like #1a73e8.`
+      patch[key] = a[key]
+    }
+    if (a.align !== undefined) {
+      if (a.align !== 'left' && a.align !== 'center' && a.align !== 'right') return 'align is left, center or right.'
+      patch.horizontalAlignment = a.align
+    }
+    if (typeof a.wrap === 'boolean') patch.textWrapping = a.wrap ? 'wrap' : 'overflow'
+    if (a.border !== undefined) {
+      if (!['all', 'outer', 'top', 'bottom', 'none'].includes(String(a.border))) return 'border is all, outer, top, bottom or none.'
+      patch.border = { preset: a.border, style: 'solid' }
+    }
+    let format: (typeof FORMATS)[number] | { type: 'custom'; pattern: string } | null = null
+    if (typeof a.numberFormat === 'string' && a.numberFormat.trim()) {
+      const f = a.numberFormat.trim()
+      format = (FORMATS as readonly string[]).includes(f) ? (f as (typeof FORMATS)[number]) : { type: 'custom', pattern: f.slice(0, 100) }
+    }
+    if (!Object.keys(patch).length && !format) return 'Say what to change, e.g. bold, fillColor or numberFormat.'
+    const sheet = await this.sheet(a.sheet)
+    if (typeof sheet === 'string') return sheet
+    if (!sheet.editable) return `"${sheet.name}" cannot be edited.`
+    const target = { sheetId: sheet.sheetId, range: { kind: 'a1' as const, a1: rangeA1(box.start, box.end) } }
+    const request = {
+      expectVersion: await api.version(),
+      source: 'agent' as const,
+      steps: [
+        ...(Object.keys(patch).length ? [{ op: 'patchStyle' as const, target, patch }] : []),
+        ...(format ? [{ op: 'setNumberFormat' as const, target, format }] : []),
+      ],
+    }
+    const check = await api.validateEdits(request)
+    if (!check.ok) return refusal(check)
+    const result = await api.applyEdits(request)
+    if (!result.ok) return refusal(result)
+    return `Formatted ${rangeA1(box.start, box.end)} on "${sheet.name}".`
+  }
 }
 
+const FORMATS = ['automatic', 'plainText', 'number', 'percent', 'scientific', 'currency', 'date', 'time'] as const
+const COLOR = /^#[0-9a-fA-F]{6}$/
+
 type Cell = { row: number; col: number }
+type Format = {
+  range?: unknown; sheet?: unknown; bold?: unknown; italic?: unknown; fontSize?: unknown; textColor?: unknown; fillColor?: unknown
+  align?: unknown; wrap?: unknown; border?: unknown; numberFormat?: unknown
+}
 
 function refusal(result: { failure: { code: string; message: string } }): string {
   return `Refused (${result.failure.code}): ${result.failure.message}`
