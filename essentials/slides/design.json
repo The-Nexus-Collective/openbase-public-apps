@@ -1,0 +1,162 @@
+{
+  "summary": "Slides builds and edits PowerPoint presentations (.pptx) that live in the company drive, with the BetterOffice slide editor in a canvas. The app keeps no data of its own: every presentation is a drive file, with the rights the drive gives the person on it (a viewer reads, an editor changes). People create presentations, open them from the drive or their computer and edit them full screen; each save is a new version of the drive file, so every earlier state can be restored. Presentations another app holds open in Slides through the shell's document session. The assistant reads decks slide by slide, drafts new ones from an outline, replaces text and writes speaker notes through actions.",
+  "collections": {},
+  "actions": {
+    "listPresentations": {
+      "effect": "read",
+      "description": "Lists the PowerPoint presentations (.pptx) in the drive the person may read, newest first; with query only those whose name holds every word of it"
+    },
+    "createPresentation": {
+      "effect": "write",
+      "description": "Creates a new 16:9 PowerPoint presentation in the drive: a title slide with title and subtitle, then one slide per outline heading (# Slide title, - points indented by two spaces per level, > speaker notes)"
+    },
+    "readPresentation": {
+      "effect": "read",
+      "description": "Reads a presentation slide by slide: number, title, the text of each shape and the speaker notes, plus the whole deck as Markdown and the version a later change refers to"
+    },
+    "replaceInPresentation": {
+      "effect": "write",
+      "description": "Replaces exact, case-sensitive text within paragraphs of a presentation, on every slide or one, the first occurrence or all, keeping its formatting; refuses when the text does not occur"
+    },
+    "setSpeakerNotes": {
+      "effect": "write",
+      "description": "Sets the speaker notes of one slide of a presentation, replacing the notes it had; empty text clears them"
+    },
+    "renamePresentation": {
+      "effect": "write",
+      "description": "Renames a presentation in the drive; .pptx is added when the new name lacks it"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A person reads and changes only the presentations the drive lets them: files nobody shared with them stay invisible and unchangeable, through the screens and the assistant alike.",
+      "enforcedBy": [
+        "listPresentations",
+        "readPresentation",
+        "replaceInPresentation",
+        "setSpeakerNotes",
+        "renamePresentation"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A change based on a version that is no longer the current one is refused instead of overwriting what someone else saved.",
+      "enforcedBy": [
+        "replaceInPresentation",
+        "setSpeakerNotes"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Changes through actions keep the deck's design: text is replaced inside its paragraphs with its formatting, and every change is one new version of the file that can be undone from the drive's versions.",
+      "enforcedBy": [
+        "replaceInPresentation",
+        "setSpeakerNotes"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "New presentations are real 16:9 .pptx files in the person's own files (or a folder they may write to), with title and content layouts PowerPoint and other programs open.",
+      "enforcedBy": [
+        "createPresentation"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R4",
+      "covers": [
+        "createPresentation",
+        "listPresentations",
+        "readPresentation"
+      ],
+      "given": "a member with no presentations",
+      "when": "they create 'Kickoff' with a subtitle and an outline of two slides, one with points and speaker notes",
+      "then": "the list shows Kickoff.pptx and reading it returns three slides: the title slide, then each heading with its points, and the notes on the second"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "readPresentation",
+        "listPresentations"
+      ],
+      "expect": "refused",
+      "given": "a presentation in the admin's own files",
+      "when": "a colleague nobody shared it with lists or reads it",
+      "then": "the list does not show it and reading it is refused as not found"
+    },
+    {
+      "id": "S3",
+      "rule": "R1",
+      "covers": [
+        "replaceInPresentation",
+        "setSpeakerNotes",
+        "renamePresentation"
+      ],
+      "expect": "refused",
+      "given": "a presentation in the admin's own files",
+      "when": "a colleague nobody shared it with tries to change text, notes or the name",
+      "then": "every change is refused and the presentation stays as it was"
+    },
+    {
+      "id": "S4",
+      "rule": "R3",
+      "covers": [
+        "replaceInPresentation",
+        "readPresentation"
+      ],
+      "given": "a deck that says 'Q3' on two slides",
+      "when": "the assistant replaces every 'Q3' with 'Q4'",
+      "then": "both slides say Q4, nothing else changed and the file is at version 2"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": [
+        "setSpeakerNotes",
+        "readPresentation"
+      ],
+      "given": "a deck whose second slide has no notes",
+      "when": "the owner sets notes on slide 2",
+      "then": "reading it shows the notes on slide 2 only"
+    },
+    {
+      "id": "S6",
+      "rule": "R2",
+      "covers": [
+        "setSpeakerNotes"
+      ],
+      "expect": "refused",
+      "given": "a deck the owner read at version 1 and then changed to version 2",
+      "when": "a change names version 1",
+      "then": "it is refused as a conflict and the file stays at version 2"
+    },
+    {
+      "id": "S7",
+      "covers": [
+        "replaceInPresentation",
+        "setSpeakerNotes"
+      ],
+      "expect": "refused",
+      "given": "a deck of two slides without the word 'Budget'",
+      "when": "the owner replaces 'Budget' or sets notes on slide 5",
+      "then": "both are refused saying why, and no version is added"
+    },
+    {
+      "id": "S8",
+      "covers": [
+        "renamePresentation",
+        "listPresentations",
+        "readPresentation"
+      ],
+      "given": "a presentation the owner created",
+      "when": "they rename it to 'Pitch Müller' and inspect it",
+      "then": "the drive file is called 'Pitch Müller.pptx', the owner may change it and the list shows the new name"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

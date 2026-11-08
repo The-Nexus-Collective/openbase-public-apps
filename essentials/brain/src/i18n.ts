@@ -413,6 +413,11 @@ export function stringsFor(locale: string): Strings {
   return LOCALES[lang === 'no' || lang === 'nn' ? 'nb' : lang] ?? en
 }
 
+/** A page title for `mountApp` in the other languages (`titles`). */
+export function titles(key: keyof Strings): Record<string, string> {
+  return { de: String(de[key]), pl: String(pl[key]), nb: String(nb[key]) }
+}
+
 export function useStrings(): Strings {
   return stringsFor(useShellContext().locale)
 }

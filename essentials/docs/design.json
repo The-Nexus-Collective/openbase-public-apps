@@ -1,0 +1,122 @@
+{
+  "summary": "Docs writes and edits Word documents (.docx) that live in the company drive, with the BetterOffice editor in a canvas. The app keeps no data of its own: every document is a drive file, with the rights the drive gives the person on it (a viewer reads, an editor changes). People create documents (in Docs or with New in the Files view), open them from the drive or their computer, and edit them full screen in the shell's document session, which holds the rights, the edit lock, editing together and the versions; each save is a new version of the drive file and a save on an outdated version is refused. Word files another app holds open in Docs the same way. The assistant reads documents paragraph by paragraph, creates new ones from Markdown and changes them through actions; its changes are tracked changes by default, so a person reviews them in the editor.",
+  "collections": {},
+  "actions": {
+    "listDocuments": {
+      "effect": "read",
+      "description": "Lists the Word documents (.docx) in the drive the person may read, newest first; with query only those whose name holds every word of it"
+    },
+    "createDocument": {
+      "effect": "write",
+      "description": "Creates a new Word document in the drive from a title and text written as Markdown (# headings, - bullets, 1. numbered lists, **bold**, *italic*, blank lines between paragraphs)"
+    },
+    "readDocument": {
+      "effect": "read",
+      "description": "Reads a Word document paragraph by paragraph: each with its number (what insertIntoDocument names with after), text, style and heading level, plus the version a later change refers to; with original the text before pending tracked changes"
+    },
+    "replaceInDocument": {
+      "effect": "write",
+      "description": "Replaces exact, case-sensitive text inside paragraphs of a Word document (the first occurrence, or all), as a tracked change unless tracked is false; refuses when the text does not occur"
+    },
+    "insertIntoDocument": {
+      "effect": "write",
+      "description": "Inserts paragraphs written as Markdown (# headings, - bullets, 1. numbered items, plain paragraphs) into a Word document after a paragraph number, at the start (after 0) or at the end, as a tracked change unless tracked is false"
+    },
+    "renameDocument": {
+      "effect": "write",
+      "description": "Renames a Word file in the drive; .docx is added when the new name lacks it"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A person reads and changes only the Word files the drive lets them: files nobody shared with them stay invisible and unchangeable, through the screens and the assistant alike.",
+      "enforcedBy": ["listDocuments", "readDocument", "replaceInDocument", "insertIntoDocument", "renameDocument"]
+    },
+    {
+      "id": "R2",
+      "text": "A change based on a version that is no longer the current one is refused instead of overwriting what someone else saved.",
+      "enforcedBy": ["replaceInDocument", "insertIntoDocument"]
+    },
+    {
+      "id": "R3",
+      "text": "Changes made through actions are tracked changes by default, with the person (or the assistant working for them) as author, so someone reviews them before they count.",
+      "enforcedBy": ["replaceInDocument", "insertIntoDocument"]
+    },
+    {
+      "id": "R4",
+      "text": "New documents are real .docx files in the person's own files (or a folder they may write to), readable by any word processor, and keep every save as a version.",
+      "enforcedBy": ["createDocument"]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R4",
+      "covers": ["createDocument", "listDocuments", "readDocument"],
+      "given": "a member with no documents",
+      "when": "they create a document 'Projektplan' from Markdown with a heading, a paragraph and a bullet list",
+      "then": "the list shows Projektplan.docx and reading it returns the title, the heading at level 1, the paragraph and the bullets in order"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": ["readDocument", "listDocuments"],
+      "expect": "refused",
+      "given": "a document in the admin's own files",
+      "when": "a colleague nobody shared it with lists or reads it",
+      "then": "the list does not show it and reading it is refused as not found"
+    },
+    {
+      "id": "S3",
+      "rule": "R1",
+      "covers": ["replaceInDocument", "insertIntoDocument", "renameDocument"],
+      "expect": "refused",
+      "given": "a document in the admin's own files",
+      "when": "a colleague nobody shared it with tries to change or rename it",
+      "then": "every change is refused and the document stays as it was"
+    },
+    {
+      "id": "S4",
+      "rule": "R3",
+      "covers": ["replaceInDocument", "readDocument"],
+      "given": "a document saying 'Umsatz Q3' twice",
+      "when": "the assistant replaces every 'Q3' with 'Q4'",
+      "then": "the accepted text reads Q4 twice, the original text still reads Q3 and the change is a new version of the file"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": ["insertIntoDocument", "readDocument"],
+      "given": "a document with a title and a paragraph",
+      "when": "the owner inserts a level 2 heading and a paragraph after the title directly (tracked false)",
+      "then": "they are paragraphs 2 and 3, the heading at level 2, and the original text holds them too"
+    },
+    {
+      "id": "S6",
+      "rule": "R2",
+      "covers": ["replaceInDocument"],
+      "expect": "refused",
+      "given": "a document the owner read at version 1 and then changed to version 2",
+      "when": "a change names version 1",
+      "then": "it is refused as a conflict and the file stays at version 2"
+    },
+    {
+      "id": "S7",
+      "covers": ["replaceInDocument"],
+      "expect": "refused",
+      "given": "a document that does not contain 'Kündigungsfrist'",
+      "when": "the owner asks to replace 'Kündigungsfrist'",
+      "then": "the change is refused with a message that the text does not occur, and no version is added"
+    },
+    {
+      "id": "S8",
+      "covers": ["renameDocument", "readDocument", "listDocuments"],
+      "given": "a document the owner created",
+      "when": "they rename it to 'Angebot Müller' and read it",
+      "then": "the drive file is called 'Angebot Müller.docx', the owner may change it and the list shows the new name"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

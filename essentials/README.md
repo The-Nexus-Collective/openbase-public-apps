@@ -8,7 +8,14 @@ them against the SDK of the same commit.
 | App | What it is |
 |---|---|
 | [`brain`](brain/README.md) | What the workspace knows, as pages; holds `knowledge@1`; preinstalled |
-| [`pdf`](pdf/README.md) | PDFs of the workspace in PdfCraft, on the web and as OpenPDF on the computer; preinstalled |
+| [`pdf`](pdf/README.md) | OpenPDF: PDFs of the workspace on the web, the phone and the computer (a native program); fork of PdfCraft; preinstalled |
+| [`docs`](docs/README.md) | OpenDocs: Word documents in Drive (`.docx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle; preinstalled |
+| [`sheets`](sheets/README.md) | OpenSheets: Excel workbooks in Drive (`.xlsx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle; preinstalled |
+| [`slides`](slides/README.md) | OpenSlides: PowerPoint presentations in Drive (`.pptx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle; preinstalled |
+
+`bundles/<slug>.json` are App Store bundles: one store page for several
+essential apps, e.g. `office` for Docs, Sheets and Slides (the format is in
+`openbase_guide("store")`). The apps stay separate listings.
 
 An app folder has the template's layout (`openbase.app.ts`, `server/`, `src/`,
 `tests/`, `store/`); an app with a desktop program keeps it in `desktop/`
@@ -35,7 +42,7 @@ with scripted model answers and the fixture embedder. Then it runs the app's
 
 ```bash
 npx tsx scripts/essentials/publish.ts --dry-run [app...]
-OPENBASE_URL=... OPENBASE_ESSENTIALS_KEY=... DATABASE_URL=... npx tsx scripts/essentials/publish.ts [app...]
+OPENBASE_URL=... DATABASE_URL=... npx tsx scripts/essentials/publish.ts [app...]
 ```
 
 `--dry-run` needs no platform: it stages the app's tracked files with locally
@@ -54,15 +61,48 @@ A real publish, per app:
 4. Publishes the build into the App Store.
 5. Marks the listing official (publisher Openbase.one, listed under Essentials) and preinstalled.
 
-Then the backfill installs every preinstalled app into existing workspaces
+Then every bundle in `bundles/` is shared from the same workspace and marked
+official; `--dry-run` checks that each names only essential apps and has its
+texts in every language. The backfill installs every preinstalled app into existing workspaces
 that neither have nor declined it; new workspaces get it when they are created.
 
 | Variable | What |
 |---|---|
 | `OPENBASE_URL` | The platform (app-platform) base URL |
-| `OPENBASE_ESSENTIALS_KEY` | A workspace-wide builder key of the Openbase.one workspace, allowed to create, push, test and publish apps. Git reads it from the environment through a credential helper; it never appears in a command line or config file |
+| `OPENBASE_ESSENTIALS_KEY` | Optional: a workspace-wide builder key of the Openbase.one workspace, allowed to create, push, test and publish apps. Without it the run makes a key of its own for a day and revokes it at the end. Git reads it from the environment through a credential helper; it never appears in a command line or config file |
 | `DATABASE_URL` | The system database, for the operator switches (official, preinstalled) and the backfill |
 
 An app without screenshots in `store/<locale>/` gets a plain placeholder
 cover in each language when it is staged; replace it with real screenshots
 by adding `1.png` … to the app's store folders.
+
+## Open-source notices
+
+Docs, Sheets, Slides and PDF ship open-source packages. Each has
+`THIRD-PARTY-NOTICES.md` and `src/licenses.ts` (the data of its Open-source
+licenses page), generated from the dependencies it ships by `openbase notices`
+(`openbase notices --check` fails when they are stale), run in the app's
+folder after changing its dependencies. The dry run fails, and a real publish
+refuses, while the files of an app with a licenses page are stale.
+
+## Editor translations
+
+The BetterOffice editors take their strings from `@betteroffice/*-i18n`,
+whose German and Polish leave strings out and which has no Norwegian. Each
+office app therefore ships complete translations in
+`src/canvas/locales/<lang>.ts` (German and Polish start from BetterOffice's
+own, Apache-2.0); its `tests/editor-locales.test.ts` checks them against the
+English strings of the installed editor: every string, nothing extra, the
+same placeholders.
+
+## Store images of the office apps
+
+```bash
+npx tsx scripts/essentials/store-shots/make.mts [docs|sheets|slides...] [--locale=de,en]
+```
+
+renders each app's own canvas editor on localized sample files in headless
+Chrome (`CHROME_PATH`, default `/usr/local/bin/google-chrome`) and writes
+`store/<locale>/1.webp` (the editor), `2.webp` (a feature) and `3.webp` (the
+open-source software inside, from the same notices). Rerun it when the
+editor, the store copy (`store-shots/copy.ts`) or the dependencies change.

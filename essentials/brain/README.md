@@ -54,15 +54,16 @@ Brain holds `knowledge@1`: other apps and the assistant reach its pages through
 
 ## Development
 
-```bash
-npm run build -w @openbase/app-sdk
-DATABASE_URL=postgres://... npx tsx scripts/essentials/test.ts brain   # tests against a local test environment
-npx tsc --noEmit -p essentials/brain
-npx tsx scripts/essentials/publish.ts --dry-run brain                 # what the builder would decide
-```
+The app lives in its repository in the Openbase.one workspace (`openbase clone brain`) and goes
+live like every builder's app:
 
-See `essentials/README.md` for publishing. The publish submits `design.json`
-first and stops unless the platform answers it `confirmed`.
+```bash
+openbase dev        # locally, on preview data
+openbase design     # design.json to the platform; it publishes only a confirmed design
+openbase deploy     # push, build and checks
+openbase test       # tests/ against the preview build
+openbase publish    # the next App Store version; it stays official and preinstalled
+```
 
 ## Parity with the Company Brain in the shell
 

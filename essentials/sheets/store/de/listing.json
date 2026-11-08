@@ -1,0 +1,6 @@
+{
+  "name": "OpenSheets",
+  "subtitle": "Excel-Tabellen in deinem Drive",
+  "description": "OpenSheets rechnet und bearbeitet Excel-Tabellen dort, wo sie liegen: in deinem Drive. Öffne jede .xlsx in einer vollwertigen Tabellenkalkulation mit Formeln, Formatierung, Diagrammen und mehreren Blättern. Jedes Speichern wird eine neue Version; wer bearbeitet, regelt das Drive. Der Assistent liest Blätter als Tabellen, legt neue an und trägt Werte und Formeln ein. Auf dem Computer gibt es OpenSheets über den Openbase-Launcher. Basiert auf dem Open-Source-Projekt BetterOffice (Apache-2.0).",
+  "releaseNotes": "OpenSheets als App: Excel-Tabellen im Drive mit Versionen und dem Assistenten. Basiert auf BetterOffice, alle Open-Source-Lizenzen stehen in der App."
+}

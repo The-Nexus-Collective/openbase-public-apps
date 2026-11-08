@@ -19,7 +19,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 app_dir="$(cd "$here/.." && pwd)"
-desktop="$(cd "${OPENBASE_DESKTOP_SDK:-$app_dir/../../desktop}" 2>/dev/null && pwd)" || {
+desktop="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the Openbase desktop SDK}" 2>/dev/null && pwd)" || {
   echo "OPENBASE_DESKTOP_SDK must name Openbase's desktop/ folder" >&2
   exit 1
 }
@@ -34,6 +34,9 @@ source "$desktop/upstream.sh"
 
 checkout "$dir" "$repo" "$tag"
 echo "PdfCraft $tag ($(git -C "$dir" rev-parse --short HEAD)) in $dir"
+# The interface translations PdfCraft's releases embed (crates/ui-egui/build.rs), at the commit
+# the release pins; build.sh and web.sh hand them to the build as CRAFT_I18N_DIR.
+checkout_rev "$dir.craft-i18n" https://github.com/storytold/craft-i18n "$(tr -d '[:space:]' <"$dir/craft-i18n.rev")"
 
 copy "$desktop/crates/openbase-desktop" "$dir/crates/openbase-desktop"
 copy "$desktop/egui" "$dir/crates/openbase-desktop-egui"
@@ -70,6 +73,65 @@ edit "$app/build.rs" 1 's/"ProductName", "PdfCraft"/"ProductName", "OpenPDF"/'
 edit "$app/build.rs" 1 's/"FileDescription", "PdfCraft PDF workbench"/"FileDescription", "OpenPDF"/'
 edit "$app/build.rs" 1 's/"OriginalFilename", "pdfcraft\.exe"/"OriginalFilename", "openbase-pdf.exe"/'
 edit "$app/build.rs" 1 's/"InternalName", "pdfcraft"/"InternalName", "openbase-pdf"/'
+
+# OpenPDF's name and no ArtCraft brand, in the desktop app and the browser build (both draw
+# crates/ui-egui): every interface string, in every language, says OpenPDF where PdfCraft's
+# says PdfCraft; the ArtCraft marks, community card and Discord button go; Help and About name
+# Openbase and keep the origin: PdfCraft, its authors, its repository and its license.
+ui="$dir/crates/ui-egui/src"
+edit "$ui/i18n.rs" 1 's/(pub fn tr\(lang: Lang, s: &str\) -> &str \{\n[ \t]*)(lang\.i18n\(\)\.t\(lang\.lang, s\))/$1openbase_name($2)/'
+edit "$ui/i18n.rs" 1 's/(pub fn tr_ctx<.a>\(lang: Lang, context: &str, s: &.a str\) -> &.a str \{\n[ \t]*)(lang\.i18n\(\)\.tc\(lang\.lang, context, s\))/$1openbase_name($2)/'
+cat >>"$ui/i18n.rs" <<'RS'
+
+/// OpenPDF where PdfCraft's strings name the app; each distinct string is renamed once.
+fn openbase_name(s: &str) -> &str {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    static NAMED: LazyLock<Mutex<HashMap<String, &'static str>>> = LazyLock::new(Default::default);
+    if !s.contains("PdfCraft") {
+        return s;
+    }
+    let mut named = NAMED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(&done) = named.get(s) {
+        return done;
+    }
+    let done: &'static str = Box::leak(s.replace("PdfCraft", "OpenPDF").into_boxed_str());
+    named.insert(s.to_owned(), done);
+    done
+}
+RS
+edit "$ui/menus.rs" 1 's/pub\(crate\) const APP_NAME: &str = "PdfCraft";/pub(crate) const APP_NAME: &str = "OpenPDF";/'
+edit "$ui/menus.rs" 1 's/"help\.website", "help\.discord", SEP/"help.website", SEP/'
+edit "$ui/chrome.rs" 1 's/\n[ \t]*\/\/ One click to the community, from anywhere in the app\.\n[ \t]*if widgets::ghost_button_sized\(ui, "messages-square", "Discord", tab_h\)[^\n]*\n[ \t]*app\.execute\("help\.discord"\);\n[ \t]*\}//'
+edit "$ui/home.rs" 1 's/if !app\.community_card_closed \{/if false \&\& !app.community_card_closed {/'
+edit "$ui/dialogs.rs" 1 's/\n[ \t]*widgets::artcraft_mark\(ui, 40\.0\);//'
+edit "$ui/dialogs.rs" 1 's/egui::RichText::new\("PdfCraft"\)\.font\(theme::semibold\(20\.0\)\)/egui::RichText::new("OpenPDF").font(theme::semibold(20.0))/'
+edit "$ui/dialogs.rs" 1 's/ui\.horizontal\(\|ui\| \{\n[ \t]*ui\.label\(egui::RichText::new\(tl!\("Part of"\)\)\.color\(t\.text_muted\)\);\n[ \t]*widgets::artcraft_logo\(ui, 16\.0\);\n[ \t]*\}\);\n([ \t]*)ui\.add_space\(6\.0\);\n[ \t]*if let Some\(cmd\) = widgets::community_links\(ui\) \{/ui.label(egui::RichText::new("OpenPDF is Openbase\x27s edition of PdfCraft by the PdfCraft authors (github.com\/storytold\/pdfcraft), MIT OR Apache-2.0.").color(t.text_muted));\n$1ui.add_space(6.0);\n$1if let Some(cmd) = widgets::community_links(ui) {/'
+# The ArtCraft marks are not open source (docs/brand/LICENSE-brand.txt): none is left to embed.
+rm -f "$dir"/docs/brand/artcraft-*
+cp "$here/brand/openpdf.svg" "$dir/docs/brand/openpdf.svg"
+edit "$ui/widgets.rs" 1 's/\n(\/\/\/[^\n]*\n)*pub fn artcraft_logo\(.*?\n\}\n//s'
+edit "$ui/widgets.rs" 1 's/"bytes:\/\/artcraft-mark\.svg", include_bytes!\("\.\.\/\.\.\/\.\.\/docs\/brand\/artcraft-mark\.svg"\)/"bytes:\/\/openpdf.svg", include_bytes!("..\/..\/..\/docs\/brand\/openpdf.svg")/'
+edit "$ui/widgets.rs" 1 's/\.alt_text\("ArtCraft"\)/.alt_text("OpenPDF")/'
+{
+  printf 'OpenPDF\nCopyright (c) Openbase. OpenPDF is a modified version of PdfCraft (%s, %s): Openbase\n' "$repo" "$tag"
+  printf 'changed the files that desktop/sync.sh of the OpenPDF app repository edits, and\n'
+  printf 'added the Openbase crates. Same licenses as PdfCraft: MIT OR Apache-2.0. No ArtCraft mark is\n'
+  printf 'included.\n\n'
+  printf 'Interface translations: the craft-i18n catalogs (https://github.com/storytold/craft-i18n, commit\n'
+  printf '%s) by the craft-i18n translators, MIT OR Apache-2.0.\n\n' "$(tr -d '[:space:]' <"$dir/craft-i18n.rev")"
+  cat "$dir/NOTICE"
+} >"$dir/NOTICE.openbase"
+mv "$dir/NOTICE.openbase" "$dir/NOTICE"
+links="$dir/crates/engine/src/links.rs"
+edit "$links" 1 's/pub const WEBSITE: &str = "https:\/\/getartcraft\.com";/pub const WEBSITE: &str = "https:\/\/getopenbase.ai";/'
+edit "$links" 1 's/pub const APP_PAGE: &str = "https:\/\/getartcraft\.com\/apps\/pdfcraft";/pub const APP_PAGE: &str = "https:\/\/app.getopenbase.ai\/store";/'
+edit "$links" 1 's/\n[ \t]*Link \{ command: "help\.discord", [^\n]*//'
+edit "$links" 1 's/label: "PdfCraft on GitHub"/label: "Source: github.com\/storytold\/pdfcraft"/'
+edit "$links" 1 's/label: "ArtCraft website"/label: "Openbase website"/'
+edit "$dir/crates/engine/src/commands.rs" 1 's/"PdfCraft on GitHub", HELP/"Source: github.com\/storytold\/pdfcraft", HELP/'
+edit "$dir/crates/engine/src/commands.rs" 1 's/"ArtCraft website", HELP/"Openbase website", HELP/'
+edit "$dir/apps/pdfcraft-web/index.html" 1 's/<title>PdfCraft<\/title>/<title>OpenPDF<\/title>/'
 
 # OpenPDF's own icons (brand/, rendered by brand/render.sh) for the window, the .exe and the
 # packages; PdfCraft's stay with PdfCraft.

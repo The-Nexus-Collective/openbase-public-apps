@@ -1,0 +1,29 @@
+{
+  "slug": "office",
+  "apps": ["docs", "sheets", "slides"],
+  "icon": "layers",
+  "color": "blue",
+  "category": "productivity",
+  "store": {
+    "en": {
+      "name": "Office",
+      "subtitle": "Documents, spreadsheets, presentations",
+      "description": "OpenDocs, OpenSheets and OpenSlides edit Word, Excel and PowerPoint files where they live: in your Drive. Every save becomes a new version, Drive sharing decides who reads and who edits, and people work in the same file at the same time. Install all three at once or only the ones you need. Built on the open-source BetterOffice (Apache-2.0)."
+    },
+    "de": {
+      "name": "Office",
+      "subtitle": "Dokumente, Tabellen, Präsentationen",
+      "description": "OpenDocs, OpenSheets und OpenSlides bearbeiten Word-, Excel- und PowerPoint-Dateien dort, wo sie liegen: in deinem Drive. Jedes Speichern wird eine neue Version, die Freigaben im Drive bestimmen, wer liest und wer bearbeitet, und mehrere Personen arbeiten gleichzeitig in derselben Datei. Installiere alle drei auf einmal oder nur die, die du brauchst. Basiert auf dem Open-Source-Projekt BetterOffice (Apache-2.0)."
+    },
+    "pl": {
+      "name": "Office",
+      "subtitle": "Dokumenty, arkusze, prezentacje",
+      "description": "OpenDocs, OpenSheets i OpenSlides edytują pliki Word, Excel i PowerPoint tam, gdzie się znajdują: na Twoim dysku. Każdy zapis tworzy nową wersję, udostępnianie na dysku decyduje, kto czyta, a kto edytuje, a kilka osób pracuje jednocześnie w tym samym pliku. Zainstaluj wszystkie trzy naraz albo tylko te, których potrzebujesz. Oparte na projekcie open source BetterOffice (Apache-2.0)."
+    },
+    "nb": {
+      "name": "Office",
+      "subtitle": "Dokumenter, regneark, presentasjoner",
+      "description": "OpenDocs, OpenSheets og OpenSlides redigerer Word-, Excel- og PowerPoint-filer der de ligger: i disken din. Hver lagring blir en ny versjon, delingen i disken bestemmer hvem som leser og hvem som redigerer, og flere personer jobber i samme fil samtidig. Installer alle tre på en gang eller bare de du trenger. Bygget på åpen kildekode-prosjektet BetterOffice (Apache-2.0)."
+    }
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "summary": "Sheets calculates in and edits Excel spreadsheets (.xlsx) that live in the company drive, with the BetterOffice spreadsheet editor in a canvas. The app keeps no data of its own: every spreadsheet is a drive file, with the rights the drive gives the person on it (a viewer reads, an editor changes). People create spreadsheets, open them from the drive or their computer and edit them full screen; each save is a new version of the drive file, so every earlier state can be restored. Spreadsheets another app holds open in Sheets through the shell's document session. The assistant reads sheets as tables, creates spreadsheets from rows and writes values and formulas through actions; the workbook recalculates with every change.",
+  "collections": {},
+  "actions": {
+    "listSpreadsheets": {
+      "effect": "read",
+      "description": "Lists the Excel spreadsheets (.xlsx) in the drive the person may read, newest first; with query only those whose name holds every word of it"
+    },
+    "createSpreadsheet": {
+      "effect": "write",
+      "description": "Creates a new Excel spreadsheet in the drive with one sheet, empty or filled from rows (Rows as tab-separated text (as copied from a spreadsheet) or CSV with , or ; and \"quotes\"; each value as typed into a cell: numbers with a dot as decimal point, = starts a formula, an empty value clears the cell); the first row is bold unless header is false"
+    },
+    "readSpreadsheet": {
+      "effect": "read",
+      "description": "Reads a spreadsheet as Markdown tables with row numbers and column letters (every sheet, or one sheet, or a range like A1:D20); for a range also every cell with its shown text and formula; plus the sheets and the version a later change refers to"
+    },
+    "setCells": {
+      "effect": "write",
+      "description": "Writes values and formulas into a spreadsheet from a cell on (default A1), as one change that recalculates the workbook. Rows as tab-separated text (as copied from a spreadsheet) or CSV with , or ; and \"quotes\"; each value as typed into a cell: numbers with a dot as decimal point, = starts a formula, an empty value clears the cell"
+    },
+    "renameSpreadsheet": {
+      "effect": "write",
+      "description": "Renames a spreadsheet in the drive; .xlsx is added when the new name lacks it"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A person reads and changes only the spreadsheets the drive lets them: files nobody shared with them stay invisible and unchangeable, through the screens and the assistant alike.",
+      "enforcedBy": [
+        "listSpreadsheets",
+        "readSpreadsheet",
+        "setCells",
+        "renameSpreadsheet"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A change based on a version that is no longer the current one is refused instead of overwriting what someone else saved.",
+      "enforcedBy": [
+        "setCells"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Every change through an action is one new version of the file and recalculates the formulas that depend on it, so readers never see stale results and any change can be undone from the drive's versions.",
+      "enforcedBy": [
+        "setCells"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "New spreadsheets are real .xlsx files in the person's own files (or a folder they may write to), readable by Excel and any spreadsheet program.",
+      "enforcedBy": [
+        "createSpreadsheet"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R4",
+      "covers": [
+        "createSpreadsheet",
+        "listSpreadsheets",
+        "readSpreadsheet"
+      ],
+      "given": "a member with no spreadsheets",
+      "when": "they create 'Budget 2027' from CSV rows with a header, two months and a sum formula",
+      "then": "the list shows Budget 2027.xlsx and reading it shows the header, the months and the calculated sum"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "readSpreadsheet",
+        "listSpreadsheets"
+      ],
+      "expect": "refused",
+      "given": "a spreadsheet in the admin's own files",
+      "when": "a colleague nobody shared it with lists or reads it",
+      "then": "the list does not show it and reading it is refused as not found"
+    },
+    {
+      "id": "S3",
+      "rule": "R1",
+      "covers": [
+        "setCells",
+        "renameSpreadsheet"
+      ],
+      "expect": "refused",
+      "given": "a spreadsheet in the admin's own files",
+      "when": "a colleague nobody shared it with tries to write cells or rename it",
+      "then": "every change is refused and the spreadsheet stays as it was"
+    },
+    {
+      "id": "S4",
+      "rule": "R3",
+      "covers": [
+        "setCells",
+        "readSpreadsheet"
+      ],
+      "given": "a spreadsheet whose B4 sums B2:B3",
+      "when": "the assistant writes a new value into B2",
+      "then": "the file is at version 2 and B4 shows the new sum with its formula"
+    },
+    {
+      "id": "S5",
+      "rule": "R2",
+      "covers": [
+        "setCells"
+      ],
+      "expect": "refused",
+      "given": "a spreadsheet the owner read at version 1 and then changed to version 2",
+      "when": "a change names version 1",
+      "then": "it is refused as a conflict and the file stays at version 2"
+    },
+    {
+      "id": "S6",
+      "covers": [
+        "setCells"
+      ],
+      "expect": "refused",
+      "given": "a spreadsheet with one sheet 'Umsatz'",
+      "when": "the owner writes into a sheet 'Kosten'",
+      "then": "the change is refused naming the sheets there are, and no version is added"
+    },
+    {
+      "id": "S7",
+      "covers": [
+        "renameSpreadsheet",
+        "listSpreadsheets",
+        "readSpreadsheet"
+      ],
+      "given": "a spreadsheet the owner created",
+      "when": "they rename it to 'Kalkulation Müller' and inspect it",
+      "then": "the drive file is called 'Kalkulation Müller.xlsx', the owner may change it and the list shows the new name"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

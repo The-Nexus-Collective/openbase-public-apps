@@ -24,16 +24,17 @@ Openbase desktop app. PdfCraft stays as upstream releases it; Openbase adds a sh
 ## Layout
 
 OpenPDF is the desktop variant of the essential `pdf` (`../`, the web and phone app). Its
-manifest names the fork: `upstream` (PdfCraft's repo, tag, licence and web build) and
+manifest names the fork: `upstream` (PdfCraft's repo, tag and licence) and
 `desktop: { name: 'OpenPDF', program: true }`.
 
 | Path | What |
 |---|---|
-| `sync.sh` | Checks out `upstream.tag` of `../openbase.app.ts`, adds the Openbase crates, generates `apps/openbase-pdf`. |
-| `build.sh` | Builds one target into one package, as Openbase's desktop build machines call it (`openbase_guide("desktop")`). |
+| `sync.sh` | Checks out `upstream.tag` of `../openbase.app.ts`, adds the Openbase crates, generates `apps/openbase-pdf`; beside it (`.upstream.craft-i18n/`) the interface translations at the commit PdfCraft pins in `craft-i18n.rev`. |
+| `build.sh` | Builds one target into one package, as Openbase's desktop build machines call it (`openbase_guide("desktop")`), with the licenses inside and the translations embedded (the interface follows the system language). |
+| `web.sh` | Builds the browser version from the same sources, for the app's `public/upstream/`, translations embedded (it follows the browser's languages). |
 | `shell/` | The `openbase-pdf-shell` crate: bar, dialog, sync, window tools. |
 
-From Openbase's `desktop/` folder (`OPENBASE_DESKTOP_SDK`; in the Openbase repository the default):
+From Openbase's desktop SDK (`OPENBASE_DESKTOP_SDK`: the `desktop/` folder of the Openbase platform; the build machines set it):
 
 | Path | What |
 |---|---|
@@ -54,8 +55,9 @@ packs: `linux/<bundle>.desktop` (PDFs and `x-scheme-handler/openbase-pdf`) and
 ## Build
 
 ```bash
-essentials/pdf/desktop/sync.sh               # checkout in essentials/pdf/desktop/.upstream (git-ignored)
-cd essentials/pdf/desktop/.upstream
+export OPENBASE_DESKTOP_SDK=<Openbase's desktop SDK>
+desktop/sync.sh                              # checkout in desktop/.upstream (git-ignored)
+cd desktop/.upstream
 cargo build --release -p openbase-pdf        # PdfCraft's toolchain (rust-version in its Cargo.toml)
 cargo test -p openbase-pdf-shell
 ```
@@ -63,7 +65,7 @@ cargo test -p openbase-pdf-shell
 A package, as the build machines make it:
 
 ```bash
-OPENBASE_DESKTOP_VERSION=2026.1107.1200 essentials/pdf/desktop/build.sh linux-x86_64 out/
+OPENBASE_DESKTOP_VERSION=26.11.9360 desktop/build.sh linux-x86_64 out/
 ```
 
 | Target | Package |
@@ -76,11 +78,10 @@ OPENBASE_DESKTOP_VERSION=2026.1107.1200 essentials/pdf/desktop/build.sh linux-x8
 
 ## Updating PdfCraft
 
-1. Set the new `upstream.tag` and its web build (`upstream.web`, URL and SHA-256) in
-   `../openbase.app.ts`, run `sync.sh`.
+1. Set the new `upstream.tag` in `../openbase.app.ts`, run `sync.sh`.
 2. If an anchor moved, the script stops and names the edit; adapt it to the new `main.rs`.
 3. Build, run `cargo test -p openbase-pdf-shell`, try opening, saving and the assistant, publish
-   the app. The store builds the web variant and the desktop packages from the same tag.
+   the app. Publishing builds the browser version (`web.sh`) and the desktop packages from the same tag.
 
 The shell uses PdfCraft's public API only: `PdfCraftApp` (`eframe::App`, `open_path`, `notify`,
 `active`/`views`/`session`, `window_title`), the UI control channel (`attach_control`,
@@ -114,7 +115,7 @@ sign, certify, print, discard, revert, clear or replace.
 
 ## Packages
 
-- Icons: OpenPDF's own (`brand/openpdf.svg`, rendered by `brand/render.sh`); `sync.sh` puts them
+- Icons: OpenPDF's own, the app's icon (`../brand/icon.svg`) rounded for the desktop (`brand/openpdf.svg`, `brand/openpdf-1024.png`, sizes by `brand/render.sh`); `sync.sh` puts them
   in for the window and the `.exe`, `build.sh` makes the macOS `.icns` from them.
 - Windows: `packaging/openpdf.wxs` with `.pdf` under "Open with" and Default apps, the
   `openbase-pdf://` scheme and a Start-menu entry; `build.sh` builds it with `wix` when the

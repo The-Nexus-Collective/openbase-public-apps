@@ -5,14 +5,15 @@ import { JobsPage } from './pages/jobs'
 import { KnowledgePage } from './pages/knowledge'
 import { PageView } from './pages/page-view'
 import { UploadPage } from './pages/upload'
+import { titles } from './i18n'
 
 mountApp({
   pages: {
-    '/': { title: 'Knowledge', icon: 'layers', component: KnowledgePage },
-    '/pages/:id': { title: 'Page', icon: 'document', component: PageView },
-    '/upload': { title: 'Add knowledge', icon: 'upload', component: UploadPage },
-    '/contributions': { title: 'Contributions', icon: 'list', component: ContributionsPage },
-    '/jobs': { title: 'Status', icon: 'clock', component: JobsPage },
-    '/about': { title: 'About', icon: 'text', component: AboutPage },
+    '/': { title: 'Knowledge', titles: titles('knowledge'), icon: 'layers', component: KnowledgePage },
+    '/pages/:id': { title: 'Page', titles: titles('page'), icon: 'document', component: PageView },
+    '/upload': { title: 'Add knowledge', titles: titles('upload'), icon: 'upload', component: UploadPage },
+    '/contributions': { title: 'Contributions', titles: titles('contributions'), icon: 'list', component: ContributionsPage },
+    '/jobs': { title: 'Status', titles: titles('jobs'), icon: 'clock', component: JobsPage },
+    '/about': { title: 'About', titles: titles('about'), icon: 'text', component: AboutPage },
   },
 })

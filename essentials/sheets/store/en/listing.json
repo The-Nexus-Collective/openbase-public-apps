@@ -1,0 +1,6 @@
+{
+  "name": "OpenSheets",
+  "subtitle": "Excel spreadsheets in your drive",
+  "description": "OpenSheets calculates and edits Excel spreadsheets where they live: in your drive. Open any .xlsx and work in a full spreadsheet editor with formulas, formatting, charts and several sheets. Every save is a new version, and the drive's sharing decides who edits. The assistant reads sheets as tables, builds new ones and fills in values and formulas. On your computer, OpenSheets comes with the Openbase launcher. Built on the open-source BetterOffice (Apache-2.0).",
+  "releaseNotes": "OpenSheets as an app: Excel spreadsheets in the drive with versions and the assistant. Built on BetterOffice, with all open-source licenses in the app."
+}

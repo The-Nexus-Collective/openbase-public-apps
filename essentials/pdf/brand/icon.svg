@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#881337"/><stop offset="0.55" stop-color="#e11d48"/><stop offset="1" stop-color="#fb7185"/>
+    </linearGradient>
+    <radialGradient id="hi" cx="0.22" cy="0.12" r="0.75">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.32"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#881337" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#hi)"/>
+  <g transform="translate(512 512) scale(1.14) translate(-512 -512)">
+  <g filter="url(#sh)">
+    <path d="M318 196 H612 L736 320 V792 a36 36 0 0 1 -36 36 H318 a36 36 0 0 1 -36 -36 V232 a36 36 0 0 1 36 -36 Z" fill="#ffffff"/>
+  </g>
+  <path d="M612 196 V284 a36 36 0 0 0 36 36 H736 Z" fill="#f9c6cf"/>
+  <rect x="346" y="388" width="324" height="30" rx="15" fill="#fecdd3"/>
+  <rect x="346" y="452" width="324" height="30" rx="15" fill="#fecdd3"/>
+  <rect x="346" y="516" width="220" height="30" rx="15" fill="#fecdd3"/>
+  <path d="M352 712 C 382 640, 424 618, 432 660 C 440 702, 404 742, 392 716 C 380 690, 446 640, 482 672 C 506 694, 512 712, 540 690 C 562 672, 580 676, 600 700 C 614 716, 640 716, 676 694" fill="none" stroke="#be123c" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="346" y="752" width="324" height="10" rx="5" fill="#fda4af"/>
+  </g>
+</svg>

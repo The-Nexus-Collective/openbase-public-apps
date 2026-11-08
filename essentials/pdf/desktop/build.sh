@@ -7,7 +7,7 @@
 # The machine sets OPENBASE_DESKTOP_* and OPENBASE_UPSTREAM_*; without them (a build by hand in
 # the Openbase repository) the names default to OpenPDF's and the version to 0.0.0.
 #
-# Needs: cargo and curl; on macOS the Xcode tools (lipo, hdiutil, iconutil) and both Rust targets
+# Needs: cargo, curl and python3 (or $PYTHON); on macOS the Xcode tools (lipo, hdiutil, iconutil) and both Rust targets
 # (aarch64-apple-darwin, x86_64-apple-darwin); on Windows Git Bash and PowerShell, and the WiX
 # toolset (`wix`, v4 or later) for the .msi; without it the package is the portable zip.
 #
@@ -20,6 +20,8 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+sdk="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the Openbase desktop SDK}" && pwd)"
+export OPENBASE_DESKTOP_SDK="$sdk"
 target="${1:?target}"
 mkdir -p "${2:?out-dir}"
 out="$(cd "$2" && pwd)"
@@ -31,6 +33,7 @@ base="$stem-$version-$target"
 
 work="$here/.upstream"
 "$here/sync.sh" "$work"
+export CRAFT_I18N_DIR="$work.craft-i18n" CRAFT_I18N_REQUIRED=1
 cd "$work"
 app="apps/openbase-pdf"
 pack="$app/packaging"
@@ -39,6 +42,14 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 
 verify() { printf '%s  %s\n' "$1" "$2" | sha256sum -c - >/dev/null; }
+
+# licenses DIR TRIPLE: PdfCraft's licenses, the NOTICE naming what Openbase changed, and the
+# license of every crate the program ships.
+licenses() {
+  mkdir -p "$1"
+  cp LICENSE-MIT LICENSE-APACHE NOTICE assets/fonts/OFL-*.txt assets/icons/LICENSE-lucide.txt "$1/"
+  "${PYTHON:-python3}" "$sdk/third-party.py" . openbase-pdf "$2" >"$1/THIRD-PARTY-LICENSES.txt"
+}
 
 # fetch URL SHA256 FILE: FILE holds the download, checked against its pinned hash.
 fetch() {
@@ -58,6 +69,7 @@ case "$target" in
       size="$(basename "$(dirname "$(dirname "$icon")")")"
       install -Dm644 "$icon" "$appdir/usr/share/icons/hicolor/$size/apps/$bundle.png"
     done
+    licenses "$appdir/usr/share/doc/openbase-pdf" x86_64-unknown-linux-gnu
     ln -s usr/bin/openbase-pdf "$appdir/AppRun"
     cp "$pack/linux/$bundle.desktop" "$appdir/"
     cp "$appdir/usr/share/icons/hicolor/256x256/apps/$bundle.png" "$appdir/$bundle.png"
@@ -89,6 +101,7 @@ case "$target" in
       cp "$app/icons/hicolor/$((size * 2))x$((size * 2))/apps/openpdf.png" "$iconset/icon_${size}x${size}@2x.png"
     done
     iconutil -c icns -o "$bundle_dir/Contents/Resources/$name.icns" "$iconset"
+    licenses "$bundle_dir/Contents/Resources" aarch64-apple-darwin
     if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
       codesign --force --options runtime --timestamp --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$bundle_dir"
       codesign --verify --strict --verbose=2 "$bundle_dir"
@@ -114,8 +127,8 @@ case "$target" in
     }
     cp "$bin/x86_64-pc-windows-msvc/release/openbase-pdf.exe" "$stage/openbase-pdf.exe"
     sign "$stage/openbase-pdf.exe"
+    licenses "$stage" x86_64-pc-windows-msvc
     if command -v wix >/dev/null; then
-      cp LICENSE-MIT LICENSE-APACHE NOTICE "$stage/"
       wix build -arch x64 -d "Version=${version%%[-+]*}" -d "BinDir=$(cygpath -w "$stage")" \
         -d "IconPath=$(cygpath -w "$app/icons/openpdf.ico")" -d "Site=${OPENBASE_DESKTOP_SITE:-https://openbase.one}" \
         -o "$(cygpath -w "$out")\\$base.msi" "$(cygpath -w "$here/packaging/openpdf.wxs")"

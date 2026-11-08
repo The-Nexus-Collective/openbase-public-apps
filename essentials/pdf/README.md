@@ -1,23 +1,37 @@
-# PDF
+# OpenPDF
 
-PdfCraft ([storytold/pdfcraft](https://github.com/storytold/pdfcraft), MIT OR Apache-2.0) for
-the PDFs of a workspace. PDF opens a PDF from Files or any app that holds one (`opens: pdf` on
-`/open/:file`) in PdfCraft, full screen; every save is a new version of the file, with the
-rights the person has in the app that holds it. PDF is an official Openbase.one app that every
-workspace starts with; it keeps no records of its own.
+OpenPDF is Openbase's edition of PdfCraft ([storytold/pdfcraft](https://github.com/storytold/pdfcraft),
+by the PdfCraft authors, MIT OR Apache-2.0) for the PDFs of a workspace. It opens a PDF from Files
+or any app that holds one (`opens: pdf` on `/open/:file`), full screen; every save is a new
+version of the file, with the rights the person has in the app that holds it. OpenPDF is an
+official Openbase.one app that every workspace starts with; it keeps no records of its own.
 
 ## Variants
 
 | Variant | Where | What runs |
 |---|---|---|
-| Web and phone | `src/`, `canvas.html` | PdfCraft's browser build in the app's canvas (`src/canvas/`) |
+| Web and phone | `src/`, `canvas.html` | OpenPDF's browser build in the app's canvas (`src/canvas/`) |
 | Desktop | `desktop/` | OpenPDF, PdfCraft's desktop app with the Openbase shell ([desktop/README.md](desktop/README.md)) |
 
-Both come from the release `upstream` in `openbase.app.ts` names. The builder puts the web
-build (`upstream.web`, checked against its SHA-256) into the frontend as `upstream/`; the canvas
-loads the module and the wasm PdfCraft's `index.html` names from there, which the canvas's
-`connect-src` allows. Openbase's desktop build machines build OpenPDF from the same tag
-(`desktop/build.sh`).
+Both are built by Openbase from the release `upstream` in `openbase.app.ts` names, through the
+same synced sources (`desktop/sync.sh`): `desktop/web.sh` for the browser, which
+writes `public/upstream/` (part of the repository: the builder doesn't compile Rust), and
+`desktop/build.sh` on Openbase's desktop build machines. The canvas loads the module and the
+wasm the build's `index.html` names from `upstream/`.
+
+## Origin, name and licenses
+
+OpenPDF carries its own name and icons and no ArtCraft mark (PdfCraft's NOTICE keeps those out of
+its license): `desktop/sync.sh` renames the interface strings in every language, takes out the
+ArtCraft logos, community card and Discord button, and points Help at Openbase. The About dialog,
+the app's licenses page (`/licenses`) and the App Store page name the origin: PdfCraft, its
+authors, its repository and its license.
+
+| Where | What ships |
+|---|---|
+| Browser build (`upstream/`) | `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE` (with Openbase's changes on top), font and icon licenses, `THIRD-PARTY-LICENSES.txt` (every Rust crate inside, from the desktop SDK's `third-party.py`) |
+| AppImage, `.app` in the `.dmg`, `.msi` | The same files (`usr/share/doc/openbase-pdf/`, `Contents/Resources/`, the install folder) |
+| The app's own code | `THIRD-PARTY-NOTICES.md` and `src/licenses.ts` (`openbase notices`), shown on `/licenses` |
 
 ## The canvas
 
@@ -42,7 +56,7 @@ files and leave the originals alone. Encrypted PDFs are refused with that reason
 | Test | Proves |
 |---|---|
 | `[S1]` | The manifest opens PDFs on `/open/:file` from the release it names and is a program on the computer |
-| `[S2]` | The canvas loads the module and the wasm PdfCraft's page names, from `upstream/` only |
+| `[S2]` | The canvas loads the module and the wasm the browser build's page names, from `upstream/` only |
 | `[S3]` | A PDF written from text lists and reads back |
 | `[S4]` | A PDF nobody shared stays invisible and unchanged for a colleague |
 | `[S5]` | Turning, removing and reordering pages are versions; an outdated version is refused |
@@ -50,4 +64,23 @@ files and leave the originals alone. Encrypted PDFs are refused with that reason
 | `[S7]` | Forms fill by field names; unknown fields and options are refused |
 | `[S8]` | Extracting and merging make new PDFs and leave the originals |
 
-Run them with `npx tsx scripts/essentials/test.ts pdf` (needs `DATABASE_URL`).
+
+## Development
+
+The app lives in its repository in the Openbase.one workspace (`openbase clone pdf`) and goes
+live like every builder's app:
+
+```bash
+openbase dev        # locally, on preview data
+openbase design     # design.json to the platform; it publishes only a confirmed design
+openbase deploy     # push, build and checks
+openbase test       # tests/ against the preview build
+openbase publish    # the next App Store version; it stays official and preinstalled
+```
+
+After a dependency changed, `openbase notices` writes `THIRD-PARTY-NOTICES.md` and
+`src/licenses.ts` again; the publish refuses stale ones.
+
+A new PdfCraft release or a change under `desktop/` needs the browser build again:
+`OPENBASE_DESKTOP_SDK=<Openbase's desktop SDK> desktop/web.sh` (see [desktop/README.md](desktop/README.md)),
+then commit `public/upstream/` with it.

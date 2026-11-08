@@ -1,5 +1,5 @@
 {
-  "summary": "PDF opens the PDFs of every app of the workspace and of the drive with PdfCraft, an open-source PDF workbench, unchanged and with its own interface. It keeps no records of its own: the shell hands the canvas the file with the person's rights in the app that holds it, holds the lock and stores each save in PdfCraft as a new version of that file. On the computer the same app is the program OpenPDF, built from the same PdfCraft release. The assistant works on the same PDFs without a window, through actions: it lists and reads them (pages, form fields, text), creates new ones from text, turns, removes and reorders pages, fills forms, and makes new PDFs from pages or from several PDFs. Every change is a new version of the file, with the drive's rights and refused on an outdated version. The app stores no file content itself and loads nothing but the PdfCraft release named in upstream, checked against its SHA-256.",
+  "summary": "OpenPDF opens the PDFs of every app of the workspace and of the drive. It is Openbase's edition of PdfCraft, an open-source PDF workbench, built from PdfCraft's release with OpenPDF's name and icons. It keeps no records of its own: the shell hands the canvas the file with the person's rights in the app that holds it, holds the lock and stores each save as a new version of that file. On the computer the same app is the program OpenPDF, built from the same PdfCraft release. The assistant works on the same PDFs without a window, through actions: it lists and reads them (pages, form fields, text), creates new ones from text, turns, removes and reorders pages, fills forms, and makes new PDFs from pages or from several PDFs. Every change is a new version of the file, with the drive's rights and refused on an outdated version. The app stores no file content itself and loads nothing but its own browser build of the PdfCraft release named in upstream, which ships inside the app.",
   "collections": {},
   "actions": {
     "listPdfs": {
@@ -90,13 +90,13 @@
       "id": "S1",
       "given": "a PDF in the drive or in another app of the workspace",
       "when": "a member opens it",
-      "then": "it opens in PDF on /open/:file with a grant for exactly that file"
+      "then": "it opens in OpenPDF on /open/:file with a grant for exactly that file"
     },
     {
       "id": "S2",
-      "given": "the PdfCraft release named in upstream",
-      "when": "PDF starts PdfCraft in its canvas",
-      "then": "it loads the module and the wasm that release's page names, from upstream/, and nothing from elsewhere"
+      "given": "the PdfCraft release named in upstream, built for the browser by desktop/web.sh as OpenPDF",
+      "when": "OpenPDF starts in its canvas",
+      "then": "it loads the module and the wasm that build's page names, from upstream/, and nothing from elsewhere"
     },
     {
       "id": "S3",

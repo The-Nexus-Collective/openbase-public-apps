@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- OpenPDF's Windows installer (WiX v4+), built by build.sh windows-x64 with
        wix build -arch x64 -d Version=… -d BinDir=… -d IconPath=… -d Site=… openpdf.wxs
-     BinDir holds openbase-pdf.exe and the licences. Dual scope like PdfCraft's: the launcher asks
+     BinDir holds openbase-pdf.exe and the licences; it is installed as openpdf.exe, the name the
+     launcher looks for (the program's id), and the uninstall entry names the folder it went to. Dual scope like PdfCraft's: the launcher asks
      for a per-machine install (ALLUSERS=1) the first time and keeps the scope on updates. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="OpenPDF" Manufacturer="Openbase" Version="$(var.Version)" UpgradeCode="587C3E5B-B02E-436C-814C-A66122BF4368"
@@ -14,6 +15,7 @@
     <Property Id="ARPPRODUCTICON" Value="OpenPDF.ico" />
     <Property Id="ARPURLINFOABOUT" Value="$(var.Site)" />
     <Property Id="ARPURLUPDATEINFO" Value="$(var.Site)" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
 
     <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="OpenbaseFolder" Name="Openbase">
@@ -32,8 +34,8 @@
   <Fragment>
     <ComponentGroup Id="OpenPdfFiles" Directory="INSTALLFOLDER">
       <Component Id="OpenPdfApp" Guid="4D337106-836C-4943-9103-E083D14E6B16">
-        <File Id="OpenPdfExe" Source="$(var.BinDir)\openbase-pdf.exe" KeyPath="yes" />
-        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\openbase-pdf.exe" Value="[#OpenPdfExe]" Type="string" />
+        <File Id="OpenPdfExe" Name="openpdf.exe" Source="$(var.BinDir)\openbase-pdf.exe" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\openpdf.exe" Value="[#OpenPdfExe]" Type="string" />
 
         <!-- PDFs: offered under "Open with" and in Settings > Default apps (ProgID, OpenWithProgids,
              Capabilities, RegisteredApplications). .pdf's own default is left alone; the person
@@ -43,9 +45,9 @@
         <RegistryValue Root="HKMU" Key="Software\Classes\OpenPDF.Document\DefaultIcon" Value="&quot;[#OpenPdfExe]&quot;,-2" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\OpenPDF.Document\shell\open\command" Value="&quot;[#OpenPdfExe]&quot; &quot;%1&quot;" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\.pdf\OpenWithProgids" Name="OpenPDF.Document" Value="" Type="string" />
-        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\openbase-pdf.exe" Name="FriendlyAppName" Value="OpenPDF" Type="string" />
-        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\openbase-pdf.exe\SupportedTypes" Name=".pdf" Value="" Type="string" />
-        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\openbase-pdf.exe\shell\open\command" Value="&quot;[#OpenPdfExe]&quot; &quot;%1&quot;" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\openpdf.exe" Name="FriendlyAppName" Value="OpenPDF" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\openpdf.exe\SupportedTypes" Name=".pdf" Value="" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\Classes\Applications\openpdf.exe\shell\open\command" Value="&quot;[#OpenPdfExe]&quot; &quot;%1&quot;" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities" Name="ApplicationName" Value="OpenPDF" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities" Name="ApplicationDescription" Value="PDFs of your Openbase workspace" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities" Name="ApplicationIcon" Value="[#OpenPdfExe],0" Type="string" />
@@ -77,6 +79,11 @@
         <File Id="LicenseMit" Source="$(var.BinDir)\LICENSE-MIT" KeyPath="yes" />
         <File Id="LicenseApache" Source="$(var.BinDir)\LICENSE-APACHE" />
         <File Id="Notice" Source="$(var.BinDir)\NOTICE" />
+        <File Id="ThirdParty" Source="$(var.BinDir)\THIRD-PARTY-LICENSES.txt" />
+        <File Id="OflInter" Source="$(var.BinDir)\OFL-Inter.txt" />
+        <File Id="OflJetBrainsMono" Source="$(var.BinDir)\OFL-JetBrainsMono.txt" />
+        <File Id="OflDancingScript" Source="$(var.BinDir)\OFL-DancingScript.txt" />
+        <File Id="LicenseLucide" Source="$(var.BinDir)\LICENSE-lucide.txt" />
       </Component>
     </ComponentGroup>
   </Fragment>

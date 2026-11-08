@@ -1,0 +1,6 @@
+{
+  "name": "OpenSheets",
+  "subtitle": "Arkusze Excel na Twoim dysku",
+  "description": "OpenSheets liczy i edytuje arkusze Excel tam, gdzie są: na Twoim dysku. Otwórz dowolny plik .xlsx w pełnym arkuszu kalkulacyjnym z formułami, formatowaniem, wykresami i wieloma arkuszami. Każdy zapis to nowa wersja, a udostępnianie na dysku decyduje, kto edytuje. Asystent czyta arkusze jako tabele, tworzy nowe i wpisuje wartości oraz formuły. Na komputerze OpenSheets jest dostępny przez launcher Openbase. Oparte na projekcie open source BetterOffice (Apache-2.0).",
+  "releaseNotes": "OpenSheets jako aplikacja: arkusze Excel na dysku z wersjami i asystentem. Oparte na BetterOffice, wszystkie licencje open source są w aplikacji."
+}

@@ -1,4 +1,4 @@
-import { Page, Section, Text } from '@openbase/app-sdk/ui'
+import { Link, Page, Section, Text } from '@openbase/app-sdk/ui'
 import { useStrings } from '../i18n'
 
 export function HomePage() {
@@ -12,7 +12,9 @@ export function HomePage() {
         <Text>{t.desktop}</Text>
       </Section>
       <Section>
-        <Text tone="muted">{t.upstream}</Text>
+        <Text tone="muted">
+          {t.upstream} <Link to="/licenses">{t.licenses}</Link>
+        </Text>
       </Section>
     </Page>
   )

@@ -1,5 +1,5 @@
 /**
- * PdfCraft's browser build (`upstream/`, from the release's web zip) in the
+ * OpenPDF's browser build (`upstream/`, built from PdfCraft by desktop/web.sh) in the
  * canvas's own document: its same-document host mode, where the page gives
  * PdfCraft a canvas with `data-host="page"` and the two talk through DOM
  * events on it (`pdfcraft:ready`, `:save`, `:dirty`, `:failed` from the app;
