@@ -9,9 +9,9 @@ import { OpenPage } from './pages/open'
 mountApp({
   pages: {
     '/': { title: 'OpenDocs', icon: 'document', component: HomePage },
-    '/edit/:file': { title: 'Document', titles: titles('document'), icon: 'document', component: EditPage },
-    '/open/:file': { title: 'Document', titles: titles('document'), icon: 'document', component: OpenPage },
-    '/new/:folder': { title: 'New document', titles: titles('newDocument'), icon: 'document', component: NewPage },
+    '/edit/:file': { title: 'Document', titles: titles('document'), icon: 'document', sidebar: false, component: EditPage },
+    '/open/:file': { title: 'Document', titles: titles('document'), icon: 'document', sidebar: false, component: OpenPage },
+    '/new/:folder': { title: 'New document', titles: titles('newDocument'), icon: 'document', sidebar: false, component: NewPage },
     '/licenses': { title: 'Open-source licenses', titles: titles('licenses'), icon: 'code', component: LicensesPage },
   },
 })

@@ -7,7 +7,7 @@ import { OpenPage } from './pages/open'
 mountApp({
   pages: {
     '/': { title: 'OpenPDF', icon: 'document', component: HomePage },
-    '/open/:file': { title: 'OpenPDF', icon: 'document', component: OpenPage },
+    '/open/:file': { title: 'OpenPDF', icon: 'document', sidebar: false, component: OpenPage },
     '/licenses': { title: 'Open-source licenses', titles: titles('licenses'), icon: 'code', component: LicensesPage },
   },
 })

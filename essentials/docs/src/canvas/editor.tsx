@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import type { CanvasComponentProps, CanvasContext, CanvasDocument } from '@openbase/app-sdk/canvas'
-import { configureDefaultFonts, DocxEditor, type DocxEditorRef } from '@betteroffice/docx-react'
+import { configureDefaultFonts, DocxEditor, EditorToolbar, type DocxEditorRef } from '@betteroffice/docx-react'
 import { CollaborationProvider, type CollaborationReplica } from '@betteroffice/docx/collaboration'
+import './preflight.css'
 import '@betteroffice/docx-react/styles.css'
+import './theme.css'
 import de from './locales/de'
 import nb from './locales/nb'
 import pl from './locales/pl'
@@ -10,6 +12,16 @@ import pl from './locales/pl'
 configureDefaultFonts({ load: () => import('@betteroffice/fonts') })
 
 const FULL: CSSProperties = { height: '100%', width: '100%' }
+
+/** The shell's header names the file, so the editor keeps only its menus, in one row with the formatting rail. */
+const CHROME = (
+  <EditorToolbar>
+    <EditorToolbar.TitleBar>
+      <EditorToolbar.MenuBar />
+    </EditorToolbar.TitleBar>
+    <EditorToolbar.Toolbar />
+  </EditorToolbar>
+)
 
 const TRANSLATIONS = { de, pl, nb, no: nb }
 
@@ -73,6 +85,7 @@ function DocumentEditor({ document, context }: { document: CanvasDocument; conte
       author={document.author}
       documentName={baseName(document.name)}
       documentNameEditable={false}
+      {...(document.writable ? { toolbar: CHROME } : {})}
       downloadOnSave={false}
       onSaveRequest={async () => {
         const bytes = await ref.current?.save()

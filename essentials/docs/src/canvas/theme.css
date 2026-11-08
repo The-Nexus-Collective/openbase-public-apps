@@ -1,0 +1,39 @@
+/* The editor's toolbar in the shell's colours, light and dark alike. */
+:root {
+  --bo-toolbar-rail: color-mix(in srgb, var(--ob-muted) 80%, transparent);
+  --bo-toolbar-surface: var(--ob-background);
+  --bo-toolbar-ink: var(--ob-foreground);
+  --bo-toolbar-ink-muted: var(--ob-muted-foreground);
+  --bo-toolbar-hover: color-mix(in srgb, var(--ob-foreground) 8%, transparent);
+  --bo-toolbar-selected: color-mix(in srgb, var(--ob-primary) 16%, transparent);
+  --bo-toolbar-accent: var(--ob-primary);
+  --bo-toolbar-line: var(--ob-border);
+}
+
+/* The pickers come with a fixed width, measured for a narrower font than the shell's. */
+.oox-toolbar-rail button[role='combobox'][style*='width'] {
+  width: auto !important;
+  min-width: 7.5rem;
+  max-width: 12rem;
+}
+
+/* Menus and formatting rail share one row; the shell's header names the file. */
+div:has(> [data-testid='title-bar'] + .oox-toolbar-rail) {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem 0.5rem;
+  box-shadow: none;
+  border-bottom: 1px solid var(--ob-border);
+}
+[data-testid='title-bar']:has(+ .oox-toolbar-rail) {
+  padding: 0;
+  flex-shrink: 0;
+}
+[data-testid='title-bar']:has(+ .oox-toolbar-rail) > div:first-child {
+  display: none;
+}
+[data-testid='title-bar'] + .oox-toolbar-rail {
+  flex: 1;
+  margin: 0;
+}

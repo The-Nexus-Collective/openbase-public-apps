@@ -1,30 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="1" x2="1" y2="0">
-      <stop offset="0" stop-color="#9a3412"/><stop offset="0.55" stop-color="#ea580c"/><stop offset="1" stop-color="#fbbf24"/>
-    </linearGradient>
-    <radialGradient id="hi" cx="0.22" cy="0.12" r="0.75">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.32"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
-    </radialGradient>
-    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
-      <feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#9a3412" flood-opacity="0.55"/>
-    </filter>
-  </defs>
-  <rect width="1024" height="1024" fill="url(#bg)"/>
-  <rect width="1024" height="1024" fill="url(#hi)"/>
-  <g transform="translate(512 502) scale(1.12) translate(-512 -512)">
-  <g filter="url(#sh)">
-    <rect x="176" y="236" width="672" height="452" rx="40" fill="#ffffff"/>
-  </g>
-  <rect x="226" y="296" width="250" height="40" rx="20" fill="#ea580c"/>
-  <rect x="226" y="372" width="200" height="26" rx="13" fill="#fed7aa"/>
-  <rect x="226" y="424" width="230" height="26" rx="13" fill="#fed7aa"/>
-  <rect x="226" y="476" width="170" height="26" rx="13" fill="#fed7aa"/>
-  <circle cx="660" cy="472" r="122" fill="#fed7aa"/>
-  <path d="M660 472 V350 A122 122 0 0 1 777 506 Z" fill="#ea580c"/>
-  <path d="M660 472 L777 506 A122 122 0 0 1 700 587 Z" fill="#fb923c"/>
-  <circle cx="660" cy="472" r="56" fill="#ffffff"/>
-  <rect x="490" y="688" width="44" height="96" fill="#ffffff" opacity="0.92"/>
-  <rect x="372" y="772" width="280" height="40" rx="20" fill="#ffffff" opacity="0.92"/>
+  <rect width="1024" height="1024" fill="#ffffff"/>
+  <g fill="none" stroke="#ea580c" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="176" y="232" width="672" height="448" rx="44"/>
+    <path d="M512 680 V792 M400 792 H624"/>
+    <path d="M260 352 H440"/>
+    <path d="M260 440 H400" stroke-opacity="0.45"/>
+    <path d="M260 528 H420" stroke-opacity="0.45"/>
+    <circle cx="644" cy="456" r="116"/>
+    <path d="M644 340 V456 H760" stroke-width="36"/>
   </g>
 </svg>
