@@ -137,7 +137,8 @@ export const LICENSE_PARAGRAPHS: string[] = [
   "Copyright (c) Meta Platforms, Inc. and affiliates.",
   "# The BSD 2-Clause License",
   "Copyright (c) 2014, Domenic Denicola\nAll rights reserved.",
-  "Copyright (c) 2015–2016 Sebastian Mayr"
+  "Copyright (c) 2015–2016 Sebastian Mayr",
+  "Copyright (c) 2025 Colin McDonnell"
 ]
 
 export const THIRD_PARTY_LICENSES: ThirdPartyLicense[] = [
@@ -178,4 +179,5 @@ export const THIRD_PARTY_LICENSES: ThirdPartyLicense[] = [
   {"name":"scheduler","version":"0.26.0","license":"MIT","copyright":["Copyright (c) Meta Platforms, Inc. and affiliates."],"url":"https://github.com/facebook/react","note":null,"text":[104,122,101,102,103]},
   {"name":"webidl-conversions","version":"5.0.0","license":"BSD-2-Clause","copyright":["Copyright (c) 2014, Domenic Denicola"],"url":"https://github.com/jsdom/webidl-conversions","note":null,"text":[123,124,116,117,118,120]},
   {"name":"whatwg-url-without-unicode","version":"8.0.0-3","license":"MIT","copyright":["Copyright (c) 2015–2016 Sebastian Mayr"],"url":"https://github.com/charpeni/whatwg-url","note":null,"text":[99,125,101,111,112]},
+  {"name":"zod","version":"3.25.76","license":"MIT","copyright":["Copyright (c) 2025 Colin McDonnell"],"url":"https://github.com/colinhacks/zod","note":null,"text":[104,126,101,102,103]},
 ]
