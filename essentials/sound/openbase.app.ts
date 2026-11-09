@@ -19,5 +19,5 @@ export default defineApp({
     tag: 'v0.18.0',
     license: 'MIT OR Apache-2.0',
   },
-  desktop: { name: 'OpenSound' },
+  desktop: { name: 'OpenSound', program: true },
 })

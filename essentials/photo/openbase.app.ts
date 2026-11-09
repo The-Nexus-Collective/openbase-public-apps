@@ -19,5 +19,5 @@ export default defineApp({
     tag: 'v0.21.0',
     license: 'MIT OR Apache-2.0',
   },
-  desktop: { name: 'OpenPhoto' },
+  desktop: { name: 'OpenPhoto', program: true },
 })

@@ -1,5 +1,5 @@
 {
-  "summary": "OpenCAD is Openbase's edition of CADCraft, a 2D CAD app for DWG and DXF drawings with layers, blocks, dimensions and snapping, built from CADCraft's release with OpenCAD's name and icon. It opens the cad files of the drive and of every app of the workspace: the shell hands the canvas the file with the person's rights in the app that holds it, holds the lock and stores each save of that file as a new version. What CADCraft saves besides (its project, an export, a new file) goes into the drive where the person says, and a new file from the Files view goes into the folder they are in. The home page starts a new file, opens one from the drive and lists the recent ones with their place, who created them and when they changed; they can be renamed there. On the computer the same app opens from the Openbase launcher. The app keeps no records and no file content of its own and loads nothing but its own browser build of the CADCraft release named in upstream, which ships inside the app.",
+  "summary": "OpenCAD is Openbase's edition of CADCraft, a 2D CAD app for DWG and DXF drawings with layers, blocks, dimensions and snapping, built from CADCraft's release with OpenCAD's name and icon. It opens the cad files of the drive and of every app of the workspace: the shell hands the canvas the file with the person's rights in the app that holds it, holds the lock and stores each save of that file as a new version. What CADCraft saves besides (its project, an export, a new file) goes into the drive where the person says, and a new file from the Files view goes into the folder they are in. The home page starts a new file, opens one from the drive and lists the recent ones with their place, who created them and when they changed; they can be renamed there. On the computer OpenCAD is a program of its own, installed with the Openbase launcher: the same release's desktop app inside the Openbase shell, with the drive of every workspace, versions on each save, links from the web app and the person's assistant. The app keeps no records and no file content of its own and loads nothing but its own browser build of the CADCraft release named in upstream, which ships inside the app.",
   "collections": {},
   "actions": {
     "listFiles": {
@@ -41,7 +41,7 @@
       "id": "S1",
       "given": "a file OpenCAD opens in the drive or in another app of the workspace",
       "when": "a member opens it, or starts a new one in a folder of Files",
-      "then": "it opens in OpenCAD on /open/:file with a grant for exactly that file, a new one on /new/:folder; the manifest names the CADCraft release and the launcher opens the app on the computer"
+      "then": "it opens in OpenCAD on /open/:file with a grant for exactly that file, a new one on /new/:folder; the manifest names the CADCraft release and the app brings its own program for the computer"
     },
     {
       "id": "S2",

@@ -32,5 +32,15 @@ files="$dir/crates/ui-egui/src/web_files.rs"
 edit "$files" 1 's/(\n([ \t]*))let picked = (std::mem::take\(&mut \*INBOX\.lock\(\)\.unwrap_or_else\(PoisonError::into_inner\)\);\n)/$1openbase_craft_host::dirty(app.session.modified);\n$2let mut picked = $3$2picked.extend(openbase_craft_host::take().into_iter().map(|(name, bytes)| (name, bytes, Pick::Open)));\n/'
 edit "$files" 1 's/(\n([ \t]*)pub fn download\(name: &str, bytes: &\[u8\]\) -> Result<\(\), String> \{\n)/$1$2    if let Some(done) = openbase_craft_host::deliver(name, bytes) {\n$2        return done;\n$2    }\n/'
 
+# The program (craft-desktop.sh): TextureCraft's desktop app inside the Openbase shell. Files from
+# the drive open the way files dropped on its window open.
+SLUG=texture
+EXAMPLES='Zum Beispiel: „Öffne die Textur aus Openbase“, „Welche Versionen gibt es davon?“ oder „Teile sie mit Mia“.'
+# shellcheck source=/dev/null
+source "$desktop/craft-desktop.sh"
+craft_program "$dir"
+main="$dir/apps/openbase-texture/src/main.rs"
+craft_wrap "$main"
+
 finish "OpenTexture (TextureCraft $tag)"
-echo "OpenTexture's browser sources are in $dir; desktop/web.sh builds them"
+echo "OpenTexture's sources are in $dir; desktop/web.sh builds the browser version, desktop/build.sh the program"

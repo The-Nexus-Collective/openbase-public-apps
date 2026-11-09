@@ -34,5 +34,15 @@ edit "$app" 1 's/(\n([ \t]*)CTX\.with\(\|c\| \*c\.borrow_mut\(\) = Some\(cc\.egu
 edit "$app" 1 's/(\n([ \t]*))(self\.app\.tick\(ctx, frame\);\n)/$1let opened: Vec<String> = openbase_craft_host::take()\n$2    .into_iter()\n$2    .map(|(name, bytes)| {\n$2        let path = files::path_for(&name);\n$2        files::put(&path, bytes.into());\n$2        path\n$2    })\n$2    .collect();\n$2if !opened.is_empty() {\n$2    open_or_import(&mut self.app, opened);\n$2}\n$2$3$2openbase_craft_host::dirty(self.app.session.is_dirty());\n/'
 edit "$dir/apps/effectcraft-web/src/files.rs" 1 's/(\npub fn download\(name: &str, data: &\[u8\]\) -> Result<\(\), JsValue> \{\n)/$1    if let Some(done) = openbase_craft_host::deliver(name, data) {\n        return done.map_err(|e| JsValue::from_str(&e));\n    }\n/'
 
+# The program (craft-desktop.sh): EffectCraft's desktop app inside the Openbase shell. Files from
+# the drive open the way files dropped on its window open.
+SLUG=effects
+EXAMPLES='Zum Beispiel: „Öffne das Projekt aus Openbase“, „Wer hat es zuletzt geändert?“ oder „Teile es mit Mia“.'
+# shellcheck source=/dev/null
+source "$desktop/craft-desktop.sh"
+craft_program "$dir"
+main="$dir/apps/openbase-effects/src/main.rs"
+craft_wrap "$main"
+
 finish "OpenEffects (EffectCraft $tag)"
-echo "OpenEffects's browser sources are in $dir; desktop/web.sh builds them"
+echo "OpenEffects's sources are in $dir; desktop/web.sh builds the browser version, desktop/build.sh the program"

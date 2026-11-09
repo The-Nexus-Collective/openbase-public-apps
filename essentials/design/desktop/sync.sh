@@ -32,5 +32,15 @@ edit "$web" 1 's/(\n([ \t]*)let inbox: Inbox = Inbox::default\(\);\n)/$1$2let wa
 edit "$web" 1 's/(\n([ \t]*)let graphics = self\.graphics\.clone\(\);\n([ \t]*)let _ = graphics\.run_if_healthy\(\|\| self\.app\.logic\(ctx\)\);\n)/\n$2for (name, bytes) in openbase_craft_host::take() {\n$2    let request = self.app.import_request("open");\n$2    self.inbox.lock().unwrap_or_else(|e| e.into_inner()).push(ImportedFile { request, name, bytes });\n$2}$1$2openbase_craft_host::dirty(self.app.session.documents().iter().any(|d| d.is_dirty()));\n/'
 edit "$web" 1 's/(\nfn download\(path: &str, bytes: &\[u8\]\) -> Result<\(\), String> \{\n)/$1    if let Some(done) = openbase_craft_host::deliver(path, bytes) {\n        return done;\n    }\n/'
 
+# The program (craft-desktop.sh): DesignCraft's desktop app inside the Openbase shell. Files from
+# the drive open the way files dropped on its window open.
+SLUG=design
+EXAMPLES='Zum Beispiel: „Öffne den Flyer aus Openbase“, „Welche Versionen gibt es von diesem Layout?“ oder „Teile ihn mit Mia“.'
+# shellcheck source=/dev/null
+source "$desktop/craft-desktop.sh"
+craft_program "$dir"
+main="$dir/apps/openbase-design/src/main.rs"
+craft_wrap "$main"
+
 finish "OpenDesign (DesignCraft $tag)"
-echo "OpenDesign's browser sources are in $dir; desktop/web.sh builds them"
+echo "OpenDesign's sources are in $dir; desktop/web.sh builds the browser version, desktop/build.sh the program"

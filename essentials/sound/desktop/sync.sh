@@ -34,5 +34,15 @@ edit "$web" 1 's/(\n([ \t]*))(let pending = std::mem::take\(&mut \*self\.inbox\.
 edit "$web" 1 's/(\n([ \t]*)self\.app\.logic\(ctx\);\n)/$1$2openbase_craft_host::dirty(self.app.engine.is_dirty());\n/'
 edit "$web" 1 's/(\nfn download\(name: &str, bytes: &\[u8\]\) -> Result<\(\), String> \{\n)/$1    if let Some(done) = openbase_craft_host::deliver(name, bytes) {\n        return done;\n    }\n/'
 
+# The program (craft-desktop.sh): SoundCraft's desktop app inside the Openbase shell. Files from
+# the drive open the way files dropped on its window open.
+SLUG=sound
+EXAMPLES='Zum Beispiel: „Öffne die Aufnahme aus Openbase“, „Wer hat sie zuletzt geändert?“ oder „Teile sie mit Mia“.'
+# shellcheck source=/dev/null
+source "$desktop/craft-desktop.sh"
+craft_program "$dir"
+main="$dir/apps/openbase-sound/src/main.rs"
+craft_wrap "$main"
+
 finish "OpenSound (SoundCraft $tag)"
-echo "OpenSound's browser sources are in $dir; desktop/web.sh builds them"
+echo "OpenSound's sources are in $dir; desktop/web.sh builds the browser version, desktop/build.sh the program"

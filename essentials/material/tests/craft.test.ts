@@ -16,11 +16,11 @@ describe('MaterialCraft', () => {
     expect(entryPoints(INDEX.replace('./materialcraft-web', 'https://evil.example/materialcraft-web'))).toBeNull()
   })
 
-  it('[S1] opens its files on /open/:file and new ones on /new/:folder, from the MaterialCraft release it names, and opens from the launcher', () => {
+  it('[S1] opens its files on /open/:file and new ones on /new/:folder, from the MaterialCraft release it names, and brings its own program', () => {
     const manifest = toManifest(app, [])
     expect(manifest.opens).toEqual({"formats":[],"extensions":[".mcraft",".sbs"],"path":"/open/:file","create":"/new/:folder"})
     expect(manifest.upstream).toEqual({ repo: 'https://github.com/storytold/materialcraft', tag: 'v0.2.0', license: 'MIT OR Apache-2.0' })
-    expect(manifest.desktop).toEqual({ name: 'OpenMaterial' })
+    expect(manifest.desktop).toEqual({ name: 'OpenMaterial', program: true })
   })
 
   it('[S3] stores a save of the open type as a new version, everything else as a file of its own', () => {

@@ -19,5 +19,5 @@ export default defineApp({
     tag: 'v0.22.0',
     license: 'MIT OR Apache-2.0',
   },
-  desktop: { name: 'OpenVector' },
+  desktop: { name: 'OpenVector', program: true },
 })

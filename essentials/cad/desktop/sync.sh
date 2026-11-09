@@ -23,5 +23,15 @@ source "$desktop/craft-web.sh"
 craft_checkout "$dir"
 craft_brand "$dir"
 
+# The program (craft-desktop.sh): CADCraft's desktop app inside the Openbase shell. Files from
+# the drive open the way files dropped on its window open.
+SLUG=cad
+EXAMPLES='Zum Beispiel: „Öffne den Grundriss aus Openbase“, „Welche Versionen gibt es von dieser Zeichnung?“ oder „Teile sie mit Mia“.'
+# shellcheck source=/dev/null
+source "$desktop/craft-desktop.sh"
+craft_program "$dir"
+main="$dir/apps/openbase-cad/src/main.rs"
+craft_wrap "$main"
+
 finish "OpenCAD (CADCraft $tag)"
-echo "OpenCAD's browser sources are in $dir; desktop/web.sh builds them"
+echo "OpenCAD's sources are in $dir; desktop/web.sh builds the browser version, desktop/build.sh the program"

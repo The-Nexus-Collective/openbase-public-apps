@@ -16,11 +16,11 @@ describe('DesignCraft', () => {
     expect(entryPoints(INDEX.replace('./designcraft-web', 'https://evil.example/designcraft-web'))).toBeNull()
   })
 
-  it('[S1] opens its files on /open/:file and new ones on /new/:folder, from the DesignCraft release it names, and opens from the launcher', () => {
+  it('[S1] opens its files on /open/:file and new ones on /new/:folder, from the DesignCraft release it names, and brings its own program', () => {
     const manifest = toManifest(app, [])
     expect(manifest.opens).toEqual({"formats":["design"],"extensions":[".designcraft",".indd",".indt"],"path":"/open/:file","create":"/new/:folder"})
     expect(manifest.upstream).toEqual({ repo: 'https://github.com/storytold/designcraft', tag: 'v0.18.0', license: 'MIT OR Apache-2.0' })
-    expect(manifest.desktop).toEqual({ name: 'OpenDesign' })
+    expect(manifest.desktop).toEqual({ name: 'OpenDesign', program: true })
   })
 
   it('[S3] stores a save of the open type as a new version, everything else as a file of its own', () => {

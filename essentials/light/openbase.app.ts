@@ -18,5 +18,5 @@ export default defineApp({
     tag: 'v0.19.0',
     license: 'MIT OR Apache-2.0',
   },
-  desktop: { name: 'OpenLight' },
+  desktop: { name: 'OpenLight', program: true },
 })

@@ -19,5 +19,5 @@ export default defineApp({
     tag: 'v0.22.0',
     license: 'MIT OR Apache-2.0',
   },
-  desktop: { name: 'OpenEffects' },
+  desktop: { name: 'OpenEffects', program: true },
 })

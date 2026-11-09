@@ -19,5 +19,5 @@ export default defineApp({
     tag: 'v0.16.0',
     license: 'MIT OR Apache-2.0',
   },
-  desktop: { name: 'OpenFig' },
+  desktop: { name: 'OpenFig', program: true },
 })

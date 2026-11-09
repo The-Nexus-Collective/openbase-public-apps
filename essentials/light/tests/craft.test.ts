@@ -16,11 +16,11 @@ describe('LightCraft', () => {
     expect(entryPoints(INDEX.replace('./lightcraft-web', 'https://evil.example/lightcraft-web'))).toBeNull()
   })
 
-  it('[S1] opens its files on /open/:file and new ones on /new/:folder, from the LightCraft release it names, and opens from the launcher', () => {
+  it('[S1] opens its files on /open/:file and new ones on /new/:folder, from the LightCraft release it names, and brings its own program', () => {
     const manifest = toManifest(app, [])
     expect(manifest.opens).toEqual({"formats":["image"],"path":"/open/:file","create":"/new/:folder"})
     expect(manifest.upstream).toEqual({ repo: 'https://github.com/storytold/lightcraft', tag: 'v0.19.0', license: 'MIT OR Apache-2.0' })
-    expect(manifest.desktop).toEqual({ name: 'OpenLight' })
+    expect(manifest.desktop).toEqual({ name: 'OpenLight', program: true })
   })
 
   it('[S3] stores a save of the open type as a new version, everything else as a file of its own', () => {

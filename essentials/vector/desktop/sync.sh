@@ -32,5 +32,17 @@ edit "$web" 1 's/(\n([ \t]*)crate::api::connect\(Some\(control_tx\), host\.inbox
 edit "$web" 1 's/(\n([ \t]*))(app\.tick\(ctx\);\n)/$1self.host.inbox.lock().unwrap_or_else(|e| e.into_inner()).extend(openbase_craft_host::take());\n$2$3$2openbase_craft_host::dirty(vectorcraft_ui_egui::unsaved::any_dirty(app));\n/'
 edit "$web" 1 's/(\nfn download\(path: &str, bytes: &\[u8\]\) -> Result<\(\), String> \{\n)/$1    if let Some(done) = openbase_craft_host::deliver(path, bytes) {\n        return done;\n    }\n/'
 
+# The program (craft-desktop.sh): VectorCraft's desktop app inside the Openbase shell. Files from
+# the drive open the way files dropped on its window open; a link starts its own window, since a
+# running VectorCraft would only get the files of the command line.
+SLUG=vector
+EXAMPLES='Zum Beispiel: „Öffne das Logo aus Openbase“, „Wer hat die Datei zuletzt geändert?“ oder „Teile die Grafik mit Mia“.'
+# shellcheck source=/dev/null
+source "$desktop/craft-desktop.sh"
+craft_program "$dir"
+main="$dir/apps/openbase-vector/src/main.rs"
+craft_wrap "$main"
+edit "$main" 1 's/single_instance::start\(control_port\.is_some\(\), new_instance,/single_instance::start(control_port.is_some(), new_instance || openbase_craft_shell::links::launched_with_link(),/'
+
 finish "OpenVector (VectorCraft $tag)"
-echo "OpenVector's browser sources are in $dir; desktop/web.sh builds them"
+echo "OpenVector's sources are in $dir; desktop/web.sh builds the browser version, desktop/build.sh the program"

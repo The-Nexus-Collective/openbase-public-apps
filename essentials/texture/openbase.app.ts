@@ -19,5 +19,5 @@ export default defineApp({
     tag: 'v0.4.0',
     license: 'MIT OR Apache-2.0',
   },
-  desktop: { name: 'OpenTexture' },
+  desktop: { name: 'OpenTexture', program: true },
 })

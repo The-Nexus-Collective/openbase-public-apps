@@ -16,11 +16,11 @@ describe('SoundCraft', () => {
     expect(entryPoints(INDEX.replace('./soundcraft-web', 'https://evil.example/soundcraft-web'))).toBeNull()
   })
 
-  it('[S1] opens its files on /open/:file and new ones on /new/:folder, from the SoundCraft release it names, and opens from the launcher', () => {
+  it('[S1] opens its files on /open/:file and new ones on /new/:folder, from the SoundCraft release it names, and brings its own program', () => {
     const manifest = toManifest(app, [])
     expect(manifest.opens).toEqual({"formats":["audio"],"extensions":[".scraft",".scraftz",".smf"],"path":"/open/:file","create":"/new/:folder"})
     expect(manifest.upstream).toEqual({ repo: 'https://github.com/storytold/soundcraft', tag: 'v0.18.0', license: 'MIT OR Apache-2.0' })
-    expect(manifest.desktop).toEqual({ name: 'OpenSound' })
+    expect(manifest.desktop).toEqual({ name: 'OpenSound', program: true })
   })
 
   it('[S3] stores a save of the open type as a new version, everything else as a file of its own', () => {

@@ -19,5 +19,5 @@ export default defineApp({
     tag: 'v0.2.0',
     license: 'MIT OR Apache-2.0',
   },
-  desktop: { name: 'OpenMaterial' },
+  desktop: { name: 'OpenMaterial', program: true },
 })
