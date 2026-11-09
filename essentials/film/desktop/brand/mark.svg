@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- brand/icon.svg of the app, rounded on the desktop margin -->
+  <clipPath id="shape"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+  <g clip-path="url(#shape)"><g transform="translate(100 100) scale(0.8047)">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#7f1d1d"/><stop offset="0.55" stop-color="#dc2626"/><stop offset="1" stop-color="#fb923c"/>
+    </linearGradient>
+    <radialGradient id="hi" cx="0.22" cy="0.12" r="0.75">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.32"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#7f1d1d" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#hi)"/>
+  <g filter="url(#sh)">
+    <rect x="172" y="282" width="680" height="460" rx="56" fill="#ffffff"/>
+  </g>
+  <g fill="#fecaca">
+    <rect x="212" y="316" width="56" height="40" rx="10"/><rect x="212" y="400" width="56" height="40" rx="10"/><rect x="212" y="484" width="56" height="40" rx="10"/><rect x="212" y="568" width="56" height="40" rx="10"/><rect x="212" y="652" width="56" height="40" rx="10"/>
+    <rect x="756" y="316" width="56" height="40" rx="10"/><rect x="756" y="400" width="56" height="40" rx="10"/><rect x="756" y="484" width="56" height="40" rx="10"/><rect x="756" y="568" width="56" height="40" rx="10"/><rect x="756" y="652" width="56" height="40" rx="10"/>
+  </g>
+  <rect x="300" y="316" width="424" height="392" rx="24" fill="#dc2626"/>
+  <path d="M452 410 L620 512 L452 614 Z" fill="#ffffff"/>
+</g></g>
+</svg>

@@ -1,0 +1,6 @@
+{
+  "name": "OpenPhoto",
+  "subtitle": "Bilderedigering for disken din",
+  "description": "OpenPhoto redigerer bildene og grafikken i arbeidsområdet ditt i nettleseren: lag og masker, justeringslag, utvalg, retusjering, pensler, filtre og tekst. Den åpner PNG, JPEG, WebP, TIFF, HEIC, PSD, Krita, GIMP og RAW-filer fra disken og lagrer arbeidet som en ny versjon av filen eller som et OpenPhoto-prosjekt (.pcraft) ved siden av. På datamaskinen kjører den i Openbase-startprogrammet. Bygger på PhotoCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenPhoto som app: bildene i arbeidsområdet ditt, med lag, masker og pensler."
+}

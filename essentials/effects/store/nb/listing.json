@@ -1,0 +1,6 @@
+{
+  "name": "OpenEffects",
+  "subtitle": "Bevegelig grafikk og effekter",
+  "description": "OpenEffects animerer titler, navneskilt, logoanimasjoner og visuelle effekter for arbeidsområdet ditt i nettleseren: en tidslinje med nøkkelbilder og myke overganger, form- og tekstlag, masker, sporingsmatter, blandingsmoduser og et bibliotek med effekter. Den plasserer videoer og bilder fra disken og lagrer et OpenEffects-prosjekt (.ecproj) eller eksporterer MP4, WebM, GIF og Lottie. På datamaskinen kjører den i Openbase-startprogrammet. Bygger på EffectCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenEffects som app: bevegelig grafikk og effekter for videoene i arbeidsområdet ditt."
+}

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- brand/icon.svg of the app, rounded on the desktop margin -->
+  <clipPath id="shape"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+  <g clip-path="url(#shape)"><g transform="translate(100 100) scale(0.8047)">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#164e63"/><stop offset="0.55" stop-color="#0891b2"/><stop offset="1" stop-color="#67e8f9"/>
+    </linearGradient>
+    <radialGradient id="hi" cx="0.22" cy="0.12" r="0.75">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.32"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#083344" flood-opacity="0.55"/>
+    </filter>
+  
+    <radialGradient id="ball" cx="0.36" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="0.35" stop-color="#a5f3fc"/><stop offset="0.8" stop-color="#0e7490"/><stop offset="1" stop-color="#083344"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#hi)"/>
+
+  <path d="M300 300 C 420 300, 420 470, 520 470" fill="none" stroke="#ffffff" stroke-width="16" stroke-opacity="0.8"/>
+  <path d="M300 724 C 420 724, 420 560, 520 560" fill="none" stroke="#ffffff" stroke-width="16" stroke-opacity="0.8"/>
+  <g filter="url(#sh)">
+    <rect x="150" y="240" width="170" height="120" rx="26" fill="#ffffff"/>
+    <rect x="150" y="664" width="170" height="120" rx="26" fill="#ffffff"/>
+    <circle cx="630" cy="512" r="250" fill="url(#ball)"/>
+  </g>
+  <rect x="176" y="268" width="118" height="22" rx="11" fill="#67e8f9"/>
+  <rect x="176" y="308" width="80" height="22" rx="11" fill="#cffafe"/>
+  <rect x="176" y="692" width="118" height="22" rx="11" fill="#f0abfc"/>
+  <rect x="176" y="732" width="80" height="22" rx="11" fill="#cffafe"/>
+  <circle cx="320" cy="300" r="16" fill="#0891b2" stroke="#ffffff" stroke-width="6"/>
+  <circle cx="320" cy="724" r="16" fill="#0891b2" stroke="#ffffff" stroke-width="6"/>
+</g></g>
+</svg>

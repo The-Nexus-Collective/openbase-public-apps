@@ -1,0 +1,6 @@
+{
+  "name": "OpenSound",
+  "subtitle": "Record, edit and mix audio",
+  "description": "OpenSound records, edits and mixes the audio of your workspace in the browser: audio and MIDI tracks, a piano roll, built-in instruments and samplers, effects, automation, markers and a mixer with sends. It imports WAV, MP3, FLAC, OGG, AIFF and MIDI from the drive, saves an OpenSound session (.scraftz) and exports WAV and MP3 into the drive. On your computer it runs in the Openbase launcher. Based on SoundCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenSound as an app: record, edit and mix the audio of your workspace."
+}

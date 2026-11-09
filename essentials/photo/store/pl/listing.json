@@ -1,0 +1,6 @@
+{
+  "name": "OpenPhoto",
+  "subtitle": "Edycja obrazów na Twoim dysku",
+  "description": "OpenPhoto edytuje zdjęcia i grafiki Twojej przestrzeni roboczej w przeglądarce: warstwy i maski, warstwy dopasowania, zaznaczenia, retusz, pędzle, filtry i tekst. Otwiera pliki PNG, JPEG, WebP, TIFF, HEIC, PSD, Krita, GIMP i RAW z dysku i zapisuje pracę jako nową wersję pliku albo jako projekt OpenPhoto (.pcraft) obok niego. Na komputerze działa w programie uruchamiającym Openbase. Oparte na PhotoCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenPhoto jako aplikacja: obrazy Twojej przestrzeni roboczej, z warstwami, maskami i pędzlami."
+}

@@ -1,0 +1,6 @@
+{
+  "name": "OpenVector",
+  "subtitle": "Vector graphics for your drive",
+  "description": "OpenVector draws the logos, icons, illustrations and diagrams of your workspace in the browser: pen and pencil paths, shapes, boolean operations, gradients, symbols, type on paths and several artboards. It opens SVG, AI, EPS, PDF, EMF and WMF artwork from the drive and saves SVG and PDF or an OpenVector document (.vectorcraft) with everything editable. On your computer it runs in the Openbase launcher. Based on VectorCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenVector as an app: logos, icons and illustrations of your workspace, as sharp as vectors are."
+}

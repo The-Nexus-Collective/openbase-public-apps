@@ -1,0 +1,6 @@
+{
+  "name": "OpenDesign",
+  "subtitle": "Sideombrekking og publisering",
+  "description": "OpenDesign setter brosjyrer, flygeblad, magasiner, rapporter og bøker for arbeidsområdet ditt i nettleseren: mastersider, lenkede tekstrammer, avsnitts- og tegnstiler, rutenett, bilder og fargeprøver. Den åpner IDML fra InDesign, lagrer et OpenDesign-dokument (.designcraft) med oppsettet og eksporterer trykkeklare PDF-er og EPUB. På datamaskinen kjører den i Openbase-startprogrammet. Bygger på DesignCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenDesign som app: brosjyrer, magasiner og bøker i arbeidsområdet ditt, satt i nettleseren."
+}

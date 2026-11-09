@@ -16,7 +16,7 @@ export type Read = {
   text: { status: string; text?: string }
 }
 export type Saved = { status: 'saved'; file: string; version: number | null; name?: string }
-export type Listed = { pdfs: { id: string; name: string; size: number; version: number }[] }
+export type Listed = { pdfs: { id: string; name: string; folder: string | null; place: string | null; size: number; version: number; createdBy: string }[] }
 
 let n = 0
 /** A PDF with `pages` pages and a name no other test uses. */

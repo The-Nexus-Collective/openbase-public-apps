@@ -1,0 +1,6 @@
+{
+  "name": "OpenCAD",
+  "subtitle": "DWG and DXF drawings",
+  "description": "OpenCAD opens, measures and edits the DWG and DXF drawings of your workspace in the browser: layers, blocks and attributes, lines, arcs, polylines and hatches, dimensions and text, object snaps, layouts and printing to PDF. Saving writes the drawing back as a new version of its DWG or DXF file. On your computer it runs in the Openbase launcher. Based on CADCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenCAD as an app: the DWG and DXF drawings of your workspace, in the browser."
+}

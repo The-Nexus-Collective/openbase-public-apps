@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest'
+import { toManifest } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { entryPoints, savesInPlace } from '../src/canvas/craft'
+
+const INDEX = `<canvas id="vectorcraft_canvas"></canvas>
+<script type="module">
+import init, * as bindings from './vectorcraft-web-479fd1d14d164a34.js';
+const wasm = await init({ module_or_path: './vectorcraft-web-479fd1d14d164a34_bg.wasm' });
+</script>`
+
+describe('VectorCraft', () => {
+  it('[S2] loads the module and the wasm the web build names, from its own folder only, on its canvas', () => {
+    expect(entryPoints(INDEX)).toEqual({ module: 'vectorcraft-web-479fd1d14d164a34.js', wasm: 'vectorcraft-web-479fd1d14d164a34_bg.wasm', canvas: 'vectorcraft_canvas' })
+    expect(entryPoints('<html></html>')).toBeNull()
+    expect(entryPoints(INDEX.replace('./vectorcraft-web', 'https://evil.example/vectorcraft-web'))).toBeNull()
+  })
+
+  it('[S1] opens its files on /open/:file and new ones on /new/:folder, from the VectorCraft release it names, and opens from the launcher', () => {
+    const manifest = toManifest(app, [])
+    expect(manifest.opens).toEqual({"formats":["vector","image"],"extensions":[".vectorcraft",".drawcraft",".afdesign"],"path":"/open/:file","create":"/new/:folder"})
+    expect(manifest.upstream).toEqual({ repo: 'https://github.com/storytold/vectorcraft', tag: 'v0.22.0', license: 'MIT OR Apache-2.0' })
+    expect(manifest.desktop).toEqual({ name: 'OpenVector' })
+  })
+
+  it('[S3] stores a save of the open type as a new version, everything else as a file of its own', () => {
+    expect(savesInPlace("Logo.ai", { name: "Logo.ai" })).toBe(true)
+    expect(savesInPlace("Logo.ai", { name: "Logo.ai", saveAs: true })).toBe(false)
+    expect(savesInPlace("Logo.ai", { name: 'Export.zip' })).toBe(false)
+    expect(savesInPlace(null, { name: "Logo.ai" })).toBe(false)
+  })
+})

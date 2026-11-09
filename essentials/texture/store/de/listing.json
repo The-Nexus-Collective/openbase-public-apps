@@ -1,0 +1,6 @@
+{
+  "name": "OpenTexture",
+  "subtitle": "Texturen auf 3D-Modelle malen",
+  "description": "OpenTexture malt Texturen direkt auf 3D-Modelle im Browser: Mal- und Füllebenen, Smart Materials und Masken, Projektion und Schablonen sowie das Backen von Normal-, Ambient-Occlusion- und Krümmungs-Maps. Es öffnet GLB-, glTF-, FBX-, OBJ-, STL- und weitere Modelle aus dem Drive, speichert ein OpenTexture-Projekt (.tcraft) und exportiert PBR-Texturen und texturierte GLB in den Drive. Auf dem Computer läuft es im Openbase-Launcher. Basiert auf TextureCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenTexture als App: male Texturen auf die 3D-Modelle deines Workspaces."
+}

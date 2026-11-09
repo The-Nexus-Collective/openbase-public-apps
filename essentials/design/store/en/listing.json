@@ -1,0 +1,6 @@
+{
+  "name": "OpenDesign",
+  "subtitle": "Page layout and publishing",
+  "description": "OpenDesign lays out the brochures, flyers, magazines, reports and books of your workspace in the browser: master pages, linked text frames, paragraph and character styles, grids, images and colour swatches. It opens IDML from InDesign and saves an OpenDesign document (.designcraft) with your layout, and exports print-ready PDF and EPUB. On your computer it runs in the Openbase launcher. Based on DesignCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenDesign as an app: brochures, magazines and books of your workspace, laid out in the browser."
+}

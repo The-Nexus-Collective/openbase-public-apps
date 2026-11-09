@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- brand/icon.svg of the app, rounded on the desktop margin -->
+  <clipPath id="shape"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+  <g clip-path="url(#shape)"><g transform="translate(100 100) scale(0.8047)">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#134e4a"/><stop offset="0.55" stop-color="#0d9488"/><stop offset="1" stop-color="#5eead4"/>
+    </linearGradient>
+    <radialGradient id="hi" cx="0.22" cy="0.12" r="0.75">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.32"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#134e4a" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#hi)"/>
+  <g filter="url(#sh)">
+    <rect x="190" y="220" width="560" height="560" rx="52" fill="#ffffff"/>
+  </g>
+  <rect x="190" y="220" width="560" height="84" rx="0" fill="#ccfbf1"/>
+  <path d="M190 272 a52 52 0 0 1 52 -52 H698 a52 52 0 0 1 52 52 V304 H190 Z" fill="#ccfbf1"/>
+  <circle cx="240" cy="262" r="14" fill="#5eead4"/><circle cx="282" cy="262" r="14" fill="#5eead4"/><circle cx="324" cy="262" r="14" fill="#5eead4"/>
+  <rect x="270" y="380" width="300" height="230" rx="28" fill="#0d9488"/>
+  <rect x="270" y="380" width="300" height="230" rx="28" fill="none" stroke="#0f766e" stroke-width="8" stroke-dasharray="1 0"/>
+  <g fill="#ffffff" stroke="#0f766e" stroke-width="8">
+    <rect x="250" y="360" width="40" height="40" rx="6"/><rect x="550" y="360" width="40" height="40" rx="6"/>
+    <rect x="250" y="590" width="40" height="40" rx="6"/><rect x="550" y="590" width="40" height="40" rx="6"/>
+  </g>
+  <rect x="270" y="660" width="200" height="26" rx="13" fill="#99f6e4"/>
+  <g filter="url(#sh)">
+    <path d="M600 540 L860 660 L750 690 L800 800 L748 822 L700 712 L620 790 Z" fill="#ffffff" stroke="#134e4a" stroke-width="10" stroke-linejoin="round"/>
+  </g>
+</g></g>
+</svg>

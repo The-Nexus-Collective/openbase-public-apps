@@ -1,0 +1,6 @@
+{
+  "name": "OpenTexture",
+  "subtitle": "Texture painting for 3D models",
+  "description": "OpenTexture paints textures straight onto 3D models in the browser: paint and fill layers, smart materials and masks, projection and stencils, and baking of normal, ambient occlusion and curvature maps. It opens GLB, glTF, FBX, OBJ, STL and other models from the drive, saves an OpenTexture project (.tcraft) and exports PBR texture sets and textured GLB into the drive. On your computer it runs in the Openbase launcher. Based on TextureCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenTexture as an app: paint textures onto the 3D models of your workspace."
+}

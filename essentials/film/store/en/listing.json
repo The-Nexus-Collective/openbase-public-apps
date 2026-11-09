@@ -1,0 +1,6 @@
+{
+  "name": "OpenFilm",
+  "subtitle": "Video editing for your drive",
+  "description": "OpenFilm cuts the videos of your workspace in the browser: a multitrack timeline with ripple and roll trims, transitions, titles, colour correction, audio levels and keyframes. It plays MP4, MOV, WebM and MXF from the drive, imports EDL, FCPXML, OTIO and AAF from other editors, and saves an OpenFilm project (.fcproj) or exports MP4 and WebM into the drive. On your computer it runs in the Openbase launcher. Based on FilmCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenFilm as an app: cut the videos of your workspace on a real timeline."
+}

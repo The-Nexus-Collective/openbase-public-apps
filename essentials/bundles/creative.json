@@ -1,0 +1,29 @@
+{
+  "slug": "creative",
+  "apps": ["photo", "light", "vector", "design", "fig", "effects", "film", "sound", "cad", "texture", "material"],
+  "icon": "palette",
+  "color": "pink",
+  "category": "files",
+  "store": {
+    "en": {
+      "name": "Creative Studio",
+      "subtitle": "Images, layout, video, audio, CAD and 3D",
+      "description": "Eleven editors for the creative files of your drive: OpenPhoto, OpenLight, OpenVector, OpenDesign, OpenFig, OpenEffects, OpenFilm, OpenSound, OpenCAD, OpenTexture and OpenMaterial. They open PSD, raw, AI, IDML, Figma, video, audio, DXF and 3D files where they live, save new versions and run in the browser or the Openbase launcher. Install all of them or only the ones you need. Built on the open-source Craft apps (MIT OR Apache-2.0)."
+    },
+    "de": {
+      "name": "Kreativ-Studio",
+      "subtitle": "Bild, Layout, Video, Audio, CAD und 3D",
+      "description": "Elf Editoren für die kreativen Dateien in deinem Drive: OpenPhoto, OpenLight, OpenVector, OpenDesign, OpenFig, OpenEffects, OpenFilm, OpenSound, OpenCAD, OpenTexture und OpenMaterial. Sie öffnen PSD, RAW, AI, IDML, Figma, Video, Audio, DXF und 3D dort, wo die Dateien liegen, speichern neue Versionen und laufen im Browser oder im Openbase-Launcher. Installiere alle oder nur die, die du brauchst. Basiert auf den Open-Source-Craft-Apps (MIT OR Apache-2.0)."
+    },
+    "pl": {
+      "name": "Studio kreatywne",
+      "subtitle": "Obraz, skład, wideo, dźwięk, CAD i 3D",
+      "description": "Jedenaście edytorów dla plików kreatywnych na Twoim dysku: OpenPhoto, OpenLight, OpenVector, OpenDesign, OpenFig, OpenEffects, OpenFilm, OpenSound, OpenCAD, OpenTexture i OpenMaterial. Otwierają PSD, RAW, AI, IDML, Figma, wideo, dźwięk, DXF i 3D tam, gdzie leżą pliki, zapisują nowe wersje i działają w przeglądarce lub w programie uruchamiającym Openbase. Zainstaluj wszystkie albo tylko potrzebne. Oparte na aplikacjach Craft open source (MIT OR Apache-2.0)."
+    },
+    "nb": {
+      "name": "Kreativt studio",
+      "subtitle": "Bilde, layout, video, lyd, CAD og 3D",
+      "description": "Elleve redigeringsverktøy for de kreative filene på disken din: OpenPhoto, OpenLight, OpenVector, OpenDesign, OpenFig, OpenEffects, OpenFilm, OpenSound, OpenCAD, OpenTexture og OpenMaterial. De åpner PSD, RAW, AI, IDML, Figma, video, lyd, DXF og 3D der filene ligger, lagrer nye versjoner og kjører i nettleseren eller i Openbase-startprogrammet. Installer alle eller bare de du trenger. Bygget på Craft-appene med åpen kildekode (MIT OR Apache-2.0)."
+    }
+  }
+}

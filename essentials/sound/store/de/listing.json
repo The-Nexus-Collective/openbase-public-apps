@@ -1,0 +1,6 @@
+{
+  "name": "OpenSound",
+  "subtitle": "Audio aufnehmen, schneiden, mischen",
+  "description": "OpenSound nimmt die Audiodateien deines Workspaces im Browser auf, schneidet und mischt sie: Audio- und MIDI-Spuren, eine Pianorolle, eingebaute Instrumente und Sampler, Effekte, Automation, Marker und ein Mischpult mit Sends. Es importiert WAV, MP3, FLAC, OGG, AIFF und MIDI aus dem Drive, speichert eine OpenSound-Session (.scraftz) und exportiert WAV und MP3 in den Drive. Auf dem Computer läuft es im Openbase-Launcher. Basiert auf SoundCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenSound als App: nimm das Audio deines Workspaces auf, schneide und mische es."
+}

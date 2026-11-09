@@ -1,0 +1,6 @@
+{
+  "name": "OpenEffects",
+  "subtitle": "Motion Graphics und Effekte",
+  "description": "OpenEffects animiert die Titel, Bauchbinden, Logo-Animationen und visuellen Effekte deines Workspaces im Browser: eine Zeitleiste mit Keyframes und Easing, Form- und Textebenen, Masken, Track Mattes, Füllmethoden und eine Effektbibliothek. Es platziert die Videos und Bilder deines Drives und speichert ein OpenEffects-Projekt (.ecproj) oder exportiert MP4, WebM, GIF und Lottie. Auf dem Computer läuft es im Openbase-Launcher. Basiert auf EffectCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenEffects als App: Motion Graphics und Effekte für die Videos deines Workspaces."
+}

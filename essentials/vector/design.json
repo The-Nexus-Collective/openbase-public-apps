@@ -1,0 +1,92 @@
+{
+  "summary": "OpenVector is Openbase's edition of VectorCraft, a vector illustration app with pen paths, shapes, gradients, type and artboards, built from VectorCraft's release with OpenVector's name and icon. It opens the vector files and image files and its project files (.vectorcraft, .drawcraft, .afdesign) of the drive and of every app of the workspace: the shell hands the canvas the file with the person's rights in the app that holds it, holds the lock and stores each save of that file as a new version. What VectorCraft saves besides (its project, an export, a new file) goes into the drive where the person says, and a new file from the Files view goes into the folder they are in. The home page starts a new file, opens one from the drive and lists the recent ones with their place, who created them and when they changed; they can be renamed there. On the computer the same app opens from the Openbase launcher. The app keeps no records and no file content of its own and loads nothing but its own browser build of the VectorCraft release named in upstream, which ships inside the app.",
+  "collections": {},
+  "actions": {
+    "listFiles": {
+      "effect": "read",
+      "description": "Lists the files in the drive the person may read that OpenVector opens, newest first, each with the name of its folder (place); with query only those whose name holds every word of it"
+    },
+    "renameFile": {
+      "effect": "write",
+      "description": "Renames a file OpenVector opens in the drive; it keeps its extension when the new name has none"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A person sees and renames only the files the drive lets them: files nobody shared with them stay invisible and unchanged.",
+      "enforcedBy": [
+        "listFiles",
+        "renameFile"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "OpenVector lists and renames only the files it opens (vector files and image files and its project files (.vectorcraft, .drawcraft, .afdesign)); other files of the drive are not its business.",
+      "enforcedBy": [
+        "listFiles",
+        "renameFile"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A rename never changes the type of a file: without an extension of its own the new name keeps the old one.",
+      "enforcedBy": [
+        "renameFile"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "given": "a file OpenVector opens in the drive or in another app of the workspace",
+      "when": "a member opens it, or starts a new one in a folder of Files",
+      "then": "it opens in OpenVector on /open/:file with a grant for exactly that file, a new one on /new/:folder; the manifest names the VectorCraft release and the launcher opens the app on the computer"
+    },
+    {
+      "id": "S2",
+      "given": "the VectorCraft release named in upstream, built for the browser by desktop/web.sh as OpenVector",
+      "when": "OpenVector starts in its canvas",
+      "then": "it loads the module and the wasm that build's page names, from upstream/, on the canvas the page names, and nothing from elsewhere"
+    },
+    {
+      "id": "S3",
+      "given": "a file open in OpenVector",
+      "when": "VectorCraft saves",
+      "then": "a file of the open type is a new version of it; a save as, another type or a save without an open file goes to the page as a file of its own"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": [
+        "listFiles"
+      ],
+      "given": "a member with Logo.ai and Projekt.vectorcraft and a text file in their drive",
+      "when": "they list the files",
+      "then": "the list shows Logo.ai and Projekt.vectorcraft in their own files with who created them, newest first, and not the text file; a query finds only the matching one"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": [
+        "renameFile",
+        "listFiles"
+      ],
+      "given": "Logo.ai in a member's own files",
+      "when": "they rename it to 'Final 2027', then to 'Final.txt'",
+      "then": "the list shows 'Final 2027.ai', then 'Final.txt.ai'; an empty name is refused"
+    },
+    {
+      "id": "S6",
+      "rule": "R1",
+      "covers": [
+        "listFiles",
+        "renameFile"
+      ],
+      "given": "Logo.ai of a member nobody shared, and a text file of the member",
+      "when": "a colleague lists files and renames it, and the member renames the text file in OpenVector",
+      "then": "the colleague does not see it and the rename is refused as not found; the text file is refused as not found too, and both keep their names"
+    }
+  ],
+  "confirmed": true
+}

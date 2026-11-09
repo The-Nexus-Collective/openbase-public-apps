@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- brand/icon.svg of the app, rounded on the desktop margin -->
+  <clipPath id="shape"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+  <g clip-path="url(#shape)"><g transform="translate(100 100) scale(0.8047)">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#4c1d95"/><stop offset="0.55" stop-color="#7c3aed"/><stop offset="1" stop-color="#a78bfa"/>
+    </linearGradient>
+    <radialGradient id="hi" cx="0.22" cy="0.12" r="0.75">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.32"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#2e1065" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#hi)"/>
+  <g filter="url(#sh)">
+    <rect x="200" y="380" width="460" height="400" rx="44" fill="#ffffff" opacity="0.55"/>
+    <rect x="260" y="320" width="460" height="400" rx="44" fill="#ffffff" opacity="0.8"/>
+    <rect x="320" y="260" width="460" height="400" rx="44" fill="#ffffff"/>
+  </g>
+  <circle cx="490" cy="420" r="90" fill="#c4b5fd"/>
+  <circle cx="600" cy="500" r="90" fill="#8b5cf6" opacity="0.85"/>
+  <path d="M700 180 L728 262 L810 290 L728 318 L700 400 L672 318 L590 290 L672 262 Z" fill="#fde68a"/>
+  <path d="M820 420 L834 460 L874 474 L834 488 L820 528 L806 488 L766 474 L806 460 Z" fill="#ffffff"/>
+</g></g>
+</svg>

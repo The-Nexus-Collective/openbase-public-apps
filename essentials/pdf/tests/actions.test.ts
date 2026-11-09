@@ -105,4 +105,17 @@ describe('PDFs for the assistant', () => {
     for (const original of [first, second]) expect((await member.action<Read>('readPdf', { file: original.file })).version).toBe(1)
     await expect(member.action('mergePdfs', { files: [first.file], title: 'Eins' })).rejects.toMatchObject({ status: 400 })
   })
+
+  it('[S9] renames a PDF in place for its owner and refuses it to a colleague nobody shared it with', async () => {
+    const member = as('member')
+    const mine = await newPdf(1, member)
+    expect(await member.action('renamePdf', { file: mine.file, name: 'Vertrag 2027' })).toMatchObject({ status: 'saved', name: 'Vertrag 2027.pdf' })
+    const listed = await member.action<Listed>('listPdfs', { query: 'vertrag 2027' })
+    expect(listed.pdfs.find((p) => p.id === mine.file)).toMatchObject({ name: 'Vertrag 2027.pdf', folder: null, place: null })
+    expect(listed.pdfs.find((p) => p.id === mine.file)?.createdBy).toBeTruthy()
+
+    const other = await newPdf(1)
+    await expect(as('colleague').action('renamePdf', { file: other.file, name: 'Meins' })).rejects.toMatchObject({ status: 404 })
+    expect((await client.action<Read>('readPdf', { file: other.file })).name).toBe(other.name)
+  })
 })

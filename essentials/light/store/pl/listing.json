@@ -1,0 +1,6 @@
+{
+  "name": "OpenLight",
+  "subtitle": "Wywołuj swoje zdjęcia",
+  "description": "OpenLight wywołuje zdjęcia RAW i obrazy w przeglądarce: balans bieli, ekspozycja, krzywe tonalne, gradacja kolorów, korekty lokalne, kadrowanie i prostowanie, redukcja szumu oraz ustawienia predefiniowane. Edycja jest niedestrukcyjna; eksport trafia na dysk jako nowy plik lub wersja. Czyta DNG oraz formaty RAW popularnych aparatów, a także JPEG, PNG, TIFF i HEIC. Na komputerze działa w programie uruchamiającym Openbase. Oparte na LightCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenLight jako aplikacja: wywołuj zdjęcia swojej przestrzeni roboczej, także pliki RAW."
+}

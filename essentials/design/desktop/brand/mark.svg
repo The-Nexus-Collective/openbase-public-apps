@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- brand/icon.svg of the app, rounded on the desktop margin -->
+  <clipPath id="shape"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+  <g clip-path="url(#shape)"><g transform="translate(100 100) scale(0.8047)">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#831843"/><stop offset="0.55" stop-color="#db2777"/><stop offset="1" stop-color="#f472b6"/>
+    </linearGradient>
+    <radialGradient id="hi" cx="0.22" cy="0.12" r="0.75">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.32"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="22" stdDeviation="26" flood-color="#831843" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#hi)"/>
+  <g filter="url(#sh)">
+    <path d="M168 262 H500 V782 H200 a32 32 0 0 1 -32 -32 Z" fill="#ffffff"/>
+    <path d="M524 262 H856 V750 a32 32 0 0 1 -32 32 H524 Z" fill="#ffffff"/>
+  </g>
+  <rect x="210" y="310" width="250" height="40" rx="12" fill="#db2777"/>
+  <rect x="210" y="380" width="250" height="18" rx="9" fill="#fbcfe8"/>
+  <rect x="210" y="418" width="250" height="18" rx="9" fill="#fbcfe8"/>
+  <rect x="210" y="456" width="200" height="18" rx="9" fill="#fbcfe8"/>
+  <rect x="210" y="520" width="250" height="200" rx="16" fill="#f9a8d4"/>
+  <circle cx="270" cy="580" r="26" fill="#ffffff"/>
+  <path d="M210 720 L310 620 L380 690 L420 650 L460 690 V704 a16 16 0 0 1 -16 16 Z" fill="#be185d"/>
+  <rect x="566" y="310" width="110" height="18" rx="9" fill="#fbcfe8"/>
+  <rect x="566" y="348" width="110" height="18" rx="9" fill="#fbcfe8"/>
+  <rect x="566" y="386" width="110" height="18" rx="9" fill="#fbcfe8"/>
+  <rect x="566" y="424" width="80" height="18" rx="9" fill="#fbcfe8"/>
+  <rect x="704" y="310" width="110" height="18" rx="9" fill="#fbcfe8"/>
+  <rect x="704" y="348" width="110" height="18" rx="9" fill="#fbcfe8"/>
+  <rect x="704" y="386" width="110" height="18" rx="9" fill="#fbcfe8"/>
+  <path d="M600 700 L690 480 L780 700 M632 625 H748" fill="none" stroke="#db2777" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+</g></g>
+</svg>

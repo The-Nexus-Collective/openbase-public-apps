@@ -1,0 +1,6 @@
+{
+  "name": "OpenTexture",
+  "subtitle": "Malowanie tekstur na modelach 3D",
+  "description": "OpenTexture maluje tekstury prosto na modelach 3D w przeglądarce: warstwy malowania i wypełnienia, inteligentne materiały i maski, projekcja i szablony oraz wypalanie map normalnych, okluzji otoczenia i krzywizny. Otwiera modele GLB, glTF, FBX, OBJ, STL i inne z dysku, zapisuje projekt OpenTexture (.tcraft) i eksportuje zestawy tekstur PBR oraz teksturowane GLB na dysk. Na komputerze działa w programie uruchamiającym Openbase. Oparte na TextureCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenTexture jako aplikacja: maluj tekstury na modelach 3D swojej przestrzeni roboczej."
+}

@@ -4,7 +4,11 @@
   "actions": {
     "listPdfs": {
       "effect": "read",
-      "description": "Lists the PDFs in the drive the person may read, newest first; with query only those whose name holds every word of it"
+      "description": "Lists the PDFs in the drive the person may read, newest first, each with the name of its folder (place); with query only those whose name holds every word of it"
+    },
+    "renamePdf": {
+      "effect": "write",
+      "description": "Renames a PDF in the drive; .pdf is added when the new name lacks it"
     },
     "createPdf": {
       "effect": "write",
@@ -45,6 +49,7 @@
       "text": "A person reads and changes only the PDFs the drive or the app holding them lets them: PDFs nobody shared with them stay invisible and unchangeable, in the canvas and through the assistant alike.",
       "enforcedBy": [
         "listPdfs",
+        "renamePdf",
         "readPdf",
         "rotatePages",
         "removePages",
@@ -170,6 +175,17 @@
       "given": "two PDFs with three and two pages",
       "when": "a member extracts pages 3 and 1 of the first and merges both PDFs",
       "then": "two new PDFs have two and five pages, and both originals are unchanged at version 1"
+    },
+    {
+      "id": "S9",
+      "rule": "R1",
+      "covers": [
+        "listPdfs",
+        "renamePdf"
+      ],
+      "given": "a PDF in a member's own files and one nobody shared with a colleague",
+      "when": "the member renames theirs to 'Vertrag 2027' and the colleague tries to rename the other",
+      "then": "the list shows 'Vertrag 2027.pdf' in the member's own files (no folder) with who created it, and the colleague's rename is refused as not found"
     }
   ],
   "confirmed": true

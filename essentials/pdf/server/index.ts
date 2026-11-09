@@ -1,7 +1,7 @@
 import { f } from '@openbase/app-sdk'
 import { createWorker, defineAction, OpenBaseError } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
-import { create, fileName, open, refusing, type Saved, type Source } from './files'
+import { create, fileName, open, refusing, settled, type Saved, type Source } from './files'
 import { extract, fill, info, merge, remove, reorder, rotate, write } from './pdf'
 
 const file = f.string({ maxLength: 100, label: 'File', description: 'Id of the PDF in the drive (from listPdfs, createPdf, the open dialog, or the open page /open/<id>)' })
@@ -21,7 +21,7 @@ const result = (saved: Saved) =>
 const listPdfs = defineAction(
   app,
   {
-    description: 'Lists the PDFs in the drive the person may read, newest first; with query only those whose name holds every word of it',
+    description: 'Lists the PDFs in the drive the person may read, newest first, each with the name of its folder (place); with query only those whose name holds every word of it',
     effect: 'read',
     input: { query: f.string({ maxLength: 200, label: 'Search', description: 'Words the file name holds' }) },
   },
@@ -31,7 +31,38 @@ const listPdfs = defineAction(
       .filter((e) => !e.attachedTo)
       .filter((e) => words.every((w) => String(e.name).toLowerCase().includes(w)))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    return { pdfs: files.map((e) => ({ id: e.id, name: String(e.name), size: Number(e.size ?? 0), version: e.version, updatedAt: e.updatedAt })) }
+    const places = new Map((await ctx.drive.list('folder')).map((d) => [d.id, String(d.name)]))
+    return {
+      pdfs: files.map((e) => ({
+        id: e.id,
+        name: String(e.name),
+        folder: typeof e.folder === 'string' ? e.folder : null,
+        place: typeof e.folder === 'string' ? (places.get(e.folder) ?? null) : null,
+        size: Number(e.size ?? 0),
+        version: e.version,
+        updatedAt: e.updatedAt,
+        createdBy: e.createdBy,
+      })),
+    }
+  },
+)
+
+const renamePdf = defineAction(
+  app,
+  {
+    description: 'Renames a PDF in the drive; .pdf is added when the new name lacks it',
+    effect: 'write',
+    input: {
+      file: f.string({ required: true, maxLength: 100, label: 'File', description: 'Id of the PDF in the drive' }),
+      name: f.string({ required: true, maxLength: 200, label: 'New name' }),
+    },
+  },
+  async (input, ctx) => {
+    const entry = await ctx.drive.read(input.file)
+    if (!entry || entry.type !== 'file' || entry.format !== 'pdf') throw new OpenBaseError(404, 'not_found', 'No such PDF in your drive, or you may not read it')
+    const name = fileName(input.name)
+    const outcome = settled(await ctx.drive.command('files.renameFile', { file: input.file, name }))
+    return outcome.status === 'ok' ? { status: 'saved' as const, file: input.file, name } : { status: 'approval_required' as const, approvalId: outcome.approvalId, reason: outcome.reason }
   },
 )
 
@@ -186,4 +217,4 @@ const mergePdfs = defineAction(
     }),
 )
 
-export default createWorker(app, { actions: { listPdfs, createPdf, readPdf, rotatePages, removePages, movePages, fillForm, extractPages, mergePdfs } })
+export default createWorker(app, { actions: { listPdfs, renamePdf, createPdf, readPdf, rotatePages, removePages, movePages, fillForm, extractPages, mergePdfs } })

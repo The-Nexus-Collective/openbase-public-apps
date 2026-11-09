@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# The OpenDesign browser sources from the DesignCraft release openbase.app.ts pins (upstream.repo,
+# upstream.tag): DesignCraft with OpenDesign's name, no ArtCraft mark and the host bridge to the
+# Openbase canvas (the desktop SDK's craft-web.sh and craft-host/). Each edit below must match exactly
+# as often as expected, so an upstream change that moves an anchor stops the sync instead of
+# building something half-edited.
+#
+#   OPENBASE_DESKTOP_SDK=<Openbase's desktop SDK> desktop/sync.sh [checkout-dir]   (default: desktop/.upstream)
+#
+# To update DesignCraft: set the new tag in openbase.app.ts, run desktop/web.sh, try the app, publish.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+app_dir="$(cd "$here/.." && pwd)"
+desktop="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the Openbase desktop SDK}" && pwd)"
+dir="${1:-$here/.upstream}"
+CRAFT=designcraft CRAFT_NAME=DesignCraft NAME=OpenDesign
+# shellcheck source=/dev/null
+source "$desktop/upstream.sh"
+# shellcheck source=/dev/null
+source "$desktop/craft-web.sh"
+
+craft_checkout "$dir"
+craft_brand "$dir"
+craft_host "$dir" apps/designcraft-web/Cargo.toml
+
+# The bridge at the web shell's seams: the page's files open as File › Open's do (the inbox, purpose
+# "open"), saves go to the page instead of a download, and the page hears whether a document has
+# unsaved changes.
+web="$dir/apps/designcraft-web/src/web.rs"
+edit "$web" 1 's/(\n([ \t]*)let inbox: Inbox = Inbox::default\(\);\n)/$1$2let wake = cc.egui_ctx.clone();\n$2openbase_craft_host::connect("designcraft", CANVAS_ID, env!("CARGO_PKG_VERSION"), move || wake.request_repaint());\n/'
+edit "$web" 1 's/(\n([ \t]*)let graphics = self\.graphics\.clone\(\);\n([ \t]*)let _ = graphics\.run_if_healthy\(\|\| self\.app\.logic\(ctx\)\);\n)/\n$2for (name, bytes) in openbase_craft_host::take() {\n$2    let request = self.app.import_request("open");\n$2    self.inbox.lock().unwrap_or_else(|e| e.into_inner()).push(ImportedFile { request, name, bytes });\n$2}$1$2openbase_craft_host::dirty(self.app.session.documents().iter().any(|d| d.is_dirty()));\n/'
+edit "$web" 1 's/(\nfn download\(path: &str, bytes: &\[u8\]\) -> Result<\(\), String> \{\n)/$1    if let Some(done) = openbase_craft_host::deliver(path, bytes) {\n        return done;\n    }\n/'
+
+finish "OpenDesign (DesignCraft $tag)"
+echo "OpenDesign's browser sources are in $dir; desktop/web.sh builds them"

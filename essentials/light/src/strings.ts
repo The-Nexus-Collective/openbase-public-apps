@@ -1,0 +1,222 @@
+export type Strings = {
+  title: string
+  subtitle: string
+  document: string
+  make: string
+  makeHint: string
+  none: string
+  noneHint: string
+  start: string
+  open: string
+  openHint: string
+  openTitle: string
+  recent: string
+  search: string
+  noMatches: string
+  name: string
+  place: string
+  myFiles: string
+  createdBy: string
+  updated: string
+  rename: string
+  renamed: string
+  cancel: string
+  saveAsTitle: string
+  saved: string
+  notSaved: string
+  error: string
+  desktop: string
+  licensesFooter: string
+  loading: string
+  failed: string
+  licenses: string
+  licensesSubtitle: string
+  builtOn: string
+  builtOnText: string
+  crates: string
+  components: string
+  componentsHint: string
+}
+
+const STRINGS: Record<'en' | 'de' | 'nb' | 'pl', Strings> = {
+  en: {
+    title: "OpenLight",
+    subtitle: "Develop your photos",
+    document: "Photo",
+    make: "Develop a photo",
+    makeHint: "Pick a picture and start developing",
+    none: "No photos yet",
+    noneHint: "Open a raw file or a picture from your drive.",
+    start: "Start",
+    open: "Open from drive",
+    openHint: "Pick a file from your files or a shared drive",
+    openTitle: "Open in OpenLight",
+    recent: "Recent photos",
+    search: "Search",
+    noMatches: "Nothing matches the search",
+    name: "Name",
+    place: "Place",
+    myFiles: "My files",
+    createdBy: "Created by",
+    updated: "Changed",
+    rename: "Rename",
+    renamed: "Renamed",
+    cancel: "Cancel",
+    saveAsTitle: "Save from OpenLight",
+    saved: "Saved to your drive: {name}",
+    notSaved: "Not saved: {error}",
+    error: "Something went wrong: {error}",
+    desktop: "On your computer, open OpenLight from the Openbase launcher: it opens your drive files in its own window.",
+    licensesFooter: "OpenLight is built on LightCraft and other open-source software.",
+    loading: "OpenLight is starting…",
+    failed: "OpenLight could not start: {error}",
+    licenses: "Open-source licenses",
+    licensesSubtitle: "What OpenLight is built on",
+    builtOn: "Built on LightCraft",
+    builtOnText: "OpenLight is Openbase’s edition of LightCraft, a raw photo developer with exposure, colour, curves, local adjustments and presets, by the LightCraft authors. Openbase builds it from the LightCraft release v0.19.0 with OpenLight’s name and icon and connects it to the drive; the code stays LightCraft’s, under MIT OR Apache-2.0.",
+    crates: "The browser version also contains the Rust crates LightCraft uses; their licenses ship with it in THIRD-PARTY-LICENSES.txt.",
+    components: "Components of the app",
+    componentsHint: "The open-source packages in the app around the editor, with their licenses.",
+  },
+  de: {
+    title: "OpenLight",
+    subtitle: "Fotos entwickeln",
+    document: "Foto",
+    make: "Foto entwickeln",
+    makeHint: "Ein Bild wählen und loslegen",
+    none: "Noch keine Fotos",
+    noneHint: "Öffne eine RAW-Datei oder ein Bild aus deinem Drive.",
+    start: "Starten",
+    open: "Aus Drive öffnen",
+    openHint: "Eine Datei aus deinen Dateien oder einer Ablage wählen",
+    openTitle: "In OpenLight öffnen",
+    recent: "Zuletzt bearbeitet",
+    search: "Suchen",
+    noMatches: "Nichts passt zur Suche",
+    name: "Name",
+    place: "Ort",
+    myFiles: "Meine Dateien",
+    createdBy: "Erstellt von",
+    updated: "Geändert",
+    rename: "Umbenennen",
+    renamed: "Umbenannt",
+    cancel: "Abbrechen",
+    saveAsTitle: "Aus OpenLight speichern",
+    saved: "In deinem Drive gespeichert: {name}",
+    notSaved: "Nicht gespeichert: {error}",
+    error: "Etwas ist schiefgelaufen: {error}",
+    desktop: "Auf deinem Computer öffnest du OpenLight im Openbase-Launcher: in einem eigenen Fenster, mit den Dateien deines Drives.",
+    licensesFooter: "OpenLight basiert auf LightCraft und weiterer Open-Source-Software.",
+    loading: "OpenLight startet…",
+    failed: "OpenLight konnte nicht starten: {error}",
+    licenses: "Open-Source-Lizenzen",
+    licensesSubtitle: "Worauf OpenLight aufbaut",
+    builtOn: "Basiert auf LightCraft",
+    builtOnText: "OpenLight ist Openbases Ausgabe von LightCraft der LightCraft-Autoren. Openbase baut es aus dem LightCraft-Release v0.19.0 mit dem Namen und Icon von OpenLight und verbindet es mit dem Drive; der Code bleibt der von LightCraft, unter MIT OR Apache-2.0.",
+    crates: "Die Browser-Version enthält außerdem die Rust-Crates, die LightCraft nutzt; ihre Lizenzen liegen ihr in THIRD-PARTY-LICENSES.txt bei.",
+    components: "Bestandteile der App",
+    componentsHint: "Die Open-Source-Pakete der App rund um den Editor, mit ihren Lizenzen.",
+  },
+  nb: {
+    title: "OpenLight",
+    subtitle: "Fremkall bildene dine",
+    document: "Bilde",
+    make: "Fremkall et bilde",
+    makeHint: "Velg et bilde og sett i gang",
+    none: "Ingen bilder ennå",
+    noneHint: "Åpne en RAW-fil eller et bilde fra disken.",
+    start: "Start",
+    open: "Åpne fra disken",
+    openHint: "Velg en fil fra filene dine eller en delt disk",
+    openTitle: "Åpne i OpenLight",
+    recent: "Nylig redigert",
+    search: "Søk",
+    noMatches: "Ingenting samsvarer med søket",
+    name: "Navn",
+    place: "Sted",
+    myFiles: "Mine filer",
+    createdBy: "Opprettet av",
+    updated: "Endret",
+    rename: "Gi nytt navn",
+    renamed: "Nytt navn lagret",
+    cancel: "Avbryt",
+    saveAsTitle: "Lagre fra OpenLight",
+    saved: "Lagret på disken din: {name}",
+    notSaved: "Ikke lagret: {error}",
+    error: "Noe gikk galt: {error}",
+    desktop: "På datamaskinen åpner du OpenLight i Openbase-startprogrammet: i et eget vindu, med filene på disken din.",
+    licensesFooter: "OpenLight bygger på LightCraft og annen programvare med åpen kildekode.",
+    loading: "OpenLight starter…",
+    failed: "OpenLight kunne ikke starte: {error}",
+    licenses: "Lisenser for åpen kildekode",
+    licensesSubtitle: "Hva OpenLight bygger på",
+    builtOn: "Bygger på LightCraft",
+    builtOnText: "OpenLight er Openbases utgave av LightCraft fra LightCraft-forfatterne. Openbase bygger den fra LightCraft-utgivelsen v0.19.0 med navnet og ikonet til OpenLight og kobler den til disken; koden forblir LightCrafts, under MIT OR Apache-2.0.",
+    crates: "Nettleserversjonen inneholder også Rust-pakkene LightCraft bruker; lisensene følger med i THIRD-PARTY-LICENSES.txt.",
+    components: "Komponenter i appen",
+    componentsHint: "Pakkene med åpen kildekode i appen rundt redigeringsverktøyet, med lisensene sine.",
+  },
+  pl: {
+    title: "OpenLight",
+    subtitle: "Wywołuj swoje zdjęcia",
+    document: "Zdjęcie",
+    make: "Wywołaj zdjęcie",
+    makeHint: "Wybierz obraz i zacznij",
+    none: "Brak zdjęć",
+    noneHint: "Otwórz plik RAW lub obraz z dysku.",
+    start: "Start",
+    open: "Otwórz z dysku",
+    openHint: "Wybierz plik ze swoich plików lub dysku współdzielonego",
+    openTitle: "Otwórz w OpenLight",
+    recent: "Ostatnio edytowane",
+    search: "Szukaj",
+    noMatches: "Nic nie pasuje do wyszukiwania",
+    name: "Nazwa",
+    place: "Miejsce",
+    myFiles: "Moje pliki",
+    createdBy: "Utworzone przez",
+    updated: "Zmieniono",
+    rename: "Zmień nazwę",
+    renamed: "Zmieniono nazwę",
+    cancel: "Anuluj",
+    saveAsTitle: "Zapisz z OpenLight",
+    saved: "Zapisano na dysku: {name}",
+    notSaved: "Nie zapisano: {error}",
+    error: "Coś poszło nie tak: {error}",
+    desktop: "Na komputerze otwierasz OpenLight w programie uruchamiającym Openbase: we własnym oknie, z plikami z Twojego dysku.",
+    licensesFooter: "OpenLight opiera się na LightCraft i innym oprogramowaniu open source.",
+    loading: "OpenLight się uruchamia…",
+    failed: "Nie udało się uruchomić OpenLight: {error}",
+    licenses: "Licencje open source",
+    licensesSubtitle: "Na czym opiera się OpenLight",
+    builtOn: "Oparte na LightCraft",
+    builtOnText: "OpenLight to wydanie LightCraft autorstwa twórców LightCraft przygotowane przez Openbase. Openbase buduje je z wydania LightCraft v0.19.0 z nazwą i ikoną OpenLight i łączy z dyskiem; kod pozostaje kodem LightCraft, na licencji MIT OR Apache-2.0.",
+    crates: "Wersja przeglądarkowa zawiera też biblioteki Rust używane przez LightCraft; ich licencje są dołączone w THIRD-PARTY-LICENSES.txt.",
+    components: "Składniki aplikacji",
+    componentsHint: "Pakiety open source w aplikacji wokół edytora, z ich licencjami.",
+  },
+}
+
+export function stringsFor(locale: string | undefined): Strings {
+  const lang = (locale ?? 'en').toLowerCase().split('-')[0] ?? 'en'
+  if (lang === 'no' || lang === 'nn') return STRINGS.nb
+  return STRINGS[lang as keyof typeof STRINGS] ?? STRINGS.en
+}
+
+/** A page's title in the languages besides English, for mountApp. */
+export function titles(key: keyof Strings): Record<string, string> {
+  return { de: STRINGS.de[key], nb: STRINGS.nb[key], pl: STRINGS.pl[key] }
+}
+
+/** When a file changed, as a phone's file list says it: the time today, the day this year, else the date. */
+export function whenText(iso: string, locale: string, now = new Date()): string {
+  const at = new Date(iso)
+  if (Number.isNaN(at.getTime())) return ''
+  if (at.toDateString() === now.toDateString()) return at.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+  if (at.getFullYear() === now.getFullYear()) return at.toLocaleDateString(locale, { day: 'numeric', month: 'short' })
+  return at.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+export function errorText(err: unknown, t: Strings): string {
+  return t.error.replace('{error}', err instanceof Error ? err.message : String(err))
+}

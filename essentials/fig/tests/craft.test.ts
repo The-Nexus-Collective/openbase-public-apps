@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest'
+import { toManifest } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { entryPoints, savesInPlace } from '../src/canvas/craft'
+
+const INDEX = `<canvas id="figcraft_canvas"></canvas>
+<script type="module">
+import init, * as bindings from './figcraft-web-479fd1d14d164a34.js';
+const wasm = await init({ module_or_path: './figcraft-web-479fd1d14d164a34_bg.wasm' });
+</script>`
+
+describe('FigCraft', () => {
+  it('[S2] loads the module and the wasm the web build names, from its own folder only, on its canvas', () => {
+    expect(entryPoints(INDEX)).toEqual({ module: 'figcraft-web-479fd1d14d164a34.js', wasm: 'figcraft-web-479fd1d14d164a34_bg.wasm', canvas: 'figcraft_canvas' })
+    expect(entryPoints('<html></html>')).toBeNull()
+    expect(entryPoints(INDEX.replace('./figcraft-web', 'https://evil.example/figcraft-web'))).toBeNull()
+  })
+
+  it('[S1] opens its files on /open/:file and new ones on /new/:folder, from the FigCraft release it names, and opens from the launcher', () => {
+    const manifest = toManifest(app, [])
+    expect(manifest.opens).toEqual({"formats":["design"],"extensions":[".figcraft"],"path":"/open/:file","create":"/new/:folder"})
+    expect(manifest.upstream).toEqual({ repo: 'https://github.com/storytold/figcraft', tag: 'v0.16.0', license: 'MIT OR Apache-2.0' })
+    expect(manifest.desktop).toEqual({ name: 'OpenFig' })
+  })
+
+  it('[S3] stores a save of the open type as a new version, everything else as a file of its own', () => {
+    expect(savesInPlace("Wireframes.fig", { name: "Wireframes.fig" })).toBe(true)
+    expect(savesInPlace("Wireframes.fig", { name: "Wireframes.fig", saveAs: true })).toBe(false)
+    expect(savesInPlace("Wireframes.fig", { name: 'Export.zip' })).toBe(false)
+    expect(savesInPlace(null, { name: "Wireframes.fig" })).toBe(false)
+  })
+})

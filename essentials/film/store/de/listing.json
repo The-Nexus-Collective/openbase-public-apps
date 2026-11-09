@@ -1,0 +1,6 @@
+{
+  "name": "OpenFilm",
+  "subtitle": "Videoschnitt für deinen Drive",
+  "description": "OpenFilm schneidet die Videos deines Workspaces im Browser: eine Zeitleiste mit mehreren Spuren, Ripple- und Roll-Trimmen, Übergängen, Titeln, Farbkorrektur, Lautstärke und Keyframes. Es spielt MP4, MOV, WebM und MXF aus dem Drive, importiert EDL, FCPXML, OTIO und AAF aus anderen Schnittprogrammen und speichert ein OpenFilm-Projekt (.fcproj) oder exportiert MP4 und WebM in den Drive. Auf dem Computer läuft es im Openbase-Launcher. Basiert auf FilmCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenFilm als App: schneide die Videos deines Workspaces auf einer echten Zeitleiste."
+}

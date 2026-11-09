@@ -1,0 +1,6 @@
+{
+  "name": "OpenLight",
+  "subtitle": "Fremkall bildene dine",
+  "description": "OpenLight fremkaller RAW-bilder og fotografier i nettleseren: hvitbalanse, eksponering, tonekurver, fargegradering, lokale justeringer, beskjæring og retting, støyreduksjon og forhåndsinnstillinger. Redigeringen er ikke-destruktiv; eksporter havner på disken som ny fil eller versjon. Den leser DNG og RAW-formatene til vanlige kameraer, i tillegg til JPEG, PNG, TIFF og HEIC. På datamaskinen kjører den i Openbase-startprogrammet. Bygger på LightCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenLight som app: fremkall bildene i arbeidsområdet ditt, RAW-filer inkludert."
+}
