@@ -38,6 +38,10 @@ reply and what the agent changed. Any version can be previewed, restored as
 the newest or put live. An unpublished event always shows its newest version;
 a published one keeps the version put live until another is.
 
+`examples/cursor-workshop.ts` is a page at the level the agent aims for, in
+the page format alone; `npx tsx examples/render.ts <dir>` draws it with the
+renderer and takes desktop and mobile screenshots (needs Chrome).
+
 ## Data
 
 | Collection | What it holds | Who sees it |
