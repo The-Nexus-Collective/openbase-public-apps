@@ -11,7 +11,7 @@ import { SLUG, TOKEN, availability, conflict, invalid, isUnique, requireOrganize
 import type { Ctx, EventRecord, ReservationRecord } from './model'
 import { toCsv } from './csv'
 import { pages } from './pages'
-import { byToken, cancelReservation, fillFromWaitlist, guestsOf, reserve } from './reserve'
+import { ATTEMPTS, byToken, cancelReservation, fillFromWaitlist, guestsOf, reserve, versionConflict } from './reserve'
 
 const REMINDER_HOURS = 24
 const REMINDER_BATCH = 50
@@ -345,15 +345,22 @@ const checkIn = defineAction(
     await requireOrganizer(ctx)
     const raw = input.code.toUpperCase().replace(/[^A-Z0-9]/g, '')
     const code = raw.length === 8 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : input.code.trim().toUpperCase()
-    const [r] = await ctx.db.collection('reservations').list({ where: { code }, limit: 1 })
-    if (!r || r.event !== input.event) return { result: 'not_found' as const, name: null, seats: null, ticket: null, checkedInAt: null, reservation: null }
-    const ticket = await ctx.db.collection('ticketTypes').get(r.ticketType)
-    const base = { name: r.name, seats: r.seats, ticket: ticket?.name ?? null, reservation: r.id }
-    if (r.status !== 'confirmed') return { result: r.status, ...base, checkedInAt: null }
-    if (r.checkedInAt) return { result: 'already' as const, ...base, checkedInAt: r.checkedInAt }
-    const at = new Date().toISOString()
-    await ctx.db.collection('reservations').update(r.id, { checkedInAt: at }, { expectedVersion: r.version })
-    return { result: 'ok' as const, ...base, checkedInAt: at }
+    for (let attempt = 0; ; attempt++) {
+      const [r] = await ctx.db.collection('reservations').list({ where: { code }, limit: 1 })
+      if (!r || r.event !== input.event) return { result: 'not_found' as const, name: null, seats: null, ticket: null, checkedInAt: null, reservation: null }
+      const ticket = await ctx.db.collection('ticketTypes').get(r.ticketType)
+      const base = { name: r.name, seats: r.seats, ticket: ticket?.name ?? null, reservation: r.id }
+      if (r.status !== 'confirmed') return { result: r.status, ...base, checkedInAt: null }
+      if (r.checkedInAt) return { result: 'already' as const, ...base, checkedInAt: r.checkedInAt }
+      const at = new Date().toISOString()
+      try {
+        await ctx.db.collection('reservations').update(r.id, { checkedInAt: at }, { expectedVersion: r.version })
+        return { result: 'ok' as const, ...base, checkedInAt: at }
+      } catch (err) {
+        // The mail triggers write the same reservation; read it again rather than refuse the guest at the door.
+        if (!versionConflict(err) || attempt >= ATTEMPTS - 1) throw err
+      }
+    }
   },
 )
 

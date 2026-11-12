@@ -5,7 +5,7 @@ import { starterDoc } from '../shared/starter'
 import { EMAIL, conflict, eventState, invalid, isUnique, listAll, newCode, newToken, normalizeEmail, notFound, seatsTaken, ticketOpen } from './model'
 import type { Ctx, EventRecord, ReservationRecord, TicketRecord } from './model'
 
-const ATTEMPTS = 25
+export const ATTEMPTS = 25
 
 export type ReserveInput = {
   event: string
@@ -28,7 +28,7 @@ function isVisitor(ctx: Ctx): boolean {
   return ctx.user.role === 'visitor'
 }
 
-function versionConflict(err: unknown): boolean {
+export function versionConflict(err: unknown): boolean {
   return err instanceof OpenBaseError && !isUnique(err) && (err.code === 'conflict' || err.code === 'version_conflict' || err.status === 409) && err.code !== 'closed' && err.code !== 'full'
 }
 
