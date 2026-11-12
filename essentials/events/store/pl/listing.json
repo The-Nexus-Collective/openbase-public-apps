@@ -1,0 +1,6 @@
+{
+  "name": "Wydarzenia",
+  "subtitle": "Strony wydarzeń projektowane w rozmowie, z rezerwacją",
+  "description": "Utwórz wydarzenie i powiedz projektantowi, jak ma wyglądać strona; odpowie gotową stroną z formularzem rezerwacji i zmieni ją w trakcie rozmowy. Goście rezerwują miejsca na bilet, przy komplecie trafiają na listę oczekujących i dostają potwierdzenie z kodem QR i plikiem kalendarza. Odprawiaj gości przy wejściu, eksportuj listę, a wyszukiwarki i sieci społecznościowe pokażą stronę poprawnie.",
+  "releaseNotes": "Wydarzenia jako aplikacja: agent projektujący stronę, bilety, lista oczekujących, e-maile z potwierdzeniem i przypomnieniem, lista gości, eksport i odprawa."
+}

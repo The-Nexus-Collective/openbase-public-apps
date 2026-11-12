@@ -1,0 +1,112 @@
+# Events
+
+Events with a public page, reservations and mail. Organizers create an event
+and design its page by talking to a designer agent: they say what they want
+("dark and festive, the date huge, a question about food"), and the agent
+answers with a new version of the landing page and its reservation form.
+There is no section editor; pointing at an element in the preview aims the
+next request at it. Visitors reserve seats per ticket, a full ticket keeps a
+waiting list, guests get their confirmation with QR code and calendar file by
+mail, and organizers check them in at the door. Events is an official
+Openbase.one app that workspaces install from the App Store.
+
+## The page
+
+A page is data, never code (`shared/doc.ts`): a tree of allowed elements
+(text, headings, lists, links, buttons, inline SVG, pictures of the event)
+with classes and a stylesheet, plus slots the app fills with live content:
+`registration` (the form), `tickets`, `countdown`, `fact` (title, date, venue,
+seats left, …), `map` and `resend`. The form's own questions (text, long
+text, choice, checkbox) are part of the page.
+
+Whatever the agent answers is cleaned before it is kept: unknown elements are
+drawn as plain containers, event handlers are dropped, links go only to
+anchors, http(s), mail and phone, the stylesheet loses imports, fonts and
+pictures from elsewhere, and every page has the reservation form. When the
+colours are unreadable (text, buttons or fields below 4.5:1 contrast) or the
+page is empty, the agent gets one more round to fix it. Pictures come from the
+organizer (attached in the chat) or are made by the image model.
+
+`shared/render.ts` draws the page in three modes: `edit` (the preview in the
+organizer's chat, elements pickable), `live` (the visitor's page, in a canvas)
+and `static` (the server-rendered page for search engines and link previews,
+with title, description, canonical address, Open Graph and schema.org
+`Event` data).
+
+Each request is a numbered version in `designs` with the instruction, the
+reply and what the agent changed. Any version can be previewed, restored as
+the newest or put live. An unpublished event always shows its newest version;
+a published one keeps the version put live until another is.
+
+## Data
+
+| Collection | What it holds | Who sees it |
+|---|---|---|
+| `events` | Title, time, place, the live page and its version, registration open or closed, waiting list, seats per reservation, SEO fields | members; visitors only published ones |
+| `designs` | Versions of the page: instruction, reply, page, changes, cost | organizers, admins |
+| `ticketTypes` | Tickets of an event: name, price text, capacity, sales end, hidden | like their event |
+| `assets` | Pictures of an event, uploaded or generated | like their event |
+| `reservations` | Guests: name, email, seats, status, code, answers, check-in, mail state; the secret of the guest's link is read only by the app | organizers, admins |
+| `exports` | CSV exports of a guest list | the person who asked |
+| `settings` | Public address, the mailbox to send from, who hears about reservations, the shared mailboxes the app found | members read, organizers write |
+
+## Actions
+
+| Action | Effect | What it does |
+|---|---|---|
+| `page` | read, public | The page model of a published event with tickets and seats left. |
+| `reserve` | write, public | Reserves seats (consent required for visitors) or puts the guest on the waiting list; the same address again mails the existing reservation instead. |
+| `lookup` | read, public | A guest's reservation by the secret of their link. |
+| `cancel` | write, public | Cancels by the secret of the link; refused after check-in. |
+| `resendLink` | write, public | Mails a guest their link again; answers the same for unknown addresses. |
+| `createEvent` | write | An event with one ticket and the starter page; with a brief the agent starts at once. |
+| `ask` | write | A request to the designer agent, optionally aimed at an element and with pictures; one at a time. |
+| `restore` | write | Makes an earlier version the newest. |
+| `goLive` | write | Publishes the event with a version of the page, or takes it offline. |
+| `preview` | read | The page model of a version, for the editor. |
+| `guests` | read | Guests, totals, tickets and the form's questions. |
+| `organizerCancel`, `resendConfirmation` | write | Cancel a reservation for a guest; mail it again. |
+| `checkIn`, `undoCheckIn` | write | Check a guest in by code (ok, already, waitlisted, cancelled, not found); take it back. |
+| `exportGuests` | write | The guest list as CSV for the person asking. |
+| `settings`, `checkMail` | read, write | The settings and the shared mailboxes the app can send from; have the app check them again. |
+
+Organizer actions are for workspace admins and people with the `organizer`
+role (admins hold it from the start).
+
+## Seats and the waiting list
+
+A seat is confirmed only together with a change of its ticket, against the
+version the seats were counted on (`ctx.db.atomic`), so the last seat cannot
+go twice. A full ticket puts the guest on the waiting list when the event
+keeps one. Seats that become free (a cancellation, a ticket with more seats)
+go to the waiting list in the order guests joined it. The designer never sets
+a ticket below the seats already booked.
+
+## Mail
+
+Mail goes out from a shared mailbox the app is a member of: an admin adds the
+app under Admin, Mail, Mailboxes. Until then reservations work and the guest
+list shows who got no mail. Each state of a reservation (confirmed, waiting,
+moved up, cancelled) is mailed once, keyed by status, code and the last
+request to send again; reminders go out a day before the event. Mails carry
+the code as QR image and an `.ics` file; links point to the public address in
+the settings when it is https. At most 5 mails reach one address a day.
+
+## Pages for visitors
+
+`server/pages.ts` renders `/` (upcoming published events), `/e/<slug>` (the
+event, for crawlers and link previews), `/sitemap.xml` and keeps `/r/<token>`
+(a guest's link) out of search engines. The web app then shows the live page
+in a canvas, where visitors reserve.
+
+## Test
+
+```bash
+DATABASE_URL=postgres://... npx tsx scripts/essentials/test.ts events
+```
+
+The tests name the scenarios of `design.json` (`[S1]` …): visitor rights,
+reservations racing for the last seats, the waiting list, mail sent once, the
+secret link, the designer with scripted answers (versions, restore, the
+cleaner, tickets), check-in, export and settings. `tests/format.test.ts`
+checks the page format and renderer without the platform.

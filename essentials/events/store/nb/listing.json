@@ -1,0 +1,6 @@
+{
+  "name": "Arrangementer",
+  "subtitle": "Arrangementssider du lager ved å snakke, med påmelding",
+  "description": "Opprett et arrangement og fortell designeren hvordan siden skal føles; den svarer med en ferdig landingsside med påmeldingsskjema og endrer den mens dere snakker. Gjester reserverer plasser per billett, havner på venteliste når det er fullt og får en bekreftelse med QR-kode og kalenderfil. Sjekk inn gjester ved døren, eksporter listen, og la søkemotorer og sosiale nettverk vise siden riktig.",
+  "releaseNotes": "Arrangementer som app: en designagent for siden, billetter, venteliste, bekreftelses- og påminnelsesmail, gjesteliste, eksport og innsjekk."
+}

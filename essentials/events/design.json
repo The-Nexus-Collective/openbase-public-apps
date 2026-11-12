@@ -1,0 +1,1146 @@
+{
+  "summary": "Events: organizers create events and design their public page by talking to a designer agent - they say what they want, it answers with a new version of the landing page and its reservation form; there is no section editor. Visitors read published events and reserve seats per ticket with consent; a full ticket has a waiting list that moves up in order. Guests get a confirmation mail with QR code and calendar file from a shared mailbox the app is a member of, a reminder a day before, and a secret link to read or cancel. Organizers see the guest list, export it, and check guests in at the entrance by code. Pages are rendered on the server for search engines and social previews.",
+  "collections": {
+    "settings": {
+      "label": "Settings",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:organizer",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "direct",
+      "classification": "internal",
+      "fields": {
+        "scope": {
+          "type": "enum",
+          "values": [
+            "site"
+          ],
+          "required": true,
+          "label": "Scope"
+        },
+        "siteUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Public address",
+          "description": "Where visitors open the event pages, e.g. https://events.example.com; links in mails point here."
+        },
+        "fromAddress": {
+          "type": "string",
+          "maxLength": 254,
+          "label": "Send from",
+          "description": "Address of the shared mailbox mails to guests go out from, when the app reaches more than one."
+        },
+        "notify": {
+          "type": "people",
+          "label": "Tell about new reservations"
+        },
+        "senders": {
+          "type": "text",
+          "maxLength": 4000,
+          "label": "Shared mailboxes the app sends from",
+          "description": "Written by the app when it checks, one mailbox per line as \"name: address, address\"; only the app sees which mailboxes it is a member of."
+        },
+        "checkedAt": {
+          "type": "datetime",
+          "label": "Mailboxes checked",
+          "description": "Empty while a check is due."
+        }
+      },
+      "unique": [
+        [
+          "scope"
+        ]
+      ]
+    },
+    "events": {
+      "label": "Events",
+      "access": {
+        "read": [
+          "visitors:published",
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:organizer",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "direct",
+      "classification": "internal",
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 160,
+          "search": true,
+          "label": "Title"
+        },
+        "slug": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Address",
+          "description": "Lowercase letters, digits and hyphens; the page lives at /e/<address>."
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Tagline"
+        },
+        "summary": {
+          "type": "text",
+          "maxLength": 2000,
+          "search": true,
+          "label": "Summary",
+          "description": "One or two sentences for search engines, link previews and the event list."
+        },
+        "startsAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Starts"
+        },
+        "endsAt": {
+          "type": "datetime",
+          "label": "Ends"
+        },
+        "timeZone": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Time zone",
+          "description": "IANA name such as Europe/Berlin; times on the page and in mails are shown in it."
+        },
+        "venue": {
+          "type": "string",
+          "maxLength": 160,
+          "label": "Venue"
+        },
+        "address": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "Address of the venue"
+        },
+        "onlineUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Online link",
+          "description": "Sent to confirmed guests only, never shown on the page."
+        },
+        "published": {
+          "type": "boolean",
+          "label": "Published"
+        },
+        "registration": {
+          "type": "enum",
+          "values": [
+            "open",
+            "closed"
+          ],
+          "required": true,
+          "label": "Registration"
+        },
+        "waitlist": {
+          "type": "boolean",
+          "label": "Waiting list when full"
+        },
+        "maxSeats": {
+          "type": "number",
+          "integer": true,
+          "min": 1,
+          "max": 10,
+          "label": "Seats per reservation"
+        },
+        "language": {
+          "type": "enum",
+          "values": [
+            "en",
+            "de",
+            "pl",
+            "nb"
+          ],
+          "required": true,
+          "label": "Language of the page"
+        },
+        "page": {
+          "type": "json",
+          "label": "Live page"
+        },
+        "pageVersion": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Live version"
+        },
+        "seoTitle": {
+          "type": "string",
+          "maxLength": 70,
+          "label": "Title for search engines"
+        },
+        "seoDescription": {
+          "type": "string",
+          "maxLength": 170,
+          "label": "Description for search engines"
+        },
+        "socialImage": {
+          "type": "file",
+          "accept": [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+          ],
+          "maxSizeMb": 5,
+          "label": "Image for link previews"
+        },
+        "organizer": {
+          "type": "string",
+          "maxLength": 160,
+          "label": "Organized by"
+        },
+        "contactEmail": {
+          "type": "string",
+          "maxLength": 254,
+          "label": "Contact address"
+        },
+        "privacyUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Privacy notice"
+        }
+      },
+      "unique": [
+        [
+          "slug"
+        ]
+      ],
+      "opens": "/events/:id"
+    },
+    "designs": {
+      "label": "Page versions",
+      "access": {
+        "read": [
+          "role:organizer",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:organizer",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "event": {
+          "type": "ref",
+          "collection": "events",
+          "required": true,
+          "label": "Event"
+        },
+        "number": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1,
+          "label": "Version"
+        },
+        "instruction": {
+          "type": "text",
+          "required": true,
+          "maxLength": 4000,
+          "label": "Asked for"
+        },
+        "focus": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Pointed at",
+          "description": "The element of the page the organizer pointed at, if any."
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "working",
+            "ready",
+            "failed"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "reply": {
+          "type": "text",
+          "maxLength": 4000,
+          "label": "Answer"
+        },
+        "doc": {
+          "type": "json",
+          "label": "Page"
+        },
+        "changes": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Changes to the event",
+          "description": "Details and tickets the agent changed, as it told the organizer."
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Error"
+        },
+        "costCents": {
+          "type": "number",
+          "min": 0,
+          "label": "Cost (cents)"
+        }
+      },
+      "unique": [
+        [
+          "event",
+          "number"
+        ]
+      ]
+    },
+    "assets": {
+      "label": "Pictures",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "event"
+        ]
+      },
+      "writes": "direct",
+      "classification": "internal",
+      "fields": {
+        "event": {
+          "type": "ref",
+          "collection": "events",
+          "required": true,
+          "label": "Event"
+        },
+        "file": {
+          "type": "file",
+          "required": true,
+          "accept": [
+            "image/jpeg",
+            "image/png",
+            "image/webp",
+            "image/svg+xml"
+          ],
+          "maxSizeMb": 10,
+          "label": "Picture"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "What it shows",
+          "description": "Tells the designer agent what the picture is, e.g. \"logo\" or \"the venue at night\"."
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "upload",
+            "generated"
+          ],
+          "required": true,
+          "label": "Source"
+        }
+      }
+    },
+    "ticketTypes": {
+      "label": "Tickets",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "event"
+        ]
+      },
+      "writes": "direct",
+      "classification": "internal",
+      "fields": {
+        "event": {
+          "type": "ref",
+          "collection": "events",
+          "required": true,
+          "label": "Event"
+        },
+        "position": {
+          "type": "number",
+          "required": true,
+          "min": 0,
+          "label": "Position"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Name"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Description"
+        },
+        "price": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Price",
+          "description": "Shown as written, e.g. \"Free\" or \"€25 at the door\"; the app takes no payments."
+        },
+        "capacity": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "max": 100000,
+          "label": "Seats"
+        },
+        "salesEnd": {
+          "type": "datetime",
+          "label": "Reservations until"
+        },
+        "hidden": {
+          "type": "boolean",
+          "label": "Hidden"
+        },
+        "lastBookedAt": {
+          "type": "datetime",
+          "label": "Last reservation"
+        }
+      }
+    },
+    "reservations": {
+      "label": "Reservations",
+      "access": {
+        "read": [
+          "role:organizer",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "role:organizer",
+          "admin",
+          "app"
+        ],
+        "sensitive": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "event": {
+          "type": "ref",
+          "collection": "events",
+          "required": true,
+          "label": "Event"
+        },
+        "ticketType": {
+          "type": "ref",
+          "collection": "ticketTypes",
+          "required": true,
+          "label": "Ticket"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "search": true,
+          "label": "Name"
+        },
+        "email": {
+          "type": "string",
+          "required": true,
+          "maxLength": 254,
+          "search": true,
+          "label": "Email"
+        },
+        "seats": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1,
+          "max": 10,
+          "label": "Seats"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "confirmed",
+            "waitlisted",
+            "cancelled"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "code": {
+          "type": "string",
+          "required": true,
+          "maxLength": 16,
+          "search": true,
+          "label": "Code"
+        },
+        "token": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "sensitive": "personal",
+          "label": "Link token"
+        },
+        "answers": {
+          "type": "json",
+          "label": "Answers",
+          "description": "What the guest answered to the questions of the page."
+        },
+        "locale": {
+          "type": "enum",
+          "values": [
+            "en",
+            "de",
+            "pl",
+            "nb"
+          ],
+          "required": true,
+          "label": "Language"
+        },
+        "checkedInAt": {
+          "type": "datetime",
+          "label": "Checked in"
+        },
+        "cancelledAt": {
+          "type": "datetime",
+          "label": "Cancelled"
+        },
+        "cancelledBy": {
+          "type": "enum",
+          "values": [
+            "guest",
+            "organizer"
+          ],
+          "label": "Cancelled by"
+        },
+        "resentAt": {
+          "type": "datetime",
+          "label": "Confirmation sent again"
+        },
+        "mailedKey": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Last mail"
+        },
+        "mailState": {
+          "type": "enum",
+          "values": [
+            "pending",
+            "sent",
+            "not_set_up",
+            "suppressed",
+            "limit",
+            "failed"
+          ],
+          "label": "Mail"
+        },
+        "remindedFor": {
+          "type": "datetime",
+          "label": "Reminded for"
+        }
+      },
+      "unique": [
+        [
+          "event",
+          "email"
+        ],
+        [
+          "code"
+        ]
+      ]
+    },
+    "exports": {
+      "label": "Exports",
+      "access": {
+        "owner": "requestedBy",
+        "read": [
+          "owner",
+          "admin"
+        ],
+        "write": [
+          "owner",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "event": {
+          "type": "ref",
+          "collection": "events",
+          "required": true,
+          "label": "Event"
+        },
+        "file": {
+          "type": "file",
+          "accept": [
+            "text/csv"
+          ],
+          "label": "File"
+        },
+        "requestedBy": {
+          "type": "person",
+          "label": "Requested by"
+        }
+      }
+    }
+  },
+  "roles": {
+    "organizer": {
+      "label": "Organizer",
+      "description": "Creates events, has their pages designed and manages the guests",
+      "default": "admin"
+    }
+  },
+  "actions": {
+    "page": {
+      "effect": "read",
+      "description": "The page of a published event, with its tickets and seats left"
+    },
+    "reserve": {
+      "effect": "write",
+      "description": "Reserves seats for a guest of an event, or puts them on the waiting list"
+    },
+    "lookup": {
+      "effect": "read",
+      "description": "A guest's reservation, by the secret of their link"
+    },
+    "cancel": {
+      "effect": "write",
+      "description": "Cancels a reservation by the secret of the guest’s link; freed seats go to the waiting list"
+    },
+    "resendLink": {
+      "effect": "write",
+      "description": "Sends a guest their reservation link again; answers the same whether the address has a reservation or not"
+    },
+    "createEvent": {
+      "effect": "write",
+      "description": "Creates an event with one ticket and a first page; with a brief the designer agent starts on the page at once"
+    },
+    "ask": {
+      "effect": "write",
+      "description": "Tells the designer agent what the page should look like or say; it answers with a new version of the page"
+    },
+    "restore": {
+      "effect": "write",
+      "description": "Makes an earlier version of the page the newest one again"
+    },
+    "goLive": {
+      "effect": "write",
+      "description": "Puts a version of the page live and publishes the event, or takes the event offline"
+    },
+    "preview": {
+      "effect": "read",
+      "description": "The page of an event as a version of it would look now, for the editor"
+    },
+    "guests": {
+      "effect": "read",
+      "description": "The guests of an event with the seats booked, waiting and checked in"
+    },
+    "organizerCancel": {
+      "effect": "write",
+      "description": "Cancels a guest's reservation for them; the guest is told by mail"
+    },
+    "resendConfirmation": {
+      "effect": "write",
+      "description": "Sends a guest the mail of their reservation again"
+    },
+    "checkIn": {
+      "effect": "write",
+      "description": "Checks a guest in at the entrance by the code of their reservation"
+    },
+    "undoCheckIn": {
+      "effect": "write",
+      "description": "Takes back a check-in made by mistake"
+    },
+    "exportGuests": {
+      "effect": "write",
+      "description": "Exports the guest list of an event as a CSV file for the person asking"
+    },
+    "settings": {
+      "effect": "read",
+      "description": "The settings of the app and the shared mailboxes it found it can send from"
+    },
+    "checkMail": {
+      "effect": "write",
+      "description": "Has the app check again which shared mailboxes it can send from"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Visitors read only published events, their tickets and their page; an unpublished event does not exist for them, on the page, in the API and in the sitemap.",
+      "enforcedBy": [
+        "events.access",
+        "page",
+        "pages"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Guests' reservations, the design history and the exports are not for visitors or workspace members without the organizer role; the secret of a guest's link is read only by the app.",
+      "enforcedBy": [
+        "reservations.access",
+        "designs.access",
+        "exports.access",
+        "guests"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Only organizers and admins create events, have their pages designed and manage guests.",
+      "enforcedBy": [
+        "events.access",
+        "createEvent",
+        "ask",
+        "checkIn"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "A guest reserves only through the reservation action, with consent, on an open event and an open ticket; confirmed seats of a ticket never exceed its capacity, also when guests reserve at the same moment. A full ticket puts the guest on the waiting list when the event has one, otherwise the reservation is refused.",
+      "enforcedBy": [
+        "reserve",
+        "reservations.writes",
+        "ticketTypes.capacity"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "One reservation per address and event: reserving again with the same address creates nothing new and sends the existing link again; asking for the link answers the same whether the address has a reservation or not.",
+      "enforcedBy": [
+        "reservations.unique(event,email)",
+        "reserve",
+        "resendLink"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "A guest reaches their reservation only by the secret of their link: with it they read and cancel it, without it nothing is revealed. A checked-in reservation can no longer be cancelled by the guest.",
+      "enforcedBy": [
+        "lookup",
+        "cancel",
+        "reservations.token"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Seats that become free (a cancellation, a ticket with more seats) go to the waiting list of that ticket in the order guests joined it.",
+      "enforcedBy": [
+        "cancel",
+        "organizerCancel",
+        "ticketTypes.capacity"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Every state of a reservation (confirmed, waiting, moved up, cancelled) is mailed to the guest once, from a shared mailbox the app is a member of; mailing again happens only when the guest or an organizer asks for it.",
+      "enforcedBy": [
+        "reservations.mailedKey",
+        "reservations.mailState",
+        "resendConfirmation",
+        "resendLink"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "The page is designed by talking to the designer agent, not by editing sections: each request gives a new numbered version that keeps the instruction and the answer; any earlier version can be made the newest again and nothing is lost. A new request waits until the last one is answered.",
+      "enforcedBy": [
+        "ask",
+        "restore",
+        "designs.writes",
+        "designs.number"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "The page is data, never code: what the designer answers is cleaned before it is kept - no scripts, no event handlers, no external styles, fonts or pictures, links only to anchors, http(s), mail and phone - and every page has the reservation form.",
+      "enforcedBy": [
+        "designs.doc",
+        "events.page",
+        "pages"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Visitors see the version that was put live; new versions of a published event stay drafts until an organizer puts one live, and taking the event offline hides it again.",
+      "enforcedBy": [
+        "goLive",
+        "preview",
+        "events.pageVersion"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "The designer changes details and tickets only when the organizer asks, and never sets a ticket to fewer seats than are booked.",
+      "enforcedBy": [
+        "ask",
+        "designs.changes",
+        "ticketTypes.capacity"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "At the entrance a confirmed reservation is checked in once by its code; a second scan says when it was checked in, waiting or cancelled reservations and codes of other events are not let in, and a mistaken check-in can be taken back.",
+      "enforcedBy": [
+        "checkIn",
+        "undoCheckIn",
+        "reservations.unique(code)"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "The guest list is exported as a file for the person asking; cells that a spreadsheet would run as a formula are written as text.",
+      "enforcedBy": [
+        "exportGuests",
+        "exports.access"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "Organizers and admins set where the public pages live and which shared mailbox sends; other members only read it. Which shared mailboxes the app may send from is checked by the app itself, since only it sees them; links in mails point to the public address only when it is https.",
+      "enforcedBy": [
+        "settings.access",
+        "settings",
+        "checkMail",
+        "settings.senders"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [
+        "page",
+        "pages"
+      ],
+      "expect": "allowed",
+      "given": "a published event with one ticket",
+      "when": "a visitor opens its page and asks for it in the API",
+      "then": "they read title, date, tickets and the reservation form, and the server-rendered page carries title, canonical address and event data for search engines"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "page",
+        "pages"
+      ],
+      "expect": "refused",
+      "given": "an event that is not published",
+      "when": "a visitor asks for its page, its address and the sitemap",
+      "then": "the page answers not found and the sitemap does not list it"
+    },
+    {
+      "id": "S3",
+      "rule": "R2",
+      "covers": [
+        "guests",
+        "exportGuests"
+      ],
+      "expect": "refused",
+      "given": "an event with reservations",
+      "when": "a visitor reads the reservations and a member without the organizer role asks for the guest list or an export",
+      "then": "both are refused and see no guest"
+    },
+    {
+      "id": "S4",
+      "rule": "R2",
+      "covers": [
+        "lookup"
+      ],
+      "expect": "allowed",
+      "given": "a reservation exists",
+      "when": "an organizer reads the reservation records",
+      "then": "they see name, email and seats but not the secret of the link"
+    },
+    {
+      "id": "S5",
+      "rule": "R3",
+      "covers": [
+        "createEvent",
+        "ask"
+      ],
+      "expect": "refused",
+      "given": "a member without the organizer role",
+      "when": "they create an event or ask the designer for a page",
+      "then": "both are refused and no event or version is created"
+    },
+    {
+      "id": "S6",
+      "rule": "R4",
+      "covers": [
+        "reserve"
+      ],
+      "expect": "allowed",
+      "given": "a published event with a ticket of 10 seats",
+      "when": "a visitor reserves 2 seats with consent",
+      "then": "the reservation is confirmed with a code, and the page shows 8 seats left"
+    },
+    {
+      "id": "S7",
+      "rule": "R4",
+      "covers": [
+        "reserve"
+      ],
+      "expect": "allowed",
+      "given": "a ticket with 2 seats left and the waiting list on",
+      "when": "a visitor reserves 3 seats",
+      "then": "they are on the waiting list and the confirmed seats stay as they were"
+    },
+    {
+      "id": "S8",
+      "rule": "R4",
+      "covers": [
+        "reserve"
+      ],
+      "expect": "refused",
+      "given": "a full ticket and no waiting list, or reservations closed, or no consent",
+      "when": "a visitor reserves",
+      "then": "the reservation is refused and nothing is stored"
+    },
+    {
+      "id": "S9",
+      "rule": "R4",
+      "covers": [
+        "reserve"
+      ],
+      "expect": "allowed",
+      "given": "a ticket with 5 seats",
+      "when": "12 visitors reserve one seat each at the same moment",
+      "then": "exactly 5 are confirmed and the others wait"
+    },
+    {
+      "id": "S10",
+      "rule": "R5",
+      "covers": [
+        "reserve",
+        "resendLink"
+      ],
+      "expect": "refused",
+      "given": "an address with a reservation",
+      "when": "the same address reserves again, and someone asks for the link of an address without a reservation",
+      "then": "no second reservation is made, the existing one is mailed again, and the unknown address gets the same answer"
+    },
+    {
+      "id": "S11",
+      "rule": "R6",
+      "covers": [
+        "lookup",
+        "cancel"
+      ],
+      "expect": "allowed",
+      "given": "a guest with the link of their reservation",
+      "when": "they open it and cancel",
+      "then": "they read event and seats, and the reservation is cancelled"
+    },
+    {
+      "id": "S12",
+      "rule": "R6",
+      "covers": [
+        "lookup",
+        "cancel"
+      ],
+      "expect": "refused",
+      "given": "a reservation",
+      "when": "someone uses a wrong secret, or the guest cancels after being checked in",
+      "then": "nothing is revealed and the checked-in reservation stays"
+    },
+    {
+      "id": "S13",
+      "rule": "R7",
+      "covers": [
+        "cancel",
+        "organizerCancel"
+      ],
+      "expect": "allowed",
+      "given": "a full ticket and two guests on its waiting list",
+      "when": "a confirmed guest cancels, then an organizer cancels another confirmed guest",
+      "then": "the guests on the waiting list move up in the order they joined"
+    },
+    {
+      "id": "S14",
+      "rule": "R7",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a full ticket with a guest on its waiting list",
+      "when": "an organizer gives the ticket more seats",
+      "then": "the guest moves up"
+    },
+    {
+      "id": "S15",
+      "rule": "R8",
+      "covers": [
+        "reserve"
+      ],
+      "expect": "allowed",
+      "given": "the app sends from the test mailbox",
+      "when": "a guest reserves and later the organizer changes something unrelated",
+      "then": "the confirmation is sent once and not again"
+    },
+    {
+      "id": "S16",
+      "rule": "R8",
+      "covers": [
+        "resendConfirmation",
+        "resendLink"
+      ],
+      "expect": "allowed",
+      "given": "a confirmed reservation",
+      "when": "an organizer sends it again, and the guest asks for the link",
+      "then": "each sends the mail once more"
+    },
+    {
+      "id": "S17",
+      "rule": "R9",
+      "covers": [
+        "createEvent",
+        "ask"
+      ],
+      "expect": "allowed",
+      "given": "an organizer creates an event with a brief",
+      "when": "the designer answers",
+      "then": "version 1 is the starter page, version 2 the designed page with the reply, and the unpublished event shows version 2"
+    },
+    {
+      "id": "S18",
+      "rule": "R9",
+      "covers": [
+        "restore"
+      ],
+      "expect": "allowed",
+      "given": "an event with two versions",
+      "when": "the organizer makes version 1 the newest again",
+      "then": "version 3 has the page of version 1 and version 2 is kept"
+    },
+    {
+      "id": "S19",
+      "rule": "R9",
+      "covers": [
+        "ask"
+      ],
+      "expect": "refused",
+      "given": "the designer is still working on a request",
+      "when": "the organizer asks again",
+      "then": "the second request is refused until the first is answered"
+    },
+    {
+      "id": "S20",
+      "rule": "R10",
+      "covers": [
+        "ask",
+        "preview"
+      ],
+      "expect": "refused",
+      "given": "the designer answers with a script, an event handler, a javascript link, an external stylesheet and no reservation form",
+      "when": "the page is kept and previewed",
+      "then": "the script, handler, link and import are gone and the page has the reservation form"
+    },
+    {
+      "id": "S21",
+      "rule": "R11",
+      "covers": [
+        "goLive",
+        "preview"
+      ],
+      "expect": "allowed",
+      "given": "a published event",
+      "when": "the designer makes a new version, then the organizer puts it live, then takes the event offline",
+      "then": "visitors see the old version until it is put live, and the event disappears when offline"
+    },
+    {
+      "id": "S22",
+      "rule": "R12",
+      "covers": [
+        "ask"
+      ],
+      "expect": "allowed",
+      "given": "a ticket with 4 seats booked",
+      "when": "the organizer asks for fewer seats and the designer answers with 2",
+      "then": "the ticket keeps 4 seats and the change says so"
+    },
+    {
+      "id": "S23",
+      "rule": "R13",
+      "covers": [
+        "checkIn",
+        "undoCheckIn"
+      ],
+      "expect": "allowed",
+      "given": "a confirmed reservation",
+      "when": "the code is scanned twice, then the check-in is taken back",
+      "then": "the first scan checks in, the second says already, and after undo it can be checked in again"
+    },
+    {
+      "id": "S24",
+      "rule": "R13",
+      "covers": [
+        "checkIn"
+      ],
+      "expect": "refused",
+      "given": "a waiting and a cancelled reservation, and a code of another event",
+      "when": "their codes are scanned",
+      "then": "none is checked in"
+    },
+    {
+      "id": "S25",
+      "rule": "R14",
+      "covers": [
+        "exportGuests"
+      ],
+      "expect": "allowed",
+      "given": "a guest whose name starts with =",
+      "when": "an organizer exports the guest list",
+      "then": "the file has every guest and the name is written as text; only the organizer reads the export"
+    },
+    {
+      "id": "S26",
+      "rule": "R15",
+      "covers": [
+        "settings",
+        "checkMail"
+      ],
+      "expect": "refused",
+      "given": "the app is a member of a shared mailbox",
+      "when": "an organizer has the app check its mailboxes and reads the settings, and a member asks for a check or changes the settings",
+      "then": "the organizer sees the mailbox; the member reads it but is refused the check and the change"
+    },
+    {
+      "id": "S27",
+      "rule": "R1",
+      "covers": [
+        "pages"
+      ],
+      "expect": "allowed",
+      "given": "a published and an unpublished event",
+      "when": "a crawler reads the sitemap, the start page and a guest link",
+      "then": "only the published event is listed and guest links are not indexed"
+    }
+  ],
+  "answers": {},
+  "pages": true,
+  "confirmed": true
+}

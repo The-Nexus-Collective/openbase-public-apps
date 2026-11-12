@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest'
+import { csvCell } from '../server/csv'
+import { cleanCss, cleanDoc, safeHref } from '../shared/doc'
+import { renderPage, type LandingModel } from '../shared/render'
+import { starterDoc } from '../shared/starter'
+
+const model = (doc = starterDoc('en')): LandingModel => ({
+  event: {
+    id: 'e1',
+    slug: 'night',
+    title: 'Night <of> Lights',
+    tagline: null,
+    summary: null,
+    startsAt: '2030-06-01T18:00:00.000Z',
+    endsAt: null,
+    timeZone: 'Europe/Berlin',
+    venue: 'Hall',
+    address: null,
+    online: false,
+    organizer: null,
+    language: 'en',
+    maxSeats: 2,
+    privacyUrl: null,
+  },
+  tickets: [{ id: 't1', name: 'Admission', description: null, price: null, available: 3, state: 'open', salesEnd: null }],
+  state: 'open',
+  seatsLeft: 3,
+  doc,
+  assets: {},
+} as unknown as LandingModel)
+
+describe('the page format', () => {
+  it('keeps links to anchors, the web, mail and phone only', () => {
+    expect(safeHref('#register')).toBe('#register')
+    expect(safeHref('https://example.com/a')).toBe('https://example.com/a')
+    expect(safeHref('mailto:hi@example.com')).toBe('mailto:hi@example.com')
+    expect(safeHref('javascript:alert(1)')).toBeNull()
+    expect(safeHref('data:text/html,<b>')).toBeNull()
+    expect(safeHref('//evil.example')).toBeNull()
+  })
+
+  it('takes imports, foreign urls, escapes and expressions out of the css', () => {
+    const css = cleanCss('@import "x.css"; @font-face{src:url(a.woff)} a{background:url(https://evil.example/x.png);color:red} b{width:expression(alert(1))} c{content:"\\3c"}')
+    expect(css).not.toMatch(/@import|@font-face|evil\.example|expression|\\/)
+    expect(css).toContain('color:red')
+    expect(cleanCss('a{background:url(asset:0b9f5a54-1b8e-4c1b-9f3e-0d7a1e2b3c4d)}')).toContain('url(asset:0b9f5a54-1b8e-4c1b-9f3e-0d7a1e2b3c4d)')
+  })
+
+  it('draws unknown elements as plain containers, drops handlers and always has the reservation form', () => {
+    const { doc, issues } = cleanDoc({ css: '', body: [{ t: 'script', k: ['alert(1)'] }, { t: 'iframe', a: { src: 'https://x' } }, { t: 'p', a: { onmouseover: 'x()', style: 'color:red' }, k: ['hi'] }], form: {} })
+    expect(JSON.stringify(doc)).not.toMatch(/"t":"(script|iframe)"|onmouseover|"src"/)
+    expect(doc.body.at(-1)).toMatchObject({ id: 'register', k: [{ s: 'registration' }] })
+    expect(issues.length).toBeGreaterThan(0)
+  })
+
+  it('keeps reserved and duplicate question ids out of the form', () => {
+    const { doc } = cleanDoc({ body: [{ s: 'registration' }], form: { questions: [{ id: 'email', label: 'E', type: 'text' }, { id: 'diet', label: 'Diet', type: 'select', options: ['A'] }, { id: 'diet', label: 'Again', type: 'text' }, { id: 'pick', label: 'Pick', type: 'select', options: [] }] } })
+    expect(doc.form.questions.map((q) => q.id)).toEqual(['diet'])
+  })
+})
+
+describe('the renderer', () => {
+  it('escapes event text and draws the form, tickets and facts', () => {
+    const { html } = renderPage(model(), { mode: 'static', fileUrl: (id) => `/f/${id}` })
+    expect(html).toContain('Night &lt;of&gt; Lights')
+    expect(html).not.toContain('Night <of> Lights')
+    expect(html).toContain('ev-registration')
+    expect(html).toContain('Admission')
+  })
+
+  it('never draws a script, whatever the page holds', () => {
+    const { doc } = cleanDoc({ css: '</style><script>alert(1)</script>', body: [{ t: 'p', k: ['<script>alert(1)</script>'] }, { s: 'registration' }] })
+    const { html, css } = renderPage(model(doc), { mode: 'live', fileUrl: (id) => id })
+    expect(html).not.toMatch(/<script/i)
+    expect(css).not.toMatch(/<\/?style|<script/i)
+  })
+
+  it('writes formula-like CSV cells as text', () => {
+    expect(csvCell('=1+1')).toBe("'=1+1")
+    expect(csvCell('@SUM(A1)')).toBe("'@SUM(A1)")
+    expect(csvCell('a,b')).toBe('"a,b"')
+    expect(csvCell(true)).toBe('yes')
+  })
+})

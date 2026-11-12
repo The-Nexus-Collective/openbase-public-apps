@@ -1,0 +1,184 @@
+import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import type { Answers, PageDoc } from './shared/doc'
+
+export const LOCALES = ['en', 'de', 'pl', 'nb'] as const
+export const RESERVATION_STATUSES = ['confirmed', 'waitlisted', 'cancelled'] as const
+export const MAIL_STATES = ['pending', 'sent', 'not_set_up', 'suppressed', 'limit', 'failed'] as const
+export const MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5'] as const
+export const IMAGE_MODEL = 'google/gemini-3-pro-image'
+
+/** Workspace-wide settings of the app: one record, kept under the key `site`. */
+export const settings = defineCollection({
+  label: 'Settings',
+  classification: 'internal',
+  writes: 'direct',
+  access: { read: ['members', 'app'], write: ['role:organizer', 'admin', 'app'] },
+  unique: [['scope']],
+  fields: {
+    scope: f.enum(['site'], { required: true, label: 'Scope' }),
+    siteUrl: f.string({ maxLength: 300, label: 'Public address', description: 'Where visitors open the event pages, e.g. https://events.example.com; links in mails point here.' }),
+    fromAddress: f.string({ maxLength: 254, label: 'Send from', description: 'Address of the shared mailbox mails to guests go out from, when the app reaches more than one.' }),
+    notify: f.people({ label: 'Tell about new reservations' }),
+    senders: f.text({ maxLength: 4_000, label: 'Shared mailboxes the app sends from', description: 'Written by the app when it checks, one mailbox per line as "name: address, address"; only the app sees which mailboxes it is a member of.' }),
+    checkedAt: f.datetime({ label: 'Mailboxes checked', description: 'Empty while a check is due.' }),
+  },
+})
+
+/**
+ * An event. `page` is what visitors see once it is published: the page the
+ * designer agent made and an organizer put live. Drafts stay in `designs`.
+ */
+export const events = defineCollection({
+  label: 'Events',
+  classification: 'internal',
+  writes: 'direct',
+  opens: '/events/:id',
+  access: { read: ['visitors:published', 'members', 'app'], write: ['role:organizer', 'admin', 'app'] },
+  unique: [['slug']],
+  fields: {
+    title: f.string({ required: true, maxLength: 160, search: true, label: 'Title' }),
+    slug: f.string({ required: true, maxLength: 80, label: 'Address', description: 'Lowercase letters, digits and hyphens; the page lives at /e/<address>.' }),
+    tagline: f.string({ maxLength: 200, label: 'Tagline' }),
+    summary: f.text({ maxLength: 2_000, search: true, label: 'Summary', description: 'One or two sentences for search engines, link previews and the event list.' }),
+    startsAt: f.datetime({ required: true, label: 'Starts' }),
+    endsAt: f.datetime({ label: 'Ends' }),
+    timeZone: f.string({ maxLength: 60, label: 'Time zone', description: 'IANA name such as Europe/Berlin; times on the page and in mails are shown in it.' }),
+    venue: f.string({ maxLength: 160, label: 'Venue' }),
+    address: f.text({ maxLength: 500, label: 'Address of the venue' }),
+    onlineUrl: f.string({ maxLength: 500, label: 'Online link', description: 'Sent to confirmed guests only, never shown on the page.' }),
+    published: f.boolean({ label: 'Published' }),
+    registration: f.enum(['open', 'closed'], { required: true, label: 'Registration' }),
+    waitlist: f.boolean({ label: 'Waiting list when full' }),
+    maxSeats: f.number({ integer: true, min: 1, max: 10, label: 'Seats per reservation' }),
+    language: f.enum(LOCALES, { required: true, label: 'Language of the page' }),
+    page: f.json<PageDoc>({ label: 'Live page' }),
+    pageVersion: f.number({ integer: true, min: 0, label: 'Live version' }),
+    seoTitle: f.string({ maxLength: 70, label: 'Title for search engines' }),
+    seoDescription: f.string({ maxLength: 170, label: 'Description for search engines' }),
+    socialImage: f.file({ accept: ['image/jpeg', 'image/png', 'image/webp'], maxSizeMb: 5, label: 'Image for link previews' }),
+    organizer: f.string({ maxLength: 160, label: 'Organized by' }),
+    contactEmail: f.string({ maxLength: 254, label: 'Contact address' }),
+    privacyUrl: f.string({ maxLength: 500, label: 'Privacy notice' }),
+  },
+})
+
+/**
+ * One turn with the designer agent: what the organizer asked for, what the
+ * agent answered and the page it made. `working` until the agent is done.
+ */
+export const designs = defineCollection({
+  label: 'Page versions',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['role:organizer', 'admin', 'app'], write: ['role:organizer', 'admin', 'app'] },
+  unique: [['event', 'number']],
+  fields: {
+    event: f.ref('events', { required: true, label: 'Event' }),
+    number: f.number({ required: true, integer: true, min: 1, label: 'Version' }),
+    instruction: f.text({ required: true, maxLength: 4_000, label: 'Asked for' }),
+    focus: f.string({ maxLength: 300, label: 'Pointed at', description: 'The element of the page the organizer pointed at, if any.' }),
+    status: f.enum(['working', 'ready', 'failed'], { required: true, label: 'Status' }),
+    reply: f.text({ maxLength: 4_000, label: 'Answer' }),
+    doc: f.json<PageDoc>({ label: 'Page' }),
+    changes: f.text({ maxLength: 2_000, label: 'Changes to the event', description: 'Details and tickets the agent changed, as it told the organizer.' }),
+    error: f.string({ maxLength: 300, label: 'Error' }),
+    costCents: f.number({ min: 0, label: 'Cost (cents)' }),
+  },
+})
+
+/** Pictures an event's page may show: uploaded by organizers or made by the agent. Readable with the event. */
+export const assets = defineCollection({
+  label: 'Pictures',
+  classification: 'internal',
+  writes: 'direct',
+  access: { read: ['app'], write: ['app'], inherit: ['event'] },
+  fields: {
+    event: f.ref('events', { required: true, label: 'Event' }),
+    file: f.file({ required: true, accept: ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'], maxSizeMb: 10, label: 'Picture' }),
+    note: f.string({ maxLength: 300, label: 'What it shows', description: 'Tells the designer agent what the picture is, e.g. "logo" or "the venue at night".' }),
+    source: f.enum(['upload', 'generated'], { required: true, label: 'Source' }),
+  },
+})
+
+/**
+ * What guests can reserve, with its seats. `lastBookedAt` changes with every
+ * reservation, so two reservations for the last seat cannot both commit.
+ */
+export const ticketTypes = defineCollection({
+  label: 'Tickets',
+  classification: 'internal',
+  writes: 'direct',
+  access: { read: ['app'], write: ['app'], inherit: ['event'] },
+  fields: {
+    event: f.ref('events', { required: true, label: 'Event' }),
+    position: f.number({ required: true, min: 0, label: 'Position' }),
+    name: f.string({ required: true, maxLength: 80, label: 'Name' }),
+    description: f.string({ maxLength: 300, label: 'Description' }),
+    price: f.string({ maxLength: 60, label: 'Price', description: 'Shown as written, e.g. "Free" or "€25 at the door"; the app takes no payments.' }),
+    capacity: f.number({ required: true, integer: true, min: 0, max: 100_000, label: 'Seats' }),
+    salesEnd: f.datetime({ label: 'Reservations until' }),
+    hidden: f.boolean({ label: 'Hidden' }),
+    lastBookedAt: f.datetime({ label: 'Last reservation' }),
+  },
+})
+
+/**
+ * A guest's reservation. Guests are not members: organizers and the app read
+ * them, never other members or visitors. The guest's secret link token is
+ * readable by the app only.
+ */
+export const reservations = defineCollection({
+  label: 'Reservations',
+  classification: 'personal',
+  writes: 'actions',
+  access: { read: ['role:organizer', 'admin', 'app'], write: ['role:organizer', 'admin', 'app'], sensitive: ['app'] },
+  unique: [['event', 'email'], ['code']],
+  fields: {
+    event: f.ref('events', { required: true, label: 'Event' }),
+    ticketType: f.ref('ticketTypes', { required: true, label: 'Ticket' }),
+    name: f.string({ required: true, maxLength: 120, search: true, label: 'Name' }),
+    email: f.string({ required: true, maxLength: 254, search: true, label: 'Email' }),
+    seats: f.number({ required: true, integer: true, min: 1, max: 10, label: 'Seats' }),
+    status: f.enum(RESERVATION_STATUSES, { required: true, label: 'Status' }),
+    code: f.string({ required: true, maxLength: 16, search: true, label: 'Code' }),
+    token: f.string({ required: true, maxLength: 64, sensitive: 'personal', label: 'Link token' }),
+    answers: f.json<Answers>({ label: 'Answers', description: 'What the guest answered to the questions of the page.' }),
+    locale: f.enum(LOCALES, { required: true, label: 'Language' }),
+    checkedInAt: f.datetime({ label: 'Checked in' }),
+    cancelledAt: f.datetime({ label: 'Cancelled' }),
+    cancelledBy: f.enum(['guest', 'organizer'], { label: 'Cancelled by' }),
+    resentAt: f.datetime({ label: 'Confirmation sent again' }),
+    mailedKey: f.string({ maxLength: 80, label: 'Last mail' }),
+    mailState: f.enum(MAIL_STATES, { label: 'Mail' }),
+    remindedFor: f.datetime({ label: 'Reminded for' }),
+  },
+})
+
+/** Guest lists exported as CSV, for organizers. */
+export const exports = defineCollection({
+  label: 'Exports',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'requestedBy', read: ['owner', 'admin'], write: ['owner', 'admin', 'app'] },
+  fields: {
+    event: f.ref('events', { required: true, label: 'Event' }),
+    file: f.file({ accept: ['text/csv'], label: 'File' }),
+    requestedBy: f.person({ label: 'Requested by' }),
+  },
+})
+
+export default defineApp({
+  name: 'Events',
+  description: 'Event pages a designer agent builds from what you tell it, reservations with waiting lists, and the mails guests get.',
+  subtitle: 'Event pages and reservations',
+  icon: 'calendar',
+  color: 'pink',
+  category: 'communication',
+  roles: {
+    organizer: { label: 'Organizer', description: 'Creates events, has their pages designed and manages the guests', default: 'admin' },
+  },
+  collections: { settings, events, designs, assets, ticketTypes, reservations, exports },
+  services: ['ai', 'mailboxes'],
+  models: [...MODELS, IMAGE_MODEL],
+  site: { sitemaps: ['sitemap.xml'], disallow: ['/r/'] },
+})

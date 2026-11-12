@@ -1,0 +1,183 @@
+import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
+import type { RecordOf } from '@openbase/app-sdk'
+import type app from '../openbase.app'
+import type { LandingModel, PageState, PublicTicket } from '../shared/render'
+import { starterDoc } from '../shared/starter'
+import type { PageDoc } from '../shared/doc'
+
+export type Ctx = ActionContext<(typeof app)['collections']>
+type C = (typeof app)['collections']
+export type EventRecord = RecordOf<C['events']>
+export type TicketRecord = RecordOf<C['ticketTypes']>
+export type ReservationRecord = RecordOf<C['reservations']>
+export type DesignRecord = RecordOf<C['designs']>
+export type SettingsRecord = RecordOf<C['settings']>
+
+export const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
+export const notFound = (what: string) => new OpenBaseError(404, 'not_found', `${what} not found`)
+export const conflict = (message: string) => new OpenBaseError(409, 'conflict', message)
+
+/** Organizer actions: workspace admins and people with the organizer role; members and visitors are refused. */
+export async function requireOrganizer(ctx: Ctx): Promise<void> {
+  if (ctx.user.role === 'visitor') throw new OpenBaseError(403, 'forbidden', 'Only organizers may do this')
+  const me = await ctx.access.me()
+  if (!me.isAdmin && !me.roles.includes('organizer')) throw new OpenBaseError(403, 'forbidden', 'Only organizers may do this')
+}
+
+/** The platform refused a second record with the same values in a unique key. */
+export const isUnique = (err: unknown): boolean => err instanceof OpenBaseError && err.code === 'conflict' && !!err.issues?.some((i) => i.startsWith('unique'))
+
+const PAGE = 500
+
+/** Every record matching `where`, page by page. */
+export async function listAll<K extends keyof C & string>(ctx: Pick<Ctx, 'db'>, collection: K, where: Record<string, unknown>): Promise<RecordOf<C[K]>[]> {
+  const out: RecordOf<C[K]>[] = []
+  for (let offset = 0; ; offset += PAGE) {
+    const page = (await ctx.db.collection(collection).list({ where: where as never, limit: PAGE, offset, orderBy: { field: 'createdAt', direction: 'asc' } })) as RecordOf<C[K]>[]
+    out.push(...page)
+    if (page.length < PAGE) return out
+  }
+}
+
+export async function loadSettings(ctx: Pick<Ctx, 'db'>): Promise<SettingsRecord | null> {
+  const [s] = await ctx.db.collection('settings').list({ where: { scope: 'site' }, limit: 1 })
+  return s ?? null
+}
+
+export async function requireEvent(ctx: Pick<Ctx, 'db'>, id: string): Promise<EventRecord> {
+  const event = await ctx.db.collection('events').get(id)
+  if (!event) throw notFound('Event')
+  return event
+}
+
+export function slugify(title: string): string {
+  const base = title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ß/g, 'ss')
+    .replace(/[æÆ]/g, 'ae')
+    .replace(/[øØ]/g, 'o')
+    .replace(/[łŁ]/g, 'l')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+  return base || 'event'
+}
+
+export const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+function randomFrom(alphabet: string, length: number): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(length))
+  let out = ''
+  for (const b of bytes) out += alphabet[b % alphabet.length]
+  return out
+}
+
+/** The code a guest shows at the entrance: eight characters without look-alikes, e.g. `K7PM-Q4XA`. */
+export function newCode(): string {
+  const c = randomFrom(CODE_ALPHABET, 8)
+  return `${c.slice(0, 4)}-${c.slice(4)}`
+}
+
+/** The secret of a guest's link: 32 random bytes, URL-safe. */
+export function newToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32))
+  let s = ''
+  for (const b of bytes) s += String.fromCharCode(b)
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+export const TOKEN = /^[A-Za-z0-9_-]{43}$/
+
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase()
+}
+
+export const EMAIL = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/
+
+/** Seats taken on a ticket: the confirmed reservations, summed now, never kept as a counter. */
+export async function seatsTaken(ctx: Pick<Ctx, 'db'>, ticketType: string): Promise<number> {
+  const confirmed = await listAll(ctx, 'reservations', { ticketType, status: 'confirmed' })
+  return confirmed.reduce((sum, r) => sum + r.seats, 0)
+}
+
+export async function waitingFor(ctx: Pick<Ctx, 'db'>, ticketType: string): Promise<number> {
+  return ctx.db.collection('reservations').count({ ticketType, status: 'waitlisted' })
+}
+
+export function eventState(event: EventRecord, now: Date): 'open' | 'closed' | 'past' {
+  const end = new Date(event.endsAt ?? event.startsAt).getTime()
+  if (end < now.getTime()) return 'past'
+  return event.registration === 'open' ? 'open' : 'closed'
+}
+
+export function ticketOpen(t: TicketRecord, now: Date): boolean {
+  return !t.hidden && (!t.salesEnd || new Date(t.salesEnd).getTime() > now.getTime())
+}
+
+/** The tickets of an event as visitors see them, and whether the page takes reservations. */
+export async function availability(ctx: Pick<Ctx, 'db'>, event: EventRecord, now: Date, counted = true): Promise<{ tickets: PublicTicket[]; state: PageState; seatsLeft: number | null }> {
+  const all = await ctx.db.collection('ticketTypes').list({ where: { event: event.id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 })
+  const base = eventState(event, now)
+  const tickets: PublicTicket[] = []
+  let seatsLeft = 0
+  for (const t of all) {
+    if (t.hidden) continue
+    const available = counted ? Math.max(0, t.capacity - (await seatsTaken(ctx, t.id))) : null
+    const state: PublicTicket['state'] = !ticketOpen(t, now) || base !== 'open' ? 'ended' : available === null || available > 0 ? 'open' : event.waitlist ? 'waitlist' : 'full'
+    if (state === 'open') seatsLeft += available ?? 0
+    tickets.push({ id: t.id, name: t.name, description: t.description ?? null, price: t.price ?? null, available, state, salesEnd: t.salesEnd ?? null })
+  }
+  const state: PageState =
+    base !== 'open' ? base : tickets.some((t) => t.state === 'open') ? 'open' : tickets.some((t) => t.state === 'waitlist') ? 'waitlist' : tickets.length ? 'full' : 'closed'
+  return { tickets, state, seatsLeft: counted ? seatsLeft : null }
+}
+
+/**
+ * Everything the renderer needs for an event's page. `doc` is the live page
+ * unless another version is asked for (the editor's preview). Without
+ * `counted` seats are not counted: visitors cannot read reservations, so
+ * pages rendered for them leave availability out.
+ */
+export async function landingModel(ctx: Pick<Ctx, 'db'>, event: EventRecord, now: Date, options: { doc?: PageDoc | null; counted?: boolean } = {}): Promise<LandingModel> {
+  const { tickets, state, seatsLeft } = await availability(ctx, event, now, options.counted ?? true)
+  const pics = await ctx.db.collection('assets').list({ where: { event: event.id }, limit: 200 })
+  const assets: LandingModel['assets'] = {}
+  for (const a of pics) assets[a.id] = { contentType: a.file.contentType }
+  return {
+    event: {
+      id: event.id,
+      title: event.title,
+      slug: event.slug,
+      tagline: event.tagline ?? null,
+      summary: event.summary ?? null,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt ?? null,
+      timeZone: event.timeZone ?? null,
+      venue: event.venue ?? null,
+      address: event.address ?? null,
+      online: !!event.onlineUrl,
+      maxSeats: event.maxSeats ?? 1,
+      language: event.language,
+      organizer: event.organizer ?? null,
+      contactEmail: event.contactEmail ?? null,
+      privacyUrl: event.privacyUrl ?? null,
+    },
+    tickets,
+    state,
+    seatsLeft,
+    doc: options.doc ?? event.page ?? starterDoc(event.language),
+    assets,
+  }
+}
+
+/** The address of the event pages visitors open, from the settings or the app's first domain route. */
+export async function siteUrl(ctx: Ctx): Promise<string | null> {
+  const settings = await loadSettings(ctx)
+  const configured = settings?.siteUrl?.trim()
+  if (configured && /^https:\/\//i.test(configured)) return configured.replace(/\/+$/, '')
+  return null
+}
