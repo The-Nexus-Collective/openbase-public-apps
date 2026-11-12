@@ -1,0 +1,688 @@
+import { defineAction, OpenBaseError } from '@openbase/app-sdk/server'
+import { f, type FileRef } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { sha256Hex } from '../shared/bytes'
+import { DRAWN, EMAIL, FIELD_TYPES, LOCALES, MAX_FIELDS, MAX_SIGNERS, defaultSize, normalizeEmail, type FieldType, type FieldValue, type Placement, type Submission } from '../shared/types'
+import { embed, pageCount, PdfError } from './pdf'
+import { check, blocked, fieldsFor, refuse, signingField } from './sign'
+import {
+  byToken,
+  conflict,
+  fieldsOf,
+  forbidden,
+  invalid,
+  listAll,
+  loadSettings,
+  log,
+  newSecret,
+  notFound,
+  owns,
+  personName,
+  requireDocument,
+  requireDraft,
+  requireOwner,
+  signerName,
+  signersOf,
+  signingLink,
+  turn,
+} from './model'
+import type { Ctx, DocumentRecord, SignerRecord } from './model'
+
+const PDF = 'application/pdf'
+const DAY = 86_400_000
+
+export type SignerInput = { id?: string; name?: string | null; address?: string | null; person?: string | null; role?: string | null }
+
+const SIGNERS_HELP =
+  'Signers in signing order: a member {"person": "<person id>"} or someone outside {"name": "Ada", "address": "ada@example.com"}; "role" names a signer of a template, e.g. "Customer". Keep "id" of signers that stay.'
+const FIELDS_HELP =
+  'All fields, replacing the earlier ones: {"id"?, "signer": signer id (null for a label), "type", "page": 1-based, "x", "y", "w", "h": shares 0..1 of the page from its top left, "required"?, "label"?, "options"?: dropdown choices one per line, "value"?: text of a label}.'
+const VALUES_HELP =
+  'Values by field id: {"text": "Ada Lovelace"} for text fields and typed signatures, {"checked": true} for checkboxes, {"drawing": {"d": "M10 40 L60 12", "w": 600, "h": 200}} for drawn signatures.'
+
+function refusePdf(e: unknown): never {
+  if (e instanceof PdfError) throw invalid(e.message)
+  throw e
+}
+
+async function checkPdf(bytes: Uint8Array): Promise<number> {
+  try {
+    return await pageCount(bytes)
+  } catch (e) {
+    refusePdf(e)
+  }
+}
+
+function pdfName(name: string): string {
+  const clean = name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Document'
+  return /\.pdf$/i.test(clean) ? clean : `${clean}.pdf`
+}
+
+/** A PDF uploaded for the document, or one of the person's drive, as a file of the record. */
+async function sourceFile(ctx: Ctx, input: { upload?: FileRef | null; drive?: string | null }): Promise<{ file: FileRef; name: string }> {
+  if (!input.upload === !input.drive) throw invalid('Give the PDF either as an upload or as a drive file id')
+  if (input.upload) {
+    const { file, bytes } = await ctx.files.read(input.upload.id)
+    await checkPdf(bytes)
+    return { file: input.upload, name: file.name }
+  }
+  let picked
+  try {
+    picked = await ctx.drive.file(input.drive!)
+  } catch {
+    throw notFound('Drive file')
+  }
+  if (picked.format !== 'pdf' && picked.mediaType !== PDF) throw invalid(`${picked.name} is not a PDF`)
+  await checkPdf(picked.bytes)
+  const file = await ctx.files.upload({ collection: 'documents', field: 'file', name: pdfName(picked.name), contentType: PDF }, picked.bytes)
+  return { file, name: picked.name }
+}
+
+async function checkPerson(ctx: Ctx, id: string): Promise<void> {
+  let person = null
+  try {
+    person = await ctx.people.get(id)
+  } catch {
+    person = null
+  }
+  if (!person) throw invalid('A signer is not a member of the workspace', [id])
+}
+
+/** Replaces a draft's signers; fields of removed signers go with them. */
+export async function replaceSigners(ctx: Ctx, doc: DocumentRecord, list: SignerInput[]): Promise<SignerRecord[]> {
+  if (!Array.isArray(list)) throw invalid('signers must be a list')
+  if (list.length > MAX_SIGNERS) throw invalid(`At most ${MAX_SIGNERS} signers`)
+  const template = doc.kind === 'template'
+  const seen = new Set<string>()
+  const clean = []
+  for (const [i, s] of list.entries()) {
+    const role = s.role?.trim().slice(0, 80) || null
+    const person = s.person?.trim() || null
+    const address = s.address ? normalizeEmail(s.address) : null
+    const name = s.name?.trim().slice(0, 120) || null
+    if (template) {
+      if (!role) throw invalid(`Signer ${i + 1} of a template needs a role, e.g. "Customer"`)
+    } else if (person) {
+      if (address) throw invalid(`Signer ${i + 1}: a member signs in the app; give either a member or a mail address`)
+      await checkPerson(ctx, person)
+    } else {
+      if (!address || !EMAIL.test(address)) throw invalid(`Signer ${i + 1} needs a valid mail address`)
+      if (!name) throw invalid(`Signer ${i + 1} needs a name`)
+    }
+    const key = person ?? address ?? `role:${i}`
+    if (seen.has(key)) throw invalid(`Signer ${i + 1} is in the list twice`)
+    seen.add(key)
+    clean.push({ id: s.id ?? null, position: i + 1, role, person: template ? null : person, address: template ? null : address, name: template ? null : name })
+  }
+  const existing = await signersOf(ctx, doc.id)
+  const keep = new Set(clean.map((s) => s.id).filter(Boolean))
+  const unknown = clean.filter((s) => s.id && !existing.some((e) => e.id === s.id))
+  if (unknown.length) throw invalid('Some signer ids are not signers of this document')
+  const fields = await fieldsOf(ctx, doc.id)
+  for (const e of existing.filter((e) => !keep.has(e.id))) {
+    for (const fl of fields.filter((x) => x.signer === e.id)) await ctx.db.collection('fields').delete(fl.id)
+    await ctx.db.collection('signers').delete(e.id)
+  }
+  // Clear the keys first so that swapping two addresses between signers does not collide.
+  for (const e of existing.filter((e) => keep.has(e.id))) await ctx.db.collection('signers').update(e.id, { address: null, person: null })
+  for (const s of clean) {
+    const data = { position: s.position, role: s.role, person: s.person, address: s.address, name: s.name }
+    if (s.id) await ctx.db.collection('signers').update(s.id, data)
+    else await ctx.db.collection('signers').insert({ document: doc.id, status: 'pending', ...data })
+  }
+  return signersOf(ctx, doc.id)
+}
+
+/** Replaces a draft's fields after checking them against its signers and pages. */
+export async function replaceFields(ctx: Ctx, doc: DocumentRecord, list: Placement[]): Promise<number> {
+  if (!Array.isArray(list)) throw invalid('fields must be a list')
+  if (list.length > MAX_FIELDS) throw invalid(`At most ${MAX_FIELDS} fields`)
+  const signers = new Set((await signersOf(ctx, doc.id)).map((s) => s.id))
+  const pages = await checkPdf((await ctx.files.read(doc.file.id)).bytes)
+  const issues: string[] = []
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+  for (const [i, p] of list.entries()) {
+    const at = `field ${i + 1}`
+    if (!(FIELD_TYPES as readonly string[]).includes(p.type)) issues.push(`${at}: unknown type`)
+    if (!Number.isInteger(p.page) || p.page < 1 || p.page > pages) issues.push(`${at}: the PDF has pages 1 to ${pages}`)
+    if (![p.x, p.y, p.w, p.h].every(num) || p.x < 0 || p.y < 0 || p.w < 0.005 || p.h < 0.005 || p.x + p.w > 1.001 || p.y + p.h > 1.001) issues.push(`${at}: outside the page`)
+    if (p.type === 'label' ? !p.value?.trim() : !p.signer || !signers.has(p.signer)) issues.push(p.type === 'label' ? `${at}: a label needs its text` : `${at}: not one of the document's signers`)
+    if (p.type === 'dropdown' && !(p.options ?? '').split('\n').some((o) => o.trim())) issues.push(`${at}: a dropdown needs choices`)
+    if ((p.label?.length ?? 0) > 120 || (p.options?.length ?? 0) > 2_000 || (p.value?.length ?? 0) > 500) issues.push(`${at}: text too long`)
+  }
+  if (issues.length) throw invalid('Some fields do not fit', issues.slice(0, 20))
+  const existing = await fieldsOf(ctx, doc.id)
+  const kept = new Set(list.map((p) => p.id).filter((id): id is string => !!id && existing.some((e) => e.id === id)))
+  for (const e of existing.filter((e) => !kept.has(e.id))) await ctx.db.collection('fields').delete(e.id)
+  for (const p of list) {
+    const data = {
+      signer: p.type === 'label' ? null : p.signer,
+      type: p.type,
+      page: p.page,
+      x: Math.min(1, Math.max(0, p.x)),
+      y: Math.min(1, Math.max(0, p.y)),
+      w: Math.min(1, p.w),
+      h: Math.min(1, p.h),
+      required: p.type === 'label' ? false : (p.required ?? DRAWN.includes(p.type)),
+      label: p.label?.trim() || null,
+      options: p.type === 'dropdown' ? (p.options ?? '').trim() : null,
+      value: p.type === 'label' ? p.value!.trim() : null,
+    }
+    if (p.id && kept.has(p.id)) await ctx.db.collection('fields').update(p.id, data)
+    else await ctx.db.collection('fields').insert({ document: doc.id, ...data })
+  }
+  return list.length
+}
+
+async function defaults(ctx: Ctx) {
+  const s = await loadSettings(ctx)
+  return { remindEvery: s?.remindEvery ?? 3, expiresIn: s?.expiresIn ?? 30 }
+}
+
+function summary(doc: DocumentRecord, signers: SignerRecord[], me: string) {
+  return {
+    id: doc.id,
+    title: doc.title,
+    kind: doc.kind,
+    status: doc.status,
+    owner: doc.owner,
+    updatedAt: doc.updatedAt,
+    sentAt: doc.sentAt ?? null,
+    completedAt: doc.completedAt ?? null,
+    expiresAt: doc.expiresAt ?? null,
+    signed: signers.filter((s) => s.status === 'signed').length,
+    signers: signers.length,
+    myTurn: turn(doc, signers).find((s) => s.person === me)?.id ?? null,
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+export const createDocument = defineAction(
+  app,
+  {
+    description: 'Creates a draft document (or template) from a PDF: an upload or a PDF of the drive; with selfSign the person is its only signer',
+    effect: 'write',
+    input: {
+      title: f.string({ maxLength: 200 }),
+      upload: f.file({ accept: [PDF], description: 'A PDF uploaded for documents.file' }),
+      drive: f.string({ maxLength: 60, description: 'Id of a PDF in the drive' }),
+      kind: f.enum(['document', 'template']),
+      language: f.enum(LOCALES),
+      selfSign: f.boolean(),
+      signers: f.json<SignerInput[]>({ description: SIGNERS_HELP }),
+    },
+  },
+  async (input, ctx) => {
+    if (ctx.user.role === 'visitor') throw forbidden('Sign in to create documents')
+    const { file, name } = await sourceFile(ctx, input)
+    const kind = input.kind ?? 'document'
+    const d = await defaults(ctx)
+    const doc = await ctx.db.collection('documents').insert({
+      title: (input.title?.trim() || name.replace(/\.pdf$/i, '')).slice(0, 200),
+      kind,
+      owner: ctx.user.id,
+      language: input.language ?? 'en',
+      file,
+      status: 'draft',
+      order: 'sequential',
+      remindEvery: d.remindEvery,
+      expiresIn: d.expiresIn,
+    })
+    const signers = input.selfSign && kind === 'document' ? [{ person: ctx.user.id }] : (input.signers ?? [])
+    if (signers.length) await replaceSigners(ctx, doc, signers)
+    return { id: doc.id }
+  },
+)
+
+export const updateDocument = defineAction(
+  app,
+  {
+    description: "Changes a document's title, message to the signers, signing order, reminders, signing period, language, code check or who it is shared with; templates also whether every member may use them",
+    effect: 'write',
+    input: {
+      document: f.string({ required: true, maxLength: 40 }),
+      title: f.string({ maxLength: 200 }),
+      message: f.text({ maxLength: 2_000 }),
+      order: f.enum(['sequential', 'parallel']),
+      remindEvery: f.number({ integer: true, min: 0, max: 30 }),
+      expiresIn: f.number({ integer: true, min: 1, max: 365 }),
+      language: f.enum(LOCALES),
+      verifyEmail: f.boolean(),
+      viewers: f.people(),
+      public: f.boolean(),
+    },
+  },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    requireOwner(ctx, doc)
+    const { document: _id, viewers, ...rest } = input
+    if (doc.status !== 'draft' && Object.values(rest).some((v) => v !== undefined)) throw conflict('Once sent, only who it is shared with can change', 'not_draft')
+    if (rest.public !== undefined && doc.kind !== 'template') throw invalid('Only templates can be offered to every member')
+    if (rest.title !== undefined && !rest.title?.trim()) throw invalid('A document needs a title')
+    const patch = Object.fromEntries(Object.entries({ ...rest, ...(viewers !== undefined ? { viewers } : {}) }).filter(([, v]) => v !== undefined))
+    if (typeof patch.title === 'string') patch.title = patch.title.trim()
+    const saved = await ctx.db.collection('documents').update(doc.id, patch)
+    return { id: saved.id, version: saved.version }
+  },
+)
+
+export const setSigners = defineAction(
+  app,
+  { description: 'Sets who signs a draft document and in which order (roles for templates); removed signers lose their fields', effect: 'write', input: { document: f.string({ required: true, maxLength: 40 }), signers: f.json<SignerInput[]>({ required: true, description: SIGNERS_HELP }) } },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    requireOwner(ctx, doc)
+    requireDraft(doc)
+    const signers = await replaceSigners(ctx, doc, input.signers ?? [])
+    return { signers: signers.map((s) => ({ id: s.id, position: s.position, name: s.name ?? null, address: s.address ?? null, person: s.person ?? null, role: s.role ?? null })) }
+  },
+)
+
+export const saveFields = defineAction(
+  app,
+  { description: 'Places the fields signers fill in on the pages of a draft document or template, replacing the earlier ones', effect: 'write', input: { document: f.string({ required: true, maxLength: 40 }), fields: f.json<Placement[]>({ required: true, description: FIELDS_HELP }) } },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    requireOwner(ctx, doc)
+    requireDraft(doc)
+    return { saved: await replaceFields(ctx, doc, input.fields ?? []) }
+  },
+)
+
+/** One signature field at the foot of the last page for each signer without fields. */
+async function addSignatureFields(ctx: Ctx, doc: DocumentRecord, missing: SignerRecord[]): Promise<void> {
+  const pages = await checkPdf((await ctx.files.read(doc.file.id)).bytes)
+  const { w, h } = defaultSize('signature')
+  for (const [i, s] of missing.entries()) {
+    const column = i % 2
+    const row = Math.floor(i / 2)
+    const y = 0.9 - row * (h + 0.04)
+    if (y < 0.05) throw invalid('Too many signers to place their signatures automatically; place the fields yourself')
+    await ctx.db.collection('fields').insert({ document: doc.id, signer: s.id, type: 'signature', page: pages, x: 0.08 + column * 0.46, y, w, h, required: true })
+  }
+}
+
+export const sendDocument = defineAction(
+  app,
+  {
+    description: 'Sends a draft document for signing: signers outside the workspace get a mail with their link, members a notification, in signing order. With addSignatureFields, signers without fields get a signature field at the foot of the last page',
+    effect: 'write',
+    input: { document: f.string({ required: true, maxLength: 40 }), addSignatureFields: f.boolean() },
+  },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    requireOwner(ctx, doc)
+    requireDraft(doc)
+    if (doc.kind !== 'document') throw conflict('Templates are not sent; start a document from it', 'template')
+    const signers = await signersOf(ctx, doc.id)
+    if (!signers.length) throw invalid('Add at least one signer')
+    const incomplete = signers.filter((s) => !s.person && !(s.address && s.name))
+    if (incomplete.length) throw invalid('Every signer needs a name and mail address, or must be a member')
+    let fields = await fieldsOf(ctx, doc.id)
+    const without = signers.filter((s) => !fields.some((x) => x.signer === s.id))
+    if (without.length) {
+      if (!input.addSignatureFields) throw invalid('Some signers have no field to sign', without.map((s) => s.id))
+      await addSignatureFields(ctx, doc, without)
+      fields = await fieldsOf(ctx, doc.id)
+    }
+    let file = doc.file
+    let { bytes } = await ctx.files.read(doc.file.id)
+    const labels = fields.filter((x) => x.type === 'label' && x.value)
+    if (labels.length) {
+      try {
+        bytes = await embed(bytes, labels.map((l) => ({ type: l.type, page: l.page, x: l.x, y: l.y, w: l.w, h: l.h, value: { text: l.value! } })))
+      } catch (e) {
+        refusePdf(e)
+      }
+      file = await ctx.files.upload({ collection: 'documents', field: 'file', name: doc.file.name, contentType: PDF }, bytes)
+    }
+    for (const s of signers) await ctx.db.collection('signers').update(s.id, { nonce: newSecret(12), status: 'pending', mailedKey: null, mailState: null, remindAt: null })
+    const now = new Date()
+    await ctx.db.collection('documents').update(doc.id, { file, linkKey: newSecret(32) })
+    const sent = await ctx.db.collection('documents').transition(doc.id, 'send', {
+      data: { sentAt: now.toISOString(), expiresAt: new Date(now.getTime() + (doc.expiresIn ?? 30) * DAY).toISOString(), fileSha256: await sha256Hex(bytes) },
+    })
+    await log(ctx, { document: doc.id, kind: 'sent', actor: ctx.user.id, sha256: sent.fileSha256 ?? null })
+    const mine = turn(sent, await signersOf(ctx, doc.id)).find((s) => s.person === ctx.user.id)
+    return { status: sent.status, signNow: mine?.id ?? null }
+  },
+)
+
+export const deleteDocument = defineAction(
+  app,
+  { description: 'Deletes a draft document or a template with its signers and fields; sent documents are kept', effect: 'write', input: { document: f.string({ required: true, maxLength: 40 }) } },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    requireOwner(ctx, doc)
+    requireDraft(doc)
+    for (const fl of await fieldsOf(ctx, doc.id)) await ctx.db.collection('fields').delete(fl.id)
+    for (const s of await signersOf(ctx, doc.id)) await ctx.db.collection('signers').delete(s.id)
+    await ctx.db.collection('documents').delete(doc.id)
+    return { deleted: true }
+  },
+)
+
+export const cancelDocument = defineAction(
+  app,
+  { description: 'Withdraws a sent document; signers who were asked to sign get a mail that they no longer need to', effect: 'write', input: { document: f.string({ required: true, maxLength: 40 }), reason: f.string({ maxLength: 500 }) } },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    requireOwner(ctx, doc)
+    if (doc.status !== 'sent') throw conflict('Only a document out for signing can be withdrawn', 'not_sent')
+    const reason = input.reason?.trim() || null
+    const done = await ctx.db.collection('documents').transition(doc.id, 'cancel', { data: { reason, endedAt: new Date().toISOString() } })
+    await log(ctx, { document: doc.id, kind: 'cancelled', actor: ctx.user.id, detail: reason })
+    return { status: done.status }
+  },
+)
+
+export const remindSigners = defineAction(
+  app,
+  { description: 'Reminds the signers whose turn it is, by mail or notification', effect: 'write', input: { document: f.string({ required: true, maxLength: 40 }) } },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    requireOwner(ctx, doc)
+    if (doc.status !== 'sent') throw conflict('Only a document out for signing has signers to remind', 'not_sent')
+    const due = turn(doc, await signersOf(ctx, doc.id))
+    const at = new Date().toISOString()
+    for (const s of due) await ctx.db.collection('signers').update(s.id, { remindAt: at })
+    return { reminded: due.length }
+  },
+)
+
+export const renewLink = defineAction(
+  app,
+  {
+    description: "Gives a signer outside the workspace a new link, optionally at a corrected mail address, and mails it when it is their turn; the old link stops working",
+    effect: 'write',
+    input: { document: f.string({ required: true, maxLength: 40 }), signer: f.string({ required: true, maxLength: 40 }), address: f.string({ maxLength: 254 }), name: f.string({ maxLength: 120 }) },
+  },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    requireOwner(ctx, doc)
+    if (doc.status !== 'sent') throw conflict('Only a document out for signing has links', 'not_sent')
+    const s = await ctx.db.collection('signers').get(input.signer)
+    if (!s || s.document !== doc.id) throw notFound('Signer')
+    if (s.person) throw invalid('Members sign in the app and have no link')
+    if (s.status !== 'pending') throw conflict('The signer is done', 'done')
+    const address = input.address ? normalizeEmail(input.address) : null
+    if (address && !EMAIL.test(address)) throw invalid('Not a mail address')
+    const patch = { nonce: newSecret(12), remindAt: null, mailState: null, ...(address ? { address } : {}), ...(input.name?.trim() ? { name: input.name.trim() } : {}) }
+    const renewed = await ctx.db.collection('signers').update(s.id, patch)
+    await log(ctx, { document: doc.id, kind: 'link_renewed', signer: renewed, actor: ctx.user.id, ...(address && address !== s.address ? { detail: `${s.address ?? ''} → ${address}` } : {}) })
+    return { link: await signingLink(ctx, doc, renewed) }
+  },
+)
+
+export const signingLinkAction = defineAction(
+  app,
+  { description: "The personal signing link of a signer outside the workspace, for the owner to pass on themselves", effect: 'read', input: { document: f.string({ required: true, maxLength: 40 }), signer: f.string({ required: true, maxLength: 40 }) } },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    requireOwner(ctx, doc)
+    if (doc.status !== 'sent') throw conflict('Only a document out for signing has links', 'not_sent')
+    const s = await ctx.db.collection('signers').get(input.signer)
+    if (!s || s.document !== doc.id) throw notFound('Signer')
+    if (s.person) throw invalid('Members sign in the app and have no link')
+    return { link: await signingLink(ctx, doc, s) }
+  },
+)
+
+async function mySigner(ctx: Ctx, id: string): Promise<{ signer: SignerRecord; doc: DocumentRecord }> {
+  const signer = await ctx.db.collection('signers').get(id)
+  if (!signer || signer.person !== ctx.user.id) throw notFound('Signature request')
+  return { signer, doc: await requireDocument(ctx, signer.document) }
+}
+
+export const signingTask = defineAction(
+  app,
+  { description: 'What the person is asked to sign: the document, their fields and whether it is their turn', effect: 'read', input: { signer: f.string({ required: true, maxLength: 40 }) } },
+  async (input, ctx) => {
+    const { signer, doc } = await mySigner(ctx, input.signer)
+    const signers = await signersOf(ctx, doc.id)
+    const fields = await fieldsOf(ctx, doc.id)
+    return {
+      document: { id: doc.id, title: doc.title, status: doc.status, message: doc.message ?? null, file: doc.file, signed: doc.signed ?? null, language: doc.language, expiresAt: doc.expiresAt ?? null, sender: (await personName(ctx, doc.owner)) ?? null },
+      signer: { id: signer.id, status: signer.status, waiting: !!signer.submission, signedAt: signer.signedAt ?? null },
+      blocked: blocked(doc, signer, signers),
+      fields: fields.filter((x) => x.signer === signer.id || x.type === 'label').map((x) => signingField(x, x.signer === signer.id)),
+      prefill: { name: (await personName(ctx, ctx.user.id)) ?? '' },
+    }
+  },
+)
+
+export const signAsMember = defineAction(
+  app,
+  { description: 'Signs a document as the member asked to: their values go into the PDF once the app has written them', effect: 'write', input: { signer: f.string({ required: true, maxLength: 40 }), values: f.json<Record<string, FieldValue>>({ required: true, description: VALUES_HELP }) } },
+  async (input, ctx) => {
+    const { signer, doc } = await mySigner(ctx, input.signer)
+    const reason = blocked(doc, signer, await signersOf(ctx, doc.id))
+    if (reason) refuse(reason)
+    if (signer.submission) throw conflict('Your signature is being written into the document', 'waiting')
+    check(await fieldsFor(ctx, doc.id, signer.id), input.values ?? {})
+    const submission: Submission = { kind: 'sign', values: input.values ?? {}, at: new Date().toISOString() }
+    await ctx.db.collection('signers').update(signer.id, { submission, viewedAt: signer.viewedAt ?? submission.at })
+    return { status: 'signing' }
+  },
+)
+
+export const declineAsMember = defineAction(
+  app,
+  { description: 'Declines to sign as the member asked to; the document ends for everyone', effect: 'write', input: { signer: f.string({ required: true, maxLength: 40 }), reason: f.string({ maxLength: 500 }) } },
+  async (input, ctx) => {
+    const { signer, doc } = await mySigner(ctx, input.signer)
+    if (doc.status !== 'sent') refuse('not_open')
+    if (signer.status !== 'pending') refuse('done')
+    const submission: Submission = { kind: 'decline', reason: input.reason?.trim() ?? '', at: new Date().toISOString() }
+    await ctx.db.collection('signers').update(signer.id, { submission })
+    return { status: 'declining' }
+  },
+)
+
+export const markViewed = defineAction(
+  app,
+  { description: 'Notes that a signer opened the document, once, for the audit trail; members name their signer, guests their link', effect: 'write', public: true, input: { signer: f.string({ maxLength: 40 }), token: f.string({ maxLength: 80 }) } },
+  async (input, ctx) => {
+    let signer: SignerRecord | null = null
+    if (input.token) signer = (await byToken(ctx, input.token))?.signer ?? null
+    else if (input.signer && ctx.user.role !== 'visitor') signer = (await mySigner(ctx, input.signer)).signer
+    if (!signer) throw notFound('Signature request')
+    if (signer.viewedAt) return { viewedAt: signer.viewedAt }
+    const doc = await requireDocument(ctx, signer.document)
+    if (doc.status !== 'sent') return { viewedAt: null }
+    const saved = await ctx.db.collection('signers').update(signer.id, { viewedAt: new Date().toISOString() })
+    return { viewedAt: saved.viewedAt ?? null }
+  },
+)
+
+export const createFromTemplate = defineAction(
+  app,
+  {
+    description: 'Starts a draft document from a template: its PDF, fields and settings, with the given people in the roles of the template, in order',
+    effect: 'write',
+    input: { template: f.string({ required: true, maxLength: 40 }), title: f.string({ maxLength: 200 }), signers: f.json<SignerInput[]>({ required: true, description: `One signer per role of the template, in its order: ${SIGNERS_HELP.slice(SIGNERS_HELP.indexOf(':') + 2)}` }) },
+  },
+  async (input, ctx) => {
+    if (ctx.user.role === 'visitor') throw forbidden('Sign in to create documents')
+    const template = await requireDocument(ctx, input.template)
+    if (template.kind !== 'template') throw invalid('Not a template')
+    const roles = await signersOf(ctx, template.id)
+    if (!Array.isArray(input.signers) || input.signers.length !== roles.length) throw invalid(`The template has ${roles.length} role(s); give one signer for each`, roles.map((r) => r.role ?? ''))
+    const { file, bytes } = await ctx.files.read(template.file.id)
+    const copy = await ctx.files.upload({ collection: 'documents', field: 'file', name: file.name, contentType: PDF }, bytes)
+    const doc = await ctx.db.collection('documents').insert({
+      title: (input.title?.trim() || template.title).slice(0, 200),
+      message: template.message ?? null,
+      kind: 'document',
+      owner: ctx.user.id,
+      language: template.language,
+      file: copy,
+      status: 'draft',
+      order: template.order,
+      verifyEmail: template.verifyEmail ?? false,
+      remindEvery: template.remindEvery ?? null,
+      expiresIn: template.expiresIn ?? null,
+    })
+    const signers = await replaceSigners(ctx, doc, input.signers.map((s, i) => ({ ...s, id: undefined, role: roles[i]!.role ?? null })))
+    const byRole = new Map(roles.map((r, i) => [r.id, signers[i]!.id]))
+    const placements = (await fieldsOf(ctx, template.id)).map((x) => ({ signer: x.signer ? (byRole.get(x.signer) ?? null) : null, type: x.type, page: x.page, x: x.x, y: x.y, w: x.w, h: x.h, required: !!x.required, label: x.label ?? null, options: x.options ?? null, value: x.type === 'label' ? (x.value ?? null) : null }))
+    await replaceFields(ctx, doc, placements)
+    return { id: doc.id }
+  },
+)
+
+export const saveAsTemplate = defineAction(
+  app,
+  { description: 'Makes a template from a document: its original PDF, its fields and settings, with its signers as roles', effect: 'write', input: { document: f.string({ required: true, maxLength: 40 }), title: f.string({ maxLength: 200 }) } },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    requireOwner(ctx, doc)
+    const versions = await ctx.files.versions({ collection: 'documents', id: doc.id, field: 'file' })
+    const original = versions[versions.length - 1] ?? doc.file
+    const { bytes } = await ctx.files.read(original.id)
+    const copy = await ctx.files.upload({ collection: 'documents', field: 'file', name: doc.file.name, contentType: PDF }, bytes)
+    const template = await ctx.db.collection('documents').insert({
+      title: (input.title?.trim() || doc.title).slice(0, 200),
+      message: doc.message ?? null,
+      kind: 'template',
+      owner: ctx.user.id,
+      language: doc.language,
+      file: copy,
+      status: 'draft',
+      order: doc.order,
+      verifyEmail: doc.verifyEmail ?? false,
+      remindEvery: doc.remindEvery ?? null,
+      expiresIn: doc.expiresIn ?? null,
+    })
+    const from = await signersOf(ctx, doc.id)
+    const roles = await replaceSigners(ctx, template, await Promise.all(from.map(async (s, i) => ({ role: s.role ?? (s.person ? await signerName(ctx, s) : null) ?? `Signer ${i + 1}` }))))
+    const byId = new Map(from.map((s, i) => [s.id, roles[i]!.id]))
+    const placements = (await fieldsOf(ctx, doc.id)).map((x) => ({ signer: x.signer ? (byId.get(x.signer) ?? null) : null, type: x.type, page: x.page, x: x.x, y: x.y, w: x.w, h: x.h, required: !!x.required, label: x.label ?? null, options: x.options ?? null, value: x.type === 'label' ? (x.value ?? null) : null }))
+    await replaceFields(ctx, template, placements.filter((p) => p.type === 'label' || p.signer))
+    return { id: template.id }
+  },
+)
+
+export const forwardDocument = defineAction(
+  app,
+  { description: 'Mails the signed PDF and its completion certificate to someone, from the app’s shared mailbox', effect: 'write', input: { document: f.string({ required: true, maxLength: 40 }), address: f.string({ required: true, maxLength: 254 }) } },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    requireOwner(ctx, doc)
+    if (doc.status !== 'completed') throw conflict('Only a document everyone signed can be forwarded', 'not_completed')
+    const address = normalizeEmail(input.address)
+    if (!EMAIL.test(address)) throw invalid('Not a mail address')
+    await ctx.db.collection('activities').insert({ document: doc.id, kind: 'forwarded', actor: ctx.user.id, address, detail: address })
+    return { status: 'sending' }
+  },
+)
+
+export const saveToDrive = defineAction(
+  app,
+  {
+    description: 'Saves the signed PDF, the completion certificate or the working copy of a document into the drive',
+    effect: 'write',
+    input: { document: f.string({ required: true, maxLength: 40 }), file: f.enum(['signed', 'certificate', 'current']), folder: f.string({ maxLength: 60 }) },
+  },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    const which = input.file ?? (doc.signed ? 'signed' : 'current')
+    const ref = which === 'signed' ? doc.signed : which === 'certificate' ? doc.certificate : doc.file
+    if (!ref) throw conflict('The document has no such file yet', 'no_file')
+    const { bytes } = await ctx.files.read(ref.id)
+    const upload = await ctx.drive.upload(bytes, { mediaType: PDF })
+    const outcome = await ctx.drive.command('files.addFile', { name: ref.name, format: 'pdf', mediaType: PDF, content: upload.content, ...(input.folder ? { folder: input.folder } : {}) })
+    if (outcome.status === 'approval_required') return { status: 'approval_required', approvalId: outcome.approvalId }
+    if (outcome.status !== 'ok') throw new OpenBaseError(outcome.status === 'error' && outcome.error === 'forbidden' ? 403 : 400, outcome.status === 'error' ? outcome.error : 'invalid', outcome.status === 'error' ? outcome.message : 'Not saved')
+    const id = (outcome.result.id ?? (outcome.result.file as { id?: string } | undefined)?.id ?? null) as string | null
+    return { status: 'saved', file: id, name: ref.name }
+  },
+)
+
+export const listDocuments = defineAction(
+  app,
+  {
+    description: 'Lists documents the person may see, newest first: all, their drafts, sent ones, completed ones, templates, or the ones waiting for their signature (toSign); with query only titles holding it',
+    effect: 'read',
+    input: { view: f.enum(['all', 'toSign', 'drafts', 'sent', 'completed', 'ended', 'templates']), query: f.string({ maxLength: 100 }), limit: f.number({ integer: true, min: 1, max: 200 }) },
+  },
+  async (input, ctx) => {
+    const me = ctx.user.id
+    const view = input.view ?? 'all'
+    const limit = input.limit ?? 50
+    let docs: DocumentRecord[]
+    if (view === 'toSign') {
+      const mine = await listAll(ctx, 'signers', { person: me, status: 'pending' })
+      docs = []
+      for (const s of mine) {
+        const d = await ctx.db.collection('documents').get(s.document)
+        if (d && d.status === 'sent') docs.push(d)
+      }
+    } else {
+      const where: Record<string, unknown> =
+        view === 'templates' ? { kind: 'template' } : view === 'drafts' ? { kind: 'document', status: 'draft', owner: me } : view === 'sent' ? { kind: 'document', status: 'sent' } : view === 'completed' ? { kind: 'document', status: 'completed' } : { kind: 'document' }
+      docs = (await ctx.db.collection('documents').list({ where: where as never, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 500 })) as DocumentRecord[]
+      if (view === 'ended') docs = docs.filter((d) => ['declined', 'cancelled', 'expired'].includes(d.status))
+    }
+    const q = input.query?.trim().toLowerCase()
+    if (q) docs = docs.filter((d) => d.title.toLowerCase().includes(q))
+    const items = []
+    for (const d of docs.slice(0, limit)) {
+      const item = summary(d, await signersOf(ctx, d.id), me)
+      if (view === 'toSign' && !item.myTurn) continue
+      items.push(item)
+    }
+    return { items }
+  },
+)
+
+export const readDocument = defineAction(
+  app,
+  { description: 'One document with its signers, how far signing got, its fields and its audit trail', effect: 'read', input: { document: f.string({ required: true, maxLength: 40 }) } },
+  async (input, ctx) => {
+    const doc = await requireDocument(ctx, input.document)
+    const signers = await signersOf(ctx, doc.id)
+    const current = new Set(turn(doc, signers).map((s) => s.id))
+    const fields = await fieldsOf(ctx, doc.id)
+    const trail = await listAll(ctx, 'activities', { document: doc.id })
+    return {
+      document: {
+        ...summary(doc, signers, ctx.user.id),
+        message: doc.message ?? null,
+        order: doc.order,
+        language: doc.language,
+        verifyEmail: !!doc.verifyEmail,
+        remindEvery: doc.remindEvery ?? 0,
+        expiresIn: doc.expiresIn ?? null,
+        reason: doc.reason ?? null,
+        sha256: doc.sha256 ?? null,
+        file: doc.file,
+        signedFile: doc.signed ?? null,
+        certificate: doc.certificate ?? null,
+        viewers: doc.viewers ?? [],
+        public: !!doc.public,
+        mine: owns(ctx, doc),
+      },
+      signers: await Promise.all(
+        signers.map(async (s) => ({
+          id: s.id,
+          position: s.position,
+          name: await signerName(ctx, s),
+          address: s.address ?? null,
+          person: s.person ?? null,
+          role: s.role ?? null,
+          status: s.status,
+          current: current.has(s.id),
+          viewedAt: s.viewedAt ?? null,
+          signedAt: s.signedAt ?? null,
+          reason: s.reason ?? null,
+          mailState: s.mailState ?? null,
+          fields: fields.filter((x) => x.signer === s.id).length,
+        })),
+      ),
+      fields: fields.map((x) => ({ id: x.id, signer: x.signer ?? null, type: x.type as FieldType, page: x.page, x: x.x, y: x.y, w: x.w, h: x.h, required: !!x.required, label: x.label ?? null, options: x.options ?? null, value: x.value ?? null, filled: !!x.filledAt })),
+      activity: trail.map((a) => ({ at: a.createdAt, kind: a.kind, name: a.name ?? null, address: a.address ?? null, actor: a.actor ?? null, detail: a.detail ?? null })),
+    }
+  },
+)

@@ -1,0 +1,1306 @@
+{
+  "summary": "OpenSignature: people of the workspace upload a PDF (or pick one from their files), choose who signs - members of the workspace or people outside it - and place signature, initials, name, date, text, checkbox and choice fields for each signer on the pages. They send it for signing in order or all at once. Members sign in the app; people outside get a mail with a personal link from a shared mailbox the app is a member of (the Openbase.one mail service) and sign on a page without an account, optionally after confirming a code mailed to them. Anyone may decline with a reason, which ends the document; the owner can withdraw it, remind signers or renew a link; unsigned documents expire. Once everyone signed, the app writes the values into the PDF, appends a completion certificate with the audit trail and signs the whole file digitally (PAdES, PKCS#7) with the workspace's own certificate; everyone gets the signed PDF by mail or notification. Documents can be saved as templates, forwarded, saved to the person's files and checked for changes after signing. A native port of the features of OpenSign (github.com/OpenSignLabs/OpenSign, AGPL-3.0); no code is taken from it.",
+  "collections": {
+    "settings": {
+      "label": "Settings",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "direct",
+      "fields": {
+        "scope": {
+          "type": "enum",
+          "required": true,
+          "label": "Scope",
+          "values": [
+            "site"
+          ]
+        },
+        "siteUrl": {
+          "type": "string",
+          "label": "Public address",
+          "description": "Where signers open their links, e.g. https://sign.example.com; empty: the app’s own address.",
+          "maxLength": 300
+        },
+        "fromAddress": {
+          "type": "string",
+          "label": "Send from",
+          "description": "Address of the shared mailbox mails to signers go out from, when the app reaches more than one.",
+          "maxLength": 254
+        },
+        "senders": {
+          "type": "text",
+          "label": "Shared mailboxes the app sends from",
+          "description": "Written by the app when it checks, one mailbox per line as \"name: address, address\"; only the app sees which mailboxes it is a member of.",
+          "maxLength": 4000
+        },
+        "checkedAt": {
+          "type": "datetime",
+          "label": "Mailboxes checked",
+          "description": "Empty while a check is due."
+        },
+        "remindEvery": {
+          "type": "number",
+          "label": "Remind every (days)",
+          "description": "Default for new documents; 0 sends no reminders.",
+          "min": 0,
+          "max": 30,
+          "integer": true
+        },
+        "expiresIn": {
+          "type": "number",
+          "label": "Signing period (days)",
+          "description": "Default for new documents.",
+          "min": 1,
+          "max": 365,
+          "integer": true
+        }
+      },
+      "unique": [
+        [
+          "scope"
+        ]
+      ]
+    },
+    "keys": {
+      "label": "Signing certificate",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "sensitive": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "scope": {
+          "type": "enum",
+          "required": true,
+          "label": "Scope",
+          "values": [
+            "site"
+          ]
+        },
+        "privateKey": {
+          "type": "text",
+          "label": "Private key",
+          "description": "PKCS#8, base64.",
+          "sensitive": "personal",
+          "maxLength": 4000
+        },
+        "certificate": {
+          "type": "text",
+          "required": true,
+          "label": "Certificate",
+          "description": "X.509, DER as base64.",
+          "maxLength": 4000
+        },
+        "fingerprint": {
+          "type": "string",
+          "required": true,
+          "label": "SHA-256 fingerprint",
+          "maxLength": 64
+        },
+        "validUntil": {
+          "type": "datetime",
+          "required": true,
+          "label": "Valid until"
+        }
+      },
+      "unique": [
+        [
+          "scope"
+        ]
+      ]
+    },
+    "documents": {
+      "label": "Documents",
+      "classification": "personal",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner",
+          "field:viewers",
+          "rel:signers.person",
+          "members:public",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ],
+        "sensitive": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "label": "Title",
+          "maxLength": 200,
+          "search": true
+        },
+        "message": {
+          "type": "text",
+          "label": "Message to the signers",
+          "maxLength": 2000
+        },
+        "kind": {
+          "type": "enum",
+          "required": true,
+          "label": "Kind",
+          "values": [
+            "document",
+            "template"
+          ]
+        },
+        "owner": {
+          "type": "person",
+          "required": true,
+          "label": "Owner"
+        },
+        "viewers": {
+          "type": "people",
+          "label": "Shared with",
+          "description": "Colleagues who follow the document without signing it."
+        },
+        "public": {
+          "type": "boolean",
+          "label": "Everyone may use it",
+          "description": "Templates only: every member may start documents from it."
+        },
+        "language": {
+          "type": "enum",
+          "required": true,
+          "label": "Language of the mails and the signing page",
+          "values": [
+            "en",
+            "de",
+            "pl",
+            "nb"
+          ]
+        },
+        "file": {
+          "type": "file",
+          "required": true,
+          "label": "PDF",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 25
+        },
+        "signed": {
+          "type": "file",
+          "label": "Signed PDF",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 30
+        },
+        "certificate": {
+          "type": "file",
+          "label": "Completion certificate",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 5
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "draft",
+            "sent",
+            "completed",
+            "declined",
+            "cancelled",
+            "expired"
+          ]
+        },
+        "order": {
+          "type": "enum",
+          "required": true,
+          "label": "Signing order",
+          "values": [
+            "sequential",
+            "parallel"
+          ]
+        },
+        "verifyEmail": {
+          "type": "boolean",
+          "label": "Code by mail before signing",
+          "description": "Signers outside the workspace confirm their address with a one-time code."
+        },
+        "remindEvery": {
+          "type": "number",
+          "label": "Remind every (days)",
+          "min": 0,
+          "max": 30,
+          "integer": true
+        },
+        "expiresIn": {
+          "type": "number",
+          "label": "Signing period (days)",
+          "min": 1,
+          "max": 365,
+          "integer": true
+        },
+        "sentAt": {
+          "type": "datetime",
+          "label": "Sent"
+        },
+        "expiresAt": {
+          "type": "datetime",
+          "label": "Signing open until"
+        },
+        "completedAt": {
+          "type": "datetime",
+          "label": "Completed"
+        },
+        "endedAt": {
+          "type": "datetime",
+          "label": "Ended"
+        },
+        "reason": {
+          "type": "string",
+          "label": "Reason",
+          "maxLength": 500
+        },
+        "fileSha256": {
+          "type": "string",
+          "label": "SHA-256 of the working copy",
+          "description": "Each signature is refused when the PDF changed since the app last wrote it.",
+          "maxLength": 64
+        },
+        "sha256": {
+          "type": "string",
+          "label": "SHA-256 of the signed PDF",
+          "maxLength": 64
+        },
+        "linkKey": {
+          "type": "string",
+          "label": "Link key",
+          "sensitive": "personal",
+          "maxLength": 64
+        }
+      },
+      "lifecycle": {
+        "field": "status",
+        "initial": "draft",
+        "transitions": {
+          "send": {
+            "from": [
+              "draft"
+            ],
+            "to": "sent",
+            "label": "Send",
+            "by": [
+              "owner"
+            ],
+            "sets": [
+              "sentAt",
+              "expiresAt",
+              "fileSha256"
+            ]
+          },
+          "complete": {
+            "from": [
+              "sent"
+            ],
+            "to": "completed",
+            "label": "Complete",
+            "by": [
+              "app"
+            ],
+            "sets": [
+              "signed",
+              "certificate",
+              "sha256",
+              "completedAt"
+            ]
+          },
+          "decline": {
+            "from": [
+              "sent"
+            ],
+            "to": "declined",
+            "label": "Decline",
+            "by": [
+              "app"
+            ],
+            "sets": [
+              "reason",
+              "endedAt"
+            ]
+          },
+          "cancel": {
+            "from": [
+              "sent"
+            ],
+            "to": "cancelled",
+            "label": "Cancel",
+            "by": [
+              "owner"
+            ],
+            "sets": [
+              "reason",
+              "endedAt"
+            ]
+          },
+          "expire": {
+            "from": [
+              "sent"
+            ],
+            "to": "expired",
+            "label": "Expire",
+            "by": [
+              "app"
+            ],
+            "sets": [
+              "endedAt"
+            ]
+          }
+        },
+        "final": [
+          "completed",
+          "declined",
+          "cancelled",
+          "expired"
+        ]
+      },
+      "opens": "/documents/:id"
+    },
+    "signers": {
+      "label": "Signers",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "field:person",
+          "app"
+        ],
+        "write": [
+          "field:person",
+          "app"
+        ],
+        "sensitive": [
+          "app"
+        ],
+        "inherit": [
+          "document"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "document": {
+          "type": "ref",
+          "required": true,
+          "label": "Document",
+          "collection": "documents"
+        },
+        "position": {
+          "type": "number",
+          "required": true,
+          "label": "Order",
+          "min": 1,
+          "max": 50,
+          "integer": true
+        },
+        "role": {
+          "type": "string",
+          "label": "Role",
+          "description": "E.g. \"Customer\"; templates name their signers by role.",
+          "maxLength": 80
+        },
+        "name": {
+          "type": "string",
+          "label": "Name",
+          "maxLength": 120,
+          "search": true
+        },
+        "address": {
+          "type": "string",
+          "label": "Mail address",
+          "maxLength": 254,
+          "search": true
+        },
+        "person": {
+          "type": "person",
+          "label": "Member"
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Status",
+          "values": [
+            "pending",
+            "signed",
+            "declined"
+          ]
+        },
+        "nonce": {
+          "type": "string",
+          "label": "Link version",
+          "description": "A new value makes earlier links stop working.",
+          "maxLength": 32
+        },
+        "viewedAt": {
+          "type": "datetime",
+          "label": "Opened"
+        },
+        "signedAt": {
+          "type": "datetime",
+          "label": "Signed"
+        },
+        "declinedAt": {
+          "type": "datetime",
+          "label": "Declined"
+        },
+        "reason": {
+          "type": "string",
+          "label": "Reason for declining",
+          "maxLength": 500
+        },
+        "submission": {
+          "type": "json",
+          "label": "Waiting signature",
+          "description": "What a member submitted, until the app put it into the PDF."
+        },
+        "remindAt": {
+          "type": "datetime",
+          "label": "Reminder asked for"
+        },
+        "mailedKey": {
+          "type": "string",
+          "label": "Last mail",
+          "maxLength": 80
+        },
+        "mailState": {
+          "type": "enum",
+          "label": "Mail",
+          "values": [
+            "sent",
+            "notified",
+            "not_set_up",
+            "suppressed",
+            "limit",
+            "failed"
+          ]
+        },
+        "codeHash": {
+          "type": "string",
+          "label": "Code",
+          "sensitive": "personal",
+          "maxLength": 64
+        },
+        "codeUntil": {
+          "type": "datetime",
+          "label": "Code valid until"
+        },
+        "codeTries": {
+          "type": "number",
+          "label": "Wrong codes",
+          "min": 0,
+          "max": 100,
+          "integer": true
+        }
+      },
+      "unique": [
+        [
+          "document",
+          "address"
+        ],
+        [
+          "document",
+          "person"
+        ]
+      ]
+    },
+    "fields": {
+      "label": "Fields",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "document"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "document": {
+          "type": "ref",
+          "required": true,
+          "label": "Document",
+          "collection": "documents"
+        },
+        "signer": {
+          "type": "ref",
+          "label": "Signer",
+          "collection": "signers"
+        },
+        "type": {
+          "type": "enum",
+          "required": true,
+          "label": "Type",
+          "values": [
+            "signature",
+            "initials",
+            "name",
+            "email",
+            "company",
+            "jobTitle",
+            "date",
+            "text",
+            "number",
+            "checkbox",
+            "dropdown",
+            "label"
+          ]
+        },
+        "page": {
+          "type": "number",
+          "required": true,
+          "label": "Page",
+          "min": 1,
+          "max": 2000,
+          "integer": true
+        },
+        "x": {
+          "type": "number",
+          "required": true,
+          "label": "Left",
+          "min": 0,
+          "max": 1
+        },
+        "y": {
+          "type": "number",
+          "required": true,
+          "label": "Top",
+          "min": 0,
+          "max": 1
+        },
+        "w": {
+          "type": "number",
+          "required": true,
+          "label": "Width",
+          "min": 0.005,
+          "max": 1
+        },
+        "h": {
+          "type": "number",
+          "required": true,
+          "label": "Height",
+          "min": 0.005,
+          "max": 1
+        },
+        "required": {
+          "type": "boolean",
+          "label": "Required"
+        },
+        "label": {
+          "type": "string",
+          "label": "Label",
+          "maxLength": 120
+        },
+        "options": {
+          "type": "text",
+          "label": "Choices",
+          "description": "Dropdowns: one choice per line.",
+          "maxLength": 2000
+        },
+        "value": {
+          "type": "text",
+          "label": "Value",
+          "maxLength": 2000
+        },
+        "drawing": {
+          "type": "json",
+          "label": "Drawing",
+          "description": "A drawn signature or initials as an SVG path."
+        },
+        "filledAt": {
+          "type": "datetime",
+          "label": "Filled in"
+        }
+      }
+    },
+    "activities": {
+      "label": "Audit trail",
+      "kind": "journal",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "document"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "document": {
+          "type": "ref",
+          "required": true,
+          "label": "Document",
+          "collection": "documents",
+          "onDelete": "restrict"
+        },
+        "signer": {
+          "type": "ref",
+          "label": "Signer",
+          "collection": "signers",
+          "onDelete": "restrict"
+        },
+        "kind": {
+          "type": "enum",
+          "required": true,
+          "label": "What",
+          "values": [
+            "sent",
+            "invited",
+            "viewed",
+            "code_sent",
+            "signed",
+            "declined",
+            "reminded",
+            "link_renewed",
+            "completed",
+            "cancelled",
+            "expired",
+            "forwarded",
+            "mail_failed"
+          ]
+        },
+        "actor": {
+          "type": "person",
+          "label": "Member"
+        },
+        "name": {
+          "type": "string",
+          "label": "Name",
+          "maxLength": 120
+        },
+        "address": {
+          "type": "string",
+          "label": "Mail address",
+          "maxLength": 254
+        },
+        "detail": {
+          "type": "string",
+          "label": "Detail",
+          "maxLength": 500
+        },
+        "sha256": {
+          "type": "string",
+          "label": "SHA-256 of the PDF",
+          "maxLength": 64
+        }
+      },
+      "guarantees": {
+        "revision": true
+      }
+    }
+  },
+  "actions": {
+    "signing": {
+      "effect": "read",
+      "description": "What a guest signer sees on the page of their link: the document, its PDF, their fields and whose turn it is"
+    },
+    "markViewed": {
+      "effect": "write",
+      "description": "Notes that a signer opened the document, once, for the audit trail; members name their signer, guests their link"
+    },
+    "sendCode": {
+      "effect": "write",
+      "description": "Mails a guest signer the one-time code that confirms their address before they sign, when the document asks for it"
+    },
+    "sign": {
+      "effect": "write",
+      "description": "Signs as a guest signer with the values for their fields; needs their consent and, when the document asks for it, the code from their mail"
+    },
+    "decline": {
+      "effect": "write",
+      "description": "Declines to sign as a guest signer, with a reason; the document ends for everyone"
+    },
+    "createDocument": {
+      "effect": "write",
+      "description": "Creates a draft document (or template) from a PDF: an upload or a PDF of the drive; with selfSign the person is its only signer"
+    },
+    "updateDocument": {
+      "effect": "write",
+      "description": "Changes a document's title, message to the signers, signing order, reminders, signing period, language, code check or who it is shared with; templates also whether every member may use them"
+    },
+    "setSigners": {
+      "effect": "write",
+      "description": "Sets who signs a draft document and in which order (roles for templates); removed signers lose their fields"
+    },
+    "saveFields": {
+      "effect": "write",
+      "description": "Places the fields signers fill in on the pages of a draft document or template, replacing the earlier ones"
+    },
+    "sendDocument": {
+      "effect": "write",
+      "description": "Sends a draft document for signing: signers outside the workspace get a mail with their link, members a notification, in signing order. With addSignatureFields, signers without fields get a signature field at the foot of the last page"
+    },
+    "deleteDocument": {
+      "effect": "write",
+      "description": "Deletes a draft document or a template with its signers and fields; sent documents are kept"
+    },
+    "cancelDocument": {
+      "effect": "write",
+      "description": "Withdraws a sent document; signers who were asked to sign get a mail that they no longer need to"
+    },
+    "remindSigners": {
+      "effect": "write",
+      "description": "Reminds the signers whose turn it is, by mail or notification"
+    },
+    "renewLink": {
+      "effect": "write",
+      "description": "Gives a signer outside the workspace a new link, optionally at a corrected mail address, and mails it when it is their turn; the old link stops working"
+    },
+    "signingLink": {
+      "effect": "read",
+      "description": "The personal signing link of a signer outside the workspace, for the owner to pass on themselves"
+    },
+    "signingTask": {
+      "effect": "read",
+      "description": "What the person is asked to sign: the document, their fields and whether it is their turn"
+    },
+    "signAsMember": {
+      "effect": "write",
+      "description": "Signs a document as the member asked to: their values go into the PDF once the app has written them"
+    },
+    "declineAsMember": {
+      "effect": "write",
+      "description": "Declines to sign as the member asked to; the document ends for everyone"
+    },
+    "createFromTemplate": {
+      "effect": "write",
+      "description": "Starts a draft document from a template: its PDF, fields and settings, with the given people in the roles of the template, in order"
+    },
+    "saveAsTemplate": {
+      "effect": "write",
+      "description": "Makes a template from a document: its original PDF, its fields and settings, with its signers as roles"
+    },
+    "forwardDocument": {
+      "effect": "write",
+      "description": "Mails the signed PDF and its completion certificate to someone, from the app’s shared mailbox"
+    },
+    "saveToDrive": {
+      "effect": "write",
+      "description": "Saves the signed PDF, the completion certificate or the working copy of a document into the drive"
+    },
+    "listDocuments": {
+      "effect": "read",
+      "description": "Lists documents the person may see, newest first: all, their drafts, sent ones, completed ones, templates, or the ones waiting for their signature (toSign); with query only titles holding it"
+    },
+    "readDocument": {
+      "effect": "read",
+      "description": "One document with its signers, how far signing got, its fields and its audit trail"
+    },
+    "verifyPdf": {
+      "effect": "read",
+      "description": "Checks the digital signatures of a PDF from the drive or of a signed document: whether the file is unchanged since signing and whether this workspace signed it"
+    },
+    "settings": {
+      "effect": "read",
+      "description": "The settings of the app, the shared mailboxes it found it can send from and the workspace’s signing certificate"
+    },
+    "checkMail": {
+      "effect": "write",
+      "description": "Has the app check again which shared mailboxes it can send from"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Signers sign in the document's order: in sequence each one only after those before them signed, in parallel all at once. Nobody signs before their turn.",
+      "enforcedBy": [
+        "sign",
+        "signAsMember",
+        "signingTask",
+        "documents.order"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Only the app completes a document, once every signer signed: it writes all values into the PDF, appends the completion certificate and signs the whole file with the workspace's certificate, so any later change to the file shows when it is checked.",
+      "enforcedBy": [
+        "documents.complete",
+        "documents.lifecycle",
+        "verifyPdf"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "People outside the workspace sign only through their personal link. A link is a secret per signer and document; renewing it ends the old one, and the key behind the links is read only by the document's owner and the app.",
+      "enforcedBy": [
+        "signing",
+        "sign",
+        "markViewed",
+        "renewLink",
+        "documents.linkKey"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Signing needs the signer's consent to sign electronically and every required field filled with a value that fits its type and choices.",
+      "enforcedBy": [
+        "sign",
+        "signAsMember"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "A signer who declines ends the document for everyone, with their reason; the owner may withdraw a sent document; a document whose signing period ran out expires. Ended documents can no longer be signed.",
+      "enforcedBy": [
+        "decline",
+        "declineAsMember",
+        "cancelDocument",
+        "documents.decline",
+        "documents.cancel",
+        "documents.expire"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Mails to people outside the workspace go out only from a shared mailbox the app is a member of, through the Openbase.one mail service; members are notified in the app. Reminders go to the signers whose turn it is, by hand or every few days.",
+      "enforcedBy": [
+        "sendDocument",
+        "remindSigners",
+        "checkMail",
+        "settings.senders"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "When the document asks for a code, a person outside signs only with the fresh code mailed to their address, valid ten minutes and for at most five tries.",
+      "enforcedBy": [
+        "sendCode",
+        "sign",
+        "signers.codeHash"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "A document is seen only by its owner, the colleagues it is shared with and its signers; other members and visitors see nothing of it. Signers outside the workspace see only what their link shows.",
+      "enforcedBy": [
+        "documents.access",
+        "signers.access",
+        "fields.access",
+        "readDocument",
+        "listDocuments"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Only the owner sends and withdraws a document; only the app completes, declines and expires it.",
+      "enforcedBy": [
+        "documents.send",
+        "documents.cancel",
+        "documents.complete",
+        "documents.decline",
+        "documents.expire"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Title, signers, fields and PDF change only while the document is a draft, and only drafts can be deleted; once sent, only who it is shared with changes.",
+      "enforcedBy": [
+        "updateDocument",
+        "setSigners",
+        "saveFields",
+        "deleteDocument",
+        "documents.writes"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Each mail address and each member signs a document once.",
+      "enforcedBy": [
+        "signers.unique(document,address)",
+        "signers.unique(document,person)",
+        "setSigners"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "A template becomes a new document with one signer for each of its roles, keeping its PDF and fields; a template is offered to every member only when its owner says so.",
+      "enforcedBy": [
+        "createFromTemplate",
+        "saveAsTemplate",
+        "documents.public",
+        "documents.access"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "A completed document can be forwarded by mail from the shared mailbox, saved to the person's files and checked for changes after signing.",
+      "enforcedBy": [
+        "forwardDocument",
+        "saveToDrive",
+        "verifyPdf"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "The app creates the workspace's signing key and alone reads its private part; members see the certificate. Only admins change the settings and have the mailboxes checked again.",
+      "enforcedBy": [
+        "keys.access",
+        "keys.privateKey",
+        "settings.access",
+        "settings",
+        "checkMail"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "Members sign in the app; the app writes their signature into the PDF as they asked, or tells them when it could not.",
+      "enforcedBy": [
+        "signAsMember",
+        "signers.submission",
+        "signingTask"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "Every step - sent, invited, opened, signed, declined, reminded, completed - is kept in an audit trail that nobody changes, which goes into the completion certificate.",
+      "enforcedBy": [
+        "activities.journal",
+        "activities.access"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R2",
+      "covers": [
+        "createDocument",
+        "setSigners",
+        "saveFields",
+        "sendDocument",
+        "signingLink",
+        "signing",
+        "markViewed",
+        "sign",
+        "readDocument",
+        "verifyPdf",
+        "documents.send",
+        "documents.complete"
+      ],
+      "expect": "allowed",
+      "given": "a draft with two people outside the workspace who sign one after the other, each with a signature field",
+      "when": "the owner sends it and both sign through their links",
+      "then": "the document is completed; its signed PDF carries a valid signature over the whole file, a completion certificate is attached, the trail lists sent, invited, opened, signed and completed, and the signers' page offers both files"
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "covers": [
+        "signing",
+        "sign"
+      ],
+      "expect": "refused",
+      "given": "a document sent in sequence to two people outside",
+      "when": "the second opens their link and signs before the first",
+      "then": "the page says others sign first and the signature is refused"
+    },
+    {
+      "id": "S3",
+      "rule": "R1",
+      "covers": [
+        "updateDocument",
+        "sign"
+      ],
+      "expect": "allowed",
+      "given": "a document set to all at once with two people outside",
+      "when": "it is sent and the second signs before the first",
+      "then": "both were asked at once and the document is completed"
+    },
+    {
+      "id": "S4",
+      "rule": "R4",
+      "covers": [
+        "signing",
+        "sign"
+      ],
+      "expect": "refused",
+      "given": "a sent document whose signer has a required signature, a required choice and an optional mail field",
+      "when": "the signer signs without consent, without a signature, with a choice that is not offered or with a malformed address",
+      "then": "each attempt is refused as invalid; leaving the optional field empty is fine and completes the document"
+    },
+    {
+      "id": "S5",
+      "rule": "R5",
+      "covers": [
+        "decline",
+        "documents.decline"
+      ],
+      "expect": "allowed",
+      "given": "a document out with two people outside, all at once",
+      "when": "one declines with the reason \"Wrong price\"",
+      "then": "the document is declined with that reason for everyone; the other link shows it ended and cannot decline any more"
+    },
+    {
+      "id": "S6",
+      "rule": "R5",
+      "covers": [
+        "cancelDocument",
+        "documents.cancel"
+      ],
+      "expect": "allowed",
+      "given": "a sent document whose signer has the page open",
+      "when": "the owner withdraws it",
+      "then": "it is withdrawn, the trail says so, signing is refused and it cannot be withdrawn twice"
+    },
+    {
+      "id": "S7",
+      "rule": "R5",
+      "covers": [
+        "documents.expire"
+      ],
+      "expect": "allowed",
+      "given": "a sent document",
+      "when": "its signing period runs out",
+      "then": "it expires, the trail says so and the link shows it ended"
+    },
+    {
+      "id": "S8",
+      "rule": "R6",
+      "covers": [
+        "remindSigners"
+      ],
+      "expect": "allowed",
+      "given": "a document in sequence with two people outside",
+      "when": "the owner reminds, and later the reminder timer fires",
+      "then": "each time only the first signer, whose turn it is, is reminded"
+    },
+    {
+      "id": "S9",
+      "rule": "R3",
+      "covers": [
+        "renewLink",
+        "signing"
+      ],
+      "expect": "allowed",
+      "given": "a sent document and the link of its signer",
+      "when": "the owner renews the link with a corrected address",
+      "then": "the old link answers not found and the signer signs with the new one"
+    },
+    {
+      "id": "S10",
+      "rule": "R7",
+      "covers": [
+        "sendCode",
+        "sign"
+      ],
+      "expect": "refused",
+      "given": "a sent document that asks for a code",
+      "when": "the signer signs without a code, asks for two codes within a minute, or signs with a wrong code",
+      "then": "each is refused; the first code is sent and the trail notes it"
+    },
+    {
+      "id": "S11",
+      "rule": "R3",
+      "covers": [
+        "signing",
+        "markViewed"
+      ],
+      "expect": "refused",
+      "given": "a sent document",
+      "when": "someone opens a made-up or altered link",
+      "then": "the link leads nowhere"
+    },
+    {
+      "id": "S12",
+      "rule": "R15",
+      "covers": [
+        "createDocument",
+        "sendDocument",
+        "signingTask",
+        "markViewed",
+        "signAsMember",
+        "documents.complete"
+      ],
+      "expect": "allowed",
+      "given": "a draft someone made to sign themselves, with a fixed text, a signature and a date",
+      "when": "they send it and sign in the app",
+      "then": "the document is completed and signed right away"
+    },
+    {
+      "id": "S13",
+      "rule": "R8",
+      "covers": [
+        "readDocument",
+        "signingTask",
+        "listDocuments",
+        "signAsMember"
+      ],
+      "expect": "refused",
+      "given": "a document sent to a person outside first and then to a colleague",
+      "when": "the colleague tries to sign early, another member opens it or the colleague's request, and a visitor lists documents",
+      "then": "the colleague is told it is not their turn, the other member finds nothing and the visitor is refused"
+    },
+    {
+      "id": "S14",
+      "rule": "R1",
+      "covers": [
+        "listDocuments",
+        "signingTask",
+        "signAsMember"
+      ],
+      "expect": "allowed",
+      "given": "a document for two colleagues in sequence",
+      "when": "the first finds it among those to sign and signs, then the second",
+      "then": "each signs at their turn and the document is completed"
+    },
+    {
+      "id": "S15",
+      "rule": "R5",
+      "covers": [
+        "declineAsMember",
+        "documents.decline"
+      ],
+      "expect": "allowed",
+      "given": "a document sent to a colleague",
+      "when": "the colleague declines with a reason",
+      "then": "the document is declined and they cannot decline again"
+    },
+    {
+      "id": "S16",
+      "rule": "R9",
+      "covers": [
+        "documents.send",
+        "documents.complete",
+        "documents.decline",
+        "documents.expire",
+        "documents.cancel",
+        "cancelDocument"
+      ],
+      "expect": "refused",
+      "given": "a document owned by an admin with a colleague as signer",
+      "when": "the colleague tries to send or withdraw it and the owner tries to complete, decline or expire it directly",
+      "then": "every step is refused"
+    },
+    {
+      "id": "S17",
+      "rule": "R10",
+      "covers": [
+        "updateDocument",
+        "deleteDocument",
+        "setSigners"
+      ],
+      "expect": "refused",
+      "given": "a draft and a sent document",
+      "when": "the owner renames and deletes drafts, then changes title, signers or deletes the sent one, and shares it with a colleague",
+      "then": "drafts change and go; the sent document refuses the changes and deletion, and the colleague it is shared with reads it"
+    },
+    {
+      "id": "S18",
+      "rule": "R11",
+      "covers": [
+        "setSigners",
+        "sendDocument"
+      ],
+      "expect": "refused",
+      "given": "a draft",
+      "when": "the owner lists the same address twice, or adds a second signer with an address already there",
+      "then": "both are refused; sending without fields is refused until signature fields are added"
+    },
+    {
+      "id": "S19",
+      "rule": "R12",
+      "covers": [
+        "createFromTemplate",
+        "updateDocument",
+        "listDocuments"
+      ],
+      "expect": "allowed",
+      "given": "a template with the roles Company and Customer, offered to every member",
+      "when": "a colleague starts a document from it for themselves and a person outside",
+      "then": "the draft has the template's fields and order with the signers per role; a template not offered to everyone is not found by others"
+    },
+    {
+      "id": "S20",
+      "rule": "R12",
+      "covers": [
+        "saveAsTemplate"
+      ],
+      "expect": "allowed",
+      "given": "a draft with two signers and their fields",
+      "when": "the owner saves it as a template",
+      "then": "the template has the fields and roles instead of the signers"
+    },
+    {
+      "id": "S21",
+      "rule": "R13",
+      "covers": [
+        "forwardDocument",
+        "saveToDrive",
+        "verifyPdf"
+      ],
+      "expect": "allowed",
+      "given": "a completed document",
+      "when": "the owner forwards it, saves the signed PDF and the certificate to their files and checks the saved PDF",
+      "then": "the forward is in the trail, the files are saved, the saved PDF checks as signed by this workspace and an unsigned PDF as unsigned"
+    },
+    {
+      "id": "S22",
+      "rule": "R14",
+      "covers": [
+        "settings",
+        "checkMail"
+      ],
+      "expect": "allowed",
+      "given": "a workspace that completed a document",
+      "when": "an admin opens the settings and has the mailboxes checked again, and an employee tries the same",
+      "then": "the certificate's fingerprint is shown, members read it without the private key, and the employee's check is refused"
+    },
+    {
+      "id": "S23",
+      "rule": "R2",
+      "covers": [],
+      "expect": "refused",
+      "given": "a PDF the app signed",
+      "when": "bytes inside it change or something is appended",
+      "then": "checking reports the signature broken, or that it no longer covers the whole file"
+    },
+    {
+      "id": "S24",
+      "rule": "R16",
+      "covers": [],
+      "expect": "refused",
+      "given": "a sent document with its trail",
+      "when": "the owner tries to change, delete or add trail entries",
+      "then": "every attempt is refused"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

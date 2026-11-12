@@ -1,0 +1,6 @@
+{
+  "name": "OpenSignature",
+  "subtitle": "Podpisuj PDF-y z zespołem i z każdym przez e-mail",
+  "description": "Prześlij PDF, wybierz, kto podpisuje - współpracowników lub osoby z zewnątrz - i umieść na stronach pola podpisu, inicjałów, daty i tekstu. Podpisujący podpisują po kolei lub jednocześnie; goście dostają osobisty link e-mailem z waszej wspólnej skrzynki i podpisują bez konta. W zestawie odrzucanie, przypomnienia, szablony i dziennik zdarzeń. Gdy wszyscy podpiszą, PDF otrzymuje podpis cyfrowy i certyfikat ukończenia.",
+  "releaseNotes": "OpenSignature jako aplikacja: podpisywanie po kolei lub równolegle, linki dla gości e-mailem, kod weryfikacyjny, odrzucanie, przypomnienia, szablony, dziennik zdarzeń, certyfikat ukończenia i cyfrowo podpisane PDF-y."
+}

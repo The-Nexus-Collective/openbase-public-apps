@@ -1,0 +1,134 @@
+import { defineAction } from '@openbase/app-sdk/server'
+import { f } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { sha256Hex, toBase64 } from '../shared/bytes'
+import type { FieldValue } from '../shared/types'
+import { compose, deliver } from './mail'
+import { byToken, conflict, fieldsOf, invalid, log, notFound, personName, signerName, signersOf } from './model'
+import type { Ctx } from './model'
+import { applyDecline, applySignature, blocked, refuse, signingField } from './sign'
+
+const CODE_MINUTES = 10
+const CODE_TRIES = 5
+/** Guests get the PDF inside the answer; larger ones they get by mail once signed. */
+const MAX_INLINE = 20 * 1024 * 1024
+
+const TOKEN_INPUT = { token: f.string({ required: true, maxLength: 80 }) }
+
+async function guest(ctx: Ctx, token: string) {
+  const found = await byToken(ctx, token)
+  if (!found) throw notFound('Signature request')
+  return found
+}
+
+async function inline(ctx: Ctx, ref: { id: string; size: number } | null | undefined): Promise<string | null> {
+  if (!ref || ref.size > MAX_INLINE) return null
+  return toBase64((await ctx.files.read(ref.id)).bytes)
+}
+
+const codeHash = (signer: string, code: string) => sha256Hex(new TextEncoder().encode(`${signer}:${code}`))
+
+export const signing = defineAction(
+  app,
+  {
+    description: 'What a guest signer sees on the page of their link: the document, its PDF, their fields and whose turn it is',
+    effect: 'read',
+    public: true,
+    input: TOKEN_INPUT,
+  },
+  async (input, ctx) => {
+    const { signer, doc } = await guest(ctx, input.token)
+    const signers = await signersOf(ctx, doc.id)
+    const open = doc.status === 'sent' && signer.status === 'pending'
+    const fields = open ? (await fieldsOf(ctx, doc.id)).filter((x) => x.signer === signer.id).map((x) => signingField(x, true)) : []
+    const completed = doc.status === 'completed'
+    return {
+      document: {
+        title: doc.title,
+        message: doc.message ?? null,
+        status: doc.status,
+        language: doc.language,
+        expiresAt: doc.expiresAt ?? null,
+        sender: (await personName(ctx, doc.owner)) ?? null,
+        verifyEmail: !!doc.verifyEmail,
+      },
+      signer: { name: signer.name ?? null, address: signer.address ?? null, status: signer.status, viewed: !!signer.viewedAt, codeSent: !!signer.codeHash && !!signer.codeUntil && new Date(signer.codeUntil).getTime() > Date.now() },
+      blocked: blocked(doc, signer, signers),
+      signers: await Promise.all(signers.map(async (s) => ({ name: await signerName(ctx, s), status: s.status, me: s.id === signer.id }))),
+      fields,
+      pdf: await inline(ctx, completed ? doc.signed : doc.file),
+      certificate: completed ? await inline(ctx, doc.certificate) : null,
+      names: { file: completed && doc.signed ? doc.signed.name : doc.file.name, certificate: doc.certificate?.name ?? null },
+    }
+  },
+)
+
+export const sendCode = defineAction(
+  app,
+  {
+    description: 'Mails a guest signer the one-time code that confirms their address before they sign, when the document asks for it',
+    effect: 'write',
+    public: true,
+    input: TOKEN_INPUT,
+  },
+  async (input, ctx) => {
+    const { signer, doc } = await guest(ctx, input.token)
+    const reason = blocked(doc, signer, await signersOf(ctx, doc.id))
+    if (reason) refuse(reason)
+    if (!doc.verifyEmail || !signer.address) throw conflict('This document needs no code', 'no_code')
+    const now = Date.now()
+    if (signer.codeUntil && new Date(signer.codeUntil).getTime() - (CODE_MINUTES - 1) * 60_000 > now) throw conflict('A code was sent a moment ago', 'wait')
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0')
+    const until = new Date(now + CODE_MINUTES * 60_000).toISOString()
+    const mail = compose('code', doc.language, { name: signer.name ?? null, sender: (await personName(ctx, doc.owner)) ?? 'OpenSignature', title: doc.title, code })
+    const state = await deliver(ctx, signer.address, mail, `${signer.id}:code:${until}`)
+    if (state !== 'sent') throw conflict('The code could not be mailed; try again later', 'mail_failed')
+    await ctx.db.collection('signers').update(signer.id, { codeHash: await codeHash(signer.id, code), codeUntil: until, codeTries: 0 })
+    await log(ctx, { document: doc.id, kind: 'code_sent', signer })
+    return { sent: true, until }
+  },
+)
+
+export const sign = defineAction(
+  app,
+  {
+    description: 'Signs as a guest signer with the values for their fields; needs their consent and, when the document asks for it, the code from their mail',
+    effect: 'write',
+    public: true,
+    input: {
+      ...TOKEN_INPUT,
+      values: f.json<Record<string, FieldValue>>({ required: true, description: 'What the signer enters, by field id: {"<field id>": {"text": "…"}}, {"checked": true} or {"drawing": {"d": "M10 40 L60 12", "w": 600, "h": 200}}.' }),
+      consent: f.boolean({ required: true }),
+      code: f.string({ maxLength: 12 }),
+    },
+  },
+  async (input, ctx) => {
+    if (!input.consent) throw invalid('Agree to sign electronically first')
+    const { signer, doc } = await guest(ctx, input.token)
+    const reason = blocked(doc, signer, await signersOf(ctx, doc.id))
+    if (reason) refuse(reason)
+    if (doc.verifyEmail) {
+      const valid = !!signer.codeHash && !!signer.codeUntil && new Date(signer.codeUntil).getTime() > Date.now() && (signer.codeTries ?? 0) < CODE_TRIES
+      if (!valid || !input.code || (await codeHash(signer.id, input.code.trim())) !== signer.codeHash) {
+        if (valid) {
+          const tries = (signer.codeTries ?? 0) + 1
+          await ctx.db.collection('signers').update(signer.id, { codeTries: tries })
+        }
+        throw conflict('The code is wrong or no longer valid', 'wrong_code')
+      }
+    }
+    const signed = await applySignature(ctx, signer.id, input.values ?? {})
+    if (doc.verifyEmail) await ctx.db.collection('signers').update(signed.id, { codeHash: null, codeUntil: null })
+    return { status: signed.status }
+  },
+)
+
+export const decline = defineAction(
+  app,
+  { description: 'Declines to sign as a guest signer, with a reason; the document ends for everyone', effect: 'write', public: true, input: { ...TOKEN_INPUT, reason: f.string({ maxLength: 500 }) } },
+  async (input, ctx) => {
+    const { signer } = await guest(ctx, input.token)
+    await applyDecline(ctx, signer.id, input.reason ?? '')
+    return { status: 'declined' }
+  },
+)

@@ -1,0 +1,157 @@
+import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
+import type { RecordOf } from '@openbase/app-sdk'
+import type app from '../openbase.app'
+import { fromBase64, toBase64Url } from '../shared/bytes'
+
+export type Ctx = ActionContext<(typeof app)['collections']>
+type C = (typeof app)['collections']
+export type DocumentRecord = RecordOf<C['documents']>
+export type SignerRecord = RecordOf<C['signers']>
+export type FieldRecord = RecordOf<C['fields']>
+export type ActivityRecord = RecordOf<C['activities']>
+export type SettingsRecord = RecordOf<C['settings']>
+export type KeyRecord = RecordOf<C['keys']>
+
+export const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
+export const notFound = (what: string) => new OpenBaseError(404, 'not_found', `${what} not found`)
+export const conflict = (message: string, code = 'conflict') => new OpenBaseError(409, code, message)
+export const forbidden = (message: string) => new OpenBaseError(403, 'forbidden', message)
+
+/** The platform refused a second record with the same values in a unique key. */
+export const isUnique = (err: unknown): boolean => err instanceof OpenBaseError && err.code === 'conflict' && !!err.issues?.some((i) => i.startsWith('unique'))
+/** Someone changed the record since it was read. */
+export const isStale = (err: unknown): boolean => err instanceof OpenBaseError && err.status === 409 && !isUnique(err)
+
+const PAGE = 500
+
+/** Every record matching `where`, page by page. */
+export async function listAll<K extends keyof C & string>(ctx: Pick<Ctx, 'db'>, collection: K, where: Record<string, unknown>, order: { field: string; direction: 'asc' | 'desc' } = { field: 'createdAt', direction: 'asc' }): Promise<RecordOf<C[K]>[]> {
+  const out: RecordOf<C[K]>[] = []
+  for (let offset = 0; ; offset += PAGE) {
+    const page = (await ctx.db.collection(collection).list({ where: where as never, limit: PAGE, offset, orderBy: order as never })) as RecordOf<C[K]>[]
+    out.push(...page)
+    if (page.length < PAGE) return out
+  }
+}
+
+export async function loadSettings(ctx: Pick<Ctx, 'db'>): Promise<SettingsRecord | null> {
+  const [s] = await ctx.db.collection('settings').list({ where: { scope: 'site' }, limit: 1 })
+  return s ?? null
+}
+
+export async function requireDocument(ctx: Pick<Ctx, 'db'>, id: string): Promise<DocumentRecord> {
+  const doc = await ctx.db.collection('documents').get(id)
+  if (!doc) throw notFound('Document')
+  return doc
+}
+
+/** The signers of a document in signing order. */
+export async function signersOf(ctx: Pick<Ctx, 'db'>, document: string): Promise<SignerRecord[]> {
+  return listAll(ctx, 'signers', { document }, { field: 'position', direction: 'asc' })
+}
+
+export async function fieldsOf(ctx: Pick<Ctx, 'db'>, document: string): Promise<FieldRecord[]> {
+  return listAll(ctx, 'fields', { document })
+}
+
+/** Whose turn it is: everyone still pending when signing in parallel, else the first of them. */
+export function turn(doc: Pick<DocumentRecord, 'order' | 'status'>, signers: SignerRecord[]): SignerRecord[] {
+  if (doc.status !== 'sent') return []
+  const pending = signers.filter((s) => s.status === 'pending')
+  return doc.order === 'parallel' ? pending : pending.slice(0, 1)
+}
+
+export function newSecret(bytes = 32): string {
+  return toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)))
+}
+
+async function mac(linkKey: string, signer: string, nonce: string): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', fromBase64(linkKey) as Uint8Array<ArrayBuffer>, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${signer}:${nonce}`)))
+  return toBase64Url(sig.subarray(0, 24))
+}
+
+/** The secret part of a signer's link: the signer's id and a MAC over it and the link version, keyed by the document. */
+export async function signerToken(doc: Pick<DocumentRecord, 'linkKey'>, signer: Pick<SignerRecord, 'id' | 'nonce'>): Promise<string | null> {
+  if (!doc.linkKey || !signer.nonce) return null
+  return `${signer.id}.${await mac(doc.linkKey, signer.id, signer.nonce)}`
+}
+
+export const TOKEN = /^([0-9a-f-]{36})\.([A-Za-z0-9_-]{32})$/
+
+function same(a: string, b: string): boolean {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
+/** The signer and document a link opens, or null for a wrong, renewed or foreign link. Reads as the app. */
+export async function byToken(ctx: Pick<Ctx, 'db'>, token: string): Promise<{ signer: SignerRecord; doc: DocumentRecord } | null> {
+  const m = TOKEN.exec(token)
+  if (!m) return null
+  const signer = await ctx.db.collection('signers').get(m[1]!)
+  if (!signer?.nonce || signer.person) return null
+  const doc = await ctx.db.collection('documents').get(signer.document)
+  if (!doc?.linkKey || doc.kind !== 'document') return null
+  return same(await mac(doc.linkKey, signer.id, signer.nonce), m[2]!) ? { signer, doc } : null
+}
+
+/** Where signers' links point: the configured public address, else the app's own. */
+export async function siteUrl(ctx: Ctx): Promise<string | null> {
+  const settings = await loadSettings(ctx)
+  const configured = settings?.siteUrl?.trim()
+  if (configured && /^https:\/\//i.test(configured)) return configured.replace(/\/+$/, '')
+  try {
+    const { apiUrl } = await ctx.apiKeys.address()
+    const base = apiUrl.replace(/\/api\/v1\/?$/, '').replace(/\/+$/, '')
+    return /^https?:\/\//.test(base) ? base : null
+  } catch {
+    return null
+  }
+}
+
+export async function signingLink(ctx: Ctx, doc: DocumentRecord, signer: SignerRecord): Promise<string | null> {
+  const token = await signerToken(doc, signer)
+  const base = await siteUrl(ctx)
+  return token && base ? `${base}/s/${token}` : null
+}
+
+/** The person's name as the workspace knows it, for mails and the certificate. */
+export async function personName(ctx: Ctx, id: string | null | undefined): Promise<string | null> {
+  if (!id) return null
+  try {
+    return (await ctx.people.get(id))?.name ?? null
+  } catch {
+    return null
+  }
+}
+
+/** A signer's display name: the member's name, the given name, the address or the role. */
+export async function signerName(ctx: Ctx, s: SignerRecord): Promise<string> {
+  return (s.person ? await personName(ctx, s.person) : null) ?? s.name ?? s.address ?? s.role ?? '—'
+}
+
+export async function log(ctx: Ctx, entry: { document: string; kind: ActivityRecord['kind']; signer?: SignerRecord | null; actor?: string | null; detail?: string | null; sha256?: string | null }): Promise<void> {
+  const s = entry.signer
+  await ctx.db.collection('activities').insert({
+    document: entry.document,
+    kind: entry.kind,
+    ...(s ? { signer: s.id, name: (await signerName(ctx, s)).slice(0, 120), ...(s.address ? { address: s.address } : {}) } : {}),
+    ...(entry.actor ? { actor: entry.actor } : {}),
+    ...(entry.detail ? { detail: entry.detail.slice(0, 500) } : {}),
+    ...(entry.sha256 ? { sha256: entry.sha256 } : {}),
+  })
+}
+
+export function owns(ctx: Ctx, doc: DocumentRecord): boolean {
+  return ctx.user.role !== 'visitor' && doc.owner === ctx.user.id
+}
+
+export function requireOwner(ctx: Ctx, doc: DocumentRecord): void {
+  if (!owns(ctx, doc)) throw forbidden('Only the owner of the document may do this')
+}
+
+export function requireDraft(doc: DocumentRecord): void {
+  if (doc.status !== 'draft') throw conflict('The document was sent already; it can no longer be changed', 'not_draft')
+}

@@ -17,6 +17,7 @@ them against the SDK of the same commit.
 | [`calendar`](calendar/README.md) | OpenCal: a person's calendars and those of shared accounts, planning with guests and video meetings, free times; experimental |
 | [`contacts`](contacts/README.md) | OpenContacts: a person's address books, those of shared accounts and the workspace directory, vCard import and export; experimental |
 | [`meet`](meet/README.md) | OpenTeams: video meetings with waiting room, guests, phone dial-in and recording; experimental |
+| [`signature`](signature/README.md) | OpenSignature: PDFs signed in order or in parallel by members and guests by mail, templates, reminders, audit trail, completion certificate and digitally signed PDFs; built on OpenSign; experimental |
 
 `bundles/<slug>.json` are App Store bundles: one store page for several
 essential apps, e.g. `office` for Docs, Sheets and Slides (the format is in
