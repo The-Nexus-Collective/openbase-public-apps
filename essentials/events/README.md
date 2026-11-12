@@ -1,4 +1,4 @@
-# Events
+# OpenEvents
 
 Events with a public page, reservations and mail. Organizers create an event
 and design its page by talking to a designer agent: they say what they want
@@ -7,7 +7,7 @@ answers with a new version of the landing page and its reservation form.
 There is no section editor; pointing at an element in the preview aims the
 next request at it. Visitors reserve seats per ticket, a full ticket keeps a
 waiting list, guests get their confirmation with QR code and calendar file by
-mail, and organizers check them in at the door. Events is an official
+mail, and organizers check them in at the door. OpenEvents is an official
 Openbase.one app that workspaces install from the App Store.
 
 ## The page

@@ -12,7 +12,7 @@ them against the SDK of the same commit.
 | [`docs`](docs/README.md) | OpenDocs: Word documents in Drive (`.docx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle; preinstalled |
 | [`sheets`](sheets/README.md) | OpenSheets: Excel workbooks in Drive (`.xlsx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle; preinstalled |
 | [`slides`](slides/README.md) | OpenSlides: PowerPoint presentations in Drive (`.pptx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle; preinstalled |
-| [`events`](events/README.md) | Events with a public page designed by talking to an agent, reservations with tickets and waiting list, confirmation and reminder mails, guest list and check-in |
+| [`events`](events/README.md) | OpenEvents: events with a public page designed by talking to an agent, reservations with tickets and waiting list, confirmation and reminder mails, guest list and check-in |
 
 `bundles/<slug>.json` are App Store bundles: one store page for several
 essential apps, e.g. `office` for Docs, Sheets and Slides (the format is in

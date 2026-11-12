@@ -168,7 +168,7 @@ export const exports = defineCollection({
 })
 
 export default defineApp({
-  name: 'Events',
+  name: 'OpenEvents',
   description: 'Event pages a designer agent builds from what you tell it, reservations with waiting lists, and the mails guests get.',
   subtitle: 'Event pages and reservations',
   icon: 'calendar',

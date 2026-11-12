@@ -116,7 +116,7 @@ export function ics(e: IcsInput): Uint8Array {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Openbase.one//Events//EN',
+    'PRODID:-//Openbase.one//OpenEvents//EN',
     'CALSCALE:GREGORIAN',
     `METHOD:${e.cancelled ? 'CANCEL' : 'PUBLISH'}`,
     'BEGIN:VEVENT',
