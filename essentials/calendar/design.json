@@ -1,0 +1,442 @@
+{
+  "summary": "The calendar of every person in the workspace: see their own calendars and those of shared accounts in day, three-day, week, month and schedule views, plan events with repetition, guests, reminders and a video meeting, answer invitations, find times when colleagues are free, and move events by dragging. The events stay in the OS calendars (CalDAV, so phones and desktop programs see the same); the app keeps only each person's display preferences and the video meetings it created for events.",
+  "collections": {
+    "prefs": {
+      "label": "Calendar preferences",
+      "classification": "personal",
+      "writes": "direct",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "view": {
+          "type": "enum",
+          "values": [
+            "day",
+            "3day",
+            "week",
+            "month",
+            "schedule"
+          ],
+          "label": "View"
+        },
+        "phoneView": {
+          "type": "enum",
+          "values": [
+            "day",
+            "3day",
+            "week",
+            "month",
+            "schedule"
+          ],
+          "label": "View on a phone"
+        },
+        "weekStart": {
+          "type": "enum",
+          "values": [
+            "monday",
+            "sunday",
+            "saturday"
+          ],
+          "label": "Week starts on"
+        },
+        "duration": {
+          "type": "number",
+          "integer": true,
+          "min": 5,
+          "max": 480,
+          "label": "Default length in minutes"
+        },
+        "video": {
+          "type": "boolean",
+          "label": "Add a video meeting to new events with guests"
+        },
+        "weekends": {
+          "type": "boolean",
+          "label": "Show weekends"
+        },
+        "declined": {
+          "type": "boolean",
+          "label": "Show declined events"
+        },
+        "reminder": {
+          "type": "number",
+          "integer": true,
+          "min": -1,
+          "max": 10080,
+          "label": "Default reminder in minutes before (-1: none)"
+        }
+      },
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      }
+    },
+    "calendarPrefs": {
+      "label": "Calendar display",
+      "classification": "personal",
+      "writes": "direct",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "calendar": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Calendar id"
+        },
+        "hidden": {
+          "type": "boolean",
+          "label": "Hidden"
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 9,
+          "label": "Colour (hex)"
+        }
+      },
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      }
+    },
+    "calls": {
+      "label": "Video meetings of events",
+      "classification": "personal",
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Title"
+        },
+        "calendar": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Calendar id"
+        },
+        "uid": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Event UID"
+        },
+        "start": {
+          "type": "datetime",
+          "label": "Starts"
+        },
+        "end": {
+          "type": "datetime",
+          "label": "Ends"
+        },
+        "organizer": {
+          "type": "person",
+          "required": true,
+          "label": "Organizer"
+        },
+        "members": {
+          "type": "people",
+          "label": "Invited members who joined"
+        }
+      },
+      "access": {
+        "owner": "organizer",
+        "read": [
+          "owner",
+          "field:members"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      }
+    }
+  },
+  "actions": {
+    "overview": {
+      "effect": "read",
+      "description": "The person's calendars (own and those of shared accounts) with the addresses invitations reach them at"
+    },
+    "events": {
+      "effect": "read",
+      "description": "Events of all the person's calendars between two times, each occurrence of a series on its own, with public holidays of the workspace"
+    },
+    "event": {
+      "effect": "read",
+      "description": "One event with its repetition rule and the person's reminders"
+    },
+    "save": {
+      "effect": "write",
+      "description": "Creates an event or changes one, a single occurrence or the following ones of a series; guests are invited and told about changes"
+    },
+    "remove": {
+      "effect": "write",
+      "description": "Deletes an event, one occurrence or the following ones of a series; guests are told. For an invitation it declines"
+    },
+    "restore": {
+      "effect": "write",
+      "description": "Puts back an event exactly as it was, e.g. to undo a change or a deletion"
+    },
+    "source": {
+      "effect": "read",
+      "description": "The stored iCalendar of an event, to undo a change"
+    },
+    "respond": {
+      "effect": "write",
+      "description": "Answers an invitation: yes, maybe or no; the organizer is told"
+    },
+    "freeBusy": {
+      "effect": "read",
+      "description": "Busy times of people in the workspace, to find a time; addresses outside it answer nothing"
+    },
+    "suggest": {
+      "effect": "read",
+      "description": "People to invite: colleagues from the workspace directory and the person's contacts"
+    },
+    "createCalendar": {
+      "effect": "write",
+      "description": "Creates another calendar in the person's account or a shared account they belong to"
+    },
+    "call": {
+      "effect": "read",
+      "description": "The video meeting of an event: title, time and whether the person moderates it"
+    },
+    "join": {
+      "effect": "write",
+      "description": "Lets an invited colleague into the video meeting of an event in their calendar; returns the meeting once they may join, null while being let in"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "An event keeps its local time when the clocks change: a weekly meeting at 09:00 stays at 09:00 in summer and winter.",
+      "enforcedBy": [
+        "save"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Changing one occurrence of a series leaves the other occurrences as they were.",
+      "enforcedBy": [
+        "save"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Changing an occurrence and the following ones ends the series before it and continues it as a new series.",
+      "enforcedBy": [
+        "save"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Deleting one occurrence skips only that one; deleting from the first occurrence on removes the whole series.",
+      "enforcedBy": [
+        "remove"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "All-day events are stored as dates, so they fall on the same days in every time zone.",
+      "enforcedBy": [
+        "save"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Events at the same time are drawn next to each other, never on top of each other.",
+      "enforcedBy": [
+        "events"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "A person's calendar preferences are theirs alone: nobody else reads or changes them.",
+      "enforcedBy": [
+        "prefs.access",
+        "calendarPrefs.access"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Events are reached only in the calendars the person has; others are neither read nor changed.",
+      "enforcedBy": [
+        "events",
+        "event",
+        "save",
+        "remove",
+        "respond"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "An event cannot end before it starts.",
+      "enforcedBy": [
+        "save"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Every change to an event can be undone: the event is put back exactly as it was.",
+      "enforcedBy": [
+        "source",
+        "restore"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "The video meeting of an event is seen only by its organizer and the invited colleagues who hold the invitation in their calendar.",
+      "enforcedBy": [
+        "calls.access",
+        "join"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "given": "a weekly meeting on Mondays at 09:00 Berlin time, starting before the change to winter time",
+      "when": "the occurrences after the change are listed",
+      "then": "they still start at 09:00 local time",
+      "covers": [
+        "save"
+      ]
+    },
+    {
+      "id": "S2",
+      "rule": "R2",
+      "given": "a weekly meeting",
+      "when": "one occurrence is moved and renamed",
+      "then": "only that occurrence changes; the next one is unchanged",
+      "covers": [
+        "save"
+      ]
+    },
+    {
+      "id": "S3",
+      "rule": "R3",
+      "given": "a weekly meeting",
+      "when": "an occurrence and the following ones are renamed",
+      "then": "the old series ends before it and a new series with its own id starts there",
+      "covers": [
+        "save"
+      ]
+    },
+    {
+      "id": "S4",
+      "rule": "R4",
+      "given": "a weekly meeting",
+      "when": "one occurrence is deleted, or the first one and all following",
+      "then": "only that occurrence is skipped, or nothing remains",
+      "covers": [
+        "remove"
+      ]
+    },
+    {
+      "id": "S5",
+      "rule": "R5",
+      "given": "no event",
+      "when": "an all-day event with a reminder a day before is created",
+      "then": "it is stored as dates and keeps the reminder",
+      "covers": [
+        "save",
+        "event"
+      ]
+    },
+    {
+      "id": "S6",
+      "rule": "R6",
+      "given": "two overlapping events and one later",
+      "when": "the day is laid out",
+      "then": "the overlapping ones share the width, the later one takes all of it",
+      "covers": [
+        "events"
+      ]
+    },
+    {
+      "id": "S7",
+      "rule": "R7",
+      "given": "a person saved calendar preferences",
+      "when": "a colleague lists or changes them",
+      "then": "the colleague sees none and is refused"
+    },
+    {
+      "id": "S8",
+      "rule": "R8",
+      "expect": "refused",
+      "given": "a calendar the person does not have",
+      "when": "they list, open, save, delete or answer events in it",
+      "then": "every call is refused",
+      "covers": [
+        "overview",
+        "events",
+        "event",
+        "save",
+        "remove",
+        "respond"
+      ]
+    },
+    {
+      "id": "S9",
+      "rule": "R9",
+      "expect": "refused",
+      "given": "no event",
+      "when": "an event ending before its start is saved",
+      "then": "it is refused",
+      "covers": [
+        "save"
+      ]
+    },
+    {
+      "id": "S10",
+      "rule": "R10",
+      "given": "a person with their own calendar",
+      "when": "they create an event, change it, undo the change and delete it",
+      "then": "the undo restores the original and the deletion removes it",
+      "covers": [
+        "overview",
+        "save",
+        "events",
+        "source",
+        "event",
+        "restore",
+        "remove",
+        "suggest",
+        "freeBusy",
+        "call",
+        "createCalendar"
+      ]
+    },
+    {
+      "id": "S11",
+      "rule": "R11",
+      "covers": [
+        "join",
+        "call"
+      ],
+      "expect": "refused",
+      "given": "a meeting the colleague is not invited to",
+      "when": "the colleague lists meetings or asks to join one through a calendar that is not theirs",
+      "then": "they see none and are refused"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

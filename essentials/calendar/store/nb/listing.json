@@ -1,0 +1,6 @@
+{
+  "name": "OpenCal",
+  "subtitle": "Kalenderne dine og teamets",
+  "description": "Se dine egne kalendere og kalenderne til delte kontoer som dag, tre dager, uke, måned eller oversikt. Planlegg avtaler med gjentakelse, gjester, påminnelser og videomøte, svar på invitasjoner, finn tider da kollegaer er ledige og flytt avtaler ved å dra dem. Kalenderne bruker CalDAV, så telefonen og kalenderprogrammer viser det samme.",
+  "releaseNotes": "OpenCal som eksperimentell app: kalendervisninger, planlegging med gjester og videomøter, invitasjoner og ledige tider."
+}

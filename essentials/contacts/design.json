@@ -1,0 +1,545 @@
+{
+  "summary": "The address book of every person in the workspace: their own contacts, those of shared accounts and the workspace directory, with search, favourites, labels, a full editor, merging of duplicates, and import and export of vCard files. The contacts stay in the OS address books (CardDAV, so phones and desktop programs see the same); the app keeps only each person's favourites, labels and preferences.",
+  "collections": {
+    "prefs": {
+      "label": "Contact preferences",
+      "classification": "personal",
+      "writes": "direct",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "sortBy": {
+          "type": "enum",
+          "values": [
+            "first",
+            "last"
+          ],
+          "label": "Sort by first or last name"
+        },
+        "nameFormat": {
+          "type": "enum",
+          "values": [
+            "first",
+            "last"
+          ],
+          "label": "Show first name or last name first"
+        },
+        "directory": {
+          "type": "boolean",
+          "label": "Show the workspace directory in the list"
+        }
+      }
+    },
+    "starred": {
+      "label": "Favourite contacts",
+      "classification": "personal",
+      "writes": "direct",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "unique": [
+        [
+          "person",
+          "addressbook",
+          "uid"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "addressbook": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Address book id"
+        },
+        "uid": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Contact UID"
+        }
+      }
+    },
+    "labels": {
+      "label": "Contact labels",
+      "classification": "personal",
+      "writes": "direct",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "unique": [
+        [
+          "person",
+          "name"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Name"
+        }
+      }
+    },
+    "labelled": {
+      "label": "Contacts in labels",
+      "classification": "personal",
+      "writes": "direct",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "unique": [
+        [
+          "label",
+          "addressbook",
+          "uid"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "label": {
+          "type": "ref",
+          "collection": "labels",
+          "required": true,
+          "label": "Label"
+        },
+        "addressbook": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Address book id"
+        },
+        "uid": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Contact UID"
+        }
+      }
+    },
+    "dismissed": {
+      "label": "Dismissed duplicate suggestions",
+      "classification": "personal",
+      "writes": "direct",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "unique": [
+        [
+          "person",
+          "group"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "group": {
+          "type": "string",
+          "required": true,
+          "maxLength": 4000,
+          "label": "The contacts of the suggestion"
+        }
+      }
+    }
+  },
+  "actions": {
+    "overview": {
+      "effect": "read",
+      "description": "The person's address books: their own, those of shared accounts they belong to, and the workspace directory"
+    },
+    "list": {
+      "effect": "read",
+      "description": "Contacts ordered by name, from all address books or one, optionally matching a search; the workspace directory only when asked for"
+    },
+    "contact": {
+      "effect": "read",
+      "description": "One contact with all its fields"
+    },
+    "save": {
+      "effect": "write",
+      "description": "Creates a contact or changes one, optionally moving it to another address book; a newer version is never overwritten"
+    },
+    "remove": {
+      "effect": "write",
+      "description": "Deletes contacts from their address books"
+    },
+    "source": {
+      "effect": "read",
+      "description": "The stored vCards of contacts, to undo a change or a deletion"
+    },
+    "restore": {
+      "effect": "write",
+      "description": "Puts contacts back exactly as they were, to undo a change, a deletion or a merge"
+    },
+    "import": {
+      "effect": "write",
+      "description": "Adds contacts from a vCard file to an address book"
+    },
+    "export": {
+      "effect": "read",
+      "description": "Contacts as a vCard file: the ones named, one address book, or all"
+    },
+    "duplicates": {
+      "effect": "read",
+      "description": "Contacts that look like the same person: same mail address, phone number or full name"
+    },
+    "merge": {
+      "effect": "write",
+      "description": "Merges contacts that are the same person into one, keeping every address and number"
+    },
+    "createBook": {
+      "effect": "write",
+      "description": "Creates another address book in the person's account or a shared account they belong to"
+    },
+    "marks": {
+      "effect": "read",
+      "description": "The person's favourite contacts, labels and which contacts carry which label"
+    },
+    "star": {
+      "effect": "write",
+      "description": "Marks contacts as favourites or takes the mark off"
+    },
+    "label": {
+      "effect": "write",
+      "description": "Puts a label on contacts or takes it off"
+    },
+    "deleteLabel": {
+      "effect": "write",
+      "description": "Deletes a label; the contacts stay"
+    },
+    "restoreLabel": {
+      "effect": "write",
+      "description": "Brings a deleted label back onto its contacts"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A contact needs at least a name, a company, a mail address or a phone number; mail addresses and phone numbers must be well-formed.",
+      "enforcedBy": [
+        "save"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A contact edited on a phone or another program keeps everything the app does not show (photo, custom fields) when it is changed here.",
+      "enforcedBy": [
+        "save",
+        "merge"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A newer version of a contact is never overwritten by an older edit: the person is told and opens it again.",
+      "enforcedBy": [
+        "save",
+        "merge"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The workspace directory is kept by the system: it can be read and copied into one's own contacts, never changed.",
+      "enforcedBy": [
+        "save",
+        "remove",
+        "restore",
+        "import",
+        "merge"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Contacts are reached only in the address books the person has; others are neither read nor changed.",
+      "enforcedBy": [
+        "list",
+        "contact",
+        "save",
+        "remove",
+        "source",
+        "export"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Deleting, editing and merging can be undone: the contacts come back exactly as they were.",
+      "enforcedBy": [
+        "source",
+        "restore"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Merging keeps every mail address, phone number, postal address and website of the merged contacts.",
+      "enforcedBy": [
+        "merge",
+        "duplicates"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Importing a file adds its contacts; a card with the UID of an existing contact replaces it instead of creating a duplicate.",
+      "enforcedBy": [
+        "import"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Favourites, labels, preferences and dismissed suggestions are the person's own: nobody else reads or changes them.",
+      "enforcedBy": [
+        "prefs.access",
+        "starred.access",
+        "labels.access",
+        "labelled.access",
+        "dismissed.access"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "A label name is used once per person.",
+      "enforcedBy": [
+        "labels.unique"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Favourites and labels follow a contact: they move with it to another address book or into a merged contact, go with it when it is deleted and come back with the undo.",
+      "enforcedBy": [
+        "save",
+        "merge",
+        "remove",
+        "restore",
+        "star",
+        "label"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "Deleting a label leaves its contacts; the undo puts the label back on the same contacts.",
+      "enforcedBy": [
+        "deleteLabel",
+        "restoreLabel"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "A birthday may be given without a year.",
+      "enforcedBy": [
+        "save"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R2",
+      "given": "a vCard from a phone with a photo and a custom field",
+      "when": "its name and phone number are changed in the app",
+      "then": "the photo and the custom field are still on the card",
+      "covers": [
+        "save"
+      ]
+    },
+    {
+      "id": "S2",
+      "rule": "R7",
+      "given": "two cards of the same person with different mail addresses",
+      "when": "they are merged",
+      "then": "the merged card has both addresses",
+      "covers": [
+        "merge"
+      ]
+    },
+    {
+      "id": "S3",
+      "rule": "R8",
+      "given": "a vCard file exported from another program with folded lines, quoted-printable text and a birthday without year",
+      "when": "it is read",
+      "then": "every contact is found with its fields",
+      "covers": [
+        "import",
+        "export"
+      ]
+    },
+    {
+      "id": "S4",
+      "rule": "R11",
+      "given": "a contact with a birthday on 5 March without a year",
+      "when": "it is written as vCard 3.0 and 4.0",
+      "then": "the birthday is kept without a year",
+      "covers": [
+        "save"
+      ]
+    },
+    {
+      "id": "S5",
+      "rule": "R9",
+      "given": "a person with favourites, labels and preferences",
+      "when": "a colleague lists or changes them",
+      "then": "the colleague sees none and changes nothing",
+      "expect": "refused"
+    },
+    {
+      "id": "S6",
+      "rule": "R1",
+      "given": "a person creating a contact",
+      "when": "it has neither name, company, mail address nor phone number, or a broken mail address",
+      "then": "it is refused",
+      "covers": [
+        "save"
+      ],
+      "expect": "refused"
+    },
+    {
+      "id": "S7",
+      "rule": "R5",
+      "given": "address books of other people",
+      "when": "a person reads, changes, deletes or exports contacts there",
+      "then": "it is refused",
+      "covers": [
+        "list",
+        "contact",
+        "save",
+        "remove",
+        "source",
+        "export",
+        "restore",
+        "import",
+        "merge",
+        "createBook"
+      ],
+      "expect": "refused"
+    },
+    {
+      "id": "S8",
+      "rule": "R6",
+      "given": "a person with an address book",
+      "when": "they create a contact, change it, undo the change, find duplicates and delete it",
+      "then": "every step shows in the list and the undo brings back the old version",
+      "covers": [
+        "overview",
+        "list",
+        "contact",
+        "save",
+        "source",
+        "restore",
+        "duplicates",
+        "export",
+        "remove"
+      ]
+    },
+    {
+      "id": "S9",
+      "rule": "R10",
+      "given": "a label \"Familie\"",
+      "when": "the person creates another label \"Familie\"",
+      "then": "it is refused",
+      "expect": "refused"
+    },
+    {
+      "id": "S12",
+      "rule": "R12",
+      "given": "a starred contact with a label",
+      "when": "it is deleted and the deletion undone",
+      "then": "it is starred and labelled again",
+      "covers": [
+        "marks",
+        "star",
+        "label",
+        "remove",
+        "restore"
+      ]
+    },
+    {
+      "id": "S13",
+      "rule": "R13",
+      "given": "a label on two contacts",
+      "when": "the label is deleted and the deletion undone",
+      "then": "both contacts carry the label again",
+      "covers": [
+        "deleteLabel",
+        "restoreLabel",
+        "marks"
+      ]
+    },
+    {
+      "id": "S10",
+      "rule": "R3",
+      "given": "a contact changed on a phone after the person opened it",
+      "when": "the person saves their older edit",
+      "then": "it is refused as a conflict and the phone version stays",
+      "covers": [
+        "save"
+      ],
+      "expect": "refused"
+    },
+    {
+      "id": "S11",
+      "rule": "R4",
+      "given": "the workspace directory",
+      "when": "a person changes, deletes or merges a directory entry, or imports into it",
+      "then": "it is refused",
+      "covers": [
+        "save",
+        "remove",
+        "merge",
+        "import"
+      ],
+      "expect": "refused"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

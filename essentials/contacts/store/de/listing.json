@@ -1,0 +1,6 @@
+{
+  "name": "OpenContacts",
+  "subtitle": "Die Menschen, mit denen du zu tun hast",
+  "description": "Deine eigenen Kontakte, die geteilter Konten und das Verzeichnis des Workspace in einem Adressbuch. Suche, markiere Favoriten, ordne mit Labels, bearbeite jedes Detail, führe Duplikate zusammen und importiere oder exportiere vCard-Dateien. Die Adressbücher sprechen CardDAV, Handy und Programme sehen dieselben Kontakte.",
+  "releaseNotes": "OpenContacts als experimentelle App: Adressbücher, Verzeichnis, Favoriten, Labels, Duplikate sowie vCard-Import und -Export."
+}

@@ -1,0 +1,414 @@
+{
+  "summary": "Mail for every person in the workspace: read, search, sort and answer the mail of their own mailbox and of the shared mailboxes they belong to, write new mail with attachments, answer calendar invitations that come by mail, and keep a signature and a few personal preferences. The mail itself stays in the OS mailboxes; the app keeps only each person's settings and the files they opened or attached.",
+  "collections": {
+    "settings": {
+      "label": "Mail settings",
+      "classification": "personal",
+      "writes": "direct",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "signature": {
+          "type": "text",
+          "maxLength": 4000,
+          "label": "Signature (Markdown)"
+        },
+        "undoSeconds": {
+          "type": "number",
+          "min": 0,
+          "max": 30,
+          "integer": true,
+          "label": "Seconds to undo a send"
+        },
+        "density": {
+          "type": "enum",
+          "values": [
+            "comfortable",
+            "compact"
+          ],
+          "label": "List density"
+        },
+        "detectBookings": {
+          "type": "boolean",
+          "label": "Recognise bookings in mail with AI"
+        }
+      },
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      }
+    },
+    "files": {
+      "label": "Mail files",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "file": {
+          "type": "file",
+          "label": "File"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "File name"
+        },
+        "messageId": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Message-ID of the mail it came with"
+        },
+        "part": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Attachment number in that mail"
+        },
+        "purpose": {
+          "type": "enum",
+          "values": [
+            "received",
+            "outgoing"
+          ],
+          "required": true,
+          "label": "Purpose"
+        }
+      },
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "actions"
+    },
+    "bookings": {
+      "label": "Bookings found in mail",
+      "classification": "personal",
+      "unique": [
+        [
+          "person",
+          "message"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "message": {
+          "type": "string",
+          "required": true,
+          "maxLength": 500,
+          "label": "Message-ID of the mail"
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "markup",
+            "ai",
+            "none"
+          ],
+          "required": true,
+          "label": "Read from"
+        },
+        "items": {
+          "type": "json",
+          "label": "Legs, stays and reservations the mail confirms"
+        },
+        "hidden": {
+          "type": "boolean",
+          "label": "The person said the bookings are wrong"
+        }
+      },
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      }
+    }
+  },
+  "actions": {
+    "overview": {
+      "effect": "read",
+      "description": "The person's mail accounts (own and shared) with their folders and unread counts"
+    },
+    "messages": {
+      "effect": "read",
+      "description": "Lists mail in a folder, newest first, optionally only unread or matching words; `before` pages to older mail"
+    },
+    "starred": {
+      "effect": "read",
+      "description": "Starred mail of one account across its folders"
+    },
+    "search": {
+      "effect": "read",
+      "description": "Searches every folder of one account except trash and spam"
+    },
+    "message": {
+      "effect": "read",
+      "description": "One mail with its text, attachments and a calendar invitation it carries"
+    },
+    "thread": {
+      "effect": "read",
+      "description": "The conversation a mail belongs to"
+    },
+    "flag": {
+      "effect": "write",
+      "description": "Marks mail read or unread, starred or not, or labels it"
+    },
+    "move": {
+      "effect": "write",
+      "description": "Moves mail to another folder of the same account: archive, spam, inbox or any folder"
+    },
+    "remove": {
+      "effect": "write",
+      "description": "Moves mail to the trash, or deletes it for good from the trash"
+    },
+    "send": {
+      "effect": "write",
+      "description": "Sends a mail: new, as a reply or forwarded, with attachments; the same key sends once"
+    },
+    "saveDraft": {
+      "effect": "write",
+      "description": "Saves the mail being written as a draft and replaces its previous version"
+    },
+    "discardDraft": {
+      "effect": "write",
+      "description": "Deletes a draft for good"
+    },
+    "draft": {
+      "effect": "read",
+      "description": "Opens a draft to continue writing it"
+    },
+    "suggest": {
+      "effect": "read",
+      "description": "People and addresses for a recipient field, from the address books and the workspace directory"
+    },
+    "openAttachment": {
+      "effect": "write",
+      "description": "Keeps an attachment as a file the person can open, preview or save"
+    },
+    "respond": {
+      "effect": "write",
+      "description": "Answers a calendar invitation that came by mail"
+    },
+    "bookings": {
+      "effect": "read",
+      "description": "The trips, stays and reservations a mail confirms, read from its markup or once with AI, and whether each is in the person’s calendar"
+    },
+    "addBooking": {
+      "effect": "write",
+      "description": "Puts one booking a mail confirms into the person’s calendar, or updates the entry made for it before"
+    },
+    "removeBooking": {
+      "effect": "write",
+      "description": "Takes the calendar entry made for a booking out of the person’s calendar again"
+    },
+    "hideBookings": {
+      "effect": "write",
+      "description": "Hides the bookings recognised in a mail when they are wrong, or shows them again"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A person's mail settings are theirs alone: nobody else reads or changes them.",
+      "enforcedBy": [
+        "settings.access"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Undoing a send is possible for at most 30 seconds.",
+      "enforcedBy": [
+        "settings.undoSeconds"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Mail goes only to valid addresses and to at least one recipient.",
+      "enforcedBy": [
+        "send"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The same send handed over twice goes out once.",
+      "enforcedBy": [
+        "send"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Kept attachments belong to the person who opened them and change only through the app's actions.",
+      "enforcedBy": [
+        "files.access",
+        "files.writes"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "Mail is reached only in the mailboxes the person belongs to; a person without a mailbox sees none.",
+      "enforcedBy": [
+        "overview",
+        "messages",
+        "message"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Bookings are recognised only in mail the person can read, kept as their own, and reach only their own calendar; the AI reads a mail at most once and not at all when the person turned it off.",
+      "enforcedBy": [
+        "bookings",
+        "addBooking",
+        "removeBooking",
+        "hideBookings"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "given": "a person saved a signature",
+      "when": "a colleague lists the mail settings",
+      "then": "the colleague sees none of them and cannot change them"
+    },
+    {
+      "id": "S2",
+      "rule": "R2",
+      "expect": "refused",
+      "given": "no settings",
+      "when": "a person sets 45 seconds to undo a send",
+      "then": "the setting is refused"
+    },
+    {
+      "id": "S3",
+      "rule": "R3",
+      "covers": [
+        "send",
+        "saveDraft"
+      ],
+      "expect": "refused",
+      "given": "a person writes a mail",
+      "when": "they send it to something that is not an address, or to nobody",
+      "then": "nothing is sent and they are told why"
+    },
+    {
+      "id": "S4",
+      "rule": "R6",
+      "covers": [
+        "overview",
+        "messages",
+        "starred",
+        "search",
+        "message",
+        "thread",
+        "draft"
+      ],
+      "given": "a person without a mailbox",
+      "when": "they open their mail, a folder, starred mail, a search, a mail, a conversation or a draft",
+      "then": "they see no accounts and every folder or mail is refused as not theirs"
+    },
+    {
+      "id": "S5",
+      "rule": "R6",
+      "covers": [
+        "flag",
+        "move",
+        "remove",
+        "discardDraft",
+        "openAttachment",
+        "respond"
+      ],
+      "expect": "refused",
+      "given": "a person without a mailbox",
+      "when": "they mark, move, delete mail, discard a draft, open an attachment or answer an invitation in a folder that is not theirs",
+      "then": "each change is refused"
+    },
+    {
+      "id": "S6",
+      "covers": [
+        "suggest"
+      ],
+      "given": "a person types into a recipient field",
+      "when": "they type a name",
+      "then": "they get matching people with their addresses, at most eight"
+    },
+    {
+      "id": "S7",
+      "rule": "R5",
+      "given": "a person",
+      "when": "they try to write a kept attachment record directly",
+      "then": "it is refused"
+    },
+    {
+      "id": "S8",
+      "rule": "R4",
+      "covers": [
+        "send"
+      ],
+      "expect": "refused",
+      "given": "a person without a mailbox",
+      "when": "they send the same mail twice with one key",
+      "then": "both answers are the same refusal and nothing goes out"
+    },
+    {
+      "id": "S9",
+      "rule": "R7",
+      "covers": [
+        "bookings",
+        "addBooking",
+        "hideBookings"
+      ],
+      "expect": "refused",
+      "given": "a mail in a mailbox the person does not belong to",
+      "when": "they ask for its bookings, put one in their calendar or hide them",
+      "then": "each is refused and nothing is read or written"
+    },
+    {
+      "id": "S10",
+      "rule": "R7",
+      "covers": [
+        "removeBooking"
+      ],
+      "expect": "allowed",
+      "given": "a booking that was never put in the calendar",
+      "when": "the person takes it out of their calendar",
+      "then": "nothing changes and the answer says nothing was removed"
+    },
+    {
+      "id": "S11",
+      "rule": "R7",
+      "covers": [
+        "bookings"
+      ],
+      "expect": "refused",
+      "given": "bookings another person kept for their mail",
+      "when": "they write kept bookings directly or a colleague lists them",
+      "then": "writing is refused and the colleague sees none"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

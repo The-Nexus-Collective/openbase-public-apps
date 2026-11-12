@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest'
+import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
+import app from '../openbase.app'
+import { detailOf, editEvent, newEvent, nextStart, parse, remindersOf, removeOccurrences } from '../server/ics'
+import { layoutDay, segments, type GridEvent } from '../src/canvas/grid-model'
+
+type Failure = { status?: number; code?: string; message?: string }
+
+async function failure(call: Promise<unknown>): Promise<Failure> {
+  try {
+    await call
+  } catch (err) {
+    return err as Failure
+  }
+  throw new Error('expected the call to be refused')
+}
+
+const ZONE = 'Europe/Berlin'
+const ORGANIZER = { address: 'ada@example.com', name: 'Ada' }
+let uidCounter = 0
+const newUid = () => `split-${++uidCounter}@test`
+
+function weekly() {
+  // Monday 19 October 2026, 09:00 summer time (07:00 UTC); clocks go back on 25 October.
+  return newEvent({ title: 'Weekly', start: '2026-10-19T07:00:00.000Z', end: '2026-10-19T07:30:00.000Z', rrule: 'FREQ=WEEKLY;BYDAY=MO', reminders: [10] }, { uid: 'weekly@test', timeZone: ZONE, organizer: ORGANIZER })
+}
+
+const occurrence = (start: string, minutes = 30) => ({ start, end: new Date(new Date(start).getTime() + minutes * 60_000).toISOString(), allDay: false })
+
+describe('calendar', () => {
+
+  it('[S1] a weekly meeting stays at 09:00 local time across the change to winter time', () => {
+    const ics = weekly()
+    expect(ics).toContain('BEGIN:VTIMEZONE')
+    expect(ics).toMatch(/DTSTART;TZID=Europe\/Berlin:20261019T090000/)
+    expect(nextStart(ics, new Date('2026-10-18T00:00:00Z'))?.start).toBe('2026-10-19T07:00:00.000Z')
+    expect(nextStart(ics, new Date('2026-10-27T00:00:00Z'))?.start).toBe('2026-11-02T08:00:00.000Z')
+  })
+
+  it('[S2] changing only one occurrence leaves the series as it was', () => {
+    const at = '2026-10-26T08:00:00.000Z'
+    const r = editEvent(weekly(), { title: 'Moved once', start: '2026-10-26T13:00:00.000Z', end: '2026-10-26T13:30:00.000Z' }, { scope: 'one', recurrenceId: at, occurrence: occurrence(at), timeZone: ZONE, organizer: ORGANIZER, newUid })
+    expect(r.split).toBeUndefined()
+    const events = parse(r.ics).getAllSubcomponents('vevent')
+    expect(events).toHaveLength(2)
+    const master = events.find((e) => !e.hasProperty('recurrence-id'))!
+    expect(master.getFirstPropertyValue('summary')).toBe('Weekly')
+    expect(nextStart(r.ics, new Date('2026-10-26T00:00:00Z'))).toMatchObject({ start: '2026-10-26T13:00:00.000Z', title: 'Moved once' })
+    expect(nextStart(r.ics, new Date('2026-10-27T00:00:00Z'))?.start).toBe('2026-11-02T08:00:00.000Z')
+  })
+
+  it('[S3] "this and following" ends the old series and starts a new one', () => {
+    const at = '2026-11-09T08:00:00.000Z'
+    const r = editEvent(weekly(), { title: 'New era' }, { scope: 'following', recurrenceId: at, occurrence: occurrence(at), timeZone: ZONE, organizer: ORGANIZER, newUid })
+    expect(r.split).toBeDefined()
+    expect(r.ics).toMatch(/RRULE:FREQ=WEEKLY;[^\r\n]*UNTIL=/)
+    expect(nextStart(r.ics, new Date('2026-11-03T00:00:00Z'))).toBeNull()
+    expect(nextStart(r.split!.ics, new Date('2026-11-01T00:00:00Z'))).toMatchObject({ start: at, title: 'New era' })
+    expect(r.split!.ics).toContain(`UID:${r.split!.uid}`)
+  })
+
+  it('[S4] deleting one occurrence skips it, deleting the first one and following removes all', () => {
+    const at = '2026-10-26T08:00:00.000Z'
+    const one = removeOccurrences(weekly(), at, 'one')!
+    expect(one).toContain('EXDATE')
+    expect(nextStart(one, new Date('2026-10-20T00:00:00Z'))?.start).toBe('2026-11-02T08:00:00.000Z')
+    expect(removeOccurrences(weekly(), '2026-10-19T07:00:00.000Z', 'following')).toBeNull()
+  })
+
+  it('[S5] an all-day event is stored as dates and its reminder is kept', () => {
+    const ics = newEvent({ title: 'Heiligabend', start: '2026-12-24', end: '2026-12-25', allDay: true, reminders: [1440] }, { uid: 'xmas@test', timeZone: ZONE, organizer: ORGANIZER })
+    expect(ics).toMatch(/DTSTART;VALUE=DATE:20261224/)
+    expect(ics).toMatch(/DTEND;VALUE=DATE:20261225/)
+    const master = parse(ics).getFirstSubcomponent('vevent')!
+    expect(remindersOf(master)).toEqual([1440])
+    const d = detailOf(ics, { calendar: 'c', uid: 'xmas@test', etag: 'e', recurring: false, organizer: null, sequence: 0 })
+    expect(d.seriesStart).toBe('2026-12-24')
+    expect(d.reminders).toEqual([1440])
+  })
+
+  it('[S6] overlapping events share the width of their day', () => {
+    const ev = (key: string, start: string, end: string): GridEvent => ({ key, title: key, start, end, allDay: false, color: '#039be5', location: '', response: null, cancelled: false, editable: true, recurring: false, transparent: false, video: false })
+    const day = '2026-11-04'
+    const at = (h: number, m = 0) => new Date(2026, 10, 4, h, m).toISOString()
+    const placed = layoutDay(segments([ev('a', at(9), at(10)), ev('b', at(9, 30), at(11)), ev('c', at(12), at(13))], [day]))
+    const a = placed.find((p) => p.event.key === 'a')!
+    const b = placed.find((p) => p.event.key === 'b')!
+    const c = placed.find((p) => p.event.key === 'c')!
+    expect(a.columns).toBe(2)
+    expect(b.columns).toBe(2)
+    expect(a.column).not.toBe(b.column)
+    expect(c.columns).toBe(1)
+  })
+
+  it('[S7] calendar preferences are the person’s own', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    const colleague = createTestClient(app, { as: 'colleague' })
+    const mine = await admin.collection('prefs').insert({ person: TEST_PEOPLE.admin.id, view: 'month', weekStart: 'monday', duration: 30 })
+    expect(mine.view).toBe('month')
+    const seen = await colleague.collection('prefs').list()
+    expect(seen.find((p) => p.id === mine.id)).toBeUndefined()
+    const refused = await failure(colleague.collection('prefs').update(mine.id, { view: 'day' }))
+    expect(refused.status).toBeGreaterThanOrEqual(400)
+    const bad = await failure(admin.collection('prefs').insert({ person: TEST_PEOPLE.admin.id, duration: 2 }))
+    expect(bad.status).toBe(400)
+  })
+
+  it('[S8] calendars that are not the person’s cannot be read or changed', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    const overview = await admin.action<{ calendars: unknown[] }>('overview', {})
+    expect(Array.isArray(overview.calendars)).toBe(true)
+    const foreign = 'cal-not-mine'
+    for (const call of [
+      () => admin.action('events', { calendar: foreign, from: '2026-11-01T00:00:00Z', to: '2026-12-01T00:00:00Z' }),
+      () => admin.action('event', { calendar: foreign, uid: 'x' }),
+      () => admin.action('save', { calendar: foreign, event: { title: 'x', start: '2026-11-04T09:00:00Z', end: '2026-11-04T10:00:00Z' } }),
+      () => admin.action('remove', { calendar: foreign, uid: 'x' }),
+      () => admin.action('respond', { calendar: foreign, uid: 'x', answer: 'ACCEPTED' }),
+    ]) {
+      const f = await failure(call())
+      expect(f.status).toBeGreaterThanOrEqual(400)
+      expect(f.status).toBeLessThan(500)
+    }
+  })
+
+  it('[S9] an event that ends before it starts is refused', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    const f = await failure(admin.action('save', { calendar: 'any', event: { title: 'Backwards', start: '2026-11-04T10:00:00Z', end: '2026-11-04T09:00:00Z' } }))
+    expect(f.status).toBe(400)
+    expect(String(f.message)).toMatch(/ends before it starts/i)
+  })
+
+  it('[S10] a person plans, changes, undoes and deletes an event in their own calendar', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    const people = await admin.action<{ items: { address: string }[] }>('suggest', { query: 'a' })
+    for (const p of people.items) expect(p.address).toMatch(/@/)
+    const outside = await admin.action<{ items: { address: string; busy: unknown }[] }>('freeBusy', { addresses: ['someone@example.org'], from: '2026-11-04T00:00:00Z', to: '2026-11-05T00:00:00Z' })
+    expect(outside.items).toEqual([{ address: 'someone@example.org', busy: null }])
+    expect((await failure(admin.action('freeBusy', { addresses: [], from: '2026-11-04T00:00:00Z', to: '2026-11-05T00:00:00Z' }))).status).toBe(400)
+    expect((await failure(admin.action('call', { id: 'no-such-call' }))).status).toBe(404)
+    expect((await failure(admin.action('createCalendar', { name: '   ' }))).status).toBe(400)
+    expect((await failure(admin.action('source', { calendar: 'cal-not-mine', uid: 'x' }))).status).toBeLessThan(500)
+    expect((await failure(admin.action('restore', { calendar: 'cal-not-mine', uid: 'x', ics: 'BEGIN:VCALENDAR\r\nEND:VCALENDAR' }))).status).toBeLessThan(500)
+
+    const { calendars } = await admin.action<{ calendars: { id: string; own: boolean }[] }>('overview', {})
+    const mine = calendars.find((c) => c.own)
+    if (!mine) return
+    const created = await admin.action<{ uid: string; etag: string }>('save', { calendar: mine.id, timeZone: ZONE, event: { title: 'Planning', start: '2026-11-04T09:00:00.000Z', end: '2026-11-04T10:00:00.000Z', reminders: [10] } })
+    const listed = await admin.action<{ items: { uid: string; title: string }[] }>('events', { from: '2026-11-04T00:00:00Z', to: '2026-11-05T00:00:00Z' })
+    expect(listed.items.find((e) => e.uid === created.uid)?.title).toBe('Planning')
+    const before = await admin.action<{ ics: string }>('source', { calendar: mine.id, uid: created.uid })
+    await admin.action('save', { calendar: mine.id, uid: created.uid, timeZone: ZONE, event: { title: 'Planning (moved)' } })
+    expect((await admin.action<{ reminders: number[] }>('event', { calendar: mine.id, uid: created.uid })).reminders).toEqual([10])
+    await admin.action('restore', { calendar: mine.id, uid: created.uid, ics: before.ics })
+    const back = await admin.action<{ items: { uid: string; title: string }[] }>('events', { from: '2026-11-04T00:00:00Z', to: '2026-11-05T00:00:00Z' })
+    expect(back.items.find((e) => e.uid === created.uid)?.title).toBe('Planning')
+    await admin.action('remove', { calendar: mine.id, uid: created.uid })
+    const gone = await admin.action<{ items: { uid: string }[] }>('events', { from: '2026-11-04T00:00:00Z', to: '2026-11-05T00:00:00Z' })
+    expect(gone.items.find((e) => e.uid === created.uid)).toBeUndefined()
+  })
+
+  it('[S11] a colleague sees no video meetings they are not invited to', async () => {
+    const colleague = createTestClient(app, { as: 'colleague' })
+    expect(await colleague.collection('calls').list()).toEqual([])
+    const f = await failure(colleague.action('join', { calendar: 'cal-not-mine', uid: 'someone-elses-meeting' }))
+    expect(f.status).toBeGreaterThanOrEqual(400)
+    expect(f.status).toBeLessThan(500)
+    expect((await failure(colleague.action('call', { id: 'someone-elses-meeting' }))).status).toBe(404)
+  })
+})

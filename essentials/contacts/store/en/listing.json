@@ -1,0 +1,6 @@
+{
+  "name": "OpenContacts",
+  "subtitle": "The people you deal with, on every device",
+  "description": "Your own contacts, those of shared accounts and the workspace directory in one address book. Search, mark favourites, sort with labels, edit every detail, merge duplicates and import or export vCard files. The address books speak CardDAV, so phones and desktop programs see the same contacts.",
+  "releaseNotes": "OpenContacts as an experimental app: address books, directory, favourites, labels, duplicates and vCard import and export."
+}

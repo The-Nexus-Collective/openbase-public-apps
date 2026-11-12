@@ -1,0 +1,6 @@
+{
+  "name": "OpenContacts",
+  "subtitle": "Folkene du har med å gjøre, på alle enheter",
+  "description": "Dine egne kontakter, kontaktene til delte kontoer og arbeidsområdets katalog i én adressebok. Søk, merk favoritter, sorter med etiketter, rediger alle detaljer, slå sammen duplikater og importer eller eksporter vCard-filer. Adressebøkene bruker CardDAV, så telefonen og programmer ser de samme kontaktene.",
+  "releaseNotes": "OpenContacts som eksperimentell app: adressebøker, katalog, favoritter, etiketter, duplikater og import og eksport av vCard."
+}

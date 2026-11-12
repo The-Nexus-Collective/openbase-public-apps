@@ -7,12 +7,16 @@ them against the SDK of the same commit.
 
 | App | What it is |
 |---|---|
-| [`brain`](brain/README.md) | What the workspace knows, as pages; holds `knowledge@1`; preinstalled |
-| [`pdf`](pdf/README.md) | OpenPDF: PDFs of the workspace on the web, the phone and the computer (a native program); fork of PdfCraft; preinstalled |
-| [`docs`](docs/README.md) | OpenDocs: Word documents in Drive (`.docx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle; preinstalled |
-| [`sheets`](sheets/README.md) | OpenSheets: Excel workbooks in Drive (`.xlsx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle; preinstalled |
-| [`slides`](slides/README.md) | OpenSlides: PowerPoint presentations in Drive (`.pptx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle; preinstalled |
+| [`brain`](brain/README.md) | What the workspace knows, as pages; holds `knowledge@1` |
+| [`pdf`](pdf/README.md) | OpenPDF: PDFs of the workspace on the web, the phone and the computer (a native program); fork of PdfCraft |
+| [`docs`](docs/README.md) | OpenDocs: Word documents in Drive (`.docx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle |
+| [`sheets`](sheets/README.md) | OpenSheets: Excel workbooks in Drive (`.xlsx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle |
+| [`slides`](slides/README.md) | OpenSlides: PowerPoint presentations in Drive (`.pptx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle |
 | [`events`](events/README.md) | OpenEvents: events with a public page designed by talking to an agent, reservations with tickets and waiting list, confirmation and reminder mails, guest list and check-in |
+| [`mail`](mail/README.md) | OpenMail: the mail of a person's own and shared mailboxes, writing with attachments, invitations; experimental |
+| [`calendar`](calendar/README.md) | OpenCal: a person's calendars and those of shared accounts, planning with guests and video meetings, free times; experimental |
+| [`contacts`](contacts/README.md) | OpenContacts: a person's address books, those of shared accounts and the workspace directory, vCard import and export; experimental |
+| [`meet`](meet/README.md) | OpenTeams: video meetings with waiting room, guests, phone dial-in and recording; experimental |
 
 `bundles/<slug>.json` are App Store bundles: one store page for several
 essential apps, e.g. `office` for Docs, Sheets and Slides (the format is in
@@ -39,6 +43,10 @@ with scripted model answers and the fixture embedder. Then it runs the app's
 `tests/` with vitest, as `openbase test` does. CI runs it in the
 `Essential apps (Postgres)` job, after typechecking every app.
 
+An app that uses calendars, contacts or meetings is skipped here: those OS
+services exist only on the platform, so its tests run in the platform's test
+run when it is published, which a publish has to pass.
+
 ## Publish
 
 ```bash
@@ -60,18 +68,18 @@ A real publish, per app:
 2. Waits for the builder's build and checks.
 3. Starts a test run of that build on the platform and waits for it to pass.
 4. Publishes the build into the App Store.
-5. Marks the listing official (publisher Openbase.one, listed under Essentials) and preinstalled.
+5. Marks the listing official (publisher Openbase.one, listed under Essentials). Workspaces install it from the App Store or a bundle when they want it; nothing is preinstalled.
+6. Marks the listing experimental when `experimental.json` names the app, else clears the mark. The store shows an "Experimental" badge on it and never features it.
 
 Then every bundle in `bundles/` is shared from the same workspace and marked
 official; `--dry-run` checks that each names only essential apps and has its
-texts in every language. The backfill installs every preinstalled app into existing workspaces
-that neither have nor declined it; new workspaces get it when they are created.
+texts in every language.
 
 | Variable | What |
 |---|---|
 | `OPENBASE_URL` | The platform (app-platform) base URL |
 | `OPENBASE_ESSENTIALS_KEY` | Optional: a workspace-wide builder key of the Openbase.one workspace, allowed to create, push, test and publish apps. Without it the run makes a key of its own for a day and revokes it at the end. Git reads it from the environment through a credential helper; it never appears in a command line or config file |
-| `DATABASE_URL` | The system database, for the operator switches (official, preinstalled) and the backfill |
+| `DATABASE_URL` | The system database, for the operator switch (official) |
 
 An app without screenshots in `store/<locale>/` gets a plain placeholder
 cover in each language when it is staged; replace it with real screenshots

@@ -1,0 +1,679 @@
+import { createWorker, defineAction, defineTrigger, OpenBaseError, type ActionContext, type MeetingAttendance } from '@openbase/app-sdk/server'
+import { f, type AppDefinition, type TriggerEvent } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import {
+  ADDRESS,
+  codeFrom,
+  type Attendee,
+  GUEST_LINK_DAYS,
+  MAX_ATTENDEES,
+  newCode,
+  type CalendarChoice,
+  type Enter,
+  type InCall,
+  type Person,
+  type Role,
+  type RoomDetail,
+  type RoomRow,
+  type SessionRow,
+  type Suggestion,
+  type Upcoming,
+} from '../shared/meet'
+
+type Ctx = ActionContext<typeof app extends AppDefinition<infer C> ? C : never>
+type Room = {
+  id: string
+  version: number
+  createdAt: string
+  updatedAt: string
+  title: string
+  code: string
+  host: string
+  cohosts?: string[] | null
+  access?: 'workspace' | 'invited' | null
+  lobby?: boolean | null
+  guests?: boolean | null
+  recordable?: boolean | null
+  start?: string | null
+  end?: string | null
+  calendar?: string | null
+  uid?: string | null
+  guestUrl?: string | null
+  guestInvite?: string | null
+  notes?: string | null
+  lastUsed?: string | null
+  inCall?: number | null
+  recording?: { id: string; name: string; size: number; contentType: string } | null
+  recordedAt?: string | null
+}
+
+const ENTER_TRIGGER = 'enter'
+const DAY = 86_400_000
+const MEET_LABEL = 'Openbase Meet'
+const GUEST_LABEL = 'Gäste-Link'
+const DEFAULT_ORIGIN = 'https://app.getopenbase.ai'
+
+const target = (id: string) => ({ collection: 'rooms', record: id })
+const cohostsOf = (r: Room) => r.cohosts ?? []
+const moderatorsOf = (r: Room) => [r.host, ...cohostsOf(r).filter((p) => p !== r.host)]
+
+function roleOf(r: Room, me: string): Role {
+  if (r.host === me) return 'host'
+  return cohostsOf(r).includes(me) ? 'cohost' : 'member'
+}
+
+function originOf(r: Room): string {
+  try {
+    return r.guestUrl ? new URL(r.guestUrl).origin : DEFAULT_ORIGIN
+  } catch {
+    return DEFAULT_ORIGIN
+  }
+}
+
+const memberLink = (r: Room) => `${originOf(r)}/apps/meet/j/${r.code}`
+
+function text(value: unknown, max: number, what: string): string {
+  if (value == null) return ''
+  if (typeof value !== 'string' || value.length > max) throw new OpenBaseError(400, 'invalid', `${what} must be a text of at most ${max} characters`)
+  return value.trim()
+}
+
+function time(value: unknown, what: string): string {
+  const d = typeof value === 'string' ? new Date(value) : null
+  if (!d || Number.isNaN(d.getTime())) throw new OpenBaseError(400, 'invalid', `${what} must be a time with date`)
+  return d.toISOString()
+}
+
+async function roomOf(ctx: Ctx, id: string): Promise<Room> {
+  const r = (await ctx.db.collection('rooms').get(id).catch(() => null)) as unknown as Room | null
+  if (!r) throw new OpenBaseError(404, 'not_found', 'No such meeting, or it is not shared with you')
+  return r
+}
+
+async function writableRoom(ctx: Ctx, id: string): Promise<Room> {
+  const r = await roomOf(ctx, id)
+  if (!(await ctx.db.collection('rooms').can(id)).write) throw new OpenBaseError(403, 'forbidden', 'Only the hosts of the meeting may change it')
+  return r
+}
+
+async function names(ctx: Ctx, ids: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter(Boolean))]
+  if (!unique.length) return new Map()
+  const people = await ctx.people.list({ ids: unique, limit: unique.length }).catch(() => [])
+  return new Map(people.map((p) => [p.id, p.name]))
+}
+
+const personOf = (id: string, byId: Map<string, string>): Person => ({ id, name: byId.get(id) ?? '' })
+
+function guestExpiry(r: { end?: string | null }): string {
+  const max = Date.now() + GUEST_LINK_DAYS * DAY - 60_000
+  return new Date(max).toISOString()
+}
+
+async function newGuestLink(ctx: Ctx, r: Room): Promise<Room> {
+  if (r.guestInvite) await ctx.meetings.revoke({ ...target(r.id), invite: r.guestInvite }).catch(() => undefined)
+  const invite = await ctx.meetings.invite({ ...target(r.id), label: r.title.slice(0, 100), expiresAt: guestExpiry(r) })
+  return (await ctx.db.collection('rooms').update(r.id, { guestUrl: invite.url, guestInvite: invite.id })) as unknown as Room
+}
+
+async function createRoom(ctx: Ctx, data: { title: string; start?: string; end?: string; notes?: string }): Promise<Room> {
+  const rooms = ctx.db.collection('rooms')
+  let created: Room | null = null
+  for (let attempt = 0; attempt < 4 && !created; attempt++) {
+    const code = newCode((n) => crypto.getRandomValues(new Uint8Array(n)))
+    created = (await rooms
+      .insert({
+        title: data.title,
+        code,
+        host: ctx.user.id,
+        access: 'workspace',
+        lobby: false,
+        guests: true,
+        recordable: true,
+        ...(data.start ? { start: data.start } : {}),
+        ...(data.end ? { end: data.end } : {}),
+        ...(data.notes ? { notes: data.notes } : {}),
+      })
+      .catch((err: unknown) => {
+        if (err instanceof OpenBaseError && err.code === 'conflict') return null
+        throw err
+      })) as unknown as Room | null
+  }
+  if (!created) throw new OpenBaseError(409, 'conflict', 'No free meeting code was found; try again')
+  await ctx.meetings.configure({ ...target(created.id), moderators: [ctx.user.id], lobby: false, guests: true, recording: true })
+  return newGuestLink(ctx, created)
+}
+
+/* ---------- Start page ---------- */
+
+const home = defineAction(
+  app,
+  { description: 'The person’s meetings, newest first, with who is in them now, and the video meetings in their calendar for the next two weeks', effect: 'read', input: {} },
+  async (_input, ctx): Promise<{ rooms: RoomRow[]; upcoming: Upcoming[]; calendar: boolean }> => {
+    const me = ctx.user.id
+    const all = ((await ctx.db.collection('rooms').list({ limit: 500 })) as unknown as Room[]).sort((a, b) => recent(b).localeCompare(recent(a)))
+    const rooms: RoomRow[] = all.map((r) => {
+      const inCall = Math.max(0, Number(r.inCall ?? 0))
+      return {
+        id: r.id,
+        title: r.title,
+        code: r.code,
+        role: roleOf(r, me),
+        host: r.host,
+        start: r.start ?? null,
+        end: r.end ?? null,
+        lastUsed: r.lastUsed ?? null,
+        createdAt: r.createdAt,
+        live: inCall > 0,
+        inCall,
+        hasRecording: Boolean(r.recording),
+      }
+    })
+    let upcoming: Upcoming[] = []
+    let calendar = true
+    try {
+      const now = Date.now()
+      const events = await ctx.calendars.events({ from: new Date(now - 3 * 3_600_000).toISOString(), to: new Date(now + 14 * DAY).toISOString(), limit: 500 })
+      const byUid = new Map(all.filter((r) => r.uid).map((r) => [r.uid!, r]))
+      const byCode = new Map(all.map((r) => [r.code, r]))
+      upcoming = events
+        .filter((e) => new Date(e.end).getTime() > now && e.status !== 'CANCELLED')
+        .map((e): Upcoming | null => {
+          const own = byUid.get(e.uid) ?? e.conferences.map((c) => codeFrom(c.url)).map((c) => (c ? byCode.get(c) : undefined)).find(Boolean)
+          const meetCode = e.conferences.map((c) => (/\/apps\/meet\/j\//.test(c.url) ? codeFrom(c.url) : null)).find(Boolean) ?? null
+          const other = e.conferences.find((c) => /^https:/i.test(c.url) && !/\/apps\/meet\/j\//.test(c.url))
+          if (!own && !meetCode && !other) return null
+          return {
+            key: `${e.calendar}|${e.uid}|${e.recurrenceId ?? ''}`,
+            title: e.summary || '',
+            start: e.start,
+            end: e.end,
+            allDay: e.allDay,
+            room: own ? own.id : null,
+            code: own ? own.code : meetCode,
+            url: own || meetCode ? null : (other?.url ?? null),
+            label: other?.label ?? null,
+            attendees: e.attendees.length,
+          }
+        })
+        .filter((x): x is Upcoming => x !== null)
+        .slice(0, 30)
+    } catch {
+      calendar = false
+    }
+    return { rooms, upcoming, calendar }
+  },
+)
+
+function recent(r: Room): string {
+  return [r.lastUsed, r.start, r.createdAt].filter(Boolean).sort().pop() ?? ''
+}
+
+const create = defineAction(
+  app,
+  { description: 'Creates a meeting with its own code and guest link, for now or for later; the person hosts it', effect: 'write', input: { title: f.string({ maxLength: 200 }) } },
+  async (input, ctx) => {
+    const r = await createRoom(ctx, { title: text(input.title, 200, 'title') || 'Besprechung' })
+    return { id: r.id, code: r.code }
+  },
+)
+
+/* ---------- One meeting ---------- */
+
+const room = defineAction(
+  app,
+  { description: 'One meeting: hosts, invited colleagues, requests to join, settings, links, dial-in, who is in it now and the latest recording', effect: 'read', input: { id: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx): Promise<RoomDetail> => {
+    const r = await roomOf(ctx, input.id)
+    const me = ctx.user.id
+    // One platform call at a time: access checks hold a database connection while they resolve the person.
+    const can = await ctx.db.collection('rooms').can(r.id)
+    const status = await ctx.meetings.status(target(r.id)).catch(() => null)
+    const memberRows = await ctx.db.collection('members').list({ where: { room: r.id }, limit: 500 })
+    const requestRows = await ctx.db.collection('requests').list({ where: { room: r.id }, limit: 200 })
+    const invites = await ctx.meetings.invites(target(r.id)).catch(() => [])
+    const byId = await names(ctx, [r.host, ...cohostsOf(r), ...memberRows.map((m) => m.person as string), ...requestRows.map((q) => q.person as string)])
+    const invite = invites.find((i) => i.id === r.guestInvite && !i.revokedAt) ?? null
+    const inCall: InCall[] = (status?.participants ?? []).map((p) => ({ ...p }))
+    return {
+      id: r.id,
+      title: r.title,
+      code: r.code,
+      role: roleOf(r, me),
+      canEdit: can.write,
+      moderator: status?.moderator ?? can.write,
+      host: personOf(r.host, byId),
+      cohosts: cohostsOf(r).map((p) => personOf(p, byId)),
+      members: memberRows.map((m) => personOf(m.person as string, byId)),
+      requests: can.write
+        ? requestRows
+            .map((q) => ({ id: q.id, person: personOf(q.person as string, byId), status: q.status as 'pending' | 'declined', since: q.updatedAt }))
+            .sort((a, b) => a.since.localeCompare(b.since))
+        : [],
+      access: r.access ?? 'workspace',
+      lobby: Boolean(r.lobby),
+      guests: r.guests !== false,
+      recordable: r.recordable !== false,
+      start: r.start ?? null,
+      end: r.end ?? null,
+      calendar: r.calendar ?? null,
+      uid: r.uid ?? null,
+      notes: r.notes ?? '',
+      link: memberLink(r),
+      guestUrl: r.guests !== false && invite ? (r.guestUrl ?? null) : null,
+      guestExpires: invite?.expiresAt ?? null,
+      live: status?.live ?? false,
+      inCall,
+      recordingNow: Boolean(status?.recording && ['starting', 'recording'].includes(status.recording.status)),
+      dialIn: status?.dialIn ? { numbers: status.dialIn.numbers, pin: status.dialIn.pin } : null,
+      recording: r.recording ? { file: r.recording, at: r.recordedAt ?? null } : null,
+    }
+  },
+)
+
+const update = defineAction(
+  app,
+  {
+    description: 'Changes a meeting’s title, description or settings: who joins without asking, the waiting room for colleagues, guests, recording, co-hosts',
+    effect: 'write',
+    input: {
+      id: f.string({ required: true, maxLength: 64 }),
+      title: f.string({ maxLength: 200 }),
+      notes: f.string({ maxLength: 5000 }),
+      access: f.enum(['workspace', 'invited'] as const),
+      lobby: f.boolean(),
+      guests: f.boolean(),
+      recordable: f.boolean(),
+      cohosts: f.people(),
+    },
+  },
+  async (input, ctx) => {
+    const r = await writableRoom(ctx, input.id)
+    const patch: Record<string, unknown> = {}
+    if (input.title != null) {
+      const title = text(input.title, 200, 'title')
+      if (!title) throw new OpenBaseError(400, 'invalid', 'The meeting needs a title')
+      patch.title = title
+    }
+    if (input.notes != null) patch.notes = text(input.notes, 5000, 'notes')
+    if (input.access != null) patch.access = input.access
+    if (input.lobby != null) patch.lobby = input.lobby
+    if (input.guests != null) patch.guests = input.guests
+    if (input.recordable != null) patch.recordable = input.recordable
+    if (input.cohosts != null) {
+      if (r.host !== ctx.user.id && !cohostsOf(r).includes(ctx.user.id)) throw new OpenBaseError(403, 'forbidden', 'Only hosts choose co-hosts')
+      patch.cohosts = (input.cohosts as string[]).filter((p) => p !== r.host)
+    }
+    const next = (await ctx.db.collection('rooms').update(r.id, patch)) as unknown as Room
+    await ctx.meetings.configure({ ...target(r.id), moderators: moderatorsOf(next), lobby: Boolean(next.lobby), guests: next.guests !== false, recording: next.recordable !== false })
+    if (next.guests !== false && !next.guestInvite) await newGuestLink(ctx, next)
+    return { id: r.id }
+  },
+)
+
+const invite = defineAction(
+  app,
+  { description: 'Invites colleagues to a meeting: they see it on their start page, may join without asking and are notified', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }), people: f.people({ required: true }) } },
+  async (input, ctx) => {
+    const r = await writableRoom(ctx, input.id)
+    const existing = new Set((await ctx.db.collection('members').list({ where: { room: r.id }, limit: 500 })).map((m) => m.person as string))
+    const fresh = (input.people as string[]).filter((p) => p !== r.host && !cohostsOf(r).includes(p) && !existing.has(p))
+    for (const person of fresh) await ctx.db.collection('members').insert({ room: r.id, person })
+    const pending = await ctx.db.collection('requests').list({ where: { room: r.id }, limit: 200 })
+    for (const q of pending) if (fresh.includes(q.person as string)) await ctx.db.collection('requests').delete(q.id)
+    if (fresh.length) {
+      const me = (await names(ctx, [ctx.user.id])).get(ctx.user.id) || 'Jemand'
+      await ctx.notify({ to: fresh, record: { collection: 'rooms', id: r.id }, title: `${me} lädt dich zu „${r.title}“ ein`, body: r.start ? whenText(r.start) : 'Videobesprechung', path: `/r/${r.id}`, key: `invite:${r.id}:${Date.now()}`, group: `room:${r.id}` })
+    }
+    return { added: fresh.length }
+  },
+)
+
+function whenText(iso: string): string {
+  return new Intl.DateTimeFormat('de-DE', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Berlin' }).format(new Date(iso))
+}
+
+const uninvite = defineAction(
+  app,
+  { description: 'Takes a colleague off a meeting’s invitation list', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }), person: f.person({ required: true }) } },
+  async (input, ctx) => {
+    const r = await writableRoom(ctx, input.id)
+    const rows = await ctx.db.collection('members').list({ where: { room: r.id, person: input.person }, limit: 1 })
+    for (const m of rows) await ctx.db.collection('members').delete(m.id)
+    return { removed: rows.length }
+  },
+)
+
+const answer = defineAction(
+  app,
+  { description: 'Lets a colleague who asked to join a meeting in, or declines', effect: 'write', input: { request: f.string({ required: true, maxLength: 64 }), admit: f.boolean({ required: true }) } },
+  async (input, ctx) => {
+    const q = await ctx.db.collection('requests').get(input.request)
+    if (!q) throw new OpenBaseError(404, 'not_found', 'No such request')
+    const r = await writableRoom(ctx, q.room as string)
+    if (input.admit) {
+      const known = await ctx.db.collection('members').list({ where: { room: r.id, person: q.person as string }, limit: 1 })
+      if (!known.length) await ctx.db.collection('members').insert({ room: r.id, person: q.person as string })
+      await ctx.db.collection('requests').delete(q.id)
+    } else {
+      await ctx.db.collection('requests').update(q.id, { status: 'declined' })
+    }
+    return { ok: true }
+  },
+)
+
+const guestLink = defineAction(
+  app,
+  { description: 'Replaces a meeting’s guest link with a new one; the old link stops working and guests who came through it are removed', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx) => {
+    const r = await writableRoom(ctx, input.id)
+    if (r.guests === false) throw new OpenBaseError(409, 'conflict', 'Guests are turned off for this meeting')
+    const next = await newGuestLink(ctx, r)
+    return { url: next.guestUrl }
+  },
+)
+
+const dialIn = defineAction(
+  app,
+  { description: 'Opens or closes dial-in by phone for a meeting, or gives it a new PIN', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }), open: f.boolean({ required: true }), renew: f.boolean() } },
+  async (input, ctx) => {
+    const r = await writableRoom(ctx, input.id)
+    if (!input.open) {
+      await ctx.meetings.closeDialIn(target(r.id))
+      return { numbers: [], pin: null }
+    }
+    const d = await ctx.meetings.dialIn({ ...target(r.id), ...(input.renew ? { renew: true } : {}) })
+    return { numbers: d.numbers, pin: d.pin }
+  },
+)
+
+const end = defineAction(
+  app,
+  { description: 'Ends a running meeting for everyone in it', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx) => {
+    const r = await roomOf(ctx, input.id)
+    await ctx.meetings.end(target(r.id))
+    return { ok: true }
+  },
+)
+
+const sendInvites = defineAction(
+  app,
+  { description: 'Mails the guest link and dial-in of a meeting from the person’s mailbox to people outside the workspace', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }), addresses: f.json({ required: true, description: 'Mail addresses, e.g. ["anna@example.com", "ben@example.org"]' }), note: f.string({ maxLength: 2000 }) } },
+  async (input, ctx) => {
+    const r = await writableRoom(ctx, input.id)
+    const list = Array.isArray(input.addresses) ? (input.addresses as unknown[]).map((a) => (typeof a === 'string' ? a.trim().toLowerCase() : '')) : []
+    if (!list.length || list.length > 50 || list.some((a) => !ADDRESS.test(a))) throw new OpenBaseError(400, 'invalid', 'addresses must be 1 to 50 mail addresses')
+    if (r.guests === false || !r.guestUrl) throw new OpenBaseError(409, 'conflict', 'Turn guests on for this meeting first')
+    const account = (await ctx.mailboxes.accounts()).find((a) => a.kind === 'person' && a.canSend) ?? null
+    if (!account) throw new OpenBaseError(409, 'conflict', 'Your mailbox cannot send mail')
+    const status = await ctx.meetings.status(target(r.id)).catch(() => null)
+    const me = (await names(ctx, [ctx.user.id])).get(ctx.user.id) || ''
+    const note = text(input.note, 2000, 'note')
+    const lines = [
+      `${me || 'Ich'} lädt Sie zu einer Videobesprechung ein: ${r.title}`,
+      ...(r.start ? [whenText(r.start)] : []),
+      '',
+      ...(note ? [note, ''] : []),
+      'Teilnehmen im Browser:',
+      r.guestUrl,
+      '',
+      ...(status?.dialIn ? ['Einwahl per Telefon:', ...status.dialIn.numbers, `PIN: ${status.dialIn.pin}#`, ''] : []),
+      'Sie warten kurz, bis Sie hereingelassen werden.',
+    ]
+    const sent = await ctx.mailboxes.send({ account: account.id, to: list, subject: `Einladung: ${r.title}`, text: lines.join('\n'), idempotencyKey: `meet:${r.id}:${list.join(',')}`.slice(0, 120) })
+    return { sent: sent.recipients.length, suppressed: sent.suppressed }
+  },
+)
+
+/* ---------- Planning ---------- */
+
+async function loadCalendars(ctx: Ctx): Promise<CalendarChoice[]> {
+  const raw = await ctx.calendars.calendars()
+  const defaults = raw.filter((c) => c.isDefault)
+  const ownAccount = defaults.length === 1 ? defaults[0]!.account : (raw[0]?.account ?? null)
+  return raw
+    .map((c) => ({ id: c.id, name: c.name, accountName: c.accountName, canSend: c.canSend, isDefault: c.isDefault, own: c.account === ownAccount }))
+    .sort((a, b) => Number(b.own) - Number(a.own) || Number(b.isDefault) - Number(a.isDefault) || a.accountName.localeCompare(b.accountName) || a.name.localeCompare(b.name))
+}
+
+const calendars = defineAction(app, { description: 'The calendars a meeting can be planned in', effect: 'read', input: {} }, async (_input, ctx) => {
+  try {
+    return { items: await loadCalendars(ctx) }
+  } catch {
+    return { items: [] as CalendarChoice[] }
+  }
+})
+
+const plan = defineAction(
+  app,
+  {
+    description: 'Plans a meeting in the person’s calendar with its video link, guest link and dial-in, inviting the attendees; with id, changes a planned meeting',
+    effect: 'write',
+    input: {
+      id: f.string({ maxLength: 64 }),
+      title: f.string({ required: true, maxLength: 200 }),
+      start: f.string({ required: true, maxLength: 40 }),
+      end: f.string({ required: true, maxLength: 40 }),
+      calendar: f.string({ required: true, maxLength: 200 }),
+      attendees: f.json({ description: 'People to invite, e.g. [{ "address": "anna@example.com", "name": "Anna Berg" }]' }),
+      notes: f.string({ maxLength: 5000 }),
+      rrule: f.string({ maxLength: 300 }),
+    },
+  },
+  async (input, ctx) => {
+    const title = text(input.title, 200, 'title')
+    if (!title) throw new OpenBaseError(400, 'invalid', 'The meeting needs a title')
+    const start = time(input.start, 'start')
+    const end = time(input.end, 'end')
+    if (end <= start) throw new OpenBaseError(400, 'invalid', 'The meeting must end after it starts')
+    const notes = text(input.notes, 5000, 'notes')
+    const raw = input.attendees == null ? [] : input.attendees
+    if (!Array.isArray(raw) || raw.length > MAX_ATTENDEES) throw new OpenBaseError(400, 'invalid', `attendees must be a list of at most ${MAX_ATTENDEES} people`)
+    const attendees = (raw as unknown[]).map((a) => {
+      const o = (a ?? {}) as { address?: unknown; name?: unknown }
+      const address = typeof o.address === 'string' ? o.address.trim().toLowerCase() : ''
+      if (!ADDRESS.test(address)) throw new OpenBaseError(400, 'invalid', `${address || 'An attendee'} is not a mail address`)
+      return { address, ...(typeof o.name === 'string' && o.name.trim() ? { name: o.name.trim().slice(0, 200) } : {}) }
+    })
+    const rrule = text(input.rrule, 300, 'rrule')
+    if (rrule && !/^FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;[A-Z]+=[A-Z0-9,+-]+)*$/.test(rrule)) throw new OpenBaseError(400, 'invalid', 'rrule must be an iCalendar repetition rule such as FREQ=WEEKLY;BYDAY=MO')
+    const cal = (await loadCalendars(ctx)).find((c) => c.id === input.calendar)
+    if (!cal) throw new OpenBaseError(404, 'not_found', 'No such calendar')
+    if (attendees.length && !cal.canSend) throw new OpenBaseError(409, 'conflict', 'Invitations cannot be sent from this calendar')
+
+    let r: Room
+    if (input.id) {
+      r = await writableRoom(ctx, input.id)
+      r = (await ctx.db.collection('rooms').update(r.id, { title, start, end, notes })) as unknown as Room
+      if (!r.guestInvite && r.guests !== false) r = await newGuestLink(ctx, r)
+    } else {
+      r = await createRoom(ctx, { title, start, end, notes })
+    }
+    const status = await ctx.meetings.status(target(r.id)).catch(() => null)
+    const conferences = [
+      { url: memberLink(r), label: MEET_LABEL },
+      ...(r.guests !== false && r.guestUrl ? [{ url: r.guestUrl, label: GUEST_LABEL }] : []),
+      ...(status?.dialIn?.numbers[0] ? [{ url: `tel:${status.dialIn.numbers[0].replace(/\s+/g, '')},,${status.dialIn.pin}#`, label: `Telefon, PIN ${status.dialIn.pin}` }] : []),
+    ]
+    const sameCalendar = r.calendar === cal.id && r.uid
+    if (r.calendar && r.uid && !sameCalendar) await ctx.calendars.remove(r.calendar, r.uid).catch(() => undefined)
+    const put = await ctx.calendars.put({
+      calendar: cal.id,
+      ...(sameCalendar ? { uid: r.uid! } : {}),
+      event: { start, end, summary: title, ...(notes ? { description: notes } : {}), ...(rrule ? { rrule } : {}), attendees, conferences },
+    })
+    await ctx.db.collection('rooms').update(r.id, { calendar: cal.id, uid: put.uid })
+    return { id: r.id, code: r.code, uid: put.uid }
+  },
+)
+
+const planned = defineAction(
+  app,
+  { description: 'The calendar event of a planned meeting: its calendar, attendees and repetition, to change it', effect: 'read', input: { id: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx) => {
+    const r = await roomOf(ctx, input.id)
+    if (!r.calendar || !r.uid) return { calendar: null, attendees: [] as Attendee[], rrule: null }
+    try {
+      const e = await ctx.calendars.event(r.calendar, r.uid)
+      const organizer = (e.organizer ?? '').replace(/^mailto:/i, '').toLowerCase()
+      const attendees: Attendee[] = e.attendees.filter((a) => a.address.toLowerCase() !== organizer).map((a) => ({ address: a.address, ...(a.name ? { name: a.name } : {}) }))
+      const rrule = /\r?\nRRULE:([^\r\n]+)/.exec(e.ics)?.[1] ?? null
+      return { calendar: r.calendar, attendees, rrule }
+    } catch {
+      return { calendar: r.calendar, attendees: [] as Attendee[], rrule: null }
+    }
+  },
+)
+
+const suggest = defineAction(
+  app,
+  { description: 'People to invite: colleagues from the workspace directory and the person’s contacts matching what they typed', effect: 'read', input: { query: f.string({ required: true, maxLength: 200 }) } },
+  async (input, ctx): Promise<{ items: Suggestion[] }> => {
+    const q = input.query.trim()
+    if (!q) return { items: [] }
+    try {
+      const [books, contacts] = await Promise.all([ctx.contacts.addressbooks(), ctx.contacts.list({ query: q, limit: 40 })])
+      const directory = new Set(books.filter((b) => b.readOnly).map((b) => b.id))
+      const seen = new Set<string>()
+      const items: Suggestion[] = []
+      for (const c of contacts.sort((a, b) => Number(directory.has(b.addressbook)) - Number(directory.has(a.addressbook)))) {
+        for (const e of c.emails) {
+          const address = e.value.trim().toLowerCase()
+          if (!address || seen.has(address)) continue
+          seen.add(address)
+          items.push({ name: c.name, address, source: directory.has(c.addressbook) ? 'directory' : 'contacts' })
+        }
+      }
+      return { items: items.slice(0, 8) }
+    } catch {
+      return { items: [] }
+    }
+  },
+)
+
+/* ---------- Deleting ---------- */
+
+const remove = defineAction(
+  app,
+  { description: 'Deletes a meeting: its links stop working and a planned event is cancelled for the attendees', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx) => {
+    const r = await writableRoom(ctx, input.id)
+    if (r.host !== ctx.user.id && !cohostsOf(r).includes(ctx.user.id)) throw new OpenBaseError(403, 'forbidden', 'Only hosts delete a meeting')
+    await ctx.meetings.end(target(r.id)).catch(() => undefined)
+    if (r.guestInvite) await ctx.meetings.revoke({ ...target(r.id), invite: r.guestInvite }).catch(() => undefined)
+    await ctx.meetings.closeDialIn(target(r.id)).catch(() => undefined)
+    const cancelled = Boolean(r.calendar && r.uid)
+    if (r.calendar && r.uid) await ctx.calendars.remove(r.calendar, r.uid).catch(() => undefined)
+    await ctx.db.collection('rooms').update(r.id, { guestInvite: '', guestUrl: '', calendar: '', uid: '' })
+    await ctx.db.collection('rooms').delete(r.id)
+    return { deleted: true, cancelled }
+  },
+)
+
+const restore = defineAction(
+  app,
+  { description: 'Brings back a deleted meeting with a new guest link', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx) => {
+    const r = (await ctx.db.collection('rooms').restore(input.id)) as unknown as Room
+    if (r.guests !== false) await newGuestLink(ctx, r)
+    return { id: r.id }
+  },
+)
+
+/* ---------- Joining by code ---------- */
+
+const enter = defineAction(
+  app,
+  {
+    description: 'Opens a meeting by its code or link. Returns it when the person may join; otherwise asks the app to let them in (everyone in the workspace for open meetings) or to ask the hosts',
+    effect: 'write',
+    input: { code: f.string({ required: true, maxLength: 500 }), ask: f.boolean() },
+  },
+  async (input, ctx): Promise<Enter> => {
+    const code = codeFrom(input.code)
+    if (!code) throw new OpenBaseError(400, 'invalid', 'This is not a meeting code. It looks like abc-defg-hij.')
+    const found = (await ctx.db.collection('rooms').list({ where: { code }, limit: 1 }))[0]
+    if (found) return { state: 'ready', id: found.id }
+    const mine = (await ctx.db.collection('requests').list({ where: { person: ctx.user.id, code }, limit: 1 }))[0]
+    if (mine?.status === 'pending' && !input.ask) return { state: 'waiting' }
+    if (mine?.status === 'declined' && !input.ask) return { state: 'declined' }
+    if (input.ask) await ctx.timers.set({ trigger: ENTER_TRIGGER, key: `enter:${code}:${ctx.user.id}`.slice(0, 200), at: new Date(), data: { code, person: ctx.user.id } })
+    return { state: 'asking' }
+  },
+)
+
+const enterTrigger = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Lets a colleague with the link into an open meeting, or puts their request to the hosts of a closed one' }, async (e, ctx) => {
+  if (e.kind !== 'timer') return
+  const data = e.data as { code?: string; person?: string } | undefined
+  if (!data?.code || !data.person) return
+  const r = (await ctx.db.collection('rooms').list({ where: { code: data.code }, limit: 1 }))[0] as unknown as Room | undefined
+  if (!r) return
+  if (r.host === data.person || cohostsOf(r).includes(data.person)) return
+  const known = await ctx.db.collection('members').list({ where: { room: r.id, person: data.person }, limit: 1 })
+  if (known.length) return
+  if ((r.access ?? 'workspace') === 'workspace') {
+    await ctx.db.collection('members').insert({ room: r.id, person: data.person }).catch(() => undefined)
+    return
+  }
+  const asked = (await ctx.db.collection('requests').list({ where: { room: r.id, person: data.person }, limit: 1 }))[0]
+  const req = asked ? await ctx.db.collection('requests').update(asked.id, { status: 'pending' }) : await ctx.db.collection('requests').insert({ room: r.id, person: data.person, code: r.code, status: 'pending' })
+  const who = (await names(ctx, [data.person])).get(data.person) || 'Jemand'
+  await ctx.notify({ to: moderatorsOf(r), record: { collection: 'rooms', id: r.id }, title: `${who} möchte an „${r.title}“ teilnehmen`, body: 'Lass die Person herein oder lehne ab.', path: `/r/${r.id}`, key: `request:${req.id}:${req.version}`, group: `room:${r.id}` })
+})
+
+/* ---------- What happened ---------- */
+
+const history = defineAction(
+  app,
+  { description: 'The past meetings in a room, newest first, with who took part and when', effect: 'read', input: { id: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx): Promise<{ items: SessionRow[] }> => {
+    const r = await roomOf(ctx, input.id)
+    const sessions = await ctx.meetings.sessions(target(r.id), { limit: 10 }).catch(() => [])
+    const attendance: MeetingAttendance[][] = []
+    for (const s of sessions) attendance.push(await ctx.meetings.attendance({ ...target(r.id), session: s.id }).catch(() => []))
+    const byId = await names(ctx, attendance.flat().filter((a) => a.kind === 'member' && a.personId).map((a) => a.personId!))
+    return {
+      items: sessions.map((s, i) => ({
+        id: s.id,
+        startedAt: s.startedAt,
+        endedAt: s.endedAt,
+        peak: s.peak,
+        people: (attendance[i] ?? []).map((a) => ({ kind: a.kind, name: a.kind === 'member' && a.personId ? (byId.get(a.personId) ?? '') : '', joinedAt: a.joinedAt, leftAt: a.leftAt })),
+      })),
+    }
+  },
+)
+
+async function keepOccupancy(e: TriggerEvent, ctx: Ctx) {
+  if (e.kind !== 'meeting') return
+  const status = e.event === 'ended' ? null : await ctx.meetings.status(target(e.recordId)).catch(() => null)
+  const patch: Record<string, unknown> = { inCall: status?.participants.length ?? 0 }
+  if (e.event === 'started') patch.lastUsed = e.at
+  await ctx.db.collection('rooms').update(e.recordId, patch).catch(() => undefined)
+}
+
+const occupancy = (event: 'started' | 'joined' | 'left' | 'ended') =>
+  defineTrigger(app, { on: { meeting: { collection: 'rooms', event } }, as: 'app', description: 'Keeps how many people are in a meeting and when it was last used, for the start page' }, keepOccupancy)
+
+const recorded = defineTrigger(
+  app,
+  { on: { meeting: { collection: 'rooms', event: 'recorded', into: 'recording' } }, as: 'app', description: 'Keeps a finished recording with its meeting and tells the hosts and whoever started it' },
+  async (e, ctx) => {
+    if (e.kind !== 'meeting' || !e.recording) return
+    const r = (await ctx.db.collection('rooms').get(e.recordId)) as unknown as Room | null
+    if (!r) return
+    const to = [...new Set([...moderatorsOf(r), e.recording.startedBy].filter(Boolean))]
+    if (e.recording.status !== 'done' || !e.recording.file) {
+      await ctx.notify({ to, record: { collection: 'rooms', id: r.id }, title: `Die Aufnahme von „${r.title}“ konnte nicht gespeichert werden`, body: e.recording.error ?? '', path: `/r/${r.id}`, key: `recorded:${e.recording.id}` })
+      return
+    }
+    await ctx.db.collection('rooms').update(r.id, { recording: e.recording.file, recordedAt: e.recording.endedAt ?? e.at })
+    await ctx.notify({ to, record: { collection: 'rooms', id: r.id }, title: `Die Aufnahme von „${r.title}“ ist fertig`, body: 'Du findest sie unter Aufnahmen.', path: `/recordings/${r.id}`, key: `recorded:${e.recording.id}` })
+  },
+)
+
+export default createWorker(app, {
+  actions: { home, create, room, update, invite, uninvite, answer, guestLink, dialIn, end, sendInvites, calendars, plan, planned, suggest, remove, restore, enter, history },
+  triggers: { [ENTER_TRIGGER]: enterTrigger, started: occupancy('started'), joined: occupancy('joined'), left: occupancy('left'), ended: occupancy('ended'), recorded },
+})

@@ -1,0 +1,222 @@
+import { describe, expect, it } from 'vitest'
+import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
+import app from '../openbase.app'
+import { CODE, codeFrom, newCode, type Enter, type RoomDetail, type RoomRow, type SessionRow } from '../shared/meet'
+
+type Failure = { status?: number; code?: string; message?: string }
+
+async function failure(call: Promise<unknown>): Promise<Failure> {
+  try {
+    await call
+  } catch (err) {
+    return err as Failure
+  }
+  throw new Error('expected the call to be refused')
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** The app lets people in from a timer trigger; give it a moment. */
+async function until<T>(fn: () => Promise<T>, done: (v: T) => boolean, tries = 20): Promise<T> {
+  let v = await fn()
+  for (let i = 0; i < tries && !done(v); i++) {
+    await sleep(750)
+    v = await fn()
+  }
+  return v
+}
+
+const admin = () => createTestClient(app, { as: 'admin' })
+const colleague = () => createTestClient(app, { as: 'colleague' })
+
+async function newRoom(title = 'Weekly') {
+  return admin().action<{ id: string; code: string }>('create', { title })
+}
+
+describe('meet', () => {
+  it('[S1] every meeting gets its own code and a guest link', async () => {
+    const a = await newRoom('Erste')
+    const b = await newRoom('Zweite')
+    expect(a.code).toMatch(CODE)
+    expect(b.code).toMatch(CODE)
+    expect(a.code).not.toBe(b.code)
+    const detail = await admin().action<RoomDetail>('room', { id: a.id })
+    expect(detail).toMatchObject({ title: 'Erste', role: 'host', canEdit: true, access: 'workspace', guests: true, recordable: true })
+    expect(detail.guestUrl).toMatch(/^https?:\/\//)
+    expect(detail.link).toContain(`/apps/meet/j/${a.code}`)
+    expect(codeFrom(detail.link)).toBe(a.code)
+    expect(codeFrom(a.code.replace(/-/g, '').toUpperCase())).toBe(a.code)
+    expect(codeFrom('hello')).toBeNull()
+    expect(newCode(() => new Uint8Array(10))).toMatch(CODE)
+  })
+
+  it('[S2] a colleague with the code of an open meeting is let in', async () => {
+    const r = await newRoom('Offen')
+    const c = colleague()
+    expect((await failure(c.action('room', { id: r.id }))).status).toBe(404)
+    const first = await c.action<Enter>('enter', { code: r.code, ask: true })
+    expect(['asking', 'ready']).toContain(first.state)
+    const next = await until(() => c.action<Enter>('enter', { code: r.code }), (v) => v.state === 'ready')
+    expect(next).toEqual({ state: 'ready', id: r.id })
+    const seen = await c.action<RoomDetail>('room', { id: r.id })
+    expect(seen).toMatchObject({ role: 'member', canEdit: false })
+  })
+
+  it('[S3] a meeting of someone else stays hidden from colleagues without the link', async () => {
+    const r = await newRoom('Geheim')
+    const c = colleague()
+    expect((await failure(c.action('room', { id: r.id }))).status).toBe(404)
+    const home = await c.action<{ rooms: RoomRow[] }>('home', {})
+    expect(home.rooms.some((x) => x.id === r.id)).toBe(false)
+    expect(await c.collection('rooms').list({ where: { code: r.code } })).toEqual([])
+  })
+
+  it('[S4] the host declines and then admits a colleague who asks to join', async () => {
+    const r = await newRoom('Nur Eingeladene')
+    const a = admin()
+    await a.action('update', { id: r.id, access: 'invited' })
+    const c = colleague()
+    await c.action('enter', { code: r.code, ask: true })
+    await until(() => c.action<Enter>('enter', { code: r.code }), (v) => v.state === 'waiting')
+    const asked = await until(() => a.action<RoomDetail>('room', { id: r.id }), (d) => d.requests.length > 0)
+    const request = asked.requests[0]!
+    expect(request).toMatchObject({ status: 'pending', person: { id: TEST_PEOPLE.colleague.id } })
+    await a.action('answer', { request: request.id, admit: false })
+    expect(await c.action<Enter>('enter', { code: r.code })).toEqual({ state: 'declined' })
+    await c.action('enter', { code: r.code, ask: true })
+    await until(() => c.action<Enter>('enter', { code: r.code }), (v) => v.state === 'waiting')
+    const again = await until(() => a.action<RoomDetail>('room', { id: r.id }), (d) => d.requests[0]?.status === 'pending')
+    await a.action('answer', { request: again.requests[0]!.id, admit: true })
+    expect(await c.action<Enter>('enter', { code: r.code })).toEqual({ state: 'ready', id: r.id })
+    expect((await a.action<RoomDetail>('room', { id: r.id })).members.map((m) => m.id)).toContain(TEST_PEOPLE.colleague.id)
+  })
+
+  it('[S5] an invited colleague cannot change, share or delete the meeting', async () => {
+    const r = await newRoom('Team')
+    await admin().action('invite', { id: r.id, people: [TEST_PEOPLE.colleague.id] })
+    const c = colleague()
+    expect((await c.action<RoomDetail>('room', { id: r.id })).role).toBe('member')
+    for (const call of [
+      () => c.action('update', { id: r.id, title: 'Mine' }),
+      () => c.action('update', { id: r.id, cohosts: [TEST_PEOPLE.colleague.id] }),
+      () => c.action('invite', { id: r.id, people: [TEST_PEOPLE.employee.id] }),
+      () => c.action('uninvite', { id: r.id, person: TEST_PEOPLE.colleague.id }),
+      () => c.action('guestLink', { id: r.id }),
+      () => c.action('dialIn', { id: r.id, open: true }),
+      () => c.action('plan', { id: r.id, title: 'x', start: '2030-01-01T09:00:00Z', end: '2030-01-01T10:00:00Z', calendar: 'any' }),
+      () => c.action('sendInvites', { id: r.id, addresses: ['guest@example.com'] }),
+      () => c.action('remove', { id: r.id }),
+      () => c.collection('rooms').update(r.id, { title: 'Direct' }),
+    ]) {
+      const f = await failure(call())
+      expect(f.status).toBeGreaterThanOrEqual(400)
+      expect(f.status).toBeLessThan(500)
+    }
+    expect((await admin().action<RoomDetail>('room', { id: r.id })).title).toBe('Team')
+  })
+
+  it('[S6] a replaced guest link differs from the old one, and guests can be turned off', async () => {
+    const r = await newRoom('Kunden')
+    const a = admin()
+    const before = (await a.action<RoomDetail>('room', { id: r.id })).guestUrl
+    const fresh = await a.action<{ url: string }>('guestLink', { id: r.id })
+    expect(fresh.url).toMatch(/^https?:\/\//)
+    expect(fresh.url).not.toBe(before)
+    expect((await a.action<RoomDetail>('room', { id: r.id })).guestUrl).toBe(fresh.url)
+    await a.action('update', { id: r.id, guests: false })
+    const off = await a.action<RoomDetail>('room', { id: r.id })
+    expect(off.guests).toBe(false)
+    expect(off.guestUrl).toBeNull()
+    expect((await failure(a.action('guestLink', { id: r.id }))).status).toBe(409)
+  })
+
+  it('[S7] a meeting cannot be planned in a calendar that is not the person’s', async () => {
+    const a = admin()
+    const { items } = await a.action<{ items: { id: string }[] }>('calendars', {})
+    expect(Array.isArray(items)).toBe(true)
+    const before = (await a.action<{ rooms: RoomRow[] }>('home', {})).rooms.length
+    const f = await failure(a.action('plan', { title: 'Planung', start: '2030-01-07T09:00:00Z', end: '2030-01-07T09:30:00Z', calendar: 'calendar-not-mine', attendees: [{ address: 'guest@example.com' }] }))
+    expect(f.status).toBe(404)
+    const bad = await failure(a.action('plan', { title: 'Planung', start: '2030-01-07T09:00:00Z', end: '2030-01-07T08:00:00Z', calendar: 'calendar-not-mine' }))
+    expect(bad.status).toBe(400)
+    expect((await a.action<{ rooms: RoomRow[] }>('home', {})).rooms.length).toBe(before)
+    const r = await newRoom('Ungeplant')
+    expect(await a.action('planned', { id: r.id })).toEqual({ calendar: null, attendees: [], rrule: null })
+  })
+
+  it('[S8] a deleted meeting comes back with a new guest link', async () => {
+    const r = await newRoom('Weg und zurück')
+    const a = admin()
+    const before = (await a.action<RoomDetail>('room', { id: r.id })).guestUrl
+    expect(await a.action('remove', { id: r.id })).toEqual({ deleted: true, cancelled: false })
+    expect((await failure(a.action('room', { id: r.id }))).status).toBe(404)
+    await a.action('restore', { id: r.id })
+    const back = await a.action<RoomDetail>('room', { id: r.id })
+    expect(back.code).toBe(r.code)
+    expect(back.guestUrl).toMatch(/^https?:\/\//)
+    expect(back.guestUrl).not.toBe(before)
+  })
+
+  it('[S9] join preferences are the person’s own', async () => {
+    const a = admin()
+    const pref = await a.collection('prefs').insert({ person: TEST_PEOPLE.admin.id, camera: false })
+    const c = colleague()
+    expect(await c.collection('prefs').list()).toEqual([])
+    expect((await failure(c.collection('prefs').update(pref.id, { camera: true }))).status).toBeGreaterThanOrEqual(400)
+    expect((await a.collection('prefs').get(pref.id))?.camera).toBe(false)
+  })
+
+  it('[S10] a new meeting has no history yet', async () => {
+    const r = await newRoom('Frisch')
+    const a = admin()
+    expect(await a.action<{ items: SessionRow[] }>('history', { id: r.id })).toEqual({ items: [] })
+    const ended = await failure(a.action('end', { id: r.id }))
+    expect(ended.status).toBeGreaterThanOrEqual(400)
+  })
+
+  it('[S11] an invitation to something that is not a mail address is refused', async () => {
+    const r = await newRoom('Einladung')
+    const f = await failure(admin().action('sendInvites', { id: r.id, addresses: ['not an address'] }))
+    expect(f.status).toBe(400)
+    expect((await failure(admin().action('sendInvites', { id: r.id, addresses: [] }))).status).toBe(400)
+  })
+
+  it('[S12] the start page shows the host and the invited colleague their meeting', async () => {
+    const r = await newRoom('Jour fixe')
+    const a = admin()
+    await a.action('invite', { id: r.id, people: [TEST_PEOPLE.colleague.id] })
+    const mine = (await a.action<{ rooms: RoomRow[] }>('home', {})).rooms.find((x) => x.id === r.id)
+    expect(mine).toMatchObject({ title: 'Jour fixe', code: r.code, role: 'host', live: false })
+    const theirs = (await colleague().action<{ rooms: RoomRow[] }>('home', {})).rooms.find((x) => x.id === r.id)
+    expect(theirs).toMatchObject({ role: 'member', host: TEST_PEOPLE.admin.id })
+    await a.action('uninvite', { id: r.id, person: TEST_PEOPLE.colleague.id })
+    expect((await colleague().action<{ rooms: RoomRow[] }>('home', {})).rooms.some((x) => x.id === r.id)).toBe(false)
+    const found = await a.action<{ items: unknown[] }>('suggest', { query: 'a' })
+    expect(Array.isArray(found.items)).toBe(true)
+  })
+
+  it('[S13] a second meeting with the same code is refused', async () => {
+    const r = await newRoom('Doppelt')
+    const f = await failure(admin().collection('rooms').insert({ title: 'Kopie', code: r.code, host: TEST_PEOPLE.admin.id }))
+    expect(f.status).toBeGreaterThanOrEqual(400)
+    expect(f.status).toBeLessThan(500)
+  })
+
+  it('[S14] the host turns recording off', async () => {
+    const r = await newRoom('Ohne Aufnahme')
+    const a = admin()
+    await a.action('update', { id: r.id, recordable: false, lobby: true })
+    expect(await a.action<RoomDetail>('room', { id: r.id })).toMatchObject({ recordable: false, lobby: true, recording: null })
+  })
+
+  it('[S15] a colleague neither invited nor admitted sees only that they asked', async () => {
+    const r = await newRoom('Vertraulich')
+    await admin().action('update', { id: r.id, access: 'invited' })
+    const c = createTestClient(app, { as: 'employee' })
+    await c.action('enter', { code: r.code, ask: true })
+    const state = await until(() => c.action<Enter>('enter', { code: r.code }), (v) => v.state === 'waiting')
+    expect(state).toEqual({ state: 'waiting' })
+    expect((await failure(c.action('room', { id: r.id }))).status).toBe(404)
+    expect((await failure(c.action('enter', { code: 'nonsense' }))).status).toBe(400)
+  })
+})

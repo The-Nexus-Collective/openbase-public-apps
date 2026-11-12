@@ -1,0 +1,6 @@
+{
+  "name": "OpenTeams",
+  "subtitle": "Spotkania wideo dla Twojego workspace",
+  "description": "Rozpocznij spotkanie od razu, utwórz link na później albo zaplanuj je w kalendarzu z zaproszeniami. Współpracownicy dołączają przez link lub kod, goście z zewnątrz przez poczekalnię, a dzwoniący przez telefon z PIN-em. Gospodarze wpuszczają, wyciszają, nagrywają i kończą. Dźwięk, obraz i nagrania działają na własnych serwerach Openbase w UE.",
+  "releaseNotes": "OpenTeams jako aplikacja eksperymentalna: spotkania natychmiastowe i planowane, poczekalnia, goście, połączenia telefoniczne i nagrywanie."
+}

@@ -1,0 +1,615 @@
+{
+  "summary": "Video meetings for the workspace, like Google Meet: start one at once, create a link for later, or plan one in the calendar with invitations; colleagues join with the link or code, guests from outside with a guest link through the waiting room, callers by phone with a PIN; hosts and co-hosts admit, mute, record and end. Each meeting is a room of the OS meeting service; the app keeps who hosts it, who is invited, who asked to join, the settings and the latest recording.",
+  "collections": {
+    "rooms": {
+      "label": "Meetings",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "owner": "host",
+        "read": [
+          "owner",
+          "field:cohosts",
+          "rel:members.person",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "field:cohosts",
+          "app"
+        ]
+      },
+      "unique": [
+        [
+          "code"
+        ]
+      ],
+      "fields": {
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Title"
+        },
+        "code": {
+          "type": "string",
+          "required": true,
+          "maxLength": 12,
+          "label": "Meeting code, e.g. abc-defg-hij"
+        },
+        "host": {
+          "type": "person",
+          "required": true,
+          "label": "Host"
+        },
+        "cohosts": {
+          "type": "people",
+          "label": "Co-hosts"
+        },
+        "access": {
+          "type": "enum",
+          "values": [
+            "workspace",
+            "invited"
+          ],
+          "label": "Who joins without asking"
+        },
+        "lobby": {
+          "type": "boolean",
+          "label": "Colleagues wait until a host lets them in, too"
+        },
+        "guests": {
+          "type": "boolean",
+          "label": "People outside the workspace may join with the guest link"
+        },
+        "recordable": {
+          "type": "boolean",
+          "label": "Hosts may record the meeting"
+        },
+        "start": {
+          "type": "datetime",
+          "label": "Planned start"
+        },
+        "end": {
+          "type": "datetime",
+          "label": "Planned end"
+        },
+        "calendar": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Calendar of the planned event"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "UID of the planned event"
+        },
+        "guestUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Guest link"
+        },
+        "guestInvite": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Id of the guest link"
+        },
+        "notes": {
+          "type": "text",
+          "maxLength": 5000,
+          "label": "Description"
+        },
+        "lastUsed": {
+          "type": "datetime",
+          "label": "Last meeting started"
+        },
+        "recording": {
+          "type": "file",
+          "label": "Latest recording"
+        },
+        "recordedAt": {
+          "type": "datetime",
+          "label": "Latest recording made"
+        }
+      }
+    },
+    "members": {
+      "label": "Invited colleagues",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "room"
+        ]
+      },
+      "unique": [
+        [
+          "room",
+          "person"
+        ]
+      ],
+      "fields": {
+        "room": {
+          "type": "ref",
+          "collection": "rooms",
+          "required": true,
+          "label": "Meeting"
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        }
+      }
+    },
+    "requests": {
+      "label": "Requests to join",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "room"
+        ]
+      },
+      "unique": [
+        [
+          "room",
+          "person"
+        ]
+      ],
+      "fields": {
+        "room": {
+          "type": "ref",
+          "collection": "rooms",
+          "required": true,
+          "label": "Meeting"
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person asking"
+        },
+        "code": {
+          "type": "string",
+          "required": true,
+          "maxLength": 12,
+          "label": "Meeting code they used"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "pending",
+            "declined"
+          ],
+          "required": true,
+          "label": "Status"
+        }
+      }
+    },
+    "prefs": {
+      "label": "Meeting preferences",
+      "classification": "personal",
+      "writes": "direct",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "camera": {
+          "type": "boolean",
+          "label": "Camera on when joining"
+        },
+        "microphone": {
+          "type": "boolean",
+          "label": "Microphone on when joining"
+        },
+        "layout": {
+          "type": "enum",
+          "values": [
+            "grid",
+            "speaker"
+          ],
+          "label": "Layout"
+        },
+        "skipPreview": {
+          "type": "boolean",
+          "label": "Join without the preview"
+        }
+      }
+    }
+  },
+  "actions": {
+    "home": {
+      "effect": "read",
+      "description": "The person's meetings, newest first, with who is in them now, and the video meetings in their calendar for the next two weeks"
+    },
+    "create": {
+      "effect": "write",
+      "description": "Creates a meeting with its own code and guest link, for now or for later; the person hosts it"
+    },
+    "room": {
+      "effect": "read",
+      "description": "One meeting: hosts, invited colleagues, requests to join, settings, links, dial-in, who is in it now and the latest recording"
+    },
+    "update": {
+      "effect": "write",
+      "description": "Changes a meeting's title, description or settings: who joins without asking, the waiting room, guests, recording, co-hosts"
+    },
+    "invite": {
+      "effect": "write",
+      "description": "Invites colleagues to a meeting: they see it, may join without asking and are notified"
+    },
+    "uninvite": {
+      "effect": "write",
+      "description": "Takes a colleague off a meeting's invitation list"
+    },
+    "answer": {
+      "effect": "write",
+      "description": "Lets a colleague who asked to join a meeting in, or declines"
+    },
+    "guestLink": {
+      "effect": "write",
+      "description": "Replaces a meeting's guest link with a new one; the old link stops working"
+    },
+    "dialIn": {
+      "effect": "write",
+      "description": "Opens or closes dial-in by phone for a meeting, or gives it a new PIN"
+    },
+    "end": {
+      "effect": "write",
+      "description": "Ends a running meeting for everyone in it"
+    },
+    "sendInvites": {
+      "effect": "write",
+      "description": "Mails the guest link and dial-in of a meeting from the person's mailbox to people outside the workspace"
+    },
+    "calendars": {
+      "effect": "read",
+      "description": "The calendars a meeting can be planned in"
+    },
+    "plan": {
+      "effect": "write",
+      "description": "Plans a meeting in the person's calendar with its video link, guest link and dial-in, inviting the attendees; with id, changes a planned meeting"
+    },
+    "planned": {
+      "effect": "read",
+      "description": "The calendar event of a planned meeting: its calendar, attendees and repetition"
+    },
+    "suggest": {
+      "effect": "read",
+      "description": "People to invite: colleagues from the workspace directory and the person’s contacts"
+    },
+    "remove": {
+      "effect": "write",
+      "description": "Deletes a meeting: its links stop working and a planned event is cancelled for the attendees"
+    },
+    "restore": {
+      "effect": "write",
+      "description": "Brings back a deleted meeting with a new guest link"
+    },
+    "enter": {
+      "effect": "write",
+      "description": "Opens a meeting by its code or link; lets the person in when it is open to the workspace, otherwise asks the hosts"
+    },
+    "history": {
+      "effect": "read",
+      "description": "The past meetings in a room with who took part and when"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A meeting is seen only by its host, co-hosts and invited colleagues. Others in the workspace get in with its code or link when it is open to the workspace; otherwise they ask the hosts.",
+      "enforcedBy": [
+        "rooms.access",
+        "enter",
+        "room",
+        "home"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Only the host and co-hosts change a meeting, invite or uninvite colleagues, choose co-hosts, replace the guest link, open dial-in, plan it, mail invitations and delete it.",
+      "enforcedBy": [
+        "update",
+        "invite",
+        "uninvite",
+        "guestLink",
+        "dialIn",
+        "plan",
+        "sendInvites",
+        "remove",
+        "answer"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Every meeting has its own code; no two meetings share one.",
+      "enforcedBy": [
+        "rooms.unique",
+        "create"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "People outside the workspace join only with the guest link and wait until a host lets them in; a replaced link, turning guests off or deleting the meeting makes the link stop working.",
+      "enforcedBy": [
+        "guestLink",
+        "update",
+        "remove"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "A planned meeting is an event in the person's own calendar with the meeting link, the guest link and the dial-in; attendees are invited, and deleting the meeting cancels the event.",
+      "enforcedBy": [
+        "plan",
+        "planned",
+        "calendars",
+        "remove"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "A meeting is recorded only when it allows recording; the recording stays with the meeting and its hosts are told when it is ready.",
+      "enforcedBy": [
+        "update",
+        "room"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Hosts admit or decline who asks to join; someone declined may ask again.",
+      "enforcedBy": [
+        "enter",
+        "answer"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Join preferences are the person's own.",
+      "enforcedBy": [
+        "prefs.access"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Deleting a meeting that is not planned can be undone; it comes back with a new guest link.",
+      "enforcedBy": [
+        "remove",
+        "restore"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Invitations by mail go out from the person’s own mailbox and only to well-formed addresses.",
+      "enforcedBy": [
+        "sendInvites"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "The start page shows the person’s meetings and the video meetings in their calendar.",
+      "enforcedBy": [
+        "home",
+        "suggest"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Hosts see who took part in each past meeting and when, and may end a running meeting for everyone.",
+      "enforcedBy": [
+        "history",
+        "end"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R3",
+      "given": "a person",
+      "when": "they create two meetings",
+      "then": "each has its own code like abc-defg-hij and a guest link",
+      "covers": [
+        "create",
+        "room"
+      ]
+    },
+    {
+      "id": "S2",
+      "rule": "R1",
+      "given": "a meeting open to the workspace",
+      "when": "a colleague who was not invited opens it with its code",
+      "then": "they are let in and see the meeting",
+      "covers": [
+        "enter",
+        "room"
+      ]
+    },
+    {
+      "id": "S3",
+      "rule": "R1",
+      "given": "a meeting of someone else",
+      "when": "a colleague without the link reads or lists it",
+      "then": "they see nothing of it",
+      "covers": [
+        "room",
+        "home"
+      ],
+      "expect": "refused"
+    },
+    {
+      "id": "S4",
+      "rule": "R7",
+      "given": "a meeting only for invited people",
+      "when": "a colleague asks to join, the host declines, the colleague asks again and the host admits",
+      "then": "the colleague is told each step and finally sees the meeting",
+      "covers": [
+        "enter",
+        "answer"
+      ]
+    },
+    {
+      "id": "S5",
+      "rule": "R2",
+      "given": "a meeting a colleague was invited to",
+      "when": "the colleague changes its settings, invites, uninvites, replaces the guest link, opens dial-in, plans, mails or deletes it",
+      "then": "it is refused",
+      "covers": [
+        "update",
+        "invite",
+        "uninvite",
+        "guestLink",
+        "dialIn",
+        "plan",
+        "sendInvites",
+        "remove"
+      ],
+      "expect": "refused"
+    },
+    {
+      "id": "S6",
+      "rule": "R4",
+      "given": "a meeting with a guest link",
+      "when": "the host replaces the link and then turns guests off",
+      "then": "the new link differs from the old, and with guests off there is no guest link",
+      "covers": [
+        "guestLink",
+        "update"
+      ]
+    },
+    {
+      "id": "S7",
+      "rule": "R5",
+      "given": "a person and a calendar that is not theirs",
+      "when": "they plan a meeting in it",
+      "then": "it is refused and nothing is planned",
+      "covers": [
+        "plan",
+        "calendars",
+        "planned"
+      ],
+      "expect": "refused"
+    },
+    {
+      "id": "S8",
+      "rule": "R9",
+      "given": "a meeting",
+      "when": "the host deletes it and undoes the deletion",
+      "then": "it is back with a new guest link",
+      "covers": [
+        "remove",
+        "restore",
+        "room"
+      ]
+    },
+    {
+      "id": "S9",
+      "rule": "R8",
+      "given": "a person's join preferences",
+      "when": "a colleague reads or changes them",
+      "then": "they see nothing and change nothing",
+      "expect": "refused"
+    },
+    {
+      "id": "S10",
+      "rule": "R12",
+      "given": "a new meeting",
+      "when": "the host looks at its history",
+      "then": "it has no past meetings yet",
+      "covers": [
+        "history",
+        "end"
+      ]
+    },
+    {
+      "id": "S11",
+      "rule": "R10",
+      "given": "a meeting",
+      "when": "the host mails an invitation to something that is not a mail address",
+      "then": "it is refused",
+      "covers": [
+        "sendInvites"
+      ],
+      "expect": "refused"
+    },
+    {
+      "id": "S12",
+      "rule": "R11",
+      "given": "a person who created a meeting and invited a colleague",
+      "when": "both open the start page",
+      "then": "the host sees it as host, the colleague as invited, and invitees can be found by name",
+      "covers": [
+        "home",
+        "invite",
+        "uninvite",
+        "suggest"
+      ]
+    },
+    {
+      "id": "S13",
+      "rule": "R3",
+      "given": "a meeting with a code",
+      "when": "another meeting with the same code is written",
+      "then": "it is refused",
+      "expect": "refused"
+    },
+    {
+      "id": "S14",
+      "rule": "R6",
+      "given": "a meeting",
+      "when": "the host turns recording off",
+      "then": "the meeting no longer allows recording",
+      "covers": [
+        "update",
+        "room"
+      ]
+    },
+    {
+      "id": "S15",
+      "rule": "R1",
+      "given": "a meeting for invited people only",
+      "when": "a colleague who is neither invited nor admitted opens it",
+      "then": "they only see that they asked to join",
+      "covers": [
+        "enter",
+        "room"
+      ],
+      "expect": "refused"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

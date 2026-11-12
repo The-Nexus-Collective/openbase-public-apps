@@ -1,0 +1,6 @@
+{
+  "name": "OpenContacts",
+  "subtitle": "Ludzie, z którymi masz do czynienia",
+  "description": "Twoje kontakty, kontakty kont współdzielonych i katalog workspace w jednej książce adresowej. Wyszukuj, oznaczaj ulubione, porządkuj etykietami, edytuj każdy szczegół, scalaj duplikaty oraz importuj i eksportuj pliki vCard. Książki adresowe obsługują CardDAV, więc telefon i programy widzą te same kontakty.",
+  "releaseNotes": "OpenContacts jako aplikacja eksperymentalna: książki adresowe, katalog, ulubione, etykiety, duplikaty oraz import i eksport vCard."
+}
