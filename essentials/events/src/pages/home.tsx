@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe } from '@openbase/app-sdk/react'
-import { Button, Card, Dialog, EmptyState, Form, Grid, Heading, List, ListItem, Page, Section, Select, Stack, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
+import { Button, Card, Dialog, EmptyState, Form, Grid, Heading, List, ListItem, Page, Section, Select, Stack, Text, TextField, notify, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import app, { LOCALES } from '../../openbase.app'
 import { formatRange } from '../../shared/strings'
 import { useFormat, useStrings } from '../i18n'
@@ -69,19 +69,25 @@ function CreateDialog({ open, onClose }: { open: boolean; onClose: () => void })
   const valid = !!form.title.trim() && !!startsAt
 
   const submit = async () => {
-    if (!valid || !startsAt) return
-    const r = await create.run({
-      title: form.title.trim(),
-      startsAt,
-      ...(endsAt && endsAt > startsAt ? { endsAt } : {}),
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      ...(form.venue.trim() ? { venue: form.venue.trim() } : {}),
-      ...(form.address.trim() ? { address: form.address.trim() } : {}),
-      ...(form.organizer.trim() ? { organizer: form.organizer.trim() } : {}),
-      language: form.language,
-      capacity: Math.max(0, Number(form.capacity) || 0),
-      ...(form.brief.trim() ? { brief: form.brief.trim() } : {}),
-    })
+    if (!valid || !startsAt || create.loading) return
+    let r: { id: string }
+    try {
+      r = await create.run({
+        title: form.title.trim(),
+        startsAt,
+        ...(endsAt && endsAt > startsAt ? { endsAt } : {}),
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        ...(form.venue.trim() ? { venue: form.venue.trim() } : {}),
+        ...(form.address.trim() ? { address: form.address.trim() } : {}),
+        ...(form.organizer.trim() ? { organizer: form.organizer.trim() } : {}),
+        language: form.language,
+        capacity: Math.max(0, Number(form.capacity) || 0),
+        ...(form.brief.trim() ? { brief: form.brief.trim() } : {}),
+      })
+    } catch {
+      void notify(t.common.error)
+      return
+    }
     onClose()
     navigate(`/events/${r.id}`)
   }
@@ -97,7 +103,7 @@ function CreateDialog({ open, onClose }: { open: boolean; onClose: () => void })
           <Button variant="secondary" onPress={onClose}>
             {t.create.cancel}
           </Button>
-          <Button variant="primary" type="submit" disabled={!valid} loading={create.loading} onPress={() => void submit()}>
+          <Button variant="primary" disabled={!valid} loading={create.loading} onPress={() => void submit()}>
             {t.create.submit}
           </Button>
         </>
