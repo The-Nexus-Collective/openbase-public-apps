@@ -181,12 +181,24 @@ export async function fillFromWaitlist(ctx: Ctx, ticketTypeId: string): Promise<
   return promoted
 }
 
+/** Triggers write the mail state of a fresh reservation, so a cancel right after it reads again and retries. */
 export async function cancelReservation(ctx: Ctx, r: ReservationRecord, by: 'guest' | 'organizer'): Promise<ReservationRecord> {
-  if (r.status === 'cancelled') return r
-  const wasConfirmed = r.status === 'confirmed'
-  const updated = await ctx.db.collection('reservations').update(r.id, { status: 'cancelled', cancelledAt: new Date().toISOString(), cancelledBy: by }, { expectedVersion: r.version })
-  if (wasConfirmed) await fillFromWaitlist(ctx, r.ticketType)
-  return updated
+  let current = r
+  for (let attempt = 0; ; attempt++) {
+    if (current.status === 'cancelled') return current
+    if (by === 'guest' && current.checkedInAt) throw new OpenBaseError(409, 'checked_in', 'A checked-in reservation cannot be cancelled')
+    const wasConfirmed = current.status === 'confirmed'
+    try {
+      const updated = await ctx.db.collection('reservations').update(current.id, { status: 'cancelled', cancelledAt: new Date().toISOString(), cancelledBy: by }, { expectedVersion: current.version })
+      if (wasConfirmed) await fillFromWaitlist(ctx, current.ticketType)
+      return updated
+    } catch (err) {
+      if (!versionConflict(err) || attempt >= ATTEMPTS - 1) throw err
+      const fresh = await ctx.db.collection('reservations').get(current.id)
+      if (!fresh) throw notFound('Reservation')
+      current = fresh
+    }
+  }
 }
 
 export async function byToken(ctx: Ctx, token: string): Promise<ReservationRecord | null> {
