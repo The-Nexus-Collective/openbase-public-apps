@@ -1,0 +1,2225 @@
+{
+  "summary": "Karten: greeting cards made for one person or a whole customer list, after karten.ai. The sender starts a card from an idea (an illustration) or from their own photos placed in a layout; they pick a format, a style, a tone, a composition and a border, may add reference pictures, and an AI art director plans the scene before an image model paints the front. Every version stays; a change in words makes a new version of the whole picture or of a painted area only, and a photo card gets painted surroundings that leave the photos untouched. Text, emoji and the logo lie as layers on the front; the back carries a handwritten or printed message (the AI can draft it), a signature and a layout. The card is downloaded for print or published: every recipient gets an own secret link with their own message, optionally behind a password, opened on a page with envelope and flip, and can be mailed from a shared mailbox of the app now or later. A private address book holds the people with their interests; occasions such as birthdays send a reminder some days before. People with the Campaigns role keep company contacts with groups and CSV import, and run campaigns: one card, a message template with placeholders filled per recipient, released links, a test mail, then mails in batches after consent, which can pause, resume, stop and retry; recipients can unsubscribe.",
+  "collections": {
+    "recipients": {
+      "label": "Address book",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "direct",
+      "classification": "personal",
+      "fields": {
+        "owner": {
+          "type": "person",
+          "label": "Owner"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "search": true,
+          "label": "Name",
+          "description": "How the card addresses them, e.g. \"Anna\" or \"Familie Weber\"."
+        },
+        "emailAddress": {
+          "type": "string",
+          "maxLength": 254,
+          "label": "Email",
+          "description": "Where a card sent by mail goes."
+        },
+        "address": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "Postal address",
+          "description": "Printed on the back of a postcard layout; never shown on a shared card."
+        },
+        "relation": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Relation",
+          "description": "Who they are to the sender, e.g. \"sister\" or \"customer since 2019\"."
+        },
+        "interests": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "Interests",
+          "description": "What they love; a card can use it for its idea and message."
+        },
+        "language": {
+          "type": "enum",
+          "values": [
+            "de",
+            "en",
+            "pl",
+            "nb"
+          ],
+          "label": "Language",
+          "description": "Language of messages written for them."
+        },
+        "notes": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Notes"
+        }
+      },
+      "opens": "/people/:id"
+    },
+    "occasions": {
+      "label": "Occasions",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "direct",
+      "classification": "personal",
+      "fields": {
+        "owner": {
+          "type": "person",
+          "label": "Owner"
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "search": true,
+          "label": "Occasion",
+          "description": "e.g. \"Anna's birthday\" or \"Wedding anniversary\"."
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "birthday",
+            "anniversary",
+            "holiday",
+            "other"
+          ],
+          "required": true,
+          "label": "Kind"
+        },
+        "recipient": {
+          "type": "ref",
+          "collection": "recipients",
+          "onDelete": "nullify",
+          "label": "For"
+        },
+        "date": {
+          "type": "date",
+          "required": true,
+          "label": "Date",
+          "description": "For a yearly occasion any year works, e.g. the date of birth."
+        },
+        "yearly": {
+          "type": "boolean",
+          "label": "Every year"
+        },
+        "remindDays": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "max": 60,
+          "label": "Remind days before",
+          "description": "Days before the date the reminder arrives; 0 on the day itself."
+        },
+        "nextReminder": {
+          "type": "datetime",
+          "label": "Next reminder",
+          "description": "Written by the app when it plans the reminder; empty when none is planned."
+        }
+      }
+    },
+    "contacts": {
+      "label": "Business contacts",
+      "access": {
+        "read": [
+          "role:campaigns",
+          "app"
+        ],
+        "write": [
+          "role:campaigns",
+          "app"
+        ]
+      },
+      "writes": "direct",
+      "classification": "personal",
+      "fields": {
+        "firstName": {
+          "type": "string",
+          "maxLength": 80,
+          "search": true,
+          "label": "First name"
+        },
+        "lastName": {
+          "type": "string",
+          "maxLength": 80,
+          "search": true,
+          "label": "Last name"
+        },
+        "emailAddress": {
+          "type": "string",
+          "required": true,
+          "maxLength": 254,
+          "search": true,
+          "label": "Email",
+          "description": "Stored in lower case; one contact per address."
+        },
+        "company": {
+          "type": "string",
+          "maxLength": 160,
+          "search": true,
+          "label": "Company"
+        },
+        "language": {
+          "type": "enum",
+          "values": [
+            "de",
+            "en",
+            "pl",
+            "nb"
+          ],
+          "label": "Language",
+          "description": "Language of the mail and card text this contact gets."
+        },
+        "personalLine": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "Personal line",
+          "description": "A sentence just for them, read as {PERSONAL_LINE}."
+        },
+        "values": {
+          "type": "json",
+          "label": "Own fields",
+          "description": "Further placeholders for campaign texts, e.g. {\"CUSTOMER_SINCE\": \"2019\"}; up to 20 keys in capitals."
+        },
+        "doNotEmail": {
+          "type": "boolean",
+          "label": "No mail",
+          "description": "Campaigns never mail this contact."
+        },
+        "notes": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Notes"
+        }
+      },
+      "unique": [
+        [
+          "emailAddress"
+        ]
+      ],
+      "opens": "/contacts/:id"
+    },
+    "groups": {
+      "label": "Contact groups",
+      "access": {
+        "read": [
+          "role:campaigns",
+          "app"
+        ],
+        "write": [
+          "role:campaigns",
+          "app"
+        ]
+      },
+      "writes": "direct",
+      "classification": "internal",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "search": true,
+          "label": "Group"
+        }
+      },
+      "unique": [
+        [
+          "name"
+        ]
+      ]
+    },
+    "memberships": {
+      "label": "Group members",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "group"
+        ]
+      },
+      "writes": "direct",
+      "classification": "internal",
+      "fields": {
+        "group": {
+          "type": "ref",
+          "collection": "groups",
+          "required": true,
+          "label": "Group"
+        },
+        "contact": {
+          "type": "ref",
+          "collection": "contacts",
+          "required": true,
+          "label": "Contact"
+        }
+      },
+      "unique": [
+        [
+          "group",
+          "contact"
+        ]
+      ]
+    },
+    "campaigns": {
+      "label": "Campaigns",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner",
+          "role:campaigns",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "role:campaigns",
+          "app"
+        ]
+      },
+      "writes": "direct",
+      "classification": "personal",
+      "fields": {
+        "owner": {
+          "type": "person",
+          "label": "Owner"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 120,
+          "search": true,
+          "label": "Name",
+          "description": "Internal name, e.g. \"Season's greetings 2026\"."
+        },
+        "description": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Internal note"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "released",
+            "sending",
+            "paused",
+            "done",
+            "stopped"
+          ],
+          "required": true,
+          "label": "Status",
+          "description": "draft → released (links open) → sending → done; paused and stopped on request. Written by the app."
+        },
+        "logo": {
+          "type": "file",
+          "accept": [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/svg+xml"
+          ],
+          "maxSizeMb": 5,
+          "label": "Logo"
+        },
+        "template": {
+          "type": "text",
+          "maxLength": 2300,
+          "label": "Message template",
+          "description": "The back of the card for every recipient, with placeholders such as {FIRST_NAME}."
+        },
+        "fallbacks": {
+          "type": "json",
+          "label": "Fallbacks",
+          "description": "Text a placeholder takes when a recipient has no value, e.g. {\"FIRST_NAME\": \"Sie\"}."
+        },
+        "senderAccount": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Mailbox",
+          "description": "Id of the mailbox the mails go out from."
+        },
+        "fromAddress": {
+          "type": "string",
+          "maxLength": 254,
+          "label": "From address"
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 160,
+          "label": "Subject"
+        },
+        "body": {
+          "type": "text",
+          "maxLength": 6000,
+          "label": "Mail text",
+          "description": "Placeholders work here too."
+        },
+        "button": {
+          "type": "string",
+          "maxLength": 60,
+          "label": "Button"
+        },
+        "accent": {
+          "type": "string",
+          "maxLength": 7,
+          "label": "Accent colour"
+        },
+        "availabilityDays": {
+          "type": "number",
+          "integer": true,
+          "min": 1,
+          "max": 180,
+          "label": "Links open (days)"
+        },
+        "batchSize": {
+          "type": "number",
+          "integer": true,
+          "min": 1,
+          "max": 50,
+          "label": "Mails per batch"
+        },
+        "intervalMinutes": {
+          "type": "number",
+          "integer": true,
+          "min": 5,
+          "max": 60,
+          "label": "Minutes between batches"
+        },
+        "startAt": {
+          "type": "datetime",
+          "label": "Sending starts"
+        },
+        "releasedAt": {
+          "type": "datetime",
+          "label": "Links released"
+        },
+        "expiresAt": {
+          "type": "datetime",
+          "label": "Links close"
+        },
+        "consentAt": {
+          "type": "datetime",
+          "label": "Permission confirmed",
+          "description": "When the sender confirmed every recipient agreed to get mail from the company."
+        },
+        "linkBase": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Address of the app",
+          "description": "Public https address the links in the mails start with; written when sending is planned."
+        },
+        "testMail": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Last test mail",
+          "description": "Written by the app: where the last test mail went, or why it did not leave."
+        },
+        "testAt": {
+          "type": "datetime",
+          "label": "Test mail at"
+        }
+      },
+      "opens": "/campaigns/:id"
+    },
+    "cards": {
+      "label": "Cards",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ],
+        "inherit": [
+          "campaign"
+        ]
+      },
+      "writes": "direct",
+      "classification": "personal",
+      "fields": {
+        "owner": {
+          "type": "person",
+          "label": "Owner"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120,
+          "search": true,
+          "label": "Name",
+          "description": "Name in the card library, e.g. \"Birthday Anna 2026\"."
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "illustration",
+            "photo"
+          ],
+          "required": true,
+          "label": "Kind",
+          "description": "illustration: artwork painted from an idea, optionally after reference photos; photo: own photos in frames."
+        },
+        "format": {
+          "type": "enum",
+          "values": [
+            "a6_portrait",
+            "a6_landscape",
+            "din_lang_portrait",
+            "din_lang_landscape",
+            "maxi_portrait",
+            "maxi_landscape",
+            "square",
+            "square_210"
+          ],
+          "required": true,
+          "label": "Format"
+        },
+        "edges": {
+          "type": "enum",
+          "values": [
+            "none",
+            "sm",
+            "lg"
+          ],
+          "label": "Corners",
+          "description": "How round the corners look on screen and on the shared page."
+        },
+        "recipient": {
+          "type": "ref",
+          "collection": "recipients",
+          "onDelete": "nullify",
+          "label": "For",
+          "description": "The person the idea is about; the card can go to more people."
+        },
+        "occasion": {
+          "type": "ref",
+          "collection": "occasions",
+          "onDelete": "nullify",
+          "label": "Occasion"
+        },
+        "campaign": {
+          "type": "ref",
+          "collection": "campaigns",
+          "onDelete": "nullify",
+          "label": "Campaign"
+        },
+        "description": {
+          "type": "text",
+          "maxLength": 2000,
+          "search": true,
+          "label": "Idea",
+          "description": "What the card should show and feel like, in the sender's words; exact words to draw into the picture go in quotes."
+        },
+        "useInterests": {
+          "type": "boolean",
+          "label": "Use their interests",
+          "description": "Lets the idea and the message use the interests saved for the person."
+        },
+        "style": {
+          "type": "enum",
+          "values": [
+            "playful_illustration",
+            "watercolor",
+            "sketch",
+            "charcoal",
+            "colored_pencil",
+            "chinese_ink",
+            "oil_painting",
+            "comic",
+            "anime",
+            "tattoo",
+            "stained_glass",
+            "pop_art",
+            "art_nouveau",
+            "cubism",
+            "realism"
+          ],
+          "required": true,
+          "label": "Style"
+        },
+        "tone": {
+          "type": "enum",
+          "values": [
+            "warm",
+            "funny",
+            "heartfelt",
+            "nostalgic",
+            "adventurous",
+            "elegant",
+            "cheeky"
+          ],
+          "required": true,
+          "label": "Tone"
+        },
+        "composition": {
+          "type": "enum",
+          "values": [
+            "minimal",
+            "balanced",
+            "full"
+          ],
+          "required": true,
+          "label": "Composition"
+        },
+        "artwork": {
+          "type": "ref",
+          "collection": "artworks",
+          "onDelete": "nullify",
+          "label": "Artwork",
+          "description": "The version the front shows: the painting of an illustration, the surroundings of a photo card."
+        },
+        "photoLayout": {
+          "type": "enum",
+          "values": [
+            "single",
+            "spotlight",
+            "keepsake",
+            "pair",
+            "duet",
+            "windows",
+            "trio",
+            "story",
+            "triptych",
+            "four",
+            "collage",
+            "feature",
+            "five",
+            "six",
+            "eight"
+          ],
+          "label": "Photo layout"
+        },
+        "photoBackground": {
+          "type": "enum",
+          "values": [
+            "paper",
+            "illustrated"
+          ],
+          "label": "Around the photos",
+          "description": "paper: a plain colour; illustrated: surroundings the AI paints around the frames."
+        },
+        "frameShape": {
+          "type": "enum",
+          "values": [
+            "rect",
+            "circle",
+            "heart"
+          ],
+          "label": "Frame shape"
+        },
+        "frameBorder": {
+          "type": "number",
+          "min": 0,
+          "max": 6,
+          "label": "Frame border (mm)"
+        },
+        "paperColor": {
+          "type": "string",
+          "maxLength": 7,
+          "label": "Paper colour",
+          "description": "Behind the photos of a photo card and of the paper border."
+        },
+        "paperBorder": {
+          "type": "number",
+          "min": 0,
+          "max": 10,
+          "label": "Paper border (mm)",
+          "description": "A white edge around the front, as on a printed photo."
+        },
+        "backEnabled": {
+          "type": "boolean",
+          "label": "Has a back"
+        },
+        "backLayout": {
+          "type": "enum",
+          "values": [
+            "clean",
+            "lined",
+            "postcard"
+          ],
+          "label": "Layout of the back",
+          "description": "clean: only the message; lined: on lines; postcard: message left, address and stamp field right."
+        },
+        "backFont": {
+          "type": "enum",
+          "values": [
+            "handwriting",
+            "dancing_script",
+            "special_elite",
+            "sans",
+            "serif"
+          ],
+          "label": "Writing"
+        },
+        "backInk": {
+          "type": "enum",
+          "values": [
+            "blue",
+            "black",
+            "graphite"
+          ],
+          "label": "Ink"
+        },
+        "backSize": {
+          "type": "enum",
+          "values": [
+            "xs",
+            "small",
+            "medium",
+            "large"
+          ],
+          "label": "Writing size"
+        },
+        "backPlacement": {
+          "type": "enum",
+          "values": [
+            "top",
+            "center",
+            "bottom"
+          ],
+          "label": "Writing placed"
+        },
+        "backAlign": {
+          "type": "enum",
+          "values": [
+            "left",
+            "center",
+            "right"
+          ],
+          "label": "Alignment"
+        },
+        "backSpacing": {
+          "type": "number",
+          "min": 0.75,
+          "max": 1.5,
+          "label": "Line spacing"
+        },
+        "backVaried": {
+          "type": "boolean",
+          "label": "Varied handwriting",
+          "description": "Lets letters wobble a little, as if written by hand."
+        },
+        "backPaper": {
+          "type": "string",
+          "maxLength": 7,
+          "label": "Paper of the back"
+        },
+        "backLogo": {
+          "type": "boolean",
+          "label": "Logo on the back"
+        },
+        "backMessage": {
+          "type": "text",
+          "maxLength": 2300,
+          "label": "Message on the back",
+          "description": "The same for everyone; a recipient can have their own in sends.message."
+        },
+        "signature": {
+          "type": "string",
+          "maxLength": 120,
+          "label": "Signed",
+          "description": "The sender's name under the message, e.g. \"Deine Mia\"."
+        },
+        "language": {
+          "type": "enum",
+          "values": [
+            "de",
+            "en",
+            "pl",
+            "nb"
+          ],
+          "label": "Language of the card"
+        },
+        "scene": {
+          "type": "enum",
+          "values": [
+            "paper",
+            "night",
+            "sage",
+            "blush",
+            "ocean",
+            "white"
+          ],
+          "label": "Background of the shared page"
+        },
+        "sealColor": {
+          "type": "string",
+          "maxLength": 7,
+          "label": "Colour of the seal"
+        },
+        "pageShadow": {
+          "type": "enum",
+          "values": [
+            "soft",
+            "deep",
+            "glow"
+          ],
+          "label": "Shadow of the card on the shared page"
+        },
+        "pageTilt": {
+          "type": "boolean",
+          "label": "Card tilts with the pointer on the shared page"
+        },
+        "senderName": {
+          "type": "string",
+          "maxLength": 120,
+          "label": "From",
+          "description": "Shown on the envelope of the shared page, e.g. \"Mia\" or the company."
+        },
+        "print": {
+          "type": "file",
+          "accept": [
+            "image/png",
+            "application/pdf"
+          ],
+          "maxSizeMb": 80,
+          "label": "Print file",
+          "description": "Front and back at 300 dpi, made on the Download step."
+        }
+      },
+      "opens": "/cards/:id"
+    },
+    "elements": {
+      "label": "Front elements",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "card"
+        ]
+      },
+      "writes": "direct",
+      "classification": "personal",
+      "fields": {
+        "card": {
+          "type": "ref",
+          "collection": "cards",
+          "required": true,
+          "label": "Card"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "text",
+            "emoji",
+            "logo"
+          ],
+          "required": true,
+          "label": "Kind",
+          "description": "logo: the campaign's logo."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 120,
+          "label": "Text"
+        },
+        "font": {
+          "type": "enum",
+          "values": [
+            "serif",
+            "sans",
+            "handwriting",
+            "pacifico",
+            "dancing_script",
+            "lobster",
+            "playfair_display",
+            "fredoka",
+            "bebas_neue",
+            "abril_fatface",
+            "special_elite"
+          ],
+          "label": "Font"
+        },
+        "bold": {
+          "type": "boolean",
+          "label": "Bold"
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 7,
+          "label": "Colour"
+        },
+        "size": {
+          "type": "number",
+          "min": 0.025,
+          "max": 0.2,
+          "label": "Size",
+          "description": "Letter height as a share of the card's height."
+        },
+        "x": {
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "label": "Centre across"
+        },
+        "y": {
+          "type": "number",
+          "min": 0,
+          "max": 1,
+          "label": "Centre down"
+        },
+        "width": {
+          "type": "number",
+          "min": 0.1,
+          "max": 1,
+          "label": "Width",
+          "description": "Where lines wrap, as a share of the card's width."
+        },
+        "align": {
+          "type": "enum",
+          "values": [
+            "left",
+            "center",
+            "right"
+          ],
+          "label": "Alignment"
+        },
+        "outline": {
+          "type": "boolean",
+          "label": "Outline"
+        },
+        "shadow": {
+          "type": "boolean",
+          "label": "Shadow"
+        },
+        "background": {
+          "type": "string",
+          "maxLength": 7,
+          "label": "Text background"
+        },
+        "opacity": {
+          "type": "number",
+          "min": 0.1,
+          "max": 1,
+          "label": "Opacity"
+        },
+        "order": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "max": 99,
+          "label": "Layer"
+        }
+      }
+    },
+    "references": {
+      "label": "Reference photos",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "card"
+        ]
+      },
+      "writes": "direct",
+      "classification": "personal",
+      "fields": {
+        "card": {
+          "type": "ref",
+          "collection": "cards",
+          "required": true,
+          "label": "Card"
+        },
+        "image": {
+          "type": "file",
+          "required": true,
+          "accept": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ],
+          "maxSizeMb": 5,
+          "label": "Photo"
+        },
+        "role": {
+          "type": "enum",
+          "values": [
+            "person",
+            "clothing",
+            "place",
+            "object",
+            "style"
+          ],
+          "required": true,
+          "label": "Use it for"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Note",
+          "description": "e.g. \"the dog is Bruno, keep his white fur\"."
+        }
+      }
+    },
+    "photos": {
+      "label": "Photos in frames",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "card"
+        ]
+      },
+      "writes": "direct",
+      "classification": "personal",
+      "fields": {
+        "card": {
+          "type": "ref",
+          "collection": "cards",
+          "required": true,
+          "label": "Card"
+        },
+        "slot": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "max": 7,
+          "label": "Frame"
+        },
+        "image": {
+          "type": "file",
+          "required": true,
+          "accept": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ],
+          "maxSizeMb": 20,
+          "label": "Photo"
+        },
+        "zoom": {
+          "type": "number",
+          "min": 1,
+          "max": 3,
+          "label": "Zoom"
+        },
+        "offsetX": {
+          "type": "number",
+          "min": -1,
+          "max": 1,
+          "label": "Shift across"
+        },
+        "offsetY": {
+          "type": "number",
+          "min": -1,
+          "max": 1,
+          "label": "Shift down"
+        }
+      },
+      "unique": [
+        [
+          "card",
+          "slot"
+        ]
+      ]
+    },
+    "artworks": {
+      "label": "Artwork versions",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "card"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "card": {
+          "type": "ref",
+          "collection": "cards",
+          "required": true,
+          "label": "Card"
+        },
+        "number": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1,
+          "label": "Version"
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "generated",
+            "revised",
+            "area",
+            "surroundings"
+          ],
+          "required": true,
+          "label": "Made by",
+          "description": "generated: from the idea; revised: a change to the whole picture; area: a change inside a painted area; surroundings: painted around the frames of a photo card."
+        },
+        "instruction": {
+          "type": "text",
+          "maxLength": 800,
+          "label": "Change asked for"
+        },
+        "basedOn": {
+          "type": "ref",
+          "collection": "artworks",
+          "onDelete": "nullify",
+          "label": "Changed from"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "working",
+            "compose",
+            "ready",
+            "failed"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "image": {
+          "type": "file",
+          "accept": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ],
+          "maxSizeMb": 30,
+          "label": "Image"
+        },
+        "raw": {
+          "type": "file",
+          "accept": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ],
+          "maxSizeMb": 30,
+          "label": "Painted",
+          "description": "What the model painted for an area change, before it is set into the version it changes."
+        },
+        "mask": {
+          "type": "file",
+          "accept": [
+            "image/png"
+          ],
+          "maxSizeMb": 10,
+          "label": "Area",
+          "description": "White where the change may paint, black elsewhere."
+        },
+        "guide": {
+          "type": "file",
+          "accept": [
+            "image/png",
+            "image/jpeg"
+          ],
+          "maxSizeMb": 20,
+          "label": "Guide",
+          "description": "What the model sees of the area or of the frames to paint around."
+        },
+        "area": {
+          "type": "json",
+          "label": "Bounds of the area",
+          "description": "Shares of the width and height the painted area spans."
+        },
+        "concept": {
+          "type": "text",
+          "maxLength": 1600,
+          "label": "Concept",
+          "description": "The scene the art director planned from the idea."
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Model"
+        },
+        "costCents": {
+          "type": "number",
+          "min": 0,
+          "label": "Cost (cents)"
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Error"
+        }
+      },
+      "unique": [
+        [
+          "card",
+          "number"
+        ]
+      ]
+    },
+    "publications": {
+      "label": "Published cards",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "card"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "card": {
+          "type": "ref",
+          "collection": "cards",
+          "required": true,
+          "label": "Card"
+        },
+        "front": {
+          "type": "file",
+          "required": true,
+          "accept": [
+            "image/png",
+            "image/jpeg"
+          ],
+          "maxSizeMb": 20,
+          "label": "Front"
+        },
+        "logo": {
+          "type": "file",
+          "accept": [
+            "image/png",
+            "image/jpeg",
+            "image/webp",
+            "image/svg+xml"
+          ],
+          "maxSizeMb": 5,
+          "label": "Logo on the back"
+        },
+        "face": {
+          "type": "json",
+          "required": true,
+          "label": "Back and page",
+          "description": "Format, corners, back settings and page look as published; never an address."
+        },
+        "passwordHash": {
+          "type": "string",
+          "maxLength": 128,
+          "label": "Password",
+          "description": "Salted SHA-256 of the link password; empty without one."
+        },
+        "active": {
+          "type": "boolean",
+          "label": "Links open"
+        },
+        "publishedAt": {
+          "type": "datetime",
+          "label": "Published"
+        },
+        "expiresAt": {
+          "type": "datetime",
+          "label": "Links close"
+        }
+      },
+      "unique": [
+        [
+          "card"
+        ]
+      ]
+    },
+    "sends": {
+      "label": "Recipients of cards",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "card"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "card": {
+          "type": "ref",
+          "collection": "cards",
+          "required": true,
+          "label": "Card"
+        },
+        "recipient": {
+          "type": "ref",
+          "collection": "recipients",
+          "onDelete": "nullify",
+          "label": "From the address book"
+        },
+        "contact": {
+          "type": "ref",
+          "collection": "contacts",
+          "onDelete": "nullify",
+          "label": "Contact"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120,
+          "label": "Name"
+        },
+        "emailAddress": {
+          "type": "string",
+          "maxLength": 254,
+          "label": "Email"
+        },
+        "address": {
+          "type": "text",
+          "maxLength": 500,
+          "label": "Postal address",
+          "description": "For the print file of a postcard; never on the shared page."
+        },
+        "values": {
+          "type": "json",
+          "label": "Values",
+          "description": "The placeholders of a campaign recipient as they were when the audience was set."
+        },
+        "message": {
+          "type": "text",
+          "maxLength": 2300,
+          "label": "Own message",
+          "description": "Their back; empty takes the card's message."
+        },
+        "token": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "label": "Link secret"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "scheduled",
+            "sending",
+            "sent",
+            "suppressed",
+            "failed",
+            "cancelled"
+          ],
+          "required": true,
+          "label": "Mail",
+          "description": "draft: not mailed; scheduled; sending; sent; suppressed (opted out or bounced before); failed; cancelled."
+        },
+        "scheduledAt": {
+          "type": "datetime",
+          "label": "Mail planned"
+        },
+        "sentAt": {
+          "type": "datetime",
+          "label": "Mailed"
+        },
+        "batch": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Batch"
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Error"
+        }
+      },
+      "unique": [
+        [
+          "token"
+        ]
+      ]
+    },
+    "optOuts": {
+      "label": "Unsubscribed",
+      "access": {
+        "read": [
+          "role:campaigns",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "emailAddress": {
+          "type": "string",
+          "required": true,
+          "maxLength": 254,
+          "label": "Email"
+        },
+        "at": {
+          "type": "datetime",
+          "required": true,
+          "label": "Since"
+        }
+      },
+      "unique": [
+        [
+          "emailAddress"
+        ]
+      ]
+    },
+    "imports": {
+      "label": "Contact imports",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "owner": {
+          "type": "person",
+          "label": "Imported by"
+        },
+        "file": {
+          "type": "file",
+          "required": true,
+          "accept": [
+            "text/csv",
+            "text/plain",
+            "application/vnd.ms-excel"
+          ],
+          "maxSizeMb": 1,
+          "label": "File"
+        },
+        "created": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Added"
+        },
+        "skipped": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Already known"
+        },
+        "invalid": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Rows without a valid address"
+        }
+      }
+    },
+    "senders": {
+      "label": "Mail senders",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "account": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Mailbox id"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Mailbox"
+        },
+        "addresses": {
+          "type": "json",
+          "required": true,
+          "label": "Addresses"
+        },
+        "primary": {
+          "type": "string",
+          "maxLength": 254,
+          "label": "Main address"
+        },
+        "checkedAt": {
+          "type": "datetime",
+          "required": true,
+          "label": "Checked"
+        }
+      },
+      "unique": [
+        [
+          "account"
+        ]
+      ]
+    }
+  },
+  "actions": {
+    "addRecipients": {
+      "effect": "write",
+      "description": "Adds people of the address book to a personal card: each gets their own link, and the card can be mailed to those with an address"
+    },
+    "arrangeElement": {
+      "effect": "write",
+      "description": "Moves a front element one layer forward or back, or to the very front or back"
+    },
+    "campaignSummary": {
+      "effect": "read",
+      "description": "Where a campaign stands: recipients by mail state, placeholders its texts use and which recipients lack values for them"
+    },
+    "cancelMail": {
+      "effect": "write",
+      "description": "Stops a planned mail of a personal card before it leaves"
+    },
+    "checkMailSenders": {
+      "effect": "write",
+      "description": "Has the app look again which shared mailboxes it may send from, e.g. after an admin added it to one"
+    },
+    "chooseArtwork": {
+      "effect": "write",
+      "description": "Shows an earlier finished version of the artwork on the card again"
+    },
+    "createCampaign": {
+      "effect": "write",
+      "description": "Starts a campaign with its card: one design for many contacts, a message template with placeholders, a mail and a plan in batches"
+    },
+    "createCard": {
+      "effect": "write",
+      "description": "Starts a new card with sensible defaults; it then gets its idea (and reference photos) or its photos, its artwork, its front text and its back"
+    },
+    "deleteCampaign": {
+      "effect": "write",
+      "description": "Deletes a campaign with its card and recipients; links close and mails still waiting are cancelled"
+    },
+    "deleteCard": {
+      "effect": "write",
+      "description": "Deletes a personal card with its versions, front, photos and recipients, and closes its links"
+    },
+    "deleteContacts": {
+      "effect": "write",
+      "description": "Deletes business contacts and their group memberships; campaigns keep what they took"
+    },
+    "deleteGroup": {
+      "effect": "write",
+      "description": "Deletes a contact group; its contacts stay"
+    },
+    "describeCard": {
+      "effect": "read",
+      "description": "A card as it stands: settings, artwork versions, front elements, recipients with their links, whether it is published, and what is left to do"
+    },
+    "duplicateCard": {
+      "effect": "write",
+      "description": "Makes a copy of a personal card with its shown artwork, front, photos and back, without its recipients and links"
+    },
+    "finishArea": {
+      "effect": "write",
+      "description": "Takes the artwork an area change ends with: the version it changes with the painted area set in; the editor makes it"
+    },
+    "generateArtwork": {
+      "effect": "write",
+      "description": "Has the AI paint a new version of an illustration from the card's idea, reference photos, style, tone and composition; ready after about a minute"
+    },
+    "importContacts": {
+      "effect": "write",
+      "description": "Adds business contacts from a CSV file (comma, semicolon or tab): email, first and last name, company, language, personal line, groups separated by |, and own fields from further columns; known addresses are skipped"
+    },
+    "mailCard": {
+      "effect": "write",
+      "description": "Mails a published personal card to its recipients with an address (or the ones named), each with their own link, now or at a later time, from a shared mailbox of the app"
+    },
+    "mailSenders": {
+      "effect": "read",
+      "description": "The shared mailboxes cards go out from: the ones an admin made the app a member of, as the app last saw them"
+    },
+    "paintSurroundings": {
+      "effect": "write",
+      "description": "Has the AI paint illustrated surroundings around the frames of a photo card in its style; the photos stay untouched and are set into the frames afterwards. The editor uploads the layout of the frames as the guide"
+    },
+    "pauseCampaign": {
+      "effect": "write",
+      "description": "Holds the batches still to come; mails already sent stay sent"
+    },
+    "publishCard": {
+      "effect": "write",
+      "description": "Publishes the card for its links: the front as the editor drew it and the back as it is now; anyone with a recipient's secret link opens it without signing in. Publishing again keeps every link"
+    },
+    "releaseCampaign": {
+      "effect": "write",
+      "description": "Releases the links of a campaign: the card is published as drawn, every recipient's back gets the template filled with their values, and the links close after the campaign's days. No mail leaves yet; card, audience and messages are frozen"
+    },
+    "removeRecipient": {
+      "effect": "write",
+      "description": "Takes a recipient off a personal card; their link stops working"
+    },
+    "repaintArea": {
+      "effect": "write",
+      "description": "Has the AI repaint only an area the sender painted over on the shown artwork; everything outside the area stays exactly as it is. The editor uploads the area (white on black) and a guide (the artwork with the area tinted)"
+    },
+    "resumeCampaign": {
+      "effect": "write",
+      "description": "Sends the held batches from now on, at the same interval"
+    },
+    "retryCampaign": {
+      "effect": "write",
+      "description": "Sends the mails that failed again, in one batch now"
+    },
+    "reviseArtwork": {
+      "effect": "write",
+      "description": "Has the AI change the whole artwork the card shows as asked (e.g. \"warmer colours, calmer sky\"), keeping everything else; a new version is ready after about a minute"
+    },
+    "scheduleCampaign": {
+      "effect": "write",
+      "description": "Plans the campaign mails in batches; only after the sender confirms every recipient agreed to get mail from the company. Recipients without an address, marked \"no mail\" or unsubscribed get none"
+    },
+    "sendTestMail": {
+      "effect": "write",
+      "description": "Sends the campaign mail of the first recipient to the sending mailbox itself, marked as a test; where it went shows on the campaign"
+    },
+    "setCampaignAudience": {
+      "effect": "write",
+      "description": "Sets who gets a draft campaign: contacts and members of groups, each once (at most 1000); their values are taken as they are now"
+    },
+    "setGroupMembers": {
+      "effect": "write",
+      "description": "Adds contacts to a group and takes others out"
+    },
+    "sharedCard": {
+      "effect": "read",
+      "description": "A shared card by the secret of its link: the front picture, the back as published with this recipient's message, and the look of the page. A card with a password answers locked until the password is given"
+    },
+    "stopCampaign": {
+      "effect": "write",
+      "description": "Cancels every mail still waiting; links stay open until they close"
+    },
+    "stopSharing": {
+      "effect": "write",
+      "description": "Closes every link of the card: whoever opens one afterwards sees nothing"
+    },
+    "suggestMessage": {
+      "effect": "read",
+      "description": "Drafts the message for the back in the card's language and tone, from its idea and what the sender saved about the person; for a campaign with placeholders; returns it without saving"
+    },
+    "unsubscribe": {
+      "effect": "write",
+      "description": "Asks for no more campaign cards by mail to the address a link was sent to; the card itself stays open"
+    },
+    "upcomingOccasions": {
+      "effect": "read",
+      "description": "The sender's occasions in the coming days, soonest first, with the person and the cards already made for each"
+    },
+    "updateRecipient": {
+      "effect": "write",
+      "description": "Changes one recipient of a personal card: their name, address, postal address or own message on the back (empty takes the card's message)"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Cards with their versions, layers, photos, publications and recipients, the address book and the occasions belong to the person who made them: nobody else in the workspace reads or changes them. A campaign card belongs to its campaign and is shared by everyone with the Campaigns role.",
+      "enforcedBy": [
+        "cards.access",
+        "artworks.access",
+        "elements.access",
+        "recipients.access",
+        "occasions.access"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A new card starts with defaults (format, style, tone, composition, lettering) in the language of the person it is for, or of the sender; started from an occasion it is for that occasion and its person.",
+      "enforcedBy": [
+        "createCard"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "The AI paints only from what the card holds: the idea, the reference pictures and the shown version. One version is painted at a time; a version that fails says why and the card keeps showing the one before.",
+      "enforcedBy": [
+        "generateArtwork",
+        "artworks.writes"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Every version stays; a change of the whole picture is a new version from the shown one, and the card shows exactly one finished version, the newest unless the person puts an earlier one back. A change needs a finished version to start from.",
+      "enforcedBy": [
+        "reviseArtwork",
+        "chooseArtwork",
+        "cards.artwork"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "An area change repaints only the marked area of a finished version; the painted picture waits until the editor has set the area into the version it changes, and is finished only once.",
+      "enforcedBy": [
+        "repaintArea",
+        "finishArea"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "On a photo card the AI paints only the surroundings around the photo frames; the photos stay as they were taken, and each frame of the layout holds one photo.",
+      "enforcedBy": [
+        "paintSurroundings",
+        "photos.unique(card,slot)"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "The AI drafts the message for the back from facts the sender supplied, in the card's language and tone, and never saves it on its own.",
+      "enforcedBy": [
+        "suggestMessage"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Layers on the front keep their order; moving a layer forward or back swaps it with its neighbour, and a card holds a limited number of layers.",
+      "enforcedBy": [
+        "arrangeElement",
+        "elements.order"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Publishing freezes the front as drawn and the back as written; anyone with a recipient's secret link opens that card without signing in and sees only that recipient's card, never the address book. Only the owner publishes or stops sharing; then the links close.",
+      "enforcedBy": [
+        "publishCard",
+        "stopSharing",
+        "sharedCard",
+        "publications.writes"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "A password set by the sender guards every link of the card: without the right password the page shows only that it is locked.",
+      "enforcedBy": [
+        "publishCard",
+        "sharedCard"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Every recipient of a card has an own link and may have an own message on the back; removing a recipient closes their link.",
+      "enforcedBy": [
+        "addRecipients",
+        "updateRecipient",
+        "removeRecipient",
+        "sends.writes"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Mail goes out only for a published card, only from a shared mailbox the app is a member of and from one of its addresses, now or at a later time; a planned mail can be cancelled before it leaves.",
+      "enforcedBy": [
+        "mailCard",
+        "cancelMail",
+        "mailSenders",
+        "checkMailSenders"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "A copy of a card keeps its artwork and layers but neither its recipients nor its links; deleting a card deletes everything it holds and closes its links.",
+      "enforcedBy": [
+        "duplicateCard",
+        "deleteCard"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "Before the next date of an occasion the owner gets a reminder, the chosen number of days ahead (on the day when the date is nearer); yearly occasions are reminded every year, past one-off occasions not at all.",
+      "enforcedBy": [
+        "occasions.nextReminder",
+        "occasions.remindDays"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "The coming occasions are listed soonest first with their person, the years they mark and the cards made for them, only to their owner.",
+      "enforcedBy": [
+        "upcomingOccasions"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "Contacts, groups and campaigns are seen and changed only by people with the Campaigns role; an address is in the contacts once.",
+      "enforcedBy": [
+        "contacts.access",
+        "campaigns.access",
+        "contacts.unique(emailAddress)"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "A CSV import needs an email column; it adds new addresses with their groups and own fields, skips known ones, reports rows without a valid address and keeps a record of what came of it.",
+      "enforcedBy": [
+        "importContacts",
+        "imports.writes",
+        "setGroupMembers",
+        "deleteGroup",
+        "deleteContacts"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "The audience of a draft campaign is the contacts and group members chosen, each once, with their values as they are when chosen.",
+      "enforcedBy": [
+        "setCampaignAudience",
+        "campaignSummary",
+        "createCampaign"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "Releasing a campaign publishes its card and fills the message template for every recipient, with fallbacks for missing values; after that the audience, the card and the messages no longer change, and the links close after the chosen number of days.",
+      "enforcedBy": [
+        "releaseCampaign",
+        "updateRecipient"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "Campaign mail leaves only after the sender confirmed every recipient agreed to get mail, in batches at the chosen interval, never to an address marked for no mail or unsubscribed; a test mail goes to the sending mailbox first.",
+      "enforcedBy": [
+        "scheduleCampaign",
+        "sendTestMail"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "Sending can pause, resume, stop and send failed mails again; stopping cancels every mail still to come.",
+      "enforcedBy": [
+        "pauseCampaign",
+        "resumeCampaign",
+        "stopCampaign",
+        "retryCampaign"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "Anyone with a link from a campaign mail can unsubscribe; that address gets no campaign mail of this workspace from then on, and only the app writes the list.",
+      "enforcedBy": [
+        "unsubscribe",
+        "optOuts.writes"
+      ]
+    },
+    {
+      "id": "R23",
+      "text": "Deleting a campaign deletes its card and recipients and closes their links.",
+      "enforcedBy": [
+        "deleteCampaign"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R2",
+      "covers": [
+        "createCard",
+        "describeCard"
+      ],
+      "expect": "allowed",
+      "given": "a person \"Anna\" in the address book with German as language and saved interests",
+      "when": "the sender starts a card for her",
+      "then": "the card is named for Anna, is in German, has the default format, style and tone and uses her interests"
+    },
+    {
+      "id": "S2",
+      "rule": "R3",
+      "covers": [
+        "generateArtwork",
+        "describeCard"
+      ],
+      "expect": "allowed",
+      "given": "an illustrated card with an idea",
+      "when": "the sender has the artwork painted",
+      "then": "version 1 is planned by the text model, painted by the image model and shown on the card"
+    },
+    {
+      "id": "S3",
+      "rule": "R4",
+      "covers": [
+        "reviseArtwork",
+        "chooseArtwork"
+      ],
+      "expect": "allowed",
+      "given": "a card showing a finished version 1",
+      "when": "the sender asks for a change in words, then puts version 1 back",
+      "then": "version 2 is painted from version 1 and shown; afterwards the card shows version 1 again and both stay"
+    },
+    {
+      "id": "S4",
+      "rule": "R4",
+      "covers": [
+        "reviseArtwork"
+      ],
+      "expect": "refused",
+      "given": "a card without a finished version",
+      "when": "the sender asks for a change",
+      "then": "the change is refused"
+    },
+    {
+      "id": "S5",
+      "rule": "R5",
+      "covers": [
+        "repaintArea",
+        "finishArea"
+      ],
+      "expect": "allowed",
+      "given": "a card showing a finished version",
+      "when": "the sender marks an area and describes what should be there, and the editor sets the painted area into the version",
+      "then": "a new version waits for the editor, then is finished and shown; the version it changes stays"
+    },
+    {
+      "id": "S6",
+      "rule": "R5",
+      "covers": [
+        "repaintArea",
+        "finishArea"
+      ],
+      "expect": "refused",
+      "given": "a card without a finished version, and an area change already finished",
+      "when": "the sender repaints without a version or without an area, or the editor finishes the area again",
+      "then": "each step is refused"
+    },
+    {
+      "id": "S7",
+      "rule": "R6",
+      "covers": [
+        "paintSurroundings",
+        "generateArtwork"
+      ],
+      "expect": "allowed",
+      "given": "a photo card with a photo in its frame",
+      "when": "the sender has the surroundings painted",
+      "then": "a version is painted around the frames and the photo stays as taken"
+    },
+    {
+      "id": "S8",
+      "rule": "R6",
+      "covers": [],
+      "expect": "refused",
+      "given": "a photo card with a photo in frame 1",
+      "when": "the sender puts a second photo into frame 1",
+      "then": "the second photo is refused"
+    },
+    {
+      "id": "S9",
+      "rule": "R7",
+      "covers": [
+        "suggestMessage"
+      ],
+      "expect": "allowed",
+      "given": "a card for a person with facts the sender gave",
+      "when": "the sender asks for a message",
+      "then": "the AI answers a draft in the card's language and the card's back stays as it was"
+    },
+    {
+      "id": "S10",
+      "rule": "R8",
+      "covers": [
+        "arrangeElement"
+      ],
+      "expect": "allowed",
+      "given": "a card with three layers on the front",
+      "when": "the sender moves the bottom layer forward and the top layer back",
+      "then": "the layers swap with their neighbours and keep a clean order"
+    },
+    {
+      "id": "S11",
+      "rule": "R9",
+      "covers": [
+        "publishCard",
+        "sharedCard"
+      ],
+      "expect": "allowed",
+      "given": "a published card with one recipient",
+      "when": "a visitor opens the recipient's link without signing in",
+      "then": "they see the front as published, the back with the message and the look of the page, and nothing of the address book"
+    },
+    {
+      "id": "S12",
+      "rule": "R10",
+      "covers": [
+        "publishCard",
+        "sharedCard"
+      ],
+      "expect": "allowed",
+      "given": "a card published with a password",
+      "when": "a visitor opens a link without, with a wrong and with the right password",
+      "then": "the page is locked, then refused, then open"
+    },
+    {
+      "id": "S13",
+      "rule": "R9",
+      "covers": [
+        "publishCard",
+        "stopSharing",
+        "sharedCard"
+      ],
+      "expect": "refused",
+      "given": "a published card of one member",
+      "when": "the owner stops sharing, a visitor uses a wrong secret, and a colleague tries to publish the card",
+      "then": "the links answer not found and the colleague is refused"
+    },
+    {
+      "id": "S14",
+      "rule": "R11",
+      "covers": [
+        "addRecipients",
+        "updateRecipient",
+        "removeRecipient",
+        "sharedCard"
+      ],
+      "expect": "allowed",
+      "given": "a published card",
+      "when": "the sender adds three recipients, gives one an own message and removes another",
+      "then": "each has an own link, the one shows their own message and the removed link answers not found"
+    },
+    {
+      "id": "S15",
+      "rule": "R12",
+      "covers": [
+        "mailSenders",
+        "checkMailSenders",
+        "mailCard",
+        "cancelMail",
+        "addRecipients"
+      ],
+      "expect": "allowed",
+      "given": "a card with two recipients with addresses and the app a member of a shared mailbox",
+      "when": "the sender mails before publishing, plans a mail for later and cancels it, uses an address the mailbox does not have, then mails now",
+      "then": "mailing before publishing and from the foreign address is refused, the planned mail is cancelled, and the mail now is sent"
+    },
+    {
+      "id": "S16",
+      "rule": "R13",
+      "covers": [
+        "duplicateCard",
+        "deleteCard",
+        "sharedCard"
+      ],
+      "expect": "allowed",
+      "given": "a published card with layers",
+      "when": "the sender copies it and deletes the original",
+      "then": "the copy keeps artwork and layers without recipients or links; the original with its versions and recipients is gone and its link answers not found"
+    },
+    {
+      "id": "S17",
+      "rule": "R1",
+      "covers": [
+        "createCard",
+        "describeCard",
+        "generateArtwork"
+      ],
+      "expect": "refused",
+      "given": "a card of one member",
+      "when": "a colleague reads, paints or describes it",
+      "then": "every step is refused or finds nothing"
+    },
+    {
+      "id": "S18",
+      "rule": "R14",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a yearly birthday in 30 days with a reminder 7 days ahead",
+      "when": "the occasion is saved, then the reminder is moved to 14 days ahead",
+      "then": "the next reminder is 23 days from now in the morning, then 16 days from now"
+    },
+    {
+      "id": "S19",
+      "rule": "R14",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a yearly birthday in 3 days with a reminder 7 days ahead",
+      "when": "the reminder runs",
+      "then": "the owner is notified about the occasion and the next reminder is planned for next year"
+    },
+    {
+      "id": "S20",
+      "rule": "R14",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a one-off occasion with a planned reminder",
+      "when": "its date is moved into the past",
+      "then": "no reminder is planned any more"
+    },
+    {
+      "id": "S21",
+      "rule": "R15",
+      "covers": [
+        "upcomingOccasions",
+        "createCard"
+      ],
+      "expect": "allowed",
+      "given": "two yearly occasions of one person in 10 and 40 days and a card started from the first",
+      "when": "the sender lists the coming 60 days and a colleague lists theirs",
+      "then": "the sender sees the two soonest first, with the person, the years and the card; the colleague sees neither"
+    },
+    {
+      "id": "S22",
+      "rule": "R16",
+      "covers": [
+        "createCampaign",
+        "campaignSummary"
+      ],
+      "expect": "refused",
+      "given": "a contact with an address, and a person without the Campaigns role",
+      "when": "the person reads contacts or makes a campaign, and someone adds the same address again",
+      "then": "the person is refused and the second contact with the address is refused"
+    },
+    {
+      "id": "S23",
+      "rule": "R17",
+      "covers": [
+        "importContacts",
+        "setGroupMembers",
+        "deleteGroup",
+        "deleteContacts"
+      ],
+      "expect": "allowed",
+      "given": "contacts with one known address",
+      "when": "a CSV with two new addresses, the known one and a row without an address is imported into a group, then a file without email column and an empty file",
+      "then": "two contacts are added in the group, one is skipped and row 4 is reported; the other files are refused; groups and contacts can be changed and deleted"
+    },
+    {
+      "id": "S24",
+      "rule": "R18",
+      "covers": [
+        "createCampaign",
+        "setCampaignAudience",
+        "setGroupMembers",
+        "campaignSummary"
+      ],
+      "expect": "allowed",
+      "given": "a group of two contacts and one more contact who is also in the group",
+      "when": "the sender chooses the group and that contact as audience",
+      "then": "the campaign has three recipients, each once, with their values"
+    },
+    {
+      "id": "S25",
+      "rule": "R19",
+      "covers": [
+        "releaseCampaign",
+        "setCampaignAudience",
+        "updateRecipient",
+        "sharedCard"
+      ],
+      "expect": "allowed",
+      "given": "a draft campaign with a template using the first name and the company, and one recipient without a company",
+      "when": "the sender releases the links, then tries to change the audience, a message or release again",
+      "then": "every recipient's back carries the filled message, the fallback fills the missing company, and the later changes are refused"
+    },
+    {
+      "id": "S26",
+      "rule": "R20",
+      "covers": [
+        "sendTestMail",
+        "scheduleCampaign"
+      ],
+      "expect": "allowed",
+      "given": "a released campaign of three recipients, one marked for no mail",
+      "when": "the sender sends a test mail, plans without and then with consent, and the batch runs",
+      "then": "the test goes to the mailbox, planning without consent is refused, two mails are sent and one is suppressed, and the campaign is done"
+    },
+    {
+      "id": "S27",
+      "rule": "R21",
+      "covers": [
+        "pauseCampaign",
+        "resumeCampaign",
+        "stopCampaign",
+        "retryCampaign",
+        "scheduleCampaign"
+      ],
+      "expect": "allowed",
+      "given": "a campaign planned to start in an hour",
+      "when": "the sender pauses, resumes and stops it, and retries a campaign that sent everything",
+      "then": "the batches are cancelled and planned again, stopping cancels the three mails still to come, and retrying finds nothing to send"
+    },
+    {
+      "id": "S28",
+      "rule": "R22",
+      "covers": [
+        "unsubscribe",
+        "sharedCard",
+        "scheduleCampaign"
+      ],
+      "expect": "allowed",
+      "given": "a released campaign with one recipient",
+      "when": "the recipient unsubscribes twice from their link and a member tries to write the list",
+      "then": "the address is on the list once, the member is refused, the card still opens, and planning the mail suppresses that recipient"
+    },
+    {
+      "id": "S29",
+      "rule": "R23",
+      "covers": [
+        "deleteCampaign",
+        "deleteCard",
+        "sharedCard"
+      ],
+      "expect": "allowed",
+      "given": "a released campaign",
+      "when": "the sender deletes it",
+      "then": "the campaign and its card are gone and the recipients' links answer not found"
+    }
+  ],
+  "answers": {},
+  "confirmed": true,
+  "roles": {
+    "campaigns": {
+      "label": "Campaigns",
+      "description": "Sees the company contacts and makes campaigns.",
+      "default": "manager"
+    }
+  }
+}

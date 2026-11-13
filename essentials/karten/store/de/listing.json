@@ -1,0 +1,6 @@
+{
+  "name": "Karten",
+  "subtitle": "Persönliche Grußkarten und Kampagnen, von der KI gemalt",
+  "description": "Beschreib die Idee oder bring Fotos mit: die KI malt die Vorderseite im gewählten Format, Stil und Ton. Ändere das ganze Bild oder nur einen Bereich, behalte jede Version, lege Text, Emoji und Logo als Ebenen darauf und schreib die Rückseite in Handschrift. Lade Bild oder PDF, teile Links mit eigener Nachricht pro Empfänger oder schick die Karte per Mail. Für Firmen: Kontakte mit CSV-Import, Kampagnen mit Platzhaltern und Versand in Wellen.",
+  "releaseNotes": "Kampagnen mit Massenversand, Bereich neu malen, Fotolayouts, Ebenen auf der Vorderseite, Handschrift-Rückseite, Links pro Empfänger mit Passwort, Mailversand, PDF-Download und eine geteilte Seite mit Umschlag."
+}

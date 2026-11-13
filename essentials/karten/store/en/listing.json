@@ -1,0 +1,6 @@
+{
+  "name": "Karten",
+  "subtitle": "Personal greeting cards and campaigns painted by AI",
+  "description": "Describe the idea or bring photos: the AI paints the front in the format, style and tone you choose. Change the whole picture or only an area, keep every version, lay text, emoji and a logo on it as layers and write the back in handwriting. Download a picture or PDF, share links with an own message per recipient or mail the card. For companies: contacts with CSV import, campaigns with placeholders and sending in batches.",
+  "releaseNotes": "Campaigns with bulk mail, repainting an area, photo layouts, layers on the front, a handwritten back, links per recipient with a password, mail, PDF download and a shared page with an envelope."
+}

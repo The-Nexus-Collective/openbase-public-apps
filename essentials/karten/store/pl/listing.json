@@ -1,0 +1,6 @@
+{
+  "name": "Karten",
+  "subtitle": "Osobiste kartki z życzeniami i kampanie malowane przez AI",
+  "description": "Opisz pomysł lub dodaj zdjęcia: AI maluje przód w wybranym formacie, stylu i tonie. Zmieniaj cały obraz albo tylko fragment, zachowaj każdą wersję, połóż tekst, emoji i logo jako warstwy i napisz tył odręcznie. Pobierz obraz lub PDF, udostępnij linki z własną wiadomością dla każdego odbiorcy albo wyślij kartkę mailem. Dla firm: kontakty z importem CSV, kampanie z polami zastępczymi i wysyłka partiami.",
+  "releaseNotes": "Kampanie z wysyłką masową, ponowne malowanie fragmentu, układy zdjęć, warstwy na przodzie, odręczny tył, linki dla odbiorców z hasłem, wysyłka mailem, pobieranie PDF i strona z kopertą."
+}
