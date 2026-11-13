@@ -44,9 +44,9 @@ export function SharedPage({ params }: { params: Record<string, string> }) {
       </Page>
     )
   }
-  if (!data) return <Page title={t.titles.shared} width="full" />
+  if (!data) return <Page width="full" />
   return (
-    <Page title={t.titles.shared} width="full">
+    <Page width="full">
       <Canvas<SharedCanvasProps>
         entry="shared"
         fill

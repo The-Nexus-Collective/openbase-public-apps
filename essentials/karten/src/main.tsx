@@ -26,7 +26,7 @@ mountApp({
     '/contacts': { title: 'Contacts', titles: titles('contacts'), icon: 'contact', component: ContactsPage, visitors: false },
     '/campaigns': { title: 'Campaigns', titles: titles('campaigns'), icon: 'megaphone', component: CampaignsPage, visitors: false },
     '/campaigns/:id': { title: 'Campaign', titles: titles('campaign'), component: CampaignPage, visitors: false, sidebar: false },
-    '/k/:token': { title: 'A card for you', titles: titles('shared'), component: SharedPage, nav: false },
-    '/u/:token': { title: 'Unsubscribe', titles: titles('unsubscribe'), component: UnsubscribePage, nav: false },
+    '/k/:token': { title: 'A card for you', titles: titles('shared'), component: SharedPage, nav: false, sidebar: false },
+    '/u/:token': { title: 'Unsubscribe', titles: titles('unsubscribe'), component: UnsubscribePage, nav: false, sidebar: false },
   },
 })
