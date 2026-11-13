@@ -42,7 +42,7 @@ function PersonEditor({ person, update }: { person: Person; update: Update }) {
   const theirCards = cards.filter((c) => c.recipient === person.id)
 
   return (
-    <Page title={person.name} icon="user" actions={<Button variant="primary" icon="plus" label={t.library.newCard} onPress={() => navigate(`/new/for/${person.id}`)} />}>
+    <Page title={person.name} icon="user" actions={<Button variant="primary" icon="plus" onPress={() => navigate(`/new/for/${person.id}`)}>{t.library.newCard}</Button>}>
       <Stack gap="lg">
         <Grid columns={2} phoneColumns={1} gap="md">
           <TextField label={t.people.name} value={name} onChange={setName} />
@@ -53,7 +53,7 @@ function PersonEditor({ person, update }: { person: Person; update: Update }) {
         <TextField label={t.people.address} multiline value={address} onChange={setAddress} />
         <TextField label={t.people.interests} description={t.people.interestsHint} multiline value={interests} onChange={setInterests} />
         <TextField label={t.people.notes} multiline value={notes} onChange={setNotes} />
-        <Section title={t.people.occasions} actions={<Button size="sm" variant="secondary" icon="plus" label={t.people.addOccasion} onPress={() => setOccasion(null)} />}>
+        <Section title={t.people.occasions} actions={<Button size="sm" variant="secondary" icon="plus" onPress={() => setOccasion(null)}>{t.people.addOccasion}</Button>}>
           <List>
             {theirs.map((o) => {
               const on = nextOccurrence(o)

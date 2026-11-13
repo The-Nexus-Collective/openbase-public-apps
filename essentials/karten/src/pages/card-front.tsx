@@ -52,18 +52,19 @@ function LayerEditor({ layer, editor }: { layer: ElementRow; editor: Editor }) {
         ) : null}
         <Slider label={t.front.opacity} min={0.1} max={1} step={0.05} value={layer.opacity ?? 1} onChange={(v) => save({ opacity: v })} />
         <Stack direction="horizontal" gap="sm" wrap>
-          <Button size="sm" variant="secondary" icon="bring-forward" label={t.front.forward} loading={arrange.loading} onPress={() => move('forward')} />
-          <Button size="sm" variant="secondary" icon="send-backward" label={t.front.backward} loading={arrange.loading} onPress={() => move('backward')} />
+          <Button size="sm" variant="secondary" icon="bring-forward" loading={arrange.loading} onPress={() => move('forward')}>{t.front.forward}</Button>
+          <Button size="sm" variant="secondary" icon="send-backward" loading={arrange.loading} onPress={() => move('backward')}>{t.front.backward}</Button>
           <Button
             size="sm"
             variant="danger"
             icon="trash"
-            label={t.common.delete}
             onPress={() => {
               editor.select(null)
               remove(layer.id).catch(() => void notify(t.common.error))
             }}
-          />
+          >
+            {t.common.delete}
+          </Button>
         </Stack>
       </Stack>
     </Section>
@@ -90,9 +91,9 @@ export function FrontPanel({ editor }: { editor: Editor }) {
       <Section title={t.front.layers} description={t.front.layersHint}>
         <Stack gap="md">
           <Stack direction="horizontal" gap="sm" wrap>
-            <Button variant="primary" icon="type" label={t.front.addText} disabled={full} onPress={() => add({ kind: 'text', text: t.front.newText, font: 'serif', color: '#283d35', size: 0.08, x: 0.5, y: 0.2, width: 0.8, align: 'center', opacity: 1 })} />
+            <Button variant="primary" icon="type" disabled={full} onPress={() => add({ kind: 'text', text: t.front.newText, font: 'serif', color: '#283d35', size: 0.08, x: 0.5, y: 0.2, width: 0.8, align: 'center', opacity: 1 })}>{t.front.addText}</Button>
             {full ? null : <EmojiPicker label={t.front.addEmoji} icon="smile" variant="secondary" onSelect={(e) => add({ kind: 'emoji', text: e, size: 0.09, x: 0.8, y: 0.8, opacity: 1 })} />}
-            {card.campaign ? <Button variant="secondary" icon="image" label={t.front.addLogo} disabled={full || !logo} onPress={() => add({ kind: 'logo', size: 0.04, x: 0.5, y: 0.9, opacity: 1 })} /> : null}
+            {card.campaign ? <Button variant="secondary" icon="image" disabled={full || !logo} onPress={() => add({ kind: 'logo', size: 0.04, x: 0.5, y: 0.9, opacity: 1 })}>{t.front.addLogo}</Button> : null}
           </Stack>
           {card.campaign && !logo ? <Text size="sm" tone="muted">{t.front.logoMissing}</Text> : null}
           {full ? <Text size="sm" tone="muted">{fill(t.front.limit, { n: ELEMENT_LIMITS.layers })}</Text> : null}

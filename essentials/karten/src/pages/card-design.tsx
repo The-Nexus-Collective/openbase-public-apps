@@ -113,7 +113,7 @@ function References({ card }: { card: CardRow }) {
                 <Image file={r.image} alt={t.design.roles[r.role] ?? r.role} aspect="video" rounded />
                 <Select label={t.design.role} value={r.role} options={INSPIRATION_ROLES.map((role) => ({ value: role, label: t.design.roles[role] ?? role }))} onChange={(v) => void update(r.id, { role: v as InspirationRole })} />
                 <ReferenceNote id={r.id} value={r.note ?? ''} onSave={(note) => void update(r.id, { note })} />
-                <Button size="sm" variant="ghost" icon="trash" label={t.common.remove} onPress={() => void remove(r.id)} />
+                <Button size="sm" variant="ghost" icon="trash" onPress={() => void remove(r.id)}>{t.common.remove}</Button>
               </Stack>
             </Card>
           ))}
@@ -175,7 +175,7 @@ function Change({ editor, tab, setTab, description }: { editor: Editor; tab: Des
             <Text tone="muted" size="sm">
               {t.design.newIdeaHint}
             </Text>
-            <Button variant="secondary" icon="sparkles" label={t.design.paintAgain} disabled={busy || description.trim().length < 3} loading={generate.loading} onPress={() => void run(generate, { card: card.id, description })} />
+            <Button variant="secondary" icon="sparkles" disabled={busy || description.trim().length < 3} loading={generate.loading} onPress={() => void run(generate, { card: card.id, description })}>{t.design.paintAgain}</Button>
           </Stack>
         ) : tab === 'look' ? (
           <Stack gap="sm">
@@ -184,18 +184,19 @@ function Change({ editor, tab, setTab, description }: { editor: Editor; tab: Des
             </Text>
             <Stack direction="horizontal" gap="xs" wrap>
               {Object.entries(LOOK_CHIPS).map(([id, label]) => (
-                <Button key={id} size="sm" variant="secondary" label={label[lang]} onPress={() => setLook((v) => (v.trim() ? `${v.trim()}, ${label[lang]}` : label[lang]))} />
+                <Button key={id} size="sm" variant="secondary" onPress={() => setLook((v) => (v.trim() ? `${v.trim()}, ${label[lang]}` : label[lang]))}>{label[lang]}</Button>
               ))}
             </Stack>
             <TextField placeholder={t.design.lookPlaceholder} multiline value={look} onChange={setLook} />
             <Button
               variant="primary"
               icon="wand"
-              label={t.design.lookButton}
               disabled={busy || !look.trim() || look.length > LIMITS.instruction}
               loading={revise.loading}
               onPress={() => void run(revise, { card: card.id, instruction: look }).then((ok) => ok && setLook(''))}
-            />
+            >
+              {t.design.lookButton}
+            </Button>
           </Stack>
         ) : tab === 'area' ? (
           card.kind !== 'illustration' ? (
@@ -207,22 +208,23 @@ function Change({ editor, tab, setTab, description }: { editor: Editor; tab: Des
               </Text>
               <Slider label={t.design.brush} min={AREA_LIMITS.minBrush} max={AREA_LIMITS.maxBrush} step={0.005} value={editor.area.brush} onChange={editor.area.setBrush} />
               <Stack direction="horizontal" gap="sm">
-                <Button size="sm" variant="secondary" icon="undo" label={t.design.undo} disabled={!editor.area.strokes} onPress={editor.area.undo} />
-                <Button size="sm" variant="ghost" icon="eraser" label={t.design.clear} disabled={!editor.area.strokes} onPress={editor.area.clear} />
+                <Button size="sm" variant="secondary" icon="undo" disabled={!editor.area.strokes} onPress={editor.area.undo}>{t.design.undo}</Button>
+                <Button size="sm" variant="ghost" icon="eraser" disabled={!editor.area.strokes} onPress={editor.area.clear}>{t.design.clear}</Button>
               </Stack>
               <TextField placeholder={t.design.areaPlaceholder} multiline value={area} onChange={setArea} />
               {!editor.area.strokes ? <Text size="sm" tone="muted">{t.design.areaEmpty}</Text> : null}
               <Button
                 variant="primary"
                 icon="brush"
-                label={t.design.areaButton}
                 disabled={busy || !editor.area.strokes || area.trim().length < 3 || area.length > LIMITS.instruction}
                 loading={editor.busy === 'mask' || editor.busy === 'guide'}
                 onPress={() => {
                   editor.area.repaint(area.trim())
                   setArea('')
                 }}
-              />
+              >
+                {t.design.areaButton}
+              </Button>
             </Stack>
           )
         ) : (
@@ -310,7 +312,7 @@ function IllustrationDesign({ editor, tab, setTab }: { editor: Editor; tab: Desi
       {scene.shown ? (
         <Change editor={editor} tab={tab} setTab={setTab} description={description} />
       ) : (
-        <Button variant="primary" icon="sparkles" label={t.design.paint} disabled={busy || description.trim().length < 3} loading={generate.loading} onPress={() => void run(generate, { card: card.id, description })} />
+        <Button variant="primary" icon="sparkles" disabled={busy || description.trim().length < 3} loading={generate.loading} onPress={() => void run(generate, { card: card.id, description })}>{t.design.paint}</Button>
       )}
     </Stack>
   )
@@ -372,7 +374,7 @@ function PhotoDesign({ editor, tab, setTab }: { editor: Editor; tab: DesignTab; 
           </Text>
           <Looks editor={editor} />
           <Status editor={editor} />
-          <Button variant="primary" icon="sparkles" label={scene.shown ? t.design.surroundingsAgain : t.design.surroundings} disabled={busy} loading={editor.busy === 'surroundings'} onPress={editor.paintSurroundings} />
+          <Button variant="primary" icon="sparkles" disabled={busy} loading={editor.busy === 'surroundings'} onPress={editor.paintSurroundings}>{scene.shown ? t.design.surroundingsAgain : t.design.surroundings}</Button>
           {scene.versions.some((v) => v.status === 'ready') ? (
             <Section title={t.design.versions}>
               <Versions editor={editor} />
@@ -381,7 +383,7 @@ function PhotoDesign({ editor, tab, setTab }: { editor: Editor; tab: DesignTab; 
         </>
       )}
       <FormatChoice editor={editor} />
-      {tab === 'area' ? <Button variant="ghost" label={t.common.back} onPress={() => setTab('idea')} /> : null}
+      {tab === 'area' ? <Button variant="ghost" onPress={() => setTab('idea')}>{t.common.back}</Button> : null}
     </Stack>
   )
 }

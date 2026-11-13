@@ -35,8 +35,8 @@ export function HomePage() {
       width="wide"
       actions={
         <>
-          {canCampaign ? <Button variant="secondary" icon="megaphone" label={t.home.newCampaign} onPress={() => navigate('/campaigns')} /> : null}
-          <Button variant="primary" icon="plus" label={t.home.newCard} onPress={() => navigate('/new')} />
+          {canCampaign ? <Button variant="secondary" icon="megaphone" onPress={() => navigate('/campaigns')}>{t.home.newCampaign}</Button> : null}
+          <Button variant="primary" icon="plus" onPress={() => navigate('/new')}>{t.home.newCard}</Button>
         </>
       }
     >
@@ -54,12 +54,12 @@ export function HomePage() {
                 {t.home.emptyTitle}
               </Text>
               <Text tone="muted">{t.home.emptyText}</Text>
-              <Button variant="primary" icon="sparkles" label={t.home.newCard} onPress={() => navigate('/new')} />
+              <Button variant="primary" icon="sparkles" onPress={() => navigate('/new')}>{t.home.newCard}</Button>
             </Stack>
           </Card>
         ) : null}
 
-        <Section title={t.home.soon} actions={<Button size="sm" variant="ghost" icon="plus" label={t.home.addOccasion} onPress={() => navigate('/occasions')} />}>
+        <Section title={t.home.soon} actions={<Button size="sm" variant="ghost" icon="plus" onPress={() => navigate('/occasions')}>{t.home.addOccasion}</Button>}>
           {upcoming?.items.length ? (
             <Grid columns={3} phoneColumns={1}>
               {upcoming.items.slice(0, 6).map((o) => (
@@ -71,7 +71,7 @@ export function HomePage() {
                     </Text>
                     <Stack direction="horizontal" gap="sm" align="center" justify="between">
                       {o.cards.length ? <Badge tone="success">{fill(t.library.cardsMade, { n: o.cards.length })}</Badge> : <Text size="xs" tone="muted">{t.occasions.kinds[o.kind] ?? ''}</Text>}
-                      <Button size="sm" variant={o.cards.length ? 'ghost' : 'secondary'} icon="plus" label={t.library.makeCard} onPress={() => navigate(`/new/${o.id}`)} />
+                      <Button size="sm" variant={o.cards.length ? 'ghost' : 'secondary'} icon="plus" onPress={() => navigate(`/new/${o.id}`)}>{t.library.makeCard}</Button>
                     </Stack>
                   </Stack>
                 </Card>
@@ -83,7 +83,7 @@ export function HomePage() {
         </Section>
 
         {recent.length ? (
-          <Section title={t.home.recent} actions={<Button size="sm" variant="ghost" label={t.home.allCards} onPress={() => navigate('/cards')} />}>
+          <Section title={t.home.recent} actions={<Button size="sm" variant="ghost" onPress={() => navigate('/cards')}>{t.home.allCards}</Button>}>
             <Grid columns={4} phoneColumns={2}>
               {recent.map((c) => (
                 <CardThumb key={c.id} card={c} art={c.artwork ? artworks.get(c.artwork) : undefined} who={c.recipient ? (names.get(c.recipient) ?? null) : null} campaign={null} shared={shared.has(c.id)} />
@@ -105,7 +105,7 @@ export function HomePage() {
         </Section>
 
         {canCampaign ? (
-          <Section title={t.home.campaignList} actions={<Button size="sm" variant="ghost" label={t.titles.campaigns} onPress={() => navigate('/campaigns')} />}>
+          <Section title={t.home.campaignList} actions={<Button size="sm" variant="ghost" onPress={() => navigate('/campaigns')}>{t.titles.campaigns}</Button>}>
             {campaigns.length ? (
               <List>
                 {campaigns.slice(0, 5).map((c) => (

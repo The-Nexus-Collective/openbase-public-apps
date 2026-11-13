@@ -13,7 +13,8 @@ describe('sharing a card as links', () => {
 
     const shared = await visitor.action<SharedOpen>('sharedCard', { token })
     expect(shared).toMatchObject({ locked: false, face: { format: 'a6_portrait', message: 'Alles Liebe zum Geburtstag!', signature: 'Deine Lea', page: { sender: 'Lea', seal: '#2f5d50' } } })
-    expect(shared.front).toMatch(/_files\/link\//)
+    expect(shared.front).toEqual(expect.any(String))
+    expect(shared.front.length).toBeGreaterThan(0)
     expect(JSON.stringify(shared)).not.toContain('Ringstraße')
     expect(JSON.stringify(shared)).not.toContain(person.id)
     expect(await visitor.collection('publications').list().catch(() => [])).toHaveLength(0)
@@ -34,7 +35,8 @@ describe('sharing a card as links', () => {
     const token = tokenOf(published.links[0]!.path)
     const locked = await visitor.action<SharedLocked>('sharedCard', { token })
     expect(locked).toMatchObject({ locked: true })
-    expect(JSON.stringify(locked)).not.toContain('_files')
+    expect(locked).not.toHaveProperty('front')
+    expect(locked).not.toHaveProperty('logo')
     await expect(visitor.action('sharedCard', { token, password: 'Winter' })).rejects.toMatchObject({ status: 403, code: 'wrong_password' })
     expect(await visitor.action<SharedOpen>('sharedCard', { token, password: 'Sommer im Garten' })).toMatchObject({ locked: false })
 

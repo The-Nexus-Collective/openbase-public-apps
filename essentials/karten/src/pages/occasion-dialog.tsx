@@ -60,9 +60,9 @@ export function OccasionDialog({ open, editing, recipient, onClose }: { open: bo
       onClose={onClose}
       actions={
         <>
-          {current ? <Button variant="danger" label={t.common.delete} onPress={() => void drop()} /> : null}
-          <Button variant="ghost" label={t.common.cancel} onPress={onClose} />
-          <Button variant="primary" label={current ? t.common.save : t.common.create} disabled={!valid} onPress={() => void submit()} />
+          {current ? <Button variant="danger" onPress={() => void drop()}>{t.common.delete}</Button> : null}
+          <Button variant="ghost" onPress={onClose}>{t.common.cancel}</Button>
+          <Button variant="primary" disabled={!valid} onPress={() => void submit()}>{current ? t.common.save : t.common.create}</Button>
         </>
       }
     >

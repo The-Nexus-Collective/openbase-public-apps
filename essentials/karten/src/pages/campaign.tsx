@@ -152,7 +152,7 @@ function Setup({ ctx }: { ctx: Ctx }) {
       <TextField label={t.campaigns.availability} type="number" min="1" max={String(CAMPAIGN_LIMITS.availabilityDays)} suffix={fill(t.campaigns.days, { n: '' }).trim()} value={days} disabled={!draft} onChange={setDays} />
       <ColorField label={t.send.seal} value={card.sealColor ?? SEAL_COLORS[0]} swatches={[...SEAL_COLORS]} onChange={(v) => void updateCard(card.id, { sealColor: v }).catch(() => void notify(t.common.error))} />
       <Stack direction="horizontal" gap="sm">
-        <Button variant="danger" icon="trash" label={t.campaigns.deleteCampaign} onPress={() => setConfirm(true)} />
+        <Button variant="danger" icon="trash" onPress={() => setConfirm(true)}>{t.campaigns.deleteCampaign}</Button>
       </Stack>
       <Dialog
         open={confirm}
@@ -162,10 +162,9 @@ function Setup({ ctx }: { ctx: Ctx }) {
         onClose={() => setConfirm(false)}
         actions={
           <>
-            <Button variant="secondary" label={t.common.cancel} onPress={() => setConfirm(false)} />
+            <Button variant="secondary" onPress={() => setConfirm(false)}>{t.common.cancel}</Button>
             <Button
               variant="danger"
-              label={t.common.delete}
               loading={remove.loading}
               onPress={() =>
                 void remove
@@ -173,7 +172,9 @@ function Setup({ ctx }: { ctx: Ctx }) {
                   .then(() => navigate('/campaigns', { replace: true }))
                   .catch((err: unknown) => void notify(errorText(t, err)))
               }
-            />
+            >
+              {t.common.delete}
+            </Button>
           </>
         }
       />
@@ -203,7 +204,7 @@ function Audience({ ctx }: { ctx: Ctx }) {
     return (
       <Stack gap="md" align="center">
         <EmptyState icon="contact" title={t.campaigns.noContacts} />
-        <Button variant="primary" icon="contact" label={t.campaigns.toContacts} onPress={() => navigate('/contacts')} />
+        <Button variant="primary" icon="contact" onPress={() => navigate('/contacts')}>{t.campaigns.toContacts}</Button>
       </Stack>
     )
   }
@@ -247,7 +248,6 @@ function Audience({ ctx }: { ctx: Ctx }) {
           <Button
             variant="primary"
             icon="users"
-            label={t.campaigns.saveAudience}
             loading={setAudience.loading}
             disabled={!chosen.length && !chosenGroups.length}
             onPress={() =>
@@ -256,7 +256,9 @@ function Audience({ ctx }: { ctx: Ctx }) {
                 .then((r) => void notify(fill(t.campaigns.audienceSaved, { n: r.recipients })))
                 .catch((err: unknown) => void notify(errorText(t, err)))
             }
-          />
+          >
+            {t.campaigns.saveAudience}
+          </Button>
         </>
       ) : (
         <Table
@@ -278,7 +280,7 @@ function CardStep({ ctx }: { ctx: Ctx }) {
   return (
     <Stack gap="md">
       <Text tone="muted">{t.campaigns.cardHint}</Text>
-      <Button variant="primary" icon="pen" label={t.campaigns.editCard} onPress={() => navigate(`/cards/${ctx.card.id}`)} />
+      <Button variant="primary" icon="pen" onPress={() => navigate(`/cards/${ctx.card.id}`)}>{t.campaigns.editCard}</Button>
       {!ctx.draft ? <Banner tone="info">{t.design.errors.released}</Banner> : null}
     </Stack>
   )
@@ -300,7 +302,7 @@ function Messages({ ctx }: { ctx: Ctx }) {
   const filled = (s: SendRow) => (s.message?.trim() ? s.message : fillTemplate(campaign.template ?? '', valuesOf(s), campaign.fallbacks ?? {}))
   return (
     <Stack gap="lg">
-      <Section title={t.campaigns.template} actions={<Button size="sm" variant="secondary" icon="pen" label={t.common.edit} onPress={() => navigate(`/cards/${ctx.card.id}`)} />}>
+      <Section title={t.campaigns.template} actions={<Button size="sm" variant="secondary" icon="pen" onPress={() => navigate(`/cards/${ctx.card.id}`)}>{t.common.edit}</Button>}>
         <Text>{campaign.template?.trim() || t.design.errors.no_message}</Text>
       </Section>
       {summary?.missing.length ? (
@@ -335,10 +337,9 @@ function Messages({ ctx }: { ctx: Ctx }) {
         onClose={() => setEditing(null)}
         actions={
           <>
-            <Button variant="secondary" label={t.common.cancel} onPress={() => setEditing(null)} />
+            <Button variant="secondary" onPress={() => setEditing(null)}>{t.common.cancel}</Button>
             <Button
               variant="primary"
-              label={t.common.save}
               loading={update.loading}
               onPress={() =>
                 editing &&
@@ -347,7 +348,9 @@ function Messages({ ctx }: { ctx: Ctx }) {
                   .then(() => setEditing(null))
                   .catch((err: unknown) => void notify(errorText(t, err)))
               }
-            />
+            >
+              {t.common.save}
+            </Button>
           </>
         }
       >
@@ -385,7 +388,6 @@ function MailStep({ ctx }: { ctx: Ctx }) {
       <Button
         variant="secondary"
         icon="send"
-        label={t.campaigns.test}
         loading={test.loading}
         disabled={!sends.length || !accounts.length || !base}
         onPress={() =>
@@ -394,7 +396,9 @@ function MailStep({ ctx }: { ctx: Ctx }) {
             .then((r) => void notify(fill(t.campaigns.tested, { to: r.to })))
             .catch((err: unknown) => void notify(errorText(t, err)))
         }
-      />
+      >
+        {t.campaigns.test}
+      </Button>
       {campaign.testMail ? (
         <Text size="sm" tone={campaign.testMail.startsWith('sent: ') ? 'success' : 'danger'}>
           {campaign.testMail.startsWith('sent: ') ? fill(t.campaigns.testSent, { to: campaign.testMail.slice(6) }) : t.campaigns.testFailed}
@@ -429,7 +433,7 @@ function Sending({ ctx, releasing, onRelease }: { ctx: Ctx; releasing: boolean; 
     <Stack gap="lg">
       {draft ? (
         <Section title={t.campaigns.releaseTitle} description={t.campaigns.releaseHint}>
-          <Button variant="primary" icon="share" label={t.campaigns.release} loading={releasing} disabled={!total || !base || !campaign.template?.trim()} onPress={onRelease} />
+          <Button variant="primary" icon="share" loading={releasing} disabled={!total || !base || !campaign.template?.trim()} onPress={onRelease}>{t.campaigns.release}</Button>
           {!total ? <Text tone="muted">{t.design.errors.no_audience}</Text> : !campaign.template?.trim() ? <Text tone="muted">{t.design.errors.no_message}</Text> : null}
         </Section>
       ) : (
@@ -460,7 +464,6 @@ function Sending({ ctx, releasing, onRelease }: { ctx: Ctx; releasing: boolean; 
             <Button
               variant="primary"
               icon="send"
-              label={t.campaigns.schedule}
               disabled={!consent}
               loading={schedule.loading}
               onPress={() =>
@@ -469,16 +472,18 @@ function Sending({ ctx, releasing, onRelease }: { ctx: Ctx; releasing: boolean; 
                   .then((r) => void notify(fill(t.campaigns.scheduled, { n: r.mails, b: r.batches })))
                   .catch(failed)
               }
-            />
+            >
+              {t.campaigns.schedule}
+            </Button>
           </Stack>
         </Section>
       ) : null}
       {!draft ? (
         <Stack direction="horizontal" gap="sm" wrap>
-          {status === 'sending' ? <Button variant="secondary" icon="pause" label={t.campaigns.pause} loading={pause.loading} onPress={() => void pause.run({ campaign: campaign.id }).catch(failed)} /> : null}
-          {status === 'paused' ? <Button variant="primary" icon="play" label={t.campaigns.resume} loading={resume.loading} onPress={() => void resume.run({ campaign: campaign.id }).catch(failed)} /> : null}
-          {status === 'sending' || status === 'paused' ? <Button variant="danger" icon="square" label={t.campaigns.stop} loading={stop.loading} onPress={() => void stop.run({ campaign: campaign.id }).catch(failed)} /> : null}
-          {counts.failed ? <Button variant="secondary" icon="rotate-ccw" label={t.campaigns.retry} loading={retry.loading} onPress={() => void retry.run({ campaign: campaign.id }).catch(failed)} /> : null}
+          {status === 'sending' ? <Button variant="secondary" icon="pause" loading={pause.loading} onPress={() => void pause.run({ campaign: campaign.id }).catch(failed)}>{t.campaigns.pause}</Button> : null}
+          {status === 'paused' ? <Button variant="primary" icon="play" loading={resume.loading} onPress={() => void resume.run({ campaign: campaign.id }).catch(failed)}>{t.campaigns.resume}</Button> : null}
+          {status === 'sending' || status === 'paused' ? <Button variant="danger" icon="square" loading={stop.loading} onPress={() => void stop.run({ campaign: campaign.id }).catch(failed)}>{t.campaigns.stop}</Button> : null}
+          {counts.failed ? <Button variant="secondary" icon="rotate-ccw" loading={retry.loading} onPress={() => void retry.run({ campaign: campaign.id }).catch(failed)}>{t.campaigns.retry}</Button> : null}
         </Stack>
       ) : null}
       {!draft ? (
@@ -504,13 +509,13 @@ function Sending({ ctx, releasing, onRelease }: { ctx: Ctx; releasing: boolean; 
           />
         </Section>
       ) : null}
-      <Dialog open={!!link} size="sm" title={link?.name || t.campaigns.recipient} onClose={() => setLink(null)} actions={<Button variant="secondary" label={t.common.close} onPress={() => setLink(null)} />}>
+      <Dialog open={!!link} size="sm" title={link?.name || t.campaigns.recipient} onClose={() => setLink(null)} actions={<Button variant="secondary" onPress={() => setLink(null)}>{t.common.close}</Button>}>
         {link ? (
           <Stack gap="sm">
             <Text truncate>{linkOf(base, link.token)}</Text>
             <Stack direction="horizontal" gap="sm">
-              <Button variant="primary" icon="copy" label={t.common.copy} copy={linkOf(base, link.token)} />
-              <Button variant="secondary" icon="external-link" label={t.send.open} href={linkOf(base, link.token)} />
+              <Button variant="primary" icon="copy" copy={linkOf(base, link.token)}>{t.common.copy}</Button>
+              <Button variant="secondary" icon="external-link" href={linkOf(base, link.token)}>{t.send.open}</Button>
             </Stack>
           </Stack>
         ) : null}

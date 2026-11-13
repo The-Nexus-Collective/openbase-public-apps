@@ -51,11 +51,11 @@ export function LibraryPage() {
   }, [cards, filter, query, shared, names, campaignNames])
 
   return (
-    <Page title={t.titles.cards} icon="gift" width="wide" actions={<Button variant="primary" icon="plus" label={t.library.newCard} onPress={() => navigate('/new')} />}>
+    <Page title={t.titles.cards} icon="gift" width="wide" actions={<Button variant="primary" icon="plus" onPress={() => navigate('/new')}>{t.library.newCard}</Button>}>
       {!loading && !cards.length ? (
         <Stack gap="md" align="center">
           <EmptyState icon="gift" title={t.library.empty} description={t.library.emptyText} />
-          <Button variant="primary" icon="plus" label={t.library.newCard} onPress={() => navigate('/new')} />
+          <Button variant="primary" icon="plus" onPress={() => navigate('/new')}>{t.library.newCard}</Button>
         </Stack>
       ) : (
         <Stack gap="md">

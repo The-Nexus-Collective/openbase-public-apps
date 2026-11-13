@@ -1,13 +1,35 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import { IMAGE_MODEL, TEXT_MODELS } from '../openbase.app'
+import { IMAGE_MODELS, TEXT_MODELS } from '../openbase.app'
 import { imageAspect } from '../shared/catalog'
 import { cardContext, type ArtworkRecord, type Ctx } from './model'
 import { areaPrompt, artworkPrompt, BRIEF_SCHEMA, BRIEF_SYSTEM, briefInput, readBrief, revisionPrompt, surroundingsPrompt, type Brief } from './prompts'
 
 function failure(err: unknown): string {
   if (err instanceof OpenBaseError && err.code === 'limit') return 'limit: the AI budget of this app is used up for this month'
-  if (err instanceof OpenBaseError && err.status < 500) return `${err.code}: ${err.message}`.slice(0, 300)
+  if (err instanceof OpenBaseError) return `${err.code}: ${err.message}`.slice(0, 300)
   return 'The model could not make the picture; try again'
+}
+
+/** Another model may still paint; a used-up budget or a refusal of the app holds for every model. */
+const worthAnother = (err: unknown) => !(err instanceof OpenBaseError && (err.code === 'limit' || err.code === 'forbidden'))
+
+async function paint(ctx: Ctx, input: { prompt: string; format: Parameters<typeof imageAspect>[0]; references: string[]; field: 'image' | 'raw' }) {
+  let last: unknown = null
+  for (const model of IMAGE_MODELS) {
+    try {
+      return await ctx.ai.image({
+        model: model.id,
+        prompt: input.prompt,
+        aspectRatio: imageAspect(input.format, model.aspects),
+        ...(input.references.length ? { references: input.references } : {}),
+        into: { collection: 'artworks', field: input.field },
+      })
+    } catch (err) {
+      last = err
+      if (!worthAnother(err)) break
+    }
+  }
+  throw last
 }
 
 /**
@@ -56,7 +78,7 @@ export async function drawArtwork(ctx: Ctx, artworkId: string): Promise<void> {
       references = refs
     }
     const field = art.source === 'area' ? 'raw' : 'image'
-    const out = await ctx.ai.image({ model: IMAGE_MODEL, prompt, aspectRatio: imageAspect(card.format), ...(references.length ? { references } : {}), into: { collection: 'artworks', field } })
+    const out = await paint(ctx, { prompt, format: card.format, references, field })
     costCents += out.costCents
     const image = out.files[0]
     if (!image) throw new OpenBaseError(502, 'no_image', 'The model returned no picture')

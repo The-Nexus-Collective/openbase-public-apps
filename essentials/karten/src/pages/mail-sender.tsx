@@ -39,7 +39,6 @@ export function SenderPicker({
       variant="ghost"
       size="sm"
       icon="refresh-cw"
-      label={t.mailSender.check}
       loading={check.loading}
       onPress={() =>
         void check
@@ -47,7 +46,9 @@ export function SenderPicker({
           .then(() => void notify(t.mailSender.checking))
           .catch((err: unknown) => void notify(errorText(t, err)))
       }
-    />
+    >
+      {t.mailSender.check}
+    </Button>
   )
   if (loading) return null
   if (!accounts.length) {

@@ -24,7 +24,7 @@ export function PeoplePage() {
   }
 
   return (
-    <Page title={t.titles.people} icon="users" actions={<Button variant="primary" icon="plus" label={t.people.add} onPress={() => setAdding(true)} />}>
+    <Page title={t.titles.people} icon="users" actions={<Button variant="primary" icon="plus" onPress={() => setAdding(true)}>{t.people.add}</Button>}>
       {!loading && !people.length ? (
         <EmptyState icon="users" title={t.people.empty} description={t.people.emptyText} />
       ) : (
@@ -41,8 +41,8 @@ export function PeoplePage() {
         onClose={() => setAdding(false)}
         actions={
           <>
-            <Button variant="ghost" label={t.common.cancel} onPress={() => setAdding(false)} />
-            <Button variant="primary" label={t.common.create} disabled={!name.trim()} onPress={() => void add()} />
+            <Button variant="ghost" onPress={() => setAdding(false)}>{t.common.cancel}</Button>
+            <Button variant="primary" disabled={!name.trim()} onPress={() => void add()}>{t.common.create}</Button>
           </>
         }
       >

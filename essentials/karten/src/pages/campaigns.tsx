@@ -24,10 +24,9 @@ function NewCampaign({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       actions={
         <>
-          <Button variant="secondary" label={t.common.cancel} onPress={onClose} />
+          <Button variant="secondary" onPress={onClose}>{t.common.cancel}</Button>
           <Button
             variant="primary"
-            label={t.common.create}
             disabled={!name.trim()}
             loading={create.loading}
             onPress={() =>
@@ -36,7 +35,9 @@ function NewCampaign({ onClose }: { onClose: () => void }) {
                 .then((r) => navigate(`/campaigns/${r.campaign}`))
                 .catch((err: unknown) => void notify(errorText(t, err)))
             }
-          />
+          >
+            {t.common.create}
+          </Button>
         </>
       }
     >
@@ -79,11 +80,11 @@ export function CampaignsPage() {
     )
   }
   return (
-    <Page title={t.titles.campaigns} icon="megaphone" width="wide" actions={<Button variant="primary" icon="plus" label={t.campaigns.new} onPress={() => setCreating(true)} />}>
+    <Page title={t.titles.campaigns} icon="megaphone" width="wide" actions={<Button variant="primary" icon="plus" onPress={() => setCreating(true)}>{t.campaigns.new}</Button>}>
       {!loading && !campaigns.length ? (
         <Stack gap="md" align="center">
           <EmptyState icon="megaphone" title={t.campaigns.empty} description={t.campaigns.emptyText} />
-          <Button variant="primary" icon="plus" label={t.campaigns.new} onPress={() => setCreating(true)} />
+          <Button variant="primary" icon="plus" onPress={() => setCreating(true)}>{t.campaigns.new}</Button>
         </Stack>
       ) : (
         <Table

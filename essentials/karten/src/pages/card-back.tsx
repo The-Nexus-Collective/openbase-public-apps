@@ -45,7 +45,7 @@ function Message({ editor }: { editor: Editor }) {
             {t.back.insert}
           </Text>
           {fields.map((k) => (
-            <Button key={k} size="sm" variant="secondary" label={`{${k}}`} onPress={() => setMessage(`${message}${message && !message.endsWith(' ') && !message.endsWith('\n') ? ' ' : ''}{${k}}`)} />
+            <Button key={k} size="sm" variant="secondary" onPress={() => setMessage(`${message}${message && !message.endsWith(' ') && !message.endsWith('\n') ? ' ' : ''}{${k}}`)}>{`{${k}}`}</Button>
           ))}
         </Stack>
       ) : null}
@@ -55,7 +55,6 @@ function Message({ editor }: { editor: Editor }) {
           <Button
             variant="secondary"
             icon="sparkles"
-            label={message.trim() ? t.back.suggestAgain : t.back.suggest}
             loading={suggest.loading}
             onPress={() =>
               void suggest
@@ -63,7 +62,9 @@ function Message({ editor }: { editor: Editor }) {
                 .then((r) => setMessage(r.message))
                 .catch((err: unknown) => void notify(errorText(t, err)))
             }
-          />
+          >
+            {message.trim() ? t.back.suggestAgain : t.back.suggest}
+          </Button>
         </Stack>
       )}
       <TextField label={t.back.signature} placeholder={t.back.signaturePlaceholder} value={signature} onChange={setSignature} />

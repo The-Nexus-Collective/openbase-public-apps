@@ -24,7 +24,7 @@ describe('making a card', () => {
     const [version] = await client.collection('artworks').list({ where: { card: card.id } })
     expect(version!.image?.contentType).toMatch(/^image\//)
     expect(version!.concept).toBe('A fox reading under a lamp')
-    expect(version!.model).toBe('google/gemini-3-pro-image')
+    expect(version!.model).toBe('openai/gpt-image-2.6-sunburst')
   })
 
   it('[S3] changes the whole picture in a new version and can go back to an earlier one', async () => {

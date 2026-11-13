@@ -37,7 +37,7 @@ export function SharedPage({ params }: { params: Record<string, string> }) {
               </Text>
               <Text tone="muted">{t.shared.lockedHint}</Text>
               <TextField label={t.shared.password} type="password" value={password} autoFocus error={wrong ? t.shared.wrong : undefined} onChange={setPassword} />
-              <Button type="submit" variant="primary" icon="lock-open" label={t.shared.unlock} loading={loading} disabled={!password} />
+              <Button type="submit" variant="primary" icon="lock-open" loading={loading} disabled={!password}>{t.shared.unlock}</Button>
             </Stack>
           </Form>
         </Card>
@@ -94,7 +94,6 @@ export function UnsubscribePage({ params }: { params: Record<string, string> }) 
               <Text tone="muted">{t.unsubscribe.text}</Text>
               <Button
                 variant="primary"
-                label={t.unsubscribe.button}
                 loading={unsubscribe.loading}
                 onPress={() =>
                   void unsubscribe
@@ -102,7 +101,9 @@ export function UnsubscribePage({ params }: { params: Record<string, string> }) 
                     .then(() => setState('done'))
                     .catch(() => setState('gone'))
                 }
-              />
+              >
+                {t.unsubscribe.button}
+              </Button>
             </>
           ) : (
             <Text>{state === 'done' ? t.unsubscribe.done : t.unsubscribe.gone}</Text>

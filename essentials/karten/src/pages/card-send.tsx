@@ -51,10 +51,9 @@ function RecipientDialog({ send, onClose }: { send: SendRow; onClose: () => void
       onClose={onClose}
       actions={
         <>
-          <Button variant="secondary" label={t.common.cancel} onPress={onClose} />
+          <Button variant="secondary" onPress={onClose}>{t.common.cancel}</Button>
           <Button
             variant="primary"
-            label={t.common.save}
             loading={update.loading}
             onPress={() =>
               void update
@@ -62,7 +61,9 @@ function RecipientDialog({ send, onClose }: { send: SendRow; onClose: () => void
                 .then(onClose)
                 .catch((err: unknown) => void notify(errorText(t, err)))
             }
-          />
+          >
+            {t.common.save}
+          </Button>
         </>
       }
     >
@@ -98,7 +99,6 @@ function Recipients({ editor, sends }: { editor: Editor; sends: SendRow[] }) {
           <Button
             variant="secondary"
             icon="plus"
-            label={t.send.add}
             disabled={!person}
             loading={add.loading}
             onPress={() =>
@@ -107,7 +107,9 @@ function Recipients({ editor, sends }: { editor: Editor; sends: SendRow[] }) {
                 .then(() => setPerson(''))
                 .catch(failed)
             }
-          />
+          >
+            {t.send.add}
+          </Button>
         </Stack>
         <Stack direction="horizontal" gap="sm" align="end" wrap>
           <Stack grow>
@@ -116,7 +118,6 @@ function Recipients({ editor, sends }: { editor: Editor; sends: SendRow[] }) {
           <Button
             variant="secondary"
             icon="link"
-            label={t.send.add}
             loading={add.loading}
             onPress={() =>
               void add
@@ -124,7 +125,9 @@ function Recipients({ editor, sends }: { editor: Editor; sends: SendRow[] }) {
                 .then(() => setLinkName(''))
                 .catch(failed)
             }
-          />
+          >
+            {t.send.add}
+          </Button>
         </Stack>
         {sends.length ? (
           <List>
@@ -191,13 +194,12 @@ function Share({ editor, sends }: { editor: Editor; sends: SendRow[] }) {
         <Switch label={t.send.passwordOn} description={t.send.passwordHint} checked={ask} onChange={setAsk} />
         {ask ? <TextField label={t.send.password} type="password" value={password} onChange={setPassword} /> : null}
         <Stack direction="horizontal" gap="sm" wrap>
-          <Button variant="primary" icon="share" label={working ? t.send.publishing : live ? t.send.republish : t.send.publish} loading={working} disabled={blocked || !!editor.busy} onPress={publish} />
-          {publication?.passwordHash && live ? <Button variant="secondary" label={t.send.removePassword} disabled={!!editor.busy} onPress={() => editor.publish({ removePassword: true })} /> : null}
+          <Button variant="primary" icon="share" loading={working} disabled={blocked || !!editor.busy} onPress={publish}>{working ? t.send.publishing : live ? t.send.republish : t.send.publish}</Button>
+          {publication?.passwordHash && live ? <Button variant="secondary" disabled={!!editor.busy} onPress={() => editor.publish({ removePassword: true })}>{t.send.removePassword}</Button> : null}
           {live ? (
             <Button
               variant="ghost"
               icon="link-off"
-              label={t.send.stop}
               loading={stop.loading}
               onPress={() =>
                 void stop
@@ -205,7 +207,9 @@ function Share({ editor, sends }: { editor: Editor; sends: SendRow[] }) {
                   .then(() => void notify(t.send.stopped))
                   .catch((err: unknown) => void notify(errorText(t, err)))
               }
-            />
+            >
+              {t.send.stop}
+            </Button>
           ) : null}
         </Stack>
         {live && sends.length ? (
@@ -215,8 +219,8 @@ function Share({ editor, sends }: { editor: Editor; sends: SendRow[] }) {
                 <Stack grow>
                   <Text truncate>{s.name?.trim() || t.shared.title}</Text>
                 </Stack>
-                <Button size="sm" variant="secondary" icon="copy" label={t.common.copy} copy={linkOf(base, s.token)} />
-                <Button size="sm" variant="ghost" icon="external-link" label={t.send.open} href={linkOf(base, s.token)} />
+                <Button size="sm" variant="secondary" icon="copy" copy={linkOf(base, s.token)}>{t.common.copy}</Button>
+                <Button size="sm" variant="ghost" icon="external-link" href={linkOf(base, s.token)}>{t.send.open}</Button>
               </Stack>
             ))}
           </Stack>
@@ -290,7 +294,7 @@ function Mail({ editor, sends }: { editor: Editor; sends: SendRow[] }) {
             <TextField label={t.send.time} type="time" value={time} onChange={setTime} />
           </Grid>
         ) : null}
-        <Button variant="primary" icon="send" label={when === 'later' ? t.send.planMail : t.send.sendMail} loading={mail.loading} disabled={!live || !reachable.length || !accounts.length || (when === 'later' && !date)} onPress={send} />
+        <Button variant="primary" icon="send" loading={mail.loading} disabled={!live || !reachable.length || !accounts.length || (when === 'later' && !date)} onPress={send}>{when === 'later' ? t.send.planMail : t.send.sendMail}</Button>
         {mailProps ? (
           <Stack gap="xs">
             <Text weight="semibold">{t.send.preview}</Text>
@@ -318,10 +322,10 @@ function Downloads({ editor, sends }: { editor: Editor; sends: SendRow[] }) {
           <Select label={t.send.forRecipient} value={who} options={[{ value: '', label: t.send.forNobody }, ...sends.map((s) => ({ value: s.id, label: s.name?.trim() || t.shared.title }))]} onChange={setWho} />
         ) : null}
         <Grid columns={2} gap="sm">
-          <Button variant="secondary" icon="image" label={t.send.frontPng} disabled={blocked || !!editor.busy} onPress={() => go('front')} />
-          {card.backEnabled ? <Button variant="secondary" icon="pen" label={t.send.backPng} disabled={!!editor.busy} onPress={() => go('back')} /> : null}
-          {card.backEnabled ? <Button variant="secondary" icon="printer" label={t.send.sheet} disabled={blocked || !!editor.busy} onPress={() => go('print')} /> : null}
-          <Button variant="primary" icon="file-text" label={t.send.pdf} disabled={blocked || !!editor.busy} onPress={() => go('pdf')} />
+          <Button variant="secondary" icon="image" disabled={blocked || !!editor.busy} onPress={() => go('front')}>{t.send.frontPng}</Button>
+          {card.backEnabled ? <Button variant="secondary" icon="pen" disabled={!!editor.busy} onPress={() => go('back')}>{t.send.backPng}</Button> : null}
+          {card.backEnabled ? <Button variant="secondary" icon="printer" disabled={blocked || !!editor.busy} onPress={() => go('print')}>{t.send.sheet}</Button> : null}
+          <Button variant="primary" icon="file-text" disabled={blocked || !!editor.busy} onPress={() => go('pdf')}>{t.send.pdf}</Button>
         </Grid>
         {working ? <Text tone="muted">{t.send.rendering}</Text> : null}
         {card.print && !working ? (
@@ -349,7 +353,6 @@ function Manage({ editor }: { editor: Editor }) {
       <Button
         variant="secondary"
         icon="copy"
-        label={t.send.duplicate}
         loading={duplicate.loading}
         onPress={() =>
           void duplicate
@@ -360,8 +363,10 @@ function Manage({ editor }: { editor: Editor }) {
             })
             .catch(failed)
         }
-      />
-      <Button variant="danger" icon="trash" label={t.send.deleteCard} onPress={() => setConfirm(true)} />
+      >
+        {t.send.duplicate}
+      </Button>
+      <Button variant="danger" icon="trash" onPress={() => setConfirm(true)}>{t.send.deleteCard}</Button>
       <Dialog
         open={confirm}
         size="sm"
@@ -370,10 +375,9 @@ function Manage({ editor }: { editor: Editor }) {
         onClose={() => setConfirm(false)}
         actions={
           <>
-            <Button variant="secondary" label={t.common.cancel} onPress={() => setConfirm(false)} />
+            <Button variant="secondary" onPress={() => setConfirm(false)}>{t.common.cancel}</Button>
             <Button
               variant="danger"
-              label={t.common.delete}
               loading={remove.loading}
               onPress={() =>
                 void remove
@@ -384,7 +388,9 @@ function Manage({ editor }: { editor: Editor }) {
                   })
                   .catch(failed)
               }
-            />
+            >
+              {t.common.delete}
+            </Button>
           </>
         }
       />
@@ -404,7 +410,7 @@ export function SendPanel({ editor }: { editor: Editor }) {
         <Banner tone="info">
           <Stack gap="sm">
             <Text>{t.send.campaignCard}</Text>
-            <Button variant="secondary" icon="megaphone" label={t.send.toCampaign} onPress={() => navigate(`/campaigns/${card.campaign}`)} />
+            <Button variant="secondary" icon="megaphone" onPress={() => navigate(`/campaigns/${card.campaign}`)}>{t.send.toCampaign}</Button>
           </Stack>
         </Banner>
         <Downloads editor={editor} sends={[]} />

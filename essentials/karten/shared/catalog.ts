@@ -43,15 +43,13 @@ export function printPixels(format: FormatId): { width: number; height: number }
   return { width: Math.round((f.widthMm / 25.4) * PRINT_DPI), height: Math.round((f.heightMm / 25.4) * PRINT_DPI) }
 }
 
-/** Aspect ratios the image model takes; the card is cut from the nearest one. */
-export const IMAGE_ASPECTS = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'] as const
-
-export function imageAspect(format: FormatId): string {
+/** The aspect ratio of those the image model takes nearest to the format; the card is cut from it. */
+export function imageAspect(format: FormatId, aspects: readonly string[]): string {
   const f = FORMATS[format]
   const want = f.widthMm / f.heightMm
-  let best: string = IMAGE_ASPECTS[0]
+  let best = aspects[0] ?? '1:1'
   let gap = Infinity
-  for (const a of IMAGE_ASPECTS) {
+  for (const a of aspects) {
     const [w, h] = a.split(':').map(Number) as [number, number]
     const d = Math.abs(Math.log(w / h) - Math.log(want))
     if (d < gap) {

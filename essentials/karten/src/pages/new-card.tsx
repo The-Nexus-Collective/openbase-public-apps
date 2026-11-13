@@ -41,7 +41,7 @@ export function NewCardPage({ params }: { params: Record<string, string> }) {
   ]
 
   return (
-    <Page title={t.create.title} icon="gift" width="wide" actions={<Button variant="primary" icon="arrow-right" label={t.create.start} loading={createCard.loading} onPress={() => void create()} />}>
+    <Page title={t.create.title} icon="gift" width="wide" actions={<Button variant="primary" icon="arrow-right" loading={createCard.loading} onPress={() => void create()}>{t.create.start}</Button>}>
       <Stack gap="lg">
         <Section title={t.create.kind}>
           <Grid columns={2} phoneColumns={1} gap="md">
@@ -94,7 +94,7 @@ export function NewCardPage({ params }: { params: Record<string, string> }) {
           )}
         </Grid>
         <Stack direction="horizontal" justify="end">
-          <Button variant="primary" icon="arrow-right" label={t.create.start} loading={createCard.loading} onPress={() => void create()} />
+          <Button variant="primary" icon="arrow-right" loading={createCard.loading} onPress={() => void create()}>{t.create.start}</Button>
         </Stack>
       </Stack>
     </Page>

@@ -32,7 +32,11 @@ import {
 } from './shared/catalog'
 
 export const TEXT_MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5'] as const
-export const IMAGE_MODEL = 'google/gemini-3-pro-image'
+/** Tried in order: the next one paints when the one before could not. */
+export const IMAGE_MODELS = [
+  { id: 'openai/gpt-image-2.6-sunburst', aspects: ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9'] },
+  { id: 'google/gemini-3.1-flash-image', aspects: ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'] },
+] as const
 
 const IMAGES = ['image/png', 'image/jpeg', 'image/webp']
 const CHILD = { read: ['app' as const], write: ['app' as const], inherit: ['card'] }
@@ -412,5 +416,5 @@ export default defineApp({
   collections: { recipients, occasions, contacts, groups, memberships, campaigns, cards, elements, references, photos, artworks, publications, sends, optOuts, imports, senders },
   roles: { campaigns: { label: 'Campaigns', description: 'Sees the company contacts and makes campaigns.', default: 'manager' } },
   services: ['ai', 'mailboxes'],
-  models: [...TEXT_MODELS, IMAGE_MODEL],
+  models: [...TEXT_MODELS, ...IMAGE_MODELS.map((m) => m.id)],
 })

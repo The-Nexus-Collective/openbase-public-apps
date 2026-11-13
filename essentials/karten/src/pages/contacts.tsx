@@ -75,8 +75,8 @@ function ContactDialog({ contact, onClose }: { contact: ContactRow | null; onClo
       onClose={onClose}
       actions={
         <>
-          <Button variant="secondary" label={t.common.cancel} onPress={onClose} />
-          <Button variant="primary" label={t.common.save} disabled={!valid} onPress={save} />
+          <Button variant="secondary" onPress={onClose}>{t.common.cancel}</Button>
+          <Button variant="primary" disabled={!valid} onPress={save}>{t.common.save}</Button>
         </>
       }
     >
@@ -122,11 +122,11 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       actions={
         result ? (
-          <Button variant="primary" label={t.common.close} onPress={onClose} />
+          <Button variant="primary" onPress={onClose}>{t.common.close}</Button>
         ) : (
           <>
-            <Button variant="secondary" label={t.common.cancel} onPress={onClose} />
-            <Button variant="primary" icon="upload" label={t.contacts.import} loading={run.loading} disabled={!file && !csv.trim()} onPress={go} />
+            <Button variant="secondary" onPress={onClose}>{t.common.cancel}</Button>
+            <Button variant="primary" icon="upload" loading={run.loading} disabled={!file && !csv.trim()} onPress={go}>{t.contacts.import}</Button>
           </>
         )
       }
@@ -139,7 +139,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
           {file ? null : (
             <>
               <TextField label={t.contacts.paste} multiline value={csv} placeholder={SAMPLE} onChange={setCsv} />
-              <Button size="sm" variant="ghost" label={t.contacts.sample} onPress={() => setCsv(SAMPLE)} />
+              <Button size="sm" variant="ghost" onPress={() => setCsv(SAMPLE)}>{t.contacts.sample}</Button>
             </>
           )}
           <TextField label={t.contacts.group} value={group} onChange={setGroup} />
@@ -161,17 +161,18 @@ function GroupDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (
       onClose={onClose}
       actions={
         <>
-          <Button variant="secondary" label={t.common.cancel} onPress={onClose} />
+          <Button variant="secondary" onPress={onClose}>{t.common.cancel}</Button>
           <Button
             variant="primary"
-            label={t.common.create}
             disabled={!name.trim()}
             onPress={() =>
               void insert({ name: name.trim() })
                 .then((g) => onCreated(g.id))
                 .catch((err: unknown) => void notify(errorText(t, err)))
             }
-          />
+          >
+            {t.common.create}
+          </Button>
         </>
       }
     >
@@ -241,8 +242,8 @@ export function ContactsPage() {
       width="full"
       actions={
         <>
-          <Button variant="secondary" icon="upload" label={t.contacts.import} onPress={() => setImporting(true)} />
-          <Button variant="primary" icon="plus" label={t.contacts.add} onPress={() => setEditing(null)} />
+          <Button variant="secondary" icon="upload" onPress={() => setImporting(true)}>{t.contacts.import}</Button>
+          <Button variant="primary" icon="plus" onPress={() => setEditing(null)}>{t.contacts.add}</Button>
         </>
       }
     >
@@ -270,7 +271,7 @@ export function ContactsPage() {
               ))}
               <ListItem title={t.contacts.optOuts} icon="mail-x" meta={String(optOuts.length)} selected={group === OPT_OUTS} onPress={() => setGroup(OPT_OUTS)} />
             </List>
-            <Button size="sm" variant="ghost" icon="plus" label={t.contacts.newGroup} onPress={() => setNewGroup(true)} />
+            <Button size="sm" variant="ghost" icon="plus" onPress={() => setNewGroup(true)}>{t.contacts.newGroup}</Button>
           </Stack>
         </Pane>
         <Pane minSize={40} label={t.titles.contacts}>
@@ -292,7 +293,7 @@ export function ContactsPage() {
           ) : !loading && !contacts.length ? (
             <Stack gap="md" align="center">
               <EmptyState icon="contact" title={t.contacts.empty} description={t.contacts.emptyText} />
-              <Button variant="primary" icon="upload" label={t.contacts.import} onPress={() => setImporting(true)} />
+              <Button variant="primary" icon="upload" onPress={() => setImporting(true)}>{t.contacts.import}</Button>
             </Stack>
           ) : (
             <Stack gap="md">
@@ -303,7 +304,6 @@ export function ContactsPage() {
                   <Button
                     size="sm"
                     variant="secondary"
-                    label={t.contacts.addToGroup}
                     disabled={!target}
                     loading={members.loading}
                     onPress={() =>
@@ -312,12 +312,13 @@ export function ContactsPage() {
                         .then(() => setSelected([]))
                         .catch(failed)
                     }
-                  />
+                  >
+                    {t.contacts.addToGroup}
+                  </Button>
                   {inGroup ? (
                     <Button
                       size="sm"
                       variant="secondary"
-                      label={t.contacts.removeFromGroup}
                       loading={members.loading}
                       onPress={() =>
                         void members
@@ -325,9 +326,11 @@ export function ContactsPage() {
                           .then(() => setSelected([]))
                           .catch(failed)
                       }
-                    />
+                    >
+                      {t.contacts.removeFromGroup}
+                    </Button>
                   ) : null}
-                  <Button size="sm" variant="danger" icon="trash" label={t.contacts.deleteSelected} onPress={() => setConfirm(true)} />
+                  <Button size="sm" variant="danger" icon="trash" onPress={() => setConfirm(true)}>{t.contacts.deleteSelected}</Button>
                 </SelectionBar>
               ) : null}
               <Table
@@ -375,10 +378,9 @@ export function ContactsPage() {
         onClose={() => setConfirm(false)}
         actions={
           <>
-            <Button variant="secondary" label={t.common.cancel} onPress={() => setConfirm(false)} />
+            <Button variant="secondary" onPress={() => setConfirm(false)}>{t.common.cancel}</Button>
             <Button
               variant="danger"
-              label={t.common.delete}
               loading={removeContacts.loading}
               onPress={() =>
                 void removeContacts
@@ -389,7 +391,9 @@ export function ContactsPage() {
                   })
                   .catch(failed)
               }
-            />
+            >
+              {t.common.delete}
+            </Button>
           </>
         }
       />

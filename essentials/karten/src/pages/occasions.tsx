@@ -26,7 +26,7 @@ export function OccasionsPage() {
   )
 
   return (
-    <Page title={t.titles.occasions} icon="calendar" actions={<Button variant="primary" icon="plus" label={t.occasions.add} onPress={() => setEditing(null)} />}>
+    <Page title={t.titles.occasions} icon="calendar" actions={<Button variant="primary" icon="plus" onPress={() => setEditing(null)}>{t.occasions.add}</Button>}>
       {!loading && !occasions.length ? (
         <EmptyState icon="calendar" title={t.occasions.empty} description={t.occasions.emptyText} />
       ) : (
