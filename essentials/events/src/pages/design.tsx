@@ -5,6 +5,7 @@ import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sd
 import { Badge, Button, Canvas, Conversation, Pane, SegmentedControl, Select, Split, Stack, Text, notify, useNavigate } from '@openbase/app-sdk/ui'
 import type { ConversationMessage } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { DESIGN_STALE_MS } from '../../shared/doc'
 import type { LandingModel } from '../../shared/render'
 import type { LandingMessage, LandingProps } from '../canvas/landing'
 import { fill, useStrings } from '../i18n'
@@ -33,7 +34,7 @@ export function DesignView({ event }: { event: EventRow }) {
   const ready = designs.filter((d) => d.status === 'ready')
   const latest = ready[ready.length - 1]?.number ?? null
   const shown = chosen ?? latest
-  const working = designs.some((d) => d.status === 'working')
+  const working = designs.some((d) => d.status === 'working' && Date.now() - new Date(d.createdAt).getTime() < DESIGN_STALE_MS)
   const { data: preview } = useReadAction<{ model: LandingModel }>(app, 'preview', shown ? { event: event.id, version: shown } : null, {
     collections: ['designs', 'events', 'ticketTypes', 'assets', 'reservations'],
   })

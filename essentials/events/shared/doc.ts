@@ -27,6 +27,9 @@ export type FormSpec = {
   questions: Question[]
 }
 
+/** A design request still "working" after this long lost its run (the platform ends a trigger run after two minutes). */
+export const DESIGN_STALE_MS = 4 * 60_000
+
 export const SLOTS = ['registration', 'tickets', 'countdown', 'fact', 'map', 'resend'] as const
 export type SlotName = (typeof SLOTS)[number]
 export const FACTS = ['title', 'tagline', 'summary', 'date', 'time', 'datetime', 'venue', 'address', 'organizer', 'seatsLeft'] as const

@@ -1,4 +1,5 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
+import type { AiTextMessage } from '@openbase/app-sdk/server'
 import { IMAGE_MODEL, MODELS } from '../openbase.app'
 import { FACTS, SLOTS, cleanDoc, isEmptyDoc, nodeAt, textOf } from '../shared/doc'
 import type { DocIssue, PageDoc } from '../shared/doc'
@@ -8,8 +9,13 @@ import { availability, listAll, requireEvent, seatsTaken } from './model'
 import type { Ctx, DesignRecord, EventRecord } from './model'
 
 const HISTORY = 6
-const MAX_IMAGES = 2
-const ASPECTS = ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'] as const
+const MAX_IMAGES = 3
+const MAX_REFERENCES = 4
+const SEEN_PICTURES = 6
+/** Pictures are made only when the page took less than this, so the run ends within the platform's two minutes. */
+const IMAGES_BY_MS = 75_000
+const ASPECTS = ['21:9', '16:9', '3:2', '4:3', '5:4', '1:1', '4:5', '3:4', '2:3', '9:16'] as const
+const RASTER = /^image\/(png|jpe?g|webp|gif)$/
 
 export const ANSWER_SCHEMA = {
   type: 'object',
@@ -23,7 +29,7 @@ export const ANSWER_SCHEMA = {
       required: ['css', 'body', 'form'],
       properties: {
         css: { type: 'string' },
-        body: { type: 'array' },
+        body: { type: 'string', description: 'The body: a JSON array of nodes as described under THE PAGE FORMAT, written as a string.' },
         form: {
           type: 'object',
           required: ['questions'],
@@ -78,7 +84,12 @@ export const ANSWER_SCHEMA = {
       items: {
         type: 'object',
         required: ['key', 'prompt', 'aspect'],
-        properties: { key: { type: 'string' }, prompt: { type: 'string' }, aspect: { type: 'string', enum: ASPECTS } },
+        properties: {
+          key: { type: 'string' },
+          prompt: { type: 'string' },
+          aspect: { type: 'string', enum: ASPECTS },
+          references: { type: 'array', items: { type: 'string' }, description: `Ids of pictures of the event the new one follows (subject, place, style, logo), at most ${MAX_REFERENCES}.` },
+        },
       },
     },
   },
@@ -101,7 +112,7 @@ export function systemPrompt(language: string): string {
   return `You are the designer of an event's public page: the landing page and its reservation form. The organizer tells you in plain words what they want; you answer with the whole new page. You design at the level of the best agencies: a clear idea per page, a strong typographic hierarchy, generous whitespace, considered colour, real rhythm between sections, and details that feel crafted. Never generic templates.
 
 THE PAGE FORMAT
-"page" has "css" (a stylesheet), "body" (a list of nodes) and "form" (the reservation form's questions).
+"page" has "css" (a stylesheet), "body" (a JSON array of nodes, sent as a string) and "form" (the reservation form's questions).
 A node is one of:
 - a string: text, written as it is shown (no HTML, no Markdown).
 - an element: {"t": tag, "c": "class names", "id": "anchor", "a": {attributes}, "k": [child nodes]}.
@@ -118,7 +129,15 @@ Fonts available (and only these): ${fonts}.
 
 RULES
 - Only the format above: nothing else is drawn. No scripts, no external fonts, images or URLs in CSS; a picture in CSS is url(asset:<id>).
-- Use only the pictures listed below, or make new ones with "images" (at most ${MAX_IMAGES} per answer, only when the page clearly gains from it or the organizer asks). Never pretend a picture exists.
+- Use only the pictures listed below, or make new ones with "images" (at most ${MAX_IMAGES} per answer). Never pretend a picture exists.
+
+PICTURES
+- Pictures carry a page: people decide from what they see. A page without any picture is the exception, for when the organizer wants it or the idea of the page is purely typographic.
+- The organizer's own pictures come first; you see them attached. Use them where they are strongest, crop them with object-fit and object-position, and never lay text over a busy area without a scrim that keeps the contrast.
+- When there are none, or not enough, make them: usually one strong key visual for the opening, and one or two more where a section gains from it. Keep pictures you made before unless asked to change them.
+- Write a picture's prompt like a photographer's or illustrator's brief: subject, setting, composition and where the free space for text is, lens and light, mood, colour palette in line with the page. Prefer believable editorial photography; choose illustration only when it suits the idea better. Never text, letters, logos or watermarks in a picture, and never real, recognisable people.
+- When a new picture should match a picture of the event (the place, a product, a person, the logo's colours), name it in "references".
+- Give every img an alt text that says what it shows, and use loading="lazy" below the opening.
 - Never invent facts: no speakers, prices, times, sponsors or quotes the organizer did not give. Where content is missing, design so the page works without it, or ask.
 - Responsive from 360px phones to wide screens: fluid type with clamp(), grid/flex layouts, media queries. Accessible: text contrast at least 4.5:1 (also on buttons and form fields), visible focus, alt texts, headings in order, @media (prefers-reduced-motion: reduce) for motion.
 - All text on the page in ${LANGUAGES[language] ?? 'English'} (the page's language), unless the organizer asks otherwise.
@@ -159,13 +178,21 @@ async function contextMessage(ctx: Ctx, c: Context): Promise<string> {
       all.map(async (t) => ({ id: t.id, name: t.name, description: t.description ?? null, price: t.price ?? null, capacity: t.capacity, booked: await seatsTaken(ctx, t.id), hidden: !!t.hidden, shown: tickets.some((p) => p.id === t.id) })),
     ),
   }
-  const pictures = pics.map((p) => ({ id: p.id, shows: p.note ?? null, type: p.file.contentType, source: p.source }))
+  const pictures = pics.map((p) => ({ id: p.id, shows: p.note ?? null, type: p.file.contentType, source: p.source, attached: seenPictures(pics).includes(p) }))
   let focus: unknown = null
   if (c.design.focus) {
     const node = nodeAt(c.current, c.design.focus)
     if (node) focus = { path: c.design.focus, text: textOf(node), node }
   }
   return JSON.stringify({ event: facts, pictures, page: c.current, pointedAt: focus }, null, 0)
+}
+
+type Picture = { id: string; file: { id: string; contentType?: string | null }; source?: string | null }
+
+/** The pictures the designer looks at: the organizer's own first, then the ones made for the page. */
+function seenPictures<P extends Picture>(pics: P[]): P[] {
+  const raster = pics.filter((p) => RASTER.test(p.file.contentType ?? ''))
+  return [...raster.filter((p) => p.source !== 'generated'), ...raster.filter((p) => p.source === 'generated')].slice(0, SEEN_PICTURES)
 }
 
 const HEX = /#[0-9a-f]{6}\b/i
@@ -198,7 +225,7 @@ function userMessage(design: DesignRecord): string {
   return design.focus ? `${design.instruction}\n\n(I am pointing at the element at path ${design.focus}, see "pointedAt".)` : design.instruction
 }
 
-async function ask(ctx: Ctx, system: string, messages: Array<{ role: 'user' | 'assistant'; content: string }>): Promise<{ answer: Answer; costCents: number }> {
+async function ask(ctx: Ctx, system: string, messages: AiTextMessage[]): Promise<{ answer: Answer; costCents: number }> {
   const res = await ctx.ai.text({ model: [...MODELS], system, messages, output: { schema: ANSWER_SCHEMA }, maxTokens: 32_000, variant: { reasoning: 'low' } })
   const answer = res.json && typeof res.json === 'object' ? (res.json as Answer) : {}
   return { answer, costCents: res.costCents }
@@ -212,21 +239,36 @@ async function makeImages(ctx: Ctx, event: EventRecord, requests: Answer['images
   const ids = new Map<string, string>()
   const notes: string[] = []
   let costCents = 0
-  for (const req of (requests ?? []).slice(0, MAX_IMAGES)) {
-    const key = str(req.key, 40)
-    const prompt = str(req.prompt, 2_000)
-    if (!key || !prompt) continue
-    const aspect = (ASPECTS as readonly string[]).includes(String(req.aspect)) ? String(req.aspect) : '16:9'
-    try {
-      const out = await ctx.ai.image({ model: IMAGE_MODEL, prompt, aspectRatio: aspect, into: { collection: 'assets', field: 'file' } })
-      costCents += out.costCents ?? 0
-      const file = out.files[0]
-      if (!file) continue
-      const asset = await ctx.db.collection('assets').insert({ event: event.id, file, note: prompt.slice(0, 300), source: 'generated' })
-      ids.set(key, asset.id)
-    } catch (err) {
-      notes.push(err instanceof OpenBaseError && err.code === 'limit' ? 'image: AI budget used up' : 'image could not be made')
-    }
+  const wanted = (requests ?? []).slice(0, MAX_IMAGES)
+  if (!wanted.length) return { ids, notes, costCents }
+  const assets = await ctx.db.collection('assets').list({ where: { event: event.id }, limit: 200 })
+  const fileOf = new Map(assets.filter((a) => RASTER.test(a.file.contentType ?? '')).map((a) => [a.id, a.file.id]))
+  const made = await Promise.all(
+    wanted.map(async (req) => {
+      const key = str(req.key, 40)
+      const prompt = str(req.prompt, 2_000)
+      if (!key || !prompt) return null
+      const aspect = (ASPECTS as readonly string[]).includes(String(req.aspect)) ? String(req.aspect) : '16:9'
+      const references = (Array.isArray(req.references) ? req.references : [])
+        .map((r) => fileOf.get(String(r)))
+        .filter((f): f is string => !!f)
+        .slice(0, MAX_REFERENCES)
+      try {
+        const out = await ctx.ai.image({ model: IMAGE_MODEL, prompt, aspectRatio: aspect, resolution: '2K', ...(references.length ? { references } : {}), into: { collection: 'assets', field: 'file' } })
+        const file = out.files[0]
+        if (!file) return { costCents: out.costCents ?? 0 }
+        const asset = await ctx.db.collection('assets').insert({ event: event.id, file, note: prompt.slice(0, 300), source: 'generated' })
+        return { key, id: asset.id, costCents: out.costCents ?? 0 }
+      } catch (err) {
+        return { note: err instanceof OpenBaseError && err.code === 'limit' ? 'image: AI budget used up' : 'image could not be made', costCents: 0 }
+      }
+    }),
+  )
+  for (const m of made) {
+    if (!m) continue
+    costCents += m.costCents
+    if ('key' in m && m.key && m.id) ids.set(m.key, m.id)
+    if ('note' in m && m.note) notes.push(m.note)
   }
   return { ids, notes, costCents }
 }
@@ -304,12 +346,18 @@ export async function runDesign(ctx: Ctx, designId: string): Promise<void> {
   const system = systemPrompt(event.language)
   // The starter and restored versions have no conversation to carry on.
   const history = earlier.filter((d) => d.status === 'ready' && d.reply?.trim() && d.instruction.trim()).slice(-HISTORY)
-  const messages: Array<{ role: 'user' | 'assistant'; content: string }> = []
+  const messages: AiTextMessage[] = []
   for (const d of history) {
     messages.push({ role: 'user', content: d.instruction }, { role: 'assistant', content: d.reply! })
   }
-  messages.push({ role: 'user', content: `${await contextMessage(ctx, { event, design, current, previous: history })}\n\n${userMessage(design)}` })
+  const seen = seenPictures(await ctx.db.collection('assets').list({ where: { event: event.id }, limit: 200 }))
+  messages.push({
+    role: 'user',
+    content: `${await contextMessage(ctx, { event, design, current, previous: history })}\n\n${userMessage(design)}`,
+    ...(seen.length ? { images: seen.map((p) => p.file.id) } : {}),
+  })
 
+  const started = Date.now()
   let costCents = 0
   try {
     let { answer, costCents: cost } = await ask(ctx, system, messages)
@@ -330,7 +378,8 @@ export async function runDesign(ctx: Ctx, designId: string): Promise<void> {
       }
       if (hasPage(answer.page) && isEmptyDoc(cleanDoc(answer.page).doc)) throw new OpenBaseError(422, 'invalid_answer', 'The designer sent an empty page twice')
     }
-    const images = await makeImages(ctx, event, answer.images)
+    const late = Date.now() - started > IMAGES_BY_MS
+    const images = late ? { ids: new Map<string, string>(), notes: answer.images?.length ? ['pictures left out to finish in time; ask again to add them'] : [], costCents: 0 } : await makeImages(ctx, event, answer.images)
     costCents += images.costCents
     if (hasPage(answer.page)) {
       const cleaned = cleanDoc(withImages(answer.page, images.ids))

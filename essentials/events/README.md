@@ -24,8 +24,13 @@ drawn as plain containers, event handlers are dropped, links go only to
 anchors, http(s), mail and phone, the stylesheet loses imports, fonts and
 pictures from elsewhere, and every page has the reservation form. When the
 colours are unreadable (text, buttons or fields below 4.5:1 contrast) or the
-page is empty, the agent gets one more round to fix it. Pictures come from the
-organizer (attached in the chat) or are made by the image model.
+page is empty, the agent gets one more round to fix it; an empty page after
+that fails the request. Pictures come from the organizer (attached in the
+chat) or are made by the image model, up to three per request, in parallel
+and optionally following pictures of the event. The agent sees the event's
+pictures, the organizer's first. A run must end within the platform's two
+minutes: pictures are left out when the page took too long, and a request
+still working after four minutes counts as failed.
 
 `shared/render.ts` draws the page in three modes: `edit` (the preview in the
 organizer's chat, elements pickable), `live` (the visitor's page, in a canvas)

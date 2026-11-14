@@ -2,6 +2,7 @@ import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openb
 import { f } from '@openbase/app-sdk'
 import type { FileRef } from '@openbase/app-sdk'
 import app, { LOCALES } from '../openbase.app'
+import { DESIGN_STALE_MS } from '../shared/doc'
 import type { Answers } from '../shared/doc'
 import { parseSenders } from '../shared/settings'
 import { starterDoc } from '../shared/starter'
@@ -195,8 +196,10 @@ const ask = defineAction(
     const event = await requireEvent(ctx, input.event)
     const instruction = input.instruction.trim()
     if (!instruction) throw invalid('Say what the page should be like', ['instruction: required'])
-    const busy = await ctx.db.collection('designs').count({ event: event.id, status: 'working' })
-    if (busy) throw new OpenBaseError(409, 'busy', 'The designer is still working on the last request')
+    const working = await ctx.db.collection('designs').list({ where: { event: event.id, status: 'working' }, limit: 20 })
+    const stale = working.filter((d) => Date.now() - new Date(d.createdAt).getTime() > DESIGN_STALE_MS)
+    for (const d of stale) await ctx.db.collection('designs').update(d.id, { status: 'failed', error: 'timeout' })
+    if (working.length > stale.length) throw new OpenBaseError(409, 'busy', 'The designer is still working on the last request')
     const pictures = Array.isArray(input.pictures) ? input.pictures.slice(0, MAX_PICTURES) : []
     for (const file of pictures) {
       if (!file || typeof file.id !== 'string' || !/^image\//.test(String(file.contentType))) throw invalid('Only pictures can be attached', ['pictures: images'])

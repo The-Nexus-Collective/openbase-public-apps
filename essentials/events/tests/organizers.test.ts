@@ -179,6 +179,31 @@ describe('the designer agent', () => {
     expect(JSON.stringify(design!.doc)).toContain('String Body')
   })
 
+  it('[S20d] makes the pictures it asks for and puts them into the page', async () => {
+    const event = await makeEvent({ published: false })
+    const page = samplePage('With Pictures')
+    const hero = { t: 'figure', c: 'hero-pic', k: [{ t: 'img', a: { asset: 'new:hero', alt: 'The hall at dusk' } }] }
+    await script([
+      designerAnswer({
+        reply: 'Added a key visual.',
+        page: { ...page, css: `${page.css}.band{background:url(asset:new:mood) center/cover}`, body: JSON.stringify([hero, ...page.body]) },
+        images: [
+          { key: 'hero', prompt: 'Wide editorial photo of a warmly lit hall at dusk, free space on the left', aspect: '21:9' },
+          { key: 'mood', prompt: 'Soft abstract texture in the page colours', aspect: '4:5', references: ['not-a-picture'] },
+        ],
+      }),
+    ])
+    await client.action('ask', { event: event.id, instruction: 'Add pictures' })
+    await settle()
+    const [, design] = await designsOf(event.id)
+    expect(design!.status).toBe('ready')
+    const pictures = await client.collection('assets').list({ where: { event: event.id } })
+    expect(pictures.filter((p) => p.source === 'generated')).toHaveLength(2)
+    const doc = JSON.stringify(design!.doc)
+    expect(doc).not.toContain('new:')
+    for (const p of pictures) expect(doc).toContain(p.id)
+  })
+
   it('[S20c] lets organizers test the reservation form before the page is live', async () => {
     const event = await makeEvent({ published: false })
     await expect(pageOf(event.slug)).rejects.toMatchObject({ status: 404 })
