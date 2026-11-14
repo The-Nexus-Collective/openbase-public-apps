@@ -1,7 +1,7 @@
 import { useShellContext } from '@openbase/app-sdk/ui'
 
 const en = {
-  titles: { events: 'Events', event: 'Event', settings: 'Settings', reservation: 'Reservation', page: 'Event' },
+  titles: { events: 'Events', event: 'Event', settings: 'Settings', reservation: 'Reservation', page: 'Event', preview: 'Preview' },
   home: {
     newEvent: 'New event',
     empty: 'No events yet',
@@ -60,6 +60,12 @@ const en = {
     restore: 'Back to this version',
     restored: 'Version {n} is the newest again.',
     openPage: 'Open page',
+    openPreview: 'Preview & test',
+    copyLink: 'Copy public link',
+    starter: 'starting point',
+    backToEditor: 'Back to the editor',
+    previewTitle: 'Preview',
+    previewOf: 'Preview of version {n} – reservations made here are real and show up under Guests',
     changes: 'Also changed',
     picture: 'Picture',
     suggestions: [
@@ -176,7 +182,7 @@ const en = {
 export type UiStrings = typeof en
 
 const de: UiStrings = {
-  titles: { events: 'Veranstaltungen', event: 'Veranstaltung', settings: 'Einstellungen', reservation: 'Reservierung', page: 'Veranstaltung' },
+  titles: { events: 'Veranstaltungen', event: 'Veranstaltung', settings: 'Einstellungen', reservation: 'Reservierung', page: 'Veranstaltung', preview: 'Vorschau' },
   home: {
     newEvent: 'Neue Veranstaltung',
     empty: 'Noch keine Veranstaltungen',
@@ -235,6 +241,12 @@ const de: UiStrings = {
     restore: 'Zu dieser Version zurück',
     restored: 'Version {n} ist wieder die neueste.',
     openPage: 'Seite öffnen',
+    openPreview: 'Vorschau & testen',
+    copyLink: 'Öffentlichen Link kopieren',
+    starter: 'Ausgangsseite',
+    backToEditor: 'Zurück zum Editor',
+    previewTitle: 'Vorschau',
+    previewOf: 'Vorschau von Version {n} – Reservierungen hier sind echt und erscheinen unter Gäste',
     changes: 'Außerdem geändert',
     picture: 'Bild',
     suggestions: [
@@ -349,7 +361,7 @@ const de: UiStrings = {
 }
 
 const pl: UiStrings = {
-  titles: { events: 'Wydarzenia', event: 'Wydarzenie', settings: 'Ustawienia', reservation: 'Rezerwacja', page: 'Wydarzenie' },
+  titles: { events: 'Wydarzenia', event: 'Wydarzenie', settings: 'Ustawienia', reservation: 'Rezerwacja', page: 'Wydarzenie', preview: 'Podgląd' },
   home: {
     newEvent: 'Nowe wydarzenie',
     empty: 'Brak wydarzeń',
@@ -408,6 +420,12 @@ const pl: UiStrings = {
     restore: 'Wróć do tej wersji',
     restored: 'Wersja {n} znów jest najnowsza.',
     openPage: 'Otwórz stronę',
+    openPreview: 'Podgląd i test',
+    copyLink: 'Kopiuj publiczny link',
+    starter: 'punkt wyjścia',
+    backToEditor: 'Wróć do edytora',
+    previewTitle: 'Podgląd',
+    previewOf: 'Podgląd wersji {n} – rezerwacje złożone tutaj są prawdziwe i pojawiają się w Gościach',
     changes: 'Zmieniono też',
     picture: 'Zdjęcie',
     suggestions: ['Bardziej ekskluzywnie', 'Dodaj agendę', 'Zapytaj gości o firmę', 'Cieplejsze kolory, jaśniejsze tło', 'Większy, mocniejszy nagłówek', 'Skróć stronę'],
@@ -515,7 +533,7 @@ const pl: UiStrings = {
 }
 
 const nb: UiStrings = {
-  titles: { events: 'Arrangementer', event: 'Arrangement', settings: 'Innstillinger', reservation: 'Reservasjon', page: 'Arrangement' },
+  titles: { events: 'Arrangementer', event: 'Arrangement', settings: 'Innstillinger', reservation: 'Reservasjon', page: 'Arrangement', preview: 'Forhåndsvisning' },
   home: {
     newEvent: 'Nytt arrangement',
     empty: 'Ingen arrangementer ennå',
@@ -574,6 +592,12 @@ const nb: UiStrings = {
     restore: 'Tilbake til denne versjonen',
     restored: 'Versjon {n} er den nyeste igjen.',
     openPage: 'Åpne siden',
+    openPreview: 'Forhåndsvis og test',
+    copyLink: 'Kopier offentlig lenke',
+    starter: 'utgangspunkt',
+    backToEditor: 'Tilbake til redigering',
+    previewTitle: 'Forhåndsvisning',
+    previewOf: 'Forhåndsvisning av versjon {n} – reservasjoner her er ekte og vises under Gjester',
     changes: 'Også endret',
     picture: 'Bilde',
     suggestions: ['Gjør den mer eksklusiv', 'Legg til en agenda', 'Spør gjestene om firma', 'Varmere farger, lysere bakgrunn', 'Større, kraftigere overskrift', 'Gjør siden kortere'],

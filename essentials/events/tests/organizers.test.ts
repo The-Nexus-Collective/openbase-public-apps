@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { toCsv } from '../server/csv'
 import { renderPage } from '../shared/render'
 import type { LandingModel } from '../shared/render'
-import { as, client, people, designerAnswer, designsOf, makeEvent, pageOf, reservationsOf, reserve, samplePage, script, settle, visitor } from './helpers'
+import { as, client, people, designerAnswer, designsOf, email, makeEvent, pageOf, reservationsOf, reserve, samplePage, script, settle, visitor } from './helpers'
 
 type Guests = {
   guests: Array<{ id: string; name: string; status: string; code: string; checkedInAt: string | null }>
@@ -150,6 +150,40 @@ describe('the designer agent', () => {
     expect(html).not.toContain('onclick')
     expect(html).toContain('ev-registration')
     expect(css).not.toContain('@import')
+  })
+
+  it('[S20a] fails the request instead of saving a page that is only the reservation form', async () => {
+    const event = await makeEvent({ published: false })
+    const empty = designerAnswer({ reply: 'Here is your new page.', page: { css: '', body: [], form: { questions: [] } } })
+    await script([empty, empty])
+    await client.action('ask', { event: event.id, instruction: 'Make it brighter' })
+    await settle()
+    const designs = await designsOf(event.id)
+    expect(designs.map((d) => [d.number, d.status, d.error ?? null])).toEqual([
+      [1, 'ready', null],
+      [2, 'failed', 'invalid_answer'],
+    ])
+    const row = await client.collection('events').get(event.id)
+    expect(row!.pageVersion).toBe(1)
+    expect(row!.page).toEqual(designs[0]!.doc)
+  })
+
+  it('[S20b] reads a page body the designer sent as a JSON string', async () => {
+    const event = await makeEvent({ published: false })
+    const page = samplePage('String Body')
+    await script([designerAnswer({ reply: 'Done.', page: { ...page, body: JSON.stringify(page.body) } })])
+    await client.action('ask', { event: event.id, instruction: 'A new headline' })
+    await settle()
+    const [, design] = await designsOf(event.id)
+    expect(design!.status).toBe('ready')
+    expect(JSON.stringify(design!.doc)).toContain('String Body')
+  })
+
+  it('[S20c] lets organizers test the reservation form before the page is live', async () => {
+    const event = await makeEvent({ published: false })
+    await expect(pageOf(event.slug)).rejects.toMatchObject({ status: 404 })
+    const r = await reserve(event, { email: email(), name: 'Test Organizer' }, client)
+    expect(r.status).toBe('confirmed')
   })
 
   it('[S21] shows visitors the version put live until another is put live, and hides the event when offline', async () => {

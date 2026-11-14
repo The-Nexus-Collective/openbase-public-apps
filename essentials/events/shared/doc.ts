@@ -267,9 +267,11 @@ export function cleanForm(raw: unknown): FormSpec {
  * is added at the end.
  */
 export function cleanDoc(raw: unknown): { doc: PageDoc; issues: DocIssue[] } {
-  const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const parsed = parseJson(raw)
+  const r = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
   const w: Walk = { nodes: 0, issues: [], slots: new Map() }
-  const body = (Array.isArray(r.body) ? r.body : []).map((n) => cleanNode(n, 0, w, false)).filter((n): n is DocNode => n !== null)
+  const rawBody = parseJson(r.body)
+  const body = (Array.isArray(rawBody) ? rawBody : []).map((n) => cleanNode(n, 0, w, false)).filter((n): n is DocNode => n !== null)
   if (w.nodes > LIMITS.nodes) w.issues.push(`the page has more than ${LIMITS.nodes} elements; the rest was left out`)
   const css = cleanCss(typeof r.css === 'string' ? r.css : '', w.issues)
   if (!w.slots.get('registration')) {
@@ -277,6 +279,23 @@ export function cleanDoc(raw: unknown): { doc: PageDoc; issues: DocIssue[] } {
     body.push({ t: 'section', id: 'register', c: 'ev-auto-register', k: [{ s: 'registration' }] })
   }
   return { doc: { v: 1, css, body, form: cleanForm(r.form) }, issues: w.issues }
+}
+
+/** Models sometimes send a nested part of the page as a JSON string. */
+function parseJson(v: unknown): unknown {
+  if (typeof v !== 'string') return v
+  const s = v.trim()
+  if (!s.startsWith('{') && !s.startsWith('[')) return v
+  try {
+    return JSON.parse(s)
+  } catch {
+    return v
+  }
+}
+
+/** True when the page has nothing but the registration form that `cleanDoc` adds. */
+export function isEmptyDoc(doc: PageDoc): boolean {
+  return doc.body.every((n) => typeof n === 'object' && 't' in n && n.c === 'ev-auto-register')
 }
 
 export function isSlot(n: DocNode): n is DocSlot {

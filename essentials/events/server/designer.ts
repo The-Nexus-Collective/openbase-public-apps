@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { IMAGE_MODEL, MODELS } from '../openbase.app'
-import { FACTS, SLOTS, cleanDoc, nodeAt, textOf } from '../shared/doc'
+import { FACTS, SLOTS, cleanDoc, isEmptyDoc, nodeAt, textOf } from '../shared/doc'
 import type { DocIssue, PageDoc } from '../shared/doc'
 import { FONTS, contrast } from '../shared/fonts'
 import { starterDoc } from '../shared/starter'
@@ -290,6 +290,10 @@ async function applyTicketChanges(ctx: Ctx, event: EventRecord, changes: Answer[
 }
 
 /** One turn of the designer: reads what was asked, writes the new page into the design record. */
+function hasPage(page: unknown): boolean {
+  return (!!page && typeof page === 'object') || (typeof page === 'string' && page.trim().startsWith('{'))
+}
+
 export async function runDesign(ctx: Ctx, designId: string): Promise<void> {
   const design = await ctx.db.collection('designs').get(designId)
   if (!design || design.status !== 'working') return
@@ -312,10 +316,10 @@ export async function runDesign(ctx: Ctx, designId: string): Promise<void> {
     costCents += cost
     let doc: PageDoc | null = null
     let issues: DocIssue[] = []
-    if (answer.page && typeof answer.page === 'object') {
+    if (hasPage(answer.page)) {
       const cleaned = cleanDoc(answer.page)
       const quality = qualityIssues(cleaned.doc)
-      const empty = cleaned.doc.body.length <= 1
+      const empty = isEmptyDoc(cleaned.doc)
       if (quality.length || empty) {
         messages.push(
           { role: 'assistant', content: JSON.stringify(answer) },
@@ -324,10 +328,11 @@ export async function runDesign(ctx: Ctx, designId: string): Promise<void> {
         ;({ answer, costCents: cost } = await ask(ctx, system, messages))
         costCents += cost
       }
+      if (hasPage(answer.page) && isEmptyDoc(cleanDoc(answer.page).doc)) throw new OpenBaseError(422, 'invalid_answer', 'The designer sent an empty page twice')
     }
     const images = await makeImages(ctx, event, answer.images)
     costCents += images.costCents
-    if (answer.page && typeof answer.page === 'object') {
+    if (hasPage(answer.page)) {
       const cleaned = cleanDoc(withImages(answer.page, images.ids))
       doc = cleaned.doc
       issues = cleaned.issues

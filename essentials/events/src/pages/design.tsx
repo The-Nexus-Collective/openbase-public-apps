@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { OpenBaseError } from '@openbase/app-sdk'
 import type { FileRef } from '@openbase/app-sdk'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Button, Canvas, Conversation, Link, Pane, SegmentedControl, Select, Split, Stack, Text, notify } from '@openbase/app-sdk/ui'
+import { Badge, Button, Canvas, Conversation, Pane, SegmentedControl, Select, Split, Stack, Text, notify, useNavigate } from '@openbase/app-sdk/ui'
 import type { ConversationMessage } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { LandingModel } from '../../shared/render'
@@ -19,6 +19,7 @@ const STARTER = '—'
  */
 export function DesignView({ event }: { event: EventRow }) {
   const t = useStrings()
+  const navigate = useNavigate()
   const me = useMe(app)
   const { items: designs } = useCollection(app, 'designs', { where: { event: event.id }, orderBy: { field: 'number', direction: 'asc' }, limit: 500 })
   const { items: assets } = useCollection(app, 'assets', { where: { event: event.id }, limit: 200 })
@@ -101,6 +102,8 @@ export function DesignView({ event }: { event: EventRow }) {
   }
 
   const live = event.published ? (event.pageVersion ?? null) : null
+  const publicUrl = new URL(`e/${encodeURIComponent(event.slug)}`, document.baseURI).href
+  const versionLabel = (d: { number: number; instruction: string }) => fill(t.design.version, { n: d.number }) + (d.instruction === STARTER ? ` · ${t.design.starter}` : '')
   const publish = async () => {
     await goLive.run({ event: event.id, published: true, ...(shown ? { version: shown } : {}) })
     void notify(t.design.published)
@@ -146,56 +149,66 @@ export function DesignView({ event }: { event: EventRow }) {
         />
       </Pane>
       <Pane minSize={40} label={t.design.preview}>
-        <Stack gap="sm">
-          <Stack direction="horizontal" gap="sm" align="center" justify="between" wrap>
-            <Stack direction="horizontal" gap="sm" align="center" wrap>
-              <SegmentedControl
-                label={t.design.preview}
-                value={device}
-                options={[
-                  { value: 'desktop', label: t.design.desktop, icon: 'monitor' },
-                  { value: 'mobile', label: t.design.mobile, icon: 'phone' },
-                ]}
-                onChange={(v) => setDevice(v === 'mobile' ? 'mobile' : 'desktop')}
-              />
-              {ready.length > 1 ? (
-                <Select
-                  value={String(shown ?? '')}
-                  options={[...ready].reverse().map((d) => ({ value: String(d.number), label: fill(t.design.version, { n: d.number }) + (d.number === live ? ' · live' : '') }))}
-                  onChange={(v) => setChosen(Number(v) || null)}
-                />
-              ) : null}
-              <Badge tone={live ? 'success' : 'neutral'}>{live ? fill(t.design.liveVersion, { n: live }) : t.design.notLive}</Badge>
-            </Stack>
-            <Stack direction="horizontal" gap="sm" align="center">
-              {event.published ? <Link to={`/e/${event.slug}`}>{t.design.openPage}</Link> : null}
-              {shown && shown !== latest ? (
-                <Button size="sm" variant="secondary" icon="restore" loading={restore.loading} onPress={() => void onMenu({ messageId: '', actionId: `restore:${shown}` })}>
-                  {t.design.restore}
-                </Button>
-              ) : null}
-              {event.published && shown === live ? (
-                <Button size="sm" variant="ghost" onPress={() => void unpublish()} loading={goLive.loading}>
-                  {t.design.offline}
-                </Button>
-              ) : (
-                <Button size="sm" variant="primary" icon="globe" onPress={() => void publish()} loading={goLive.loading} disabled={!shown}>
-                  {event.published ? t.design.update : t.design.goLive}
-                </Button>
-              )}
-            </Stack>
-          </Stack>
-          {preview ? (
-            <Canvas<LandingProps & { device: 'desktop' | 'mobile' }, LandingMessage>
-              entry="landing"
-              fill
+        <Stack direction="horizontal" gap="sm" align="center" justify="between" wrap>
+          <Stack direction="horizontal" gap="sm" align="center" wrap>
+            <SegmentedControl
               label={t.design.preview}
-              files={files}
-              props={{ model: preview.model, mode: 'edit', picked: picked?.ref ?? null, device }}
-              onMessage={onCanvas}
+              value={device}
+              options={[
+                { value: 'desktop', label: t.design.desktop, icon: 'monitor' },
+                { value: 'mobile', label: t.design.mobile, icon: 'phone' },
+              ]}
+              onChange={(v) => setDevice(v === 'mobile' ? 'mobile' : 'desktop')}
             />
-          ) : null}
+            {ready.length > 1 ? (
+              <Select
+                value={String(shown ?? '')}
+                options={[...ready].reverse().map((d) => ({ value: String(d.number), label: versionLabel(d) + (d.number === live ? ' · live' : '') }))}
+                onChange={(v) => setChosen(Number(v) || null)}
+              />
+            ) : null}
+            <Badge tone={live ? 'success' : 'neutral'}>{live ? fill(t.design.liveVersion, { n: live }) : t.design.notLive}</Badge>
+          </Stack>
+          <Stack direction="horizontal" gap="sm" align="center">
+            {shown ? (
+              <Button size="sm" variant="secondary" icon="eye" onPress={() => navigate(`/events/${event.id}/preview/${shown}`)}>
+                {t.design.openPreview}
+              </Button>
+            ) : null}
+            {event.published ? (
+              <>
+                <Button size="sm" variant="secondary" icon="external" href={publicUrl}>
+                  {t.design.openPage}
+                </Button>
+                <Button size="sm" variant="ghost" icon="copy" label={t.design.copyLink} copy={publicUrl} />
+              </>
+            ) : null}
+            {shown && shown !== latest ? (
+              <Button size="sm" variant="secondary" icon="restore" loading={restore.loading} onPress={() => void onMenu({ messageId: '', actionId: `restore:${shown}` })}>
+                {t.design.restore}
+              </Button>
+            ) : null}
+            {event.published && shown === live ? (
+              <Button size="sm" variant="ghost" onPress={() => void unpublish()} loading={goLive.loading}>
+                {t.design.offline}
+              </Button>
+            ) : (
+              <Button size="sm" variant="primary" icon="globe" onPress={() => void publish()} loading={goLive.loading} disabled={!shown}>
+                {event.published ? t.design.update : t.design.goLive}
+              </Button>
+            )}
+          </Stack>
         </Stack>
+        {preview ? (
+          <Canvas<LandingProps & { device: 'desktop' | 'mobile' }, LandingMessage>
+            entry="landing"
+            fill
+            label={t.design.preview}
+            files={files}
+            props={{ model: preview.model, mode: 'edit', picked: picked?.ref ?? null, device }}
+            onMessage={onCanvas}
+          />
+        ) : null}
       </Pane>
     </Split>
   )

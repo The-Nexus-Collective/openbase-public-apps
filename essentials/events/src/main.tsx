@@ -2,7 +2,7 @@ import { mountApp } from '@openbase/app-sdk/ui'
 import { titles } from './i18n'
 import { EventPage } from './pages/event'
 import { HomePage } from './pages/home'
-import { LandingPage } from './pages/landing'
+import { LandingPage, PreviewPage } from './pages/landing'
 import { ManagePage } from './pages/manage'
 import { SettingsPage } from './pages/settings'
 
@@ -11,6 +11,7 @@ mountApp({
     '/': { title: 'Events', titles: titles('events'), icon: 'calendar', component: HomePage },
     '/e/:slug': { title: 'Event', titles: titles('page'), component: LandingPage },
     '/r/:token': { title: 'Reservation', titles: titles('reservation'), component: ManagePage },
+    '/events/:id/preview/:version': { title: 'Preview', titles: titles('preview'), component: PreviewPage, visitors: false, sidebar: false },
     '/events/:id': { title: 'Event', titles: titles('event'), component: EventPage, visitors: false, sidebar: false },
     '/settings': { title: 'Settings', titles: titles('settings'), icon: 'settings', component: SettingsPage, visitors: false },
   },

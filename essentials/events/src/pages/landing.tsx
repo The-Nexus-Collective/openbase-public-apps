@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { OpenBaseError } from '@openbase/app-sdk'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Canvas, EmptyState, Page, useShellContext } from '@openbase/app-sdk/ui'
+import { Button, Canvas, EmptyState, Page, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { LandingModel, ReserveOutcome } from '../../shared/render'
 import type { LandingMessage, LandingProps } from '../canvas/landing'
-import { useStrings } from '../i18n'
+import { fill, useStrings } from '../i18n'
 
 type ReserveAnswer = { status: 'confirmed' | 'waitlisted'; code: string | null; again: boolean }
 
@@ -24,16 +24,45 @@ export function outcomeOf(err: unknown): ReserveOutcome {
 /** The public page of an event: what the designer made, with a working reservation form. */
 export function LandingPage({ params }: { params: Record<string, string> }) {
   const t = useStrings()
-  const { locale } = useShellContext()
   const { data, error, refresh } = useReadAction<{ model: LandingModel }>(app, 'page', { slug: params.slug }, { collections: ['events', 'ticketTypes', 'assets'] })
-  const reserve = useAction<ReserveAnswer>(app, 'reserve')
-  const resendLink = useAction(app, 'resendLink')
-  const [outcome, setOutcome] = useState<LandingProps['outcome']>(null)
-  const [resend, setResend] = useState<LandingProps['resend']>(null)
   const model = data?.model
 
   if (error) return <Page title={t.titles.page}><EmptyState title={t.common.error} icon="calendar" /></Page>
   if (!model) return <Page title={t.titles.page} width="full" />
+  return (
+    <Page title={model.event.title} width="full">
+      <LiveLanding model={model} refresh={refresh} />
+    </Page>
+  )
+}
+
+/**
+ * A version of the page as guests will see it, for organizers: the form works,
+ * so a test reservation is real and shows up under Guests.
+ */
+export function PreviewPage({ params }: { params: Record<string, string> }) {
+  const t = useStrings()
+  const navigate = useNavigate()
+  const version = Number(params.version) || undefined
+  const { data, error, refresh } = useReadAction<{ model: LandingModel }>(app, 'preview', { event: params.id, ...(version ? { version } : {}) }, { collections: ['events', 'designs', 'ticketTypes', 'assets'] })
+  const model = data?.model
+  const back = <Button variant="secondary" icon="arrow-left" onPress={() => navigate(`/events/${params.id}`)}>{t.design.backToEditor}</Button>
+
+  if (error) return <Page title={t.design.previewTitle} actions={back}><EmptyState title={t.common.error} icon="calendar" /></Page>
+  if (!model) return <Page title={t.design.previewTitle} width="full" actions={back} />
+  return (
+    <Page title={model.event.title} subtitle={version ? fill(t.design.previewOf, { n: version }) : t.design.previewTitle} width="full" actions={back}>
+      <LiveLanding model={model} refresh={refresh} />
+    </Page>
+  )
+}
+
+function LiveLanding({ model, refresh }: { model: LandingModel; refresh: () => Promise<unknown> | void }) {
+  const { locale } = useShellContext()
+  const reserve = useAction<ReserveAnswer>(app, 'reserve')
+  const resendLink = useAction(app, 'resendLink')
+  const [outcome, setOutcome] = useState<LandingProps['outcome']>(null)
+  const [resend, setResend] = useState<LandingProps['resend']>(null)
 
   const onMessage = async (m: LandingMessage) => {
     const n = (outcome?.n ?? 0) + 1
@@ -56,9 +85,5 @@ export function LandingPage({ params }: { params: Record<string, string> }) {
     }
   }
 
-  return (
-    <Page title={model.event.title} width="full">
-      <Canvas<LandingProps, LandingMessage> entry="landing" fill bare label={model.event.title} props={{ model, mode: 'live', outcome, resend }} onMessage={onMessage} />
-    </Page>
-  )
+  return <Canvas<LandingProps, LandingMessage> entry="landing" fill bare label={model.event.title} props={{ model, mode: 'live', outcome, resend }} onMessage={onMessage} />
 }
