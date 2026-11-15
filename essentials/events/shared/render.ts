@@ -43,15 +43,16 @@ export type LandingModel = {
   state: PageState
   seatsLeft: number | null
   doc: PageDoc
-  /** Pictures the page may show, by id. */
-  assets: Record<string, { contentType: string }>
+  /** Pictures the page may show, by asset id, with the stored file they point to. */
+  assets: Record<string, { file: string; contentType: string }>
 }
 
 export type RenderMode = 'live' | 'static' | 'edit'
 
 export type RenderOptions = {
   mode: RenderMode
-  fileUrl: (id: string) => string
+  /** The address of a stored file, by file id (not asset id). */
+  fileUrl: (fileId: string) => string
   now?: Date
 }
 
@@ -130,9 +131,17 @@ textarea.ev-input{min-height:96px;resize:vertical}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 `
 
+function assetUrl(model: LandingModel, opts: RenderOptions, id: string): string | null {
+  const asset = model.assets[id]
+  return asset ? opts.fileUrl(asset.file) : null
+}
+
 /** The agent's CSS with picture references turned into addresses. */
 export function pageCss(model: LandingModel, opts: RenderOptions): string {
-  return model.doc.css.replace(/url\(asset:([0-9a-f-]{36})\)/g, (_m, id: string) => (model.assets[id] ? `url("${opts.fileUrl(id)}")` : 'none'))
+  return model.doc.css.replace(/url\(asset:([0-9a-f-]{36})\)/g, (_m, id: string) => {
+    const url = assetUrl(model, opts, id)
+    return url ? `url("${url}")` : 'none'
+  })
 }
 
 type Ctx = { model: LandingModel; opts: RenderOptions; s: Strings; locale: string }
@@ -143,13 +152,19 @@ function attrs(tag: string, a: Record<string, string> | undefined, ctx: Ctx, ref
   if (!a) return out
   for (const [k, v] of Object.entries(a)) {
     if (k === 'asset') {
-      if (!ctx.model.assets[v]) continue
-      out += ` src="${esc(ctx.opts.fileUrl(v))}"`
+      const url = assetUrl(ctx.model, ctx.opts, v)
+      if (!url) continue
+      out += ` src="${esc(url)}"`
       if (tag === 'img' && !a.loading) out += ' loading="lazy" decoding="async"'
       continue
     }
     if (k === 'style') {
-      out += ` style="${esc(v.replace(/url\(asset:([0-9a-f-]{36})\)/g, (_m, id: string) => (ctx.model.assets[id] ? `url('${ctx.opts.fileUrl(id)}')` : 'none')))}"`
+      out += ` style="${esc(
+        v.replace(/url\(asset:([0-9a-f-]{36})\)/g, (_m, id: string) => {
+          const url = assetUrl(ctx.model, ctx.opts, id)
+          return url ? `url('${url}')` : 'none'
+        }),
+      )}"`
       continue
     }
     const name = SVG_ATTR_CASE[k] ?? k

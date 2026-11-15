@@ -44,8 +44,8 @@ async function eventPage(ctx: PCtx, slug: string, path: string): Promise<PageRes
   if (!event) return { status: 404, head: '<title>Not found</title><meta name="robots" content="noindex">' }
   const model = await landingModel(ctx, event, new Date(), { counted: false })
   const url = ctx.url(path)
-  const firstPicture = Object.keys(model.assets).find((id) => model.assets[id]!.contentType.startsWith('image/') && model.assets[id]!.contentType !== 'image/svg+xml')
-  const image = event.socialImage ? ctx.files.url(event.socialImage.id) : firstPicture ? ctx.files.url(firstPicture) : null
+  const firstPicture = Object.values(model.assets).find((a) => a.contentType.startsWith('image/') && a.contentType !== 'image/svg+xml')
+  const image = event.socialImage ? ctx.files.url(event.socialImage.id) : firstPicture ? ctx.files.url(firstPicture.file) : null
   const title = event.seoTitle ?? event.title
   const description = event.seoDescription ?? event.summary ?? event.tagline ?? formatRange(event.startsAt, event.endsAt, event.language, event.timeZone)
   const head = [

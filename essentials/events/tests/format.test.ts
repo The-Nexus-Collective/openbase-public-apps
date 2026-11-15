@@ -68,6 +68,21 @@ describe('the renderer', () => {
     expect(html).toContain('Admission')
   })
 
+  it('shows a picture from the file its asset points to', () => {
+    const asset = '0b9f5a54-1b8e-4c1b-9f3e-0d7a1e2b3c4d'
+    const file = '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f'
+    const { doc } = cleanDoc({
+      css: `.band{background:url(asset:${asset})}`,
+      body: [{ t: 'img', a: { asset, alt: 'Hall' } }, { t: 'div', a: { style: `background:url(asset:${asset})` } }, { s: 'registration' }],
+    })
+    const page = { ...model(doc), assets: { [asset]: { file, contentType: 'image/png' } } }
+    const { html, css } = renderPage(page, { mode: 'live', fileUrl: (id) => `/f/${id}` })
+    expect(html).toContain(`src="/f/${file}"`)
+    expect(html).toContain(`url(&#39;/f/${file}&#39;)`)
+    expect(css).toContain(`url("/f/${file}")`)
+    expect(html + css).not.toContain(`/f/${asset}`)
+  })
+
   it('never draws a script, whatever the page holds', () => {
     const { doc } = cleanDoc({ css: '</style><script>alert(1)</script>', body: [{ t: 'p', k: ['<script>alert(1)</script>'] }, { s: 'registration' }] })
     const { html, css } = renderPage(model(doc), { mode: 'live', fileUrl: (id) => id })

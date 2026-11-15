@@ -146,7 +146,7 @@ export async function landingModel(ctx: Pick<Ctx, 'db'>, event: EventRecord, now
   const { tickets, state, seatsLeft } = await availability(ctx, event, now, options.counted ?? true)
   const pics = await ctx.db.collection('assets').list({ where: { event: event.id }, limit: 200 })
   const assets: LandingModel['assets'] = {}
-  for (const a of pics) assets[a.id] = { contentType: a.file.contentType }
+  for (const a of pics) assets[a.id] = { file: a.file.id, contentType: a.file.contentType }
   return {
     event: {
       id: event.id,
