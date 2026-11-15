@@ -24,6 +24,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 sdk="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the Openbase.one desktop SDK}" && pwd)"
+# shellcheck source=/dev/null
+source "$sdk/dmg.sh"
 export OPENBASE_DESKTOP_SDK="$sdk"
 target="${1:?target}"
 mkdir -p "${2:?out-dir}"
@@ -76,7 +78,7 @@ case "$target" in
       codesign --verify --strict --verbose=2 "$bundle_dir"
     fi
     ln -s /Applications "$stage/Applications"
-    hdiutil create -volname "$name" -srcfolder "$stage" -ov -format UDZO "$out/$base.dmg"
+    dmg "$name" "$stage" "$out/$base.dmg"
     if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
       codesign --force --timestamp --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$out/$base.dmg"
     fi
