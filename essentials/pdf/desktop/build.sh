@@ -132,6 +132,8 @@ case "$target" in
       wix build -arch x64 -d "Version=${version%%[-+]*}" -d "BinDir=$(cygpath -w "$stage")" \
         -d "IconPath=$(cygpath -w "$app/icons/openpdf.ico")" -d "Site=${OPENBASE_DESKTOP_SITE:-https://openbase.one}" \
         -o "$(cygpath -w "$out")\\$base.msi" "$(cygpath -w "$here/packaging/openpdf.wxs")"
+      # The package is the MSI alone; WiX writes its debug symbols beside it.
+      rm -f "$out/$base.wixpdb"
       sign "$out/$base.msi"
     else
       mv "$stage/openbase-pdf.exe" "$stage/$name.exe"
