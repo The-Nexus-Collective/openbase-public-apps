@@ -102,6 +102,11 @@ fn openbase_name(s: &str) -> &str {
 RS
 edit "$ui/menus.rs" 1 's/pub\(crate\) const APP_NAME: &str = "PdfCraft";/pub(crate) const APP_NAME: &str = "OpenPDF";/'
 edit "$ui/menus.rs" 1 's/"help\.website", "help\.discord", SEP/"help.website", SEP/'
+# Openbase delivers OpenPDF's updates; PdfCraft's own check would offer PdfCraft's releases.
+edit "$main" 1 's/app\.set_startup_update_check\(true\);/app.set_startup_update_check(false);/'
+edit "$ui/menus.rs" 1 's/SEP, "help\.check_updates", SEP, "help\.about"/SEP, "help.about"/'
+edit "$dir/crates/engine/src/commands.rs" 1 's/\n[ \t]*c\("help\.check_updates", [^\n]*//'
+edit "$ui/dialogs/preferences.rs" 1 's/\n[ \t]*#\[cfg\(not\(target_arch = "wasm32"\)\)\]\n[ \t]*ctx\.checkbox\(ui, &mut app\.update_check_at_start, [^\n]*//'
 edit "$ui/chrome.rs" 1 's/\n[ \t]*\/\/ One click to the community, from anywhere in the app\.\n[ \t]*if widgets::ghost_button_sized\(ui, "messages-square", "Discord", tab_h\)[^\n]*\n[ \t]*app\.execute\("help\.discord"\);\n[ \t]*\}//'
 edit "$ui/home.rs" 1 's/if !app\.community_card_closed \{/if false \&\& !app.community_card_closed {/'
 edit "$ui/dialogs.rs" 1 's/\n[ \t]*widgets::artcraft_mark\(ui, 40\.0\);//'
