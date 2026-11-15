@@ -1,8 +1,10 @@
 //! OpenPDF: PdfCraft as upstream builds it, inside an Openbase shell.
 //!
 //! [`Shell`] wraps [`PdfCraftApp`] without changing it:
-//! - a bar above PdfCraft's chrome with the account, the workspace and the drive;
-//! - the Openbase file dialog, with the drive of every workspace and the switcher in it;
+//! - the workspaces as a rail along the left edge, as in a desktop chat app: the drive, the
+//!   assistant and the bar all work in the workspace chosen there, and a link changes it;
+//! - a bar above PdfCraft's chrome with the workspace, the drive and the account;
+//! - the Openbase file dialog, on the drive of the chosen workspace;
 //! - drive files open as working copies, and each save becomes a new version on the drive; one
 //!   window edits a drive file at a time, the others read and say who edits;
 //! - `openbase-pdf://open?workspace=…&file=…` links (from the web app) open a drive file;
@@ -26,7 +28,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use openbase_desktop::{ApiError, Desktop, DriveListing, EditSession, SessionMode, WorkingCopy};
-use openbase_desktop_egui::{Account, Assistant, Change, Palette, Texts, Updates};
+use openbase_desktop_egui::{Account, Assistant, Change, Palette, Rail, Texts, Updates};
 use pdfcraft_ui_egui::control::ControlClient;
 use pdfcraft_ui_egui::{OpenOutcome, PdfCraftApp};
 use serde_json::{Value, json};
@@ -155,6 +157,13 @@ impl Shell {
         self.account.workspace_name(tenant_id)
     }
 
+    /// A link names its workspace: the window changes to it, as a click on the rail would.
+    fn follow_link(&mut self, tenant: &str) {
+        if self.tenant().as_deref() != Some(tenant) && self.account.workspaces().iter().any(|w| w.tenant_id == tenant) {
+            self.account.set_tenant(tenant);
+        }
+    }
+
     fn signed_out(&mut self) {
         self.picker = None;
         self.assist.reset();
@@ -164,12 +173,6 @@ impl Shell {
         let view = self.app.active.and_then(|i| self.app.views.get(i))?;
         let doc = self.app.session.get(view.id)?;
         Some(ActiveDoc { name: doc.name.clone(), path: doc.path.clone(), dirty: doc.dirty })
-    }
-
-    /// The assistant works in the workspace of the active drive file, otherwise the chosen one.
-    pub(crate) fn assistant_tenant(&self) -> Option<String> {
-        let from_doc = self.active_doc().and_then(|d| d.path).and_then(|p| self.copies.by_path(&p).map(|s| s.copy.tenant_id.clone()));
-        from_doc.or_else(|| self.tenant())
     }
 
     /// Opens a drive file in its working copy; `writable` is unknown for links and then asked.
@@ -216,6 +219,7 @@ impl Shell {
             return;
         }
         for link in std::mem::take(&mut self.links) {
+            self.follow_link(&link.workspace);
             self.open_drive(link.workspace, link.file, link.name, None);
         }
     }
@@ -347,7 +351,7 @@ impl eframe::App for Shell {
         self.links.extend(links::pending());
         self.open_links();
         self.store_saves();
-        let tenant = self.assistant_tenant();
+        let tenant = self.tenant();
         self.assist.update(tenant.as_deref());
         eframe::App::logic(&mut self.app, ctx, frame);
     }
@@ -356,6 +360,7 @@ impl eframe::App for Shell {
         let ctx = ui.ctx().clone();
         if !self.app.full_screen {
             bar::show(self, ui);
+            self.account.workspace_rail(ui, &palette(ui.ctx()), Rail::default());
             if self.assist.open && self.account.signed_in() {
                 let window = tools::Window {
                     control: self.control.clone(),

@@ -112,10 +112,8 @@ pub(crate) fn show(shell: &mut Shell, ctx: &egui::Context) {
             let title = if purpose == Purpose::Open { "Aus Openbase öffnen" } else { "In Openbase speichern" };
             ui.label(RichText::new(title).strong().size(16.0).color(t.text));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if shell.account.workspace_combo(ui, "openbase-drive-workspace") {
-                    action = Some(Box::new(|s: &mut Shell| go(s, Place::Mine)));
-                }
-                ui.label(RichText::new("Workspace").color(t.text_muted));
+                let workspace = shell.tenant().map(|w| shell.workspace_name(&w)).unwrap_or_default();
+                ui.label(RichText::new(workspace).color(t.text_muted));
             });
         });
         ui.add_space(6.0);

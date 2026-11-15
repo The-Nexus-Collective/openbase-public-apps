@@ -3,9 +3,11 @@
 PdfCraft ([storytold/pdfcraft](https://github.com/storytold/pdfcraft), MIT OR Apache-2.0) as an
 Openbase desktop app. PdfCraft stays as upstream releases it; Openbase adds a shell around it:
 
-- **Bar** above PdfCraft's chrome: sign-in, workspace, *Öffnen …* from the drive, where the active
-  document lives and whether its last save is in Openbase, the account, the assistant.
-- **Openbase file dialog** with the drive of every workspace and the workspace switcher in it.
+- **Workspace rail** along the left edge, the same in every Openbase program: the drive, the
+  assistant and the bar work in the workspace chosen there; a link switches to its file's.
+- **Bar** above PdfCraft's chrome: the workspace's name, sign-in, *Öffnen …* from the drive, where
+  the active document lives and whether its last save is in Openbase, the account, the assistant.
+- **Openbase file dialog** on the drive of the chosen workspace.
   PdfCraft's own Open/Save dialogs keep working for files on this computer.
 - **Working copies**: a drive PDF opens as a local file (cache folder, per workspace and file).
   Every save in PdfCraft stores a new version of the drive file. Files the person may only read
@@ -39,7 +41,7 @@ From Openbase's desktop SDK (`OPENBASE_DESKTOP_SDK`: the `desktop/` folder of th
 | Path | What |
 |---|---|
 | `crates/openbase-desktop` | Shared with the launcher and the web runtime: sign-in, keychain account, drive, assistant client. |
-| `egui` | The `openbase-desktop-egui` crate, shared with the launcher: account widgets, workspace switcher, assistant panel and consent. |
+| `egui` | The `openbase-desktop-egui` crate, shared with the launcher: account widgets, workspace rail, assistant panel and consent. |
 | `upstream.sh` | The checkout, copy and anchored-edit helpers `sync.sh` uses. |
 
 `apps/openbase-pdf` is PdfCraft's `apps/pdfcraft` with anchored edits (`sync.sh` lists them):

@@ -30,12 +30,12 @@ pub(crate) fn show(shell: &mut Shell, ui: &mut egui::Ui) {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
             }
             ui.horizontal_centered(|ui| {
-                ui.label(RichText::new("Openbase").strong().color(t.text));
+                let title = shell.tenant().map_or_else(|| "Openbase".to_string(), |w| shell.workspace_name(&w));
+                ui.label(RichText::new(title).strong().color(t.text));
                 ui.add_space(6.0);
                 if !shell.account.signed_in() {
                     shell.account.sign_in_button(ui, &p);
                 } else {
-                    shell.account.workspace_combo(ui, "openbase-workspace");
                     if ui.button("Öffnen …").on_hover_text("Eine PDF aus Openbase öffnen").clicked() {
                         picker::open(shell, Purpose::Open);
                     }
