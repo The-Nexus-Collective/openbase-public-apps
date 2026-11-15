@@ -86,6 +86,25 @@ export const designs = defineCollection({
   },
 })
 
+/**
+ * The element of an event's page an organizer points at in the editor's
+ * preview, one per organizer and event. Their next request to the designer,
+ * made with their assistant, aims at it.
+ */
+export const pointers = defineCollection({
+  label: 'Pointed at',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  unique: [['event', 'person']],
+  fields: {
+    event: f.ref('events', { required: true, label: 'Event' }),
+    person: f.person({ required: true, label: 'Organizer' }),
+    focus: f.string({ required: true, maxLength: 300, label: 'Element', description: 'Path of the element in the page, e.g. 0.2.1.' }),
+    text: f.string({ maxLength: 120, label: 'What it says', description: 'The beginning of the element\'s text, for people.' }),
+  },
+})
+
 /** Pictures an event's page may show: uploaded by organizers or made by the agent. Readable with the event. */
 export const assets = defineCollection({
   label: 'Pictures',
@@ -169,7 +188,7 @@ export const exports = defineCollection({
 
 export default defineApp({
   name: 'OpenEvents',
-  description: 'Event pages a designer agent builds from what you tell it, reservations with waiting lists, and the mails guests get.',
+  description: 'Event pages a designer agent builds from what you tell your assistant, reservations with waiting lists, and the mails guests get.',
   subtitle: 'Event pages and reservations',
   icon: 'calendar',
   color: 'pink',
@@ -177,7 +196,10 @@ export default defineApp({
   roles: {
     organizer: { label: 'Organizer', description: 'Creates events, has their pages designed and manages the guests', default: 'admin' },
   },
-  collections: { settings, events, designs, assets, ticketTypes, reservations, exports },
+  collections: { settings, events, designs, pointers, assets, ticketTypes, reservations, exports },
+  widgets: {
+    design: { title: 'Page version', description: 'A version of an event page the designer is making or made: its state, answer and a way to open it.' },
+  },
   services: ['ai', 'mailboxes'],
   models: [...MODELS, IMAGE_MODEL],
   site: { sitemaps: ['sitemap.xml'], disallow: ['/r/'] },

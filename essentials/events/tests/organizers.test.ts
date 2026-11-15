@@ -119,6 +119,36 @@ describe('the designer agent', () => {
     expect((await designsOf(event.id)).map((d) => d.instruction)).toEqual(['—', 'Make it brighter'])
   })
 
+  it('[S28] aims a request at the element the organizer points at, then stops pointing', async () => {
+    const event = await makeEvent({ published: false })
+    await client.action('point', { event: event.id, focus: '0.0', text: 'Night of Lights' })
+    await script([designerAnswer({ reply: 'The headline is bigger now.', page: samplePage('Bigger') })])
+    const asked = await client.action<{ version: number; status: string; pointedAt?: string }>('ask', { event: event.id, instruction: 'Make this bigger' })
+    expect(asked).toMatchObject({ version: 2, status: 'working', pointedAt: 'Night of Lights' })
+    const [, design] = await designsOf(event.id)
+    expect(design!.focus).toBe('0.0')
+    expect(await client.collection('pointers').list({ where: { event: event.id } })).toHaveLength(0)
+    await expect(client.action('point', { event: event.id, focus: 'header' })).rejects.toMatchObject({ status: 422 })
+  })
+
+  it('[S29] tells how the last request turned out, with the designer\'s answer', async () => {
+    const event = await makeEvent({ published: false })
+    await script([designerAnswer({ reply: 'Please upload your logo as a PNG.', page: samplePage('Answered') })])
+    await client.action('ask', { event: event.id, instruction: 'Use our logo' })
+    expect(await client.action('designResult', { event: event.id })).toMatchObject({ version: 2, status: 'working' })
+    await settle()
+    expect(await client.action('designResult', { event: event.id })).toMatchObject({ version: 2, status: 'ready', reply: 'Please upload your logo as a PNG.', error: null, live: false })
+    expect(await client.action('designResult', { event: event.id, version: 1 })).toMatchObject({ version: 1, status: 'ready' })
+  })
+
+  it('[S30] lets only organizers point at the page, and takes pictures only as a stored file handed over', async () => {
+    const event = await makeEvent({ published: false })
+    await expect(as('employee').action('point', { event: event.id, focus: '0' })).rejects.toMatchObject({ status: 403 })
+    await expect(client.action('addPicture', { event: event.id, picture: 'not-a-grant', shows: 'our logo' })).rejects.toMatchObject({ status: 400 })
+    expect(await client.collection('assets').list({ where: { event: event.id } })).toHaveLength(0)
+    expect(await client.collection('pointers').list({ where: { event: event.id } })).toHaveLength(0)
+  })
+
   it('[S20] keeps only what the page format allows from the designer', async () => {
     const event = await makeEvent({ published: false })
     await script([

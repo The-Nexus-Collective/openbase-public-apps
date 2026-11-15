@@ -1,5 +1,5 @@
 {
-  "summary": "Events: organizers create events and design their public page by talking to a designer agent - they say what they want, it answers with a new version of the landing page and its reservation form; there is no section editor. Visitors read published events and reserve seats per ticket with consent; a full ticket has a waiting list that moves up in order. Guests get a confirmation mail with QR code and calendar file from a shared mailbox the app is a member of, a reminder a day before, and a secret link to read or cancel. Organizers see the guest list, export it, and check guests in at the entrance by code. Pages are rendered on the server for search engines and social previews.",
+  "summary": "Events: organizers create events and design their public page by telling their own Openbase assistant what they want, which hands it to the app's designer agent - it answers with a new version of the landing page and its reservation form; there is no section editor. Visitors read published events and reserve seats per ticket with consent; a full ticket has a waiting list that moves up in order. Guests get a confirmation mail with QR code and calendar file from a shared mailbox the app is a member of, a reminder a day before, and a secret link to read or cancel. Organizers see the guest list, export it, and check guests in at the entrance by code. Pages are rendered on the server for search engines and social previews.",
   "collections": {
     "settings": {
       "label": "Settings",
@@ -305,6 +305,54 @@
           "number"
         ]
       ]
+    },
+    "pointers": {
+      "label": "Pointed at",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "unique": [
+        [
+          "event",
+          "person"
+        ]
+      ],
+      "fields": {
+        "event": {
+          "type": "ref",
+          "collection": "events",
+          "required": true,
+          "label": "Event"
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Organizer"
+        },
+        "focus": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Element",
+          "description": "Path of the element in the page, e.g. 0.2.1."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 120,
+          "label": "What it says",
+          "description": "The beginning of the element's text, for people."
+        }
+      }
     },
     "assets": {
       "label": "Pictures",
@@ -641,7 +689,19 @@
     },
     "ask": {
       "effect": "write",
-      "description": "Tells the designer agent what the page should look like or say; it answers with a new version of the page"
+      "description": "Gives the designer agent of an event's public page a request in plain words (look, wording, sections, questions for guests, which pictures to use or make). It makes a new version of the page in the background, within about two minutes, aimed at the element the organizer points at in the editor."
+    },
+    "designResult": {
+      "effect": "read",
+      "description": "How a request to the designer of an event's page turned out: still working, ready with the designer's answer (questions it asks, what it changed) or failed. Without version, the newest request."
+    },
+    "addPicture": {
+      "effect": "write",
+      "description": "Adds a picture to an event, e.g. one the organizer attached or one made for it, so the designer can use it on the page. Say what it shows; the designer reads that."
+    },
+    "point": {
+      "effect": "write",
+      "description": "Points at an element of an event's page, as clicking it in the editor's preview does, or stops pointing; the next request to the designer aims at it."
     },
     "restore": {
       "effect": "write",
@@ -715,6 +775,8 @@
         "events.access",
         "createEvent",
         "ask",
+        "addPicture",
+        "point",
         "checkIn"
       ]
     },
@@ -766,12 +828,15 @@
     },
     {
       "id": "R9",
-      "text": "The page is designed by talking to the designer agent, not by editing sections: each request gives a new numbered version that keeps the instruction and the answer; any earlier version can be made the newest again and nothing is lost. A new request waits until the last one is answered.",
+      "text": "The page is designed by telling the person's assistant what to change, which hands each request to the designer agent; there is no section editor and no second chat. Each request gives a new numbered version that keeps the instruction and the answer; any earlier version can be made the newest again and nothing is lost. A new request waits until the last one is answered. Pointing at an element in the preview aims the person's next request at it, and only theirs.",
       "enforcedBy": [
         "ask",
+        "designResult",
+        "point",
         "restore",
         "designs.writes",
-        "designs.number"
+        "designs.number",
+        "pointers.access"
       ]
     },
     {
@@ -1046,6 +1111,41 @@
       "given": "the designer is still working on a request",
       "when": "the organizer asks again",
       "then": "the second request is refused until the first is answered"
+    },
+    {
+      "id": "S28",
+      "rule": "R9",
+      "covers": [
+        "point",
+        "ask"
+      ],
+      "expect": "allowed",
+      "given": "an organizer points at the headline in the preview",
+      "when": "their assistant asks the designer to make it bigger",
+      "then": "the new version is aimed at the headline and the organizer no longer points at anything"
+    },
+    {
+      "id": "S29",
+      "rule": "R9",
+      "covers": [
+        "designResult"
+      ],
+      "expect": "allowed",
+      "given": "a request the designer is working on",
+      "when": "the assistant reads how it turned out, before and after the designer answers",
+      "then": "it reads working first, then ready with the designer's answer"
+    },
+    {
+      "id": "S30",
+      "rule": "R3",
+      "covers": [
+        "point",
+        "addPicture"
+      ],
+      "expect": "refused",
+      "given": "an event",
+      "when": "a member without the organizer role points at an element, and an organizer hands over something that is not a stored file as a picture",
+      "then": "both are refused; nobody points at anything and the event has no new picture"
     },
     {
       "id": "S20",

@@ -1,6 +1,6 @@
 {
   "name": "OpenEvents",
   "subtitle": "Eventseiten im Gespräch gestaltet, mit Reservierung",
-  "description": "Lege ein Event an und sag dem Designer, wie die Seite wirken soll; er antwortet mit einer fertigen Landingpage samt Reservierungsformular und ändert sie, während ihr sprecht. Gäste reservieren Plätze pro Ticket, kommen bei vollem Haus auf die Warteliste und bekommen eine Bestätigung mit QR-Code und Kalenderdatei. Checke Gäste am Einlass ein, exportiere die Liste, und Suchmaschinen und soziale Netzwerke zeigen die Seite richtig an.",
+  "description": "Lege ein Event an und sag deinem Assistenten, wie die Seite wirken soll; der Designer der App antwortet mit einer fertigen Landingpage samt Reservierungsformular und ändert sie, während ihr sprecht. Gäste reservieren Plätze pro Ticket, kommen bei vollem Haus auf die Warteliste und bekommen eine Bestätigung mit QR-Code und Kalenderdatei. Checke Gäste am Einlass ein, exportiere die Liste, und Suchmaschinen und soziale Netzwerke zeigen die Seite richtig an.",
   "releaseNotes": "OpenEvents als App: ein Designer-Agent für die Seite, Tickets, Warteliste, Bestätigungs- und Erinnerungsmails, Gästeliste, Export und Check-in."
 }

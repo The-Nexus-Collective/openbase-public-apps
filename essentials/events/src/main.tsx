@@ -5,8 +5,10 @@ import { HomePage } from './pages/home'
 import { LandingPage, PreviewPage } from './pages/landing'
 import { ManagePage } from './pages/manage'
 import { SettingsPage } from './pages/settings'
+import { DesignWidget } from './widgets/design'
 
 mountApp({
+  widgets: { design: DesignWidget },
   pages: {
     '/': { title: 'Events', titles: titles('events'), icon: 'calendar', component: HomePage },
     '/e/:slug': { title: 'Event', titles: titles('page'), component: LandingPage },

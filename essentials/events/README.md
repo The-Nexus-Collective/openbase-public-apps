@@ -1,11 +1,13 @@
 # OpenEvents
 
 Events with a public page, reservations and mail. Organizers create an event
-and design its page by talking to a designer agent: they say what they want
-("dark and festive, the date huge, a question about food"), and the agent
-answers with a new version of the landing page and its reservation form.
-There is no section editor; pointing at an element in the preview aims the
-next request at it. Visitors reserve seats per ticket, a full ticket keeps a
+and design its page by telling their Openbase assistant what they want
+("dark and festive, the date huge, a question about food"); the assistant
+hands it to the app's designer agent, which answers with a new version of the
+landing page and its reservation form. The app has no chat of its own and no
+section editor: the page tab is the preview, pointing at an element in it
+aims the next request at it, and the assistant shows each new version as a
+live card. Visitors reserve seats per ticket, a full ticket keeps a
 waiting list, guests get their confirmation with QR code and calendar file by
 mail, and organizers check them in at the door. OpenEvents is an official
 Openbase.one app that workspaces install from the App Store.
@@ -26,14 +28,15 @@ pictures from elsewhere, and every page has the reservation form. When the
 colours are unreadable (text, buttons or fields below 4.5:1 contrast) or the
 page is empty, the agent gets one more round to fix it; an empty page after
 that fails the request. Pictures come from the organizer (attached in the
-chat) or are made by the image model, up to three per request, in parallel
+assistant chat and handed over with `addPicture`) or are made by the image
+model, up to three per request, in parallel
 and optionally following pictures of the event. The agent sees the event's
 pictures, the organizer's first. A run must end within the platform's two
 minutes: pictures are left out when the page took too long, and a request
 still working after four minutes counts as failed.
 
 `shared/render.ts` draws the page in three modes: `edit` (the preview in the
-organizer's chat, elements pickable), `live` (the visitor's page, in a canvas)
+editor, elements pickable), `live` (the visitor's page, in a canvas)
 and `static` (the server-rendered page for search engines and link previews,
 with title, description, canonical address, Open Graph and schema.org
 `Event` data).
@@ -53,6 +56,7 @@ renderer and takes desktop and mobile screenshots (needs Chrome).
 |---|---|---|
 | `events` | Title, time, place, the live page and its version, registration open or closed, waiting list, seats per reservation, SEO fields | members; visitors only published ones |
 | `designs` | Versions of the page: instruction, reply, page, changes, cost | organizers, admins |
+| `pointers` | The element of a page an organizer points at in the preview | that organizer |
 | `ticketTypes` | Tickets of an event: name, price text, capacity, sales end, hidden | like their event |
 | `assets` | Pictures of an event, uploaded or generated | like their event |
 | `reservations` | Guests: name, email, seats, status, code, answers, check-in, mail state; the secret of the guest's link is read only by the app | organizers, admins |
@@ -69,7 +73,10 @@ renderer and takes desktop and mobile screenshots (needs Chrome).
 | `cancel` | write, public | Cancels by the secret of the link; refused after check-in. |
 | `resendLink` | write, public | Mails a guest their link again; answers the same for unknown addresses. |
 | `createEvent` | write | An event with one ticket and the starter page; with a brief the agent starts at once. |
-| `ask` | write | A request to the designer agent, optionally aimed at an element and with pictures; one at a time. |
+| `ask` | write | A request to the designer agent, aimed at the element the person points at; one at a time. Shows the `design` widget (the version, live) in the assistant chat. |
+| `designResult` | read | How a request turned out: working, ready with the designer's answer, or failed. |
+| `addPicture` | write | Copies a stored file the assistant hands over (`f.document`) into the event's pictures, with what it shows. |
+| `point` | write | Points at an element of the page, or stops; the editor's preview calls it on a click. |
 | `restore` | write | Makes an earlier version the newest. |
 | `goLive` | write | Publishes the event with a version of the page, or takes it offline. |
 | `preview` | read | The page model of a version, for the editor. |

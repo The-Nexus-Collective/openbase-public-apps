@@ -1,6 +1,5 @@
-import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
+import { createWorker, defineAction, defineTrigger, OpenBaseError, widget } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
-import type { FileRef } from '@openbase/app-sdk'
 import app, { LOCALES } from '../openbase.app'
 import { DESIGN_STALE_MS } from '../shared/doc'
 import type { Answers } from '../shared/doc'
@@ -16,7 +15,8 @@ import { ATTEMPTS, byToken, cancelReservation, fillFromWaitlist, guestsOf, reser
 
 const REMINDER_HOURS = 24
 const REMINDER_BATCH = 50
-const MAX_PICTURES = 6
+const MAX_PICTURES = 12
+const PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml']
 
 async function publishedEvent(ctx: Ctx, id: string): Promise<EventRecord> {
   const event = await ctx.db.collection('events').get(id)
@@ -179,16 +179,23 @@ const createEvent = defineAction(
   },
 )
 
+const FOCUS = /^\d+(\.\d+){0,40}$/
+
+async function pointerOf(ctx: Ctx, event: string) {
+  const [pointer] = await ctx.db.collection('pointers').list({ where: { event, person: ctx.user.id }, limit: 1 })
+  return pointer ?? null
+}
+
 const ask = defineAction(
   app,
   {
-    description: 'Tells the designer agent what the page should look like or say; it answers with a new version of the page',
+    description:
+      "Gives the designer agent of an event's public page a request in plain words (look, wording, sections, questions for guests, which pictures to use or make). It makes a new version of the page in the background, within about two minutes, aimed at the element the organizer points at in the editor.",
     effect: 'write',
     input: {
-      event: f.string({ required: true, maxLength: 40 }),
-      instruction: f.text({ required: true, maxLength: 4_000 }),
-      focus: f.string({ maxLength: 300 }),
-      pictures: f.json<FileRef[]>({ description: 'Pictures the organizer attached; they become pictures of the event, described by the instruction.' }),
+      event: f.string({ required: true, maxLength: 40, description: 'Id of the event.' }),
+      instruction: f.text({ required: true, maxLength: 4_000, description: "The organizer's request, in their words and with everything they said about it." }),
+      focus: f.string({ maxLength: 300, description: 'Path of an element of the page to aim at, e.g. 0.2.1; without it the element the organizer points at in the editor, if any.' }),
     },
   },
   async (input, ctx) => {
@@ -200,14 +207,99 @@ const ask = defineAction(
     const stale = working.filter((d) => Date.now() - new Date(d.createdAt).getTime() > DESIGN_STALE_MS)
     for (const d of stale) await ctx.db.collection('designs').update(d.id, { status: 'failed', error: 'timeout' })
     if (working.length > stale.length) throw new OpenBaseError(409, 'busy', 'The designer is still working on the last request')
-    const pictures = Array.isArray(input.pictures) ? input.pictures.slice(0, MAX_PICTURES) : []
-    for (const file of pictures) {
-      if (!file || typeof file.id !== 'string' || !/^image\//.test(String(file.contentType))) throw invalid('Only pictures can be attached', ['pictures: images'])
-      await ctx.db.collection('assets').insert({ event: event.id, file, note: instruction.slice(0, 300), source: 'upload' })
-    }
-    const focus = input.focus && /^\d+(\.\d+){0,40}$/.test(input.focus) ? input.focus : null
+    const pointer = input.focus ? null : await pointerOf(ctx, event.id)
+    const focus = input.focus && FOCUS.test(input.focus) ? input.focus : pointer?.focus ?? null
     const design = await insertDesign(ctx, { event: event.id, instruction, focus, status: 'working' })
-    return { design: design.id, version: design.number }
+    if (pointer) await ctx.db.collection('pointers').delete(pointer.id)
+    return {
+      version: design.number,
+      status: 'working',
+      ...(pointer ? { pointedAt: pointer.text ?? pointer.focus } : {}),
+      _widget: widget('design', { event: event.id, version: design.number }),
+    }
+  },
+)
+
+const designResult = defineAction(
+  app,
+  {
+    description:
+      "How a request to the designer of an event's page turned out: still working, ready with the designer's answer (questions it asks, what it changed) or failed. Without version, the newest request.",
+    effect: 'read',
+    input: { event: f.string({ required: true, maxLength: 40, description: 'Id of the event.' }), version: f.number({ integer: true, min: 1 }) },
+  },
+  async (input, ctx) => {
+    await requireOrganizer(ctx)
+    const event = await requireEvent(ctx, input.event)
+    const [d] = await ctx.db.collection('designs').list({
+      where: { event: event.id, ...(input.version ? { number: input.version } : {}) },
+      orderBy: { field: 'number', direction: 'desc' },
+      limit: 1,
+    })
+    if (!d) throw notFound('Version')
+    const status = d.status === 'working' && Date.now() - new Date(d.createdAt).getTime() > DESIGN_STALE_MS ? 'failed' : d.status
+    return {
+      version: d.number,
+      status,
+      reply: d.reply ?? null,
+      changes: d.changes ?? null,
+      error: status === 'failed' ? (d.error ?? 'timeout') : null,
+      live: event.published && event.pageVersion === d.number,
+      _widget: widget('design', { event: event.id, version: d.number }),
+    }
+  },
+)
+
+const addPicture = defineAction(
+  app,
+  {
+    description: "Adds a picture to an event, e.g. one the organizer attached or one made for it, so the designer can use it on the page. Say what it shows; the designer reads that.",
+    effect: 'write',
+    input: {
+      event: f.string({ required: true, maxLength: 40, description: 'Id of the event.' }),
+      picture: f.document({ required: true, formats: ['image'], label: 'Picture', description: 'The picture, as a stored file.' }),
+      shows: f.string({ required: true, maxLength: 300, label: 'What it shows', description: 'e.g. "our logo, dark on transparent" or "the venue at night".' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireOrganizer(ctx)
+    const event = await requireEvent(ctx, input.event)
+    const count = await ctx.db.collection('assets').count({ event: event.id, source: 'upload' })
+    if (count >= MAX_PICTURES) throw invalid(`An event keeps at most ${MAX_PICTURES} pictures of its own`, ['picture: too many'])
+    const opened = await ctx.files.openDocument(input.picture)
+    const contentType = opened.file.contentType ?? ''
+    if (!PICTURE_TYPES.includes(contentType)) throw invalid('Only JPEG, PNG, WebP or SVG pictures can be used', ['picture: image'])
+    const file = await ctx.files.upload({ collection: 'assets', field: 'file', name: opened.file.name ?? 'picture', contentType }, opened.bytes)
+    const asset = await ctx.db.collection('assets').insert({ event: event.id, file, note: input.shows.trim().slice(0, 300), source: 'upload' })
+    return { picture: asset.id }
+  },
+)
+
+const point = defineAction(
+  app,
+  {
+    description: "Points at an element of an event's page, as clicking it in the editor's preview does, or stops pointing; the next request to the designer aims at it.",
+    effect: 'write',
+    input: {
+      event: f.string({ required: true, maxLength: 40, description: 'Id of the event.' }),
+      focus: f.string({ maxLength: 300, description: 'Path of the element, e.g. 0.2.1; empty to stop pointing.' }),
+      text: f.string({ maxLength: 120, description: 'The beginning of its text.' }),
+    },
+  },
+  async (input, ctx) => {
+    await requireOrganizer(ctx)
+    const event = await requireEvent(ctx, input.event)
+    const pointer = await pointerOf(ctx, event.id)
+    const focus = input.focus?.trim() ?? ''
+    if (!focus) {
+      if (pointer) await ctx.db.collection('pointers').delete(pointer.id)
+      return { pointing: false }
+    }
+    if (!FOCUS.test(focus)) throw invalid('Not an element of the page', ['focus: path like 0.2.1'])
+    const text = input.text?.trim().slice(0, 120) || null
+    if (pointer) await ctx.db.collection('pointers').update(pointer.id, { focus, text })
+    else await ctx.db.collection('pointers').insert({ event: event.id, person: ctx.user.id, focus, text })
+    return { pointing: true }
   },
 )
 
@@ -517,6 +609,9 @@ export default createWorker(app, {
     resendLink,
     createEvent,
     ask,
+    designResult,
+    addPicture,
+    point,
     restore,
     goLive,
     preview,

@@ -1,6 +1,6 @@
 {
   "name": "OpenEvents",
   "subtitle": "Event pages you design by talking, with reservations",
-  "description": "Create an event and tell the designer what the page should feel like; it answers with a finished landing page and reservation form, and changes it as you talk. Guests reserve seats per ticket, join a waiting list when it is full and get a confirmation with QR code and calendar file. Check guests in at the door, export the list, and let search engines and social networks show the page properly.",
+  "description": "Create an event and tell your assistant what the page should feel like; the app's designer answers with a finished landing page and reservation form, and changes it as you talk. Guests reserve seats per ticket, join a waiting list when it is full and get a confirmation with QR code and calendar file. Check guests in at the door, export the list, and let search engines and social networks show the page properly.",
   "releaseNotes": "OpenEvents as an app: a designer agent for the page, tickets, waiting list, confirmation and reminder mails, guest list, export and check-in."
 }
