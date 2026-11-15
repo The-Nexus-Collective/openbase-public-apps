@@ -1074,7 +1074,12 @@ const incoming = defineAction(
     description: 'A message sent to an integration address: text, or Slack-style blocks and attachments',
     effect: 'write',
     hook: true,
-    input: { target: f.string({ required: true, maxLength: 200 }), payload: f.json() },
+    input: {
+      target: f.string({ required: true, maxLength: 200 }),
+      payload: f.json({
+        description: 'What the sender posted to the hook, as chat webhooks send it: { text } in mrkdwn, optionally attachments [{ pretext, title, title_link, text, fields: [{ title, value }] }] and blocks [{ type: header | section | context | divider, text: { text } }], e.g. { "text": "Build *passed*" }',
+      }),
+    },
   },
   async (input, ctx) => {
     const target = parseTarget(input.target)
