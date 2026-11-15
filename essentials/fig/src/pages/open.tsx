@@ -6,7 +6,7 @@ export function OpenPage({ params }: { params: Record<string, string> }) {
   const saveAs = useSaveAs()
   return (
     <Page width="full">
-      <Canvas<unknown, SaveAs> entry="editor" document={{ grant: params.file ?? '' }} onMessage={saveAs} fill />
+      <Canvas<unknown, SaveAs> entry="editor" document={{ grant: params.file ?? '' }} onMessage={saveAs} fill bare />
     </Page>
   )
 }

@@ -8,8 +8,8 @@ import { useSaveAs, type SaveAs } from '../save'
 export function NewPage({ params }: { params: Record<string, string> }) {
   const saveAs = useSaveAs(params.folder && params.folder !== 'mine' ? params.folder : null)
   return (
-    <Page width="full">
-      <Canvas<unknown, SaveAs> entry="editor" onMessage={saveAs} fill />
+    <Page width="full" appearance="dark">
+      <Canvas<unknown, SaveAs> entry="editor" onMessage={saveAs} fill bare />
     </Page>
   )
 }

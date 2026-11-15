@@ -33,8 +33,8 @@ export function EditPage({ params }: { params: Record<string, string> }) {
 
   if (!grant) return <Page title={t.document}>{error ? <Banner tone="danger">{error}</Banner> : null}</Page>
   return (
-    <Page width="full">
-      <Canvas<unknown, SaveAs> entry="editor" document={{ grant }} onMessage={saveAs} fill />
+    <Page width="full" appearance="dark">
+      <Canvas<unknown, SaveAs> entry="editor" document={{ grant }} onMessage={saveAs} fill bare />
     </Page>
   )
 }
