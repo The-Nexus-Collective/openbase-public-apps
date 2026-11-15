@@ -1,0 +1,1158 @@
+{
+  "summary": "Chat for the workspace, like Slack: public and private channels, direct messages with one or more colleagues, threads, mentions, reactions, files, pinned and saved messages, search and notifications, with unread state per person. A meeting for a conversation comes from the workspace’s meeting app (OpenMeet, through the meeting@1 format) and is posted with its link. The app keeps channels, members, messages with their attachments, each person’s read state and settings, a journal of unread messages and mentions per person and conversation, drafts and saved messages.",
+  "collections": {
+    "channels": {
+      "label": "Channels and direct messages",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner",
+          "members:public",
+          "rel:memberships.person",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "rel:memberships.person",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "name": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Name of a channel, e.g. vertrieb"
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 250,
+          "label": "Topic shown in the header"
+        },
+        "purpose": {
+          "type": "text",
+          "maxLength": 1000,
+          "label": "What the channel is for"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "channel",
+            "direct"
+          ],
+          "required": true,
+          "label": "A channel or a direct message"
+        },
+        "public": {
+          "type": "boolean",
+          "label": "Everyone in the workspace finds and joins it"
+        },
+        "owner": {
+          "type": "person",
+          "required": true,
+          "label": "Created by"
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived: kept to read, no new messages"
+        },
+        "mandatory": {
+          "type": "boolean",
+          "label": "Everyone in the workspace is a member and nobody leaves"
+        },
+        "lastMessageAt": {
+          "type": "datetime",
+          "label": "Latest message"
+        },
+        "dmKey": {
+          "type": "string",
+          "maxLength": 400,
+          "label": "The people of a direct message, sorted"
+        }
+      },
+      "unique": [
+        [
+          "dmKey"
+        ]
+      ]
+    },
+    "memberships": {
+      "label": "Members",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ],
+        "inherit": [
+          "channel"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "required": true,
+          "label": "Channel"
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Member"
+        },
+        "role": {
+          "type": "enum",
+          "values": [
+            "admin",
+            "member"
+          ],
+          "required": true,
+          "label": "Admins manage the channel and its members"
+        }
+      },
+      "unique": [
+        [
+          "channel",
+          "person"
+        ]
+      ]
+    },
+    "messages": {
+      "label": "Messages",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "channel"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "required": true,
+          "label": "Channel"
+        },
+        "author": {
+          "type": "person",
+          "required": true,
+          "label": "Written by"
+        },
+        "text": {
+          "type": "text",
+          "maxLength": 10000,
+          "search": true,
+          "label": "Text in Markdown; mentions as @[Name](person:id)"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "message",
+            "system",
+            "meeting"
+          ],
+          "required": true,
+          "label": "A message, a line about the channel, or a meeting"
+        },
+        "parent": {
+          "type": "ref",
+          "collection": "messages",
+          "label": "The message this one answers in a thread"
+        },
+        "lastReplyAt": {
+          "type": "datetime",
+          "label": "Latest reply in its thread"
+        },
+        "repliers": {
+          "type": "people",
+          "label": "Who replied in its thread, most recent first"
+        },
+        "reactions": {
+          "type": "json",
+          "label": "Reactions: emoji and who reacted, most recent first"
+        },
+        "hasFiles": {
+          "type": "boolean",
+          "label": "Has attached files"
+        },
+        "mentions": {
+          "type": "people",
+          "label": "People mentioned"
+        },
+        "everyone": {
+          "type": "boolean",
+          "label": "Mentions everyone in the channel"
+        },
+        "edited": {
+          "type": "boolean",
+          "label": "Changed after sending"
+        },
+        "deleted": {
+          "type": "boolean",
+          "label": "Deleted; the thread below it stays"
+        },
+        "pinned": {
+          "type": "boolean",
+          "label": "Pinned to the channel"
+        },
+        "meeting": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "The meeting, as kept by the app that holds meetings"
+        },
+        "meetingUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Where to join the meeting"
+        },
+        "meetingStart": {
+          "type": "datetime",
+          "label": "When the meeting starts"
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Key of the sending screen, to match the message it showed"
+        },
+        "alsoInChannel": {
+          "type": "boolean",
+          "label": "A thread reply also sent to the conversation"
+        },
+        "echo": {
+          "type": "ref",
+          "collection": "messages",
+          "onDelete": "nullify",
+          "label": "The thread reply this message shows in the conversation"
+        },
+        "echoRoot": {
+          "type": "ref",
+          "collection": "messages",
+          "onDelete": "nullify",
+          "label": "The thread the shown reply belongs to"
+        },
+        "inThread": {
+          "type": "boolean",
+          "label": "A reply in a thread"
+        },
+        "hasLink": {
+          "type": "boolean",
+          "label": "Has a web address"
+        },
+        "links": {
+          "type": "json",
+          "label": "Previews by web address: title, description and site"
+        },
+        "linkUrls": {
+          "type": "json",
+          "label": "The web addresses the previews were made for"
+        },
+        "bot": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Name of the integration that posted it; the author connected it"
+        }
+      }
+    },
+    "attachments": {
+      "label": "Attachments",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "message",
+          "draft"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "message": {
+          "type": "ref",
+          "collection": "messages",
+          "label": "Message"
+        },
+        "draft": {
+          "type": "ref",
+          "collection": "drafts",
+          "onDelete": "restrict",
+          "label": "The draft it waits in until the message is sent"
+        },
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "required": true,
+          "label": "Channel"
+        },
+        "file": {
+          "type": "file",
+          "maxSizeMb": 1024,
+          "label": "File"
+        }
+      }
+    },
+    "states": {
+      "label": "Read state and settings per channel",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "required": true,
+          "label": "Channel"
+        },
+        "lastRead": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Newest message the person has seen"
+        },
+        "lastReadAt": {
+          "type": "datetime",
+          "label": "When that message was written"
+        },
+        "muted": {
+          "type": "boolean",
+          "label": "Muted: no notifications, shown quietly"
+        },
+        "starred": {
+          "type": "boolean",
+          "label": "Starred: shown first"
+        },
+        "notify": {
+          "type": "enum",
+          "values": [
+            "all",
+            "mentions",
+            "nothing"
+          ],
+          "label": "Notify about every message, mentions only, or nothing"
+        }
+      },
+      "unique": [
+        [
+          "person",
+          "channel"
+        ]
+      ]
+    },
+    "unread": {
+      "label": "Unread messages and mentions",
+      "kind": "journal",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "required": true,
+          "onDelete": "restrict",
+          "label": "Channel"
+        },
+        "count": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "label": "Messages: +1 when one arrives, minus the balance when the person reads"
+        },
+        "mentions": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "label": "Of these, mentions of the person"
+        }
+      },
+      "amounts": [
+        "count",
+        "mentions"
+      ]
+    },
+    "drafts": {
+      "label": "Drafts",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "direct",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Channel or thread it is written in"
+        },
+        "value": {
+          "type": "text",
+          "maxLength": 10000,
+          "label": "Text"
+        }
+      },
+      "unique": [
+        [
+          "person",
+          "key"
+        ]
+      ]
+    },
+    "saved": {
+      "label": "Saved for later",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "message": {
+          "type": "ref",
+          "collection": "messages",
+          "onDelete": "nullify",
+          "label": "Message"
+        },
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "onDelete": "nullify",
+          "label": "Channel"
+        }
+      },
+      "unique": [
+        [
+          "person",
+          "message"
+        ]
+      ]
+    }
+  },
+  "actions": {
+    "sidebar": {
+      "effect": "read",
+      "description": "The person’s channels and direct messages with unread messages and mentions, starred ones first"
+    },
+    "browse": {
+      "effect": "read",
+      "description": "The public channels of the workspace matching what the person typed, with how many members each has and whether the person is one"
+    },
+    "channel": {
+      "effect": "read",
+      "description": "One channel or direct message: name, topic, members, whether everyone is in it, the person’s role, read state, notification settings and the files waiting in their draft"
+    },
+    "thread": {
+      "effect": "read",
+      "description": "The message a thread answers, also when it was deleted, so its replies can be shown below it, and the files waiting in the person’s draft for the thread"
+    },
+    "extras": {
+      "effect": "read",
+      "description": "For the messages on screen: their attached files and how many replies their threads have"
+    },
+    "createChannel": {
+      "effect": "write",
+      "description": "Creates a channel the person manages, public for the whole workspace or private for its members, and adds the people named"
+    },
+    "openDirect": {
+      "effect": "write",
+      "description": "Opens the direct message with one or more colleagues, creating it the first time"
+    },
+    "updateChannel": {
+      "effect": "write",
+      "description": "Renames a channel or changes its topic, purpose or whether the whole workspace finds it; only its admins, the topic every member"
+    },
+    "archiveChannel": {
+      "effect": "write",
+      "description": "Archives a channel, so it stays to read and search but takes no new messages, or brings it back"
+    },
+    "setMandatory": {
+      "effect": "write",
+      "description": "Makes a channel one everyone in the workspace is a member of and nobody leaves, adding everyone, or optional again; only workspace admins"
+    },
+    "joinMandatory": {
+      "effect": "write",
+      "description": "Adds the person to every channel everyone in the workspace is a member of that they are not in yet; called when the app starts"
+    },
+    "joinChannel": {
+      "effect": "write",
+      "description": "Joins a public channel"
+    },
+    "leaveChannel": {
+      "effect": "write",
+      "description": "Leaves a channel; the last admin hands it on first"
+    },
+    "addMembers": {
+      "effect": "write",
+      "description": "Adds colleagues to a channel; in a private channel only its members may"
+    },
+    "removeMember": {
+      "effect": "write",
+      "description": "Removes a member from a channel, or changes whether they are an admin; only admins"
+    },
+    "post": {
+      "effect": "write",
+      "description": "Sends a message to a channel or direct message, or as a reply in the thread of a message, with mentions and files; a reply may also be sent to the conversation"
+    },
+    "setDraftFiles": {
+      "effect": "write",
+      "description": "Keeps the files of the person’s draft for a conversation or thread, with its text, until the message is sent; without files or text the draft goes"
+    },
+    "editMessage": {
+      "effect": "write",
+      "description": "Changes the text of one of the person’s own messages"
+    },
+    "deleteMessage": {
+      "effect": "write",
+      "description": "Deletes a message: the author their own, channel admins any; a message with replies leaves a note so the thread stays"
+    },
+    "react": {
+      "effect": "write",
+      "description": "Adds the person’s reaction to a message, one emoji or a few words, or takes it back when it is there"
+    },
+    "pinMessage": {
+      "effect": "write",
+      "description": "Pins a message to its channel for everyone, or unpins it"
+    },
+    "saveMessage": {
+      "effect": "write",
+      "description": "Saves a message for later in the person’s own list, or takes it off"
+    },
+    "read": {
+      "effect": "write",
+      "description": "Remembers the newest message the person has seen in a conversation, so it no longer counts as unread"
+    },
+    "settings": {
+      "effect": "write",
+      "description": "The person’s own settings for a conversation: starred, muted, and whether to be notified about every message, mentions only or nothing"
+    },
+    "startMeeting": {
+      "effect": "write",
+      "description": "Starts a video meeting for a conversation, now or at a planned time, through the workspace’s meeting app, and posts it there so everyone can join"
+    },
+    "hooks": {
+      "effect": "read",
+      "description": "Lists the integrations that post into a conversation; members see them"
+    },
+    "createHook": {
+      "effect": "write",
+      "description": "Connects an integration to a channel and returns its address once; other services post messages by sending to it"
+    },
+    "revokeHook": {
+      "effect": "write",
+      "description": "Disconnects an integration; its address stops working at once"
+    },
+    "incoming": {
+      "effect": "write",
+      "description": "A message sent to an integration address: text, or Slack-style blocks and attachments"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A public channel is found and joined by everyone in the workspace; whoever writes in it becomes a member.",
+      "enforcedBy": [
+        "channels.access",
+        "browse",
+        "joinChannel",
+        "post"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A private channel and its messages, files and members are seen only by its members; members add others.",
+      "enforcedBy": [
+        "channels.access",
+        "messages.access",
+        "attachments.access",
+        "addMembers"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A direct message belongs to the people in it; the same people always meet in the same conversation.",
+      "enforcedBy": [
+        "channels.unique",
+        "openDirect"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Messages from others count as unread for each member until they have seen them; the person’s own messages never do.",
+      "enforcedBy": [
+        "read",
+        "sidebar",
+        "post",
+        "unread.journal"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "A mention, a direct message or a mention of the whole channel counts separately and notifies the person, unless they turned notifications off; without a setting of their own people hear about every direct message and about mentions in channels.",
+      "enforcedBy": [
+        "messages.mentions",
+        "post",
+        "settings",
+        "sidebar"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "A reply goes into the thread of the message it answers, one level deep; the message shows how many replies it has and who wrote them, and the channel is not counted as unread for it.",
+      "enforcedBy": [
+        "post",
+        "thread",
+        "extras",
+        "messages.parent"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Only the author changes the text of a message; the author or a channel admin deletes it, and a message with replies leaves a note so the thread stays.",
+      "enforcedBy": [
+        "editMessage",
+        "deleteMessage"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Each person reacts once per reaction to a message, an emoji or a few words on one line, and can take it back.",
+      "enforcedBy": [
+        "react"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "Pinned messages are for every member; saved messages are the person’s own.",
+      "enforcedBy": [
+        "pinMessage",
+        "saveMessage",
+        "saved.access"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Read state, stars, muting and notification settings are each person’s own; a muted conversation is not counted in the totals.",
+      "enforcedBy": [
+        "states.access",
+        "settings",
+        "sidebar"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "An archived channel stays to read and search but takes no new messages until an admin brings it back; only admins rename it or change who finds it, any member its topic.",
+      "enforcedBy": [
+        "archiveChannel",
+        "updateChannel",
+        "post"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "Channel admins remove members and name other admins; a channel keeps at least one admin.",
+      "enforcedBy": [
+        "removeMember",
+        "leaveChannel"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "A meeting for a conversation comes from the workspace’s meeting app and is posted into the conversation with its link; without a meeting app the person is told to install one.",
+      "enforcedBy": [
+        "startMeeting"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "Files sent with a message are seen by whoever reads the message.",
+      "enforcedBy": [
+        "post",
+        "attachments.access"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "Search finds messages only in conversations the person may read.",
+      "enforcedBy": [
+        "messages.access",
+        "messages.text"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "A thread reply can also be sent to the conversation; the copy there shows the reply, changes and disappears with it, and does not notify a second time.",
+      "enforcedBy": [
+        "post",
+        "editMessage",
+        "deleteMessage",
+        "messages.echo"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "Messages with a web address, with files or in a thread can be found by that, by author and by conversation, also without a search word.",
+      "enforcedBy": [
+        "post",
+        "editMessage",
+        "messages.hasLink",
+        "messages.inThread",
+        "messages.access"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "Web addresses in a message are read once in the background for a title, a short description and the site; a page that cannot be read shows no preview.",
+      "enforcedBy": [
+        "post",
+        "editMessage",
+        "messages.links"
+      ]
+    },
+    {
+      "id": "R19",
+      "text": "Channel admins connect integrations that post into their channel through a secret address shown once; the messages carry the integration's name and the person who connected it, and stop when it is disconnected or the channel is archived.",
+      "enforcedBy": [
+        "createHook",
+        "revokeHook",
+        "hooks",
+        "incoming"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "Workspace admins make a channel one everyone in the workspace is a member of, or optional again; such a channel is public, everyone is added, people who come later join it when they open the app, and nobody leaves it, is removed from it or archives it while it stays so.",
+      "enforcedBy": [
+        "setMandatory",
+        "joinMandatory",
+        "leaveChannel",
+        "removeMember",
+        "archiveChannel",
+        "updateChannel",
+        "channels.mandatory"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "Files added to a draft wait in it, seen only by its author, until the message is sent; sending moves them to the message so each file is held once, and a draft holding files is not deleted on its own.",
+      "enforcedBy": [
+        "setDraftFiles",
+        "post",
+        "channel",
+        "thread",
+        "attachments.access",
+        "attachments.draft"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "A draft follows its author across devices; a device that saw an older version does not overwrite a newer one.",
+      "enforcedBy": [
+        "drafts.access",
+        "drafts.unique"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [
+        "browse",
+        "joinChannel",
+        "post",
+        "channel",
+        "createChannel",
+        "sidebar"
+      ],
+      "expect": "allowed",
+      "given": "a public channel",
+      "when": "a colleague who is not in it searches, joins and writes",
+      "then": "they find it, become a member and their message is in the channel"
+    },
+    {
+      "id": "S2",
+      "rule": "R2",
+      "covers": [
+        "channel",
+        "joinChannel",
+        "post",
+        "browse",
+        "addMembers"
+      ],
+      "expect": "refused",
+      "given": "a private channel",
+      "when": "someone outside it opens, joins, writes or searches it",
+      "then": "it is refused and not listed, until a member adds them"
+    },
+    {
+      "id": "S3",
+      "rule": "R3",
+      "covers": [
+        "openDirect",
+        "post",
+        "sidebar"
+      ],
+      "expect": "refused",
+      "given": "two colleagues",
+      "when": "each opens a direct message with the other and a third person tries to read it",
+      "then": "both land in the same conversation and the third is refused"
+    },
+    {
+      "id": "S4",
+      "rule": "R4",
+      "covers": [
+        "post",
+        "sidebar",
+        "read",
+        "channel"
+      ],
+      "expect": "allowed",
+      "given": "a channel with two members",
+      "when": "one writes and the other reads",
+      "then": "the message is unread for the other until they read it, never for the author"
+    },
+    {
+      "id": "S5",
+      "rule": "R5",
+      "covers": [
+        "post",
+        "sidebar"
+      ],
+      "expect": "allowed",
+      "given": "a channel with three members",
+      "when": "one mentions another",
+      "then": "the mentioned person has a mention, the third only an unread message"
+    },
+    {
+      "id": "S6",
+      "rule": "R6",
+      "covers": [
+        "post",
+        "thread",
+        "extras"
+      ],
+      "expect": "allowed",
+      "given": "a message in a channel",
+      "when": "colleagues reply, also to a reply",
+      "then": "all replies are in its thread, it counts them and their authors, and the channel lists only the message"
+    },
+    {
+      "id": "S7",
+      "rule": "R7",
+      "covers": [
+        "editMessage"
+      ],
+      "expect": "refused",
+      "given": "a message",
+      "when": "its author corrects it and someone else tries to",
+      "then": "the correction is marked as edited and the other is refused"
+    },
+    {
+      "id": "S8",
+      "rule": "R7",
+      "covers": [
+        "deleteMessage"
+      ],
+      "expect": "refused",
+      "given": "a message with a reply and one without",
+      "when": "a stranger tries to delete one, then the author deletes both",
+      "then": "the stranger is refused, the one without replies is gone and the other leaves a note above its thread"
+    },
+    {
+      "id": "S9",
+      "rule": "R8",
+      "covers": [
+        "react"
+      ],
+      "expect": "allowed",
+      "given": "a message",
+      "when": "two people react with the same emoji and one takes it back",
+      "then": "the reaction lists who is left, and something that is neither an emoji nor a few words on one line is refused"
+    },
+    {
+      "id": "S10",
+      "rule": "R9",
+      "covers": [
+        "pinMessage",
+        "saveMessage",
+        "channel"
+      ],
+      "expect": "allowed",
+      "given": "a message",
+      "when": "a member pins it and saves it for later",
+      "then": "the channel shows it pinned for everyone, the saved one only for that member"
+    },
+    {
+      "id": "S11",
+      "rule": "R10",
+      "covers": [
+        "settings",
+        "sidebar",
+        "post"
+      ],
+      "expect": "allowed",
+      "given": "a member who stars and mutes a channel",
+      "when": "someone mentions them there",
+      "then": "the channel is starred and muted, counts the mention, and the totals leave it out"
+    },
+    {
+      "id": "S12",
+      "rule": "R11",
+      "covers": [
+        "updateChannel",
+        "archiveChannel",
+        "post",
+        "channel"
+      ],
+      "expect": "refused",
+      "given": "a channel",
+      "when": "a member changes the topic, tries to rename it, and an admin renames and archives it",
+      "then": "the topic changes, the rename by the member is refused, and the archived channel takes no message until it is back"
+    },
+    {
+      "id": "S13",
+      "rule": "R12",
+      "covers": [
+        "leaveChannel",
+        "removeMember",
+        "channel"
+      ],
+      "expect": "refused",
+      "given": "a channel with its only admin and two members",
+      "when": "the admin tries to leave, a member tries to remove another, then the admin names a new admin and leaves",
+      "then": "leaving first and removing by the member are refused; afterwards the new admin removes the other"
+    },
+    {
+      "id": "S14",
+      "rule": "R13",
+      "covers": [
+        "startMeeting"
+      ],
+      "expect": "refused",
+      "given": "a workspace without a meeting app",
+      "when": "a member starts a meeting in a channel",
+      "then": "they are told to install OpenMeet"
+    },
+    {
+      "id": "S15",
+      "rule": "R14",
+      "covers": [
+        "post",
+        "extras"
+      ],
+      "expect": "allowed",
+      "given": "a private channel",
+      "when": "a member sends a file",
+      "then": "the other member sees it with the message, someone outside does not"
+    },
+    {
+      "id": "S16",
+      "rule": "R15",
+      "covers": [
+        "post",
+        "extras"
+      ],
+      "expect": "allowed",
+      "given": "a word in a public and in a private channel",
+      "when": "a colleague who is only in the public one searches it",
+      "then": "they find only the public message; the author finds both"
+    },
+    {
+      "id": "S17",
+      "rule": "R16",
+      "covers": [
+        "post",
+        "editMessage",
+        "deleteMessage",
+        "extras"
+      ],
+      "expect": "allowed",
+      "given": "a message with a thread",
+      "when": "a colleague replies and also sends the reply to the channel, then changes and deletes the copy",
+      "then": "the channel shows the reply, the change reaches both, deleting the copy keeps the reply, deleting the reply removes the copy"
+    },
+    {
+      "id": "S18",
+      "rule": "R5",
+      "covers": [
+        "sidebar",
+        "openDirect",
+        "post"
+      ],
+      "expect": "allowed",
+      "given": "a new channel and a new direct message",
+      "when": "members look at their notification settings without changing them",
+      "then": "the channel notifies about mentions, the direct message about every message"
+    },
+    {
+      "id": "S19",
+      "rule": "R8",
+      "covers": [
+        "react"
+      ],
+      "expect": "refused",
+      "given": "a message",
+      "when": "a colleague reacts with a few words, then with two lines and with too many characters",
+      "then": "the words are a reaction, the others are refused"
+    },
+    {
+      "id": "S20",
+      "rule": "R17",
+      "covers": [
+        "post",
+        "editMessage"
+      ],
+      "expect": "allowed",
+      "given": "messages with and without a web address and a thread reply",
+      "when": "someone filters by link, thread and author",
+      "then": "each filter finds exactly its messages, and an added address counts after the edit"
+    },
+    {
+      "id": "S21",
+      "rule": "R19",
+      "covers": [
+        "createHook",
+        "hooks",
+        "incoming",
+        "revokeHook",
+        "archiveChannel"
+      ],
+      "expect": "refused",
+      "given": "a channel with an admin and a member",
+      "when": "the member tries to connect an integration, the admin connects one that posts, the channel is archived and the integration disconnected",
+      "then": "the member is refused, the message carries the integration's name, an archived channel and a disconnected address take nothing"
+    },
+    {
+      "id": "S22",
+      "rule": "R18",
+      "covers": [
+        "post",
+        "editMessage"
+      ],
+      "expect": "allowed",
+      "given": "a message that names the same web address twice",
+      "when": "the background reading has run and the address is edited out",
+      "then": "the address is read once and has one preview with its site; after the edit neither is left"
+    },
+    {
+      "id": "S23",
+      "rule": "R20",
+      "covers": [
+        "setMandatory",
+        "channel",
+        "leaveChannel",
+        "removeMember",
+        "archiveChannel",
+        "updateChannel"
+      ],
+      "expect": "refused",
+      "given": "a private channel with a channel admin who is no workspace admin",
+      "when": "the channel admin and then a workspace admin make it one everyone is in, and members try to leave, remove, archive or make it private",
+      "then": "only the workspace admin may; it becomes public with everyone in it, leaving, removing, archiving and making it private are refused until it is optional again"
+    },
+    {
+      "id": "S24",
+      "rule": "R20",
+      "covers": [
+        "joinMandatory",
+        "setMandatory",
+        "sidebar"
+      ],
+      "expect": "allowed",
+      "given": "a channel everyone is in again after a colleague had left it while it was optional",
+      "when": "people open the app and join the channels everyone is in",
+      "then": "the colleague is a member, and nobody is added twice"
+    },
+    {
+      "id": "S25",
+      "rule": "R21",
+      "covers": [
+        "setDraftFiles",
+        "post",
+        "channel",
+        "thread",
+        "extras"
+      ],
+      "expect": "refused",
+      "given": "a channel and a thread with a file added to the person's draft",
+      "when": "the draft is read by its author and a colleague, deleted directly, and the message is sent",
+      "then": "only the author sees the file in the draft, the draft is not deleted while it holds it, and after sending the same attachment belongs to the message and the draft is gone"
+    },
+    {
+      "id": "S26",
+      "rule": "R22",
+      "covers": [],
+      "expect": "refused",
+      "given": "a draft changed on one device after another device read it",
+      "when": "the other device saves what it saw before",
+      "then": "the save is refused and the newer draft stays"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

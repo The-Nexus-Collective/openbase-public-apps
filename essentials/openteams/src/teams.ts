@@ -1,0 +1,88 @@
+import { useMemo } from 'react'
+import { useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import type { ConversationMessage, MenuEntry } from '@openbase/app-sdk/ui'
+import app from '../openbase.app'
+import { cardsOf, type ChannelDetail, type ChannelRow, type Extras, type MessageRecord, type Sidebar } from '../shared/teams'
+import type { T } from './i18n'
+
+export function useSidebar() {
+  return useReadAction<Sidebar>(app, 'sidebar', {}, { collections: ['channels', 'memberships', 'states', 'unread'] })
+}
+
+export function useChannel(id: string | null) {
+  return useReadAction<ChannelDetail>(app, 'channel', id ? { id } : null, { collections: ['channels', 'memberships', 'states', 'unread', 'messages', 'attachments'] })
+}
+
+/** What a conversation is called: `#name` for a channel, the other people for a direct message. */
+export function useTitle() {
+  const { user } = useMe(app)
+  const rows = useSidebar().data
+  const ids = useMemo(() => [...new Set([...(rows?.direct ?? []), ...(rows?.starred ?? [])].flatMap((r) => r.people))], [rows])
+  const { name } = usePeople(app, { ids })
+  return (c: Pick<ChannelRow, 'kind' | 'name' | 'people'>, t: T) => {
+    if (c.kind === 'channel') return `#${c.name}`
+    const others = c.people.filter((p) => p !== user?.id)
+    return others.length ? others.map((p) => name(p) || '…').join(', ') : t('you')
+  }
+}
+
+export function reactionsOf(m: MessageRecord, me: string): ConversationMessage['reactions'] {
+  return Object.entries(m.reactions ?? {}).map(([emoji, people]) => ({ emoji, count: people.length, mine: people.includes(me), people }))
+}
+
+export function toMessage(m: MessageRecord, me: string, t: T, opts: { saved: Set<string>; admin: boolean; locale: string; extras: Extras | null; inThread?: boolean; canWrite?: boolean }): ConversationMessage {
+  const mine = m.author === me && !m.bot
+  const replies = opts.extras?.replies[m.id] ?? 0
+  if (m.kind === 'system') return { kind: 'system', id: m.id, at: m.createdAt, text: m.text ?? '', author: { person: m.author } }
+  const menu: MenuEntry[] = m.deleted
+    ? []
+    : [
+        ...(opts.inThread || m.echo ? [] : [{ id: 'thread', label: t('replyInThread'), icon: 'thread' } as MenuEntry]),
+        ...(m.echoRoot ? [{ id: `open:${m.echoRoot}:${m.echo ?? ''}`, label: t('showInThread'), icon: 'thread' } as MenuEntry] : []),
+        ...(opts.canWrite ? [{ id: 'quote', label: t('quote'), icon: 'quote' } as MenuEntry] : []),
+        { id: opts.saved.has(m.id) ? 'unsave' : 'save', label: opts.saved.has(m.id) ? t('unsave') : t('save'), icon: 'save' },
+        { id: m.pinned ? 'unpin' : 'pin', label: m.pinned ? t('unpin') : t('pin'), icon: 'pin' },
+        { id: 'link', label: t('copyLink'), icon: 'link', share: { path: linkPath(m) } },
+        ...(mine && m.kind === 'message' ? [{ id: 'edit', label: t('edit'), icon: 'edit' } as MenuEntry] : []),
+        ...(mine || opts.admin ? [{ id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' } as MenuEntry] : []),
+      ]
+  const badges = [
+    ...(m.pinned ? [{ icon: 'pin', label: t('pinnedBadge') }] : []),
+    ...(opts.saved.has(m.id) ? [{ icon: 'save', label: t('savedBadge') }] : []),
+    ...(m.kind === 'meeting' ? [{ icon: 'video', label: t('meetingBadge') }] : []),
+    ...(m.bot ? [{ icon: 'grid', label: t('appBadge') }] : []),
+    ...(m.echo ? [{ icon: 'thread', label: t('fromThread') }] : []),
+    ...(m.alsoInChannel && opts.inThread ? [{ icon: 'hash', label: t('alsoSentToChannel') }] : []),
+  ]
+  return {
+    id: m.id,
+    at: m.createdAt,
+    author: m.bot ? { name: m.bot } : { person: m.author },
+    text: m.deleted ? t('deleted') : messageText(m, t, opts.locale),
+    mine,
+    attachments: m.deleted ? [] : (opts.extras?.files[m.id] ?? []),
+    reactions: reactionsOf(m, me),
+    ...(m.links && !m.deleted && cardsOf(m.links).length ? { links: cardsOf(m.links) } : {}),
+    ...(replies && !opts.inThread ? { thread: { count: replies, ...(m.lastReplyAt ? { lastAt: m.lastReplyAt } : {}), people: m.repliers ?? [] } } : {}),
+    ...(m.edited ? { edited: true } : {}),
+    menu,
+    ...(badges.length ? { badges } : {}),
+  }
+}
+
+function linkPath(m: MessageRecord): string {
+  if (m.parent) return `/t/${m.parent}/m/${m.id}`
+  if (m.echoRoot && m.echo) return `/t/${m.echoRoot}/m/${m.echo}`
+  return `/c/${m.channel}/m/${m.id}`
+}
+
+function messageText(m: MessageRecord, t: T, locale: string): string {
+  if (m.kind !== 'meeting') return m.text ?? ''
+  const when = m.meetingStart ? `${t('meetingAt', { when: new Date(m.meetingStart).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })}\n\n` : ''
+  return `**${m.text ?? ''}**\n\n${when}[${t('joinMeeting')}](${m.meetingUrl ?? ''})`
+}
+
+export function errorText(err: unknown, t: T): string {
+  const message = (err as { message?: unknown } | null)?.message
+  return typeof message === 'string' && message ? message : t('failed')
+}
