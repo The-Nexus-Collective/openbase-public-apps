@@ -1,6 +1,6 @@
 {
-  "name": "OpenTeams",
+  "name": "OpenMeet",
   "subtitle": "Video meetings for your workspace",
   "description": "Start a meeting at once, create a link for later or plan one in the calendar with invitations. Colleagues join with the link or code, guests from outside through the waiting room, callers by phone with a PIN. Hosts admit, mute, record and end. Audio, video and recordings run on Openbase's own servers in the EU.",
-  "releaseNotes": "OpenTeams as an experimental app: instant and planned meetings, waiting room, guests, phone dial-in and recording."
+  "releaseNotes": "OpenMeet as an experimental app: instant and planned meetings, waiting room, guests, phone dial-in and recording."
 }

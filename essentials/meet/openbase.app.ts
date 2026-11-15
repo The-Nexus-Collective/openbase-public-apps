@@ -18,6 +18,7 @@ export const rooms = defineCollection({
     end: f.datetime({ label: 'Planned end' }),
     calendar: f.string({ maxLength: 200, label: 'Calendar of the planned event' }),
     uid: f.string({ maxLength: 300, label: 'UID of the planned event' }),
+    link: f.string({ maxLength: 500, label: 'Link for colleagues' }),
     guestUrl: f.string({ maxLength: 500, label: 'Guest link' }),
     guestInvite: f.string({ maxLength: 64, label: 'Id of the guest link' }),
     notes: f.text({ maxLength: 5000, label: 'Description' }),
@@ -68,11 +69,20 @@ export const prefs = defineCollection({
 })
 
 export default defineApp({
-  name: 'OpenTeams',
+  name: 'OpenMeet',
   description: 'Video meetings for the workspace: start one at once, plan one in the calendar, let guests in by link or phone, record',
   icon: 'video',
   color: 'green',
   category: 'communication',
   services: ['meetings', 'calendars', 'contacts', 'mailboxes'],
   collections: { rooms, members, requests, prefs },
+  formats: {
+    holds: {
+      'meeting@1': {
+        collection: 'rooms',
+        fields: { title: 'title', host: 'host', start: 'start', end: 'end', joinUrl: 'link', guestUrl: 'guestUrl', calendar: 'calendar', event: 'uid' },
+        actions: { schedule: 'scheduleMeeting', reschedule: 'rescheduleMeeting', cancel: 'cancelMeeting' },
+      },
+    },
+  },
 })

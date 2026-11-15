@@ -38,6 +38,7 @@ type Room = {
   end?: string | null
   calendar?: string | null
   uid?: string | null
+  link?: string | null
   guestUrl?: string | null
   guestInvite?: string | null
   notes?: string | null
@@ -113,7 +114,7 @@ function guestExpiry(r: { end?: string | null }): string {
 async function newGuestLink(ctx: Ctx, r: Room): Promise<Room> {
   if (r.guestInvite) await ctx.meetings.revoke({ ...target(r.id), invite: r.guestInvite }).catch(() => undefined)
   const invite = await ctx.meetings.invite({ ...target(r.id), label: r.title.slice(0, 100), expiresAt: guestExpiry(r) })
-  return (await ctx.db.collection('rooms').update(r.id, { guestUrl: invite.url, guestInvite: invite.id })) as unknown as Room
+  return (await ctx.db.collection('rooms').update(r.id, { guestUrl: invite.url, guestInvite: invite.id, link: memberLink({ ...r, guestUrl: invite.url }) })) as unknown as Room
 }
 
 async function createRoom(ctx: Ctx, data: { title: string; start?: string; end?: string; notes?: string }): Promise<Room> {
@@ -215,6 +216,66 @@ const create = defineAction(
   async (input, ctx) => {
     const r = await createRoom(ctx, { title: text(input.title, 200, 'title') || 'Besprechung' })
     return { id: r.id, code: r.code }
+  },
+)
+
+/* ---------- meeting@1 for other apps ---------- */
+
+const scheduleMeeting = defineAction(
+  app,
+  {
+    description: 'Creates a meeting the person hosts for another app, e.g. a channel or an appointment, and returns its links',
+    effect: 'write',
+    input: {
+      title: f.string({ required: true, maxLength: 200 }),
+      start: f.datetime(),
+      end: f.datetime(),
+      calendar: f.string({ maxLength: 200 }),
+      event: f.string({ maxLength: 500 }),
+    },
+  },
+  async (input, ctx) => {
+    const start = input.start ? time(input.start, 'start') : undefined
+    const end = input.end ? time(input.end, 'end') : undefined
+    if (start && end && end < start) throw new OpenBaseError(400, 'invalid', 'The meeting must not end before it starts')
+    let r = await createRoom(ctx, { title: text(input.title, 200, 'title') || 'Besprechung', start, end })
+    if (input.calendar && input.event) r = (await ctx.db.collection('rooms').update(r.id, { calendar: input.calendar, uid: input.event })) as unknown as Room
+    return { id: r.id, joinUrl: r.link ?? memberLink(r), guestUrl: r.guests !== false ? (r.guestUrl ?? null) : null }
+  },
+)
+
+const rescheduleMeeting = defineAction(
+  app,
+  {
+    description: 'Changes the title or planned time of a meeting another app asked for',
+    effect: 'write',
+    input: { meeting: f.string({ required: true, maxLength: 64 }), title: f.string({ maxLength: 200 }), start: f.datetime(), end: f.datetime() },
+  },
+  async (input, ctx) => {
+    const r = await writableRoom(ctx, input.meeting)
+    const patch: Record<string, string> = {}
+    if (input.title !== undefined) patch.title = text(input.title, 200, 'title') || r.title
+    if (input.start !== undefined) patch.start = time(input.start, 'start')
+    if (input.end !== undefined) patch.end = time(input.end, 'end')
+    const start = patch.start ?? r.start
+    const end = patch.end ?? r.end
+    if (start && end && end < start) throw new OpenBaseError(400, 'invalid', 'The meeting must not end before it starts')
+    await ctx.db.collection('rooms').update(r.id, patch)
+    return { id: r.id }
+  },
+)
+
+const cancelMeeting = defineAction(
+  app,
+  { description: 'Ends a meeting another app asked for and stops its links; the appointment stays with whoever keeps it', effect: 'write', input: { meeting: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx) => {
+    const r = await writableRoom(ctx, input.meeting)
+    await ctx.meetings.end(target(r.id)).catch(() => undefined)
+    if (r.guestInvite) await ctx.meetings.revoke({ ...target(r.id), invite: r.guestInvite }).catch(() => undefined)
+    await ctx.meetings.closeDialIn(target(r.id)).catch(() => undefined)
+    await ctx.db.collection('rooms').update(r.id, { guestInvite: '', guestUrl: '' })
+    await ctx.db.collection('rooms').delete(r.id)
+    return { id: r.id }
   },
 )
 
@@ -674,6 +735,6 @@ const recorded = defineTrigger(
 )
 
 export default createWorker(app, {
-  actions: { home, create, room, update, invite, uninvite, answer, guestLink, dialIn, end, sendInvites, calendars, plan, planned, suggest, remove, restore, enter, history },
+  actions: { home, create, scheduleMeeting, rescheduleMeeting, cancelMeeting, room, update, invite, uninvite, answer, guestLink, dialIn, end, sendInvites, calendars, plan, planned, suggest, remove, restore, enter, history },
   triggers: { [ENTER_TRIGGER]: enterTrigger, started: occupancy('started'), joined: occupancy('joined'), left: occupancy('left'), ended: occupancy('ended'), recorded },
 })

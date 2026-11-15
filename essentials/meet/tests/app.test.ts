@@ -219,4 +219,23 @@ describe('meet', () => {
     expect((await failure(c.action('room', { id: r.id }))).status).toBe(404)
     expect((await failure(c.action('enter', { code: 'nonsense' }))).status).toBe(400)
   })
+
+  it('[S16] another app gets a meeting with its links, moves it and ends it', async () => {
+    const a = admin()
+    const made = await a.action<{ id: string; joinUrl: string; guestUrl: string | null }>('scheduleMeeting', { title: 'Kanal #vertrieb' })
+    expect(made.joinUrl).toMatch(/\/apps\/meet\/j\//)
+    expect(made.guestUrl).toBeTruthy()
+    const start = new Date(Date.now() + 86_400_000).toISOString()
+    const end = new Date(Date.now() + 90_000_000).toISOString()
+    expect(await a.action('rescheduleMeeting', { meeting: made.id, start, end })).toEqual({ id: made.id })
+    expect(await a.action<RoomDetail>('room', { id: made.id })).toMatchObject({ title: 'Kanal #vertrieb', start, end })
+    expect(await a.action('cancelMeeting', { meeting: made.id })).toEqual({ id: made.id })
+    expect((await failure(a.action('room', { id: made.id }))).status).toBe(404)
+  })
+
+  it('[S17] only a host ends a meeting another app asked for', async () => {
+    const made = await admin().action<{ id: string }>('scheduleMeeting', { title: 'Nur Gastgeber' })
+    await admin().action('invite', { id: made.id, people: [TEST_PEOPLE.colleague.id] })
+    expect((await failure(colleague().action('cancelMeeting', { meeting: made.id }))).status).toBe(403)
+  })
 })

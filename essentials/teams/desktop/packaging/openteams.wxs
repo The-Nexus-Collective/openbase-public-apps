@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OpenTeams' Windows installer (WiX v4+), built by build.sh windows-x64 with
+       wix build -arch x64 -d Version=… -d BinDir=… -d IconPath=… -d Site=… openteams.wxs
+     BinDir holds openteams.exe and the licences; openteams.exe is the name the launcher looks for
+     (the program's id). Dual scope like the launcher's: it asks for a per-machine install the first
+     time and keeps the scope on updates. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="OpenTeams" Manufacturer="Openbase" Version="$(var.Version)" UpgradeCode="EB745204-EE2F-4064-B03D-10711726857B"
+           Scope="perUserOrMachine" Compressed="yes" Language="1033">
+    <SummaryInformation Description="OpenTeams" Manufacturer="Openbase" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of OpenTeams is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="OpenTeams.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="OpenTeams.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="$(var.Site)" />
+    <Property Id="ARPURLUPDATEINFO" Value="$(var.Site)" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="OpenbaseFolder" Name="Openbase">
+        <Directory Id="INSTALLFOLDER" Name="OpenTeams" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="OpenbaseMenuFolder" Name="Openbase" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="OpenTeams" Level="1">
+      <ComponentGroupRef Id="OpenTeamsFiles" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="OpenTeamsFiles" Directory="INSTALLFOLDER">
+      <Component Id="OpenTeamsApp" Guid="1E2E7631-1246-4DE6-9F21-670B3A10A05A">
+        <File Id="OpenTeamsExe" Name="openteams.exe" Source="$(var.BinDir)\openteams.exe" KeyPath="yes" />
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\openteams.exe" Value="[#OpenTeamsExe]" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\OpenTeams" Name="InstallDir" Value="[INSTALLFOLDER]" Type="string" />
+      </Component>
+
+      <!-- Its own component with a registry key path, so uninstall removes the shortcut. -->
+      <Component Id="OpenTeamsStartMenu" Directory="OpenbaseMenuFolder" Guid="B9576D76-901D-4B3F-86CB-C4FC9F76E147">
+        <Shortcut Id="OpenTeamsStartMenuShortcut" Name="OpenTeams" Description="Kanäle, Direktnachrichten und Threads deines Workspace" Target="[#OpenTeamsExe]" WorkingDirectory="INSTALLFOLDER" Icon="OpenTeams.ico" IconIndex="0" />
+        <RemoveFolder Id="RemoveOpenbaseMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKMU" Key="Software\OpenTeams\Shortcuts" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Component Id="OpenTeamsLicences" Guid="3A19583D-E1DE-444C-AC6F-0620E2ECCD8B">
+        <File Id="LicenseMit" Source="$(var.BinDir)\LICENSE-MIT" KeyPath="yes" />
+        <File Id="LicenseApache" Source="$(var.BinDir)\LICENSE-APACHE" />
+        <File Id="ThirdParty" Source="$(var.BinDir)\THIRD-PARTY-LICENSES.txt" />
+        <File Id="OflInter" Source="$(var.BinDir)\OFL-Inter.txt" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>

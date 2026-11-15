@@ -1,6 +1,6 @@
 {
-  "name": "OpenTeams",
+  "name": "OpenMeet",
   "subtitle": "Videomeetings für deinen Workspace",
   "description": "Starte sofort ein Meeting, erstelle einen Link für später oder plane eines im Kalender mit Einladungen. Kollegen kommen per Link oder Code dazu, externe Gäste über den Warteraum, Anrufer per Telefon mit PIN. Gastgeber lassen ein, schalten stumm, nehmen auf und beenden. Audio, Video und Aufnahmen laufen auf Openbases eigenen Servern in der EU.",
-  "releaseNotes": "OpenTeams als experimentelle App: Sofort- und geplante Meetings, Warteraum, Gäste, Telefoneinwahl und Aufnahme."
+  "releaseNotes": "OpenMeet als experimentelle App: Sofort- und geplante Meetings, Warteraum, Gäste, Telefoneinwahl und Aufnahme."
 }

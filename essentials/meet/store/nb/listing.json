@@ -1,6 +1,6 @@
 {
-  "name": "OpenTeams",
+  "name": "OpenMeet",
   "subtitle": "Videomøter for arbeidsområdet ditt",
   "description": "Start et møte med en gang, lag en lenke til senere eller planlegg et i kalenderen med invitasjoner. Kollegaer blir med via lenke eller kode, eksterne gjester gjennom venterommet, og innringere via telefon med PIN. Verter slipper inn, demper, tar opp og avslutter. Lyd, video og opptak kjører på Openbases egne servere i EU.",
-  "releaseNotes": "OpenTeams som eksperimentell app: umiddelbare og planlagte møter, venterom, gjester, telefoninnringing og opptak."
+  "releaseNotes": "OpenMeet som eksperimentell app: umiddelbare og planlagte møter, venterom, gjester, telefoninnringing og opptak."
 }

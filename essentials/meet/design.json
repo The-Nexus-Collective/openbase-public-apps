@@ -258,6 +258,18 @@
       "effect": "write",
       "description": "Creates a meeting with its own code and guest link, for now or for later; the person hosts it"
     },
+    "scheduleMeeting": {
+      "effect": "write",
+      "description": "Creates a meeting the person hosts for another app, e.g. a channel or an appointment, and returns its links"
+    },
+    "rescheduleMeeting": {
+      "effect": "write",
+      "description": "Changes the title or planned time of a meeting another app asked for"
+    },
+    "cancelMeeting": {
+      "effect": "write",
+      "description": "Ends a meeting another app asked for and stops its links; the appointment stays with whoever keeps it"
+    },
     "room": {
       "effect": "read",
       "description": "One meeting: hosts, invited colleagues, requests to join, settings, links, dial-in, who is in it now and the latest recording"
@@ -433,6 +445,15 @@
         "history",
         "end"
       ]
+    },
+    {
+      "id": "R13",
+      "text": "Other apps of the workspace, such as a chat or a calendar, get a meeting with its links for the person asking; only its hosts change or end it.",
+      "enforcedBy": [
+        "scheduleMeeting",
+        "rescheduleMeeting",
+        "cancelMeeting"
+      ]
     }
   ],
   "scenarios": [
@@ -606,6 +627,29 @@
       "covers": [
         "enter",
         "room"
+      ],
+      "expect": "refused"
+    },
+    {
+      "id": "S16",
+      "rule": "R13",
+      "given": "another app asks for a meeting for a channel",
+      "when": "the person asks, then changes its time and ends it",
+      "then": "the meeting has its links, takes the new time and is gone afterwards",
+      "covers": [
+        "scheduleMeeting",
+        "rescheduleMeeting",
+        "cancelMeeting"
+      ]
+    },
+    {
+      "id": "S17",
+      "rule": "R13",
+      "given": "a meeting another app asked for",
+      "when": "a colleague who does not host it tries to end it",
+      "then": "it is refused",
+      "covers": [
+        "cancelMeeting"
       ],
       "expect": "refused"
     }

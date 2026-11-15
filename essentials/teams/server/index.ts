@@ -1,0 +1,807 @@
+import { createWorker, defineAction, defineTrigger, OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
+import { f, type AppDefinition } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import {
+  type BrowseRow,
+  type ChannelDetail,
+  type ChannelRow,
+  channelName,
+  type Extras,
+  directKey,
+  type FileRef,
+  MAX_DIRECT,
+  MAX_FILES,
+  MAX_MEMBERS_AT_ONCE,
+  type Meeting,
+  mentionsIn,
+  type MessageRecord,
+  NAME,
+  type Notify,
+  plainText,
+  type Posted,
+  type Sidebar,
+} from '../shared/teams'
+
+type Ctx = ActionContext<typeof app extends AppDefinition<infer C> ? C : never>
+
+type Channel = {
+  id: string
+  version: number
+  createdAt: string
+  name?: string | null
+  topic?: string | null
+  purpose?: string | null
+  kind: 'channel' | 'direct'
+  public?: boolean | null
+  owner: string
+  archived?: boolean | null
+  lastMessageAt?: string | null
+  dmKey?: string | null
+}
+type Membership = { id: string; channel: string; person: string; role: 'admin' | 'member' }
+type State = {
+  id: string
+  version: number
+  person: string
+  channel: string
+  lastRead?: string | null
+  lastReadAt?: string | null
+  muted?: boolean | null
+  starred?: boolean | null
+  notify?: Notify | null
+}
+
+const LIMIT = 1000
+const MAX_TEXT = 10000
+const EMOJI = /^\p{Extended_Pictographic}[\p{Extended_Pictographic}\p{Emoji_Component}\u200d\ufe0f]{0,15}$|^:[a-z0-9_+-]{1,40}:$/u
+
+function text(value: unknown, max: number, what: string): string {
+  if (value == null) return ''
+  if (typeof value !== 'string' || value.length > max) throw new OpenBaseError(400, 'invalid', `${what} must be a text of at most ${max} characters`)
+  return value.trim()
+}
+
+function personList(value: unknown, max: number, what: string): string[] {
+  if (value == null) return []
+  if (!Array.isArray(value) || value.length > max || value.some((p) => typeof p !== 'string' || !p || p.length > 64)) throw new OpenBaseError(400, 'invalid', `${what} must be a list of at most ${max} people`)
+  return [...new Set(value as string[])]
+}
+
+function fileList(value: unknown): FileRef[] {
+  if (value == null) return []
+  if (!Array.isArray(value) || value.length > MAX_FILES) throw new OpenBaseError(400, 'invalid', `files must be a list of at most ${MAX_FILES} files`)
+  return (value as unknown[]).map((v) => {
+    const o = (v ?? {}) as Partial<FileRef>
+    if (typeof o.id !== 'string' || typeof o.name !== 'string') throw new OpenBaseError(400, 'invalid', 'Each file needs the id and name of an upload')
+    return { id: o.id, name: o.name, size: Number(o.size) || 0, contentType: typeof o.contentType === 'string' ? o.contentType : 'application/octet-stream' }
+  })
+}
+
+async function channelOf(ctx: Ctx, id: string): Promise<Channel> {
+  const c = (await ctx.db.collection('channels').get(id).catch(() => null)) as unknown as Channel | null
+  if (!c) throw new OpenBaseError(404, 'not_found', 'No such channel, or it is not shared with you')
+  return c
+}
+
+async function membershipOf(ctx: Ctx, channel: string, person: string): Promise<Membership | null> {
+  return ((await ctx.db.collection('memberships').list({ where: { channel, person }, limit: 1 }))[0] as unknown as Membership | undefined) ?? null
+}
+
+async function membersOf(ctx: Ctx, channel: string): Promise<Membership[]> {
+  return (await ctx.db.collection('memberships').list({ where: { channel }, limit: LIMIT })) as unknown as Membership[]
+}
+
+async function stateOf(ctx: Ctx, channel: string, person: string): Promise<State | null> {
+  return ((await ctx.db.collection('states').list({ where: { channel, person }, limit: 1 }))[0] as unknown as State | undefined) ?? null
+}
+
+async function messageOf(ctx: Ctx, id: string): Promise<MessageRecord> {
+  const m = (await ctx.db.collection('messages').get(id).catch(() => null)) as unknown as MessageRecord | null
+  if (!m || m.deleted) throw new OpenBaseError(404, 'not_found', 'No such message, or it is not shared with you')
+  return m
+}
+
+/** Members write; people who only read a public channel join it on their first message. */
+async function ensureMember(ctx: Ctx, c: Channel): Promise<Membership> {
+  const me = ctx.user.id
+  const m = await membershipOf(ctx, c.id, me)
+  if (m) return m
+  if (c.kind !== 'channel' || !c.public) throw new OpenBaseError(403, 'forbidden', 'Only members write in this conversation')
+  return join(ctx, c)
+}
+
+async function join(ctx: Ctx, c: Channel): Promise<Membership> {
+  const me = ctx.user.id
+  const m = (await ctx.db.collection('memberships').insert({ channel: c.id, person: me, role: 'member' })) as unknown as Membership
+  await ensureState(ctx, c.id, me)
+  await systemLine(ctx, c, `${await who(ctx, me)} ist beigetreten`)
+  return m
+}
+
+async function ensureState(ctx: Ctx, channel: string, person: string): Promise<State> {
+  const found = await stateOf(ctx, channel, person)
+  if (found) return found
+  return (await ctx.db
+    .collection('states')
+    .insert({ person, channel, notify: 'all' })
+    .catch(async (err: unknown) => {
+      if (err instanceof OpenBaseError && err.code === 'conflict') return stateOf(ctx, channel, person)
+      throw err
+    })) as unknown as State
+}
+
+async function requireAdmin(ctx: Ctx, c: Channel): Promise<void> {
+  const m = await membershipOf(ctx, c.id, ctx.user.id)
+  if (c.kind === 'direct' || !m || (m.role !== 'admin' && c.owner !== ctx.user.id)) throw new OpenBaseError(403, 'forbidden', 'Only the admins of the channel may do this')
+}
+
+function writable(c: Channel): void {
+  if (c.archived) throw new OpenBaseError(409, 'conflict', 'The channel is archived; unarchive it to write again')
+}
+
+const who = (ctx: Ctx, person: string) => whoAll(ctx, [person])
+
+async function whoAll(ctx: Ctx, people: string[]): Promise<string> {
+  const byId = await names(ctx, people)
+  return people.map((p) => `@[${(byId.get(p) ?? '').replace(/[[\]]/g, '')}](person:${p})`).join(', ')
+}
+
+async function systemLine(ctx: Ctx, c: Channel, line: string): Promise<void> {
+  await ctx.db.collection('messages').insert({ channel: c.id, author: ctx.user.id, kind: 'system', text: line })
+}
+
+/** Changes a record whose counters several people change at the same time, retrying on a newer version. */
+async function bump<T extends { id: string; version: number }>(load: () => Promise<T | null>, patch: (r: T) => Record<string, unknown> | null, write: (id: string, p: Record<string, unknown>, v: number) => Promise<unknown>): Promise<void> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const r = await load()
+    if (!r) return
+    const p = patch(r)
+    if (!p) return
+    try {
+      await write(r.id, p, r.version)
+      return
+    } catch (err) {
+      if (!(err instanceof OpenBaseError && err.code === 'conflict') || attempt === 4) throw err
+    }
+  }
+}
+
+async function bumpMessage(ctx: Ctx, id: string, patch: (m: MessageRecord) => Record<string, unknown> | null): Promise<void> {
+  const col = ctx.db.collection('messages')
+  await bump(async () => (await col.get(id)) as unknown as MessageRecord | null, patch, (i, p, v) => col.update(i, p, { expectedVersion: v }))
+}
+
+type Counts = { unread: number; mentions: number }
+
+async function countsOf(ctx: Ctx, where: Record<string, string>): Promise<Map<string, Counts>> {
+  const rows = await ctx.db.collection('unread').balance({ sum: ['count', 'mentions'], groupBy: ['channel'], where })
+  return new Map(rows.map((r) => [String(r.group.channel), { unread: Math.max(0, r.sums.count ?? 0), mentions: Math.max(0, r.sums.mentions ?? 0) }]))
+}
+
+function row(c: Channel, s: State | null, me: string, people: string[], counts: Counts | undefined): ChannelRow {
+  return {
+    id: c.id,
+    kind: c.kind,
+    name: c.name ?? '',
+    topic: c.topic ?? '',
+    public: Boolean(c.public),
+    archived: Boolean(c.archived),
+    people: people.filter((p) => p !== me),
+    lastMessageAt: c.lastMessageAt ?? null,
+    unread: counts?.unread ?? 0,
+    mentions: counts?.mentions ?? 0,
+    muted: Boolean(s?.muted),
+    starred: Boolean(s?.starred),
+    notify: s?.notify ?? 'all',
+  }
+}
+
+/* ---------- Reading ---------- */
+
+const sidebar = defineAction(
+  app,
+  { description: 'The person’s channels and direct messages with unread messages and mentions, starred ones first', effect: 'read', input: {} },
+  async (_input, ctx): Promise<Sidebar> => {
+    const me = ctx.user.id
+    const mine = (await ctx.db.collection('memberships').list({ where: { person: me }, limit: LIMIT })) as unknown as Membership[]
+    const states = new Map(((await ctx.db.collection('states').list({ where: { person: me }, limit: LIMIT })) as unknown as State[]).map((s) => [s.channel, s]))
+    const counts = await countsOf(ctx, { person: me })
+    const rows: ChannelRow[] = []
+    for (const m of mine) {
+      const c = (await ctx.db.collection('channels').get(m.channel).catch(() => null)) as unknown as Channel | null
+      if (!c) continue
+      const people = c.kind === 'direct' ? (c.dmKey ?? '').split(',').filter(Boolean) : []
+      rows.push(row(c, states.get(c.id) ?? null, me, people, counts.get(c.id)))
+    }
+    const byName = (a: ChannelRow, b: ChannelRow) => a.name.localeCompare(b.name)
+    const byRecent = (a: ChannelRow, b: ChannelRow) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '')
+    const open = rows.filter((r) => !r.archived)
+    return {
+      starred: open.filter((r) => r.starred).sort(byName),
+      channels: open.filter((r) => !r.starred && r.kind === 'channel').sort(byName),
+      direct: open.filter((r) => !r.starred && r.kind === 'direct').sort(byRecent),
+      unread: open.filter((r) => !r.muted).reduce((n, r) => n + (r.kind === 'direct' ? r.unread : 0), 0),
+      mentions: open.filter((r) => !r.muted).reduce((n, r) => n + r.mentions, 0),
+    }
+  },
+)
+
+const browse = defineAction(
+  app,
+  { description: 'The public channels of the workspace matching what the person typed, with how many members each has and whether the person is one', effect: 'read', input: { query: f.string({ maxLength: 80 }), archived: f.boolean() } },
+  async (input, ctx): Promise<{ items: BrowseRow[] }> => {
+    const q = channelName(input.query ?? '')
+    const all = (await ctx.db.collection('channels').list({ where: { kind: 'channel', public: true }, limit: LIMIT })) as unknown as Channel[]
+    const mine = new Set(((await ctx.db.collection('memberships').list({ where: { person: ctx.user.id }, limit: LIMIT })) as unknown as Membership[]).map((m) => m.channel))
+    const items: BrowseRow[] = []
+    for (const c of all) {
+      if (Boolean(c.archived) !== Boolean(input.archived)) continue
+      if (q && !(c.name ?? '').includes(q) && !(c.topic ?? '').toLocaleLowerCase().includes(q)) continue
+      const members = await ctx.db.collection('memberships').count({ channel: c.id })
+      const joined = mine.has(c.id)
+      items.push({ id: c.id, name: c.name ?? '', topic: c.topic ?? '', purpose: c.purpose ?? '', members, joined, archived: Boolean(c.archived), lastMessageAt: c.lastMessageAt ?? null })
+      if (items.length >= 200) break
+    }
+    return { items: items.sort((a, b) => Number(b.joined) - Number(a.joined) || b.members - a.members || a.name.localeCompare(b.name)) }
+  },
+)
+
+const channel = defineAction(
+  app,
+  { description: 'One channel or direct message: name, topic, members, the person’s role, read state and notification settings', effect: 'read', input: { id: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx): Promise<ChannelDetail> => {
+    const me = ctx.user.id
+    const c = await channelOf(ctx, input.id)
+    const members = await membersOf(ctx, c.id)
+    const own = members.find((m) => m.person === me)
+    const s = own ? await stateOf(ctx, c.id, me) : null
+    const pinned = await ctx.db.collection('messages').count({ channel: c.id, pinned: true })
+    const counts = own ? await countsOf(ctx, { person: me, channel: c.id }) : new Map<string, Counts>()
+    return {
+      ...row(c, s, me, members.map((m) => m.person), counts.get(c.id)),
+      purpose: c.purpose ?? '',
+      owner: c.owner,
+      member: Boolean(own),
+      admin: c.kind === 'channel' && Boolean(own && (own.role === 'admin' || c.owner === me)),
+      members: members.map((m) => ({ person: m.person, role: m.role })).sort((a, b) => Number(b.role === 'admin') - Number(a.role === 'admin')),
+      lastRead: s?.lastRead ?? null,
+      pinned,
+    }
+  },
+)
+
+const thread = defineAction(
+  app,
+  { description: 'The message a thread answers, also when it was deleted, so its replies can be shown below it', effect: 'read', input: { id: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx): Promise<{ root: MessageRecord }> => {
+    const m = (await ctx.db.collection('messages').get(input.id).catch(() => null)) as unknown as MessageRecord | null
+    if (!m) throw new OpenBaseError(404, 'not_found', 'No such message, or it is not shared with you')
+    const root = m.parent ? ((await ctx.db.collection('messages').get(m.parent).catch(() => null)) as unknown as MessageRecord | null) : m
+    if (!root) throw new OpenBaseError(404, 'not_found', 'No such message, or it is not shared with you')
+    return { root }
+  },
+)
+
+const extras = defineAction(
+  app,
+  {
+    description: 'For the messages on screen: the files of those that have some and how many replies the threads of the others have',
+    effect: 'read',
+    input: { files: f.json({ description: 'Ids of messages with files, at most 100' }), threads: f.json({ description: 'Ids of messages with replies, at most 100' }) },
+  },
+  async (input, ctx): Promise<Extras> => {
+    const ids = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(0, 100) : [])
+    const out: Extras = { files: {}, replies: {} }
+    for (const id of ids(input.files)) {
+      const rows = await ctx.db.collection('attachments').list({ where: { message: id }, orderBy: { field: 'createdAt' }, limit: MAX_FILES })
+      out.files[id] = rows.map((r) => r.file as FileRef).filter(Boolean)
+    }
+    for (const id of ids(input.threads)) out.replies[id] = await ctx.db.collection('messages').count({ parent: id })
+    return out
+  },
+)
+
+/* ---------- Channels ---------- */
+
+const createChannel = defineAction(
+  app,
+  {
+    description: 'Creates a channel the person manages, public for the whole workspace or private for its members, and adds the people named',
+    effect: 'write',
+    input: {
+      name: f.string({ required: true, maxLength: 80 }),
+      topic: f.string({ maxLength: 250 }),
+      purpose: f.string({ maxLength: 1000 }),
+      public: f.boolean(),
+      members: f.json({ description: 'Person ids to add, e.g. ["p1", "p2"]' }),
+    },
+  },
+  async (input, ctx) => {
+    const name = channelName(input.name)
+    if (!NAME.test(name)) throw new OpenBaseError(400, 'invalid', 'A channel name has letters, digits, - and _ only, e.g. team-nord')
+    const taken = await ctx.db.collection('channels').list({ where: { kind: 'channel', name }, limit: 1 })
+    if (taken.length) throw new OpenBaseError(409, 'conflict', `A channel named ${name} already exists`)
+    const others = personList(input.members, MAX_MEMBERS_AT_ONCE, 'members').filter((p) => p !== ctx.user.id)
+    const c = (await ctx.db.collection('channels').insert({
+      name,
+      kind: 'channel',
+      public: input.public !== false,
+      owner: ctx.user.id,
+      topic: text(input.topic, 250, 'topic'),
+      purpose: text(input.purpose, 1000, 'purpose'),
+      lastMessageAt: new Date().toISOString(),
+    })) as unknown as Channel
+    await ctx.db.collection('memberships').insert({ channel: c.id, person: ctx.user.id, role: 'admin' })
+    await ensureState(ctx, c.id, ctx.user.id)
+    for (const p of others) await ctx.db.collection('memberships').insert({ channel: c.id, person: p, role: 'member' })
+    await systemLine(ctx, c, `${await who(ctx, ctx.user.id)} hat #${name} erstellt`)
+    return { id: c.id, name }
+  },
+)
+
+const openDirect = defineAction(
+  app,
+  { description: 'Opens the direct message with one or more colleagues, creating it the first time', effect: 'write', input: { people: f.json({ required: true, description: 'Person ids, e.g. ["p1"]' }) } },
+  async (input, ctx) => {
+    const me = ctx.user.id
+    const people = [...new Set([me, ...personList(input.people, MAX_DIRECT, 'people')])]
+    if (people.length > MAX_DIRECT + 1) throw new OpenBaseError(400, 'invalid', `A direct message has at most ${MAX_DIRECT + 1} people`)
+    const known = await ctx.people.list({ ids: people, limit: people.length })
+    if (known.length !== people.length) throw new OpenBaseError(400, 'invalid', 'Everyone in a direct message must be in the workspace')
+    const key = directKey(people)
+    const found = (await ctx.db.collection('channels').list({ where: { dmKey: key }, limit: 1 }))[0]
+    if (found) return { id: found.id, created: false }
+    const c = (await ctx.db.collection('channels').insert({ kind: 'direct', public: false, owner: me, dmKey: key, lastMessageAt: new Date().toISOString() })) as unknown as Channel
+    for (const p of people) await ctx.db.collection('memberships').insert({ channel: c.id, person: p, role: 'member' })
+    await ensureState(ctx, c.id, me)
+    return { id: c.id, created: true }
+  },
+)
+
+const updateChannel = defineAction(
+  app,
+  {
+    description: 'Renames a channel or changes its topic, purpose or whether the whole workspace finds it; only its admins, the topic every member',
+    effect: 'write',
+    input: { id: f.string({ required: true, maxLength: 64 }), name: f.string({ maxLength: 80 }), topic: f.string({ maxLength: 250 }), purpose: f.string({ maxLength: 1000 }), public: f.boolean() },
+  },
+  async (input, ctx) => {
+    const c = await channelOf(ctx, input.id)
+    if (c.kind !== 'channel') throw new OpenBaseError(400, 'invalid', 'Direct messages have no name or topic')
+    writable(c)
+    if (!(await membershipOf(ctx, c.id, ctx.user.id))) throw new OpenBaseError(403, 'forbidden', 'Only members change the channel')
+    const patch: Record<string, unknown> = {}
+    const lines: string[] = []
+    if (input.name != null || input.purpose != null || input.public != null) await requireAdmin(ctx, c)
+    if (input.name != null) {
+      const name = channelName(input.name)
+      if (!NAME.test(name)) throw new OpenBaseError(400, 'invalid', 'A channel name has letters, digits, - and _ only, e.g. team-nord')
+      if (name !== c.name) {
+        const taken = await ctx.db.collection('channels').list({ where: { kind: 'channel', name }, limit: 1 })
+        if (taken.length) throw new OpenBaseError(409, 'conflict', `A channel named ${name} already exists`)
+        patch.name = name
+        lines.push(`${await who(ctx, ctx.user.id)} hat den Kanal in #${name} umbenannt`)
+      }
+    }
+    if (input.topic != null) {
+      patch.topic = text(input.topic, 250, 'topic')
+      lines.push(patch.topic ? `${await who(ctx, ctx.user.id)} hat das Thema geändert: ${patch.topic}` : `${await who(ctx, ctx.user.id)} hat das Thema entfernt`)
+    }
+    if (input.purpose != null) patch.purpose = text(input.purpose, 1000, 'purpose')
+    if (input.public != null && input.public !== Boolean(c.public)) {
+      patch.public = input.public
+      lines.push(input.public ? `${await who(ctx, ctx.user.id)} hat den Kanal öffentlich gemacht` : `${await who(ctx, ctx.user.id)} hat den Kanal privat gemacht`)
+    }
+    if (Object.keys(patch).length) await ctx.db.collection('channels').update(c.id, patch)
+    for (const l of lines) await systemLine(ctx, c, l)
+    return { id: c.id }
+  },
+)
+
+const archiveChannel = defineAction(
+  app,
+  { description: 'Archives a channel, so it stays to read and search but takes no new messages, or brings it back', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }), archived: f.boolean({ required: true }) } },
+  async (input, ctx) => {
+    const c = await channelOf(ctx, input.id)
+    await requireAdmin(ctx, c)
+    if (Boolean(c.archived) === input.archived) return { id: c.id, archived: input.archived }
+    if (!input.archived) await ctx.db.collection('channels').update(c.id, { archived: false })
+    await systemLine(ctx, c, input.archived ? `${await who(ctx, ctx.user.id)} hat den Kanal archiviert` : `${await who(ctx, ctx.user.id)} hat den Kanal wiederhergestellt`)
+    if (input.archived) await ctx.db.collection('channels').update(c.id, { archived: true })
+    return { id: c.id, archived: input.archived }
+  },
+)
+
+const joinChannel = defineAction(
+  app,
+  { description: 'Joins a public channel', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx) => {
+    const c = await channelOf(ctx, input.id)
+    if (c.kind !== 'channel' || !c.public) throw new OpenBaseError(403, 'forbidden', 'Private channels are joined only when a member adds you')
+    writable(c)
+    if (!(await membershipOf(ctx, c.id, ctx.user.id))) await join(ctx, c)
+    return { id: c.id }
+  },
+)
+
+const leaveChannel = defineAction(
+  app,
+  { description: 'Leaves a channel; the last admin hands it on first', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx) => {
+    const c = await channelOf(ctx, input.id)
+    if (c.kind === 'direct') throw new OpenBaseError(400, 'invalid', 'A direct message cannot be left; mute it instead')
+    const m = await membershipOf(ctx, c.id, ctx.user.id)
+    if (!m) return { id: c.id }
+    const members = await membersOf(ctx, c.id)
+    if (m.role === 'admin' && members.length > 1 && !members.some((x) => x.person !== m.person && x.role === 'admin')) throw new OpenBaseError(409, 'conflict', 'Make another member admin before you leave')
+    await systemLine(ctx, c, `${await who(ctx, ctx.user.id)} hat den Kanal verlassen`)
+    await ctx.db.collection('memberships').delete(m.id)
+    return { id: c.id }
+  },
+)
+
+const addMembers = defineAction(
+  app,
+  { description: 'Adds colleagues to a channel; in a private channel only its members may', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }), people: f.json({ required: true, description: 'Person ids, e.g. ["p1", "p2"]' }) } },
+  async (input, ctx) => {
+    const c = await channelOf(ctx, input.id)
+    if (c.kind === 'direct') throw new OpenBaseError(400, 'invalid', 'Start a new direct message to talk with more people')
+    writable(c)
+    if (!(await membershipOf(ctx, c.id, ctx.user.id))) throw new OpenBaseError(403, 'forbidden', 'Only members add people')
+    const people = personList(input.people, MAX_MEMBERS_AT_ONCE, 'people')
+    const known = await ctx.people.list({ ids: people, limit: Math.max(1, people.length) })
+    if (known.length !== people.length) throw new OpenBaseError(400, 'invalid', 'Only people of the workspace can be added')
+    const present = new Set((await membersOf(ctx, c.id)).map((m) => m.person))
+    const added: string[] = []
+    for (const p of people) {
+      if (present.has(p)) continue
+      await ctx.db.collection('memberships').insert({ channel: c.id, person: p, role: 'member' })
+      added.push(p)
+    }
+    if (added.length) await systemLine(ctx, c, `${await who(ctx, ctx.user.id)} hat ${await whoAll(ctx, added)} hinzugefügt`)
+    return { id: c.id, added }
+  },
+)
+
+const removeMember = defineAction(
+  app,
+  { description: 'Removes a member from a channel, or changes whether they are an admin; only admins', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }), person: f.string({ required: true, maxLength: 64 }), role: f.enum(['admin', 'member'] as const) } },
+  async (input, ctx) => {
+    const c = await channelOf(ctx, input.id)
+    await requireAdmin(ctx, c)
+    const m = await membershipOf(ctx, c.id, input.person)
+    if (!m) throw new OpenBaseError(404, 'not_found', 'This person is not a member')
+    if (input.role) {
+      if (input.role === 'member' && m.role === 'admin' && !(await membersOf(ctx, c.id)).some((x) => x.id !== m.id && x.role === 'admin')) throw new OpenBaseError(409, 'conflict', 'A channel keeps at least one admin')
+      await ctx.db.collection('memberships').update(m.id, { role: input.role })
+      return { id: c.id }
+    }
+    if (input.person === ctx.user.id) throw new OpenBaseError(400, 'invalid', 'Leave the channel instead')
+    await ctx.db.collection('memberships').delete(m.id)
+    await systemLine(ctx, c, `${await who(ctx, ctx.user.id)} hat ${await who(ctx, input.person)} entfernt`)
+    return { id: c.id }
+  },
+)
+
+/* ---------- Messages ---------- */
+
+const post = defineAction(
+  app,
+  {
+    description: 'Sends a message to a channel or direct message, or as a reply in the thread of a message, with mentions and files',
+    effect: 'write',
+    input: {
+      channel: f.string({ required: true, maxLength: 64 }),
+      text: f.string({ maxLength: MAX_TEXT }),
+      parent: f.string({ maxLength: 64 }),
+      files: f.json({ description: 'Uploads into attachments.file, e.g. [{ "id": "…", "name": "plan.pdf", "size": 1200, "contentType": "application/pdf" }]' }),
+      key: f.string({ maxLength: 80 }),
+    },
+  },
+  async (input, ctx): Promise<Posted> => {
+    const c = await channelOf(ctx, input.channel)
+    writable(c)
+    await ensureMember(ctx, c)
+    const body = text(input.text, MAX_TEXT, 'text')
+    const files = fileList(input.files)
+    if (!body && !files.length) throw new OpenBaseError(400, 'invalid', 'A message needs text or a file')
+    let parent: MessageRecord | null = null
+    if (input.parent) {
+      parent = await messageOf(ctx, input.parent)
+      if (parent.channel !== c.id) throw new OpenBaseError(400, 'invalid', 'The thread belongs to another channel')
+      if (parent.parent) parent = await messageOf(ctx, parent.parent)
+    }
+    const { people, everyone } = mentionsIn(body)
+    const members = await membersOf(ctx, c.id)
+    const reach = new Set(members.map((m) => m.person))
+    const mentions = c.public ? people : people.filter((p) => reach.has(p))
+    const m = (await ctx.db.collection('messages').insert({
+      channel: c.id,
+      author: ctx.user.id,
+      kind: 'message',
+      text: body,
+      ...(parent ? { parent: parent.id } : {}),
+      ...(files.length ? { hasFiles: true } : {}),
+      ...(mentions.length ? { mentions } : {}),
+      ...(everyone && c.kind === 'channel' ? { everyone: true } : {}),
+      ...(input.key ? { key: text(input.key, 80, 'key') } : {}),
+    })) as unknown as MessageRecord
+    try {
+      for (const file of files) await ctx.db.collection('attachments').insert({ message: m.id, channel: c.id, file })
+    } catch (err) {
+      await ctx.db.collection('messages').delete(m.id).catch(() => undefined)
+      throw err
+    }
+    const now = m.createdAt
+    if (parent) {
+      const me = ctx.user.id
+      await bumpMessage(ctx, parent.id, (root) => ({ lastReplyAt: now, repliers: [me, ...(root.repliers ?? []).filter((p) => p !== me)].slice(0, 10) }))
+    } else {
+      await ctx.db.collection('channels').update(c.id, { lastMessageAt: now })
+      await markRead(ctx, c.id, m.id, now)
+    }
+    return { id: m.id, channel: c.id, parent: parent?.id ?? null }
+  },
+)
+
+const editMessage = defineAction(
+  app,
+  { description: 'Changes the text of one of the person’s own messages', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }), text: f.string({ required: true, maxLength: MAX_TEXT }) } },
+  async (input, ctx) => {
+    const m = await messageOf(ctx, input.id)
+    if (m.author !== ctx.user.id || m.kind !== 'message') throw new OpenBaseError(403, 'forbidden', 'Only the author changes a message')
+    writable(await channelOf(ctx, m.channel))
+    const body = text(input.text, MAX_TEXT, 'text')
+    if (!body && !m.hasFiles) throw new OpenBaseError(400, 'invalid', 'A message needs text or a file; delete it instead')
+    const { people, everyone } = mentionsIn(body)
+    await ctx.db.collection('messages').update(m.id, { text: body, edited: true, mentions: people, everyone })
+    return { id: m.id }
+  },
+)
+
+const deleteMessage = defineAction(
+  app,
+  { description: 'Deletes a message: the author their own, channel admins any; a message with replies leaves a note so the thread stays', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx) => {
+    const m = await messageOf(ctx, input.id)
+    const c = await channelOf(ctx, m.channel)
+    if (m.author !== ctx.user.id) await requireAdmin(ctx, c)
+    const files = await ctx.db.collection('attachments').list({ where: { message: m.id }, limit: MAX_FILES * 2 })
+    for (const a of files) await ctx.db.collection('attachments').delete(a.id)
+    if (!m.parent && (await ctx.db.collection('messages').count({ parent: m.id })) > 0) {
+      await ctx.db.collection('messages').update(m.id, { deleted: true, text: '', hasFiles: false, reactions: {}, mentions: [], pinned: false, meetingUrl: '' })
+    } else {
+      await ctx.db.collection('messages').delete(m.id)
+    }
+    return { id: m.id, deleted: true }
+  },
+)
+
+const react = defineAction(
+  app,
+  { description: 'Adds the person’s reaction with an emoji to a message, or takes it back when it is there', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }), emoji: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx) => {
+    const emoji = input.emoji.trim()
+    if (!EMOJI.test(emoji)) throw new OpenBaseError(400, 'invalid', 'emoji must be one emoji, e.g. 👍')
+    const m = await messageOf(ctx, input.id)
+    if (m.kind === 'system') throw new OpenBaseError(400, 'invalid', 'Lines about the channel take no reactions')
+    const c = await channelOf(ctx, m.channel)
+    writable(c)
+    await ensureMember(ctx, c)
+    const me = ctx.user.id
+    let on = false
+    await bumpMessage(ctx, m.id, (cur) => {
+      const all = { ...(cur.reactions ?? {}) }
+      const people = all[emoji] ?? []
+      on = !people.includes(me)
+      if (on) {
+        if (Object.keys(all).length >= 50 && !all[emoji]) throw new OpenBaseError(409, 'conflict', 'A message takes at most 50 different reactions')
+        all[emoji] = [me, ...people]
+      } else {
+        const rest = people.filter((p) => p !== me)
+        if (rest.length) all[emoji] = rest
+        else delete all[emoji]
+      }
+      return { reactions: all }
+    })
+    return { id: m.id, emoji, on }
+  },
+)
+
+const pinMessage = defineAction(
+  app,
+  { description: 'Pins a message to its channel for everyone, or unpins it', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }), pinned: f.boolean({ required: true }) } },
+  async (input, ctx) => {
+    const m = await messageOf(ctx, input.id)
+    const c = await channelOf(ctx, m.channel)
+    writable(c)
+    if (!(await membershipOf(ctx, c.id, ctx.user.id))) throw new OpenBaseError(403, 'forbidden', 'Only members pin messages')
+    if (Boolean(m.pinned) !== input.pinned) {
+      await ctx.db.collection('messages').update(m.id, { pinned: input.pinned })
+      if (input.pinned) await systemLine(ctx, c, `${await who(ctx, ctx.user.id)} hat eine Nachricht angeheftet`)
+    }
+    return { id: m.id, pinned: input.pinned }
+  },
+)
+
+const saveMessage = defineAction(
+  app,
+  { description: 'Saves a message for later in the person’s own list, or takes it off', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }), saved: f.boolean({ required: true }) } },
+  async (input, ctx) => {
+    const m = await messageOf(ctx, input.id)
+    const me = ctx.user.id
+    const found = (await ctx.db.collection('saved').list({ where: { person: me, message: m.id }, limit: 1 }))[0]
+    if (input.saved && !found) await ctx.db.collection('saved').insert({ person: me, message: m.id, channel: m.channel })
+    if (!input.saved && found) await ctx.db.collection('saved').delete(found.id)
+    return { id: m.id, saved: input.saved }
+  },
+)
+
+/* ---------- Read state and settings ---------- */
+
+async function markRead(ctx: Ctx, channel: string, message: string, at: string): Promise<void> {
+  const me = ctx.user.id
+  const s = await ensureState(ctx, channel, me)
+  if (s.lastReadAt && s.lastReadAt > at) return
+  if (s.lastRead !== message) await ctx.db.collection('states').update(s.id, { lastRead: message, lastReadAt: at })
+  const open = (await countsOf(ctx, { person: me, channel })).get(channel)
+  if (open && (open.unread || open.mentions)) await ctx.db.collection('unread').post([{ person: me, channel, count: -open.unread, mentions: -open.mentions }])
+}
+
+const read = defineAction(
+  app,
+  { description: 'Remembers the newest message the person has seen in a conversation, so it no longer counts as unread', effect: 'write', input: { channel: f.string({ required: true, maxLength: 64 }), message: f.string({ required: true, maxLength: 64 }) } },
+  async (input, ctx) => {
+    const c = await channelOf(ctx, input.channel)
+    if (!(await membershipOf(ctx, c.id, ctx.user.id))) return { channel: c.id }
+    const m = (await ctx.db.collection('messages').get(input.message).catch(() => null)) as unknown as MessageRecord | null
+    if (!m || m.channel !== c.id) throw new OpenBaseError(404, 'not_found', 'No such message in this conversation')
+    await markRead(ctx, c.id, m.id, m.createdAt)
+    return { channel: c.id }
+  },
+)
+
+const settings = defineAction(
+  app,
+  {
+    description: 'The person’s own settings for a conversation: starred, muted, and whether to be notified about every message, mentions only or nothing',
+    effect: 'write',
+    input: { channel: f.string({ required: true, maxLength: 64 }), starred: f.boolean(), muted: f.boolean(), notify: f.enum(['all', 'mentions', 'nothing'] as const) },
+  },
+  async (input, ctx) => {
+    const c = await channelOf(ctx, input.channel)
+    if (!(await membershipOf(ctx, c.id, ctx.user.id))) throw new OpenBaseError(403, 'forbidden', 'Join the channel first')
+    const s = await ensureState(ctx, c.id, ctx.user.id)
+    const patch: Record<string, unknown> = {}
+    if (input.starred != null) patch.starred = input.starred
+    if (input.muted != null) patch.muted = input.muted
+    if (input.notify != null) patch.notify = input.notify
+    if (Object.keys(patch).length) await ctx.db.collection('states').update(s.id, patch)
+    return { channel: c.id }
+  },
+)
+
+/* ---------- Meetings ---------- */
+
+const startMeeting = defineAction(
+  app,
+  {
+    description: 'Starts a video meeting for a conversation, now or at a planned time, through the workspace’s meeting app, and posts it there so everyone can join',
+    effect: 'write',
+    input: { channel: f.string({ required: true, maxLength: 64 }), title: f.string({ maxLength: 200 }), start: f.datetime(), end: f.datetime(), parent: f.string({ maxLength: 64 }) },
+  },
+  async (input, ctx): Promise<Meeting> => {
+    const c = await channelOf(ctx, input.channel)
+    writable(c)
+    await ensureMember(ctx, c)
+    if (input.start && input.end && input.end < input.start) throw new OpenBaseError(400, 'invalid', 'The meeting must not end before it starts')
+    const title = text(input.title, 200, 'title') || (c.kind === 'channel' ? `#${c.name ?? ''}` : 'Besprechung')
+    const made = await ctx.formats.call('meeting@1', 'schedule', { title, ...(input.start ? { start: input.start } : {}), ...(input.end ? { end: input.end } : {}) })
+    if (made.status === 'none') throw new OpenBaseError(409, 'conflict', 'No meeting app is installed in this workspace; ask an admin to install OpenMeet')
+    const parent = input.parent ? await messageOf(ctx, input.parent) : null
+    if (parent && parent.channel !== c.id) throw new OpenBaseError(400, 'invalid', 'The thread belongs to another channel')
+    const m = (await ctx.db.collection('messages').insert({
+      channel: c.id,
+      author: ctx.user.id,
+      kind: 'meeting',
+      text: title,
+      meeting: made.result.id,
+      meetingUrl: made.result.joinUrl,
+      ...(input.start ? { meetingStart: input.start } : {}),
+      ...(parent ? { parent: parent.id } : {}),
+    })) as unknown as MessageRecord
+    if (parent) {
+      const me = ctx.user.id
+      await bumpMessage(ctx, parent.id, (root) => ({ lastReplyAt: m.createdAt, repliers: [me, ...(root.repliers ?? []).filter((p) => p !== me)].slice(0, 10) }))
+    } else {
+      await ctx.db.collection('channels').update(c.id, { lastMessageAt: m.createdAt })
+    }
+    return { message: m.id, joinUrl: made.result.joinUrl, guestUrl: made.result.guestUrl ?? null }
+  },
+)
+
+/* ---------- Unread and notifications ---------- */
+
+async function names(ctx: Ctx, ids: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter(Boolean))]
+  if (!unique.length) return new Map()
+  const people = await ctx.people.list({ ids: unique, limit: unique.length }).catch(() => [])
+  return new Map(people.map((p) => [p.id, p.name]))
+}
+
+function wantsNotice(s: State | null, direct: boolean, mentioned: boolean): boolean {
+  if (s?.muted) return mentioned && direct
+  const notify = s?.notify ?? (direct ? 'all' : 'mentions')
+  if (notify === 'nothing') return false
+  return direct || mentioned || notify === 'all'
+}
+
+const delivered = defineTrigger(
+  app,
+  { on: { collection: 'messages', event: 'created' }, as: 'app', description: 'Counts a new message as unread for the other members and notifies those who want to hear about it' },
+  async (e, ctx) => {
+    if (e.kind !== 'record') return
+    const m = (await ctx.db.collection('messages').get(e.recordId)) as unknown as MessageRecord | null
+    if (!m || m.kind === 'system' || m.deleted) return
+    const c = (await ctx.db.collection('channels').get(m.channel)) as unknown as Channel | null
+    if (!c) return
+    const direct = c.kind === 'direct'
+    const members = await membersOf(ctx, c.id)
+    const states = new Map(((await ctx.db.collection('states').list({ where: { channel: c.id }, limit: LIMIT })) as unknown as State[]).map((s) => [s.person, s]))
+    const mentioned = new Set(m.mentions ?? [])
+    const root = m.parent ? ((await ctx.db.collection('messages').get(m.parent)) as unknown as MessageRecord | null) : null
+    const followers = new Set(root ? [root.author, ...(root.repliers ?? []), ...(root.mentions ?? [])] : [])
+    const to: string[] = []
+    const entries: { person: string; channel: string; count: number; mentions: number }[] = []
+    for (const member of members) {
+      const p = member.person
+      if (p === m.author) continue
+      const named = mentioned.has(p) || Boolean(m.everyone)
+      const s = states.get(p) ?? null
+      if (!root) {
+        if (s?.lastReadAt && s.lastReadAt >= m.createdAt) continue
+        entries.push({ person: p, channel: c.id, count: 1, mentions: named || direct ? 1 : 0 })
+        if (wantsNotice(s, direct, named)) to.push(p)
+      } else if ((followers.has(p) || named) && !s?.muted && s?.notify !== 'nothing') {
+        to.push(p)
+      }
+    }
+    for (let i = 0; i < entries.length; i += 100) await ctx.db.collection('unread').post(entries.slice(i, i + 100))
+    if (c.public) for (const p of mentioned) if (p !== m.author && !members.some((x) => x.person === p)) to.push(p)
+    if (!to.length) return
+    const who = (await names(ctx, [m.author])).get(m.author) || 'Jemand'
+    const where = direct ? who : `${who} in #${c.name ?? ''}`
+    const title = root ? `${where} (Thread)` : where
+    const body = m.kind === 'meeting' ? `Besprechung: ${m.text ?? ''}` : plainText(m.text ?? '') || (m.hasFiles ? 'Datei' : '')
+    const path = root ? `/t/${root.id}/m/${m.id}` : `/c/${c.id}/m/${m.id}`
+    await ctx.notify({ to: [...new Set(to)].slice(0, 500), record: { collection: 'messages', id: m.id }, title, body, path, key: `message:${m.id}`, group: `channel:${c.id}` })
+  },
+)
+
+export default createWorker(app, {
+  actions: {
+    sidebar,
+    browse,
+    channel,
+    thread,
+    extras,
+    createChannel,
+    openDirect,
+    updateChannel,
+    archiveChannel,
+    joinChannel,
+    leaveChannel,
+    addMembers,
+    removeMember,
+    post,
+    editMessage,
+    deleteMessage,
+    react,
+    pinMessage,
+    saveMessage,
+    read,
+    settings,
+    startMeeting,
+  },
+  triggers: { delivered },
+})
