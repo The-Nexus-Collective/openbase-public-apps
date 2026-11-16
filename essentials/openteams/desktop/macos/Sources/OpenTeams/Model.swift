@@ -148,7 +148,7 @@ final class AppModel {
     static let assistantAll = "assistant:all"
 
     /// The sidebar's tag of the assistant (none) or of one of its chats.
-    static func assistantTag(_ chat: String?) -> String { chat.map { "assistant:chat:\($0)" } ?? "assistant" }
+    nonisolated static func assistantTag(_ chat: String?) -> String { chat.map { "assistant:chat:\($0)" } ?? "assistant" }
 
     /// What the sidebar shows selected.
     var selection: String? {
