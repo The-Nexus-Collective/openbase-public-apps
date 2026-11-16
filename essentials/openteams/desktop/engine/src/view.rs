@@ -97,7 +97,15 @@ pub struct SidebarView {
 pub enum SpanKind {
     Text,
     Bold,
+    Italic,
+    Strike,
     Code,
+    /// A block of code on lines of its own, drawn in a box.
+    CodeBlock,
+    /// Starts a quoted line; the line up to the next break is the quote.
+    Quote,
+    /// Starts a list item.
+    Bullet,
     Mention,
     /// A mention of the person themselves.
     MentionMe,
@@ -276,6 +284,47 @@ pub struct ConversationView {
     pub typing: Option<String>,
     pub placeholder: String,
     pub scroll: ScrollTarget,
+    /// Files in the composer, waiting to go with the next message.
+    pub attachments: Vec<AttachmentView>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AttachmentState {
+    Uploading,
+    Ready,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AttachmentView {
+    pub id: String,
+    pub name: String,
+    pub size: String,
+    /// An image, shown small from `path` on this computer.
+    pub image: bool,
+    pub path: String,
+    pub state: AttachmentState,
+    pub error: Option<String>,
+}
+
+pub fn attachment(a: &crate::outbox::Attachment) -> AttachmentView {
+    use crate::outbox::Upload;
+    AttachmentView {
+        id: a.local.clone(),
+        name: a.name.clone(),
+        size: model::size(a.size),
+        image: a.content_type.starts_with("image/") && a.content_type != "image/svg+xml",
+        path: a.path.clone(),
+        state: match a.upload {
+            Upload::Busy => AttachmentState::Uploading,
+            Upload::Done(_) => AttachmentState::Ready,
+            Upload::Failed(_) => AttachmentState::Failed,
+        },
+        error: match &a.upload {
+            Upload::Failed(e) => Some(e.clone()),
+            _ => None,
+        },
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -399,7 +448,12 @@ impl Ctx<'_> {
             .map(|p| match p {
                 Piece::Text(t) => span(SpanKind::Text, t, ""),
                 Piece::Bold(t) => span(SpanKind::Bold, t, ""),
+                Piece::Italic(t) => span(SpanKind::Italic, t, ""),
+                Piece::Strike(t) => span(SpanKind::Strike, t, ""),
                 Piece::Code(t) => span(SpanKind::Code, t, ""),
+                Piece::CodeBlock(t) => span(SpanKind::CodeBlock, t, ""),
+                Piece::Quote => span(SpanKind::Quote, String::new(), ""),
+                Piece::Bullet => span(SpanKind::Bullet, "•".into(), ""),
                 Piece::Everyone(t) => span(SpanKind::Everyone, t, ""),
                 Piece::Mention { name, person } => {
                     let shown = self.people.get(&person).map(|p| p.name.clone()).filter(|n| !n.is_empty()).unwrap_or(name);
@@ -603,7 +657,12 @@ fn pending(ctx: &Ctx, p: &Pending) -> MessageView {
         replies: 0,
         repliers: Vec::new(),
         last_reply: None,
-        files: Vec::new(),
+        files: p
+            .files
+            .iter()
+            .filter_map(|f| serde_json::from_value::<model::FileRef>(f.clone()).ok())
+            .map(|f| FileView { id: f.id, name: f.name, size: model::size(f.size), content_type: f.content_type, image: false, preview: None })
+            .collect(),
         links: Vec::new(),
         edited: false,
         deleted: false,

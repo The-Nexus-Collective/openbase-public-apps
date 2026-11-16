@@ -3,6 +3,7 @@
 //! again, with the same idempotency key, so it never posts twice.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::model::Message;
 
@@ -23,6 +24,27 @@ impl ConvKey {
     }
 }
 
+/// A file the person put into the composer, uploading or uploaded.
+#[derive(Debug, Clone)]
+pub struct Attachment {
+    /// Chosen here, so the composer can name it before the server knows it.
+    pub local: String,
+    pub name: String,
+    pub size: u64,
+    pub content_type: String,
+    /// Where it is on this computer.
+    pub path: String,
+    pub upload: Upload,
+}
+
+#[derive(Debug, Clone)]
+pub enum Upload {
+    Busy,
+    /// The file reference the server answered.
+    Done(Value),
+    Failed(String),
+}
+
 /// What is kept of a pending message.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +58,9 @@ pub struct Saved {
     pub key: String,
     #[serde(default)]
     pub also_in_channel: bool,
+    /// The uploaded files it carries, as the `post` action takes them.
+    #[serde(default)]
+    pub files: Vec<Value>,
     #[serde(default)]
     pub created_at: String,
     /// The server refused it with this sentence; it waits for Retry or Discard.
@@ -60,6 +85,7 @@ pub struct Pending {
     pub key: String,
     pub text: String,
     pub also_in_channel: bool,
+    pub files: Vec<Value>,
     pub created_at: String,
     pub state: State,
     pub tries: u32,
@@ -69,13 +95,14 @@ pub struct Pending {
 }
 
 impl Pending {
-    pub fn new(person: String, conv: ConvKey, key: String, text: String, also_in_channel: bool) -> Pending {
+    pub fn new(person: String, conv: ConvKey, key: String, text: String, also_in_channel: bool, files: Vec<Value>) -> Pending {
         Pending {
             person,
             conv,
             key,
             text,
             also_in_channel,
+            files,
             created_at: crate::time::now(),
             state: State::Sending,
             tries: 0,
@@ -96,6 +123,7 @@ impl Pending {
             key: s.key,
             text: s.text,
             also_in_channel: s.also_in_channel,
+            files: s.files,
             created_at: s.created_at,
             state,
             tries: 0,
@@ -112,6 +140,7 @@ impl Pending {
             text: self.text.clone(),
             key: self.key.clone(),
             also_in_channel: self.also_in_channel,
+            files: self.files.clone(),
             created_at: self.created_at.clone(),
             failed: match &self.state {
                 State::Failed(e) => Some(e.clone()),
@@ -152,6 +181,7 @@ mod tests {
             also_in_channel: true,
             created_at: "2026-11-15T10:00:00Z".into(),
             failed: None,
+            files: Vec::new(),
         };
         let p = Pending::restored(saved.clone());
         assert_eq!(p.state, State::Waiting);
@@ -164,7 +194,7 @@ mod tests {
 
     #[test]
     fn retries_wait_longer_each_time() {
-        let mut p = Pending::new("p".into(), ConvKey { channel: "c".into(), thread: None }, "k".into(), "x".into(), false);
+        let mut p = Pending::new("p".into(), ConvKey { channel: "c".into(), thread: None }, "k".into(), "x".into(), false, Vec::new());
         p.later(10.0);
         assert_eq!((p.state.clone(), p.next_try), (State::Waiting, 12.0));
         p.later(12.0);

@@ -219,24 +219,63 @@ internal static class Ui
         return t;
     }
 
-    /// A message's text from the engine's styled runs.
+    /// A message's text from the engine's styled runs; a code block gets a paragraph and a box of
+    /// its own, a quoted line a bar and quieter text.
     public static RichTextBlock Rich(Span[] spans, Brush? color = null, int maxLines = 0)
     {
         var block = new RichTextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 21, MaxLines = maxLines };
         if (color != null) block.Foreground = color;
+        var mono = new FontFamily("Cascadia Mono, Consolas");
         var p = new Paragraph();
+        var quoted = false;
+        var afterCode = false;
         foreach (var span in spans)
         {
+            if (afterCode && span.Kind == SpanKind.Break) continue;
+            afterCode = false;
             switch (span.Kind)
             {
                 case SpanKind.Text:
-                    p.Inlines.Add(new Run { Text = span.Text });
+                    p.Inlines.Add(quoted ? new Run { Text = span.Text, Foreground = Secondary } : new Run { Text = span.Text });
                     break;
                 case SpanKind.Bold:
                     p.Inlines.Add(new Run { Text = span.Text, FontWeight = FontWeights.Bold });
                     break;
+                case SpanKind.Italic:
+                    p.Inlines.Add(new Run { Text = span.Text, FontStyle = Windows.UI.Text.FontStyle.Italic });
+                    break;
+                case SpanKind.Strike:
+                    p.Inlines.Add(new Run { Text = span.Text, TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough });
+                    break;
                 case SpanKind.Code:
-                    p.Inlines.Add(new Run { Text = span.Text, FontFamily = new FontFamily("Cascadia Mono, Consolas"), Foreground = new SolidColorBrush(Color.FromArgb(255, 0xC0, 0x26, 0x6D)) });
+                    p.Inlines.Add(new Run { Text = span.Text, FontFamily = mono, Foreground = new SolidColorBrush(Color.FromArgb(255, 0xC0, 0x26, 0x6D)) });
+                    break;
+                case SpanKind.CodeBlock:
+                    while (p.Inlines.LastOrDefault() is LineBreak) p.Inlines.RemoveAt(p.Inlines.Count - 1);
+                    if (p.Inlines.Count > 0) block.Blocks.Add(p);
+                    var code = new Paragraph { Margin = new Thickness(0, 4, 0, 4) };
+                    code.Inlines.Add(new InlineUIContainer
+                    {
+                        Child = new Border
+                        {
+                            Child = new TextBlock { Text = span.Text, FontFamily = mono, FontSize = 13, IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap },
+                            Background = Subtle,
+                            BorderBrush = Stroke,
+                            BorderThickness = new Thickness(1),
+                            CornerRadius = new CornerRadius(6),
+                            Padding = new Thickness(10, 8, 10, 8),
+                        },
+                    });
+                    block.Blocks.Add(code);
+                    p = new Paragraph();
+                    afterCode = true;
+                    break;
+                case SpanKind.Quote:
+                    quoted = true;
+                    p.Inlines.Add(new Run { Text = "\u258D ", Foreground = Tertiary });
+                    break;
+                case SpanKind.Bullet:
+                    p.Inlines.Add(new Run { Text = "  \u2022  ", Foreground = Secondary });
                     break;
                 case SpanKind.Mention:
                 case SpanKind.Everyone:
@@ -252,6 +291,7 @@ internal static class Ui
                     p.Inlines.Add(link);
                     break;
                 case SpanKind.Break:
+                    quoted = false;
                     p.Inlines.Add(new LineBreak());
                     break;
                 case SpanKind.Match:
@@ -259,7 +299,7 @@ internal static class Ui
                     break;
             }
         }
-        block.Blocks.Add(p);
+        if (p.Inlines.Count > 0 || block.Blocks.Count == 0) block.Blocks.Add(p);
         return block;
     }
 

@@ -166,7 +166,12 @@ extension Span {
         switch kind {
         case .text, .everyone, .match: return text
         case .bold: return "**\(text)**"
+        case .italic: return "_\(text)_"
+        case .strike: return "~~\(text)~~"
         case .code: return "`\(text)`"
+        case .codeBlock: return "```\n\(text)\n```"
+        case .quote: return "> "
+        case .bullet: return "- "
         case .mention, .mentionMe: return "@[\(text.hasPrefix("@") ? String(text.dropFirst()) : text)](person:\(target))"
         case .link: return text == target ? target : "[\(text)](\(target))"
         case .break: return "\n"

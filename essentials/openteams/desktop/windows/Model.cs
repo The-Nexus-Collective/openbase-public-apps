@@ -133,7 +133,12 @@ internal static class Views
     public static string Raw(this MessageView m) => string.Concat(m.Spans.Select(s => s.Kind switch
     {
         SpanKind.Bold => $"**{s.Text}**",
+        SpanKind.Italic => $"_{s.Text}_",
+        SpanKind.Strike => $"~~{s.Text}~~",
         SpanKind.Code => $"`{s.Text}`",
+        SpanKind.CodeBlock => $"```\n{s.Text}\n```",
+        SpanKind.Quote => "> ",
+        SpanKind.Bullet => "- ",
         SpanKind.Mention or SpanKind.MentionMe => $"@[{s.Text.TrimStart('@')}](person:{s.Target})",
         SpanKind.Link => s.Text == s.Target ? s.Target : $"[{s.Text}]({s.Target})",
         SpanKind.Break => "\n",

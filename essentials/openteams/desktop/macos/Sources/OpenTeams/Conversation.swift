@@ -15,7 +15,7 @@ struct ConversationPane: View {
                         .id(conv.channel)
                         .transition(.opacity.animation(.easeOut(duration: 0.16)))
                     if conv.member {
-                        Composer(thread: false, placeholder: conv.placeholder, channel: conv.channel, typing: conv.typing, lastMine: conv.lastMine)
+                        Composer(thread: false, placeholder: conv.placeholder, channel: conv.channel, typing: conv.typing, lastMine: conv.lastMine, attachments: conv.attachments)
                     } else {
                         JoinBar(channel: conv.channel, title: conv.title)
                     }
@@ -205,7 +205,7 @@ struct ThreadPane: View {
                 .padding(.vertical, 10)
                 Divider()
                 MessageList(conv: thread, thread: true)
-                Composer(thread: true, placeholder: thread.placeholder, channel: thread.channel, typing: thread.typing, lastMine: thread.lastMine)
+                Composer(thread: true, placeholder: thread.placeholder, channel: thread.channel, typing: thread.typing, lastMine: thread.lastMine, attachments: thread.attachments)
             }
         } else {
             Color.clear
@@ -831,25 +831,78 @@ struct EditBox: View {
     }
 }
 
-/// A message's text from the engine's styled runs.
+/// A message's text from the engine's styled runs; code blocks stand apart in boxes.
 struct RichText: View {
     let spans: [Span]
 
-    var body: some View {
-        Text(attributed).lineSpacing(2.5).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+    private enum Block {
+        case text([Span])
+        case code(String)
     }
 
-    private var attributed: AttributedString {
+    var body: some View {
+        let blocks = Self.blocks(spans)
+        if blocks.count == 1, case .text(let runs) = blocks[0] {
+            paragraph(runs)
+        } else {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(blocks.indices, id: \.self) { index in
+                    switch blocks[index] {
+                    case .text(let runs): paragraph(runs)
+                    case .code(let code): CodeBox(code: code)
+                    }
+                }
+            }
+        }
+    }
+
+    private func paragraph(_ runs: [Span]) -> some View {
+        Text(Self.attributed(runs)).lineSpacing(2.5).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private static func blocks(_ spans: [Span]) -> [Block] {
+        var out: [Block] = []
+        var runs: [Span] = []
+        for span in spans {
+            if span.kind == .codeBlock {
+                while runs.last?.kind == .break { runs.removeLast() }
+                if !runs.isEmpty { out.append(.text(runs)) }
+                runs = []
+                out.append(.code(span.text))
+            } else if span.kind == .break, runs.isEmpty, case .code = out.last {
+                continue
+            } else {
+                runs.append(span)
+            }
+        }
+        if !runs.isEmpty || out.isEmpty { out.append(.text(runs)) }
+        return out
+    }
+
+    private static func attributed(_ spans: [Span]) -> AttributedString {
         var out = AttributedString()
+        var quoted = false
         for span in spans {
             var part = AttributedString(span.kind == .break ? "\n" : span.text)
             switch span.kind {
-            case .text, .break: break
+            case .text:
+                if quoted { part.foregroundColor = Color.secondary }
+            case .break:
+                quoted = false
             case .bold: part.font = .body.bold()
-            case .code:
+            case .italic: part.font = .body.italic()
+            case .strike: part.strikethroughStyle = .single
+            case .code, .codeBlock:
                 part.font = .system(.body, design: .monospaced)
                 part.backgroundColor = Color.primary.opacity(0.07)
                 part.foregroundColor = Color.pink
+            case .quote:
+                quoted = true
+                part = AttributedString("▍ ")
+                part.foregroundColor = Color.secondary.opacity(0.6)
+            case .bullet:
+                part = AttributedString("  •  ")
+                part.foregroundColor = Color.secondary
             case .mention, .everyone:
                 part.foregroundColor = Color.accentColor
                 part.backgroundColor = Color.accentColor.opacity(0.12)
@@ -868,6 +921,23 @@ struct RichText: View {
             out.append(part)
         }
         return out
+    }
+}
+
+/// A block of code, monospaced in a quiet box that keeps its lines.
+struct CodeBox: View {
+    let code: String
+
+    var body: some View {
+        Text(code)
+            .font(.system(.callout, design: .monospaced))
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.secondary.opacity(0.25)))
     }
 }
 

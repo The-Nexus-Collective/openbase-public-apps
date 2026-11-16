@@ -179,6 +179,35 @@ fn profile_pictures_come_to_this_computer_and_the_initials_stay_without_one() {
 }
 
 #[test]
+fn a_file_put_into_the_composer_goes_with_the_message() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    engine.open(demo::BUSY.into());
+    until(&engine, &rx, "the busy channel", |e| e.conversation().filter(|c| c.channel == demo::BUSY && c.fresh));
+
+    let path = std::env::temp_dir().join(format!("openteams-attach-{}.png", std::process::id()));
+    std::fs::write(&path, b"\x89PNG not really").unwrap();
+    engine.attach_file(false, path.to_string_lossy().into());
+    let ready = until(&engine, &rx, "the uploaded file", |e| {
+        e.conversation().and_then(|c| c.attachments.first().cloned()).filter(|a| a.state == view::AttachmentState::Ready)
+    });
+    assert!(ready.image);
+    assert!(ready.name.ends_with(".png"));
+
+    engine.send_message(false, String::new(), false);
+    // The sample colleague writes here all the time, so the message need not be the last one.
+    let sent = until(&engine, &rx, "the message with the file", |e| {
+        e.conversation().and_then(|c| {
+            c.messages.into_iter().rev().find(|m| m.mine && m.delivery == Delivery::Delivered && m.files.iter().any(|f| f.name == ready.name))
+        })
+    });
+    assert_eq!(sent.files[0].name, ready.name);
+    assert_eq!(sent.files[0].content_type, "image/png");
+    assert!(engine.conversation().unwrap().attachments.is_empty(), "the composer is empty again");
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
 fn a_workspace_without_openteams_stays_out_of_the_rail() {
     let (engine, rx) = demo();
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));

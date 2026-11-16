@@ -25,6 +25,8 @@ pub trait Backend: Send + Sync {
     fn file(&self, id: &str) -> Result<Vec<u8>>;
     /// A profile picture's bytes from [`AppPerson::image`].
     fn person_image(&self, link: &str) -> Result<Vec<u8>>;
+    /// Stores a file for one of the app's file fields; answers the file reference.
+    fn upload(&self, collection: &str, field: &str, name: &str, content_type: &str, bytes: &[u8]) -> Result<Value>;
 }
 
 pub const SLUG: &str = "openteams";
@@ -76,6 +78,10 @@ impl Backend for Server {
 
     fn person_image(&self, link: &str) -> Result<Vec<u8>> {
         self.client.person_image(link)
+    }
+
+    fn upload(&self, collection: &str, field: &str, name: &str, content_type: &str, bytes: &[u8]) -> Result<Value> {
+        self.client.upload(collection, field, name, content_type, bytes)
     }
 
     /// The app's word search, which [`AppClient`] does not offer: one app session for the call,

@@ -312,7 +312,15 @@ pub fn insert_at(text: &mut String, at: usize, insert: &str) -> usize {
 pub enum Piece {
     Text(String),
     Bold(String),
+    Italic(String),
+    Strike(String),
     Code(String),
+    /// A fenced block of code, kept as written.
+    CodeBlock(String),
+    /// Starts a quoted line (`> `).
+    Quote,
+    /// Starts a list item (`- ` or `* `).
+    Bullet,
     Mention {
         name: String,
         person: String,
@@ -326,8 +334,70 @@ pub enum Piece {
     Break,
 }
 
-/// Splits a message's text into what is drawn: mentions, links, bold and code runs, line breaks.
+/// Splits a message's text into what is drawn: code blocks, quoted lines and list items, and in
+/// each line mentions, links, bold, italic, struck and code runs.
 pub fn pieces(text: &str) -> Vec<Piece> {
+    let mut out = Vec::new();
+    let mut lines = text.split('\n');
+    let mut first = true;
+    while let Some(line) = lines.next() {
+        if !std::mem::take(&mut first) {
+            out.push(Piece::Break);
+        }
+        if let Some(after) = line.trim_start().strip_prefix("```") {
+            if let Some(inner) = after.strip_suffix("```") {
+                out.push(Piece::CodeBlock(inner.to_string()));
+                continue;
+            }
+            let language = !after.is_empty() && after.chars().all(|c| c.is_ascii_alphanumeric() || "+-#_.".contains(c));
+            let mut body: Vec<&str> = if after.trim().is_empty() || language { Vec::new() } else { vec![after] };
+            for l in lines.by_ref() {
+                if let Some(head) = l.trim_end().strip_suffix("```") {
+                    if !head.trim().is_empty() {
+                        body.push(head);
+                    }
+                    break;
+                }
+                body.push(l);
+            }
+            out.push(Piece::CodeBlock(body.join("\n")));
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("> ").or((line == ">").then_some("")) {
+            out.push(Piece::Quote);
+            out.extend(inline(rest));
+        } else if let Some(rest) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")).or_else(|| line.strip_prefix("• ")) {
+            out.push(Piece::Bullet);
+            out.extend(inline(rest));
+        } else {
+            out.extend(inline(line));
+        }
+    }
+    out
+}
+
+/// `marker` text `marker` at the start of `rest`, after a word boundary and before one: the text
+/// and how many bytes it takes.
+fn delimited<'a>(rest: &'a str, marker: &str, before: Option<char>) -> Option<(&'a str, usize)> {
+    if before.is_some_and(char::is_alphanumeric) {
+        return None;
+    }
+    let body = rest.strip_prefix(marker)?;
+    let end = body.find(marker)?;
+    let inner = &body[..end];
+    let after = body[end + marker.len()..].chars().next();
+    if inner.is_empty()
+        || inner.starts_with(char::is_whitespace)
+        || inner.ends_with(char::is_whitespace)
+        || inner.contains('\n')
+        || after.is_some_and(char::is_alphanumeric)
+    {
+        return None;
+    }
+    Some((inner, marker.len() * 2 + end))
+}
+
+fn inline(text: &str) -> Vec<Piece> {
     let mut out = Vec::new();
     let mut plain = String::new();
     let flush = |plain: &mut String, out: &mut Vec<Piece>| {
@@ -379,6 +449,20 @@ pub fn pieces(text: &str) -> Vec<Piece> {
             rest = &body[end + 2..];
             continue;
         }
+        if let Some((inner, used)) = delimited(rest, "~~", plain.chars().last()) {
+            flush(&mut plain, &mut out);
+            out.push(Piece::Strike(inner.to_string()));
+            rest = &rest[used..];
+            continue;
+        }
+        if !rest.starts_with("**")
+            && let Some((inner, used)) = delimited(rest, "_", plain.chars().last()).or_else(|| delimited(rest, "*", plain.chars().last()))
+        {
+            flush(&mut plain, &mut out);
+            out.push(Piece::Italic(inner.to_string()));
+            rest = &rest[used..];
+            continue;
+        }
         if let Some(body) = rest.strip_prefix('`')
             && let Some(end) = body.find('`')
             && end > 0
@@ -426,7 +510,10 @@ pub fn plain(text: &str) -> String {
     let mut out = String::new();
     for p in pieces(text) {
         match p {
-            Piece::Text(t) | Piece::Bold(t) | Piece::Code(t) | Piece::Everyone(t) => out.push_str(&t),
+            Piece::Text(t) | Piece::Bold(t) | Piece::Italic(t) | Piece::Strike(t) | Piece::Code(t) | Piece::CodeBlock(t) | Piece::Everyone(t) => {
+                out.push_str(&t)
+            }
+            Piece::Quote | Piece::Bullet => out.push(' '),
             Piece::Mention { name, .. } => {
                 out.push('@');
                 out.push_str(&name);
@@ -467,6 +554,39 @@ pub fn channel_name(raw: &str) -> String {
 }
 
 /// A file size as people read it.
+/// Text with `\n` between its lines, whichever breaks the text field wrote (WinUI writes `\r`).
+pub fn lines(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// The type a file is uploaded as, from its name.
+pub fn content_type_of(name: &str) -> &'static str {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "heic" => "image/heic",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "txt" | "log" => "text/plain",
+        "md" => "text/markdown",
+        "csv" => "text/csv",
+        "json" => "application/json",
+        "zip" => "application/zip",
+        "mp4" => "video/mp4",
+        "mov" => "video/quicktime",
+        "mp3" => "audio/mpeg",
+        "m4a" => "audio/mp4",
+        "wav" => "audio/wav",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        _ => "application/octet-stream",
+    }
+}
+
 pub fn size(bytes: u64) -> String {
     match bytes {
         b if b >= 1 << 30 => format!("{:.1} GB", b as f64 / (1u64 << 30) as f64),
@@ -508,6 +628,48 @@ mod tests {
             ]
         );
         assert_eq!(pieces("mail@example.com [x] (y) **"), vec![Piece::Text("mail@example.com [x] (y) **".into())]);
+    }
+
+    #[test]
+    fn italic_and_struck_runs_need_word_boundaries() {
+        assert_eq!(
+            pieces("_ja_ und *so* und ~~alt~~"),
+            vec![
+                Piece::Italic("ja".into()),
+                Piece::Text(" und ".into()),
+                Piece::Italic("so".into()),
+                Piece::Text(" und ".into()),
+                Piece::Strike("alt".into()),
+            ]
+        );
+        for plain in ["snake_case_name", "2 * 3 * 4", "_ offen", "~~", "a~~b~~c"] {
+            assert_eq!(pieces(plain), vec![Piece::Text(plain.into())], "{plain}");
+        }
+        assert_eq!(pieces("**fett**"), vec![Piece::Bold("fett".into())]);
+    }
+
+    #[test]
+    fn blocks_come_from_whole_lines() {
+        assert_eq!(
+            pieces("> zitiert\n- eins\n* zwei\n```rust\nlet a = 1;\n**kein fett**\n```\nweiter"),
+            vec![
+                Piece::Quote,
+                Piece::Text("zitiert".into()),
+                Piece::Break,
+                Piece::Bullet,
+                Piece::Text("eins".into()),
+                Piece::Break,
+                Piece::Bullet,
+                Piece::Text("zwei".into()),
+                Piece::Break,
+                Piece::CodeBlock("let a = 1;\n**kein fett**".into()),
+                Piece::Break,
+                Piece::Text("weiter".into()),
+            ]
+        );
+        assert_eq!(pieces("```einzeilig```"), vec![Piece::CodeBlock("einzeilig".into())]);
+        assert_eq!(pieces("```\nnie geschlossen"), vec![Piece::CodeBlock("nie geschlossen".into())]);
+        assert_eq!(plain("> Zitat\n- Punkt"), "Zitat Punkt");
     }
 
     #[test]

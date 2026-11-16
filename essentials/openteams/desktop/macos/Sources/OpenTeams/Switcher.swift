@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// ⌘K: jump to any conversation of the sidebar by a few letters of its name.
@@ -53,7 +54,15 @@ struct Switcher: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
-        .onAppear { focused = true }
+        .task {
+            // The composer's text view keeps first responder in AppKit until it is let go, and the
+            // field only exists once the overlay is in the window.
+            NSApp.keyWindow?.makeFirstResponder(nil)
+            for _ in 0..<5 where !focused {
+                focused = true
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+        }
         .onChange(of: query) { _, _ in choose(0) }
         .animation(.snappy(duration: 0.18), value: matches.map(\.id))
     }

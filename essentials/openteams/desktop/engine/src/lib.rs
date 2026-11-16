@@ -18,6 +18,7 @@ mod backend;
 mod conv;
 mod core;
 pub mod demo;
+pub mod format;
 pub mod model;
 mod outbox;
 mod space;
@@ -215,7 +216,17 @@ impl Engine {
     }
 
     pub fn send_message(&self, thread: bool, text: String, also_in_channel: bool) {
-        self.send(Command::Send { thread, text, also_in_channel });
+        self.send(Command::Send { thread, text: model::lines(&text), also_in_channel });
+    }
+
+    /// Puts a file of this computer (a path) into the composer; it uploads at once and goes with
+    /// the next message.
+    pub fn attach_file(&self, thread: bool, path: String) {
+        self.send(Command::Attach { thread, path });
+    }
+
+    pub fn remove_attachment(&self, thread: bool, id: String) {
+        self.send(Command::Detach { thread, id });
     }
 
     pub fn retry(&self, key: String) {
@@ -231,7 +242,7 @@ impl Engine {
     }
 
     pub fn edit(&self, message: String, text: String) {
-        self.send(Command::Act("editMessage", json!({ "id": message, "text": text })));
+        self.send(Command::Act("editMessage", json!({ "id": message, "text": model::lines(&text) })));
     }
 
     pub fn delete(&self, message: String) {
@@ -305,6 +316,13 @@ pub fn channel_name(raw: String) -> String {
 #[uniffi::export]
 pub fn mention_query(text: String) -> Option<String> {
     model::mention_query(&text).map(str::to_string)
+}
+
+/// What a formatting button or shortcut of the composer does to its text and selection
+/// (positions in UTF-16 code units).
+#[uniffi::export]
+pub fn format_text(text: String, start: u32, end: u32, format: format::Format) -> format::Edit {
+    format::apply(&text, start, end, format)
 }
 
 /// The reactions offered first, before the full picker.

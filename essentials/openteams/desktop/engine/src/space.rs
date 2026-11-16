@@ -16,7 +16,7 @@ use crate::backend::{Backend, why};
 use crate::conv::{Conv, Load};
 use crate::core::Input;
 use crate::model::{self, BrowseRow, ChannelDetail, Extras, Found, Meeting, Message, Sidebar};
-use crate::outbox::{self, ConvKey, Pending, Saved, State};
+use crate::outbox::{self, Attachment, ConvKey, Pending, Saved, State, Upload};
 use crate::store::Store;
 use crate::time;
 use crate::view::{self, AlertView, ConvParts, ConversationView, Ctx, SpanKind};
@@ -28,6 +28,8 @@ const HERE_EVERY: f64 = 20.0;
 const TYPING_EVERY: f64 = 2.5;
 const PREVIEWS_AT_ONCE: usize = 3;
 const FACES_AT_ONCE: usize = 4;
+/// What the app's attachments take (`attachments.file`).
+const MAX_ATTACHMENT: u64 = 1024 * 1024 * 1024;
 
 pub const ACCOUNT: u16 = 1;
 pub const SIDEBAR: u16 = 1 << 1;
@@ -94,6 +96,12 @@ pub enum Reply {
     File(Answer<String>),
     /// An image of a conversation, kept on this computer to show it.
     Preview(String, Answer<String>),
+    /// A file of the composer reached the server, or did not.
+    Uploaded {
+        conv: ConvKey,
+        local: String,
+        result: Answer<Value>,
+    },
     /// A person's picture on disk: their id and the path.
     Face(String, Answer<String>),
     Done(Answer<()>),
@@ -164,6 +172,8 @@ pub struct Space {
     previews: HashMap<String, String>,
     previewing: HashSet<String>,
     previews_busy: usize,
+    /// Files in the composer of each conversation, until they are sent or taken out.
+    attachments: HashMap<ConvKey, Vec<Attachment>>,
     /// Profile pictures kept on this computer: person id to path.
     faces: HashMap<String, String>,
     facing: HashSet<String>,
@@ -233,6 +243,7 @@ impl Space {
             previews: HashMap::new(),
             previewing: HashSet::new(),
             previews_busy: 0,
+            attachments: HashMap::new(),
             faces: HashMap::new(),
             facing: HashSet::new(),
             faces_failed: HashSet::new(),
@@ -544,9 +555,20 @@ impl Space {
         let Some(c) = self.conv_of(thread) else {
             return;
         };
-        if text.is_empty() {
+        let key = c.key.clone();
+        let waiting = self.attachments.get(&key).map_or(&[][..], Vec::as_slice);
+        // A file still uploading or refused waits: the person sends once it is there or taken out.
+        if waiting.iter().any(|a| !matches!(a.upload, Upload::Done(_))) {
             return;
         }
+        let files: Vec<Value> = waiting.iter().filter_map(|a| if let Upload::Done(f) = &a.upload { Some(f.clone()) } else { None }).collect();
+        if text.is_empty() && files.is_empty() {
+            return;
+        }
+        self.attachments.remove(&key);
+        let Some(c) = self.conv_of(thread) else {
+            return;
+        };
         c.draft = false;
         c.typing_sent = 0.0;
         c.scroll_to(None);
@@ -560,7 +582,7 @@ impl Space {
                 Reply::Done(Ok(()))
             });
         }
-        let mut p = Pending::new(me, conv.clone(), model::new_key(), text, thread && also_in_channel);
+        let mut p = Pending::new(me, conv.clone(), model::new_key(), text, thread && also_in_channel, files);
         p.next_try = now;
         self.post(&p);
         self.outbox.push(p);
@@ -575,6 +597,9 @@ impl Space {
     /// sent when its conversation does not hold it yet.
     fn post(&self, p: &Pending) {
         let mut input = json!({ "channel": p.conv.channel, "text": p.text, "key": p.key });
+        if !p.files.is_empty() {
+            input["files"] = json!(p.files);
+        }
         if let Some(root) = &p.conv.thread {
             input["parent"] = json!(root);
             if p.also_in_channel {
@@ -589,6 +614,49 @@ impl Space {
             let outcome = Posted::of(b.action("post", &input, Some(&key)));
             Reply::Posted { key, outcome }
         });
+    }
+
+    /// Puts a file of this computer into the composer and uploads it right away.
+    pub fn attach(&mut self, thread: bool, path: &str) {
+        let Some(conv) = self.conv_of(thread).map(|c| c.key.clone()) else {
+            return;
+        };
+        let file = std::path::Path::new(path);
+        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Datei".into());
+        let size = std::fs::metadata(file).map(|m| m.len()).unwrap_or_default();
+        let content_type = model::content_type_of(&name).to_string();
+        let local = model::new_key();
+        let upload = if size > MAX_ATTACHMENT { Upload::Failed("Größer als 1 GB".into()) } else { Upload::Busy };
+        let busy = matches!(upload, Upload::Busy);
+        self.attachments.entry(conv.clone()).or_default().push(Attachment {
+            local: local.clone(),
+            name: name.clone(),
+            size,
+            content_type: content_type.clone(),
+            path: path.to_string(),
+            upload,
+        });
+        self.dirty |= Space::flag_of(&conv);
+        if !busy {
+            return;
+        }
+        let path = path.to_string();
+        self.run(move |b| {
+            let result = std::fs::read(&path)
+                .map_err(|e| e.to_string())
+                .and_then(|bytes| answer(b.upload("attachments", "file", &name, &content_type, &bytes)));
+            Reply::Uploaded { conv, local, result }
+        });
+    }
+
+    pub fn detach(&mut self, thread: bool, local: &str) {
+        let Some(conv) = self.conv_of(thread).map(|c| c.key.clone()) else {
+            return;
+        };
+        if let Some(list) = self.attachments.get_mut(&conv) {
+            list.retain(|a| a.local != local);
+        }
+        self.dirty |= Space::flag_of(&conv);
     }
 
     pub fn retry(&mut self, key: &str, now: f64) {
@@ -798,6 +866,19 @@ impl Space {
                         self.dirty |= MAIN | THREAD;
                     }
                     Err(e) => log::debug!("no preview of {id}: {e}"),
+                }
+            }
+            Reply::Uploaded { conv, local, result } => {
+                if let Some(a) = self.attachments.get_mut(&conv).and_then(|l| l.iter_mut().find(|a| a.local == local)) {
+                    a.upload = match result {
+                        Ok(file) if file.get("id").is_some_and(Value::is_string) => Upload::Done(file),
+                        Ok(_) => Upload::Failed("Der Server hat die Datei nicht angenommen".into()),
+                        Err(e) => {
+                            log::warn!("upload failed: {e}");
+                            Upload::Failed("Hochladen fehlgeschlagen".into())
+                        }
+                    };
+                    self.dirty |= Space::flag_of(&conv);
                 }
             }
             Reply::Face(id, got) => {
@@ -1386,6 +1467,7 @@ impl Space {
             typing: view::typing(&ctx, &c.typing),
             placeholder,
             scroll: c.scroll.clone(),
+            attachments: self.attachments.get(&c.key).map(|l| l.iter().map(view::attachment).collect()).unwrap_or_default(),
         })
     }
 }

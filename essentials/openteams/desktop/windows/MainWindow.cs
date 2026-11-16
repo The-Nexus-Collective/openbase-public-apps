@@ -41,14 +41,18 @@ internal sealed partial class MainWindow : Window
     private int noticeSerial;
     private FrameworkElement? peopleButton;
 
+    /// The window's handle, which the file picker needs to open over it.
+    public static nint Handle { get; private set; }
+
     public MainWindow()
     {
         Title = "OpenTeams";
+        Handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         model = new Model(DispatcherQueue);
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
+        var scale = GetDpiForWindow(Handle) / 96.0;
         var size = new SizeInt32(Math.Min((int)(1280 * scale), (int)(area.Width * 0.92)), Math.Min((int)(820 * scale), (int)(area.Height * 0.92)));
         AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2, size.Width, size.Height));
         var icon = Path.Combine(AppContext.BaseDirectory, "openteams.ico");
@@ -921,7 +925,17 @@ internal sealed partial class MainWindow
         conversation.Compose("Danke @Be");
         await Task.Delay(2000);
         await Tour.Shot(root, folder, "06-mention");
+        const string draft = "Release **morgen** um _10 Uhr_:\n- Changelog ist fertig\n- ~~Demo~~ Video aufnehmen\n> Bitte bis 9 Uhr Bescheid geben";
+        conversation.Compose(draft.Replace('\n', '\r'));
+        conversation.Formatting(true);
+        if (await Tour.Picture() is string picture) model.Engine.AttachFile(false, picture);
+        await Task.Delay(2500);
+        await Tour.Shot(root, folder, "06b-composer");
         conversation.Compose("");
+        conversation.Formatting(false);
+        model.Engine.SendMessage(false, draft + "\n```\nnpm run release -- --tag 2.4\n```", false);
+        await Task.Delay(2500);
+        await Tour.Shot(root, folder, "06c-formatted");
         Switch();
         await Task.Delay(1500);
         await Tour.Shot(root, folder, "07-switcher");
@@ -961,6 +975,44 @@ internal static class Tour
         }
         catch (IOException)
         {
+        }
+    }
+
+    /// A picture to attach: a gradient, written as a PNG.
+    public static async Task<string?> Picture()
+    {
+        try
+        {
+            const int width = 480, height = 300;
+            var pixels = new byte[width * height * 4];
+            for (var y = 0; y < height; y++)
+                for (var x = 0; x < width; x++)
+                {
+                    var t = (x + y) / (double)(width + height);
+                    var i = (y * width + x) * 4;
+                    pixels[i] = (byte)(0xE0 - 0x40 * t);
+                    pixels[i + 1] = (byte)(0x40 + 0x90 * t);
+                    pixels[i + 2] = (byte)(0x60 - 0x40 * t);
+                    pixels[i + 3] = 0xFF;
+                }
+            var path = Path.Combine(Path.GetTempPath(), "Entwurf.png");
+            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+            encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied, width, height, 96, 96, pixels);
+            await encoder.FlushAsync();
+            var png = new byte[stream.Size];
+            using (var reader = new Windows.Storage.Streams.DataReader(stream.GetInputStreamAt(0)))
+            {
+                await reader.LoadAsync((uint)stream.Size);
+                reader.ReadBytes(png);
+            }
+            await File.WriteAllBytesAsync(path, png);
+            return path;
+        }
+        catch (Exception e)
+        {
+            Log($"tour picture: {e.GetType().Name} {e.Message}");
+            return null;
         }
     }
 

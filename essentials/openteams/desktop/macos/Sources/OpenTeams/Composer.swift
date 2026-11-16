@@ -1,7 +1,10 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// Where the person writes. Return sends, Shift-Return starts a new line; `@` suggests people,
-/// whose names stay readable here and become mentions when the message is sent.
+/// Where the person writes, in Markdown as the web writes it. Return sends, Shift-Return starts a
+/// new line; `@` suggests people, whose names stay readable here and become mentions when the
+/// message is sent. Aa shows the formatting bar; files come from +, ⌘O, paste or drop.
 struct Composer: View {
     @Environment(AppModel.self) private var model
     let thread: Bool
@@ -10,13 +13,18 @@ struct Composer: View {
     let typing: String?
     /// The person's newest message here, which ↑ in the empty composer edits.
     let lastMine: String?
+    let attachments: [AttachmentView]
     @State private var text = ""
     @State private var alsoInChannel = false
     @State private var mentions: [String: PersonView] = [:]
     @State private var candidates: [PersonView] = []
     @State private var choice = 0
     @State private var picking = false
-    @FocusState private var focused: Bool
+    @State private var focused = false
+    @State private var formatting = false
+    @State private var dropping = false
+    @State private var height: CGFloat = 20
+    @State private var editor = EditorHandle()
     /// A kept draft fades in when its conversation opens again.
     @State private var shown = 1.0
 
@@ -26,83 +34,87 @@ struct Composer: View {
                 MentionList(people: candidates, choice: choice) { pick($0) }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            VStack(alignment: .leading, spacing: 6) {
-                TextField(placeholder, text: $text, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(.body)
-                    .lineLimit(1...10)
-                    .focused($focused)
-                    .onKeyPress(.return, phases: .down) { press in
-                        if !candidates.isEmpty { pick(candidates[min(choice, candidates.count - 1)]); return .handled }
-                        if press.modifiers.contains(.shift) || press.modifiers.contains(.option) { text += "\n"; return .handled }
-                        send()
-                        return .handled
-                    }
-                    .onKeyPress(.tab) {
-                        guard !candidates.isEmpty else { return .ignored }
-                        pick(candidates[min(choice, candidates.count - 1)])
-                        return .handled
-                    }
-                    .onKeyPress(.downArrow) {
-                        guard !candidates.isEmpty else { return .ignored }
-                        choice = (choice + 1) % candidates.count
-                        return .handled
-                    }
-                    .onKeyPress(.upArrow) {
-                        if candidates.isEmpty, text.isEmpty, let lastMine {
-                            model.editing = lastMine
-                            return .handled
+            VStack(alignment: .leading, spacing: 0) {
+                if formatting {
+                    FormatBar { editor.apply($0) }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .transition(.opacity)
+                    Divider().opacity(0.6)
+                }
+                if !attachments.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(attachments, id: \.id) { file in
+                                AttachmentChip(file: file) { model.engine.removeAttachment(thread: thread, id: file.id) }
+                            }
                         }
-                        guard !candidates.isEmpty else { return .ignored }
-                        choice = (choice + candidates.count - 1) % candidates.count
-                        return .handled
+                        .padding(.horizontal, 10)
+                        .padding(.top, 10)
                     }
-                    .onKeyPress(.escape) {
-                        guard !candidates.isEmpty else { return .ignored }
-                        candidates = []
-                        return .handled
-                    }
-                    .onChange(of: text) { _, new in changed(new) }
-                    .opacity(shown)
-                HStack(spacing: 10) {
-                    ComposerButton(symbol: "at", help: "Person erwähnen (@)") {
-                        text += text.isEmpty || text.hasSuffix(" ") || text.hasSuffix("\n") ? "@" : " @"
-                        focused = true
+                    .transition(.opacity)
+                }
+                ComposerEditor(
+                    text: $text, height: $height, focused: $focused, placeholder: placeholder, handle: editor,
+                    key: key, upload: chooseFiles, files: attach
+                )
+                .frame(height: height)
+                .padding(.horizontal, 10)
+                .padding(.top, 10)
+                .opacity(shown)
+                .onChange(of: text) { _, new in changed(new) }
+                HStack(spacing: 2) {
+                    AddMenu(upload: chooseFiles, snippet: { editor.apply(.codeBlock) })
+                    ComposerButton(symbol: "textformat", help: formatting ? "Formatierung ausblenden" : "Formatierung einblenden", active: formatting) {
+                        withAnimation(.snappy(duration: 0.15)) { formatting.toggle() }
+                        editor.focus()
                     }
                     ComposerButton(symbol: "face.smiling", help: "Emoji") { picking = true }
                         .popover(isPresented: $picking, arrowEdge: .top) {
                             EmojiPicker { emoji in
-                                text += emoji
                                 picking = false
-                                focused = true
+                                editor.insert(emoji)
                             }
                         }
+                    ComposerButton(symbol: "at", help: "Person erwähnen (@)") {
+                        text += text.isEmpty || text.hasSuffix(" ") || text.hasSuffix("\n") ? "@" : " @"
+                        editor.focus()
+                    }
+                    Divider().frame(height: 16).padding(.horizontal, 4)
+                    ComposerButton(symbol: "video", help: "Besprechung starten") { model.engine.startMeeting() }
                     if thread {
                         Toggle("Auch im Kanal", isOn: $alsoInChannel)
                             .toggleStyle(.checkbox)
                             .font(.caption)
                             .fixedSize()
                             .help("Die Antwort erscheint auch im Kanal")
+                            .padding(.leading, 6)
                     }
                     Spacer()
                     Button(action: send) {
                         Image(systemName: "paperplane.fill")
-                            .foregroundStyle(trimmed.isEmpty ? Color.secondary : Color.white)
+                            .foregroundStyle(canSend ? Color.white : Color.secondary)
                             .frame(width: 30, height: 26)
-                            .background(trimmed.isEmpty ? Color.clear : Color.accentColor, in: RoundedRectangle(cornerRadius: 6))
+                            .background(canSend ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 6))
                     }
                     .buttonStyle(.plain)
-                    .disabled(trimmed.isEmpty)
-                    .help("Senden (↩)")
-                    .animation(.snappy(duration: 0.15), value: trimmed.isEmpty)
+                    .disabled(!canSend)
+                    .help(uploading ? "Wartet, bis die Dateien hochgeladen sind" : "Senden (↩)")
+                    .animation(.snappy(duration: 0.15), value: canSend)
                 }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 6)
             }
-            .padding(10)
             .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(focused ? Color.accentColor.opacity(0.7) : Color.secondary.opacity(0.35), lineWidth: focused ? 1.5 : 1)
+                    .strokeBorder(
+                        dropping || focused ? Color.accentColor.opacity(0.7) : Color.secondary.opacity(0.35),
+                        style: StrokeStyle(lineWidth: dropping || focused ? 1.5 : 1, dash: dropping ? [5, 3] : [])
+                    )
             )
+            .onDrop(of: [.fileURL], isTargeted: $dropping, perform: drop)
+            .animation(.snappy(duration: 0.15), value: attachments.map(\.id))
             HStack(spacing: 6) {
                 if typing != nil { TypingDots() }
                 Text(typing ?? " ")
@@ -118,17 +130,21 @@ struct Composer: View {
         .animation(.snappy(duration: 0.15), value: candidates)
         .onAppear {
             restore(channel)
-            focused = true
+            editor.focus()
         }
         .onReceive(NotificationCenter.default.publisher(for: .tourCompose)) { note in
             guard !thread else { return }
             text = note.object as? String ?? ""
-            focused = true
+            editor.focus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .tourFormat)) { note in
+            guard !thread else { return }
+            formatting = note.object as? Bool ?? false
         }
         .onChange(of: channel) { old, new in
             keep(old)
             restore(new)
-            focused = true
+            editor.focus()
             if !text.isEmpty {
                 shown = 0
                 withAnimation(.easeOut(duration: 0.25)) { shown = 1 }
@@ -138,6 +154,41 @@ struct Composer: View {
     }
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var uploading: Bool { attachments.contains { $0.state != .ready } }
+    private var canSend: Bool { (!trimmed.isEmpty || !attachments.isEmpty) && !uploading }
+
+    private func key(_ key: EditorKey) -> Bool {
+        switch key {
+        case .send(let newline):
+            if !candidates.isEmpty {
+                pick(candidates[min(choice, candidates.count - 1)])
+                return true
+            }
+            if newline { return false }
+            send()
+            return true
+        case .tab:
+            guard !candidates.isEmpty else { return false }
+            pick(candidates[min(choice, candidates.count - 1)])
+            return true
+        case .down:
+            guard !candidates.isEmpty else { return false }
+            choice = (choice + 1) % candidates.count
+            return true
+        case .up:
+            if candidates.isEmpty, text.isEmpty, let lastMine {
+                model.editing = lastMine
+                return true
+            }
+            guard !candidates.isEmpty else { return false }
+            choice = (choice + candidates.count - 1) % candidates.count
+            return true
+        case .escape:
+            guard !candidates.isEmpty else { return false }
+            candidates = []
+            return true
+        }
+    }
 
     private func changed(_ new: String) {
         model.engine.typed(thread: thread, text: new)
@@ -157,8 +208,37 @@ struct Composer: View {
         candidates = []
     }
 
+    private func chooseFiles() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.prompt = "Anhängen"
+        panel.begin { answer in
+            guard answer == .OK else { return }
+            attach(panel.urls)
+        }
+    }
+
+    private func attach(_ urls: [URL]) {
+        for url in urls where url.isFileURL {
+            model.engine.attachFile(thread: thread, path: url.path)
+        }
+        editor.focus()
+    }
+
+    private func drop(_ providers: [NSItemProvider]) -> Bool {
+        let files = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        for provider in files {
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                guard let url, !url.hasDirectoryPath else { return }
+                DispatchQueue.main.async { attach([url]) }
+            }
+        }
+        return !files.isEmpty
+    }
+
     private func send() {
-        guard !trimmed.isEmpty else { return }
+        guard canSend else { return }
         var out = trimmed
         for (name, person) in mentions.sorted(by: { $0.key.count > $1.key.count }) {
             out = out.replacingOccurrences(of: "@\(name)", with: mentionText(person: person).trimmingCharacters(in: .whitespaces))
@@ -167,6 +247,157 @@ struct Composer: View {
         text = ""
         mentions = [:]
         alsoInChannel = false
+    }
+}
+
+/// Bold, italic, struck, link, lists, quote and code for the selection, as the web writes them.
+struct FormatBar: View {
+    let apply: (Format) -> Void
+
+    private struct Item {
+        let format: Format
+        let symbol: String
+        let help: String
+    }
+
+    private static let groups: [[Item]] = [
+        [
+            Item(format: .bold, symbol: "bold", help: "Fett (⌘B)"),
+            Item(format: .italic, symbol: "italic", help: "Kursiv (⌘I)"),
+            Item(format: .strike, symbol: "strikethrough", help: "Durchgestrichen (⌘⇧X)"),
+        ],
+        [Item(format: .link, symbol: "link", help: "Link (⌘⇧U)")],
+        [
+            Item(format: .numbered, symbol: "list.number", help: "Nummerierte Liste (⌘⇧7)"),
+            Item(format: .bullet, symbol: "list.bullet", help: "Aufzählung (⌘⇧8)"),
+        ],
+        [Item(format: .quote, symbol: "text.quote", help: "Zitat (⌘⇧9)")],
+        [
+            Item(format: .code, symbol: "chevron.left.forwardslash.chevron.right", help: "Code (⌘⇧C)"),
+            Item(format: .codeBlock, symbol: "curlybraces.square", help: "Codeblock (⌘⌥⇧C)"),
+        ],
+    ]
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Self.groups.indices, id: \.self) { group in
+                if group > 0 { Divider().frame(height: 14).padding(.horizontal, 3) }
+                ForEach(Self.groups[group], id: \.symbol) { item in
+                    ComposerButton(symbol: item.symbol, help: item.help) { apply(item.format) }
+                }
+            }
+            Spacer()
+        }
+    }
+}
+
+/// + : a file from this computer, or a text snippet (a block of code).
+struct AddMenu: View {
+    let upload: () -> Void
+    let snippet: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Menu {
+            Button("Datei vom Computer hochladen …", action: upload).keyboardShortcut("o")
+            Button("Text-Snippet", action: snippet).keyboardShortcut("c", modifiers: [.command, .shift, .option])
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(hover ? .primary : .secondary)
+                .frame(width: 22, height: 22)
+                .background(Color.primary.opacity(hover ? 0.14 : 0.08), in: Circle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .frame(width: 28, height: 24)
+        .onHover { hover = $0 }
+        .help("Anhängen")
+    }
+}
+
+/// A file in the composer: its picture or type, its upload, and a way to take it out.
+struct AttachmentChip: View {
+    let file: AttachmentView
+    let remove: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            preview
+                .frame(width: 36, height: 36)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(file.name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                Group {
+                    switch file.state {
+                    case .uploading: Text("Wird hochgeladen …")
+                    case .ready: Text(file.size)
+                    case .failed: Text(file.error ?? "Hochladen fehlgeschlagen").foregroundStyle(.red)
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: 160, alignment: .leading)
+        }
+        .padding(6)
+        .padding(.trailing, 6)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(file.state == .failed ? Color.red.opacity(0.6) : Color.secondary.opacity(0.25))
+        )
+        .overlay(alignment: .topTrailing) {
+            Button(action: remove) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 15))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, .black.opacity(0.7))
+            }
+            .buttonStyle(.plain)
+            .help("Entfernen")
+            .offset(x: 6, y: -6)
+            .opacity(hover || file.state == .failed ? 1 : 0)
+        }
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.12), value: hover)
+    }
+
+    private var preview: some View {
+        ZStack {
+            if file.image, let image = Thumbnails.image(file.path) {
+                Image(nsImage: image).resizable().scaledToFill()
+            } else {
+                Color.accentColor.opacity(0.15)
+                Image(systemName: "doc.fill").foregroundStyle(Color.accentColor)
+            }
+            if file.state == .uploading {
+                Color.black.opacity(0.35)
+                ProgressView().controlSize(.small).tint(.white)
+            }
+        }
+    }
+}
+
+/// Pictures in the composer, read from disk once each.
+@MainActor
+enum Thumbnails {
+    private static let cache = NSCache<NSString, NSImage>()
+
+    static func image(_ path: String) -> NSImage? {
+        if let hit = cache.object(forKey: path as NSString) { return hit }
+        guard let image = NSImage(contentsOfFile: path) else { return nil }
+        let side: CGFloat = 72
+        let scale = side / max(1, min(image.size.width, image.size.height))
+        let size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+        let small = NSImage(size: size, flipped: false) { rect in
+            image.draw(in: rect)
+            return true
+        }
+        cache.setObject(small, forKey: path as NSString)
+        return small
     }
 }
 
@@ -207,6 +438,7 @@ struct TypingDots: View {
 struct ComposerButton: View {
     let symbol: String
     let help: String
+    var active = false
     let action: () -> Void
     @State private var hover = false
 
@@ -214,9 +446,9 @@ struct ComposerButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(hover ? .primary : .secondary)
+                .foregroundStyle(hover || active ? .primary : .secondary)
                 .frame(width: 26, height: 24)
-                .background(hover ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .background(active ? Color.primary.opacity(0.12) : hover ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }

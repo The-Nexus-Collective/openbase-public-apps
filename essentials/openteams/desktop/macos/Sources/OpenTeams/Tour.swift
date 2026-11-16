@@ -41,7 +41,16 @@ enum Tour {
             NotificationCenter.default.post(name: .tourCompose, object: "Danke @Be")
             try? await Task.sleep(for: .seconds(2))
             shot("06-mention", folder)
+            NotificationCenter.default.post(name: .tourCompose, object: Self.draft)
+            NotificationCenter.default.post(name: .tourFormat, object: true)
+            if let picture = Self.picture() { model.engine.attachFile(thread: false, path: picture.path) }
+            try? await Task.sleep(for: .seconds(2.5))
+            shot("06b-composer", folder)
             NotificationCenter.default.post(name: .tourCompose, object: "")
+            NotificationCenter.default.post(name: .tourFormat, object: false)
+            model.engine.sendMessage(thread: false, text: Self.draft + "\n```\nnpm run release -- --tag 2.4\n```", alsoInChannel: false)
+            try? await Task.sleep(for: .seconds(2.5))
+            shot("06c-formatted", folder)
             withAnimation(.snappy(duration: 0.18)) { model.switcher = true }
             try? await Task.sleep(for: .seconds(1.5))
             shot("07-switcher", folder)
@@ -56,6 +65,20 @@ enum Tour {
             shot("09-dark", folder)
             NSApp.terminate(nil)
         }
+    }
+
+    private static let draft = "Release **morgen** um _10 Uhr_:\n- Changelog ist fertig\n- ~~Demo~~ Video aufnehmen\n> Bitte bis 9 Uhr Bescheid geben"
+
+    private static func picture() -> URL? {
+        let image = NSImage(size: NSSize(width: 480, height: 300), flipped: false) { rect in
+            NSGradient(colors: [.systemIndigo, .systemTeal])?.draw(in: rect, angle: 30)
+            return true
+        }
+        guard let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
+            return nil
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Entwurf.png")
+        return (try? png.write(to: url)) == nil ? nil : url
     }
 
     /// The main window, then each popover or panel open above it as NAME-2, NAME-3, ….
@@ -100,5 +123,6 @@ enum Tour {
 extension Notification.Name {
     static let tourSearch = Notification.Name("OpenTeamsTourSearch")
     static let tourCompose = Notification.Name("OpenTeamsTourCompose")
+    static let tourFormat = Notification.Name("OpenTeamsTourFormat")
     static let tourPeople = Notification.Name("OpenTeamsTourPeople")
 }
