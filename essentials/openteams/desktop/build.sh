@@ -115,11 +115,9 @@ case "$target" in
       auth=(-allowProvisioningUpdates -authenticationKeyPath "$OPENTEAMS_ASC_KEY_PATH"
         -authenticationKeyID "${OPENTEAMS_ASC_KEY_ID:?}" -authenticationKeyIssuerID "${OPENTEAMS_ASC_ISSUER:?}")
     fi
-    # Signed for distribution right away: a development signature would need registered devices,
-    # which a team that only ships through App Store Connect does not have.
     xcodebuild archive -project "$here/ios/OpenTeams.xcodeproj" -scheme OpenTeams -configuration Release \
       -destination 'generic/platform=iOS' -archivePath "$stage/OpenTeams.xcarchive" -derivedDataPath "$stage/derived" \
-      CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Distribution" ${auth[@]+"${auth[@]}"}
+      CODE_SIGN_STYLE=Automatic ${auth[@]+"${auth[@]}"}
     # export_ipa DESTINATION: an .ipa into $stage/export, or (upload) straight to App Store Connect.
     export_ipa() {
       cat >"$stage/export-$1.plist" <<EOF
