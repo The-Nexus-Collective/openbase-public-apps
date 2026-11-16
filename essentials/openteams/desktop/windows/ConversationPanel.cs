@@ -21,12 +21,21 @@ internal sealed class ConversationPanel : UserControl
     private readonly ProgressRing older = new() { IsActive = true, Width = 20, Height = 20, Margin = new Thickness(12) };
     private readonly ProgressRing newer = new() { IsActive = true, Width = 20, Height = 20, Margin = new Thickness(12) };
     private readonly Button bottom;
+    private readonly TextBlock bottomText = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+    /// The newest message seen at the bottom; what arrived after it while scrolled up is new.
+    private string? seen;
+    private int shownUnseen = -1;
     private readonly Composer composer;
-    private readonly TextBlock typing = new() { FontSize = 12, Margin = new Thickness(18, 0, 16, 6), Height = 18 };
+    private readonly TextBlock typing = new() { FontSize = 12, Height = 18 };
+    private readonly StackPanel typingRow = new() { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(18, 0, 16, 6) };
     private readonly Grid empty = new();
     private ConversationView? conv;
     private ulong applied;
     private bool atBottom = true;
+    /// Follow the newest message. Only the person's own scrolling turns it off: when the content
+    /// changes size (rows rewrap, an image arrives) the view changes too, but that is not leaving.
+    private bool stick = true;
+    private double extent;
     private readonly MessageRow rootRow = new();
 
     public ConversationPanel(bool thread)
@@ -38,26 +47,39 @@ internal sealed class ConversationPanel : UserControl
         list.Children.Add(top);
         list.Children.Add(repeater);
         list.Children.Add(newer);
-        scroll = new ScrollViewer { Content = list, VerticalAnchorRatio = 1.0, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        scroll = new ScrollViewer { Content = list, VerticalAnchorRatio = 1.0, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled }.Fades(0.16);
         scroll.ViewChanged += (_, _) => Scrolled();
+        list.SizeChanged += (_, _) =>
+        {
+            if (stick && conv is { HasNewer: false }) scroll.ChangeView(null, scroll.ScrollableHeight, null, true);
+        };
 
+        var pill = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        pill.Children.Add(Ui.Icon("\uE74B", 11));
+        pill.Children.Add(bottomText);
         bottom = new Button
         {
-            Content = Ui.Icon("\uE74B", 13),
-            Width = 36,
-            Height = 36,
-            CornerRadius = new CornerRadius(18),
-            HorizontalAlignment = HorizontalAlignment.Right,
+            Content = pill,
+            MinWidth = 34,
+            Height = 32,
+            Padding = new Thickness(10, 0, 10, 0),
+            CornerRadius = new CornerRadius(16),
+            HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(16),
+            Margin = new Thickness(0, 0, 0, 12),
+            Translation = new System.Numerics.Vector3(0, 0, 24),
+            Shadow = new ThemeShadow(),
         }.Fades(0.15);
+        if (Ui.Motion) bottom.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(180) };
         ToolTipService.SetToolTip(bottom, "Zu den neuesten Nachrichten");
         bottom.Click += (_, _) =>
         {
             if (conv is { HasNewer: true } c && !thread) Model.Current.Engine.Open(c.Channel);
+            stick = true;
             scroll.ChangeView(null, scroll.ScrollableHeight, null, false);
         };
         bottom.Show(false);
+        bottomText.Visibility = Visibility.Collapsed;
 
         composer = new Composer(thread);
 
@@ -73,9 +95,12 @@ internal sealed class ConversationPanel : UserControl
         Grid.SetRow(composer, 1);
         grid.Children.Add(composer);
         typing.Foreground = Ui.Secondary;
-        typing.Fades(0.2);
-        Grid.SetRow(typing, 2);
-        grid.Children.Add(typing);
+        typingRow.Children.Add(Ui.TypingDots());
+        typingRow.Children.Add(typing);
+        typingRow.Opacity = 0;
+        typingRow.Fades(0.2);
+        Grid.SetRow(typingRow, 2);
+        grid.Children.Add(typingRow);
         Content = grid;
 
         empty.Children.Add(new TextBlock
@@ -101,15 +126,20 @@ internal sealed class ConversationPanel : UserControl
         }
         if (switched)
         {
+            scroll.Opacity = 0;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => scroll.Opacity = 1);
+            stick = true;
             items.Clear();
-            composer.Reset();
+            composer.Reset((thread ? "thread:" : "") + next.Channel);
             applied = 0;
+            seen = next.Messages.LastOrDefault()?.Key;
         }
         composer.Placeholder(next.Placeholder);
         older.Visibility = next.HasOlder ? Visibility.Visible : Visibility.Collapsed;
         newer.Visibility = next.HasNewer ? Visibility.Visible : Visibility.Collapsed;
         top.Children.Clear();
-        if (!next.HasOlder && !thread) top.Children.Add(Start(next));
+        if (!next.Fresh && next.Messages.Length == 0 && next.Root == null) top.Children.Add(Ui.Skeleton());
+        else if (!next.HasOlder && !thread) top.Children.Add(Start(next));
         if (thread && next.Root is MessageView rootMessage)
         {
             rootRow.Show(rootMessage, true, true);
@@ -122,14 +152,41 @@ internal sealed class ConversationPanel : UserControl
                 Margin = new Thickness(16, 6, 16, 6),
             });
         }
-        Diff.Sync(items, next.Messages, m => m.Id, (a, b) => a.Signature() == b.Signature());
+        var lastBefore = items.Count > 0 ? items[^1].Key : null;
+        Diff.Sync(items, next.Messages, m => m.Key, (a, b) => a.Signature() == b.Signature());
+        if (!switched && lastBefore != null && items.Count > 0 && items[^1].Key != lastBefore) Arrive(items.Count - 1);
+        if (atBottom || seen == null) seen = items.LastOrDefault()?.Key;
+        ShowBottom();
         typing.Text = next.Typing ?? "";
-        typing.Opacity = next.Typing == null ? 0 : 1;
+        typingRow.Opacity = next.Typing == null ? 0 : 1;
         if (next.Scroll.Serial != applied)
         {
             applied = next.Scroll.Serial;
             Jump(next.Scroll.Message);
         }
+    }
+
+    /// A message that just came in rises into place.
+    private void Arrive(int index)
+    {
+        if (!Ui.Motion) return;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (repeater.TryGetElement(index) is not UIElement element) return;
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
+            var compositor = visual.Compositor;
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+            var rise = compositor.CreateVector3KeyFrameAnimation();
+            rise.InsertKeyFrame(0, new System.Numerics.Vector3(0, 14, 0));
+            rise.InsertKeyFrame(1, System.Numerics.Vector3.Zero, compositor.CreateCubicBezierEasingFunction(new(0.2f, 0.8f), new(0.2f, 1f)));
+            rise.Duration = TimeSpan.FromMilliseconds(240);
+            var fade = compositor.CreateScalarKeyFrameAnimation();
+            fade.InsertKeyFrame(0, 0);
+            fade.InsertKeyFrame(1, 1);
+            fade.Duration = TimeSpan.FromMilliseconds(180);
+            visual.StartAnimation("Translation", rise);
+            visual.StartAnimation("Opacity", fade);
+        });
     }
 
     private static UIElement Start(ConversationView c)
@@ -153,9 +210,11 @@ internal sealed class ConversationPanel : UserControl
             UpdateLayout();
             if (message == null)
             {
+                stick = true;
                 scroll.ChangeView(null, scroll.ScrollableHeight, null, true);
                 return;
             }
+            stick = false;
             var index = items.ToList().FindIndex(m => m.Id == message);
             if (index < 0) return;
             var element = repeater.GetOrCreateElement(index);
@@ -172,15 +231,42 @@ internal sealed class ConversationPanel : UserControl
         var nearEnd = scroll.ScrollableHeight - scroll.VerticalOffset < 400;
         if (nearEnd && conv.HasNewer && !conv.LoadingNewer) engine.LoadNewer(thread);
         var now = scroll.ScrollableHeight - scroll.VerticalOffset < 12;
+        var grew = Math.Abs(scroll.ExtentHeight - extent) > 0.5;
+        extent = scroll.ExtentHeight;
+        if (now) stick = true;
+        else if (!grew) stick = false;
         if (now != atBottom)
         {
             atBottom = now;
             engine.SetAtBottom(thread, now);
         }
-        bottom.Show(!now || conv.HasNewer);
+        if (now) seen = items.LastOrDefault()?.Key;
+        ShowBottom();
+    }
+
+    /// The way back to the newest messages, saying how many arrived while the person read further up.
+    private void ShowBottom()
+    {
+        if (conv == null) return;
+        var visible = !atBottom || conv.HasNewer;
+        var unseen = 0;
+        var from = items.ToList().FindLastIndex(m => m.Key == seen);
+        if (from >= 0) unseen = items.Skip(from + 1).Count(m => !m.Mine && !m.Notice);
+        if (unseen != shownUnseen)
+        {
+            shownUnseen = unseen;
+            bottomText.Text = unseen == 1 ? "1 neue Nachricht" : $"{unseen} neue Nachrichten";
+            bottomText.Visibility = unseen > 0 ? Visibility.Visible : Visibility.Collapsed;
+            bottom.Style = unseen > 0 ? (Style)Application.Current.Resources["AccentButtonStyle"] : null;
+            ToolTipService.SetToolTip(bottom, unseen > 0 ? bottomText.Text : "Zu den neuesten Nachrichten");
+        }
+        bottom.Show(visible);
+        bottom.Translation = new System.Numerics.Vector3(0, visible ? 0 : 10, 24);
     }
 
     public void FocusComposer() => composer.FocusText();
+
+    public void Compose(string text) => composer.SetText(text);
 }
 
 /// Where the person writes. Enter sends, Shift+Enter starts a new line; `@` suggests people,
@@ -206,8 +292,23 @@ internal sealed class Composer : UserControl
     public Composer(bool thread)
     {
         this.thread = thread;
-        send = Ui.IconButton("\uE724", "Senden (Enter)", Send, 15);
-        send.IsEnabled = false;
+        var clear = new SolidColorBrush(Colors.Transparent);
+        foreach (var key in new[] { "TextControlBackgroundPointerOver", "TextControlBackgroundFocused", "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused" })
+            box.Resources[key] = clear;
+        box.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
+        send = new Button
+        {
+            Content = Ui.Icon("\uE724", 14),
+            Padding = new Thickness(9, 6, 9, 6),
+            CornerRadius = new CornerRadius(6),
+            Margin = new Thickness(0, 0, 2, 2),
+            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
+            IsEnabled = false,
+        };
+        ToolTipService.SetToolTip(send, "Senden (Enter)");
+        send.Click += (_, _) => Send();
+        Ui.Springy(send);
+        box.Fades(0.25);
         box.TextChanged += (_, _) => Changed();
         box.PreviewKeyDown += OnKey;
         mentions.ItemClick += (_, e) =>
@@ -241,12 +342,38 @@ internal sealed class Composer : UserControl
         frame.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         frame.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         frame.Children.Add(box);
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Margin = new Thickness(4, 0, 0, 0) };
+        tools.Children.Add(Ui.IconButton("\uE910", "Person erwähnen (@)", () =>
+        {
+            box.Text += box.Text.Length == 0 || box.Text.EndsWith(' ') || box.Text.EndsWith('\n') ? "@" : " @";
+            box.SelectionStart = box.Text.Length;
+            FocusText();
+        }, 13));
+        var emoji = Ui.IconButton("\uE76E", "Emoji", () => { }, 13);
+        var flyout = new Flyout();
+        var grid = new GridView { MaxWidth = 320, MaxHeight = 260, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
+        foreach (var e in Ui.Emoji) grid.Items.Add(new TextBlock { Text = e, FontSize = 22, Width = 30, TextAlignment = TextAlignment.Center });
+        grid.ItemClick += (_, args) =>
+        {
+            if (args.ClickedItem is TextBlock t)
+            {
+                box.Text += t.Text;
+                box.SelectionStart = box.Text.Length;
+            }
+            flyout.Hide();
+            FocusText();
+        };
+        flyout.Content = grid;
+        emoji.Flyout = flyout;
+        tools.Children.Add(emoji);
+        Grid.SetRow(tools, 1);
+        frame.Children.Add(tools);
         Grid.SetColumn(send, 1);
         send.VerticalAlignment = VerticalAlignment.Bottom;
         frame.Children.Add(send);
         if (thread)
         {
-            also.Margin = new Thickness(8, 0, 0, 0);
+            also.Margin = new Thickness(80, 0, 0, 0);
             Grid.SetRow(also, 1);
             frame.Children.Add(also);
         }
@@ -261,11 +388,36 @@ internal sealed class Composer : UserControl
 
     public void Placeholder(string text) => box.PlaceholderText = text;
 
-    public void Reset()
+    public void Reset(string key)
     {
-        box.Text = "";
+        if (draftKey != null)
+        {
+            if (Trimmed.Length > 0) Drafts[draftKey] = (box.Text, new Dictionary<string, PersonView>(chosen));
+            else Drafts.Remove(draftKey);
+        }
+        draftKey = key;
         chosen.Clear();
+        if (Drafts.TryGetValue(key, out var draft))
+        {
+            foreach (var (name, person) in draft.Mentions) chosen[name] = person;
+            box.Text = draft.Text;
+            box.SelectionStart = box.Text.Length;
+            box.Opacity = 0;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => box.Opacity = 1);
+        }
+        else box.Text = "";
         also.IsChecked = false;
+        FocusText();
+    }
+
+    /// Unsent text per conversation, so switching away keeps what the person had begun.
+    private static readonly Dictionary<string, (string Text, Dictionary<string, PersonView> Mentions)> Drafts = [];
+    private string? draftKey;
+
+    public void SetText(string text)
+    {
+        box.Text = text;
+        box.SelectionStart = text.Length;
         FocusText();
     }
 
@@ -317,6 +469,12 @@ internal sealed class Composer : UserControl
                     e.Handled = true;
                     return;
             }
+        }
+        if (e.Key == Windows.System.VirtualKey.Up && box.Text.Length == 0 && Model.Current is { } m && (thread ? m.Thread : m.Conversation)?.LastMine() is string last)
+        {
+            m.Edit(last);
+            e.Handled = true;
+            return;
         }
         if (e.Key == Windows.System.VirtualKey.Enter && !Keys.Shift)
         {

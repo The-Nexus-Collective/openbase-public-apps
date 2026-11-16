@@ -2,7 +2,8 @@
 //! and its live connection. Each workspace the person opened keeps its connection, so its tile
 //! shows mentions and direct messages while another workspace is in front.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,13 +18,16 @@ use crate::core::Input;
 use crate::model::{self, BrowseRow, ChannelDetail, Extras, Found, Meeting, Message, Sidebar};
 use crate::outbox::{self, ConvKey, Pending, Saved, State};
 use crate::store::Store;
-use crate::view::{self, ConvParts, ConversationView, Ctx};
+use crate::time;
+use crate::view::{self, AlertView, ConvParts, ConversationView, Ctx, SpanKind};
 
 const PAGE: u32 = 50;
 /// How long a burst of live changes is gathered before the sidebar is loaded again.
 const SETTLE: f64 = 0.25;
 const HERE_EVERY: f64 = 20.0;
 const TYPING_EVERY: f64 = 2.5;
+const PREVIEWS_AT_ONCE: usize = 3;
+const FACES_AT_ONCE: usize = 4;
 
 pub const ACCOUNT: u16 = 1;
 pub const SIDEBAR: u16 = 1 << 1;
@@ -33,6 +37,9 @@ pub const SEARCH: u16 = 1 << 4;
 pub const BROWSE: u16 = 1 << 5;
 pub const PEOPLE: u16 = 1 << 6;
 pub const NOTICE: u16 = 1 << 7;
+pub const ALERT: u16 = 1 << 8;
+/// Older messages arriving live (after a reconnect) are not announced any more.
+const ALERT_WITHIN: i64 = 120;
 pub const ALL: u16 = u16::MAX;
 
 /// How a post ended.
@@ -65,7 +72,11 @@ pub enum Reply {
     Me(Result<String, ApiError>),
     Sidebar(Answer<Value>),
     Detail(String, Answer<Value>),
-    Page { conv: ConvKey, load: Load, page: Answer<WindowPage> },
+    Page {
+        conv: ConvKey,
+        load: Load,
+        page: Answer<WindowPage>,
+    },
     Root(String, Answer<Message>),
     EchoRoot(Answer<String>),
     Extras(ConvKey, Answer<Extras>),
@@ -73,9 +84,18 @@ pub enum Reply {
     Found(String, Vec<AppPerson>),
     Browse(Answer<Vec<BrowseRow>>),
     Searched(String, Answer<Found>),
-    Posted { key: String, outcome: Posted },
+    Posted {
+        key: String,
+        outcome: Posted,
+    },
     Opened(Answer<String>),
     Meeting(Answer<Meeting>),
+    /// Where an attachment was put on this computer.
+    File(Answer<String>),
+    /// An image of a conversation, kept on this computer to show it.
+    Preview(String, Answer<String>),
+    /// A person's picture on disk: their id and the path.
+    Face(String, Answer<String>),
     Done(Answer<()>),
     Presence(ConvKey, PresenceSnapshot),
     Live(LiveEvent),
@@ -123,6 +143,8 @@ pub struct Space {
     pub people: HashMap<String, AppPerson>,
     people_wanted: BTreeSet<String>,
     people_asked: BTreeSet<String>,
+    /// Kept from an earlier start: read once more, so new names and pictures arrive.
+    people_stale: BTreeSet<String>,
     pub outbox: Vec<Pending>,
     /// Kept for someone else, or for the person until it is known who signed in.
     outbox_kept: Vec<Saved>,
@@ -135,6 +157,22 @@ pub struct Space {
     finding: String,
     pub notice: Option<String>,
     pub opened_url: Option<String>,
+    pub opened_file: Option<String>,
+    /// Where attachments are kept when the person opens them.
+    pub files: PathBuf,
+    /// Images shown in a conversation, kept on this computer: file id to path.
+    previews: HashMap<String, String>,
+    previewing: HashSet<String>,
+    previews_busy: usize,
+    /// Profile pictures kept on this computer: person id to path.
+    faces: HashMap<String, String>,
+    facing: HashSet<String>,
+    /// Pictures that could not be read with the link at hand; tried again with the next one.
+    faces_failed: HashSet<String>,
+    pub alerts: Vec<AlertView>,
+    alerted: HashSet<String>,
+    /// The window is in front and shows this workspace.
+    in_front: bool,
     /// What changed since the views were last published.
     pub dirty: u16,
 }
@@ -155,6 +193,7 @@ impl Space {
             let outbox: Vec<Saved> = s.outbox(tenant).into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect();
             (sidebar, people, outbox)
         };
+        let people_stale = people.keys().cloned().collect();
         let space = Space {
             tenant: tenant.to_string(),
             name: name.to_string(),
@@ -176,6 +215,7 @@ impl Space {
             people,
             people_wanted: BTreeSet::new(),
             people_asked: BTreeSet::new(),
+            people_stale,
             outbox: Vec::new(),
             outbox_kept,
             conn: None,
@@ -187,6 +227,17 @@ impl Space {
             finding: String::new(),
             notice: None,
             opened_url: None,
+            opened_file: None,
+            files: std::env::temp_dir().join("openteams"),
+            previews: HashMap::new(),
+            previewing: HashSet::new(),
+            previews_busy: 0,
+            faces: HashMap::new(),
+            facing: HashSet::new(),
+            faces_failed: HashSet::new(),
+            alerts: Vec::new(),
+            alerted: HashSet::new(),
+            in_front: false,
             dirty: ALL,
         };
         space.ask_me();
@@ -251,7 +302,13 @@ impl Space {
     }
 
     pub fn ctx(&self) -> Ctx<'_> {
-        Ctx { me: self.me.as_deref().unwrap_or_default(), people: &self.people, sidebar: self.sidebar.as_ref() }
+        Ctx {
+            me: self.me.as_deref().unwrap_or_default(),
+            people: &self.people,
+            sidebar: self.sidebar.as_ref(),
+            previews: &self.previews,
+            faces: &self.faces,
+        }
     }
 
     fn conv_mut(&mut self, key: &ConvKey) -> Option<&mut Conv> {
@@ -615,6 +672,21 @@ impl Space {
         });
     }
 
+    /// Fetches an attachment into the files folder, for the program to open.
+    pub fn open_file(&self, id: &str, name: &str) {
+        let (id, dir) = (id.to_string(), self.files.join(safe(id)));
+        let name = openbase_desktop::safe_file_name(name);
+        self.run(move |b| {
+            let got = answer(b.file(&id)).and_then(|bytes| {
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                let path = dir.join(name);
+                std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+                Ok(path.to_string_lossy().into_owned())
+            });
+            Reply::File(got)
+        });
+    }
+
     pub fn start_meeting(&self) {
         let Some(channel) = self.open.clone() else {
             return;
@@ -667,11 +739,15 @@ impl Space {
                         s.put_person(
                             &self.tenant,
                             &p.id,
-                            &json!({ "id": p.id, "name": p.name, "availability": p.availability, "statusText": p.status_text }),
+                            &json!({ "id": p.id, "name": p.name, "availability": p.availability, "statusText": p.status_text, "image": p.image }),
                         );
                     }
                 });
                 for p in list {
+                    self.faces_failed.remove(&p.id);
+                    if self.people.get(&p.id).is_some_and(|old| old.image_version() != p.image_version()) {
+                        self.faces.remove(&p.id);
+                    }
                     self.people.insert(p.id.clone(), p);
                 }
                 self.dirty |= ALL & !NOTICE;
@@ -696,6 +772,31 @@ impl Space {
                 self.open_channel(&id);
             }
             Reply::Meeting(Ok(m)) => self.opened_url = Some(m.join_url),
+            Reply::File(Ok(path)) => self.opened_file = Some(path),
+            Reply::Preview(id, got) => {
+                self.previews_busy = self.previews_busy.saturating_sub(1);
+                match got {
+                    Ok(path) => {
+                        self.previews.insert(id, path);
+                        self.dirty |= MAIN | THREAD;
+                    }
+                    Err(e) => log::debug!("no preview of {id}: {e}"),
+                }
+            }
+            Reply::Face(id, got) => {
+                self.facing.remove(&id);
+                match got {
+                    Ok(path) => {
+                        self.faces.insert(id, path);
+                        self.dirty |= ALL & !NOTICE;
+                    }
+                    Err(e) => {
+                        log::debug!("no picture of {id}: {e}");
+                        self.faces_failed.insert(id);
+                    }
+                }
+            }
+            Reply::File(Err(e)) => self.say(format!("Die Datei ließ sich nicht öffnen: {e}")),
             Reply::EchoRoot(Err(e)) | Reply::Opened(Err(e)) | Reply::Meeting(Err(e)) | Reply::Done(Err(e)) => self.say(e),
             Reply::Done(Ok(())) => {}
             Reply::Presence(conv, snapshot) => {
@@ -872,6 +973,7 @@ impl Space {
                         match change.record.as_ref().filter(|_| change.op == "upsert").and_then(|v| Message::from_value(v).map(|m| (m, v.clone()))) {
                             Some((m, raw)) => {
                                 self.kept(|s| s.put_messages(&self.tenant, &[(m.clone(), raw)]));
+                                self.alert_if_due(&m);
                                 self.message_changed(m, now);
                             }
                             None => {
@@ -910,6 +1012,57 @@ impl Space {
                 }
             }
             LiveEvent::Ping { .. } | LiveEvent::Other => {}
+        }
+    }
+
+    /// A new message for the person (a direct message, a mention, or any message in a
+    /// conversation set to notify about all) that they do not have in front of them.
+    fn alert_if_due(&mut self, m: &Message) {
+        let Some(me) = self.me.as_deref() else {
+            return;
+        };
+        if m.author == me || m.deleted() || self.alerted.contains(&m.id) || m.edited.unwrap_or(false) {
+            return;
+        }
+        if time::seconds_between(&m.created_at, &time::now()).is_none_or(|age| age > ALERT_WITHIN) {
+            return;
+        }
+        let Some(row) = self.sidebar.as_ref().and_then(|s| s.row(&m.channel)) else {
+            return;
+        };
+        let mentioned = m.mentions.iter().flatten().any(|p| p == me) || m.everyone.unwrap_or(false);
+        if row.muted && !mentioned || row.notify == "none" || !(row.is_direct() || mentioned || row.notify == "all") {
+            return;
+        }
+        let showing = match &m.parent {
+            Some(root) => self.thread.as_ref().is_some_and(|t| t.key.thread.as_deref() == Some(root.as_str())),
+            None => self.open.as_deref() == Some(m.channel.as_str()),
+        };
+        if self.in_front && showing {
+            return;
+        }
+        let ctx = self.ctx();
+        let author = m.bot.clone().unwrap_or_else(|| ctx.name_of(&m.author));
+        let title = if row.is_direct() { author } else { format!("{author} in {}", ctx.channel_title(&m.channel)) };
+        let mut body: String = ctx.spans(m.text()).iter().map(|s| if s.kind == SpanKind::Break { " " } else { s.text.as_str() }).collect();
+        if body.chars().count() > 180 {
+            body = body.chars().take(179).collect::<String>() + "…";
+        }
+        let alert =
+            AlertView { workspace: self.tenant.clone(), channel: m.channel.clone(), message: m.id.clone(), thread: m.parent.clone(), title, body };
+        self.alerted.insert(m.id.clone());
+        self.alerts.push(alert);
+        self.dirty |= ALERT;
+    }
+
+    /// Opens the conversation of an alert at its message, and its thread when it answers one.
+    pub fn open_alert(&mut self, channel: &str, message: &str, thread: Option<&str>) {
+        match thread {
+            Some(root) => {
+                self.open_channel_at(channel, Some(root));
+                self.open_thread(root, Some(message));
+            }
+            None => self.open_channel_at(channel, Some(message)),
         }
     }
 
@@ -997,6 +1150,7 @@ impl Space {
     /// What is due: the sidebar after a burst of changes, files and reply counts, names,
     /// presence, the read mark, messages waiting in the outbox.
     pub fn tick(&mut self, now: f64, in_front: bool) {
+        self.in_front = in_front;
         if self.me.is_none() {
             if !self.not_installed && self.me_due.is_some_and(|at| at <= now) {
                 self.me_due = None;
@@ -1024,15 +1178,86 @@ impl Space {
         if !missing.is_empty() {
             self.people_asked.extend(missing.iter().cloned());
             self.run(move |b| Reply::People(b.people(&missing, None, 100).unwrap_or_default()));
+        } else if self.me.is_some() && !self.people_stale.is_empty() {
+            let again: Vec<String> = self.people_stale.iter().take(100).cloned().collect();
+            for id in &again {
+                self.people_stale.remove(id);
+            }
+            self.run(move |b| Reply::People(b.people(&again, None, 100).unwrap_or_default()));
         }
+        self.faces_due();
         let member = self.detail.as_ref().is_none_or(|d| d.member);
         let keys: Vec<ConvKey> = [self.main.as_ref(), self.thread.as_ref()].into_iter().flatten().map(|c| c.key.clone()).collect();
+        self.previews_due();
         for key in keys {
             self.extras_if_due(&key, now);
             self.presence_if_due(&key, now, in_front);
             if key.thread.is_none() && in_front && member {
                 self.read_if_due(&key);
             }
+        }
+    }
+
+    /// Fetches the images attached in the open conversations that are not on this computer yet.
+    fn previews_due(&mut self) {
+        let wanted: Vec<model::FileRef> = [self.main.as_ref(), self.thread.as_ref()]
+            .into_iter()
+            .flatten()
+            .flat_map(|c| c.extras.files.values().flatten())
+            .filter(|f| view::previewable(f) && !self.previews.contains_key(&f.id) && !self.previewing.contains(&f.id))
+            .take(PREVIEWS_AT_ONCE.saturating_sub(self.previews_busy))
+            .cloned()
+            .collect();
+        for f in wanted {
+            self.previewing.insert(f.id.clone());
+            self.previews_busy += 1;
+            let dir = self.files.join(safe(&f.id));
+            let name = openbase_desktop::safe_file_name(&f.name);
+            self.run(move |b| {
+                let got = answer(b.file(&f.id)).and_then(|bytes| {
+                    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                    let path = dir.join(name);
+                    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+                    Ok(path.to_string_lossy().into_owned())
+                });
+                Reply::Preview(f.id, got)
+            });
+        }
+    }
+
+    /// Fetches the pictures of known people that are not on this computer yet. A picture is
+    /// kept per person and version, so a later start shows it without asking.
+    fn faces_due(&mut self) {
+        let dir = self.files.join("people");
+        let wanted: Vec<(String, String, std::path::PathBuf)> = self
+            .people
+            .values()
+            .filter(|p| !self.faces.contains_key(&p.id) && !self.facing.contains(&p.id) && !self.faces_failed.contains(&p.id))
+            .filter_map(|p| Some((p.id.clone(), p.image.clone()?, dir.join(format!("{}-{}", safe(&p.id), p.image_version()?)))))
+            .collect();
+        let mut asked = 0;
+        for (id, link, path) in wanted {
+            if path.is_file() {
+                self.faces.insert(id, path.to_string_lossy().into_owned());
+                self.dirty |= ALL & !NOTICE;
+                continue;
+            }
+            if self.facing.len() >= FACES_AT_ONCE || asked >= FACES_AT_ONCE {
+                continue;
+            }
+            asked += 1;
+            self.facing.insert(id.clone());
+            let dir = dir.clone();
+            self.run(move |b| {
+                let got = answer(b.person_image(&link)).and_then(|bytes| {
+                    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                    let part = path.with_extension("part");
+                    std::fs::write(&part, bytes).map_err(|e| e.to_string())?;
+                    std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
+                    Ok(path.to_string_lossy().into_owned())
+                });
+                Reply::Face(id, got)
+            });
         }
     }
 
@@ -1131,6 +1356,7 @@ impl Space {
             topic,
             kind,
             members: detail.map_or(0, |d| d.members.len() as u32),
+            people: if thread { Vec::new() } else { people_of(&ctx, detail) },
             member: detail.is_none_or(|d| d.member),
             root: c.root.as_ref().map(|r| view::message(&ctx, r, &c.extras, today)),
             messages: view::messages(&ctx, &parts),
@@ -1147,6 +1373,12 @@ impl Space {
     }
 }
 
+fn people_of(ctx: &Ctx, detail: Option<&ChannelDetail>) -> Vec<view::PersonView> {
+    let mut people: Vec<_> = detail.iter().flat_map(|d| &d.members).map(|m| ctx.person(&m.person)).collect();
+    people.sort_by(|a, b| b.online.cmp(&a.online).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    people
+}
+
 fn tail<'a>(ids: &[&'a str]) -> Vec<&'a str> {
     ids[ids.len().saturating_sub(100)..].to_vec()
 }
@@ -1154,6 +1386,12 @@ fn tail<'a>(ids: &[&'a str]) -> Vec<&'a str> {
 /// The message the app's `thread` action answers with: the thread's root.
 fn root_of(v: &Value) -> Option<Message> {
     Message::from_value(v.get("root").unwrap_or(v))
+}
+
+/// A name for a folder from an id the server chose.
+pub fn safe(id: &str) -> String {
+    let s: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(48).collect();
+    if s.is_empty() { "_".into() } else { s }
 }
 
 #[cfg(test)]

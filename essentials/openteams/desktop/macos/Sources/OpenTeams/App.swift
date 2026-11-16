@@ -17,11 +17,27 @@ struct OpenTeamsApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandMenu("Gehe zu") {
-                Button("Suchen") { NotificationCenter.default.post(name: .focusSearch, object: nil) }
+                Button("Wechseln zu …") { withAnimation(.snappy(duration: 0.18)) { model.switcher.toggle() } }
                     .keyboardShortcut("k", modifiers: .command)
+                Button("Suchen") { NotificationCenter.default.post(name: .focusSearch, object: nil) }
+                    .keyboardShortcut("f", modifiers: .command)
+                Divider()
+                Button("Vorheriges Gespräch") { model.move(-1) }
+                    .keyboardShortcut(.upArrow, modifiers: .option)
+                Button("Nächstes Gespräch") { model.move(1) }
+                    .keyboardShortcut(.downArrow, modifiers: .option)
+                Button("Vorheriges ungelesenes Gespräch") { model.move(-1, unread: true) }
+                    .keyboardShortcut(.upArrow, modifiers: [.option, .shift])
+                Button("Nächstes ungelesenes Gespräch") { model.move(1, unread: true) }
+                    .keyboardShortcut(.downArrow, modifiers: [.option, .shift])
+                Divider()
                 Button("Thread schließen") { model.engine.closeThread() }
                     .keyboardShortcut(.escape, modifiers: [])
                     .disabled(model.thread == nil)
+            }
+            CommandGroup(replacing: .help) {
+                Button("Tastenkürzel") { model.shortcuts = true }
+                    .keyboardShortcut("/", modifiers: .command)
             }
             CommandGroup(after: .appInfo) {
                 if model.account.phase == .ready && !model.demo {
@@ -67,6 +83,7 @@ struct RootView: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: model.account.phase)
+        .task { Tour.run(model) }
     }
 }
 

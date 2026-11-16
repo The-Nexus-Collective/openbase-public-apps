@@ -29,6 +29,9 @@ const PEOPLE: [(&str, &str, &str); 7] = [
     ("p-georg", "Georg Brandt", "online"),
 ];
 
+/// Sample people without a picture, so the initials stay in view.
+const FACELESS: [&str; 2] = ["p-chris", "p-georg"];
+
 const LINES: [&str; 24] = [
     "Der neue Entwurf für die Startseite ist fertig. Ich habe die Navigation vereinfacht und die Suche nach oben gezogen.",
     "Feedback gerne bis Montag.",
@@ -55,6 +58,117 @@ const LINES: [&str; 24] = [
     "Wie sieht es mit der Barrierefreiheit aus? Kontraste und Tastaturbedienung sollten wir vor dem Release testen.",
     "Steht auf meiner Liste für morgen.",
 ];
+
+/// The sample attachment: one page that says what it is.
+/// A draft of a start page as a PNG (uncompressed, so no encoder is needed): a header, a hero
+/// with a button and three cards.
+fn sample_png() -> Vec<u8> {
+    const W: usize = 720;
+    const H: usize = 440;
+    png(W, H, |x, y| {
+        let inside = |x0: usize, y0: usize, x1: usize, y1: usize| x >= x0 && x < x1 && y >= y0 && y < y1;
+        if inside(0, 0, W, 56) {
+            return if inside(28, 18, 140, 38) { [255, 255, 255] } else { [30, 41, 59] };
+        }
+        if inside(60, 110, 420, 150) || inside(60, 166, 360, 182) || inside(60, 192, 320, 208) {
+            return [255, 255, 255];
+        }
+        if inside(60, 232, 220, 276) {
+            return [249, 115, 22];
+        }
+        for i in 0..3 {
+            let x0 = 60 + i * 206;
+            if inside(x0, 318, x0 + 186, 410) {
+                return if inside(x0 + 16, 336, x0 + 120, 348) { [148, 163, 184] } else { [255, 255, 255] };
+            }
+        }
+        let t = (x + y) as f32 / (W + H) as f32;
+        [(99.0 + 40.0 * t) as u8, (102.0 - 30.0 * t) as u8, (241.0 - 20.0 * t) as u8]
+    })
+}
+
+/// A drawn portrait for the sample people: a head and shoulders before a soft backdrop.
+fn face_png(id: &str) -> Vec<u8> {
+    const S: usize = 160;
+    const BACKDROPS: [([f32; 3], [f32; 3]); 4] = [
+        ([253.0, 230.0, 138.0], [251.0, 146.0, 60.0]),
+        ([167.0, 243.0, 208.0], [45.0, 160.0, 140.0]),
+        ([191.0, 219.0, 254.0], [99.0, 102.0, 241.0]),
+        ([251.0, 207.0, 232.0], [219.0, 39.0, 119.0]),
+    ];
+    const SKIN: [[u8; 3]; 4] = [[241, 194, 160], [198, 134, 94], [141, 85, 54], [224, 172, 128]];
+    const HAIR: [[u8; 3]; 4] = [[60, 40, 30], [20, 20, 24], [150, 90, 40], [90, 60, 40]];
+    const SHIRT: [[u8; 3]; 4] = [[30, 41, 59], [255, 255, 255], [71, 85, 105], [15, 118, 110]];
+    let h = id.bytes().fold(7usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize));
+    let (top, bottom) = BACKDROPS[h % 4];
+    let (skin, hair, shirt) = (SKIN[(h / 4) % 4], HAIR[(h / 16) % 4], SHIRT[(h / 64) % 4]);
+    png(S, S, |x, y| {
+        let (fx, fy) = (x as f32, y as f32);
+        let within = |cx: f32, cy: f32, rx: f32, ry: f32| ((fx - cx) / rx).powi(2) + ((fy - cy) / ry).powi(2) <= 1.0;
+        if within(80.0, 178.0, 62.0, 52.0) {
+            return shirt;
+        }
+        if within(80.0, 64.0, 34.0, 36.0) && fy < 58.0 {
+            return hair;
+        }
+        if within(80.0, 74.0, 29.0, 35.0) || (fx > 68.0 && fx < 92.0 && fy > 100.0 && fy < 132.0) {
+            return skin;
+        }
+        let t = fy / S as f32;
+        [0, 1, 2].map(|i| (top[i] + (bottom[i] - top[i]) * t) as u8)
+    })
+}
+
+/// An uncompressed PNG of `w`×`h` RGB pixels.
+fn png(w: usize, h: usize, pixel: impl Fn(usize, usize) -> [u8; 3]) -> Vec<u8> {
+    let mut raw = Vec::with_capacity(h * (1 + w * 3));
+    for y in 0..h {
+        raw.push(0);
+        for x in 0..w {
+            raw.extend_from_slice(&pixel(x, y));
+        }
+    }
+    let mut z = vec![0x78, 0x01];
+    let mut blocks = raw.chunks(65_535).peekable();
+    while let Some(block) = blocks.next() {
+        z.push(u8::from(blocks.peek().is_none()));
+        let len = block.len() as u16;
+        z.extend_from_slice(&len.to_le_bytes());
+        z.extend_from_slice(&(!len).to_le_bytes());
+        z.extend_from_slice(block);
+    }
+    let (mut a, mut b) = (1u32, 0u32);
+    for &byte in &raw {
+        a = (a + u32::from(byte)) % 65_521;
+        b = (b + a) % 65_521;
+    }
+    z.extend_from_slice(&((b << 16) | a).to_be_bytes());
+    let chunk = |out: &mut Vec<u8>, kind: &[u8], data: &[u8]| {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let start = out.len();
+        out.extend_from_slice(kind);
+        out.extend_from_slice(data);
+        let mut crc = !0u32;
+        for &byte in &out[start..] {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB8_8320 } else { crc >> 1 };
+            }
+        }
+        out.extend_from_slice(&(!crc).to_be_bytes());
+    };
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut header = Vec::new();
+    header.extend_from_slice(&(w as u32).to_be_bytes());
+    header.extend_from_slice(&(h as u32).to_be_bytes());
+    header.extend_from_slice(&[8, 2, 0, 0, 0]);
+    chunk(&mut png, b"IHDR", &header);
+    chunk(&mut png, b"IDAT", &z);
+    chunk(&mut png, b"IEND", &[]);
+    png
+}
+
+const SAMPLE_PDF: &str = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 66>>stream\nBT /F1 24 Tf 72 760 Td (Navigationstest November) Tj ET\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
 
 const REACTIONS: [&str; 8] = ["👍", "🎉", "❤️", "👀", "🙏", "💯", "😂", "🚀"];
 
@@ -108,7 +222,7 @@ fn message(id: &str, channel: &str, author: &str, text: &str, created: i64) -> V
 
 fn row(id: &str, kind: &str, name: &str, topic: &str, public: bool, people: &[&str]) -> Value {
     json!({ "id": id, "kind": kind, "name": name, "topic": topic, "public": public, "archived": false, "people": people,
-            "unread": 0, "mentions": 0, "muted": false, "starred": false, "notify": "all" })
+            "unread": 0, "mentions": 0, "muted": false, "starred": false, "notify": if kind == "direct" { "all" } else { "mentions" } })
 }
 
 impl World {
@@ -210,6 +324,12 @@ impl World {
         messages.sort_by(|a, b| a["createdAt"].as_str().cmp(&b["createdAt"].as_str()));
         if let Some(m) = messages.iter_mut().rev().find(|m| m["channel"] == BUSY && m["parent"].is_null() && m["author"] == ME) {
             m["hasFiles"] = json!(true);
+        }
+        if let Some(m) =
+            messages.iter_mut().rev().find(|m| m["channel"] == BUSY && m["parent"].is_null() && m["author"] != ME && m["hasFiles"].is_null())
+        {
+            m["hasFiles"] = json!(true);
+            m["image"] = json!(true);
         }
         World { channels, messages, seq: 1, next: n + 1, streams: Vec::new() }
     }
@@ -376,7 +496,13 @@ impl World {
                 }
                 let mut files = serde_json::Map::new();
                 for m in input["files"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                    files.insert(m.into(), json!([{ "id": format!("f-{m}"), "name": "Navigationstest-November.pdf", "size": 482_113, "contentType": "application/pdf" }]));
+                    let image = self.messages.iter().any(|x| x["id"] == m && x["image"] == true);
+                    let file = if image {
+                        json!({ "id": format!("img-{m}"), "name": "Startseite-Entwurf.png", "size": 184_220, "contentType": "image/png" })
+                    } else {
+                        json!({ "id": format!("f-{m}"), "name": "Navigationstest-November.pdf", "size": 482_113, "contentType": "application/pdf" })
+                    };
+                    files.insert(m.into(), json!([file]));
                 }
                 Ok(json!({ "files": files, "replies": replies }))
             }
@@ -478,7 +604,13 @@ impl Demo {
     pub fn people_list() -> Vec<AppPerson> {
         PEOPLE
             .iter()
-            .map(|(id, name, a)| AppPerson { id: (*id).into(), name: (*name).into(), availability: Some((*a).into()), status_text: None })
+            .map(|(id, name, a)| AppPerson {
+                id: (*id).into(),
+                name: (*name).into(),
+                availability: Some((*a).into()),
+                status_text: None,
+                image: (!FACELESS.contains(id)).then(|| format!("demo:{id}?v=1")),
+            })
             .collect()
     }
 }
@@ -489,17 +621,29 @@ impl Default for Demo {
     }
 }
 
-/// Every half minute Dana types for a few seconds in the busy channel, then writes.
+/// Every half minute Dana types for a few seconds, then writes: mostly in the busy channel,
+/// every third time to the person directly, and now and then she mentions them.
 fn colleague_writes(world: &Arc<Mutex<World>>) {
     let mut i = 0usize;
     loop {
-        std::thread::sleep(Duration::from_secs(25));
+        std::thread::sleep(if cfg!(test) { Duration::from_millis(300) } else { Duration::from_secs(25) });
+        let channel = if i % 3 == 2 { "d-dana" } else { BUSY };
         let lock = || world.lock().unwrap_or_else(PoisonError::into_inner);
-        lock().emit(LiveEvent::Presence { collection: "channels".into(), id: BUSY.into(), here: vec![], typing: vec!["p-dana".into()] });
-        std::thread::sleep(Duration::from_secs(4));
+        lock().emit(LiveEvent::Presence { collection: "channels".into(), id: channel.into(), here: vec![], typing: vec!["p-dana".into()] });
+        std::thread::sleep(if cfg!(test) { Duration::from_millis(100) } else { Duration::from_secs(4) });
         let mut w = lock();
-        w.emit(LiveEvent::Presence { collection: "channels".into(), id: BUSY.into(), here: vec![], typing: vec![] });
-        w.post(&json!({ "channel": BUSY, "text": LINES[(i * 5 + 3) % LINES.len()] }), "p-dana");
+        w.emit(LiveEvent::Presence { collection: "channels".into(), id: channel.into(), here: vec![], typing: vec![] });
+        let line = LINES[(i * 5 + 3) % LINES.len()];
+        let text = if i % 4 == 1 { format!("@[Anna Becker](person:{ME}) {line}") } else { line.to_string() };
+        let mut m = w.post(&json!({ "channel": channel, "text": text }), "p-dana");
+        if i % 4 == 1 {
+            m["mentions"] = json!([ME]);
+            let id = m["id"].as_str().unwrap_or_default().to_string();
+            if let Some(kept) = w.find(&id) {
+                kept["mentions"] = json!([ME]);
+            }
+            w.changed("messages", &id, Some(m));
+        }
         i += 1;
     }
 }
@@ -511,6 +655,18 @@ impl Backend for Demo {
 
     fn action(&self, name: &str, input: &Value, _key: Option<&str>) -> Result<Value> {
         self.world().act(name, input)
+    }
+
+    fn person_image(&self, link: &str) -> Result<Vec<u8>> {
+        let id = link.strip_prefix("demo:").and_then(|l| l.split('?').next()).ok_or(ApiError::NotFound)?;
+        Ok(face_png(id))
+    }
+
+    fn file(&self, id: &str) -> Result<Vec<u8>> {
+        if id.starts_with("img-") {
+            return Ok(sample_png());
+        }
+        Ok(SAMPLE_PDF.as_bytes().to_vec())
     }
 
     fn window(&self, _collection: &str, query: &WindowQuery) -> Result<WindowPage> {

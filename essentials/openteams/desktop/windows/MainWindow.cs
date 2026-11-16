@@ -11,24 +11,27 @@ using Windows.System;
 
 namespace OpenTeams;
 
-internal sealed class MainWindow : Window
+internal sealed partial class MainWindow : Window
 {
     private readonly Model model;
     private readonly Grid root = new();
     private readonly Grid shell = new();
     private readonly Grid signIn = new();
-    private readonly StackPanel rail = new() { Spacing = 10, Padding = new Thickness(12, 12, 12, 12) };
+    private readonly StackPanel rail = new() { Spacing = 6, Padding = new Thickness(8, 8, 8, 12), HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Button account = new() { Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
     private readonly TextBlock workspaceName = new() { FontSize = 16, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     private readonly ListView sidebar = new() { SelectionMode = ListViewSelectionMode.Single, Padding = new Thickness(0, 0, 0, 12) };
-    private readonly TextBlock title = new() { FontSize = 16, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock topic = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock title = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock topic = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock members = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+    /// The counts last shown per conversation and workspace, so a badge pops only when its count rises.
+    private readonly Dictionary<string, uint> counts = [];
+    private readonly Dictionary<string, bool> presence = [];
     private readonly ConversationPanel conversation = new(false);
     private readonly ConversationPanel thread = new(true);
     private readonly Grid threadColumn = new();
     private readonly TextBlock threadTopic = new() { FontSize = 12 };
-    private readonly AutoSuggestBox search = new() { PlaceholderText = "Suchen (Strg+K)", Width = 440, QueryIcon = new SymbolIcon(Symbol.Find), UpdateTextOnSelect = false, VerticalAlignment = VerticalAlignment.Center };
+    private readonly AutoSuggestBox search = new() { PlaceholderText = "Suchen (Strg+F)", Width = 440, HorizontalAlignment = HorizontalAlignment.Center, QueryIcon = new SymbolIcon(Symbol.Find), UpdateTextOnSelect = false, VerticalAlignment = VerticalAlignment.Center };
     private readonly InfoBar notice = new() { IsClosable = true, Severity = InfoBarSeverity.Informational, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(24) };
     private readonly InfoBar banner = new() { IsClosable = false, Severity = InfoBarSeverity.Warning, Margin = new Thickness(16, 8, 16, 0) };
     private readonly Button signInButton = new() { Content = "Mit Openbase anmelden", MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Center };
@@ -36,6 +39,7 @@ internal sealed class MainWindow : Window
     private bool selecting;
     private string sidebarShape = "";
     private int noticeSerial;
+    private FrameworkElement? peopleButton;
 
     public MainWindow()
     {
@@ -43,7 +47,10 @@ internal sealed class MainWindow : Window
         model = new Model(DispatcherQueue);
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
-        AppWindow.Resize(new SizeInt32(1280, 820));
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
+        var size = new SizeInt32(Math.Min((int)(1280 * scale), (int)(area.Width * 0.92)), Math.Min((int)(820 * scale), (int)(area.Height * 0.92)));
+        AppWindow.MoveAndResize(new RectInt32(area.X + (area.Width - size.Width) / 2, area.Y + (area.Height - size.Height) / 2, size.Width, size.Height));
         var icon = Path.Combine(AppContext.BaseDirectory, "openteams.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
 
@@ -54,8 +61,20 @@ internal sealed class MainWindow : Window
         root.Children.Add(notice);
         Content = root;
 
-        Activated += (_, e) => model.Engine.SetFocused(e.WindowActivationState != WindowActivationState.Deactivated);
-        Closed += (_, _) => model.Engine.Dispose();
+        var closed = false;
+        Activated += (_, e) =>
+        {
+            if (!closed) model.Engine.SetFocused(e.WindowActivationState != WindowActivationState.Deactivated);
+        };
+        Closed += (_, _) =>
+        {
+            closed = true;
+            Notifier.Stop();
+            model.Engine.Dispose();
+        };
+        model.Activate = () => Activate();
+        Notifier.Start(model, DispatcherQueue);
+        model.Alerts += alerts => { foreach (var a in alerts) Notifier.Post(a); };
         model.AccountChanged += ShowAccount;
         model.SidebarChanged += ShowSidebar;
         model.ConversationChanged += ShowConversation;
@@ -67,9 +86,71 @@ internal sealed class MainWindow : Window
         ShowConversation();
         ShowThread();
 
-        Accelerator(VirtualKey.K, VirtualKeyModifiers.Control, () => search.Focus(FocusState.Programmatic));
+        if (Tour.Folder is string folder) _ = RunTour(folder);
+
+        Accelerator(VirtualKey.K, VirtualKeyModifiers.Control, Switch);
         Accelerator(VirtualKey.F, VirtualKeyModifiers.Control, () => search.Focus(FocusState.Programmatic));
+        Accelerator(VirtualKey.Up, VirtualKeyModifiers.Menu, () => model.Move(-1));
+        Accelerator(VirtualKey.Down, VirtualKeyModifiers.Menu, () => model.Move(1));
+        Accelerator(VirtualKey.Up, VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift, () => model.Move(-1, true));
+        Accelerator(VirtualKey.Down, VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift, () => model.Move(1, true));
         Accelerator(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (model.Thread != null) model.Engine.CloseThread(); });
+        Accelerator((VirtualKey)191, VirtualKeyModifiers.Control, Shortcuts);
+        Accelerator(VirtualKey.F1, VirtualKeyModifiers.None, Shortcuts);
+    }
+
+    private static readonly (string Keys, string What)[] Keys =
+    [
+        ("Strg+K", "Zu einem Gespräch wechseln"),
+        ("Strg+F", "Suchen"),
+        ("Alt+↑ / Alt+↓", "Vorheriges / nächstes Gespräch"),
+        ("Alt+Umschalt+↑ / ↓", "Vorheriges / nächstes ungelesenes Gespräch"),
+        ("Enter", "Senden"),
+        ("Umschalt+Enter", "Neue Zeile"),
+        ("↑ im leeren Eingabefeld", "Letzte eigene Nachricht bearbeiten"),
+        ("@", "Person erwähnen"),
+        ("Esc", "Thread schließen"),
+        ("Strg+/", "Diese Übersicht"),
+    ];
+
+    private bool showingKeys;
+
+    private async void Shortcuts()
+    {
+        if (showingKeys || root.XamlRoot == null) return;
+        showingKeys = true;
+        var grid = new Grid { ColumnSpacing = 24, RowSpacing = 10, MinWidth = 420 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        for (var i = 0; i < Keys.Length; i++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var cap = new Border
+            {
+                Background = Ui.Subtle,
+                BorderBrush = Ui.Stroke,
+                BorderThickness = new Thickness(1, 1, 1, 2),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(8, 2, 8, 2),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Child = new TextBlock { Text = Keys[i].Keys, FontSize = 12, FontFamily = new FontFamily("Segoe UI Variable Text Semibold, Segoe UI") },
+            };
+            Grid.SetRow(cap, i);
+            grid.Children.Add(cap);
+            var what = new TextBlock { Text = Keys[i].What, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetRow(what, i);
+            Grid.SetColumn(what, 1);
+            grid.Children.Add(what);
+        }
+        var dialog = new ContentDialog { Title = "Tastenkürzel", Content = grid, CloseButtonText = "Fertig", XamlRoot = root.XamlRoot, DefaultButton = ContentDialogButton.Close };
+        try
+        {
+            await dialog.ShowAsync();
+        }
+        finally
+        {
+            showingKeys = false;
+        }
     }
 
     private void Accelerator(VirtualKey key, VirtualKeyModifiers modifiers, Action action)
@@ -84,15 +165,22 @@ internal sealed class MainWindow : Window
         shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
         shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        var titleBar = new Grid { Padding = new Thickness(76, 0, 140, 0) };
-        titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        titleBar.Children.Add(new TextBlock { Text = "OpenTeams", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Secondary });
-        Grid.SetColumn(search, 1);
+        var titleBar = new Grid();
+        var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(18, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+        var iconPath = Path.Combine(AppContext.BaseDirectory, "openteams.ico");
+        if (File.Exists(iconPath)) brand.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(iconPath)), Width = 16, Height = 16 });
+        brand.Children.Add(new TextBlock { Text = "OpenTeams", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Secondary });
+        titleBar.Children.Add(brand);
         titleBar.Children.Add(search);
         shell.Children.Add(titleBar);
         SetTitleBar(titleBar);
+        search.SizeChanged += (_, _) => Passthrough();
+        // Centred on the window; narrower where it would reach the name or the window buttons.
+        titleBar.SizeChanged += (_, e) =>
+        {
+            search.Width = Math.Clamp(e.NewSize.Width - 2 * 160, 200, 480);
+            Passthrough();
+        };
         search.TextChanged += SearchTyped;
         search.SuggestionChosen += (_, e) =>
         {
@@ -133,7 +221,7 @@ internal sealed class MainWindow : Window
         sideHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         sideHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         sideHeader.Children.Add(workspaceName);
-        var add = Ui.IconButton("\uE710", "Neu", () => { });
+        var add = Ui.IconButton("\uE710", "Kanal oder Direktnachricht", () => { });
         var addMenu = new MenuFlyout();
         AddItem(addMenu, "Neuer Kanal …", "\uE8F4", NewChannel);
         AddItem(addMenu, "Direktnachricht …", "\uE8BD", NewDirect);
@@ -142,8 +230,9 @@ internal sealed class MainWindow : Window
         Grid.SetColumn(add, 1);
         sideHeader.Children.Add(add);
         side.Children.Add(sideHeader);
-        Grid.SetRow(sidebar, 1);
-        side.Children.Add(sidebar);
+        var glide = new Glide(sidebar, Ui.Subtle, pill: true);
+        Grid.SetRow(glide.Host, 1);
+        side.Children.Add(glide.Host);
         sidebar.SelectionChanged += (_, _) =>
         {
             if (selecting) return;
@@ -157,19 +246,33 @@ internal sealed class MainWindow : Window
         main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var header = new Grid { Padding = new Thickness(20, 0, 12, 0), ColumnSpacing = 12, BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.Children.Add(title);
+        var heading = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        heading.Children.Add(title);
         topic.Foreground = Ui.Secondary;
-        Grid.SetColumn(topic, 1);
-        header.Children.Add(topic);
+        heading.Children.Add(topic);
+        header.Children.Add(heading);
         members.Foreground = Ui.Secondary;
-        Grid.SetColumn(members, 2);
-        header.Children.Add(members);
-        var meet = Ui.IconButton("\uE714", "Jetzt besprechen", () => model.Engine.StartMeeting(), 16);
-        Grid.SetColumn(meet, 3);
+        var memberContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        memberContent.Children.Add(Ui.Icon("\uE716", 14).Also(i => i.Foreground = Ui.Secondary));
+        memberContent.Children.Add(members);
+        var people = new Button
+        {
+            Content = memberContent,
+            Padding = new Thickness(8, 4, 8, 4),
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        ToolTipService.SetToolTip(people, "Mitglieder anzeigen");
+        people.Click += (_, _) => ShowPeople(people);
+        peopleButton = people;
+        Grid.SetColumn(people, 1);
+        header.Children.Add(people);
+        var meet = Ui.IconButton("\uE714", "Besprechung starten", () => model.Engine.StartMeeting(), 16);
+        Grid.SetColumn(meet, 2);
         header.Children.Add(meet);
         main.Children.Add(header);
         Grid.SetRow(banner, 1);
@@ -180,6 +283,14 @@ internal sealed class MainWindow : Window
         body.Children.Add(main);
 
         threadColumn.Width = 400;
+        // The messages keep room to read: on a small window the sidebar and the thread give way.
+        body.SizeChanged += (_, e) =>
+        {
+            var sideWidth = e.NewSize.Width < 1100 ? 240 : 280;
+            body.ColumnDefinitions[1].Width = new GridLength(sideWidth);
+            var room = e.NewSize.Width - 64 - sideWidth;
+            threadColumn.Width = Math.Max(280, Math.Min(Math.Clamp(room * 0.42, 300, 420), room - 380));
+        };
         threadColumn.Background = Ui.Theme("LayerFillColorDefaultBrush");
         threadColumn.BorderBrush = Ui.Divider;
         threadColumn.BorderThickness = new Thickness(1, 1, 0, 0);
@@ -201,24 +312,42 @@ internal sealed class MainWindow : Window
         threadColumn.Children.Add(thread);
         threadColumn.Visibility = Visibility.Collapsed;
         Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(threadColumn, true);
-        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitShowAnimation(threadColumn, SlideIn());
+        if (Ui.Motion)
+        {
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitShowAnimation(threadColumn, Slide(true));
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitHideAnimation(threadColumn, Slide(false));
+        }
         Grid.SetColumn(threadColumn, 3);
         body.Children.Add(threadColumn);
     }
 
-    private Microsoft.UI.Composition.CompositionAnimationGroup SlideIn()
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hwnd);
+
+    /// The search box sits in the title bar; without this, its clicks would drag the window.
+    private void Passthrough()
+    {
+        if (root.XamlRoot is not XamlRoot xaml || search.ActualWidth <= 0) return;
+        var scale = xaml.RasterizationScale;
+        var bounds = search.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, search.ActualWidth, search.ActualHeight));
+        var rect = new RectInt32((int)(bounds.X * scale), (int)(bounds.Y * scale), (int)(bounds.Width * scale), (int)(bounds.Height * scale));
+        Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, [rect]);
+    }
+
+    private Microsoft.UI.Composition.CompositionAnimationGroup Slide(bool show)
     {
         var compositor = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(root).Compositor;
+        var ease = compositor.CreateCubicBezierEasingFunction(new(0.2f, 0.8f), new(0.2f, 1f));
         var slide = compositor.CreateVector3KeyFrameAnimation();
         slide.Target = "Translation";
-        slide.InsertKeyFrame(0, new System.Numerics.Vector3(60, 0, 0));
-        slide.InsertKeyFrame(1, System.Numerics.Vector3.Zero);
-        slide.Duration = TimeSpan.FromMilliseconds(220);
+        slide.InsertKeyFrame(0, show ? new System.Numerics.Vector3(48, 0, 0) : System.Numerics.Vector3.Zero);
+        slide.InsertKeyFrame(1, show ? System.Numerics.Vector3.Zero : new System.Numerics.Vector3(48, 0, 0), ease);
+        slide.Duration = TimeSpan.FromMilliseconds(show ? 240 : 160);
         var fade = compositor.CreateScalarKeyFrameAnimation();
         fade.Target = "Opacity";
-        fade.InsertKeyFrame(0, 0);
-        fade.InsertKeyFrame(1, 1);
-        fade.Duration = TimeSpan.FromMilliseconds(180);
+        fade.InsertKeyFrame(0, show ? 0 : 1);
+        fade.InsertKeyFrame(1, show ? 1 : 0);
+        fade.Duration = TimeSpan.FromMilliseconds(show ? 180 : 140);
         var group = compositor.CreateAnimationGroup();
         group.Add(slide);
         group.Add(fade);
@@ -276,6 +405,7 @@ internal sealed class MainWindow : Window
             account.Visibility = Visibility.Collapsed;
         }
 
+        UpdateTitle();
         if (a.Problem is string problem)
         {
             banner.Message = problem;
@@ -296,9 +426,13 @@ internal sealed class MainWindow : Window
 
     private UIElement Tile(WorkspaceView w, bool selected)
     {
-        var tile = new Grid { Width = 40, Height = 40 };
+        var tile = new Grid { Width = 48, Height = 48 };
         tile.Children.Add(new Border
         {
+            Width = 40,
+            Height = 40,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
             CornerRadius = new CornerRadius(selected ? 10 : 12),
             Background = Ui.Brush(w.Color),
             BorderBrush = selected ? Ui.Theme("TextFillColorPrimaryBrush") : new SolidColorBrush(Colors.Transparent),
@@ -310,13 +444,14 @@ internal sealed class MainWindow : Window
             var badge = Ui.Badge(w.Attention);
             badge.HorizontalAlignment = HorizontalAlignment.Right;
             badge.VerticalAlignment = VerticalAlignment.Top;
-            badge.Margin = new Thickness(0, -6, -6, 0);
             tile.Children.Add(badge);
+            if (Rose("w:" + w.Id, w.Attention)) Ui.Pop(badge);
         }
+        else counts.Remove("w:" + w.Id);
         var b = new Button { Content = tile, Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
         ToolTipService.SetToolTip(b, w.Name);
         b.Click += (_, _) => model.Engine.SelectWorkspace(w.Id);
-        return b;
+        return Ui.Springy(b);
     }
 
     private void ShowSidebar()
@@ -363,7 +498,7 @@ internal sealed class MainWindow : Window
             RowKind.Channel => Ui.Icon("#", 14).Also(i => { i.FontFamily = new FontFamily("Segoe UI"); i.Foreground = Ui.Secondary; }),
             RowKind.Private => Ui.Icon("\uE72E", 12).Also(i => i.Foreground = Ui.Secondary),
             RowKind.Group => Ui.Icon("\uE716", 12).Also(i => i.Foreground = Ui.Secondary),
-            _ => row.Person is PersonView p ? Presence(p) : Ui.Icon("\uE77B", 12),
+            _ => row.Person is PersonView p ? Presence(p, Changed(p)) : Ui.Icon("\uE77B", 12),
         };
         g.Children.Add(icon);
         var name = new TextBlock
@@ -382,7 +517,9 @@ internal sealed class MainWindow : Window
             var badge = Ui.Badge(count);
             Grid.SetColumn(badge, 2);
             g.Children.Add(badge);
+            if (Rose("c:" + row.Id, count)) Ui.Pop(badge);
         }
+        else counts.Remove("c:" + row.Id);
         var menu = new MenuFlyout();
         AddItem(menu, row.Starred ? "Markierung entfernen" : "Markieren", "\uE734", () => model.Engine.Star(row.Id, !row.Starred));
         AddItem(menu, row.Muted ? "Stummschaltung aufheben" : "Stummschalten", "\uE74F", () => model.Engine.Mute(row.Id, !row.Muted));
@@ -391,11 +528,26 @@ internal sealed class MainWindow : Window
         return g;
     }
 
-    private static UIElement Presence(PersonView p)
+    /// Whether `count` is more than what was shown for `key` before; remembers it.
+    private bool Rose(string key, uint count)
+    {
+        var rose = counts.TryGetValue(key, out var before) && count > before;
+        counts[key] = count;
+        return rose;
+    }
+
+    private bool Changed(PersonView p)
+    {
+        var changed = presence.TryGetValue(p.Id, out var before) && before != p.Online;
+        presence[p.Id] = p.Online;
+        return changed;
+    }
+
+    private static UIElement Presence(PersonView p, bool changed)
     {
         var g = new Grid { Width = 20, Height = 20 };
         g.Children.Add(Ui.Avatar(p, 18));
-        g.Children.Add(new Border
+        var dot = new Border
         {
             Width = 8,
             Height = 8,
@@ -405,7 +557,9 @@ internal sealed class MainWindow : Window
             BorderThickness = new Thickness(1.5),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom,
-        });
+        };
+        g.Children.Add(dot);
+        if (changed) Ui.Pop(dot);
         return g;
     }
 
@@ -422,8 +576,163 @@ internal sealed class MainWindow : Window
         }
         title.Text = c.Kind is RowKind.Direct or RowKind.Group ? c.Title : $"#{c.Title}";
         topic.Text = c.Topic;
-        members.Text = c.Members > 0 ? $"{c.Members} Mitglieder" : "";
-        Title = $"{title.Text} – OpenTeams";
+        members.Text = c.Members.ToString();
+        if (peopleButton != null)
+        {
+            peopleButton.Visibility = c.Members > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ToolTipService.SetToolTip(peopleButton, $"{c.Members} Mitglieder anzeigen");
+        }
+        UpdateTitle();
+    }
+
+    /// Who is in the conversation; a click on someone else opens the direct conversation with them.
+    private void ShowPeople(FrameworkElement anchor)
+    {
+        if (model.Conversation is not { } c || c.People.Length == 0) return;
+        var me = model.Account.Person?.Id;
+        var flyout = new Flyout();
+        var panel = new StackPanel { Width = 280, Spacing = 6 };
+        panel.Children.Add(new TextBlock { Text = $"Mitglieder · {c.People.Length}", FontWeight = FontWeights.SemiBold, FontSize = 15, Margin = new Thickness(4, 0, 0, 4) });
+        var list = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, MaxHeight = 380 };
+        foreach (var p in c.People)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Tag = p, Padding = new Thickness(0, 4, 0, 4) };
+            var avatar = new Grid();
+            avatar.Children.Add(Ui.Avatar(p, 28));
+            avatar.Children.Add(new Border
+            {
+                Width = 9,
+                Height = 9,
+                CornerRadius = new CornerRadius(5),
+                Background = p.Online ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x22, 0xC5, 0x5E)) : Ui.Tertiary,
+                BorderBrush = Ui.Theme("SolidBackgroundFillColorBaseBrush"),
+                BorderThickness = new Thickness(1.5),
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, -2, -2),
+            });
+            row.Children.Add(avatar);
+            row.Children.Add(new TextBlock { Text = p.Id == me ? $"{p.Name} (du)" : p.Name, VerticalAlignment = VerticalAlignment.Center });
+            if (p.Id != me) ToolTipService.SetToolTip(row, $"Direktnachricht an {p.Name}");
+            list.Items.Add(row);
+        }
+        list.ItemClick += (_, e) =>
+        {
+            if (e.ClickedItem is FrameworkElement { Tag: PersonView p } && p.Id != me)
+            {
+                flyout.Hide();
+                model.Engine.OpenDirect([p.Id]);
+            }
+        };
+        panel.Children.Add(list);
+        flyout.Content = panel;
+        flyout.ShowAt(anchor);
+    }
+
+    private void UpdateTitle()
+    {
+        var total = model.Account.Workspaces.Sum(w => (long)w.Attention);
+        var count = total > 0 ? $"({total}) " : "";
+        Title = title.Text.Length > 0 ? $"{count}{title.Text} – OpenTeams" : $"{count}OpenTeams";
+    }
+
+    private bool switching;
+
+    /// Strg+K: jump to any conversation of the sidebar by a few letters of its name.
+    private async void Switch()
+    {
+        if (switching) return;
+        switching = true;
+        var query = new TextBox { PlaceholderText = "Wechseln zu …", FontSize = 16 };
+        var list = new ListView { Height = 340, SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true };
+        var matches = new List<RowView>();
+        ContentDialog? dialog = null;
+        void Fill()
+        {
+            matches = Matches(query.Text);
+            list.Items.Clear();
+            foreach (var r in matches)
+            {
+                var g = new Grid { ColumnSpacing = 10, Padding = new Thickness(0, 4, 0, 4) };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                g.Children.Add(r.Kind switch
+                {
+                    RowKind.Channel => Ui.Icon("#", 14).Also(i => i.FontFamily = new FontFamily("Segoe UI")),
+                    RowKind.Private => Ui.Icon("\uE72E", 12),
+                    RowKind.Group => Ui.Icon("\uE716", 12),
+                    _ => r.Person is PersonView p ? Ui.Avatar(p, 20) : Ui.Icon("\uE77B", 12),
+                });
+                var name = new TextBlock { Text = r.Title, FontWeight = r.Unread > 0 ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(name, 1);
+                g.Children.Add(name);
+                if (r.Mentions > 0 || r.Unread > 0)
+                {
+                    var badge = Ui.Badge(r.Mentions > 0 ? r.Mentions : r.Unread);
+                    Grid.SetColumn(badge, 2);
+                    g.Children.Add(badge);
+                }
+                list.Items.Add(g);
+            }
+            if (matches.Count > 0) list.SelectedIndex = 0;
+        }
+        void Open(int i)
+        {
+            if (i < 0 || i >= matches.Count) return;
+            model.Engine.Open(matches[i].Id);
+            dialog?.Hide();
+        }
+        query.TextChanged += (_, _) => Fill();
+        query.PreviewKeyDown += (_, e) =>
+        {
+            switch (e.Key)
+            {
+                case VirtualKey.Down when matches.Count > 0:
+                    list.SelectedIndex = Math.Min(list.SelectedIndex + 1, matches.Count - 1);
+                    list.ScrollIntoView(list.SelectedItem);
+                    e.Handled = true;
+                    break;
+                case VirtualKey.Up when matches.Count > 0:
+                    list.SelectedIndex = Math.Max(list.SelectedIndex - 1, 0);
+                    list.ScrollIntoView(list.SelectedItem);
+                    e.Handled = true;
+                    break;
+                case VirtualKey.Enter:
+                    Open(list.SelectedIndex);
+                    e.Handled = true;
+                    break;
+            }
+        };
+        list.ItemClick += (_, e) => Open(list.Items.IndexOf(e.ClickedItem));
+        Fill();
+        var panel = new StackPanel { Spacing = 10, Width = 480 };
+        panel.Children.Add(query);
+        panel.Children.Add(new Glide(list, Ui.Subtle, pill: false).Host);
+        dialog = new ContentDialog { Content = panel, XamlRoot = root.XamlRoot, RequestedTheme = root.RequestedTheme };
+        dialog.Opened += (_, _) => query.Focus(FocusState.Programmatic);
+        await dialog.ShowAsync();
+        switching = false;
+    }
+
+    /// Unread first when nothing is typed; otherwise names that start with the letters, then
+    /// names whose words do, then names that contain them, then names with the letters in order.
+    private List<RowView> Matches(string typed)
+    {
+        var rows = model.Rows;
+        var q = typed.Trim().ToLowerInvariant().Replace("#", "");
+        if (q.Length == 0) return rows.Where(r => r.Unread > 0 || r.Mentions > 0).Concat(rows.Where(r => r.Unread == 0 && r.Mentions == 0)).ToList();
+        int? Score(RowView r)
+        {
+            var name = r.Title.ToLowerInvariant();
+            if (name.StartsWith(q)) return 0;
+            if (name.Split(' ', '-', '_').Any(w => w.StartsWith(q))) return 1;
+            if (name.Contains(q)) return 2;
+            var at = 0;
+            foreach (var c in name) if (at < q.Length && c == q[at]) at++;
+            return at == q.Length ? 3 : null;
+        }
+        return rows.Select(r => (r, s: Score(r))).Where(x => x.s != null).OrderBy(x => x.s).Select(x => x.r).ToList();
     }
 
     private void ShowThread()
@@ -570,6 +879,122 @@ internal sealed class MainWindow : Window
         dialog = new ContentDialog { Title = "Kanäle durchsuchen", Content = panel, CloseButtonText = "Fertig", XamlRoot = root.XamlRoot };
         await dialog.ShowAsync();
         model.BrowseChanged -= Fill;
+    }
+}
+
+internal sealed partial class MainWindow
+{
+    private async Task RunTour(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        Tour.Log("tour start");
+        // RenderTargetBitmap leaves the Mica backdrop out, so the pictures would be see-through;
+        // the solid base colour is what Windows itself shows where Mica is not available.
+        root.Background = Ui.Theme("SolidBackgroundFillColorBaseBrush");
+        while (model.Account.Phase != Phase.Ready || !model.Sidebar.Loaded) await Task.Delay(200);
+        await Task.Delay(2000);
+        await Tour.Shot(root, folder, "01-start");
+        model.Engine.Open("c-produkt");
+        await Task.Delay(3000);
+        await Tour.Shot(root, folder, "02-channel");
+        var withReplies = model.Conversation?.Messages.LastOrDefault(m => m.Replies > 0);
+        if (withReplies != null)
+        {
+            model.Engine.OpenThread(withReplies.Id);
+            await Task.Delay(2500);
+            await Tour.Shot(root, folder, "03-thread");
+        }
+        search.Text = "Release";
+        model.Engine.Search("Release", false);
+        await Task.Delay(1500);
+        search.IsSuggestionListOpen = true;
+        await Task.Delay(1000);
+        await Tour.Shot(root, folder, "04-search");
+        search.IsSuggestionListOpen = false;
+        search.Text = "";
+        model.Engine.CloseThread();
+        await Task.Delay(1000);
+        if (peopleButton != null) ShowPeople(peopleButton);
+        await Task.Delay(1500);
+        await Tour.Shot(root, folder, "05-people");
+        foreach (var popup in Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot)) popup.IsOpen = false;
+        conversation.Compose("Danke @Be");
+        await Task.Delay(2000);
+        await Tour.Shot(root, folder, "06-mention");
+        conversation.Compose("");
+        Switch();
+        await Task.Delay(1500);
+        await Tour.Shot(root, folder, "07-switcher");
+        foreach (var popup in Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot))
+            if (popup.Child is ContentDialog dialog) dialog.Hide();
+        Shortcuts();
+        await Task.Delay(1200);
+        await Tour.Shot(root, folder, "08-shortcuts");
+        foreach (var popup in Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot))
+            if (popup.Child is ContentDialog dialog) dialog.Hide();
+        await Task.Delay(500);
+        Close();
+    }
+}
+
+/// `--tour DIR` (with `--demo`): walks through the main states of the window and keeps a picture
+/// of each in DIR, then quits. CI uses it to show what a change looks like.
+internal static class Tour
+{
+    public static string? Folder
+    {
+        get
+        {
+            var args = Environment.GetCommandLineArgs();
+            var i = Array.IndexOf(args, "--tour");
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        }
+    }
+
+    public static void Log(string line)
+    {
+        if (Folder is not string folder) return;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            File.AppendAllText(Path.Combine(folder, "tour.txt"), line + "\n");
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    public static async Task Shot(UIElement element, string folder, string name, bool withPopups = true)
+    {
+        try
+        {
+            var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+            await bitmap.RenderAsync(element);
+            var pixels = await bitmap.GetPixelsAsync();
+            var bytes = new byte[pixels.Length];
+            using (var reader = Windows.Storage.Streams.DataReader.FromBuffer(pixels)) reader.ReadBytes(bytes);
+            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
+            encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
+                (uint)bitmap.PixelWidth, (uint)bitmap.PixelHeight, 96, 96, bytes);
+            await encoder.FlushAsync();
+            var png = new byte[stream.Size];
+            using (var reader = new Windows.Storage.Streams.DataReader(stream.GetInputStreamAt(0)))
+            {
+                await reader.LoadAsync((uint)stream.Size);
+                reader.ReadBytes(png);
+            }
+            await File.WriteAllBytesAsync(Path.Combine(folder, name + ".png"), png);
+            Log($"tour {name}");
+            if (!withPopups) return;
+            var popups = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(element.XamlRoot);
+            for (var i = 0; i < popups.Count; i++)
+                if (popups[i].Child is UIElement child) await Shot(child, folder, $"{name}-{i + 2}", false);
+        }
+        catch (Exception e)
+        {
+            Log($"tour {name}: {e.GetType().Name} {e.Message}");
+        }
     }
 }
 

@@ -28,6 +28,7 @@ struct WorkspacePane: View {
         .toolbar {
             ToolbarItem(placement: .principal) { SearchField() }
         }
+        .sheet(isPresented: $model.shortcuts) { ShortcutsSheet() }
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .newChannel: NewChannelSheet()
@@ -42,7 +43,61 @@ struct WorkspacePane: View {
                 Banner(text: "Keine Verbindung – was du schreibst, wird gesendet, sobald sie wieder da ist.", symbol: "wifi.slash")
             }
         }
+        .overlay(alignment: .top) {
+            if model.switcher {
+                ZStack(alignment: .top) {
+                    Color.black.opacity(0.18)
+                        .ignoresSafeArea()
+                        .onTapGesture { withAnimation(.snappy(duration: 0.18)) { model.switcher = false } }
+                        .transition(.opacity)
+                    Switcher()
+                        .padding(.top, 70)
+                        .transition(Motion.pop(0.95, anchor: .top))
+                }
+            }
+        }
         .animation(.snappy, value: model.account.online)
+    }
+}
+
+struct ShortcutsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    private let keys: [(String, String)] = [
+        ("⌘K", "Zu einem Gespräch wechseln"),
+        ("⌘F", "Suchen"),
+        ("⌥↑  ⌥↓", "Vorheriges / nächstes Gespräch"),
+        ("⌥⇧↑  ⌥⇧↓", "Vorheriges / nächstes ungelesenes Gespräch"),
+        ("↩", "Senden"),
+        ("⇧↩", "Neue Zeile"),
+        ("↑", "Im leeren Eingabefeld: letzte eigene Nachricht bearbeiten"),
+        ("@", "Person erwähnen"),
+        ("esc", "Thread schließen"),
+        ("⌘/", "Diese Übersicht"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Tastenkürzel").font(.title2.weight(.bold))
+            Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 10) {
+                ForEach(keys, id: \.0) { key in
+                    GridRow {
+                        Text(key.0)
+                            .font(.system(.callout, design: .rounded).weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                        Text(key.1)
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Fertig") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(24)
+        .frame(width: 520)
     }
 }
 
@@ -63,6 +118,7 @@ struct Banner: View {
 
 struct RailPane: View {
     @Environment(AppModel.self) private var model
+    @State private var accountShown = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -73,18 +129,37 @@ struct RailPane: View {
             }
             Spacer()
             if let person = model.account.person {
-                Menu {
-                    Text(person.name)
-                    if !model.demo {
-                        Divider()
-                        Button("Abmelden") { model.engine.signOut() }
-                    }
-                } label: {
-                    Avatar(person: person, size: 30)
+                Button { accountShown = true } label: {
+                    Avatar(person: person, size: 32)
+                        .overlay(alignment: .bottomTrailing) {
+                            Circle().fill(Color.green).frame(width: 9, height: 9)
+                                .overlay(Circle().strokeBorder(.background, lineWidth: 2))
+                                .offset(x: 2, y: 2)
+                        }
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
+                .buttonStyle(Springy())
+                .help(person.name)
+                .popover(isPresented: $accountShown, arrowEdge: .trailing) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 10) {
+                            Avatar(person: person, size: 40)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(person.name).font(.headline)
+                                Text(model.sidebar.workspace).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        if !model.demo {
+                            Divider()
+                            Button("Abmelden") {
+                                accountShown = false
+                                model.engine.signOut()
+                            }
+                            .buttonStyle(.link)
+                        }
+                    }
+                    .padding(16)
+                    .frame(minWidth: 220, alignment: .leading)
+                }
             }
         }
         .padding(.vertical, 12)
@@ -110,7 +185,7 @@ struct WorkspaceTile: View {
                 )
                 .scaleEffect(hover && !selected ? 1.06 : 1)
             if workspace.attention > 0 {
-                Badge(count: workspace.attention).offset(x: 6, y: -6)
+                Badge(count: workspace.attention).offset(x: 6, y: -6).transition(Motion.pop(0.4))
             }
         }
         .frame(width: 48, height: 48)
@@ -118,11 +193,14 @@ struct WorkspaceTile: View {
         .onHover { hover = $0 }
         .animation(.snappy(duration: 0.18), value: hover)
         .animation(.snappy(duration: 0.18), value: selected)
+        .animation(Motion.spring(response: 0.3, damping: 0.6), value: workspace.attention > 0)
     }
 }
 
+/// The count of something new; it pops briefly when the count rises.
 struct Badge: View {
     let count: UInt32
+    @State private var bump = false
 
     var body: some View {
         Text(count > 99 ? "99+" : "\(count)")
@@ -133,6 +211,16 @@ struct Badge: View {
             .frame(minWidth: 17, minHeight: 17)
             .background(Color.red, in: Capsule())
             .contentTransition(.numericText())
+            .scaleEffect(bump ? 1.3 : 1)
+            .animation(.snappy(duration: 0.2), value: count)
+            .onChange(of: count) { old, new in
+                guard new > old, !Motion.reduced else { return }
+                withAnimation(.spring(response: 0.16, dampingFraction: 0.5)) { bump = true }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(150))
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { bump = false }
+                }
+            }
     }
 }
 
@@ -141,14 +229,31 @@ struct Avatar: View {
     var size: CGFloat = 36
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        let photo = person.image.flatMap(Previews.image)
+        shape
             .fill(Color(rgb: person.color).gradient)
             .frame(width: size, height: size)
             .overlay(
                 Text(person.initials)
                     .font(.system(size: size * 0.4, weight: .semibold))
                     .foregroundStyle(.white)
+                    .opacity(photo == nil ? 1 : 0)
             )
+            .overlay {
+                if let photo {
+                    Image(nsImage: photo)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                        .frame(width: size, height: size)
+                        .clipShape(shape)
+                        .overlay(shape.strokeBorder(.black.opacity(0.08), lineWidth: 0.5))
+                        .transition(.opacity)
+                }
+            }
+            .animation(Motion.reduced ? nil : .easeOut(duration: 0.25), value: photo != nil)
+            .accessibilityLabel(person.name)
     }
 }
 
@@ -161,38 +266,49 @@ struct SidebarPane: View {
             get: { model.sidebar.selected },
             set: { id in if let id, id != model.sidebar.selected { model.engine.open(channel: id) } }
         )
-        List(selection: selection) {
-            ForEach(model.sidebar.sections, id: \.id) { section in
-                Section {
-                    ForEach(section.rows, id: \.id) { row in
-                        SidebarRow(row: row).tag(row.id)
-                    }
-                } header: {
-                    HStack {
-                        Text(section.title)
-                        Spacer()
-                        if section.id == "channels" {
-                            Menu {
-                                Button("Neuer Kanal …") { sheet = .newChannel }
-                                Button("Kanäle durchsuchen …") { sheet = .browse }
-                            } label: {
-                                Image(systemName: "plus")
+        VStack(alignment: .leading, spacing: 0) {
+            Text(model.sidebar.workspace)
+                .font(.system(size: 15, weight: .bold))
+                .lineLimit(1)
+                .padding(.horizontal, 18)
+                .padding(.top, 6)
+                .padding(.bottom, 4)
+                .contentTransition(.opacity)
+            List(selection: selection) {
+                ForEach(model.sidebar.sections, id: \.id) { section in
+                    Section {
+                        ForEach(section.rows, id: \.id) { row in
+                            SidebarRow(row: row).tag(row.id)
+                        }
+                    } header: {
+                        HStack {
+                            Text(section.title)
+                            Spacer()
+                            if section.id == "channels" {
+                                Menu {
+                                    Button("Neuer Kanal …") { sheet = .newChannel }
+                                    Button("Kanäle durchsuchen …") { sheet = .browse }
+                                } label: {
+                                    Image(systemName: "plus")
+                                }
+                                .menuStyle(.borderlessButton)
+                                .menuIndicator(.hidden)
+                                .fixedSize()
+                                .help("Kanal erstellen oder durchsuchen")
+                            } else if section.id == "direct" {
+                                Button { sheet = .newDirect } label: { Image(systemName: "plus") }
+                                    .buttonStyle(.borderless)
+                                    .help("Neue Direktnachricht")
                             }
-                            .menuStyle(.borderlessButton)
-                            .menuIndicator(.hidden)
-                            .fixedSize()
-                        } else if section.id == "direct" {
-                            Button { sheet = .newDirect } label: { Image(systemName: "plus") }
-                                .buttonStyle(.borderless)
                         }
                     }
                 }
             }
-        }
-        .listStyle(.sidebar)
-        .overlay {
-            if !model.sidebar.loaded {
-                ProgressView().controlSize(.small)
+            .listStyle(.sidebar)
+            .overlay {
+                if !model.sidebar.loaded {
+                    ProgressView().controlSize(.small)
+                }
             }
         }
         .navigationTitle(model.sidebar.workspace)
@@ -213,9 +329,11 @@ struct SidebarRow: View {
                 .lineLimit(1)
             Spacer(minLength: 4)
             if row.mentions > 0 || (row.unread > 0 && (row.kind == .direct || row.kind == .group) && !row.muted) {
-                Badge(count: row.mentions > 0 ? row.mentions : row.unread)
+                Badge(count: row.mentions > 0 ? row.mentions : row.unread).transition(Motion.pop(0.4))
             }
         }
+        .animation(Motion.spring(response: 0.3, damping: 0.6), value: row.mentions + row.unread > 0)
+        .animation(.easeOut(duration: 0.2), value: row.unread > 0)
         .contextMenu {
             Button(row.starred ? "Markierung entfernen" : "Markieren") { model.engine.star(channel: row.id, starred: !row.starred) }
             Button(row.muted ? "Stummschaltung aufheben" : "Stummschalten") { model.engine.mute(channel: row.id, muted: !row.muted) }
@@ -240,6 +358,7 @@ struct SidebarRow: View {
                             .frame(width: 7, height: 7)
                             .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
                             .offset(x: 2, y: 2)
+                            .animation(.easeInOut(duration: 0.4), value: person.online)
                     }
             } else {
                 Image(systemName: "person").foregroundStyle(.secondary)
@@ -258,7 +377,7 @@ struct SearchField: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Suchen", text: $query)
+            TextField("Suchen (⌘F)", text: $query)
                 .textFieldStyle(.plain)
                 .focused($focused)
                 .onSubmit { run() }
@@ -269,7 +388,8 @@ struct SearchField: View {
             }
         }
         .padding(.horizontal, 8)
-        .frame(width: 420, height: 26)
+        .frame(minWidth: 240, idealWidth: 380, maxWidth: 420)
+        .frame(height: 26)
         .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 7))
         .onChange(of: query) { _, _ in
             Task {
@@ -279,6 +399,10 @@ struct SearchField: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .focusSearch)) { _ in focused = true }
+        .onReceive(NotificationCenter.default.publisher(for: .tourSearch)) { note in
+            query = note.object as? String ?? ""
+            if query.isEmpty { showing = false }
+        }
         .popover(isPresented: $showing, arrowEdge: .bottom) {
             SearchResults(here: $here, close: { showing = false; query = "" }).environment(model)
         }

@@ -1,0 +1,104 @@
+import AppKit
+import SwiftUI
+
+/// `OPENTEAMS_TOUR=DIR` (with `--demo`): walks through the main states of the window and keeps a picture
+/// of each in DIR, then quits. CI uses it to show what a change looks like.
+@MainActor
+enum Tour {
+    /// An environment variable, not an argument: AppKit takes a path among the arguments for a
+    /// document to open, and SwiftUI then leaves the main window closed.
+    static var folder: URL? {
+        guard let dir = ProcessInfo.processInfo.environment["OPENTEAMS_TOUR"], !dir.isEmpty else { return nil }
+        return URL(fileURLWithPath: dir, isDirectory: true)
+    }
+
+    static func run(_ model: AppModel) {
+        guard let folder else { return }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        note("tour start", folder)
+        Task { @MainActor in
+            while model.account.phase != .ready || !model.sidebar.loaded { try? await Task.sleep(for: .milliseconds(200)) }
+            try? await Task.sleep(for: .seconds(2))
+            shot("01-start", folder)
+            model.engine.open(channel: "c-produkt")
+            try? await Task.sleep(for: .seconds(3))
+            shot("02-channel", folder)
+            if let m = model.conversation?.messages.last(where: { $0.replies > 0 }) {
+                model.engine.openThread(message: m.id)
+                try? await Task.sleep(for: .seconds(2.5))
+                shot("03-thread", folder)
+            }
+            NotificationCenter.default.post(name: .tourSearch, object: "Release")
+            try? await Task.sleep(for: .seconds(2.5))
+            shot("04-search", folder)
+            NotificationCenter.default.post(name: .tourSearch, object: "")
+            model.engine.closeThread()
+            try? await Task.sleep(for: .seconds(1))
+            NotificationCenter.default.post(name: .tourPeople, object: nil)
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("05-people", folder)
+            NotificationCenter.default.post(name: .tourPeople, object: nil)
+            NotificationCenter.default.post(name: .tourCompose, object: "Danke @Be")
+            try? await Task.sleep(for: .seconds(2))
+            shot("06-mention", folder)
+            NotificationCenter.default.post(name: .tourCompose, object: "")
+            withAnimation(.snappy(duration: 0.18)) { model.switcher = true }
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("07-switcher", folder)
+            model.switcher = false
+            model.shortcuts = true
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("08-shortcuts", folder)
+            model.shortcuts = false
+            try? await Task.sleep(for: .seconds(0.8))
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+            try? await Task.sleep(for: .seconds(2))
+            shot("09-dark", folder)
+            NSApp.terminate(nil)
+        }
+    }
+
+    /// The main window, then each popover or panel open above it as NAME-2, NAME-3, ….
+    private static func shot(_ name: String, _ folder: URL) {
+        let windows = NSApp.windows
+            .filter { $0.isVisible && $0.contentView != nil && $0.frame.width > 40 }
+            .sorted { $0.frame.width * $0.frame.height > $1.frame.width * $1.frame.height }
+        if windows.isEmpty { note("tour \(name): no window (\(NSApp.windows.count) windows)", folder) }
+        for (i, window) in windows.enumerated() {
+            capture(window, i == 0 ? name : "\(name)-\(i + 1)", folder)
+        }
+    }
+
+    private static func capture(_ window: NSWindow, _ name: String, _ folder: URL) {
+        guard let view = window.contentView?.superview ?? window.contentView else { return }
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            note("tour \(name): no bitmap for \(view.bounds)", folder)
+            return
+        }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        do {
+            try rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("\(name).png"))
+            note("tour \(name)", folder)
+        } catch {
+            note("tour \(name): \(error.localizedDescription)", folder)
+        }
+    }
+
+    static func note(_ line: String, _ folder: URL) {
+        let file = folder.appendingPathComponent("tour.txt")
+        let data = Data((line + "\n").utf8)
+        if let handle = try? FileHandle(forWritingTo: file) {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            try? handle.close()
+        } else {
+            try? data.write(to: file)
+        }
+    }
+}
+
+extension Notification.Name {
+    static let tourSearch = Notification.Name("OpenTeamsTourSearch")
+    static let tourCompose = Notification.Name("OpenTeamsTourCompose")
+    static let tourPeople = Notification.Name("OpenTeamsTourPeople")
+}

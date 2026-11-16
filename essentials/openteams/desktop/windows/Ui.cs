@@ -1,11 +1,14 @@
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using uniffi.openteams_engine;
 using Windows.UI;
+using Span = uniffi.openteams_engine.Span;
 
 namespace OpenTeams;
 
@@ -29,22 +32,31 @@ internal static class Ui
 
     public static Border Avatar(PersonView person, double size = 36)
     {
-        return new Border
+        var corner = new CornerRadius(size * 0.28);
+        var face = new Grid();
+        face.Children.Add(new TextBlock
         {
-            Width = size,
-            Height = size,
-            CornerRadius = new CornerRadius(size * 0.28),
-            Background = Brush(person.Color),
-            Child = new TextBlock
-            {
-                Text = person.Initials,
-                Foreground = new SolidColorBrush(Colors.White),
-                FontSize = size * 0.4,
-                FontWeight = FontWeights.SemiBold,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        };
+            Text = person.Initials,
+            Foreground = new SolidColorBrush(Colors.White),
+            FontSize = size * 0.4,
+            FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        if (person.Image is string path)
+        {
+            // The initials stay underneath until the picture is decoded, so nothing flashes empty.
+            var bitmap = new BitmapImage { DecodePixelWidth = (int)Math.Ceiling(size * 2), DecodePixelType = DecodePixelType.Logical };
+            var brush = new ImageBrush { ImageSource = bitmap, Stretch = Stretch.UniformToFill };
+            var photo = new Border { CornerRadius = corner, Background = brush, BorderBrush = new SolidColorBrush(Color.FromArgb(20, 0, 0, 0)), BorderThickness = new Thickness(0.5), Opacity = 0 };
+            brush.ImageOpened += (_, _) => photo.Opacity = 1;
+            photo.Fades(0.25);
+            bitmap.UriSource = new Uri(path);
+            face.Children.Add(photo);
+        }
+        var avatar = new Border { Width = size, Height = size, CornerRadius = corner, Background = Brush(person.Color), Child = face };
+        AutomationProperties.SetName(avatar, person.Name);
+        return avatar;
     }
 
     public static Border Badge(uint count)
@@ -69,6 +81,121 @@ internal static class Ui
     }
 
     public static FontIcon Icon(string glyph, double size = 14) => new() { Glyph = glyph, FontSize = size };
+
+    private static readonly Windows.UI.ViewManagement.UISettings Settings = new();
+
+    /// Off when the person turned animations off in the Windows settings: then nothing moves,
+    /// scales or bounces; things only fade.
+    public static bool Motion => Settings.AnimationsEnabled;
+
+    /// A short swell, for a count that just rose.
+    public static void Pop(UIElement element)
+    {
+        if (!Motion) return;
+        void Run()
+        {
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
+            var c = visual.Compositor;
+            if (element is FrameworkElement fe) visual.CenterPoint = new System.Numerics.Vector3((float)fe.ActualWidth / 2, (float)fe.ActualHeight / 2, 0);
+            var swell = c.CreateVector3KeyFrameAnimation();
+            swell.InsertKeyFrame(0f, System.Numerics.Vector3.One);
+            swell.InsertKeyFrame(0.35f, new System.Numerics.Vector3(1.3f, 1.3f, 1f), c.CreateCubicBezierEasingFunction(new(0.3f, 0f), new(0.7f, 1f)));
+            swell.InsertKeyFrame(1f, System.Numerics.Vector3.One, c.CreateCubicBezierEasingFunction(new(0.2f, 1.6f), new(0.4f, 1f)));
+            swell.Duration = TimeSpan.FromMilliseconds(380);
+            visual.StartAnimation("Scale", swell);
+        }
+        if (element is FrameworkElement { IsLoaded: false } f) f.Loaded += (_, _) => Run();
+        else Run();
+    }
+
+    /// Grey lines where messages will be, while a conversation loads for the first time.
+    public static StackPanel Skeleton()
+    {
+        var panel = new StackPanel { Spacing = 20, Padding = new Thickness(16, 24, 16, 24) };
+        (double, double, bool)[] lines = [(96, 380, true), (120, 260, false), (84, 420, false), (140, 300, true), (104, 340, false), (112, 210, false), (76, 360, true)];
+        foreach (var (name, text, more) in lines)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+            row.Children.Add(new Border { Width = 36, Height = 36, CornerRadius = new CornerRadius(10), Background = Subtle, VerticalAlignment = VerticalAlignment.Top });
+            var bars = new StackPanel { Spacing = 8, Margin = new Thickness(0, 2, 0, 0) };
+            bars.Children.Add(new Border { Width = name, Height = 10, CornerRadius = new CornerRadius(5), Background = Subtle, HorizontalAlignment = HorizontalAlignment.Left });
+            bars.Children.Add(new Border { Width = text, Height = 10, CornerRadius = new CornerRadius(5), Background = Subtle, HorizontalAlignment = HorizontalAlignment.Left });
+            if (more) bars.Children.Add(new Border { Width = text * 0.6, Height = 10, CornerRadius = new CornerRadius(5), Background = Subtle, HorizontalAlignment = HorizontalAlignment.Left });
+            row.Children.Add(bars);
+            panel.Children.Add(row);
+        }
+        AutomationProperties.SetName(panel, "Wird geladen");
+        if (Motion)
+        {
+            panel.Loaded += (_, _) =>
+            {
+                var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(panel);
+                var breathe = visual.Compositor.CreateScalarKeyFrameAnimation();
+                breathe.InsertKeyFrame(0f, 1f);
+                breathe.InsertKeyFrame(0.5f, 0.45f);
+                breathe.InsertKeyFrame(1f, 1f);
+                breathe.Duration = TimeSpan.FromMilliseconds(1600);
+                breathe.IterationBehavior = Microsoft.UI.Composition.AnimationIterationBehavior.Forever;
+                visual.StartAnimation("Opacity", breathe);
+            };
+        }
+        return panel;
+    }
+
+    public static T? Find<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is T hit) return hit;
+            if (Find<T>(child) is T deeper) return deeper;
+        }
+        return null;
+    }
+
+    /// Three dots that rise in turn while someone writes.
+    public static StackPanel TypingDots()
+    {
+        var dots = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 0, 0) };
+        for (var i = 0; i < 3; i++)
+        {
+            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 4, Height = 4, Fill = Secondary };
+            var delay = TimeSpan.FromMilliseconds(150 * i);
+            dot.Loaded += (_, _) =>
+            {
+                if (!Motion) return;
+                var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(dot);
+                Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(dot, true);
+                var c = visual.Compositor;
+                var rise = c.CreateScalarKeyFrameAnimation();
+                rise.InsertKeyFrame(0f, 0f);
+                rise.InsertKeyFrame(0.25f, -3f);
+                rise.InsertKeyFrame(0.5f, 0f);
+                rise.InsertKeyFrame(1f, 0f);
+                rise.Duration = TimeSpan.FromMilliseconds(1100);
+                rise.DelayTime = delay;
+                rise.IterationBehavior = Microsoft.UI.Composition.AnimationIterationBehavior.Forever;
+                visual.StartAnimation("Translation.Y", rise);
+            };
+            dots.Children.Add(dot);
+        }
+        return dots;
+    }
+
+    /// Shrinks a little while pressed and springs back, so a tap is felt.
+    public static T Springy<T>(T element) where T : UIElement
+    {
+        if (!Motion) return element;
+        element.ScaleTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(140) };
+        if (element is FrameworkElement fe)
+            fe.SizeChanged += (_, e) => element.CenterPoint = new System.Numerics.Vector3((float)e.NewSize.Width / 2, (float)e.NewSize.Height / 2, 0);
+        element.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => element.Scale = new System.Numerics.Vector3(0.9f, 0.9f, 1)), true);
+        void Release() => element.Scale = System.Numerics.Vector3.One;
+        element.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => Release()), true);
+        element.AddHandler(UIElement.PointerCaptureLostEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => Release()), true);
+        element.AddHandler(UIElement.PointerExitedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => Release()), true);
+        return element;
+    }
 
     public static Button IconButton(string glyph, string tip, Action click, double size = 14)
     {
@@ -95,7 +222,7 @@ internal static class Ui
     /// A message's text from the engine's styled runs.
     public static RichTextBlock Rich(Span[] spans, Brush? color = null, int maxLines = 0)
     {
-        var block = new RichTextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, FontSize = 14, MaxLines = maxLines };
+        var block = new RichTextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 21, MaxLines = maxLines };
         if (color != null) block.Foreground = color;
         var p = new Paragraph();
         foreach (var span in spans)
@@ -127,6 +254,9 @@ internal static class Ui
                 case SpanKind.Break:
                     p.Inlines.Add(new LineBreak());
                     break;
+                case SpanKind.Match:
+                    p.Inlines.Add(new Run { Text = span.Text, FontWeight = FontWeights.Bold, Foreground = AccentText });
+                    break;
             }
         }
         block.Blocks.Add(p);
@@ -153,6 +283,59 @@ internal static class Ui
         "🎂", "🥳", "😎", "🤗", "🙈", "😬", "🤯", "😴", "🤒", "🏖️", "🏠", "💻", "📈", "📉", "⚠️", "🐛",
         "🔒", "💬", "📣", "🎯", "🏆", "🌟", "☀️", "🌧️", "❄️", "🐢", "⚡", "🧠", "👌", "🤞", "🫡", "🙃",
     ];
+}
+
+/// The selection of a list as a mark that glides from the old row to the new one instead of
+/// jumping. The list's own selected background is turned off; the mark lies behind the rows.
+internal sealed class Glide
+{
+    private readonly ListView list;
+    private readonly Border mark;
+    private readonly Vector3Transition move = new() { Duration = TimeSpan.FromMilliseconds(200) };
+
+    public Grid Host { get; } = new();
+
+    public Glide(ListView list, Brush fill, bool pill)
+    {
+        this.list = list;
+        var clear = new SolidColorBrush(Colors.Transparent);
+        foreach (var key in new[] { "ListViewItemBackgroundSelected", "ListViewItemBackgroundSelectedPointerOver", "ListViewItemBackgroundSelectedPressed" })
+            list.Resources[key] = clear;
+        list.Resources["ListViewItemSelectionIndicatorVisualEnabled"] = false;
+        mark = new Border { Background = fill, CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, Opacity = 0 }.Fades(0.15);
+        if (pill)
+        {
+            mark.Child = new Border { Width = 3, Height = 16, CornerRadius = new CornerRadius(1.5), Background = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        }
+        Host.Children.Add(mark);
+        Host.Children.Add(list);
+        Host.SizeChanged += (_, e) => Host.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, e.NewSize.Width, e.NewSize.Height) };
+        list.SelectionChanged += (_, _) => Later(true);
+        list.SizeChanged += (_, _) => Later(false);
+        list.Loaded += (_, _) =>
+        {
+            if (Ui.Find<ScrollViewer>(list) is ScrollViewer scroller) scroller.ViewChanging += (_, _) => Place(false);
+        };
+    }
+
+    private void Later(bool animate) =>
+        list.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Place(animate));
+
+    private void Place(bool animate)
+    {
+        if (list.SelectedItem == null || list.ContainerFromItem(list.SelectedItem) is not ListViewItem item || item.ActualHeight <= 0)
+        {
+            mark.Opacity = 0;
+            return;
+        }
+        var at = item.TransformToVisual(Host).TransformPoint(new Windows.Foundation.Point(0, 0));
+        var wasShown = mark.Opacity > 0;
+        mark.TranslationTransition = animate && wasShown && Ui.Motion ? move : null;
+        mark.Width = Math.Max(0, item.ActualWidth - 8);
+        mark.Height = Math.Max(0, item.ActualHeight - 4);
+        mark.Translation = new System.Numerics.Vector3((float)at.X + 4, (float)at.Y + 2, 0);
+        mark.Opacity = 1;
+    }
 }
 
 /// Brings an observable list to the state of `source` with the fewest changes, so the repeater

@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Starts the package build.sh wrote in its demo workspace with `--tour` and keeps the pictures
+# the app takes of its window, plus pictures of the whole screen, in <screens-dir>:
+#
+#   desktop/screens.sh <macos-universal|windows-x64> <out-dir> <screens-dir>
+#
+# For CI (openteams-desktop.yml), on a machine with a desktop session.
+set -euo pipefail
+
+target="${1:?target}" out="${2:?out-dir}"
+mkdir -p "${3:?screens-dir}"
+shots="$(cd "$3" && pwd)"
+
+# screen NAME: the whole screen as the system shows it, popovers and materials included.
+case "$target" in
+  macos-universal)
+    screen() { screencapture -x "$shots/screen-$1.png" || true; }
+    mount="$(mktemp -d)"
+    hdiutil attach "$(ls "$out"/*.dmg)" -mountpoint "$mount" -nobrowse -quiet
+    app="$(ls -d "$mount"/*.app)"
+    exe="$app/Contents/MacOS/$(basename "$app" .app)"
+    ;;
+  windows-x64)
+    screen() {
+      powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing;
+        \$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds;
+        \$i = New-Object System.Drawing.Bitmap \$b.Width, \$b.Height;
+        [System.Drawing.Graphics]::FromImage(\$i).CopyFromScreen(\$b.Location, [System.Drawing.Point]::Empty, \$b.Size);
+        \$i.Save('$(cygpath -w "$shots")\\screen-$1.png')" || true
+    }
+    package="$(ls "$out"/*)"
+    case "$package" in
+      *.msi)
+        msiexec //i "$(cygpath -w "$package")" //qn ALLUSERS=1
+        exe="$(cygpath -u "$PROGRAMFILES")/Openbase/OpenTeams/openteams.exe"
+        ;;
+      *.zip)
+        unzip -q "$package" -d "$RUNNER_TEMP/openteams"
+        exe="$RUNNER_TEMP/openteams/openteams.exe"
+        ;;
+    esac
+    ;;
+  *)
+    echo "unknown target $target" >&2
+    exit 2
+    ;;
+esac
+
+ls -l "$exe"
+# The runner's own console stays in front otherwise.
+[ "$target" = windows-x64 ] && { powershell -NoProfile -Command "(New-Object -ComObject Shell.Application).MinimizeAll()" || true; }
+windows_path() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else echo "$1"; fi; }
+if [ "$target" = macos-universal ]; then
+  OPENTEAMS_TOUR="$shots" "$exe" --demo >"$shots/tour.log" 2>&1 &
+else
+  "$exe" --demo --tour "$(windows_path "$shots")" >"$shots/tour.log" 2>&1 &
+fi
+pid=$!
+for i in $(seq -w 1 16); do
+  sleep 2.5
+  kill -0 "$pid" 2>/dev/null || break
+  screen "$i"
+done
+if kill -0 "$pid" 2>/dev/null; then
+  kill "$pid" 2>/dev/null || true
+else
+  wait "$pid" && echo "the app quit by itself" || echo "the app quit with $?"
+fi
+ls -l "$shots"
+cat "$shots/tour.txt" 2>/dev/null || echo "the tour wrote nothing"
+if [ "$target" = windows-x64 ]; then
+  # The window follows the system theme, which only the start sets; dark gets its own run.
+  mkdir -p "$shots/dark"
+  OPENTEAMS_THEME=dark timeout 40 "$exe" --demo --tour "$(windows_path "$shots/dark")" >/dev/null 2>&1 || true
+  ls "$shots/dark"
+  cat "$LOCALAPPDATA/OpenTeams/crash.log" 2>/dev/null || true
+  powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-10)} -ErrorAction SilentlyContinue |
+    Where-Object { \$_.ProviderName -in '.NET Runtime','Application Error','Windows Error Reporting','SideBySide' } |
+    Format-List TimeCreated,ProviderName,Message" || true
+fi

@@ -28,6 +28,11 @@ internal sealed class Model
     public event Action? BrowseChanged;
     public event Action? PeopleChanged;
     public event Action<string>? Notice;
+    public event Action<AlertView[]>? Alerts;
+    /// Brings the window to the front.
+    public Action? Activate;
+    /// The person asked to edit this message in place (↑ in the empty composer).
+    public event Action<string>? EditRequested;
 
     private readonly Bridge bridge;
 
@@ -59,6 +64,10 @@ internal sealed class Model
                 case Topic.Search: Search = Engine.SearchResults(); SearchChanged?.Invoke(); break;
                 case Topic.Browse: Browse = Engine.BrowseResults(); BrowseChanged?.Invoke(); break;
                 case Topic.People: Found = Engine.FoundPeople(); PeopleChanged?.Invoke(); break;
+                case Topic.Alert:
+                    var alerts = Engine.TakeAlerts();
+                    if (alerts.Length > 0) Alerts?.Invoke(alerts);
+                    break;
                 case Topic.Notice:
                     var text = Engine.TakeNotice();
                     if (text != null) Notice?.Invoke(text);
@@ -69,6 +78,29 @@ internal sealed class Model
 
     public void Say(string text) => Notice?.Invoke(text);
 
+    public void Edit(string message) => EditRequested?.Invoke(message);
+
+    /// The conversations of the sidebar in its order.
+    public List<RowView> Rows => Sidebar.Sections.SelectMany(s => s.Rows).DistinctBy(r => r.Id).ToList();
+
+    /// Opens the conversation `step` places below (or above) the open one; with `unread` the next
+    /// with something new.
+    public void Move(int step, bool unread = false)
+    {
+        var rows = Rows;
+        if (rows.Count == 0) return;
+        var i = rows.FindIndex(r => r.Id == Sidebar.Selected);
+        for (var n = 0; n < rows.Count; n++)
+        {
+            i = ((i + step) % rows.Count + rows.Count) % rows.Count;
+            if (!unread || rows[i].Unread > 0 || rows[i].Mentions > 0)
+            {
+                Engine.Open(rows[i].Id);
+                return;
+            }
+        }
+    }
+
     /// Hears the engine on its thread and hands over to the UI thread.
     private sealed class Bridge(DispatcherQueue ui, Model model) : Listener
     {
@@ -77,6 +109,18 @@ internal sealed class Model
         public void OpenUrl(string url) => ui.TryEnqueue(() =>
         {
             if (Uri.TryCreate(url, UriKind.Absolute, out var uri)) _ = Windows.System.Launcher.LaunchUriAsync(uri);
+        });
+
+        public void OpenFile(string path) => ui.TryEnqueue(() =>
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            }
+            catch (Exception e)
+            {
+                model.Say($"Die Datei ließ sich nicht öffnen: {e.Message}");
+            }
         });
     }
 }
@@ -97,9 +141,11 @@ internal static class Views
     }));
 
     /// What a message row draws, as one string: rows whose signature did not change are kept.
+    public static string? LastMine(this ConversationView c) => c.Messages.LastOrDefault(m => m.Mine && !m.Deleted && !m.Notice && !m.Pending())?.Id;
+
     public static string Signature(this MessageView m) => string.Join('\u0001',
         m.Id, m.Author.Name, m.Bot, m.Time, m.Day, m.UnreadAbove, m.Compact, m.Edited, m.Deleted, m.Pinned, m.Marked,
-        m.Replies, m.LastReply, m.Delivery, m.Files.Length, m.Links.Length, m.EchoOf, m.MeetingUrl,
+        m.Replies, m.LastReply, m.Delivery, string.Concat(m.Files.Select(f => $"{f.Id}:{f.Preview}|")), m.Links.Length, m.EchoOf, m.MeetingUrl,
         string.Concat(m.Spans.Select(s => $"{(int)s.Kind}:{s.Text}:{s.Target}|")),
         string.Concat(m.Reactions.Select(r => $"{r.Emoji}:{r.Count}:{r.Mine}|")),
         string.Concat(m.Repliers.Select(p => p.Initials)));

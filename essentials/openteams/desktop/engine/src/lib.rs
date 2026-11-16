@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde_json::json;
 
 use crate::core::{Command, Input, Shared};
-use crate::view::{AccountView, BrowseView, ConversationView, PersonView, SearchView, SidebarView};
+use crate::view::{AccountView, AlertView, BrowseView, ConversationView, PersonView, SearchView, SidebarView};
 
 uniffi::setup_scaffolding!();
 
@@ -58,6 +58,8 @@ pub enum Topic {
     Browse,
     People,
     Notice,
+    /// New alerts wait in `take_alerts`.
+    Alert,
 }
 
 /// What the program hears from the engine, on the engine's thread: it hops to its UI thread.
@@ -66,6 +68,9 @@ pub trait Listener: Send + Sync {
     fn changed(&self, topics: Vec<Topic>);
     /// A web address the person asked for (a meeting): the program opens it in the browser.
     fn open_url(&self, url: String);
+    /// An attachment the person opened, saved on this computer: the program opens it with the
+    /// system's app for its kind.
+    fn open_file(&self, path: String);
 }
 
 #[derive(uniffi::Object)]
@@ -130,6 +135,19 @@ impl Engine {
     }
 
     /// The notice to show once (a failed action, a failed sign-in); taken by reading it.
+    /// The alerts since the last call, from every workspace.
+    pub fn take_alerts(&self) -> Vec<AlertView> {
+        std::mem::take(&mut self.shared.views().alerts)
+    }
+
+    pub fn open_file(&self, id: String, name: String) {
+        self.send(Command::OpenFile(id, name));
+    }
+
+    pub fn open_alert(&self, alert: AlertView) {
+        self.send(Command::OpenAlert(alert));
+    }
+
     pub fn take_notice(&self) -> Option<String> {
         self.shared.views().notice.take()
     }

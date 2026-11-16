@@ -52,6 +52,8 @@ pub struct PersonView {
     pub initials: String,
     pub color: u32,
     pub online: bool,
+    /// Their profile picture on this computer; the initials stand in while there is none.
+    pub image: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -102,6 +104,60 @@ pub enum SpanKind {
     Everyone,
     Link,
     Break,
+    /// Text a search found, in a search hit.
+    Match,
+}
+
+/// Lower case where that keeps the character's length, so offsets in the folded text hold in the
+/// original.
+fn fold(c: char) -> char {
+    let mut lower = c.to_lowercase();
+    match (lower.next(), lower.next()) {
+        (Some(l), None) if l.len_utf8() == c.len_utf8() => l,
+        _ => c,
+    }
+}
+
+/// Marks each occurrence of the query's words in the plain text of `spans` as [`SpanKind::Match`],
+/// ignoring case.
+pub fn mark_matches(spans: Vec<Span>, query: &str) -> Vec<Span> {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).filter(|w| !w.is_empty()).collect();
+    if words.is_empty() {
+        return spans;
+    }
+    let mut out = Vec::with_capacity(spans.len());
+    for span in spans {
+        if span.kind != SpanKind::Text {
+            out.push(span);
+            continue;
+        }
+        let lower: String = span.text.chars().map(fold).collect();
+        let mut ranges: Vec<(usize, usize)> = Vec::new();
+        for w in &words {
+            let mut from = 0;
+            while let Some(i) = lower[from..].find(w.as_str()) {
+                let start = from + i;
+                ranges.push((start, start + w.len()));
+                from = start + w.len();
+            }
+        }
+        ranges.sort_unstable();
+        let mut at = 0;
+        for (start, end) in ranges {
+            if start < at {
+                continue;
+            }
+            if start > at {
+                out.push(Span { kind: SpanKind::Text, text: span.text[at..start].to_string(), target: String::new() });
+            }
+            out.push(Span { kind: SpanKind::Match, text: span.text[start..end].to_string(), target: String::new() });
+            at = end;
+        }
+        if at < span.text.len() {
+            out.push(Span { kind: SpanKind::Text, text: span.text[at..].to_string(), target: String::new() });
+        }
+    }
+    out
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -127,6 +183,9 @@ pub struct FileView {
     pub name: String,
     pub size: String,
     pub content_type: String,
+    /// An image that shows in the conversation, once it is on this computer at `preview`.
+    pub image: bool,
+    pub preview: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -152,6 +211,9 @@ pub enum Delivery {
 pub struct MessageView {
     /// The message's id, or the idempotency key of one not delivered yet.
     pub id: String,
+    /// Stays the same while a message the person sent goes from pending to delivered, so the
+    /// program can keep its row instead of replacing it.
+    pub key: String,
     pub author: PersonView,
     pub bot: Option<String>,
     pub time: String,
@@ -199,6 +261,8 @@ pub struct ConversationView {
     pub topic: String,
     pub kind: RowKind,
     pub members: u32,
+    /// Who is in it, those online first, then by name.
+    pub people: Vec<PersonView>,
     pub member: bool,
     pub root: Option<MessageView>,
     pub messages: Vec<MessageView>,
@@ -234,6 +298,19 @@ pub struct SearchView {
     pub error: Option<String>,
 }
 
+/// A message that asks for the person while they look elsewhere: the program shows it as a
+/// system notification and hands it back to `open_alert` when the person clicks it.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AlertView {
+    pub workspace: String,
+    pub channel: String,
+    pub message: String,
+    /// The thread the message answers.
+    pub thread: Option<String>,
+    pub title: String,
+    pub body: String,
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct BrowseView {
     pub id: String,
@@ -264,6 +341,13 @@ pub struct Ctx<'a> {
     pub me: &'a str,
     pub people: &'a HashMap<String, AppPerson>,
     pub sidebar: Option<&'a Sidebar>,
+    pub previews: &'a HashMap<String, String>,
+    pub faces: &'a HashMap<String, String>,
+}
+
+/// Images small enough to show in the conversation.
+pub fn previewable(f: &model::FileRef) -> bool {
+    f.content_type.starts_with("image/") && f.content_type != "image/svg+xml" && f.size <= 12 * 1024 * 1024
 }
 
 impl Ctx<'_> {
@@ -274,7 +358,14 @@ impl Ctx<'_> {
     pub fn person(&self, id: &str) -> PersonView {
         let name = self.name_of(id);
         let online = self.people.get(id).and_then(|p| p.availability.as_deref()) == Some("online");
-        PersonView { id: id.to_string(), initials: if name == "…" { "…".into() } else { initials(&name) }, name, color: color_of(id), online }
+        PersonView {
+            id: id.to_string(),
+            initials: if name == "…" { "…".into() } else { initials(&name) },
+            name,
+            color: color_of(id),
+            online,
+            image: self.faces.get(id).cloned(),
+        }
     }
 
     /// The names of a list of people as a sentence: "Anna", "Anna und Ben", "Anna, Ben und 3 weitere".
@@ -444,7 +535,14 @@ pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date
         .get(&m.id)
         .into_iter()
         .flatten()
-        .map(|f| FileView { id: f.id.clone(), name: f.name.clone(), size: model::size(f.size), content_type: f.content_type.clone() })
+        .map(|f| FileView {
+            id: f.id.clone(),
+            name: f.name.clone(),
+            size: model::size(f.size),
+            content_type: f.content_type.clone(),
+            image: previewable(f),
+            preview: ctx.previews.get(&f.id).cloned(),
+        })
         .collect();
     let links = m
         .links
@@ -461,6 +559,7 @@ pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date
     let deleted = m.deleted();
     MessageView {
         id: m.id.clone(),
+        key: m.key.clone().filter(|k| !k.is_empty()).unwrap_or_else(|| m.id.clone()),
         author: ctx.person(&m.author),
         bot: m.bot().map(str::to_string),
         time: time::clock(&m.created_at),
@@ -491,6 +590,7 @@ pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date
 fn pending(ctx: &Ctx, p: &Pending) -> MessageView {
     MessageView {
         id: p.key.clone(),
+        key: p.key.clone(),
         author: ctx.person(&p.person),
         bot: None,
         time: time::clock(&p.created_at),
@@ -526,11 +626,25 @@ fn pending(ctx: &Ctx, p: &Pending) -> MessageView {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_search_hit_marks_the_words_found_whatever_their_case() {
+        let text = |t: &str| Span { kind: SpanKind::Text, text: t.into(), target: String::new() };
+        let marked = super::mark_matches(vec![text("Die Release-Notes für das nächste RELEASE")], "release");
+        let kinds: Vec<_> = marked.iter().map(|s| (s.kind, s.text.as_str())).collect();
+        assert_eq!(
+            kinds,
+            [(SpanKind::Text, "Die "), (SpanKind::Match, "Release"), (SpanKind::Text, "-Notes für das nächste "), (SpanKind::Match, "RELEASE")]
+        );
+        let untouched = super::mark_matches(vec![text("Straße")], "");
+        assert_eq!(untouched.len(), 1);
+        assert_eq!(super::mark_matches(vec![text("İstanbul ist groß")], "groß").last().unwrap().kind, SpanKind::Match);
+    }
+
     fn people() -> HashMap<String, AppPerson> {
         [("a", "Anna Becker"), ("b", "Ben Okafor")]
             .into_iter()
             .map(|(id, name)| {
-                (id.to_string(), AppPerson { id: id.into(), name: name.into(), availability: Some("online".into()), status_text: None })
+                (id.to_string(), AppPerson { id: id.into(), name: name.into(), availability: Some("online".into()), status_text: None, image: None })
             })
             .collect()
     }
@@ -554,7 +668,7 @@ mod tests {
         assert_eq!(initials(""), "?");
         assert_eq!(color_of("p-anna"), color_of("p-anna"));
         let people = people();
-        let ctx = Ctx { me: "a", people: &people, sidebar: None };
+        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new() };
         assert_eq!(ctx.names(&["b".into(), "a".into()]), "Ben Okafor und Du");
         assert_eq!(ctx.names(&["a".into(), "b".into(), "x".into(), "y".into()]), "Du, Ben Okafor und 2 weitere");
         assert_eq!(typing(&ctx, &["a".into(), "b".into()]).as_deref(), Some("Ben Okafor schreibt …"));
@@ -563,7 +677,7 @@ mod tests {
     #[test]
     fn messages_group_by_author_and_time() {
         let people = people();
-        let ctx = Ctx { me: "a", people: &people, sidebar: None };
+        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new() };
         let list = vec![
             msg("1", "b", "2026-11-10T09:00:00Z"),
             msg("2", "b", "2026-11-10T09:02:00Z"),
@@ -592,7 +706,7 @@ mod tests {
     #[test]
     fn mentions_of_the_person_stand_out() {
         let people = people();
-        let ctx = Ctx { me: "a", people: &people, sidebar: None };
+        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new() };
         let spans = ctx.spans("Hi @[Anna](person:a) und @[B](person:b), siehe **das** https://x.y");
         let kinds: Vec<SpanKind> = spans.iter().map(|s| s.kind).collect();
         assert_eq!(

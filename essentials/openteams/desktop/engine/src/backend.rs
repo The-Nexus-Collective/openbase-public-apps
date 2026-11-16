@@ -21,6 +21,10 @@ pub trait Backend: Send + Sync {
     /// Follows the live changes from `cursor` until `on` answers false or the stream ends.
     fn live(&self, cursor: Option<u64>, on: &mut dyn FnMut(LiveEvent) -> bool) -> Result<()>;
     fn search(&self, query: &str, filter: &Value, limit: u32) -> Result<Found>;
+    /// An attachment's bytes.
+    fn file(&self, id: &str) -> Result<Vec<u8>>;
+    /// A profile picture's bytes from [`AppPerson::image`].
+    fn person_image(&self, link: &str) -> Result<Vec<u8>>;
 }
 
 pub const SLUG: &str = "openteams";
@@ -64,6 +68,14 @@ impl Backend for Server {
 
     fn live(&self, cursor: Option<u64>, on: &mut dyn FnMut(LiveEvent) -> bool) -> Result<()> {
         self.client.live(cursor, on)
+    }
+
+    fn file(&self, id: &str) -> Result<Vec<u8>> {
+        self.client.file(id)
+    }
+
+    fn person_image(&self, link: &str) -> Result<Vec<u8>> {
+        self.client.person_image(link)
     }
 
     /// The app's word search, which [`AppClient`] does not offer: one app session for the call,

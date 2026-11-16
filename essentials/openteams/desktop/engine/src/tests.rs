@@ -15,6 +15,8 @@ impl Listener for Heard {
     }
 
     fn open_url(&self, _url: String) {}
+
+    fn open_file(&self, _path: String) {}
 }
 
 fn demo() -> (Arc<Engine>, Receiver<Vec<Topic>>) {
@@ -68,11 +70,13 @@ fn a_busy_channel_pages_and_a_sent_message_comes_back() {
     assert_eq!(conv.messages[50].id, oldest);
 
     engine.send_message(false, "Hallo **alle**".into(), false);
+    let pending = until(&engine, &rx, "the pending message", |e| e.conversation().and_then(|c| c.messages.last().cloned()).filter(|m| m.mine));
     let sent = until(&engine, &rx, "the sent message", |e| {
         e.conversation()
             .and_then(|c| c.messages.last().cloned())
             .filter(|m| m.mine && m.delivery == Delivery::Delivered && m.spans.iter().any(|s| s.text == "alle"))
     });
+    assert_eq!(sent.key, pending.key, "the row stays the same row once delivered");
     engine.react(sent.id.clone(), "🎉".into());
     until(&engine, &rx, "the reaction", |e| {
         e.conversation()
@@ -118,7 +122,57 @@ fn search_finds_and_reveals_old_messages() {
 fn helpers_for_the_composer() {
     assert_eq!(mention_query("Hallo @an".into()).as_deref(), Some("an"));
     assert_eq!(channel_name("Team Nord".into()), "team-nord");
-    let p = PersonView { id: "p1".into(), name: "Ana".into(), initials: "A".into(), color: 0, online: false };
+    let p = PersonView { id: "p1".into(), name: "Ana".into(), initials: "A".into(), color: 0, online: false, image: None };
     assert_eq!(mention_text(p), "@[Ana](person:p1) ");
     assert_eq!(quick_reactions().len(), 6);
+}
+
+#[test]
+fn a_direct_message_from_someone_else_alerts_while_the_window_is_away() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    engine.set_focused(false);
+    let seen = Mutex::new(Vec::new());
+    let alert = until(&engine, &rx, "a direct alert", |e| {
+        let mut seen = seen.lock().unwrap();
+        seen.extend(e.take_alerts());
+        seen.iter().find(|a| a.channel == "d-dana").cloned()
+    });
+    let mention = seen.lock().unwrap().iter().find(|a| a.channel == demo::BUSY).cloned().expect("the mention alerts too");
+    assert_eq!(mention.title, "Dana Yilmaz in #produkt-und-design-entscheidungen");
+    let alert = &alert;
+    assert_eq!(alert.title, "Dana Yilmaz");
+    assert_eq!(alert.channel, "d-dana");
+    assert!(!alert.body.is_empty());
+    engine.open_alert(alert.clone());
+    until(&engine, &rx, "the alerted conversation", |e| {
+        e.conversation().filter(|c| c.channel == "d-dana" && c.messages.iter().any(|m| m.id == alert.message))
+    });
+}
+
+#[test]
+fn an_attached_image_comes_to_this_computer_to_show_in_the_conversation() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    engine.open(demo::BUSY.into());
+    let path = until(&engine, &rx, "the image preview", |e| {
+        e.conversation().filter(|c| c.channel == demo::BUSY).and_then(|c| c.messages.iter().flat_map(|m| &m.files).find_map(|f| f.preview.clone()))
+    });
+    let png = std::fs::read(&path).expect("the preview is on disk");
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "a PNG");
+    assert!(png.ends_with(&[0xAE, 0x42, 0x60, 0x82]), "ends with its IEND chunk");
+    println!("preview {path}");
+}
+
+#[test]
+fn profile_pictures_come_to_this_computer_and_the_initials_stay_without_one() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    engine.open(demo::BUSY.into());
+    let authors = |e: &Engine| e.conversation().filter(|c| c.channel == demo::BUSY).map(|c| c.messages.iter().map(|m| m.author.clone()).collect::<Vec<_>>());
+    let dana = until(&engine, &rx, "Dana's picture", |e| authors(e)?.into_iter().find(|a| a.name == "Dana Yilmaz" && a.image.is_some()));
+    let png = std::fs::read(dana.image.as_deref().unwrap()).expect("the picture is on disk");
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "a PNG");
+    let chris = until(&engine, &rx, "Chris among the authors", |e| authors(e)?.into_iter().find(|a| a.name == "Chris Lindqvist"));
+    assert_eq!(chris.image, None, "no picture, so the initials show");
 }

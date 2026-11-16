@@ -13,9 +13,9 @@ use serde_json::Value;
 
 use crate::backend::{Backend, Server};
 use crate::demo::{self, Demo};
-use crate::space::{ACCOUNT, ALL, BROWSE, Inbox, MAIN, NOTICE, PEOPLE, Reply, SEARCH, SIDEBAR, Space, THREAD};
+use crate::space::{ACCOUNT, ALERT, ALL, BROWSE, Inbox, MAIN, NOTICE, PEOPLE, Reply, SEARCH, SIDEBAR, Space, THREAD};
 use crate::store::Store;
-use crate::view::{self, AccountView, BrowseView, ConversationView, HitView, PersonView, Phase, SearchView, SidebarView, WorkspaceView};
+use crate::view::{self, AccountView, AlertView, BrowseView, ConversationView, HitView, PersonView, Phase, SearchView, SidebarView, WorkspaceView};
 use crate::{Config, Listener, Topic, time};
 
 /// How often the person's workspaces are loaded again (one may have been added or left).
@@ -45,6 +45,8 @@ pub enum Command {
     FindPeople(String),
     OpenNew(&'static str, Value),
     Meeting,
+    OpenAlert(AlertView),
+    OpenFile(String, String),
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -68,6 +70,8 @@ pub struct Views {
     pub people: Vec<PersonView>,
     pub found: Vec<PersonView>,
     pub notice: Option<String>,
+    /// From every workspace, until the program takes them.
+    pub alerts: Vec<AlertView>,
 }
 
 impl Default for AccountView {
@@ -107,6 +111,7 @@ struct Core {
     dirty: u16,
     clock: Instant,
     refresh_due: f64,
+    files: PathBuf,
 }
 
 pub fn spawn(config: Config, inbox: Inbox, rx: Receiver<Input>, shared: Arc<Shared>) {
@@ -145,6 +150,8 @@ fn store_of(config: &Config) -> Store {
 impl Core {
     fn new(config: Config, inbox: Inbox, shared: Arc<Shared>) -> Core {
         let store = Arc::new(Mutex::new(store_of(&config)));
+        let files =
+            if config.data_dir.is_empty() { std::env::temp_dir().join("openteams-files") } else { PathBuf::from(&config.data_dir).join("files") };
         let account =
             if config.demo { Account::Demo } else { Account::Server(config.origin.as_deref().map_or_else(Desktop::load, Desktop::for_origin)) };
         Core {
@@ -162,6 +169,7 @@ impl Core {
             dirty: ALL,
             clock: Instant::now(),
             refresh_due: REFRESH_EVERY,
+            files,
         }
     }
 
@@ -239,7 +247,8 @@ impl Core {
                 Account::Demo => Arc::new(Demo::new()),
                 Account::Server(desktop) => Arc::new(Server::new(Arc::clone(desktop), tenant)),
             };
-            let space = Space::start(tenant, &name, backend, self.inbox.clone(), Arc::clone(&self.store));
+            let mut space = Space::start(tenant, &name, backend, self.inbox.clone(), Arc::clone(&self.store));
+            space.files = self.files.join(crate::space::safe(tenant));
             self.spaces.insert(tenant.to_string(), space);
         }
         if let Account::Server(desktop) = &self.account {
@@ -323,6 +332,16 @@ impl Core {
             }
             Command::Workspace(tenant) => self.show(&tenant),
             Command::Focused(focused) => self.focused = focused,
+            Command::OpenAlert(alert) => {
+                if self.spaces.contains_key(&alert.workspace) {
+                    if self.current.as_deref() != Some(alert.workspace.as_str()) {
+                        self.show(&alert.workspace.clone());
+                    }
+                    if let Some(space) = self.spaces.get_mut(&alert.workspace) {
+                        space.open_alert(&alert.channel, &alert.message, alert.thread.as_deref());
+                    }
+                }
+            }
             other => {
                 if let Some(space) = self.space() {
                     on_space(space, other, now);
@@ -360,7 +379,10 @@ impl Core {
         let current = self.current.clone();
         let mut notices = Vec::new();
         let mut urls = Vec::new();
+        let mut files = Vec::new();
+        let mut alerts = Vec::new();
         for (tenant, space) in &mut self.spaces {
+            alerts.append(&mut space.alerts);
             let in_front = current.as_deref() == Some(tenant.as_str());
             space.tick(now, self.focused && in_front);
             if space.dirty & (SIDEBAR | ACCOUNT) != 0 {
@@ -370,15 +392,23 @@ impl Core {
                 self.dirty |= space.dirty;
                 notices.extend(space.notice.take());
                 urls.extend(space.opened_url.take());
+                files.extend(space.opened_file.take());
             }
             space.dirty = 0;
         }
         for text in notices {
             self.say(text);
         }
+        if !alerts.is_empty() {
+            self.shared.views().alerts.extend(alerts);
+            self.dirty |= ALERT;
+        }
         if let Some(listener) = &self.listener {
             for url in urls {
                 listener.open_url(url);
+            }
+            for path in files {
+                listener.open_file(path);
             }
         }
     }
@@ -400,6 +430,7 @@ impl Core {
                     initials: view::initials(name),
                     color: view::color_of(if id.is_empty() { name } else { &id }),
                     name: name.clone(),
+                    image: space.and_then(|s| s.ctx().faces.get(&id).cloned()),
                     id,
                     online: true,
                 }
@@ -437,8 +468,9 @@ impl Core {
                 Some(space) => fill(&mut v, space, dirty),
                 None => {
                     let notice = v.notice.take();
+                    let alerts = std::mem::take(&mut v.alerts);
                     let account = std::mem::take(&mut v.account);
-                    *v = Views { account, notice, ..Default::default() };
+                    *v = Views { account, notice, alerts, ..Default::default() };
                 }
             }
         }
@@ -451,6 +483,7 @@ impl Core {
             (BROWSE, Topic::Browse),
             (PEOPLE, Topic::People),
             (NOTICE, Topic::Notice),
+            (ALERT, Topic::Alert),
         ]
         .into_iter()
         .filter(|(flag, _)| dirty & flag != 0)
@@ -482,7 +515,8 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::FindPeople(query) => space.find_people(&query),
         Command::OpenNew(name, input) => space.open_new(name, input),
         Command::Meeting => space.start_meeting(),
-        Command::Listen(_) | Command::SignIn | Command::SignOut | Command::Workspace(_) | Command::Focused(_) => {}
+        Command::OpenFile(id, name) => space.open_file(&id, &name),
+        Command::Listen(_) | Command::SignIn | Command::SignOut | Command::Workspace(_) | Command::Focused(_) | Command::OpenAlert(_) => {}
     }
 }
 
@@ -514,7 +548,7 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) {
                     thread: h.record.parent.clone(),
                     author: ctx.person(&h.record.author),
                     when: time::short_time(&h.record.created_at),
-                    spans: ctx.spans(h.record.text()),
+                    spans: crate::view::mark_matches(ctx.spans(h.record.text()), &s.query),
                 })
                 .collect(),
             error: s.error.clone(),
@@ -543,6 +577,7 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) {
                 initials: view::initials(&p.name),
                 color: view::color_of(&p.id),
                 online: p.availability.as_deref() == Some("online"),
+                image: ctx.faces.get(&p.id).cloned(),
             })
             .collect();
     }

@@ -23,16 +23,26 @@ internal sealed class MessageRow : UserControl
     private StackPanel? toolbar;
     private TextBlock? compactTime;
     private bool editing;
+    private bool hovered;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? hoverDelay;
 
     public MessageRow()
     {
         Content = outer;
+        row.Fades(0.3);
         PointerEntered += (_, _) => Hover(true);
         PointerExited += (_, _) => Hover(false);
+        Loaded += (_, _) => Model.Current.EditRequested += EditRequested;
+        Unloaded += (_, _) => Model.Current.EditRequested -= EditRequested;
         RightTapped += (_, e) =>
         {
             if (message is { Deleted: false } m && !m.Pending()) Menu(m).ShowAt(this, e.GetPosition(this));
         };
+    }
+
+    private void EditRequested(string id)
+    {
+        if (message is { Deleted: false } m && m.Id == id && !editing) Edit(m);
     }
 
     public void Show(MessageView m, bool inThread, bool root = false)
@@ -60,7 +70,7 @@ internal sealed class MessageRow : UserControl
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.Padding = new Thickness(16, m.Compact ? 2 : 8, 16, 2);
         row.Background = Background(m, false);
-        row.Opacity = m.Pending() ? 0.6 : 1;
+        row.Opacity = m.Delivery is Delivery.Sending or Delivery.Waiting ? 0.55 : 1;
         ToolTipService.SetToolTip(row, m.When);
 
         if (m.Compact)
@@ -72,7 +82,10 @@ internal sealed class MessageRow : UserControl
         else
         {
             compactTime = null;
-            row.Children.Add(Ui.Avatar(m.Author));
+            var avatar = Ui.Avatar(m.Author);
+            avatar.VerticalAlignment = VerticalAlignment.Top;
+            avatar.Margin = new Thickness(0, 2, 0, 0);
+            row.Children.Add(avatar);
         }
 
         var body = new StackPanel { Spacing = 4 };
@@ -120,6 +133,7 @@ internal sealed class MessageRow : UserControl
 
     private static Brush Background(MessageView m, bool hover)
     {
+        if (m.Delivery is Delivery.Failed) return new SolidColorBrush(Color.FromArgb(20, 0xE0, 0x1E, 0x1E));
         if (m.Marked) return new SolidColorBrush(Color.FromArgb(48, 250, 204, 21));
         if (m.MentionsMe) return new SolidColorBrush(Color.FromArgb(22, 250, 204, 21));
         return hover ? Ui.Subtle : new SolidColorBrush(Colors.Transparent);
@@ -128,15 +142,30 @@ internal sealed class MessageRow : UserControl
     private void Hover(bool on)
     {
         if (message == null) return;
+        hovered = on;
         row.Background = Background(message, on);
-        toolbar?.Show(on && !editing);
         if (compactTime != null) compactTime.Opacity = on ? 1 : 0;
+        if (!on)
+        {
+            hoverDelay?.Stop();
+            toolbar?.Show(false);
+            return;
+        }
+        // A pointer passing over the list should not flash a toolbar on every row it crosses.
+        hoverDelay ??= DispatcherQueue.CreateTimer();
+        hoverDelay.Interval = TimeSpan.FromMilliseconds(60);
+        hoverDelay.IsRepeating = false;
+        hoverDelay.Tick -= ShowToolbar;
+        hoverDelay.Tick += ShowToolbar;
+        hoverDelay.Start();
     }
+
+    private void ShowToolbar(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args) => toolbar?.Show(hovered && !editing);
 
     private static UIElement Header(MessageView m)
     {
         var h = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        h.Children.Add(new TextBlock { Text = m.Bot ?? m.Author.Name, FontWeight = FontWeights.Bold, FontSize = 14 });
+        h.Children.Add(new TextBlock { Text = m.Bot ?? m.Author.Name, FontWeight = FontWeights.SemiBold, FontSize = 14 });
         if (m.Bot != null)
         {
             h.Children.Add(new Border { Background = Ui.Subtle, CornerRadius = new CornerRadius(3), Padding = new Thickness(4, 0, 4, 0), Child = Ui.Label("App", 11, bold: true) });
@@ -302,7 +331,7 @@ internal sealed class MessageRow : UserControl
             };
             ToolTipService.SetToolTip(b, r.People);
             b.Click += (_, _) => Model.Engine.React(m.Id, r.Emoji);
-            list.Children.Add(b);
+            list.Children.Add(Ui.Springy(b));
         }
         return list;
     }
@@ -320,6 +349,37 @@ internal sealed class MessageRow : UserControl
 
     private static UIElement FileCard(FileView f)
     {
+        var open = new Button { Content = FileBody(f), Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
+        ToolTipService.SetToolTip(open, "Öffnen");
+        open.Click += (_, _) => Model.Current.Engine.OpenFile(f.Id, f.Name);
+        return open;
+    }
+
+    private static UIElement FileBody(FileView f)
+    {
+        if (f.Image)
+        {
+            // One size whether or not the image is here yet, so the row does not jump when it comes.
+            var frame = new Grid { Width = 360, Height = 225, Background = Ui.Subtle };
+            if (f.Preview is string path)
+            {
+                var image = new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(path)), Stretch = Stretch.UniformToFill, Opacity = 0 };
+                image.ImageOpened += (_, _) => image.Opacity = 1;
+                image.Fades(0.22);
+                frame.Children.Add(image);
+            }
+            else frame.Children.Add(new ProgressRing { IsActive = true, Width = 22, Height = 22 });
+            ToolTipService.SetToolTip(frame, f.Name);
+            var card = new Border
+            {
+                Child = frame,
+                CornerRadius = new CornerRadius(8),
+                BorderBrush = Ui.Stroke,
+                BorderThickness = new Thickness(1),
+            };
+            // Smaller as a whole in a narrow column (a thread beside it), never cut off.
+            return new Viewbox { Child = card, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };
+        }
         var g = new Grid { ColumnSpacing = 10, Padding = new Thickness(8), MaxWidth = 360, HorizontalAlignment = HorizontalAlignment.Left, Background = Ui.Card, BorderBrush = Ui.Stroke, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

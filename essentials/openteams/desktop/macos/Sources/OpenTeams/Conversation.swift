@@ -3,37 +3,31 @@ import SwiftUI
 
 struct ConversationPane: View {
     @Environment(AppModel.self) private var model
+    @State private var peopleShown = false
 
     var body: some View {
         Group {
             if let conv = model.conversation {
                 VStack(spacing: 0) {
+                    ConversationHeader(conv: conv, title: title(conv), peopleShown: $peopleShown)
+                    Divider()
                     MessageList(conv: conv, thread: false)
+                        .id(conv.channel)
+                        .transition(.opacity.animation(.easeOut(duration: 0.16)))
                     if conv.member {
-                        Composer(thread: false, placeholder: conv.placeholder, channel: conv.channel, typing: conv.typing)
+                        Composer(thread: false, placeholder: conv.placeholder, channel: conv.channel, typing: conv.typing, lastMine: conv.lastMine)
                     } else {
                         JoinBar(channel: conv.channel, title: conv.title)
                     }
                 }
                 .navigationTitle(title(conv))
-                .navigationSubtitle(conv.topic)
-                .toolbar {
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        if conv.members > 0 {
-                            Label("\(conv.members)", systemImage: "person.2")
-                                .labelStyle(.titleAndIcon)
-                                .foregroundStyle(.secondary)
-                                .help("\(conv.members) Mitglieder")
-                        }
-                        Button { model.engine.startMeeting() } label: { Image(systemName: "video") }
-                            .help("Jetzt besprechen")
-                    }
-                }
+                .modifier(HidesToolbarTitle())
             } else {
                 ContentUnavailableView("Kein Gespräch geöffnet", systemImage: "bubble.left.and.bubble.right", description: Text("Wähle links einen Kanal oder eine Direktnachricht."))
             }
         }
         .background(.background)
+        .onReceive(NotificationCenter.default.publisher(for: .tourPeople)) { _ in peopleShown.toggle() }
     }
 
     private func title(_ conv: ConversationView) -> String {
@@ -41,6 +35,137 @@ struct ConversationPane: View {
         case .channel, .private: return "#\(conv.title)"
         case .direct, .group: return conv.title
         }
+    }
+}
+
+/// The name and topic of the open conversation, who is in it, and a meeting.
+struct ConversationHeader: View {
+    @Environment(AppModel.self) private var model
+    let conv: ConversationView
+    let title: String
+    @Binding var peopleShown: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                if !conv.topic.isEmpty {
+                    Text(conv.topic).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .help(conv.topic.isEmpty ? title : "\(title) – \(conv.topic)")
+            .id(conv.channel)
+            .transition(.opacity)
+            Spacer(minLength: 12)
+            if conv.members > 0 {
+                Button { peopleShown.toggle() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "person.2")
+                        Text("\(conv.members)").monospacedDigit()
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .padding(.horizontal, 8)
+                    .frame(height: 26)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(HeaderButton())
+                .help("\(conv.members) Mitglieder anzeigen")
+                .popover(isPresented: $peopleShown, arrowEdge: .bottom) {
+                    MemberList(people: conv.people, me: model.account.person?.id) { person in
+                        peopleShown = false
+                        model.engine.openDirect(people: [person.id])
+                    }
+                }
+            }
+            Button { model.engine.startMeeting() } label: {
+                Image(systemName: "video").font(.system(size: 13, weight: .medium)).frame(width: 30, height: 26).contentShape(Rectangle())
+            }
+            .buttonStyle(HeaderButton())
+            .help("Besprechung starten")
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 48)
+        .animation(.easeOut(duration: 0.16), value: conv.channel)
+    }
+}
+
+/// A quiet button that shows its shape on hover.
+struct HeaderButton: ButtonStyle {
+    @State private var hover = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(hover ? .primary : .secondary)
+            .background(Color.primary.opacity(configuration.isPressed ? 0.12 : hover ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 6))
+            .onHover { hover = $0 }
+            .animation(.easeOut(duration: 0.12), value: hover)
+    }
+}
+
+/// Who is in the conversation; a click on someone else opens the direct conversation with them.
+struct MemberList: View {
+    let people: [PersonView]
+    let me: String?
+    let open: (PersonView) -> Void
+    @State private var filter = ""
+    @State private var hovered: String?
+
+    private var shown: [PersonView] {
+        let f = filter.trimmingCharacters(in: .whitespaces).lowercased()
+        return f.isEmpty ? people : people.filter { $0.name.lowercased().contains(f) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Mitglieder").font(.headline)
+                Spacer()
+                Text("\(people.count)").foregroundStyle(.secondary).monospacedDigit()
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 12)
+            if people.count > 8 {
+                TextField("Filtern", text: $filter)
+                    .textFieldStyle(.roundedBorder)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+            }
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(shown, id: \.id) { person in
+                        Button { if person.id != me { open(person) } } label: {
+                            HStack(spacing: 10) {
+                                Avatar(person: person, size: 26)
+                                    .overlay(alignment: .bottomTrailing) {
+                                        Circle()
+                                            .fill(person.online ? Color.green : Color.secondary.opacity(0.5))
+                                            .frame(width: 8, height: 8)
+                                            .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
+                                            .offset(x: 2, y: 2)
+                                            .animation(.easeInOut(duration: 0.4), value: person.online)
+                                    }
+                                Text(person.name).lineLimit(1)
+                                if person.id == me { Text("du").foregroundStyle(.secondary) }
+                                Spacer()
+                                if hovered == person.id && person.id != me {
+                                    Image(systemName: "bubble.left").foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(hovered == person.id ? Color.primary.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { inside in hovered = inside ? person.id : (hovered == person.id ? nil : hovered) }
+                        .help(person.id == me ? "" : "Direktnachricht an \(person.name)")
+                    }
+                }
+                .padding(6)
+            }
+            .frame(maxHeight: 360)
+        }
+        .frame(width: 280)
     }
 }
 
@@ -80,7 +205,7 @@ struct ThreadPane: View {
                 .padding(.vertical, 10)
                 Divider()
                 MessageList(conv: thread, thread: true)
-                Composer(thread: true, placeholder: thread.placeholder, channel: thread.channel, typing: thread.typing)
+                Composer(thread: true, placeholder: thread.placeholder, channel: thread.channel, typing: thread.typing, lastMine: thread.lastMine)
             }
         } else {
             Color.clear
@@ -98,6 +223,16 @@ struct MessageList: View {
     @State private var atBottom = true
     @State private var position: String?
     @State private var applied: UInt64 = 0
+    /// The newest message seen at the bottom; what arrived after it while scrolled up is new.
+    @State private var seen: String?
+    @State private var stick = true
+
+    private var unseen: Int {
+        guard let seen, let i = conv.messages.lastIndex(where: { $0.key == seen }) else { return 0 }
+        return conv.messages[(i + 1)...].filter { !$0.mine && !$0.notice }.count
+    }
+
+    private var loading: Bool { !conv.fresh && conv.messages.isEmpty && conv.root == nil }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -109,6 +244,8 @@ struct MessageList: View {
                             .frame(maxWidth: .infinity)
                             .padding(12)
                             .onAppear { model.engine.loadOlder(thread: thread) }
+                    } else if loading {
+                        SkeletonRows().transition(.opacity)
                     } else if !thread {
                         ConversationStart(conv: conv)
                     }
@@ -117,11 +254,11 @@ struct MessageList: View {
                             .equatable()
                         ThreadDivider(count: conv.messages.count)
                     }
-                    ForEach(conv.messages, id: \.id) { message in
+                    ForEach(conv.messages, id: \.key) { message in
                         MessageRow(message: message, thread: thread, isRoot: false)
                             .equatable()
-                            .id(message.id)
-                            .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity), removal: .opacity))
+                            .id(message.key)
+                            .transition(Motion.rise)
                     }
                     if conv.hasNewer {
                         ProgressView()
@@ -140,40 +277,59 @@ struct MessageList: View {
                 .padding(.bottom, 4)
             }
             .scrollPosition(id: $position, anchor: .top)
-            .defaultScrollAnchor(.bottom)
-            .animation(.snappy(duration: 0.22), value: conv.messages.last?.id)
+            .defaultScrollAnchor(thread ? .top : .bottom)
+            .modifier(FollowsPerson(stick: $stick))
+            .animation(.snappy(duration: 0.22), value: conv.messages.last?.key)
+            .animation(.easeOut(duration: 0.2), value: loading)
             .onChange(of: conv.scroll) { _, target in jump(proxy, target) }
-            .onChange(of: conv.messages.last?.id) { _, _ in
-                if atBottom && !conv.hasNewer {
+            .onChange(of: conv.messages.last?.key) { _, last in
+                if (atBottom || stick) && !conv.hasNewer {
+                    seen = last
                     withAnimation(.snappy(duration: 0.22)) { proxy.scrollTo("bottom", anchor: .bottom) }
+                } else if seen == nil {
+                    seen = last
                 }
             }
-            .onAppear { jump(proxy, conv.scroll) }
-            .overlay(alignment: .bottomTrailing) {
+            // Rows that grow (files, previews, reactions) or a narrower column (a thread opens) push
+            // the bottom out of view before the marker below can tell; the list follows it here.
+            .onChange(of: conv.messages) { _, _ in follow(proxy) }
+            .background(GeometryReader { g in Color.clear.onChange(of: g.size.width) { _, _ in follow(proxy) } })
+            .onAppear {
+                seen = conv.messages.last?.key
+                jump(proxy, conv.scroll)
+            }
+            .overlay(alignment: .bottom) {
                 if !atBottom || conv.hasNewer {
                     Button {
                         if conv.hasNewer { model.engine.open(channel: conv.channel) }
+                        stick = true
                         withAnimation(.snappy) { proxy.scrollTo("bottom", anchor: .bottom) }
                     } label: {
-                        Image(systemName: "arrow.down")
-                            .font(.system(size: 13, weight: .semibold))
-                            .frame(width: 32, height: 32)
-                            .background(.regularMaterial, in: Circle())
-                            .overlay(Circle().strokeBorder(.separator))
-                            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+                        NewerPill(unseen: unseen)
                     }
-                    .buttonStyle(.plain)
-                    .padding(16)
+                    .buttonStyle(Springy())
+                    .padding(.bottom, 12)
                     .help("Zu den neuesten Nachrichten")
-                    .transition(.scale.combined(with: .opacity))
+                    .transition(Motion.reduced ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.snappy(duration: 0.18), value: atBottom)
+            .animation(.snappy(duration: 0.2), value: atBottom)
+            .animation(.snappy(duration: 0.2), value: unseen)
+        }
+    }
+
+    private func follow(_ proxy: ScrollViewProxy) {
+        guard stick && !conv.hasNewer else { return }
+        // Lazy rows settle their height a frame or two after they appear; scroll once they have.
+        for delay in [0.0, 0.08, 0.25, 0.6] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { proxy.scrollTo("bottom", anchor: .bottom) }
         }
     }
 
     private func setBottom(_ value: Bool) {
         atBottom = value
+        if value { seen = conv.messages.last?.key }
+        if value || !FollowsPerson.available { stick = value }
         model.engine.setAtBottom(thread: thread, atBottom: value)
     }
 
@@ -182,11 +338,39 @@ struct MessageList: View {
         applied = target.serial
         DispatchQueue.main.async {
             if let id = target.message {
-                withAnimation(.snappy) { proxy.scrollTo(id, anchor: .center) }
+                let key = conv.messages.first { $0.id == id }?.key ?? id
+                stick = false
+                withAnimation(.snappy) { proxy.scrollTo(key, anchor: .center) }
             } else {
+                stick = true
                 proxy.scrollTo("bottom", anchor: .bottom)
             }
         }
+    }
+}
+
+/// Back to the newest messages; it says how many arrived while the person read further up.
+struct NewerPill: View {
+    let unseen: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.down").font(.system(size: 11, weight: .bold))
+            if unseen > 0 {
+                Text(unseen == 1 ? "1 neue Nachricht" : "\(unseen) neue Nachrichten")
+                    .contentTransition(.numericText())
+                    .transition(.opacity)
+            }
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(unseen > 0 ? Color.white : Color.primary)
+        .padding(.horizontal, unseen > 0 ? 14 : 10)
+        .frame(height: 30)
+        .background {
+            if unseen > 0 { Capsule().fill(Color.accentColor) } else { Capsule().fill(.regularMaterial) }
+        }
+        .overlay(Capsule().strokeBorder(.separator.opacity(unseen > 0 ? 0 : 1)))
+        .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
     }
 }
 
@@ -229,6 +413,8 @@ struct DayDivider: View {
             VStack { Divider() }
             Text(label)
                 .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .fixedSize()
                 .padding(.horizontal, 10)
                 .padding(.vertical, 3)
                 .background(.background, in: Capsule())
@@ -258,8 +444,9 @@ struct MessageRow: View, Equatable {
     let thread: Bool
     let isRoot: Bool
     @State private var hover = false
-    @State private var editing: String?
     @State private var picking = false
+
+    private var editing: Bool { model.editing == message.id }
 
     static func == (a: MessageRow, b: MessageRow) -> Bool {
         a.message == b.message && a.thread == b.thread && a.isRoot == b.isRoot
@@ -297,20 +484,36 @@ struct MessageRow: View, Equatable {
         .padding(.bottom, 2)
         .background(background)
         .overlay(alignment: .topTrailing) {
-            if hover && editing == nil && !message.deleted && !message.pending {
-                Toolbar(message: message, thread: thread, isRoot: isRoot, edit: { editing = message.raw }, picking: $picking)
+            if hover && !editing && !message.deleted && !message.pending {
+                Toolbar(message: message, thread: thread, isRoot: isRoot, edit: { model.editing = message.id }, picking: $picking)
                     .offset(x: -16, y: -14)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .topTrailing)))
+                    .transition(Motion.pop(0.96, anchor: .topTrailing))
             }
         }
-        .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hover = inside } }
-        .opacity(message.pending ? 0.6 : 1)
+        .onHover { inside in
+            withAnimation(inside ? .easeOut(duration: 0.14).delay(0.05) : .easeOut(duration: 0.1)) { hover = inside }
+        }
+        .opacity(sending ? 0.55 : 1)
+        .animation(.easeOut(duration: 0.3), value: sending)
         .help(message.when)
+    }
+
+    private var sending: Bool {
+        switch message.delivery {
+        case .sending, .waiting: return true
+        case .delivered, .failed: return false
+        }
+    }
+
+    private var failed: Bool {
+        if case .failed = message.delivery { return true }
+        return false
     }
 
     private var background: some View {
         Group {
-            if message.marked { Color.yellow.opacity(0.18) }
+            if failed { Color.red.opacity(0.07) }
+            else if message.marked { Color.yellow.opacity(0.18) }
             else if message.mentionsMe { Color.yellow.opacity(0.08) }
             else if hover { Color.primary.opacity(0.04) }
             else { Color.clear }
@@ -319,7 +522,7 @@ struct MessageRow: View, Equatable {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(message.bot ?? message.author.name).font(.system(size: 13, weight: .bold))
+            Text(message.bot ?? message.author.name).font(.system(size: 13, weight: .semibold))
             if message.bot != nil {
                 Text("App").font(.caption2.weight(.semibold)).padding(.horizontal, 4).background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
             }
@@ -329,11 +532,11 @@ struct MessageRow: View, Equatable {
     }
 
     @ViewBuilder private var content: some View {
-        if let text = editing {
-            EditBox(text: text, save: { new in
-                model.engine.edit(message: message.id, text: new)
-                editing = nil
-            }, cancel: { editing = nil })
+        if editing {
+            EditBox(text: message.raw, save: { new in
+                if new != message.raw { model.engine.edit(message: message.id, text: new) }
+                model.editing = nil
+            }, cancel: { model.editing = nil })
         } else if message.deleted {
             Text("Diese Nachricht wurde gelöscht.").italic().foregroundStyle(.secondary)
         } else {
@@ -348,7 +551,11 @@ struct MessageRow: View, Equatable {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
         }
-        ForEach(message.files, id: \.id) { file in FileCard(file: file) }
+        ForEach(message.files, id: \.id) { file in
+            Button { model.engine.openFile(id: file.id, name: file.name) } label: { FileCard(file: file) }
+                .buttonStyle(.plain)
+                .help("Öffnen")
+        }
         ForEach(message.links, id: \.url) { link in LinkCard(link: link) }
         if !message.reactions.isEmpty { Reactions(message: message) }
         if message.replies > 0 && !thread {
@@ -475,8 +682,9 @@ struct Reactions: View {
                     .background(r.mine ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05), in: Capsule())
                     .overlay(Capsule().strokeBorder(r.mine ? Color.accentColor.opacity(0.7) : Color.clear))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Springy())
                 .help(r.people)
+                .transition(Motion.pop(0.6))
             }
         }
         .animation(.snappy(duration: 0.18), value: message.reactions)
@@ -484,10 +692,27 @@ struct Reactions: View {
     }
 }
 
+/// Shrinks a little while pressed and springs back, so a click is felt.
+struct Springy: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !Motion.reduced ? 0.88 : 1)
+            .animation(.spring(response: 0.22, dampingFraction: 0.55), value: configuration.isPressed)
+    }
+}
+
 struct FileCard: View {
     let file: FileView
 
     var body: some View {
+        if file.image {
+            ImagePreview(image: file.preview.flatMap(Previews.image), name: file.name)
+        } else {
+            card
+        }
+    }
+
+    private var card: some View {
         HStack(spacing: 10) {
             Image(systemName: file.contentType.hasPrefix("image/") ? "photo" : "doc.text")
                 .font(.title2)
@@ -503,6 +728,52 @@ struct FileCard: View {
         .frame(maxWidth: 360, alignment: .leading)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+    }
+}
+
+/// The images of the conversation, read from disk once.
+@MainActor
+enum Previews {
+    private static let cache = NSCache<NSString, NSImage>()
+
+    static func image(_ path: String) -> NSImage? {
+        if let hit = cache.object(forKey: path as NSString) { return hit }
+        guard let image = NSImage(contentsOfFile: path) else { return nil }
+        cache.setObject(image, forKey: path as NSString)
+        return image
+    }
+}
+
+/// One size whether or not the image is here yet, so the row does not jump when it comes.
+struct ImagePreview: View {
+    let image: NSImage?
+    let name: String
+    @State private var hover = false
+
+    var body: some View {
+        // The frame decides the size; the image only fills it, so a wide image never widens the row.
+        Rectangle()
+            .fill(.quaternary.opacity(0.5))
+            .overlay {
+                if let image {
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                        .transition(.opacity)
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+            }
+        .frame(maxWidth: 360)
+        .frame(height: 225)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator))
+        .brightness(hover ? -0.04 : 0)
+        .shadow(color: .black.opacity(hover ? 0.12 : 0), radius: 8, y: 3)
+        .animation(.easeOut(duration: 0.22), value: image != nil)
+        .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hover = inside } }
+        .help(name)
     }
 }
 
@@ -565,7 +836,7 @@ struct RichText: View {
     let spans: [Span]
 
     var body: some View {
-        Text(attributed).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        Text(attributed).lineSpacing(2.5).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
     }
 
     private var attributed: AttributedString {
@@ -590,6 +861,9 @@ struct RichText: View {
             case .link:
                 if let url = URL(string: span.target) { part.link = url }
                 part.foregroundColor = Color.accentColor
+            case .match:
+                part.font = .body.weight(.semibold)
+                part.backgroundColor = Color.yellow.opacity(0.35)
             }
             out.append(part)
         }

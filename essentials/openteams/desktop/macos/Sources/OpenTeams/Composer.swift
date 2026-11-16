@@ -8,12 +8,17 @@ struct Composer: View {
     let placeholder: String
     let channel: String
     let typing: String?
+    /// The person's newest message here, which ↑ in the empty composer edits.
+    let lastMine: String?
     @State private var text = ""
     @State private var alsoInChannel = false
     @State private var mentions: [String: PersonView] = [:]
     @State private var candidates: [PersonView] = []
     @State private var choice = 0
+    @State private var picking = false
     @FocusState private var focused: Bool
+    /// A kept draft fades in when its conversation opens again.
+    @State private var shown = 1.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -44,6 +49,10 @@ struct Composer: View {
                         return .handled
                     }
                     .onKeyPress(.upArrow) {
+                        if candidates.isEmpty, text.isEmpty, let lastMine {
+                            model.editing = lastMine
+                            return .handled
+                        }
                         guard !candidates.isEmpty else { return .ignored }
                         choice = (choice + candidates.count - 1) % candidates.count
                         return .handled
@@ -54,11 +63,26 @@ struct Composer: View {
                         return .handled
                     }
                     .onChange(of: text) { _, new in changed(new) }
+                    .opacity(shown)
                 HStack(spacing: 10) {
+                    ComposerButton(symbol: "at", help: "Person erwähnen (@)") {
+                        text += text.isEmpty || text.hasSuffix(" ") || text.hasSuffix("\n") ? "@" : " @"
+                        focused = true
+                    }
+                    ComposerButton(symbol: "face.smiling", help: "Emoji") { picking = true }
+                        .popover(isPresented: $picking, arrowEdge: .top) {
+                            EmojiPicker { emoji in
+                                text += emoji
+                                picking = false
+                                focused = true
+                            }
+                        }
                     if thread {
-                        Toggle("Auch an den Kanal senden", isOn: $alsoInChannel)
+                        Toggle("Auch im Kanal", isOn: $alsoInChannel)
                             .toggleStyle(.checkbox)
                             .font(.caption)
+                            .fixedSize()
+                            .help("Die Antwort erscheint auch im Kanal")
                     }
                     Spacer()
                     Button(action: send) {
@@ -69,7 +93,7 @@ struct Composer: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(trimmed.isEmpty)
-                    .help("Senden (⏎)")
+                    .help("Senden (↩)")
                     .animation(.snappy(duration: 0.15), value: trimmed.isEmpty)
                 }
             }
@@ -79,22 +103,38 @@ struct Composer: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(focused ? Color.accentColor.opacity(0.7) : Color.secondary.opacity(0.35), lineWidth: focused ? 1.5 : 1)
             )
-            Text(typing ?? " ")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .opacity(typing == nil ? 0 : 1)
-                .animation(.easeInOut(duration: 0.2), value: typing)
+            HStack(spacing: 6) {
+                if typing != nil { TypingDots() }
+                Text(typing ?? " ")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .opacity(typing == nil ? 0 : 1)
+            .animation(.easeInOut(duration: 0.2), value: typing)
         }
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 6)
         .animation(.snappy(duration: 0.15), value: candidates)
-        .onAppear { focused = true }
-        .onChange(of: channel) { _, _ in
-            text = ""
-            mentions = [:]
+        .onAppear {
+            restore(channel)
             focused = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: .tourCompose)) { note in
+            guard !thread else { return }
+            text = note.object as? String ?? ""
+            focused = true
+        }
+        .onChange(of: channel) { old, new in
+            keep(old)
+            restore(new)
+            focused = true
+            if !text.isEmpty {
+                shown = 0
+                withAnimation(.easeOut(duration: 0.25)) { shown = 1 }
+            }
+        }
+        .onDisappear { keep(channel) }
     }
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -127,6 +167,61 @@ struct Composer: View {
         text = ""
         mentions = [:]
         alsoInChannel = false
+    }
+}
+
+extension Composer {
+    private func key(_ channel: String) -> String { (thread ? "thread:" : "") + channel }
+
+    func keep(_ channel: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        model.drafts[key(channel)] = trimmed.isEmpty ? nil : (text, mentions)
+    }
+
+    func restore(_ channel: String) {
+        let draft = model.drafts[key(channel)]
+        text = draft?.text ?? ""
+        mentions = draft?.mentions ?? [:]
+    }
+}
+
+/// Three dots that rise in turn while someone writes.
+struct TypingDots: View {
+    var body: some View {
+        TimelineView(.animation) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 3) {
+                ForEach(0..<3) { i in
+                    let phase = (t * 2.4 - Double(i) * 0.35).truncatingRemainder(dividingBy: 2 * .pi)
+                    Circle()
+                        .frame(width: 4, height: 4)
+                        .offset(y: Motion.reduced ? 0 : -2.5 * max(0, sin(phase)))
+                        .opacity(0.45 + 0.55 * max(0, sin(phase)))
+                }
+            }
+        }
+        .frame(height: 8)
+    }
+}
+
+struct ComposerButton: View {
+    let symbol: String
+    let help: String
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(hover ? .primary : .secondary)
+                .frame(width: 26, height: 24)
+                .background(hover ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.12), value: hover)
+        .help(help)
     }
 }
 
