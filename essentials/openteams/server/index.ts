@@ -66,6 +66,8 @@ type State = {
 }
 
 const LIMIT = 1000
+// Each read is a round trip to the platform; a sidebar of many channels reads them in parallel batches.
+const SIDEBAR_BATCH = 16
 const MAX_TEXT = 10000
 
 function text(value: unknown, max: number, what: string): string {
@@ -241,9 +243,13 @@ const sidebar = defineAction(
     const mine = (await ctx.db.collection('memberships').list({ where: { person: me }, limit: LIMIT })) as unknown as Membership[]
     const states = new Map(((await ctx.db.collection('states').list({ where: { person: me }, limit: LIMIT })) as unknown as State[]).map((s) => [s.channel, s]))
     const counts = await countsOf(ctx, { person: me })
+    const channels: (Channel | null)[] = []
+    for (let i = 0; i < mine.length; i += SIDEBAR_BATCH) {
+      const batch = mine.slice(i, i + SIDEBAR_BATCH)
+      channels.push(...(await Promise.all(batch.map((m) => ctx.db.collection('channels').get(m.channel).catch(() => null) as unknown as Promise<Channel | null>))))
+    }
     const rows: ChannelRow[] = []
-    for (const m of mine) {
-      const c = (await ctx.db.collection('channels').get(m.channel).catch(() => null)) as unknown as Channel | null
+    for (const c of channels) {
       if (!c) continue
       const people = c.kind === 'direct' ? (c.dmKey ?? '').split(',').filter(Boolean) : []
       rows.push(row(c, states.get(c.id) ?? null, me, people, counts.get(c.id)))
