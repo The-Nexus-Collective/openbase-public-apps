@@ -1,11 +1,19 @@
 //! Messages the person sent that the server has not shown back yet. They are kept in the local
 //! store, so a message written offline or before a crash is sent once the workspace is reachable
 //! again, with the same idempotency key, so it never posts twice.
+//!
+//! A message with files first uploads each file, then posts once with all of them. Each upload
+//! is a transfer with its own id; the id is kept, so after a restart a transfer the system still
+//! runs (a phone's background upload) is waited for instead of started again.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
-use crate::model::Message;
+use crate::model::{FileRef, Message};
+
+/// Files up to this size go up in one request; larger ones in parts, as the app SDK does.
+pub const SINGLE_UPLOAD: u64 = 20 * 1024 * 1024;
+/// A file that fails this often in a row waits for Retry.
+const UPLOAD_TRIES: u32 = 6;
 
 /// One conversation: a channel's own messages, or the thread of one of its messages.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -24,25 +32,99 @@ impl ConvKey {
     }
 }
 
-/// A file the person put into the composer, uploading or uploaded.
-#[derive(Debug, Clone)]
-pub struct Attachment {
-    /// Chosen here, so the composer can name it before the server knows it.
+/// A large file's upload in parts, as the server opened it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Parts {
+    pub file: FileRef,
+    pub part_size: u64,
+    pub count: u32,
+    /// The first part not uploaded yet.
+    pub next: u32,
+}
+
+/// A file of the composer or of a pending message. It starts uploading as soon as it is in the
+/// composer, so a message is usually posted the moment it is sent; one sent before its files are
+/// up shows at once and is posted when they are.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Upload {
+    /// Names the file within its message, also while it is still in the composer.
+    #[serde(default = "crate::model::new_key")]
     pub local: String,
+    pub path: String,
     pub name: String,
     pub size: u64,
     pub content_type: String,
-    /// Where it is on this computer.
-    pub path: String,
-    pub upload: Upload,
+    /// The file lies in the message's outbox folder (moved there), not where the person keeps it.
+    #[serde(default)]
+    pub owned: bool,
+    /// The file on the server once uploaded.
+    #[serde(default)]
+    pub done: Option<FileRef>,
+    #[serde(default)]
+    pub parts: Option<Parts>,
+    /// The id of the transfer running for it.
+    #[serde(default)]
+    pub job: Option<String>,
+    /// Failed transfers in a row; the next one renews the session first.
+    #[serde(default)]
+    pub tries: u32,
+    /// Transfers started for it; makes every transfer's id one of its own, also after Retry.
+    #[serde(default)]
+    pub attempt: u32,
+    /// The server refused it while it was in the composer; it goes once the person takes it out.
+    #[serde(skip)]
+    pub refused: Option<String>,
+    /// In the composer, the server was not reached this often in a row; the next try waits
+    /// until `next_try`.
+    #[serde(skip)]
+    pub misses: u32,
+    #[serde(skip)]
+    pub next_try: f64,
+    /// A transfer or the finishing call runs in this process.
+    #[serde(skip)]
+    pub busy: bool,
 }
 
+impl Upload {
+    pub fn new(path: String, name: String, size: u64, owned: bool) -> Upload {
+        Upload {
+            local: crate::model::new_key(),
+            content_type: crate::model::content_type_of(&name).to_string(),
+            path,
+            name,
+            size,
+            owned,
+            done: None,
+            parts: None,
+            job: None,
+            tries: 0,
+            attempt: 0,
+            refused: None,
+            misses: 0,
+            next_try: 0.0,
+            busy: false,
+        }
+    }
+
+    /// The id of the transfer of what is due next: the message's key leads, so the program can
+    /// show the progress per message.
+    pub fn job_id(&self, key: &str) -> String {
+        format!("{key}:{}:{}:{}", self.local, self.parts.as_ref().map_or(0, |p| p.next), self.attempt)
+    }
+
+    pub fn gave_up(&self) -> bool {
+        self.tries >= UPLOAD_TRIES
+    }
+}
+
+/// The files in a composer. The key of the message they will go with is chosen with the first
+/// file, so a transfer started in the composer carries on unchanged once the message is sent.
 #[derive(Debug, Clone)]
-pub enum Upload {
-    Busy,
-    /// The file reference the server answered.
-    Done(Value),
-    Failed(String),
+pub struct Draft {
+    pub key: String,
+    pub files: Vec<Upload>,
 }
 
 /// What is kept of a pending message.
@@ -58,20 +140,20 @@ pub struct Saved {
     pub key: String,
     #[serde(default)]
     pub also_in_channel: bool,
-    /// The uploaded files it carries, as the `post` action takes them.
-    #[serde(default)]
-    pub files: Vec<Value>,
     #[serde(default)]
     pub created_at: String,
     /// The server refused it with this sentence; it waits for Retry or Discard.
     #[serde(default)]
     pub failed: Option<String>,
+    #[serde(default)]
+    pub files: Vec<Upload>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum State {
     /// Waits for its next try at `next_try`.
     Waiting,
+    /// Its files go up, or it is being posted.
     Sending,
     /// The server took it at this time; it shows up with the next live change.
     Sent(f64),
@@ -85,29 +167,32 @@ pub struct Pending {
     pub key: String,
     pub text: String,
     pub also_in_channel: bool,
-    pub files: Vec<Value>,
     pub created_at: String,
     pub state: State,
     pub tries: u32,
     pub next_try: f64,
     /// Restored from the store: the server may already hold it, so look for its key first.
     pub check: bool,
+    pub files: Vec<Upload>,
+    /// The post itself is on its way.
+    pub posting: bool,
 }
 
 impl Pending {
-    pub fn new(person: String, conv: ConvKey, key: String, text: String, also_in_channel: bool, files: Vec<Value>) -> Pending {
+    pub fn new(person: String, conv: ConvKey, key: String, text: String, also_in_channel: bool, files: Vec<Upload>) -> Pending {
         Pending {
             person,
             conv,
             key,
             text,
             also_in_channel,
-            files,
             created_at: crate::time::now(),
             state: State::Sending,
             tries: 0,
             next_try: 0.0,
             check: false,
+            files,
+            posting: false,
         }
     }
 
@@ -123,12 +208,13 @@ impl Pending {
             key: s.key,
             text: s.text,
             also_in_channel: s.also_in_channel,
-            files: s.files,
             created_at: s.created_at,
             state,
             tries: 0,
             next_try: 0.0,
             check: true,
+            files: s.files,
+            posting: false,
         }
     }
 
@@ -140,13 +226,23 @@ impl Pending {
             text: self.text.clone(),
             key: self.key.clone(),
             also_in_channel: self.also_in_channel,
-            files: self.files.clone(),
             created_at: self.created_at.clone(),
             failed: match &self.state {
                 State::Failed(e) => Some(e.clone()),
                 _ => None,
             },
+            files: self.files.clone(),
         }
+    }
+
+    /// Every file is on the server: the message can be posted.
+    pub fn uploaded(&self) -> bool {
+        self.files.iter().all(|f| f.done.is_some())
+    }
+
+    /// The files as the post action takes them.
+    pub fn file_refs(&self) -> Vec<FileRef> {
+        self.files.iter().filter_map(|f| f.done.clone()).collect()
     }
 
     /// The server could not be reached: wait longer with every try, at most a minute.
@@ -190,6 +286,27 @@ mod tests {
         assert_eq!(p.saved(), saved);
         let failed = Pending::restored(Saved { failed: Some("Zu lang".into()), ..saved });
         assert_eq!(failed.state, State::Failed("Zu lang".into()));
+    }
+
+    #[test]
+    fn an_older_outbox_without_files_still_reads() {
+        let s: Saved = serde_json::from_str(r#"{"person":"p","channel":"c","text":"x","key":"k"}"#).unwrap();
+        assert!(s.files.is_empty());
+        assert!(Pending::restored(s).uploaded());
+    }
+
+    #[test]
+    fn a_file_keeps_its_transfer_across_a_restart() {
+        let mut f = Upload::new("/tmp/a.heic".into(), "a.heic".into(), 10, true);
+        assert_eq!(f.content_type, "image/heic");
+        let id = f.job_id("k");
+        assert_eq!(id, format!("k:{}:0:0", f.local));
+        f.job = Some(id.clone());
+        f.busy = true;
+        let back: Upload = serde_json::from_str(&serde_json::to_string(&f).unwrap()).unwrap();
+        assert_eq!(back.job, Some(id));
+        assert_eq!(back.local, f.local);
+        assert!(!back.busy, "a new process has no transfer of its own running");
     }
 
     #[test]

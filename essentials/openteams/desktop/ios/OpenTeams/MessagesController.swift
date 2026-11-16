@@ -1,0 +1,512 @@
+import SwiftUI
+import UIKit
+
+/// The messages of a conversation or thread and the composer below them. A collection view
+/// with a diffable data source keyed by the engine's stable message key: a message that goes
+/// from pending to delivered keeps its cell, a changed message redraws only its own cell, older
+/// messages arriving above keep what the person reads where it is, and the list stays on the
+/// newest message while the keyboard or the composer moves it.
+final class MessagesController: UIViewController, UICollectionViewDelegate, UICollectionViewDataSourcePrefetching {
+    enum Item: Hashable {
+        case start
+        case loading
+        case skeleton
+        case root(String)
+        case replies
+        case message(String)
+    }
+
+    private let model: AppModel
+    private let thread: Bool
+    private var conv: ConversationView?
+    private var messages: [String: MessageView] = [:]
+    private var collection: UICollectionView!
+    private var source: UICollectionViewDiffableDataSource<Int, Item>!
+    private lazy var composer = ComposerView(model: model, thread: thread)
+    private let jump = JumpButton()
+
+    /// Follows the newest message: true while the person is at the bottom.
+    private var stick = true
+    private var reportedBottom: Bool?
+    private var appliedScroll: UInt64?
+    private var positioned = false
+    private var askedOlder = false
+    private var askedNewer = false
+    private var unseen = 0
+    private var visible = false
+    private var benchmark: (link: CADisplayLink, meter: HitchMeter, start: CFTimeInterval, done: (String) -> Void)?
+
+    init(model: AppModel, thread: Bool) {
+        self.model = model
+        self.thread = thread
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .systemBackground
+
+        var list = UICollectionLayoutListConfiguration(appearance: .plain)
+        list.showsSeparators = false
+        list.backgroundColor = .systemBackground
+        let layout = UICollectionViewCompositionalLayout.list(using: list)
+        collection = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        collection.translatesAutoresizingMaskIntoConstraints = false
+        collection.contentInsetAdjustmentBehavior = .never
+        collection.keyboardDismissMode = .interactive
+        collection.alwaysBounceVertical = true
+        collection.allowsSelection = false
+        collection.delegate = self
+        collection.prefetchDataSource = self
+        collection.selfSizingInvalidation = .enabledIncludingConstraints
+        view.addSubview(collection)
+
+        composer.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(composer)
+        jump.translatesAutoresizingMaskIntoConstraints = false
+        jump.alpha = 0
+        jump.addAction(UIAction { [weak self] _ in self?.jumpToNewest() }, for: .primaryActionTriggered)
+        view.addSubview(jump)
+
+        NSLayoutConstraint.activate([
+            collection.topAnchor.constraint(equalTo: view.topAnchor),
+            collection.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            collection.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            collection.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            composer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            composer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            composer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+            jump.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            jump.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -12),
+        ])
+        composer.sent = { [weak self] in self?.followAfterSending() }
+        composer.edit = { [weak self] in self?.editLast() }
+
+        let cell = UICollectionView.CellRegistration<UICollectionViewCell, Item> { [unowned self] cell, _, item in
+            cell.contentConfiguration = content(item)
+            cell.backgroundConfiguration = .clear()
+        }
+        source = UICollectionViewDiffableDataSource(collectionView: collection) { view, index, item in
+            view.dequeueConfiguredReusableCell(using: cell, for: index, item: item)
+        }
+        if let conv { render(conv, previous: nil) }
+
+        NotificationCenter.default.addObserver(forName: .tourScroll, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, !self.thread, let done = note.object as? (String) -> Void else { return }
+                self.runBenchmark(done)
+            }
+        }
+        NotificationCenter.default.addObserver(forName: .tourCompose, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, !self.thread else { return }
+                self.composer.setText(note.object as? String ?? "")
+            }
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        visible = true
+        reportBottom(force: true)
+        Metrics.firstFrame()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        visible = false
+        composer.keepDraft()
+        model.engine.setAtBottom(thread: thread, atBottom: false)
+        reportedBottom = false
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let top = view.safeAreaInsets.top
+        let bottom = max(view.bounds.maxY - composer.frame.minY, view.safeAreaInsets.bottom)
+        let insets = UIEdgeInsets(top: top, left: 0, bottom: bottom, right: 0)
+        if collection.contentInset != insets {
+            collection.contentInset = insets
+            collection.verticalScrollIndicatorInsets = insets
+        }
+        guard collection.bounds.height > 0, conv != nil else { return }
+        if !positioned {
+            positioned = true
+            scrollToBottom(animated: false)
+            applyScrollTarget()
+        } else if stick && !collection.isTracking && !collection.isDecelerating && benchmark == nil {
+            scrollToBottom(animated: false)
+        }
+    }
+
+    // MARK: Updates
+
+    func apply(_ new: ConversationView) {
+        guard new != conv else { return }
+        let previous = conv
+        conv = new
+        composer.update(conv: new)
+        guard isViewLoaded else { return }
+        render(new, previous: previous)
+    }
+
+    private func render(_ new: ConversationView, previous: ConversationView?) {
+        if let previous, previous.channel != new.channel || previous.thread != new.thread {
+            positioned = false
+            stick = true
+            unseen = 0
+            source.apply(NSDiffableDataSourceSnapshot<Int, Item>(), animatingDifferences: false)
+            view.setNeedsLayout()
+        }
+        let old = messages
+        var fresh: [String: MessageView] = [:]
+        fresh.reserveCapacity(new.messages.count + 1)
+        for m in new.messages { fresh[m.key] = m }
+        if let root = new.root { fresh[root.key] = root }
+        messages = fresh
+
+        var items: [Item] = []
+        if thread {
+            if let root = new.root {
+                items.append(.root(root.key))
+                items.append(.replies)
+            }
+        } else if !new.hasOlder && new.fresh {
+            items.append(.start)
+        }
+        if new.loadingOlder { items.append(.loading) }
+        if new.messages.isEmpty && !new.fresh { items.append(.skeleton) }
+        items.append(contentsOf: new.messages.map { .message($0.key) })
+
+        let before = source.snapshot()
+        let had = Set(before.itemIdentifiers)
+        var snapshot = NSDiffableDataSourceSnapshot<Int, Item>()
+        snapshot.appendSections([0])
+        snapshot.appendItems(items)
+        let changed = items.filter { item in
+            guard had.contains(item) else { return false }
+            switch item {
+            case .message(let key), .root(let key): return old[key] != fresh[key]
+            case .start, .replies: return previous?.title != new.title || previous?.topic != new.topic || previous?.root?.replies != new.root?.replies
+            case .loading, .skeleton: return false
+            }
+        }
+        if !changed.isEmpty { snapshot.reconfigureItems(changed) }
+
+        let lastBefore = before.itemIdentifiers.last
+        let firstMessageBefore = previous?.messages.first?.key
+        let grewAtBottom = items.last != lastBefore && lastBefore.map { items.contains($0) } == true
+        let grewAtTop = firstMessageBefore != nil && new.messages.first?.key != firstMessageBefore
+            && new.messages.contains { $0.key == firstMessageBefore }
+        if grewAtBottom && !stick {
+            let added = new.messages.reversed().prefix { m in Item.message(m.key) != lastBefore }.filter { !$0.mine }.count
+            unseen += added
+        }
+        if new.loadingOlder == false { askedOlder = false }
+        if new.loadingNewer == false { askedNewer = false }
+
+        if grewAtTop && !stick {
+            let anchor = visibleAnchor()
+            source.apply(snapshot, animatingDifferences: false)
+            restore(anchor)
+        } else {
+            let animate = positioned && grewAtBottom && stick && !UIAccessibility.isReduceMotionEnabled
+            source.apply(snapshot, animatingDifferences: animate)
+            if stick && positioned { scrollToBottom(animated: animate) }
+        }
+        applyScrollTarget()
+        updateJump()
+    }
+
+    private func content(_ item: Item) -> UIContentConfiguration {
+        switch item {
+        case .message(let key), .root(let key):
+            guard let message = messages[key] else { return UIListContentConfiguration.cell() }
+            return UIHostingConfiguration { MessageRow(message: message, thread: thread).environment(model) }
+                .margins(.all, 0)
+                .minSize(height: 0)
+        case .start:
+            guard let conv else { return UIListContentConfiguration.cell() }
+            return UIHostingConfiguration { ConversationStart(conv: conv) }.margins(.all, 0)
+        case .replies:
+            return UIHostingConfiguration { ThreadDivider(count: Int(conv?.root?.replies ?? 0)) }.margins(.all, 0)
+        case .loading:
+            return UIHostingConfiguration { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 12) }.margins(.all, 0)
+        case .skeleton:
+            return UIHostingConfiguration { SkeletonRows() }.margins(.all, 0)
+        }
+    }
+
+    // MARK: Position
+
+    private var distanceFromBottom: CGFloat {
+        collection.contentSize.height + collection.contentInset.bottom - (collection.contentOffset.y + collection.bounds.height)
+    }
+
+    private func scrollToBottom(animated: Bool) {
+        let count = collection.numberOfItems(inSection: 0)
+        guard count > 0 else { return }
+        collection.layoutIfNeeded()
+        let y = max(-collection.contentInset.top, collection.contentSize.height + collection.contentInset.bottom - collection.bounds.height)
+        collection.setContentOffset(CGPoint(x: 0, y: y), animated: animated)
+    }
+
+    private func visibleAnchor() -> (Item, CGFloat)? {
+        let top = collection.contentOffset.y + collection.contentInset.top
+        let paths = collection.indexPathsForVisibleItems.sorted()
+        for path in paths {
+            guard let attributes = collection.layoutAttributesForItem(at: path), attributes.frame.maxY > top,
+                  let item = source.itemIdentifier(for: path), case .message = item else { continue }
+            return (item, attributes.frame.minY - collection.contentOffset.y)
+        }
+        return nil
+    }
+
+    private func restore(_ anchor: (Item, CGFloat)?) {
+        guard let anchor, let path = source.indexPath(for: anchor.0) else { return }
+        collection.layoutIfNeeded()
+        guard let attributes = collection.layoutAttributesForItem(at: path) else { return }
+        collection.contentOffset.y = attributes.frame.minY - anchor.1
+    }
+
+    private func applyScrollTarget() {
+        guard let conv, positioned, conv.scroll.serial != appliedScroll else { return }
+        appliedScroll = conv.scroll.serial
+        if let id = conv.scroll.message, let target = conv.messages.first(where: { $0.id == id }) ?? conv.root.flatMap({ $0.id == id ? $0 : nil }) {
+            let item: Item = conv.root?.key == target.key ? .root(target.key) : .message(target.key)
+            guard let path = source.indexPath(for: item) else { return }
+            stick = false
+            collection.layoutIfNeeded()
+            collection.scrollToItem(at: path, at: .centeredVertically, animated: positioned && visible)
+        } else {
+            stick = true
+            scrollToBottom(animated: false)
+        }
+        updateJump()
+    }
+
+    private func jumpToNewest() {
+        Haptics.tap()
+        guard let conv else { return }
+        if conv.hasNewer { model.engine.open(channel: conv.channel) }
+        stick = true
+        unseen = 0
+        scrollToBottom(animated: true)
+        updateJump()
+    }
+
+    private func followAfterSending() {
+        stick = true
+        unseen = 0
+        if conv?.hasNewer == true, let conv { model.engine.open(channel: conv.channel) }
+        scrollToBottom(animated: true)
+        updateJump()
+    }
+
+    private func editLast() {
+        guard let conv, let last = conv.messages.last(where: { $0.mine && !$0.deleted && !$0.notice && !$0.pending }) else { return }
+        composer.beginEditing(last)
+    }
+
+    private func updateJump() {
+        let show = (!stick && distanceFromBottom > 240) || conv?.hasNewer == true
+        jump.set(unseen: unseen)
+        UIView.animate(withDuration: 0.22, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.jump.alpha = show ? 1 : 0
+            self.jump.transform = show || UIAccessibility.isReduceMotionEnabled ? .identity : CGAffineTransform(translationX: 0, y: 16)
+        }
+    }
+
+    private func reportBottom(force: Bool = false) {
+        guard visible else { return }
+        let atBottom = distanceFromBottom < 40 && conv?.hasNewer != true
+        if force || atBottom != reportedBottom {
+            reportedBottom = atBottom
+            model.engine.setAtBottom(thread: thread, atBottom: atBottom)
+        }
+    }
+
+    // MARK: UIScrollViewDelegate
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard let conv, positioned else { return }
+        if scrollView.contentOffset.y + scrollView.contentInset.top < 900, conv.hasOlder, !conv.loadingOlder, !askedOlder {
+            askedOlder = true
+            model.engine.loadOlder(thread: thread)
+        }
+        if distanceFromBottom < 900, conv.hasNewer, !conv.loadingNewer, !askedNewer {
+            askedNewer = true
+            model.engine.loadNewer(thread: thread)
+        }
+        if scrollView.isTracking || scrollView.isDecelerating {
+            stick = distanceFromBottom < 40 && !conv.hasNewer
+            if stick { unseen = 0 }
+        }
+        reportBottom()
+        updateJump()
+    }
+
+    // MARK: Prefetching
+
+    func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
+        let pixels = Int(280 * traitCollection.displayScale)
+        let avatar = Int(36 * traitCollection.displayScale)
+        for path in indexPaths {
+            guard let item = source.itemIdentifier(for: path) else { continue }
+            switch item {
+            case .message(let key), .root(let key):
+                guard let m = messages[key] else { continue }
+                if let image = m.author.image { Images.shared.prefetch(image, pixels: avatar) }
+                for file in m.files where file.image {
+                    if let preview = file.preview { Images.shared.prefetch(preview, pixels: pixels) }
+                }
+            default: continue
+            }
+        }
+    }
+
+    // MARK: Context menu
+
+    func collectionView(_ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
+        guard let path = indexPaths.first, let item = source.itemIdentifier(for: path) else { return nil }
+        let key: String
+        switch item {
+        case .message(let k), .root(let k): key = k
+        default: return nil
+        }
+        guard let message = messages[key], !message.deleted, !message.pending else { return nil }
+        return UIContextMenuConfiguration(identifier: key as NSString, previewProvider: nil) { [weak self] _ in
+            self?.menu(for: message)
+        }
+    }
+
+    private func menu(for message: MessageView) -> UIMenu {
+        let engine = model.engine
+        let reactions = quickReactions().map { emoji in
+            UIAction(title: emoji) { _ in
+                Haptics.pick()
+                engine.react(message: message.id, emoji: emoji)
+            }
+        }
+        var more = reactions
+        more.append(UIAction(title: "Weitere", image: UIImage(systemName: "face.smiling")) { [weak self] _ in self?.pickEmoji(for: message) })
+        let react = UIMenu(options: .displayInline, preferredElementSize: .small, children: more)
+
+        var actions: [UIMenuElement] = []
+        if !thread {
+            actions.append(UIAction(title: "Im Thread antworten", image: UIImage(systemName: "bubble.left.and.bubble.right")) { _ in
+                engine.openThread(message: message.id)
+            })
+        }
+        actions.append(UIAction(title: "Text kopieren", image: UIImage(systemName: "doc.on.doc")) { _ in
+            UIPasteboard.general.string = message.plain
+        })
+        actions.append(UIAction(title: message.pinned ? "Nicht mehr anheften" : "Anheften", image: UIImage(systemName: message.pinned ? "pin.slash" : "pin")) { _ in
+            engine.pin(message: message.id, pinned: !message.pinned)
+        })
+        var own: [UIMenuElement] = []
+        if message.mine && !message.notice {
+            own.append(UIAction(title: "Bearbeiten", image: UIImage(systemName: "pencil")) { [weak self] _ in
+                self?.composer.beginEditing(message)
+            })
+            own.append(UIAction(title: "Löschen", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+                self?.confirmDelete(message)
+            })
+        }
+        return UIMenu(children: [react, UIMenu(options: .displayInline, children: actions), UIMenu(options: .displayInline, children: own)])
+    }
+
+    private func pickEmoji(for message: MessageView) {
+        let engine = model.engine
+        let picker = UIHostingController(rootView: EmojiPicker { [weak self] emoji in
+            engine.react(message: message.id, emoji: emoji)
+            self?.dismiss(animated: true)
+        })
+        if let sheet = picker.sheetPresentationController {
+            sheet.detents = [.medium(), .large()]
+            sheet.prefersGrabberVisible = true
+        }
+        present(picker, animated: true)
+    }
+
+    private func confirmDelete(_ message: MessageView) {
+        let alert = UIAlertController(title: "Nachricht löschen?", message: "Das lässt sich nicht rückgängig machen.", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Abbrechen", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Löschen", style: .destructive) { [model = self.model] _ in
+            model.engine.delete(message: message.id)
+        })
+        present(alert, animated: true)
+    }
+
+    // MARK: Tour
+
+    /// Scrolls through the whole list and back by itself while counting late frames.
+    private func runBenchmark(_ done: @escaping (String) -> Void) {
+        let meter = HitchMeter()
+        let link = CADisplayLink(target: self, selector: #selector(stepBenchmark(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        benchmark = (link, meter, CACurrentMediaTime(), done)
+        meter.start()
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func stepBenchmark(_ link: CADisplayLink) {
+        guard let run = benchmark else { return }
+        let t = CACurrentMediaTime() - run.start
+        let duration = 4.0
+        let top = -collection.contentInset.top
+        let bottom = max(top, collection.contentSize.height + collection.contentInset.bottom - collection.bounds.height)
+        if t >= duration {
+            link.invalidate()
+            benchmark = nil
+            collection.contentOffset.y = bottom
+            run.done(run.meter.stop())
+            return
+        }
+        let phase = t / duration
+        let along = phase < 0.5 ? phase * 2 : (1 - phase) * 2
+        let eased = 0.5 - cos(along * .pi) / 2
+        collection.contentOffset.y = bottom - (bottom - top) * eased
+    }
+}
+
+/// Back to the newest messages; it says how many arrived while the person read further up.
+final class JumpButton: UIButton {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        var config = UIButton.Configuration.filled()
+        config.cornerStyle = .capsule
+        config.image = UIImage(systemName: "arrow.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .bold))
+        config.imagePadding = 6
+        config.baseBackgroundColor = .secondarySystemBackground
+        config.baseForegroundColor = .label
+        config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+        configuration = config
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = 0.16
+        layer.shadowRadius = 8
+        layer.shadowOffset = CGSize(width: 0, height: 3)
+        accessibilityLabel = "Zu den neuesten Nachrichten"
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func set(unseen: Int) {
+        guard var config = configuration else { return }
+        let title = unseen == 0 ? nil : (unseen == 1 ? "1 neue Nachricht" : "\(unseen) neue Nachrichten")
+        guard config.title != title else { return }
+        config.title = title
+        config.baseBackgroundColor = unseen > 0 ? .tintColor : .secondarySystemBackground
+        config.baseForegroundColor = unseen > 0 ? .white : .label
+        configuration = config
+    }
+}
+
+extension Notification.Name {
+    static let tourScroll = Notification.Name("OpenTeamsTourScroll")
+    static let tourCompose = Notification.Name("OpenTeamsTourCompose")
+}

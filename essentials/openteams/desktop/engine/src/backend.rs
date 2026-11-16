@@ -12,6 +12,7 @@ use openbase_desktop::{
 use serde_json::Value;
 
 use crate::model::Found;
+use crate::transfer::UploadJob;
 
 pub type Result<T> = std::result::Result<T, ApiError>;
 
@@ -29,8 +30,12 @@ pub trait Backend: Send + Sync {
     fn file(&self, id: &str) -> Result<Vec<u8>>;
     /// A profile picture's bytes from [`AppPerson::image`].
     fn person_image(&self, link: &str) -> Result<Vec<u8>>;
-    /// Stores a file for one of the app's file fields; answers the file reference.
-    fn upload(&self, collection: &str, field: &str, name: &str, content_type: &str, bytes: &[u8]) -> Result<Value>;
+    /// Where uploads go and the bearer token for them, renewed when `renew` is set.
+    fn upload_base(&self, renew: bool) -> Result<(String, String)>;
+    /// A JSON call on the app's routes, for the start and end of an upload in parts.
+    fn call(&self, method: &str, path: &str, body: &Value) -> Result<Value>;
+    /// Runs a transfer here (see [`crate::transfer::put`]).
+    fn put(&self, job: &UploadJob) -> (u16, String);
 
     // The person's own assistant of the workspace, the same as on the web.
 
@@ -121,8 +126,16 @@ impl Backend for Server {
         self.client.person_image(link)
     }
 
-    fn upload(&self, collection: &str, field: &str, name: &str, content_type: &str, bytes: &[u8]) -> Result<Value> {
-        self.client.upload(collection, field, name, content_type, bytes)
+    fn upload_base(&self, renew: bool) -> Result<(String, String)> {
+        self.client.upload_session(renew).map(|s| (s.api_base(), s.token))
+    }
+
+    fn call(&self, method: &str, path: &str, body: &Value) -> Result<Value> {
+        self.client.call(method, path, Some(body))
+    }
+
+    fn put(&self, job: &UploadJob) -> (u16, String) {
+        crate::transfer::put(job)
     }
 
     fn assistant_name(&self) -> Result<Option<String>> {
@@ -170,7 +183,7 @@ impl Backend for Server {
         if session.token.is_empty() {
             return Err(ApiError::Invalid("app session without token".into()));
         }
-        let agent = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(30)).build();
+        let agent = openbase_desktop::agent().timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(30)).build();
         let url = format!("{}{}", session.api_base(), search_path(query, filter, limit));
         match agent.get(&url).set("authorization", &format!("Bearer {}", session.token)).set("accept", "application/json").call() {
             Ok(res) => res.into_json::<Found>().map_err(|e| ApiError::Invalid(e.to_string())),

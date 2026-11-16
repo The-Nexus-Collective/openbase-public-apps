@@ -4,10 +4,12 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use openbase_desktop::signin::{self, Handed};
 use openbase_desktop::{ApiError, Desktop};
 use serde_json::Value;
 
@@ -16,19 +18,39 @@ use crate::backend::{Backend, Server};
 use crate::demo::{self, Demo};
 use crate::space::{ACCOUNT, ALERT, ALL, ASSISTANT, BROWSE, Inbox, MAIN, NOTICE, PEOPLE, Reply, SEARCH, SIDEBAR, Space, THREAD};
 use crate::store::Store;
+use crate::transfer::NewFile;
 use crate::view::{
     self, AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, HitView, PersonView, Phase, SearchView, SidebarView,
     WorkspaceView,
 };
-use crate::{Config, Listener, Topic, time};
+use crate::{Config, Listener, Topic, Uploader, time};
 
 /// How often the person's workspaces are loaded again (one may have been added or left).
 const REFRESH_EVERY: f64 = 600.0;
+/// Transfer results that came before their file was known again, kept at most this many.
+const EARLY_RESULTS: usize = 200;
 
 pub enum Command {
     Listen(Box<dyn Listener>),
     SignIn,
+    /// The program opened the sign-in page in the system's sign-in sheet.
+    SigningIn,
+    /// The sheet came back: the code or token, and the verifier of this sign-in.
+    FinishSignIn(Result<Handed, String>, String),
+    CancelSignIn,
     SignOut,
+    /// Back in front or woken by the system: read the account again, resume everything.
+    Wake,
+    Delegate(Box<dyn Uploader>),
+    UploadDone(String, u16, String),
+    SendTo {
+        workspace: String,
+        channel: String,
+        text: String,
+        files: Vec<NewFile>,
+    },
+    OpenPath(String, String),
+    RegisterPush(Value),
     Workspace(String),
     Focused(bool),
     Open(String),
@@ -38,9 +60,21 @@ pub enum Command {
     Newer(bool),
     AtBottom(bool, bool),
     Typed(bool, String),
-    Send { thread: bool, text: String, also_in_channel: bool },
-    Attach { thread: bool, path: String },
-    Detach { thread: bool, id: String },
+    Send {
+        thread: bool,
+        text: String,
+        also_in_channel: bool,
+    },
+    /// Files into the composer; `moved` when they may be moved into the outbox.
+    Attach {
+        thread: bool,
+        files: Vec<NewFile>,
+        moved: bool,
+    },
+    Detach {
+        thread: bool,
+        id: String,
+    },
     Retry(String),
     Discard(String),
     React(String, String),
@@ -92,6 +126,11 @@ impl Default for AccountView {
 #[derive(Default)]
 pub struct Shared {
     views: Mutex<Views>,
+    /// Messages of every workspace not delivered yet.
+    pub unsent: AtomicU32,
+    /// The sign-in running in the system's sheet: the address it comes back to and its
+    /// verifier.
+    pub sign_in: Mutex<Option<(String, String)>>,
 }
 
 impl Shared {
@@ -121,12 +160,19 @@ struct Core {
     clock: Instant,
     refresh_due: f64,
     files: PathBuf,
+    uploader: Option<Box<dyn Uploader>>,
+    early: HashMap<String, (u16, String)>,
+    /// The device as the program registered it for push, sent again for new workspaces.
+    push: Option<Value>,
 }
 
+/// Starts the engine on what the store kept and publishes its first views before it returns,
+/// so the program's first frame shows the last conversation; then it goes on in its thread.
 pub fn spawn(config: Config, inbox: Inbox, rx: Receiver<Input>, shared: Arc<Shared>) {
+    let mut core = Core::new(config, inbox, shared);
+    core.boot();
+    core.prime();
     let spawned = std::thread::Builder::new().name("openteams-engine".into()).spawn(move || {
-        let mut core = Core::new(config, inbox, shared);
-        core.boot();
         core.run(&rx);
     });
     if let Err(e) = spawned {
@@ -179,6 +225,9 @@ impl Core {
             clock: Instant::now(),
             refresh_due: REFRESH_EVERY,
             files,
+            uploader: None,
+            early: HashMap::new(),
+            push: None,
         }
     }
 
@@ -263,9 +312,22 @@ impl Core {
             Account::Demo => Arc::new(Demo::new()),
             Account::Server(desktop) => Arc::new(Server::new(Arc::clone(desktop), tenant)),
         };
-        let mut space = Space::start(tenant, &name, backend, self.inbox.clone(), Arc::clone(&self.store));
-        space.files = self.files.join(crate::space::safe(tenant));
+        let space = Space::start(tenant, &name, backend, self.inbox.clone(), Arc::clone(&self.store), self.files.join(crate::space::safe(tenant)));
         self.spaces.insert(tenant.to_string(), space);
+        if let Some(device) = self.push.clone() {
+            self.register(tenant, device);
+        }
+    }
+
+    /// Registers this device for push in a workspace, so its notifications reach the phone.
+    fn register(&self, tenant: &str, device: Value) {
+        let Account::Server(desktop) = &self.account else { return };
+        let (desktop, tenant) = (Arc::clone(desktop), tenant.to_string());
+        let _ = std::thread::Builder::new().name("openteams-push".into()).spawn(move || {
+            if let Err(e) = desktop.token(&tenant).and_then(|t| desktop.api().register_device(&t, &device)) {
+                log::info!("push not registered: {e}");
+            }
+        });
     }
 
     /// False only once a workspace answered that OpenTeams is not installed there.
@@ -379,11 +441,68 @@ impl Core {
                 self.dirty = ALL;
             }
             Command::SignIn => self.sign_in(),
+            Command::SigningIn => {
+                if matches!(self.account, Account::Server(_)) {
+                    self.phase = Phase::SigningIn;
+                    self.dirty |= ACCOUNT;
+                }
+            }
+            Command::FinishSignIn(handed, verifier) => self.finish_sign_in(handed, verifier),
+            Command::CancelSignIn => {
+                if self.phase == Phase::SigningIn {
+                    self.phase = Phase::SignedOut;
+                    self.dirty |= ACCOUNT;
+                }
+            }
             Command::SignOut => {
                 if let Account::Server(desktop) = &self.account {
+                    if let Some(installation) = self.push.take().and_then(|d| d["installation"].as_str().map(str::to_string)) {
+                        let (tokens, desktop) = (desktop.tokens(), Arc::clone(desktop));
+                        let _ = std::thread::Builder::new().name("openteams-push".into()).spawn(move || {
+                            for (_, token) in tokens {
+                                let _ = desktop.api().forget_device(&token, &installation);
+                            }
+                        });
+                    }
                     desktop.sign_out();
                 }
                 self.signed_out();
+            }
+            Command::Wake => self.wake(now),
+            Command::Delegate(uploader) => {
+                if matches!(self.account, Account::Server(_)) {
+                    self.uploader = Some(uploader);
+                }
+            }
+            Command::UploadDone(id, status, body) => {
+                if !self.spaces.values_mut().any(|s| s.upload_done(&id, status, &body, now)) {
+                    if self.early.len() >= EARLY_RESULTS {
+                        self.early.clear();
+                    }
+                    self.early.insert(id, (status, body));
+                }
+            }
+            Command::SendTo { workspace, channel, text, files } => {
+                if let Some(space) = self.spaces.get_mut(&workspace) {
+                    space.send_to(now, &channel, &text, files);
+                }
+            }
+            Command::OpenPath(workspace, path) => {
+                if self.spaces.contains_key(&workspace) {
+                    if self.current.as_deref() != Some(workspace.as_str()) {
+                        self.show(&workspace);
+                    }
+                    if let Some(space) = self.spaces.get_mut(&workspace) {
+                        space.open_path(&path);
+                    }
+                }
+            }
+            Command::RegisterPush(device) => {
+                let tenants: Vec<String> = self.spaces.keys().cloned().collect();
+                for tenant in tenants {
+                    self.register(&tenant, device.clone());
+                }
+                self.push = Some(device);
             }
             Command::Workspace(tenant) => {
                 if self.has_openteams(&tenant) {
@@ -424,6 +543,63 @@ impl Core {
         });
     }
 
+    fn finish_sign_in(&mut self, handed: Result<Handed, String>, verifier: String) {
+        let Account::Server(desktop) = &self.account else { return };
+        let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
+        self.phase = Phase::SigningIn;
+        self.dirty |= ACCOUNT;
+        let _ = std::thread::Builder::new().name("openteams-sign-in".into()).spawn(move || {
+            let token = handed.and_then(|h| match h {
+                Handed::Code(code) => signin::exchange(desktop.api().origin(), &code, &verifier).map_err(|e| e.to_string()),
+                Handed::Token(token) => Ok(token),
+            });
+            let done = token.and_then(|t| desktop.accept_token(&t).map_err(|e| e.to_string()));
+            let _ = inbox.send(Input::SignedIn(done));
+        });
+    }
+
+    /// The account may have changed while the program was away (signed in or out in the share
+    /// extension, a token renewed); live changes resume, what is shown is checked.
+    fn wake(&mut self, now: f64) {
+        if let Account::Server(desktop) = &self.account {
+            let desktop = Arc::clone(desktop);
+            desktop.reload();
+            match (self.phase, desktop.signed_in()) {
+                (Phase::SignedOut | Phase::Starting, true) => {
+                    self.signed_in(&desktop);
+                    self.refresh(&desktop);
+                    self.dirty = ALL;
+                    return;
+                }
+                (Phase::Ready, false) => {
+                    self.signed_out();
+                    return;
+                }
+                _ => {}
+            }
+        }
+        for space in self.spaces.values_mut() {
+            space.wake(now);
+        }
+        self.dirty |= ACCOUNT;
+    }
+
+    /// Hands the transfers the workspaces prepared to the program, or runs them here.
+    fn dispatch_uploads(&mut self, now: f64) {
+        for space in self.spaces.values_mut() {
+            for job in std::mem::take(&mut space.jobs) {
+                if let Some((status, body)) = self.early.remove(&job.id) {
+                    space.upload_done(&job.id, status, &body, now);
+                    continue;
+                }
+                match &self.uploader {
+                    Some(uploader) => uploader.upload(job),
+                    None => space.put(job),
+                }
+            }
+        }
+    }
+
     fn tick(&mut self) {
         let now = self.now();
         if now >= self.refresh_due {
@@ -457,6 +633,8 @@ impl Core {
             }
             space.dirty = 0;
         }
+        self.dispatch_uploads(now);
+        self.shared.unsent.store(self.spaces.values().map(Space::unsent).sum(), Ordering::Relaxed);
         for text in notices {
             self.say(text);
         }
@@ -518,29 +696,18 @@ impl Core {
         }
     }
 
+    /// The first views, before the program listens: what the store kept.
+    fn prime(&mut self) {
+        self.fill_views(ALL & !NOTICE & !ALERT);
+        self.shared.unsent.store(self.spaces.values().map(Space::unsent).sum(), Ordering::Relaxed);
+    }
+
     fn publish(&mut self) {
         if self.dirty == 0 || self.listener.is_none() {
             return;
         }
         let dirty = std::mem::take(&mut self.dirty);
-        let account = (dirty & ACCOUNT != 0).then(|| self.account_view());
-        let space = self.current.as_ref().and_then(|t| self.spaces.get(t));
-        {
-            let mut v = self.shared.views();
-            if let Some(account) = account {
-                v.account = account;
-            }
-            match space {
-                Some(space) => fill(&mut v, space, dirty),
-                None => {
-                    let notice = v.notice.take();
-                    let alerts = std::mem::take(&mut v.alerts);
-                    let account = std::mem::take(&mut v.account);
-                    let draft = v.draft.take();
-                    *v = Views { account, notice, alerts, draft, ..Default::default() };
-                }
-            }
-        }
+        self.fill_views(dirty);
         let topics: Vec<Topic> = [
             (ACCOUNT, Topic::Account),
             (SIDEBAR, Topic::Sidebar),
@@ -561,6 +728,27 @@ impl Core {
             listener.changed(topics);
         }
     }
+
+    fn fill_views(&self, dirty: u16) {
+        let account = (dirty & ACCOUNT != 0).then(|| self.account_view());
+        let space = self.current.as_ref().and_then(|t| self.spaces.get(t));
+        {
+            let mut v = self.shared.views();
+            if let Some(account) = account {
+                v.account = account;
+            }
+            match space {
+                Some(space) => fill(&mut v, space, dirty),
+                None => {
+                    let notice = v.notice.take();
+                    let alerts = std::mem::take(&mut v.alerts);
+                    let account = std::mem::take(&mut v.account);
+                    let draft = v.draft.take();
+                    *v = Views { account, notice, alerts, draft, ..Default::default() };
+                }
+            }
+        }
+    }
 }
 
 fn on_space(space: &mut Space, command: Command, now: f64) {
@@ -579,7 +767,7 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::AtBottom(thread, at) => space.at_bottom(thread, at),
         Command::Typed(thread, text) => space.typed(now, thread, &text),
         Command::Send { thread, text, also_in_channel } => space.send(now, thread, &text, also_in_channel),
-        Command::Attach { thread, path } => space.attach(thread, &path),
+        Command::Attach { thread, files, moved } => space.attach(now, thread, files, moved),
         Command::Detach { thread, id } => space.detach(thread, &id),
         Command::Retry(key) => space.retry(&key, now),
         Command::Discard(key) => space.discard(&key),
@@ -599,7 +787,21 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::OpenNew(name, input) => space.open_new(name, input),
         Command::Meeting => space.start_meeting(),
         Command::OpenFile(id, name) => space.open_file(&id, &name),
-        Command::Listen(_) | Command::SignIn | Command::SignOut | Command::Workspace(_) | Command::Focused(_) | Command::OpenAlert(_) => {}
+        Command::Listen(_)
+        | Command::SignIn
+        | Command::SigningIn
+        | Command::FinishSignIn(..)
+        | Command::CancelSignIn
+        | Command::SignOut
+        | Command::Wake
+        | Command::Delegate(_)
+        | Command::UploadDone(..)
+        | Command::SendTo { .. }
+        | Command::OpenPath(..)
+        | Command::RegisterPush(_)
+        | Command::Workspace(_)
+        | Command::Focused(_)
+        | Command::OpenAlert(_) => {}
     }
 }
 

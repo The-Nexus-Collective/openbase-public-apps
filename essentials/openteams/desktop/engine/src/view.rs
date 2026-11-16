@@ -307,23 +307,19 @@ pub struct AttachmentView {
     pub error: Option<String>,
 }
 
-pub fn attachment(a: &crate::outbox::Attachment) -> AttachmentView {
-    use crate::outbox::Upload;
+pub fn attachment(f: &crate::outbox::Upload) -> AttachmentView {
     AttachmentView {
-        id: a.local.clone(),
-        name: a.name.clone(),
-        size: model::size(a.size),
-        image: a.content_type.starts_with("image/") && a.content_type != "image/svg+xml",
-        path: a.path.clone(),
-        state: match a.upload {
-            Upload::Busy => AttachmentState::Uploading,
-            Upload::Done(_) => AttachmentState::Ready,
-            Upload::Failed(_) => AttachmentState::Failed,
+        id: f.local.clone(),
+        name: f.name.clone(),
+        size: model::size(f.size),
+        image: f.content_type.starts_with("image/") && f.content_type != "image/svg+xml",
+        path: f.path.clone(),
+        state: match (&f.refused, &f.done) {
+            (Some(_), _) => AttachmentState::Failed,
+            (None, Some(_)) => AttachmentState::Ready,
+            (None, None) => AttachmentState::Uploading,
         },
-        error: match &a.upload {
-            Upload::Failed(e) => Some(e.clone()),
-            _ => None,
-        },
+        error: f.refused.clone(),
     }
 }
 
@@ -767,8 +763,17 @@ fn pending(ctx: &Ctx, p: &Pending) -> MessageView {
         files: p
             .files
             .iter()
-            .filter_map(|f| serde_json::from_value::<model::FileRef>(f.clone()).ok())
-            .map(|f| FileView { id: f.id, name: f.name, size: model::size(f.size), content_type: f.content_type, image: false, preview: None })
+            .map(|f| {
+                let image = f.content_type.starts_with("image/") && f.content_type != "image/svg+xml";
+                FileView {
+                    id: f.done.as_ref().map_or_else(|| f.local.clone(), |d| d.id.clone()),
+                    name: f.name.clone(),
+                    size: model::size(f.size),
+                    content_type: f.content_type.clone(),
+                    image,
+                    preview: image.then(|| f.path.clone()),
+                }
+            })
             .collect(),
         links: Vec::new(),
         edited: false,

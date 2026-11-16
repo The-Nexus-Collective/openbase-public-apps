@@ -2,17 +2,23 @@
 # Builds OpenTeams for one target and writes its one package into <out-dir>, as Openbase.one's
 # desktop build machines call it (openbase_guide("desktop")):
 #
-#   desktop/build.sh <macos-universal|windows-x64> <out-dir>
+#   desktop/build.sh <macos-universal|windows-x64|ios|ios-simulator> <out-dir>
 #
-# Both apps draw natively on the same Rust engine (engine/, exposed through UniFFI): the macOS app
-# in SwiftUI and AppKit (macos/), the Windows app in WinUI 3 (windows/). On Linux there is no
-# package; the launcher offers the web app there (`cargo test` in engine/ runs the engine).
+# The apps draw natively on the same Rust engine (engine/, exposed through UniFFI): the macOS app
+# in SwiftUI and AppKit (macos/), the Windows app in WinUI 3 (windows/), the iPhone and iPad app
+# in SwiftUI and UIKit (ios/). On Linux there is no package; the launcher offers the web app
+# there (`cargo test` in engine/ runs the engine).
+#
+# `ios` archives the App Store build and exports its .ipa (signed for OPENTEAMS_IOS_TEAM; with
+# OPENTEAMS_IOS_UPLOAD=1 it also goes to App Store Connect for TestFlight), `ios-simulator` an
+# unsigned build for the simulator as a zipped .app. See ios/project.yml for their variables.
 #
 # The machine sets OPENBASE_DESKTOP_*; without them (a build by hand in the Openbase repository)
 # the names default to OpenTeams' and the version to 0.0.0, which never asks for updates.
 #
 # Needs: cargo and python3 (or $PYTHON). On macOS Xcode 16 (swift, lipo, hdiutil, iconutil) and
-# both Rust targets (aarch64-apple-darwin, x86_64-apple-darwin). On Windows Git Bash, PowerShell,
+# both Rust targets (aarch64-apple-darwin, x86_64-apple-darwin); for iOS also XcodeGen (installed
+# with Homebrew when missing) and the targets aarch64-apple-ios and aarch64-apple-ios-sim. On Windows Git Bash, PowerShell,
 # the .NET 8 SDK and the WiX toolset (`wix`, v5 or later) for the .msi; without WiX the package is
 # the portable zip. The C# bindings come from uniffi-bindgen-cs, which is installed when missing.
 #
@@ -54,7 +60,89 @@ licenses() {
   "${PYTHON:-python3}" "$sdk/third-party.py" "$engine" openteams-engine "$2" >"$1/THIRD-PARTY-LICENSES.txt"
 }
 
+# ios_engine TRIPLE...: the engine as a static library per platform in one XCFramework, its Swift
+# bindings and the licenses it ships, into ios/Engine/ for the Xcode project.
+ios_engine() {
+  export IPHONEOS_DEPLOYMENT_TARGET=17.0
+  local dir="$here/ios/Engine" generated headers triple args=()
+  rm -rf "$dir"
+  mkdir -p "$dir"
+  generated="$(mktemp -d)" headers="$(mktemp -d)"
+  cargo build --release --lib --manifest-path "$engine/Cargo.toml"
+  (cd "$engine" && cargo run --release --features bindgen --bin uniffi-bindgen -- generate \
+    --library "$bin/release/libopenteams_engine.dylib" --language swift --out-dir "$generated")
+  cp "$generated/openteams_engine.swift" "$dir/"
+  cp "$generated/openteams_engineFFI.h" "$headers/"
+  printf 'module openteams_engineFFI {\n    header "openteams_engineFFI.h"\n    export *\n}\n' >"$headers/module.modulemap"
+  for triple in "$@"; do
+    cargo build --release --lib --manifest-path "$engine/Cargo.toml" --target "$triple"
+    args+=(-library "$bin/$triple/release/libopenteams_engine.a" -headers "$headers")
+  done
+  xcodebuild -create-xcframework "${args[@]}" -output "$dir/OpenTeamsEngine.xcframework"
+  licenses "$dir/Licenses" "$1"
+}
+
+# ios_project APS SANDBOX: the Xcode project from ios/project.yml. The app's version stays as
+# project.yml has it; a build only moves the build number.
+ios_project() {
+  command -v xcodegen >/dev/null || brew install xcodegen
+  export OPENTEAMS_IOS_BUNDLE="${OPENTEAMS_IOS_BUNDLE:-$bundle}"
+  export OPENTEAMS_IOS_TEAM="${OPENTEAMS_IOS_TEAM:-}"
+  export OPENTEAMS_IOS_GROUP="${OPENTEAMS_IOS_GROUP:-group.$OPENTEAMS_IOS_BUNDLE}"
+  export OPENTEAMS_IOS_KEYCHAIN="${OPENTEAMS_IOS_KEYCHAIN:-one.openbase.shared}"
+  export OPENTEAMS_IOS_BUILD="${OPENTEAMS_IOS_BUILD:-$(date -u +%y%m%d%H%M)}"
+  export OPENTEAMS_IOS_APS="$1" OPENTEAMS_IOS_PUSH_SANDBOX="$2"
+  export OPENBASE_ORIGIN="${OPENBASE_ORIGIN:-}"
+  xcodegen generate --spec "$here/ios/project.yml" --project "$here/ios"
+}
+
 case "$target" in
+  ios-simulator)
+    ios_engine aarch64-apple-ios-sim
+    ios_project development YES
+    xcodebuild build -project "$here/ios/OpenTeams.xcodeproj" -scheme OpenTeams -configuration Release \
+      -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$stage/derived" \
+      ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO
+    (cd "$stage/derived/Build/Products/Release-iphonesimulator" && zip -qry "$out/$stem-$OPENTEAMS_IOS_BUILD-ios-simulator.zip" OpenTeams.app)
+    ;;
+  ios)
+    : "${OPENTEAMS_IOS_TEAM:?the iPhone app is signed for an Apple developer team (OPENTEAMS_IOS_TEAM)}"
+    ios_engine aarch64-apple-ios
+    ios_project production NO
+    # With an App Store Connect API key Xcode makes and renews the certificates and profiles itself.
+    auth=()
+    if [ -n "${OPENTEAMS_ASC_KEY_PATH:-}" ]; then
+      auth=(-allowProvisioningUpdates -authenticationKeyPath "$OPENTEAMS_ASC_KEY_PATH"
+        -authenticationKeyID "${OPENTEAMS_ASC_KEY_ID:?}" -authenticationKeyIssuerID "${OPENTEAMS_ASC_ISSUER:?}")
+    fi
+    xcodebuild archive -project "$here/ios/OpenTeams.xcodeproj" -scheme OpenTeams -configuration Release \
+      -destination 'generic/platform=iOS' -archivePath "$stage/OpenTeams.xcarchive" -derivedDataPath "$stage/derived" \
+      CODE_SIGN_STYLE=Automatic ${auth[@]+"${auth[@]}"}
+    # export_ipa DESTINATION: an .ipa into $stage/export, or (upload) straight to App Store Connect.
+    export_ipa() {
+      cat >"$stage/export-$1.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>destination</key><string>$1</string>
+  <key>teamID</key><string>$OPENTEAMS_IOS_TEAM</string>
+  <key>signingStyle</key><string>automatic</string>
+  <key>uploadSymbols</key><true/>
+  <key>manageAppVersionAndBuildNumber</key><false/>
+</dict>
+</plist>
+EOF
+      xcodebuild -exportArchive -archivePath "$stage/OpenTeams.xcarchive" -exportPath "$stage/export-$1" \
+        -exportOptionsPlist "$stage/export-$1.plist" ${auth[@]+"${auth[@]}"}
+    }
+    export_ipa export
+    cp "$stage/export-export/OpenTeams.ipa" "$out/$stem-$OPENTEAMS_IOS_BUILD-ios.ipa"
+    if [ "${OPENTEAMS_IOS_UPLOAD:-}" = 1 ]; then
+      export_ipa upload
+    fi
+    ;;
   macos-universal)
     export MACOSX_DEPLOYMENT_TARGET=14.0
     for arch in aarch64-apple-darwin x86_64-apple-darwin; do

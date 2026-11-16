@@ -179,6 +179,72 @@ fn profile_pictures_come_to_this_computer_and_the_initials_stay_without_one() {
 }
 
 #[test]
+fn a_message_sent_before_its_files_are_up_shows_them_at_once_and_delivers_them() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    engine.open("d-dana".into());
+    until(&engine, &rx, "the conversation", |e| e.conversation().filter(|c| c.channel == "d-dana" && c.fresh));
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("photo.png");
+    std::fs::write(&photo, b"\x89PNG\r\n\x1a\nnot really").unwrap();
+    let notes = dir.path().join("notes.txt");
+    std::fs::write(&notes, b"Agenda").unwrap();
+    engine.attach_files(
+        false,
+        vec![
+            NewFile { path: photo.to_string_lossy().into(), name: "Foto.png".into() },
+            NewFile { path: notes.to_string_lossy().into(), name: "Notizen.txt".into() },
+        ],
+    );
+    engine.send_message(false, "Hier die Unterlagen".into(), false);
+    let pending = until(&engine, &rx, "the pending message with its files", |e| {
+        e.conversation().and_then(|c| c.messages.last().cloned()).filter(|m| m.mine && m.files.len() == 2)
+    });
+    assert!(pending.files[0].image && pending.files[0].preview.is_some(), "the photo shows from this phone");
+    let sent = until(&engine, &rx, "the delivered message with its files", |e| {
+        e.conversation()
+            .and_then(|c| c.messages.into_iter().find(|m| m.key == pending.key))
+            .filter(|m| m.delivery == Delivery::Delivered && m.files.len() == 2)
+    });
+    assert_eq!(sent.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Foto.png", "Notizen.txt"]);
+    let photo = sent.files[0].preview.clone().expect("the delivered photo is not fetched again");
+    assert!(std::fs::read(photo).unwrap().starts_with(b"\x89PNG"));
+    assert_eq!(engine.unsent(), 0);
+}
+
+#[test]
+fn after_a_wake_live_changes_and_sending_go_on() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    engine.wake();
+    engine.open("d-dana".into());
+    until(&engine, &rx, "the conversation", |e| e.conversation().filter(|c| c.channel == "d-dana" && c.fresh));
+    engine.send_message(false, "Wieder da".into(), false);
+    until(&engine, &rx, "the message after the wake", |e| {
+        e.conversation()
+            .and_then(|c| c.messages.last().cloned())
+            .filter(|m| m.mine && m.delivery == Delivery::Delivered && m.spans.iter().any(|s| s.text == "Wieder da"))
+    });
+    assert!(engine.sign_in_url("openbase://openteams/signed-in".into()).is_none(), "no sign-in in the sample");
+}
+
+#[test]
+fn a_notification_opens_its_thread() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    engine.open(demo::BUSY.into());
+    let root = until(&engine, &rx, "a thread", |e| {
+        e.conversation().filter(|c| c.channel == demo::BUSY && c.fresh).and_then(|c| c.messages.into_iter().find(|m| m.replies > 0))
+    });
+    engine.open("d-dana".into());
+    until(&engine, &rx, "another conversation", |e| e.conversation().filter(|c| c.channel == "d-dana"));
+    engine.open_push(demo::WORKSPACE.into(), format!("/t/{}/m/{}", root.id, root.id));
+    until(&engine, &rx, "the thread", |e| {
+        e.thread().filter(|t| t.thread.as_deref() == Some(root.id.as_str())).and(e.conversation().filter(|c| c.channel == demo::BUSY))
+    });
+}
+
+#[test]
 fn a_file_put_into_the_composer_goes_with_the_message() {
     let (engine, rx) = demo();
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));

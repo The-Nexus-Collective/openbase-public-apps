@@ -3,7 +3,7 @@
 //! threads, reactions, files, and a colleague who types and writes now and then. Everything the
 //! person does changes it and comes back as live changes, like the server's.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -193,8 +193,8 @@ struct World {
     seq: u64,
     next: u64,
     streams: Vec<Sender<LiveEvent>>,
-    /// Files sent from the composer, by id.
-    uploads: HashMap<String, Vec<u8>>,
+    /// Files the person uploaded: their record and bytes.
+    uploads: BTreeMap<String, (Value, Vec<u8>)>,
 }
 
 /// Small, fixed pseudo-random numbers, so the sample workspace is the same on every computer.
@@ -341,7 +341,7 @@ impl World {
             m["hasFiles"] = json!(true);
             m["image"] = json!(true);
         }
-        World { channels, messages, seq: 1, next: n + 1, streams: Vec::new(), uploads: HashMap::new() }
+        World { channels, messages, seq: 1, next: n + 1, streams: Vec::new(), uploads: BTreeMap::new() }
     }
 
     fn emit(&mut self, event: LiveEvent) {
@@ -399,9 +399,9 @@ impl World {
         if let Some(key) = input["key"].as_str() {
             m["key"] = json!(key);
         }
-        if let Some(files) = input["files"].as_array().filter(|f| !f.is_empty()) {
+        if input["files"].as_array().is_some_and(|f| !f.is_empty()) {
             m["hasFiles"] = json!(true);
-            m["attached"] = json!(files);
+            m["files"] = input["files"].clone();
         }
         if let Some(parent) = input["parent"].as_str() {
             m["parent"] = json!(parent);
@@ -510,8 +510,8 @@ impl World {
                 }
                 let mut files = serde_json::Map::new();
                 for m in input["files"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-                    if let Some(attached) = self.messages.iter().find(|x| x["id"] == m).and_then(|x| x["attached"].as_array()) {
-                        files.insert(m.into(), json!(attached));
+                    if let Some(own) = self.messages.iter().find(|x| x["id"] == m).map(|x| x["files"].clone()).filter(Value::is_array) {
+                        files.insert(m.into(), own);
                         continue;
                     }
                     let image = self.messages.iter().any(|x| x["id"] == m && x["image"] == true);
@@ -710,27 +710,42 @@ impl Backend for Demo {
         self.world().act(name, input)
     }
 
-    fn upload(&self, _collection: &str, _field: &str, name: &str, content_type: &str, bytes: &[u8]) -> Result<Value> {
-        let mut w = self.world();
-        w.next += 1;
-        let id = format!("up-{}", w.next);
-        w.uploads.insert(id.clone(), bytes.to_vec());
-        Ok(json!({ "id": id, "name": name, "size": bytes.len(), "contentType": content_type }))
-    }
-
     fn person_image(&self, link: &str) -> Result<Vec<u8>> {
         let id = link.strip_prefix("demo:").and_then(|l| l.split('?').next()).ok_or(ApiError::NotFound)?;
         Ok(face_png(id))
     }
 
     fn file(&self, id: &str) -> Result<Vec<u8>> {
-        if let Some(bytes) = self.world().uploads.get(id) {
-            return Ok(bytes.clone());
-        }
         if id.starts_with("img-") {
             return Ok(sample_png());
         }
+        if let Some((_, bytes)) = self.world().uploads.get(id) {
+            return Ok(bytes.clone());
+        }
         Ok(SAMPLE_PDF.as_bytes().to_vec())
+    }
+
+    fn upload_base(&self, _renew: bool) -> Result<(String, String)> {
+        Ok(("demo:".into(), "demo".into()))
+    }
+
+    fn call(&self, _method: &str, _path: &str, _body: &Value) -> Result<Value> {
+        Err(ApiError::TooLarge)
+    }
+
+    /// Keeps the file in the sample world and answers with its record, as the server does.
+    fn put(&self, job: &crate::transfer::UploadJob) -> (u16, String) {
+        let Ok(bytes) = std::fs::read(&job.path) else {
+            return (0, "not readable".into());
+        };
+        let header = |n: &str| job.headers.iter().find(|h| h.name == n).map(|h| h.value.clone()).unwrap_or_default();
+        let name = percent_encoding::percent_decode_str(&header("x-file-name")).decode_utf8_lossy().into_owned();
+        let mut w = self.world();
+        let id = format!("up-{}", w.next);
+        w.next += 1;
+        let record = json!({ "id": id, "name": name, "size": bytes.len(), "contentType": header("content-type") });
+        w.uploads.insert(id, (record.clone(), bytes));
+        (201, record.to_string())
     }
 
     fn window(&self, _collection: &str, query: &WindowQuery) -> Result<WindowPage> {
@@ -849,8 +864,16 @@ impl Backend for Bare {
         Err(ApiError::NotFound)
     }
 
-    fn upload(&self, _collection: &str, _field: &str, _name: &str, _content_type: &str, _bytes: &[u8]) -> Result<Value> {
+    fn upload_base(&self, _renew: bool) -> Result<(String, String)> {
         Err(ApiError::NotFound)
+    }
+
+    fn call(&self, _method: &str, _path: &str, _body: &Value) -> Result<Value> {
+        Err(ApiError::NotFound)
+    }
+
+    fn put(&self, _job: &crate::transfer::UploadJob) -> (u16, String) {
+        (404, String::new())
     }
 }
 

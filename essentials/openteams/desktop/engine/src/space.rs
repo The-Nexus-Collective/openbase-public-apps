@@ -16,13 +16,17 @@ use crate::assistant::{Assistant, AssistantReply};
 use crate::backend::{Backend, why};
 use crate::conv::{Conv, Load};
 use crate::core::Input;
-use crate::model::{self, BrowseRow, ChannelDetail, Extras, Found, Meeting, Message, Sidebar};
-use crate::outbox::{self, Attachment, ConvKey, Pending, Saved, State, Upload};
+use crate::model::{self, BrowseRow, ChannelDetail, Extras, FileRef, Found, Meeting, Message, Sidebar};
+use crate::outbox::{self, ConvKey, Draft, Pending, Saved, State, Upload};
 use crate::store::Store;
 use crate::time;
+use crate::transfer::{self, NewFile, Outcome, Prepared, UploadJob};
 use crate::view::{self, AlertView, ConvParts, ConversationView, Ctx, SpanKind};
 
 const PAGE: u32 = 50;
+/// Conversations with something new whose newest page is fetched ahead, so opening them shows
+/// it at once.
+const PRELOAD: usize = 6;
 /// How long a burst of live changes is gathered before the sidebar is loaded again.
 const SETTLE: f64 = 0.25;
 const HERE_EVERY: f64 = 20.0;
@@ -99,17 +103,29 @@ pub enum Reply {
     File(Answer<String>),
     /// An image of a conversation, kept on this computer to show it.
     Preview(String, Answer<String>),
-    /// A file of the composer reached the server, or did not.
-    Uploaded {
-        conv: ConvKey,
-        local: String,
-        result: Answer<Value>,
-    },
     /// A person's picture on disk: their id and the path.
     Face(String, Answer<String>),
     Done(Answer<()>),
     Presence(ConvKey, PresenceSnapshot),
     Live(LiveEvent),
+    /// A file's next transfer, ready to run.
+    Prepared {
+        key: String,
+        local: String,
+        got: Result<Prepared, ApiError>,
+    },
+    /// A large file's upload, finished after its last part.
+    Completed {
+        key: String,
+        local: String,
+        got: Result<FileRef, ApiError>,
+    },
+    /// A transfer the engine ran itself: its status and answer.
+    Uploaded(String, u16, String),
+    /// The newest page of a conversation with something new, for the store.
+    Preloaded(String, Answer<WindowPage>),
+    /// The root of a thread a notification points into, to open it in its channel.
+    ThreadAt(String, String, Answer<Message>),
 }
 
 /// Where a call's thread hands its reply to the engine's thread.
@@ -140,6 +156,9 @@ pub struct Space {
     inbox: Inbox,
     store: Arc<Mutex<Store>>,
     pub me: Option<String>,
+    /// Who the person was here last time, from the store: views and the outbox use it until
+    /// the server answers.
+    known_me: Option<String>,
     me_due: Option<f64>,
     pub not_installed: bool,
     pub error: Option<String>,
@@ -161,7 +180,16 @@ pub struct Space {
     outbox_kept: Vec<Saved>,
     pub conn: Option<String>,
     resumed_once: bool,
+    /// Ends the running follower of the live changes; each follower has its own.
     stop: Arc<AtomicBool>,
+    /// Where the live changes resume, shared with the follower, so a new one goes on from there.
+    cursor: Arc<Mutex<Option<u64>>>,
+    /// The keys of the outbox as last kept, to remove only what this process sent.
+    kept_keys: HashSet<String>,
+    /// Transfers prepared for the program or the engine to run.
+    pub jobs: Vec<UploadJob>,
+    /// Conversations fetched ahead, with the unread count they were fetched at.
+    preloaded: HashMap<String, u32>,
     pub search: Search,
     pub browse: Vec<BrowseRow>,
     pub found: Vec<AppPerson>,
@@ -176,7 +204,7 @@ pub struct Space {
     previewing: HashSet<String>,
     previews_busy: usize,
     /// Files in the composer of each conversation, until they are sent or taken out.
-    attachments: HashMap<ConvKey, Vec<Attachment>>,
+    attachments: HashMap<ConvKey, Draft>,
     /// Profile pictures kept on this computer: person id to path.
     faces: HashMap<String, String>,
     facing: HashSet<String>,
@@ -198,24 +226,30 @@ impl Drop for Space {
 }
 
 impl Space {
-    pub fn start(tenant: &str, name: &str, backend: Arc<dyn Backend>, inbox: Inbox, store: Arc<Mutex<Store>>) -> Space {
-        let (sidebar, people, outbox_kept, not_installed) = {
+    /// Starts a workspace on what the store kept: its sidebar, people, outbox, and the
+    /// conversation that was open, so the first frame already shows them.
+    pub fn start(tenant: &str, name: &str, backend: Arc<dyn Backend>, inbox: Inbox, store: Arc<Mutex<Store>>, files: PathBuf) -> Space {
+        let (sidebar, people, outbox_kept, not_installed, known_me, open) = {
             let s = store.lock().unwrap_or_else(PoisonError::into_inner);
             let not_installed = s.get(tenant, "installed") == Some(Value::Bool(false));
             let sidebar = s.get(tenant, "sidebar").and_then(|v| serde_json::from_value::<Sidebar>(v).ok());
             let people: HashMap<String, AppPerson> =
                 s.people(tenant).into_iter().filter_map(|v| serde_json::from_value::<AppPerson>(v).ok()).map(|p| (p.id.clone(), p)).collect();
             let outbox: Vec<Saved> = s.outbox(tenant).into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect();
-            (sidebar, people, outbox, not_installed)
+            let text = |key: &str| s.get(tenant, key).and_then(|v| v.as_str().map(str::to_string));
+            (sidebar, people, outbox, not_installed, text("me"), text("open"))
         };
         let people_stale = people.keys().cloned().collect();
-        let space = Space {
+        let kept_keys: HashSet<String> = outbox_kept.iter().map(|s| s.key.clone()).collect();
+        sweep_outbox(&files.join("outbox"), &kept_keys);
+        let mut space = Space {
             tenant: tenant.to_string(),
             name: name.to_string(),
             backend,
             inbox,
             store,
             me: None,
+            known_me,
             me_due: None,
             not_installed,
             error: None,
@@ -236,6 +270,10 @@ impl Space {
             conn: None,
             resumed_once: false,
             stop: Arc::new(AtomicBool::new(false)),
+            cursor: Arc::new(Mutex::new(None)),
+            kept_keys,
+            jobs: Vec::new(),
+            preloaded: HashMap::new(),
             search: Search::default(),
             browse: Vec::new(),
             found: Vec::new(),
@@ -243,7 +281,7 @@ impl Space {
             notice: None,
             opened_url: None,
             opened_file: None,
-            files: std::env::temp_dir().join("openteams"),
+            files,
             previews: HashMap::new(),
             previewing: HashSet::new(),
             previews_busy: 0,
@@ -257,6 +295,11 @@ impl Space {
             in_front: false,
             dirty: ALL,
         };
+        if !space.not_installed
+            && let Some(open) = open.filter(|id| space.sidebar.as_ref().is_some_and(|s| s.row(id).is_some()))
+        {
+            space.open_channel(&open);
+        }
         space.ask_me();
         space
     }
@@ -310,21 +353,28 @@ impl Space {
         }
     }
 
-    /// Follows the workspace's live changes until the space is dropped, resuming after the last
-    /// change it saw whenever the connection drops.
+    /// Follows the workspace's live changes until the space is dropped or woken, resuming after
+    /// the last change it handed on whenever the connection drops. A stopped follower hands on
+    /// nothing more, so the one started after it takes over without a gap or a repeat.
     fn follow(&self) {
         let (backend, inbox, tenant, stop) = (Arc::clone(&self.backend), self.inbox.clone(), self.tenant.clone(), Arc::clone(&self.stop));
+        let shared = Arc::clone(&self.cursor);
         let spawned = std::thread::Builder::new().name("openteams-live".into()).spawn(move || {
-            let mut cursor = None;
             let mut backoff = 1u64;
             while !stop.load(Ordering::Relaxed) {
-                let from = cursor;
+                let from = *shared.lock().unwrap_or_else(PoisonError::into_inner);
                 let result = backend.live(from, &mut |event| {
-                    if let Some(c) = event.cursor() {
-                        cursor = Some(c);
+                    let mut cursor = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                    if stop.load(Ordering::Relaxed) {
+                        return false;
                     }
                     backoff = 1;
-                    inbox.send(Input::Reply(tenant.clone(), Reply::Live(event))).is_ok() && !stop.load(Ordering::Relaxed)
+                    let at = event.cursor();
+                    let sent = inbox.send(Input::Reply(tenant.clone(), Reply::Live(event))).is_ok();
+                    if let Some(c) = at {
+                        *cursor = Some(c);
+                    }
+                    sent
                 });
                 backoff = match result {
                     Ok(()) => backoff,
@@ -349,7 +399,7 @@ impl Space {
 
     pub fn ctx(&self) -> Ctx<'_> {
         Ctx {
-            me: self.me.as_deref().unwrap_or_default(),
+            me: self.me.as_deref().or(self.known_me.as_deref()).unwrap_or_default(),
             people: &self.people,
             sidebar: self.sidebar.as_ref(),
             previews: &self.previews,
@@ -406,6 +456,7 @@ impl Space {
         self.leave(false);
         self.leave(true);
         self.open = Some(id.to_string());
+        self.kept(|s| s.set(&self.tenant, "open", &json!(id)));
         self.detail = self.kept(|s| s.get(&self.tenant, &format!("channel:{id}"))).and_then(|v| serde_json::from_value(v).ok());
         self.thread = None;
         let key = ConvKey { channel: id.to_string(), thread: None };
@@ -565,25 +616,25 @@ impl Space {
         }
     }
 
-    /// Sends a message: shown at once, kept in the outbox until the server shows it back.
+    /// Sends a message with the files of its composer: shown at once, kept in the outbox until
+    /// the server shows it back. Files still on their way go up first and the message is posted
+    /// once they are there; a file the server refused stays in the composer until it is taken out.
     pub fn send(&mut self, now: f64, thread: bool, text: &str, also_in_channel: bool) {
         let text = text.trim().to_string();
         let conn = self.conn.clone();
-        let me = self.me.clone().unwrap_or_default();
-        let Some(c) = self.conv_of(thread) else {
+        let Some(conv) = self.conv_of(thread).map(|c| c.key.clone()) else {
             return;
         };
-        let key = c.key.clone();
-        let waiting = self.attachments.get(&key).map_or(&[][..], Vec::as_slice);
-        // A file still uploading or refused waits: the person sends once it is there or taken out.
-        if waiting.iter().any(|a| !matches!(a.upload, Upload::Done(_))) {
+        let draft = self.attachments.get(&conv).filter(|d| !d.files.is_empty());
+        if let Some(f) = draft.and_then(|d| d.files.iter().find(|f| f.refused.is_some())) {
+            let say = format!("„{}“ kann nicht mitgehen. Nimm die Datei heraus, dann geht die Nachricht.", f.name);
+            self.say(say);
             return;
         }
-        let files: Vec<Value> = waiting.iter().filter_map(|a| if let Upload::Done(f) = &a.upload { Some(f.clone()) } else { None }).collect();
-        if text.is_empty() && files.is_empty() {
+        if text.is_empty() && draft.is_none() {
             return;
         }
-        self.attachments.remove(&key);
+        let draft = self.attachments.remove(&conv).unwrap_or_else(|| Draft { key: model::new_key(), files: Vec::new() });
         let Some(c) = self.conv_of(thread) else {
             return;
         };
@@ -591,7 +642,6 @@ impl Space {
         c.typing_sent = 0.0;
         c.scroll_to(None);
         let behind = c.has_after;
-        let conv = c.key.clone();
         if let Some(conn) = conn {
             let (collection, id) = conv.presence();
             let (collection, id) = (collection.to_string(), id.to_string());
@@ -600,29 +650,261 @@ impl Space {
                 Reply::Done(Ok(()))
             });
         }
-        let mut p = Pending::new(me, conv.clone(), model::new_key(), text, thread && also_in_channel, files);
-        p.next_try = now;
-        self.post(&p);
-        self.outbox.push(p);
-        self.save_outbox();
-        self.dirty |= Space::flag_of(&conv);
+        self.queue(now, conv.clone(), draft, &text, thread && also_in_channel);
         if behind {
             self.load(&conv, Load::Newest);
         }
+    }
+
+    /// Sends a message into a conversation that need not be open, as sharing from another app
+    /// does.
+    pub fn send_to(&mut self, now: f64, channel: &str, text: &str, files: Vec<NewFile>) {
+        let key = model::new_key();
+        let files = self.take_files(&key, files, true);
+        if text.trim().is_empty() && files.is_empty() {
+            return;
+        }
+        self.queue(now, ConvKey { channel: channel.to_string(), thread: None }, Draft { key, files }, text.trim(), false);
+    }
+
+    fn queue(&mut self, now: f64, conv: ConvKey, draft: Draft, text: &str, also_in_channel: bool) {
+        let me = self.me.clone().or_else(|| self.known_me.clone()).unwrap_or_default();
+        let mut p = Pending::new(me, conv.clone(), draft.key, text.to_string(), also_in_channel, draft.files);
+        p.next_try = now;
+        if p.uploaded() {
+            p.posting = true;
+            self.post(&p);
+        }
+        self.outbox.push(p);
+        self.save_outbox();
+        self.uploads_due(now);
+        self.dirty |= Space::flag_of(&conv);
+    }
+
+    /// The files for the message with `key`; moved into its outbox folder when `moved`, else
+    /// read from where the person keeps them.
+    fn take_files(&mut self, key: &str, files: Vec<NewFile>, moved: bool) -> Vec<Upload> {
+        let dir = self.outbox_dir(key);
+        let mut taken = Vec::new();
+        for f in files {
+            match take_file(&f, &dir, moved) {
+                Ok(u) => taken.push(u),
+                Err(e) => {
+                    log::warn!("an attachment could not be taken: {e}");
+                    self.say(format!("„{}“ ließ sich nicht anhängen.", f.name));
+                }
+            }
+        }
+        taken
+    }
+
+    /// Puts files into the composer; each starts uploading at once.
+    pub fn attach(&mut self, now: f64, thread: bool, files: Vec<NewFile>, moved: bool) {
+        let Some(conv) = self.conv_of(thread).map(|c| c.key.clone()) else {
+            return;
+        };
+        let key = self.attachments.get(&conv).map_or_else(model::new_key, |d| d.key.clone());
+        let mut files = self.take_files(&key, files, moved);
+        if files.is_empty() {
+            return;
+        }
+        for f in files.iter_mut().filter(|f| f.size > MAX_ATTACHMENT) {
+            f.refused = Some("Größer als 1 GB".into());
+        }
+        self.attachments.entry(conv.clone()).or_insert_with(|| Draft { key, files: Vec::new() }).files.append(&mut files);
+        self.dirty |= Space::flag_of(&conv);
+        self.uploads_due(now);
+    }
+
+    /// Takes a file out of the composer. A transfer of it that still runs answers into nothing.
+    pub fn detach(&mut self, thread: bool, local: &str) {
+        let Some(conv) = self.conv_of(thread).map(|c| c.key.clone()) else {
+            return;
+        };
+        let Some(draft) = self.attachments.get_mut(&conv) else {
+            return;
+        };
+        let dir = self.files.join("outbox").join(safe(&draft.key));
+        if let Some(at) = draft.files.iter().position(|f| f.local == local) {
+            forget_file(&draft.files.remove(at), &dir);
+        }
+        if draft.files.is_empty() {
+            self.attachments.remove(&conv);
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        self.dirty |= Space::flag_of(&conv);
+    }
+
+    fn outbox_dir(&self, key: &str) -> PathBuf {
+        self.files.join("outbox").join(safe(key))
+    }
+
+    /// Starts the next transfer of every file in a composer or of a message on its way that has
+    /// none running.
+    fn uploads_due(&mut self, now: f64) {
+        let mut work = Vec::new();
+        for p in self.outbox.iter_mut().filter(|p| p.state == State::Sending && !p.posting) {
+            for f in p.files.iter_mut().filter(|f| f.done.is_none() && !f.busy) {
+                f.busy = true;
+                work.push((p.key.clone(), f.clone()));
+            }
+        }
+        for d in self.attachments.values_mut() {
+            for f in d.files.iter_mut().filter(|f| f.done.is_none() && !f.busy && f.refused.is_none() && f.next_try <= now) {
+                f.busy = true;
+                work.push((d.key.clone(), f.clone()));
+            }
+        }
+        for (key, f) in work {
+            let dir = self.outbox_dir(&key);
+            let local = f.local.clone();
+            match f.parts.clone().filter(|p| p.next >= p.count) {
+                Some(parts) => self.run(move |b| Reply::Completed { got: transfer::complete(b, &parts), key, local }),
+                None => self.run(move |b| Reply::Prepared { got: transfer::prepare(b, &key, &f, &dir), key, local }),
+            }
+        }
+    }
+
+    /// Runs a transfer in this process, when no program carries it.
+    pub fn put(&self, job: UploadJob) {
+        self.run(move |b| {
+            let (status, body) = b.put(&job);
+            Reply::Uploaded(job.id, status, body)
+        });
+    }
+
+    /// A file of a message on its way or of a composer.
+    fn upload_mut(&mut self, key: &str, local: &str) -> Option<&mut Upload> {
+        let files = match self.outbox.iter_mut().find(|p| p.key == key) {
+            Some(p) => &mut p.files,
+            None => &mut self.attachments.values_mut().find(|d| d.key == key)?.files,
+        };
+        files.iter_mut().find(|f| f.local == local)
+    }
+
+    /// A transfer of a file did not work out. A message on its way waits or fails with it; in a
+    /// composer the file tries again later, or shows why the server refused it.
+    fn upload_failed(&mut self, key: &str, local: &str, outcome: Posted, now: f64) {
+        if let Some(p) = self.outbox.iter_mut().find(|p| p.key == key) {
+            if let Some(i) = p.files.iter().position(|f| f.local == local) {
+                file_failed(p, i, outcome, now);
+            }
+            return;
+        }
+        if let Some(f) = self.attachments.values_mut().find(|d| d.key == key).and_then(|d| d.files.iter_mut().find(|f| f.local == local)) {
+            match outcome {
+                Posted::Refused(why) => f.refused = Some(why),
+                _ => {
+                    f.misses = f.misses.saturating_add(1);
+                    f.next_try = now + outbox::backoff(f.misses);
+                }
+            }
+        }
+    }
+
+    fn prepared(&mut self, key: &str, local: &str, got: Result<Prepared, ApiError>, now: f64) {
+        let Some(f) = self.upload_mut(key, local) else { return };
+        match got {
+            Ok(prep) => {
+                f.parts = prep.parts;
+                if f.job.is_none() {
+                    f.attempt += 1;
+                }
+                f.job = Some(prep.job.id.clone());
+                self.jobs.push(prep.job);
+            }
+            Err(e) => {
+                f.busy = false;
+                self.upload_failed(key, local, Posted::of::<()>(Err(e)), now);
+            }
+        }
+        self.dirty |= MAIN | THREAD;
+        self.save_outbox();
+    }
+
+    fn completed(&mut self, key: &str, local: &str, got: Result<FileRef, ApiError>, now: f64) {
+        let Some(f) = self.upload_mut(key, local) else { return };
+        f.busy = false;
+        match got {
+            Ok(file) => {
+                f.done = Some(file);
+                f.tries = 0;
+            }
+            Err(e) => self.upload_failed(key, local, Posted::of::<()>(Err(e)), now),
+        }
+        self.post_if_uploaded(key, now);
+    }
+
+    /// A transfer finished, here or in the system. False when no file of this workspace waits
+    /// for it.
+    pub fn upload_done(&mut self, id: &str, status: u16, body: &str, now: f64) -> bool {
+        let of = |key: &str, files: &[Upload]| files.iter().find(|f| f.job.as_deref() == Some(id)).map(|f| (key.to_string(), f.local.clone()));
+        let found = self.outbox.iter().find_map(|p| of(&p.key, &p.files)).or_else(|| self.attachments.values().find_map(|d| of(&d.key, &d.files)));
+        let Some((key, local)) = found else {
+            return false;
+        };
+        let dir = self.outbox_dir(&key);
+        let Some(f) = self.upload_mut(&key, &local) else { return false };
+        f.busy = false;
+        f.job = None;
+        let failed = match transfer::outcome(status, body) {
+            Outcome::Done => match &mut f.parts {
+                Some(parts) => {
+                    let _ = std::fs::remove_file(dir.join(format!("{local}.part{}", parts.next)));
+                    parts.next += 1;
+                    f.tries = 0;
+                    None
+                }
+                None => match transfer::file_of(body) {
+                    Some(file) => {
+                        f.done = Some(file);
+                        f.tries = 0;
+                        None
+                    }
+                    None => Some(Posted::Later),
+                },
+            },
+            Outcome::Renew => {
+                f.tries += 1;
+                f.gave_up().then(|| Posted::Refused("Die Anmeldung ist abgelaufen.".into()))
+            }
+            Outcome::Later => Some(Posted::Later),
+            Outcome::Refused(why) => Some(Posted::Refused(why)),
+        };
+        if let Some(outcome) = failed {
+            self.upload_failed(&key, &local, outcome, now);
+        }
+        self.post_if_uploaded(&key, now);
+        true
+    }
+
+    fn post_if_uploaded(&mut self, key: &str, now: f64) {
+        if let Some(p) = self.outbox.iter_mut().find(|p| p.key == key)
+            && p.state == State::Sending
+            && !p.posting
+            && p.uploaded()
+        {
+            p.posting = true;
+            let p = p.clone();
+            self.post(&p);
+        }
+        self.dirty |= MAIN | THREAD;
+        self.save_outbox();
+        self.uploads_due(now);
     }
 
     /// Sends a pending message with its idempotency key. One restored from the store is only
     /// sent when its conversation does not hold it yet.
     fn post(&self, p: &Pending) {
         let mut input = json!({ "channel": p.conv.channel, "text": p.text, "key": p.key });
-        if !p.files.is_empty() {
-            input["files"] = json!(p.files);
-        }
         if let Some(root) = &p.conv.thread {
             input["parent"] = json!(root);
             if p.also_in_channel {
                 input["alsoInChannel"] = json!(true);
             }
+        }
+        if !p.files.is_empty() {
+            input["files"] = json!(p.file_refs());
         }
         let (key, channel, check) = (p.key.clone(), p.conv.channel.clone(), p.check);
         self.run(move |b| {
@@ -634,54 +916,15 @@ impl Space {
         });
     }
 
-    /// Puts a file of this computer into the composer and uploads it right away.
-    pub fn attach(&mut self, thread: bool, path: &str) {
-        let Some(conv) = self.conv_of(thread).map(|c| c.key.clone()) else {
-            return;
-        };
-        let file = std::path::Path::new(path);
-        let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Datei".into());
-        let size = std::fs::metadata(file).map(|m| m.len()).unwrap_or_default();
-        let content_type = model::content_type_of(&name).to_string();
-        let local = model::new_key();
-        let upload = if size > MAX_ATTACHMENT { Upload::Failed("Größer als 1 GB".into()) } else { Upload::Busy };
-        let busy = matches!(upload, Upload::Busy);
-        self.attachments.entry(conv.clone()).or_default().push(Attachment {
-            local: local.clone(),
-            name: name.clone(),
-            size,
-            content_type: content_type.clone(),
-            path: path.to_string(),
-            upload,
-        });
-        self.dirty |= Space::flag_of(&conv);
-        if !busy {
-            return;
-        }
-        let path = path.to_string();
-        self.run(move |b| {
-            let result = std::fs::read(&path)
-                .map_err(|e| e.to_string())
-                .and_then(|bytes| answer(b.upload("attachments", "file", &name, &content_type, &bytes)));
-            Reply::Uploaded { conv, local, result }
-        });
-    }
-
-    pub fn detach(&mut self, thread: bool, local: &str) {
-        let Some(conv) = self.conv_of(thread).map(|c| c.key.clone()) else {
-            return;
-        };
-        if let Some(list) = self.attachments.get_mut(&conv) {
-            list.retain(|a| a.local != local);
-        }
-        self.dirty |= Space::flag_of(&conv);
-    }
-
     pub fn retry(&mut self, key: &str, now: f64) {
         if let Some(p) = self.outbox.iter_mut().find(|p| p.key == key) {
             p.state = State::Waiting;
             p.tries = 0;
             p.next_try = now;
+            p.posting = false;
+            for f in &mut p.files {
+                f.tries = 0;
+            }
             self.dirty |= MAIN | THREAD;
         }
         self.save_outbox();
@@ -693,7 +936,9 @@ impl Space {
         self.save_outbox();
     }
 
-    fn save_outbox(&self) {
+    /// Keeps the outbox. Another process (the share extension) may add to the same store, so
+    /// only what this one holds is written and only what it delivered or discarded is removed.
+    fn save_outbox(&mut self) {
         let list: Vec<(String, Value)> = self
             .outbox
             .iter()
@@ -701,7 +946,33 @@ impl Space {
             .chain(self.outbox_kept.iter().cloned())
             .filter_map(|s| serde_json::to_value(&s).ok().map(|v| (s.key, v)))
             .collect();
-        self.kept(|s| s.replace_outbox(&self.tenant, &list));
+        let now: HashSet<String> = list.iter().map(|(k, _)| k.clone()).collect();
+        let gone: Vec<String> = self.kept_keys.difference(&now).cloned().collect();
+        self.kept(|s| s.save_outbox(&self.tenant, &list, &gone));
+        for key in &gone {
+            let _ = std::fs::remove_dir_all(self.outbox_dir(key));
+        }
+        self.kept_keys = now;
+    }
+
+    /// Takes in what another process put into the outbox meanwhile.
+    fn merge_outbox(&mut self) {
+        let saved: Vec<Saved> = self.kept(|s| s.outbox(&self.tenant)).into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect();
+        let mut added = false;
+        for s in saved {
+            if self.kept_keys.contains(&s.key) {
+                continue;
+            }
+            self.kept_keys.insert(s.key.clone());
+            added = true;
+            match &self.me {
+                Some(me) if &s.person == me => self.outbox.push(Pending::restored(s)),
+                _ => self.outbox_kept.push(s),
+            }
+        }
+        if added {
+            self.dirty |= MAIN | THREAD;
+        }
     }
 
     /// Runs an action of the app; what it changes comes back as live changes.
@@ -887,19 +1158,6 @@ impl Space {
                     Err(e) => log::debug!("no preview of {id}: {e}"),
                 }
             }
-            Reply::Uploaded { conv, local, result } => {
-                if let Some(a) = self.attachments.get_mut(&conv).and_then(|l| l.iter_mut().find(|a| a.local == local)) {
-                    a.upload = match result {
-                        Ok(file) if file.get("id").is_some_and(Value::is_string) => Upload::Done(file),
-                        Ok(_) => Upload::Failed("Der Server hat die Datei nicht angenommen".into()),
-                        Err(e) => {
-                            log::warn!("upload failed: {e}");
-                            Upload::Failed("Hochladen fehlgeschlagen".into())
-                        }
-                    };
-                    self.dirty |= Space::flag_of(&conv);
-                }
-            }
             Reply::Face(id, got) => {
                 self.facing.remove(&id);
                 match got {
@@ -925,13 +1183,76 @@ impl Space {
                 }
             }
             Reply::Live(event) => self.live(event, now),
+            Reply::Prepared { key, local, got } => self.prepared(&key, &local, got, now),
+            Reply::Completed { key, local, got } => self.completed(&key, &local, got, now),
+            Reply::Uploaded(id, status, body) => {
+                self.upload_done(&id, status, &body, now);
+            }
+            Reply::Preloaded(channel, Ok(page)) => {
+                let pairs: Vec<(Message, Value)> = page.items.iter().filter_map(|v| Message::from_value(v).map(|m| (m, v.clone()))).collect();
+                let list: Vec<Message> = pairs.iter().map(|(m, _)| m.clone()).collect();
+                self.kept(|s| {
+                    s.put_messages(&self.tenant, &pairs);
+                    s.settle_newest(&self.tenant, &channel, None, &list, !page.has_before);
+                });
+            }
+            Reply::Preloaded(channel, Err(e)) => {
+                log::debug!("not fetched ahead: {e}");
+                self.preloaded.remove(&channel);
+            }
+            Reply::ThreadAt(root, id, Ok(m)) => self.open_alert(&m.channel, &id, Some(&root)),
+            Reply::ThreadAt(_, _, Err(e)) => self.say(e),
         }
+    }
+
+    /// Opens what a notification points to: `/c/{channel}`, `/c/{channel}/m/{message}`,
+    /// `/t/{root}` or `/t/{root}/m/{message}`.
+    pub fn open_path(&mut self, path: &str) {
+        let path = path.split(['?', '#']).next().unwrap_or_default();
+        let parts: Vec<&str> = path.trim_matches('/').split('/').collect();
+        match parts.as_slice() {
+            ["c", channel] => self.open_channel(channel),
+            ["c", channel, "m", id] => self.open_alert(channel, id, None),
+            ["t", root] | ["t", root, "m", _] => {
+                let (root, id) = (root.to_string(), parts.get(3).unwrap_or(root).to_string());
+                self.run(move |b| {
+                    let got = b.action("thread", &json!({ "id": root }), None).and_then(|v| root_of(&v).ok_or(ApiError::NotFound));
+                    Reply::ThreadAt(root, id, answer(got))
+                });
+            }
+            _ => log::debug!("no conversation at this path"),
+        }
+    }
+
+    /// The program comes back to the front, or the system woke it: live changes go on from
+    /// where they stopped, what is shown is checked, and the outbox tries at once.
+    pub fn wake(&mut self, now: f64) {
+        self.merge_outbox();
+        if self.me.is_none() {
+            if !self.not_installed {
+                self.me_due = Some(now);
+            }
+            return;
+        }
+        self.stop.store(true, Ordering::Relaxed);
+        self.stop = Arc::new(AtomicBool::new(false));
+        self.follow();
+        self.sidebar_due = Some(now);
+        self.detail_due = Some(now);
+        for p in self.outbox.iter_mut().filter(|p| p.state == State::Waiting) {
+            p.next_try = now;
+        }
+        self.dirty |= ACCOUNT;
     }
 
     fn signed_in_as(&mut self, me: String, now: f64) {
         let (mine, others): (Vec<Saved>, Vec<Saved>) = std::mem::take(&mut self.outbox_kept).into_iter().partition(|s| s.person == me);
         self.outbox.extend(mine.into_iter().map(Pending::restored));
         self.outbox_kept = others;
+        if self.known_me.as_deref() != Some(me.as_str()) {
+            self.kept(|s| s.set(&self.tenant, "me", &json!(me)));
+            self.known_me = Some(me.clone());
+        }
         self.me = Some(me);
         self.error = None;
         self.sidebar_due = Some(now);
@@ -961,7 +1282,19 @@ impl Space {
                     self.people_wanted.extend(r.people.iter().cloned());
                 }
                 let first = s.channels.first().or(s.starred.first()).or(s.direct.first()).map(|r| r.id.clone());
+                let ahead: Vec<(String, u32)> = s
+                    .rows()
+                    .filter(|r| r.unread > 0 && self.open.as_deref() != Some(r.id.as_str()) && self.preloaded.get(&r.id) != Some(&r.unread))
+                    .take(PRELOAD)
+                    .map(|r| (r.id.clone(), r.unread))
+                    .collect();
                 self.sidebar = Some(s);
+                for (id, unread) in ahead {
+                    self.preloaded.insert(id.clone(), unread);
+                    let query =
+                        WindowQuery { filter: json!({ "channel": id, "parent": null }), limit: Some(PAGE), from_end: true, ..Default::default() };
+                    self.run(move |b| Reply::Preloaded(id, answer(b.window("messages", &query))));
+                }
                 self.dirty |= SIDEBAR | ACCOUNT | MAIN;
                 if self.open.is_none()
                     && let Some(id) = first
@@ -1031,10 +1364,23 @@ impl Space {
             return;
         };
         let p = &mut self.outbox[at];
+        p.posting = false;
         match outcome {
             Posted::Took => {
                 p.state = State::Sent(now);
                 p.check = true;
+                for f in &p.files {
+                    if let Some(done) = f.done.as_ref().filter(|d| view::previewable(d)) {
+                        let dir = self.files.join(safe(&done.id));
+                        let to = dir.join(openbase_desktop::safe_file_name(&done.name));
+                        if std::fs::create_dir_all(&dir)
+                            .and_then(|()| if f.owned { std::fs::rename(&f.path, &to) } else { std::fs::copy(&f.path, &to).map(drop) })
+                            .is_ok()
+                        {
+                            self.previews.insert(done.id.clone(), to.to_string_lossy().into_owned());
+                        }
+                    }
+                }
             }
             Posted::Known => {
                 self.outbox.remove(at);
@@ -1252,16 +1598,23 @@ impl Space {
             .filter(|p| p.state == State::Waiting && p.next_try <= now)
             .map(|p| {
                 p.state = State::Sending;
+                p.posting = p.uploaded();
                 p.clone()
             })
             .collect();
-        for p in &due {
+        for p in due.iter().filter(|p| p.posting) {
             self.post(p);
         }
         if self.outbox.len() != before || !due.is_empty() {
             self.dirty |= MAIN | THREAD;
             self.save_outbox();
         }
+        self.uploads_due(now);
+    }
+
+    /// Messages of this workspace not delivered yet, for the app's badge while offline.
+    pub fn unsent(&self) -> u32 {
+        self.outbox.len() as u32
     }
 
     /// What is due: the sidebar after a burst of changes, files and reply counts, names,
@@ -1327,10 +1680,16 @@ impl Space {
             .cloned()
             .collect();
         for f in wanted {
-            self.previewing.insert(f.id.clone());
-            self.previews_busy += 1;
             let dir = self.files.join(safe(&f.id));
             let name = openbase_desktop::safe_file_name(&f.name);
+            let kept = dir.join(&name);
+            if kept.is_file() {
+                self.previews.insert(f.id.clone(), kept.to_string_lossy().into_owned());
+                self.dirty |= MAIN | THREAD;
+                continue;
+            }
+            self.previewing.insert(f.id.clone());
+            self.previews_busy += 1;
             self.run(move |b| {
                 let got = answer(b.file(&f.id)).and_then(|bytes| {
                     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -1487,8 +1846,71 @@ impl Space {
             typing: view::typing(&ctx, &c.typing),
             placeholder,
             scroll: c.scroll.clone(),
-            attachments: self.attachments.get(&c.key).map(|l| l.iter().map(view::attachment).collect()).unwrap_or_default(),
+            attachments: self.attachments.get(&c.key).map(|d| d.files.iter().map(view::attachment).collect()).unwrap_or_default(),
         })
+    }
+}
+
+/// A file's transfer failed: a refusal stops the message until Retry; otherwise it waits and
+/// tries again, until the file failed too often in a row.
+fn file_failed(p: &mut Pending, index: usize, outcome: Posted, now: f64) {
+    match outcome {
+        Posted::Refused(why) => p.state = State::Failed(why),
+        _ => {
+            let f = &mut p.files[index];
+            f.tries += 1;
+            if f.gave_up() {
+                p.state = State::Failed(format!("„{}“ ließ sich nicht hochladen.", f.name));
+            } else {
+                p.later(now);
+            }
+        }
+    }
+}
+
+/// A file for a message. A file the program handed over (`moved`) goes into the message's
+/// outbox folder, where it stays until the message is delivered; a file of the person stays
+/// where they keep it.
+fn take_file(f: &NewFile, dir: &std::path::Path, moved: bool) -> std::io::Result<Upload> {
+    let name = if f.name.trim().is_empty() { "Datei".to_string() } else { f.name.trim().to_string() };
+    if !std::fs::metadata(&f.path)?.is_file() {
+        return Err(std::io::Error::other("not a file"));
+    }
+    let mut u = Upload::new(f.path.clone(), name, 0, moved);
+    if moved {
+        std::fs::create_dir_all(dir)?;
+        let to = dir.join(format!("{}-{}", u.local, openbase_desktop::safe_file_name(&u.name)));
+        if std::fs::rename(&f.path, &to).is_err() {
+            std::fs::copy(&f.path, &to)?;
+        }
+        u.path = to.to_string_lossy().into_owned();
+    }
+    u.size = std::fs::metadata(&u.path)?.len();
+    Ok(u)
+}
+
+/// Removes the folders of composers the app closed with files in them. Only old ones: another
+/// process (the share extension) may be about to keep a message of a fresh one.
+fn sweep_outbox(dir: &std::path::Path, kept: &HashSet<String>) {
+    let kept: HashSet<String> = kept.iter().map(|k| safe(k)).collect();
+    let old = |e: &std::fs::DirEntry| e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|a| a.as_secs() > 86_400));
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if !kept.contains(entry.file_name().to_string_lossy().as_ref()) && old(&entry) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// Removes what the outbox folder holds of a file taken out of the composer.
+fn forget_file(f: &Upload, dir: &std::path::Path) {
+    if f.owned {
+        let _ = std::fs::remove_file(&f.path);
+    }
+    let parts = format!("{}.part", f.local);
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().starts_with(&parts) {
+            let _ = std::fs::remove_file(entry.path());
+        }
     }
 }
 
@@ -1531,5 +1953,103 @@ mod tests {
         let m = json!({ "id": "r", "createdAt": "t", "channel": "c", "author": "p", "kind": "message" });
         assert_eq!(root_of(&json!({ "root": m })).map(|m| m.id), Some("r".into()));
         assert_eq!(root_of(&m).map(|m| m.id), Some("r".into()));
+    }
+
+    fn sample(store: Store, files: PathBuf) -> (Space, std::sync::mpsc::Receiver<Input>) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let space = Space::start(crate::demo::WORKSPACE, "Demo", Arc::new(crate::demo::Demo::new()), tx, Arc::new(Mutex::new(store)), files);
+        (space, rx)
+    }
+
+    #[test]
+    fn a_start_shows_the_conversation_that_was_open_as_whoever_was_signed_in() {
+        let store = Store::memory();
+        let sidebar = crate::demo::Demo::new().action("sidebar", &json!({}), None).unwrap();
+        store.set(crate::demo::WORKSPACE, "sidebar", &sidebar);
+        store.set(crate::demo::WORKSPACE, "open", &json!(crate::demo::BUSY));
+        store.set(crate::demo::WORKSPACE, "me", &json!(crate::demo::ME));
+        let dir = tempfile::tempdir().unwrap();
+        let (space, _rx) = sample(store, dir.path().into());
+        assert_eq!(space.open.as_deref(), Some(crate::demo::BUSY));
+        assert!(space.main.is_some(), "the conversation is there before the server answers");
+        assert_eq!(space.ctx().me, crate::demo::ME);
+        assert!(space.me.is_none());
+    }
+
+    #[test]
+    fn a_file_waits_after_a_failed_transfer_and_stops_when_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut space, _rx) = sample(Store::memory(), dir.path().into());
+        space.me = Some(crate::demo::ME.into());
+        let src = dir.path().join("in.txt");
+        std::fs::write(&src, b"hallo").unwrap();
+        space.send_to(0.0, crate::demo::BUSY, "", vec![NewFile { path: src.to_string_lossy().into(), name: "Notiz.txt".into() }]);
+        assert!(!src.exists(), "the file moved into the outbox");
+        let p = &mut space.outbox[0];
+        assert_eq!((p.files[0].name.as_str(), p.files[0].size), ("Notiz.txt", 5));
+        assert!(std::path::Path::new(&p.files[0].path).starts_with(dir.path().join("outbox")));
+        p.files[0].job = Some("j1".into());
+        assert!(!space.upload_done("other", 201, "{}", 1.0));
+        assert!(space.upload_done("j1", 503, "", 1.0));
+        assert_eq!(space.outbox[0].state, State::Waiting);
+        assert_eq!(space.outbox[0].files[0].tries, 1);
+        space.outbox[0].files[0].job = Some("j2".into());
+        assert!(space.upload_done("j2", 400, r#"{"message":"Nicht erlaubt"}"#, 2.0));
+        assert_eq!(space.outbox[0].state, State::Failed("Nicht erlaubt".into()));
+        space.discard(&space.outbox[0].key.clone());
+        assert!(!dir.path().join("outbox").read_dir().unwrap().any(|_| true), "a discarded message leaves no files behind");
+    }
+
+    #[test]
+    fn a_file_uploads_in_the_composer_and_carries_on_into_the_message() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut space, _rx) = sample(Store::memory(), dir.path().into());
+        space.me = Some(crate::demo::ME.into());
+        space.open_channel(crate::demo::BUSY);
+        let conv = space.main.as_ref().unwrap().key.clone();
+        let src = dir.path().join("Plan.pdf");
+        std::fs::write(&src, b"%PDF").unwrap();
+        let mine = || vec![NewFile { path: src.to_string_lossy().into(), name: "Plan.pdf".into() }];
+
+        space.attach(0.0, false, mine(), false);
+        assert!(src.exists(), "the person's file stays where it is");
+        let draft = space.attachments[&conv].clone();
+        assert!(draft.files[0].busy, "it uploads at once");
+        space.attachments.get_mut(&conv).unwrap().files[0].job = Some("j1".into());
+        assert!(space.upload_done("j1", 0, "offline", 1.0));
+        let f = &space.attachments[&conv].files[0];
+        assert!(f.refused.is_none() && f.next_try > 1.0, "offline, it tries again later");
+
+        space.attachments.get_mut(&conv).unwrap().files[0].job = Some("j2".into());
+        assert!(space.upload_done("j2", 413, "", 2.0));
+        assert_eq!(space.attachments[&conv].files[0].refused.as_deref(), Some("Die Datei ist zu groß."));
+        space.send(3.0, false, "Hier", false);
+        assert!(space.outbox.is_empty(), "a refused file keeps the message in the composer");
+        space.detach(false, &draft.files[0].local);
+        assert!(!space.attachments.contains_key(&conv));
+        assert!(src.exists());
+
+        space.attach(4.0, false, mine(), false);
+        let key = space.attachments[&conv].key.clone();
+        space.attachments.get_mut(&conv).unwrap().files[0].job = Some("j3".into());
+        space.send(5.0, false, "Hier der Plan", false);
+        assert!(space.attachments.is_empty());
+        assert_eq!(space.outbox[0].key, key, "the message keeps the key its files upload under");
+        assert!(!space.outbox[0].posting, "it waits for its file");
+        assert!(space.upload_done("j3", 201, r#"{"id":"f1","name":"Plan.pdf","size":4,"contentType":"application/pdf"}"#, 6.0));
+        assert!(space.outbox[0].posting, "posted once the file is up");
+        assert_eq!(space.outbox[0].file_refs()[0].id, "f1");
+    }
+
+    #[test]
+    fn notification_paths_open_their_conversation() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut space, _rx) = sample(Store::memory(), dir.path().into());
+        space.open_path("/c/d-dana?env=prod");
+        assert_eq!(space.open.as_deref(), Some("d-dana"));
+        space.open_path("/c/general/m/m1");
+        assert_eq!(space.open.as_deref(), Some("general"));
+        space.open_path("/x/y");
+        assert_eq!(space.open.as_deref(), Some("general"));
     }
 }

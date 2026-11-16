@@ -1,0 +1,9 @@
+# build.sh generates these: the engine as an XCFramework with its Swift bindings and licenses,
+# and the Xcode project from project.yml.
+Engine/
+OpenTeams.xcodeproj/
+OpenTeams/Info.plist
+OpenTeams/OpenTeams.entitlements
+Share/Info.plist
+Share/OpenTeamsShare.entitlements
+build/

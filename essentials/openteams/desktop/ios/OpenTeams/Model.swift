@@ -1,0 +1,244 @@
+import AuthenticationServices
+import Observation
+import SwiftUI
+import UIKit
+import UserNotifications
+
+/// The engine's views on the main thread. The engine tells which views changed; only those are
+/// read again, and only what differs is assigned, so SwiftUI redraws no more than changed. The
+/// engine boots before the first frame: a known account, its last conversation and its messages
+/// are there when the app draws for the first time.
+@Observable
+@MainActor
+final class AppModel {
+    let engine: Engine
+    let demo: Bool
+    @ObservationIgnored private let bridge = Bridge()
+    @ObservationIgnored private var signInSession: ASWebAuthenticationSession?
+    @ObservationIgnored private let anchor = Anchor()
+
+    var account: AccountView
+    var sidebar: SidebarView
+    var conversation: ConversationView?
+    var thread: ConversationView?
+    var search: SearchView
+    var browse: [BrowseView] = []
+    var found: [PersonView] = []
+    var notice: String?
+    @ObservationIgnored var noticeSerial = 0
+    /// A message from another conversation, shown at the top while the app is in front.
+    var banner: AlertView?
+    @ObservationIgnored var bannerSerial = 0
+    /// A file of a message, opened in the system's preview.
+    var preview: URL?
+    var active = true
+    /// Unsent text per conversation, so leaving a conversation keeps what the person had begun.
+    @ObservationIgnored var drafts: [String: Draft] = [:]
+
+    struct Draft {
+        var text: String
+        var mentions: [String: PersonView]
+    }
+
+    init() {
+        demo = Host.demo
+        engine = Host.engine(demo: demo)
+        account = engine.account()
+        sidebar = engine.sidebar()
+        conversation = engine.conversation()
+        thread = engine.thread()
+        search = engine.searchResults()
+        bridge.model = self
+        engine.listen(listener: bridge)
+        if !demo { Uploads.shared.attach(engine) }
+    }
+
+    func refresh(_ topics: [Topic]) {
+        for topic in topics {
+            switch topic {
+            case .account:
+                let wasReady = account.phase == .ready
+                assign(\.account, engine.account())
+                updateBadge()
+                if account.phase == .ready && !wasReady && !demo {
+                    Host.relaxKeychain()
+                    Push.shared.start(self)
+                }
+            case .sidebar: assign(\.sidebar, engine.sidebar())
+            case .conversation: assign(\.conversation, engine.conversation())
+            case .thread: assign(\.thread, engine.thread())
+            case .search: assign(\.search, engine.searchResults())
+            case .browse: assign(\.browse, engine.browseResults())
+            case .people: assign(\.found, engine.foundPeople())
+            case .notice:
+                if let text = engine.takeNotice() { say(text) }
+            case .alert:
+                let alerts = engine.takeAlerts()
+                if active, let last = alerts.last { show(last) }
+            }
+        }
+    }
+
+    private func assign<T: Equatable>(_ key: ReferenceWritableKeyPath<AppModel, T>, _ value: T) {
+        if self[keyPath: key] != value { self[keyPath: key] = value }
+    }
+
+    private func updateBadge() {
+        guard !demo else { return }
+        let total = account.workspaces.reduce(0) { $0 + Int($1.attention) }
+        UNUserNotificationCenter.current().setBadgeCount(total)
+    }
+
+    func say(_ text: String) {
+        noticeSerial += 1
+        let serial = noticeSerial
+        withAnimation(.snappy) { notice = text }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            if self.noticeSerial == serial { withAnimation(.snappy) { self.notice = nil } }
+        }
+    }
+
+    private func show(_ alert: AlertView) {
+        bannerSerial += 1
+        let serial = bannerSerial
+        Haptics.tap()
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { banner = alert }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            if self.bannerSerial == serial { withAnimation(.snappy) { self.banner = nil } }
+        }
+    }
+
+    func openBanner() {
+        guard let banner else { return }
+        engine.openAlert(alert: banner)
+        withAnimation(.snappy) { self.banner = nil }
+    }
+
+    // MARK: Lifecycle
+
+    func cameToFront() {
+        active = true
+        engine.wake()
+        engine.setFocused(focused: true)
+        if !demo { Host.relaxKeychain() }
+    }
+
+    func wentToBack() {
+        active = false
+        engine.setFocused(focused: false)
+    }
+
+    // MARK: Sign-in
+
+    func signIn() {
+        guard !demo, let address = engine.signInUrl(redirect: "openbase://openteams/signed-in"), let url = URL(string: address) else {
+            engine.signIn()
+            return
+        }
+        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "openbase") { [weak self] callback, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.signInSession = nil
+                if let callback, self.engine.finishSignIn(callback: callback.absoluteString) { return }
+                self.engine.cancelSignIn()
+            }
+        }
+        session.presentationContextProvider = anchor
+        session.prefersEphemeralWebBrowserSession = false
+        signInSession = session
+        if !session.start() {
+            signInSession = nil
+            engine.cancelSignIn()
+        }
+    }
+
+    // MARK: Conversations
+
+    /// The conversations of the sidebar in its order.
+    var rows: [RowView] {
+        var seen = Set<String>()
+        return sidebar.sections.flatMap(\.rows).filter { seen.insert($0.id).inserted }
+    }
+
+    var threadOpen: Bool {
+        get { thread != nil }
+        set { if !newValue && thread != nil { engine.closeThread() } }
+    }
+
+    func openFile(_ path: String) {
+        preview = URL(fileURLWithPath: path)
+    }
+}
+
+/// Hears the engine on its thread and hands over to the main thread.
+final class Bridge: Listener, @unchecked Sendable {
+    weak var model: AppModel?
+
+    func changed(topics: [Topic]) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.model?.refresh(topics) }
+        }
+    }
+
+    func openUrl(url: String) {
+        DispatchQueue.main.async {
+            if let url = URL(string: url) { UIApplication.shared.open(url) }
+        }
+    }
+
+    func openFile(path: String) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.model?.openFile(path) }
+        }
+    }
+}
+
+/// The window the sign-in sheet shows over.
+final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            return scenes.flatMap(\.windows).first { $0.isKeyWindow } ?? scenes.first.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        }
+    }
+}
+
+@MainActor
+enum Haptics {
+    private static let light = UIImpactFeedbackGenerator(style: .light)
+    private static let selection = UISelectionFeedbackGenerator()
+
+    static func tap() { light.impactOccurred() }
+    static func pick() { selection.selectionChanged() }
+}
+
+extension Span {
+    /// The span as the composer holds it (mentions and links in the app's markup), for editing.
+    var raw: String {
+        switch kind {
+        case .text, .everyone, .match: return text
+        case .bold: return "**\(text)**"
+        case .code: return "`\(text)`"
+        case .mention, .mentionMe: return "@[\(text.hasPrefix("@") ? String(text.dropFirst()) : text)](person:\(target))"
+        case .link: return text == target ? target : "[\(text)](\(target))"
+        case .break: return "\n"
+        }
+    }
+}
+
+extension MessageView {
+    var raw: String { spans.map(\.raw).joined() }
+    var plain: String { spans.map { $0.kind == .break ? "\n" : $0.text }.joined() }
+
+    var pending: Bool {
+        if case .delivered = delivery { return false }
+        return true
+    }
+}
+
+extension ConversationView {
+    var direct: Bool { kind == .direct || kind == .group }
+    var heading: String { direct ? title : "#\(title)" }
+}

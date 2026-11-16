@@ -10,6 +10,8 @@ so scrolling, text, menus, focus, accessibility and transitions are the system's
 
 - **macOS**: SwiftUI and AppKit (`macos/`), macOS 14 or later.
 - **Windows**: WinUI 3 with Mica (`windows/`), Windows 10 1809 or later.
+- **iPhone and iPad**: SwiftUI for the shell, UIKit for the message list and the composer
+  (`ios/`), iOS 17 or later. Built with Xcode and uploaded to App Store Connect directly (no Expo).
 
 The apps only draw what the engine hands them and tell it what the person did. The engine
 (`engine/`, exposed through [UniFFI](https://mozilla.github.io/uniffi-rs/)) runs on its own thread,
@@ -46,6 +48,38 @@ again and redraws the rows whose content changed.
 OpenTeams talks only to the `teams` app's own actions and data, the same ones the web app uses;
 it needs the app installed in the workspace and says so when it is not.
 
+## On the phone
+
+The iPhone and iPad app is built for the feel of a native messenger, not of a web view:
+
+- **Warm start**: the engine boots before the first frame from the store, with the account, the
+  last open conversation and its messages, so the app opens where the person left it without a
+  spinner. Unread conversations are loaded ahead in the background.
+- **Message list in UIKit**: a collection view with a diffable data source keyed by the engine's
+  stable message key; a pending message that is delivered keeps its cell, a changed message
+  redraws only its own cell (SwiftUI inside, through `UIHostingConfiguration`), older messages
+  arriving above keep the read position, and the list stays on the newest message while the
+  keyboard moves (the composer is pinned to `keyboardLayoutGuide`, the keyboard closes with the
+  scroll). Pictures are decoded off the main thread at the size they are drawn and prefetched.
+- **Composer**: grows to six lines, `@` suggests people, photos and files (HEIC becomes JPEG),
+  pasted pictures, a draft per conversation, editing the last message; a hardware keyboard's
+  Return sends. A long press offers reactions, the thread, copy, pin, edit and delete.
+- **Sign-in** in the system's sign-in sheet (`ASWebAuthenticationSession`, coming back to
+  `openbase://openteams/signed-in`); the account stays in the keychain, shared with the share
+  extension through a keychain group and readable after the first unlock.
+- **Push straight from Openbase.one to Apple** (APNs, device kind `apns`, scoped to this app): the
+  phone hears only OpenTeams' notifications and its badge counts only those. A tap opens the
+  conversation or thread at the message. While the app is in front, the live connection shows new
+  messages as an in-app banner instead.
+- **Background**: attachments go up in the system's background session (they go on when the app
+  is closed). As on the desktop, a file starts uploading the moment it is in the composer; a
+  message sent before its files are up shows at once and is posted when they are. Coming back to the front resumes the live connection from where it stopped and sends
+  what waits.
+- **Share extension**: *Teilen* from any app into a conversation, on the same store (App Group).
+
+The demo tour in the simulator (`screens.sh ios-simulator`) keeps screenshots and writes the time
+from start to first frame and the late frames while it scrolls through the open conversation to `tour.txt`.
+
 ## Layout
 
 | Path | What |
@@ -53,6 +87,7 @@ it needs the app installed in the workspace and says so when it is not.
 | `engine/` | The `openteams-engine` crate: `lib.rs` (the UniFFI surface), `core.rs` (the engine thread, accounts), `space.rs` (one workspace), `conv.rs` (the message window), `view.rs` (what the apps draw), `store.rs` (SQLite), `outbox.rs`, `backend.rs` (the app's routes), `demo.rs` (a sample workspace). |
 | `macos/` | The macOS app (Swift package). `build.sh` generates `Sources/OpenTeams/Engine/` and the FFI header. |
 | `windows/` | The Windows app (`OpenTeams.csproj`). `build.sh` generates `Engine/` with uniffi-bindgen-cs. |
+| `ios/` | The iPhone and iPad app and its share extension (`project.yml` for XcodeGen). `build.sh` generates `Engine/` (the engine as an XCFramework, its Swift bindings) and the Xcode project. |
 | `brand/` | Icons (`render.sh` draws them from the store icon). |
 | `packaging/` | macOS `Info.plist`, Windows installer (WiX v5). |
 | `sdk.sh` | Puts the desktop SDK's `openbase-desktop` crate (sign-in, workspaces, the app's routes, updates) beside the engine. |
@@ -76,3 +111,11 @@ account, with a busy channel of 10,000 messages and a colleague who keeps writin
 OPENTEAMS_ENGINE_LIB=$PWD/engine/target/universal swift run --package-path macos OpenTeams --demo
 dotnet run --project windows -- --demo
 ```
+
+The iPhone app: `build.sh ios-simulator out` builds it for the simulator (and leaves
+`ios/OpenTeams.xcodeproj` to open in Xcode, where the scheme's `--demo` argument can be switched
+on). `build.sh ios out` archives the App Store build for `OPENTEAMS_IOS_TEAM`; the workflow
+`openteams-ios.yml` does that on a hosted Mac and uploads it to TestFlight. The App Group
+(`group.<bundle>`), the keychain group (`one.openbase.shared`) and push need to be enabled for
+the bundle identifier in the Apple developer account; Openbase.one sends pushes with the APNs key
+in `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID`.

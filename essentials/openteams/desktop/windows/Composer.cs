@@ -351,12 +351,13 @@ internal sealed class Composer : UserControl
 
     private string Trimmed => box.Text.Trim();
 
-    private bool Uploading => files.Any(f => f.State != AttachmentState.Ready);
+    // A file still uploading goes with the message once it is up; a refused one has to come out.
+    private bool Refused => files.Any(f => f.State == AttachmentState.Failed);
 
     private void Enable()
     {
-        send.IsEnabled = (Trimmed.Length > 0 || files.Length > 0) && !Uploading;
-        ToolTipService.SetToolTip(send, Uploading ? "Wartet, bis die Dateien hochgeladen sind" : "Senden (Enter)");
+        send.IsEnabled = (Trimmed.Length > 0 || files.Length > 0) && !Refused;
+        ToolTipService.SetToolTip(send, Refused ? "Nimm die Datei heraus, die nicht mitgehen kann" : "Senden (Enter)");
     }
 
     private void Changed()

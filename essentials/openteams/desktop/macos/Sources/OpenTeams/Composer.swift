@@ -99,7 +99,7 @@ struct Composer: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!canSend)
-                    .help(uploading ? "Wartet, bis die Dateien hochgeladen sind" : "Senden (↩)")
+                    .help(refused ? "Nimm die Datei heraus, die nicht mitgehen kann" : "Senden (↩)")
                     .animation(.snappy(duration: 0.15), value: canSend)
                 }
                 .padding(.horizontal, 6)
@@ -160,8 +160,9 @@ struct Composer: View {
     }
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var uploading: Bool { attachments.contains { $0.state != .ready } }
-    private var canSend: Bool { (!trimmed.isEmpty || !attachments.isEmpty) && !uploading }
+    /// A file still uploading goes with the message once it is up; a refused one has to come out.
+    private var refused: Bool { attachments.contains { $0.state == .failed } }
+    private var canSend: Bool { (!trimmed.isEmpty || !attachments.isEmpty) && !refused }
 
     private func key(_ key: EditorKey) -> Bool {
         switch key {

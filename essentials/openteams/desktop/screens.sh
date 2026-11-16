@@ -2,14 +2,44 @@
 # Starts the package build.sh wrote in its demo workspace with `--tour` and keeps the pictures
 # the app takes of its window, plus pictures of the whole screen, in <screens-dir>:
 #
-#   desktop/screens.sh <macos-universal|windows-x64> <out-dir> <screens-dir>
+#   desktop/screens.sh <macos-universal|windows-x64|ios-simulator> <out-dir> <screens-dir>
 #
-# For CI (openteams-desktop.yml), on a machine with a desktop session.
+# For CI (openteams-desktop.yml), on a machine with a desktop session; the iPhone app runs in the
+# newest iPhone simulator and also writes what it measured (start, late frames) to tour.txt.
 set -euo pipefail
 
 target="${1:?target}" out="${2:?out-dir}"
 mkdir -p "${3:?screens-dir}"
 shots="$(cd "$3" && pwd)"
+
+if [ "$target" = ios-simulator ]; then
+  work="$(mktemp -d)"
+  unzip -q "$(ls "$out"/*-ios-simulator.zip)" -d "$work"
+  app="$work/OpenTeams.app"
+  bundle="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+  device="$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+runtimes = json.load(sys.stdin)["devices"]
+ios = sorted((r for r in runtimes if ".iOS-" in r), key=lambda r: [int(p) for p in r.rsplit("iOS-", 1)[1].split("-")])
+phones = [d for d in runtimes[ios[-1]] if d["name"].startswith("iPhone") and "Pro" in d["name"] and "Max" not in d["name"]] or \
+         [d for d in runtimes[ios[-1]] if d["name"].startswith("iPhone")]
+print(phones[-1]["udid"])')"
+  xcrun simctl boot "$device" 2>/dev/null || true
+  xcrun simctl bootstatus "$device" -b
+  xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+  xcrun simctl install "$device" "$app"
+  SIMCTL_CHILD_OPENTEAMS_TOUR="$shots" xcrun simctl launch --terminate-running-process "$device" "$bundle" --demo
+  for i in $(seq -w 1 40); do
+    sleep 2
+    xcrun simctl io "$device" screenshot "$shots/screen-$i.png" >/dev/null 2>&1 || true
+    grep -q "tour done" "$shots/tour.txt" 2>/dev/null && break
+  done
+  ls -l "$shots"
+  cat "$shots/tour.txt" 2>/dev/null || echo "the tour wrote nothing"
+  grep -q "tour done" "$shots/tour.txt" 2>/dev/null || { xcrun simctl spawn "$device" log show --last 3m --predicate 'process == "OpenTeams"' | tail -80 || true; }
+  xcrun simctl shutdown "$device" || true
+  exit 0
+fi
 
 # screen NAME: the whole screen as the system shows it, popovers and materials included.
 case "$target" in

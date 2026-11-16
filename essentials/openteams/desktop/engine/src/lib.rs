@@ -26,15 +26,19 @@ mod sample_assistant;
 mod space;
 mod store;
 mod time;
+mod transfer;
 pub mod view;
 
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use serde_json::json;
+use openbase_desktop::signin;
+use serde_json::{Value, json};
 
 use crate::assistant::Ask;
 use crate::core::{Command, Input, Shared};
+pub use crate::transfer::{Header, NewFile, UploadJob};
 use crate::view::{AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, SearchView, SidebarView};
 
 uniffi::setup_scaffolding!();
@@ -79,10 +83,36 @@ pub trait Listener: Send + Sync {
     fn open_file(&self, path: String);
 }
 
+/// Carries the transfers of attachments for the engine, on a phone in the system's background
+/// session, so they go on while the app is suspended or closed. Called on the engine's thread:
+/// start the transfer and return. Start a job id only once; a job given again after a restart
+/// is the same transfer. Report every answer with [`Engine::upload_done`], also one that came
+/// while the app was not running.
+#[uniffi::export(callback_interface)]
+pub trait Uploader: Send + Sync {
+    fn upload(&self, job: UploadJob);
+}
+
+/// The device's address for push, as the program got it from the system.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PushDevice {
+    /// Stays the same for this installation of the app.
+    pub installation: String,
+    /// The system's token, or none when the person did not allow notifications.
+    pub token: Option<String>,
+    /// The app's bundle identifier.
+    pub topic: String,
+    /// A development build, whose tokens only the sandbox accepts.
+    pub sandbox: bool,
+    /// The device's name, shown in the person's settings.
+    pub label: String,
+}
+
 #[derive(uniffi::Object)]
 pub struct Engine {
     tx: Mutex<Sender<Input>>,
     shared: Arc<Shared>,
+    origin: Option<String>,
 }
 
 impl Engine {
@@ -103,8 +133,92 @@ impl Engine {
     pub fn new(config: Config) -> Arc<Engine> {
         let (tx, rx) = channel();
         let shared = Arc::new(Shared::default());
+        let origin = (!config.demo).then(|| config.origin.clone().unwrap_or_else(openbase_desktop::origin));
         core::spawn(config, tx.clone(), rx, Arc::clone(&shared));
-        Arc::new(Engine { tx: Mutex::new(tx), shared })
+        Arc::new(Engine { tx: Mutex::new(tx), shared, origin })
+    }
+
+    /// The sign-in page for the system's sign-in sheet (on a phone), coming back to
+    /// `redirect` (the app's own scheme, e.g. `openbase://openteams/signed-in`). None in the
+    /// sample workspace.
+    pub fn sign_in_url(&self, redirect: String) -> Option<String> {
+        let origin = self.origin.as_ref()?;
+        let back = format!("{}/{}", redirect.trim_end_matches('/'), signin::random_hex(16));
+        let verifier = signin::verifier();
+        let url = signin::start_url(origin, &back, &signin::challenge(&verifier));
+        *self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner) = Some((back, verifier));
+        self.send(Command::SigningIn);
+        Some(url)
+    }
+
+    /// The address the sign-in sheet came back with. False when it is not this sign-in's.
+    pub fn finish_sign_in(&self, callback: String) -> bool {
+        let mut pending = self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some((back, verifier)) = pending.clone() else {
+            return false;
+        };
+        let Some(handed) = signin::parse_app_callback(&callback, &back) else {
+            return false;
+        };
+        *pending = None;
+        self.send(Command::FinishSignIn(handed.map_err(|e| e.to_string()), verifier));
+        true
+    }
+
+    /// The person closed the sign-in sheet.
+    pub fn cancel_sign_in(&self) {
+        self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner).take();
+        self.send(Command::CancelSignIn);
+    }
+
+    /// The app came back to the front or the system woke it: the engine reads the account
+    /// again, resumes the live changes where they stopped and sends what waits.
+    pub fn wake(&self) {
+        self.send(Command::Wake);
+    }
+
+    /// From now on the program carries the transfers of attachments (see [`Uploader`]).
+    pub fn delegate_uploads(&self, uploader: Box<dyn Uploader>) {
+        self.send(Command::Delegate(uploader));
+    }
+
+    /// A transfer finished: the status of the answer (0 when the server was not reached) and
+    /// its body.
+    pub fn upload_done(&self, id: String, status: u16, body: String) {
+        self.send(Command::UploadDone(id, status, body));
+    }
+
+    /// Sends a message into any conversation of a workspace, as sharing from another app does.
+    pub fn send_to(&self, workspace: String, channel: String, text: String, files: Vec<NewFile>) {
+        self.send(Command::SendTo { workspace, channel, text: model::lines(&text), files });
+    }
+
+    /// Messages of every workspace not delivered yet.
+    pub fn unsent(&self) -> u32 {
+        self.shared.unsent.load(Ordering::Relaxed)
+    }
+
+    /// Opens what a notification points to, by the path it carries.
+    pub fn open_push(&self, workspace: String, path: String) {
+        self.send(Command::OpenPath(workspace, path));
+    }
+
+    /// Registers the device for push in every workspace of the account, now and as they come.
+    pub fn register_push(&self, device: PushDevice) {
+        let mut body: Value = json!({
+            "installation": device.installation,
+            "kind": "apns",
+            "platform": "ios",
+            "permission": if device.token.is_some() { "granted" } else { "denied" },
+            "topic": device.topic,
+            "sandbox": device.sandbox,
+            "app": STEM,
+            "label": device.label,
+        });
+        if let Some(token) = device.token {
+            body["token"] = json!(token);
+        }
+        self.send(Command::RegisterPush(body));
     }
 
     pub fn listen(&self, listener: Box<dyn Listener>) {
@@ -225,9 +339,16 @@ impl Engine {
     }
 
     /// Puts a file of this computer (a path) into the composer; it uploads at once and goes with
-    /// the next message.
+    /// the next message. The file stays where it is.
     pub fn attach_file(&self, thread: bool, path: String) {
-        self.send(Command::Attach { thread, path });
+        let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.send(Command::Attach { thread, files: vec![NewFile { path, name }], moved: false });
+    }
+
+    /// Puts files the program placed in a folder of its own under the engine's data folder into
+    /// the composer (what a phone picked or pasted); each is moved into the engine's outbox.
+    pub fn attach_files(&self, thread: bool, files: Vec<NewFile>) {
+        self.send(Command::Attach { thread, files, moved: true });
     }
 
     pub fn remove_attachment(&self, thread: bool, id: String) {

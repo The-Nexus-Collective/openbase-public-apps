@@ -1,0 +1,718 @@
+import PhotosUI
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+/// Where the person writes, pinned to the keyboard: it grows with its text up to six lines,
+/// suggests people after `@` (their names stay readable here and become mentions when sent),
+/// carries attached photos and files, and keeps an unsent draft per conversation. A hardware
+/// keyboard's Return sends, Shift-Return starts a new line.
+final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
+    var sent: (() -> Void)?
+    var edit: (() -> Void)?
+
+    private let model: AppModel
+    private let thread: Bool
+    private var conv: ConversationView?
+    private var draftKey: String?
+
+    private let background = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+    private let stack = UIStackView()
+    private let typing = UILabel()
+    private let suggestions = UIStackView()
+    private let editBanner = UIStackView()
+    private let strip = UIScrollView()
+    private let chips = UIStackView()
+    private let also = UIButton(type: .system)
+    private let row = UIStackView()
+    private let attach = UIButton(type: .system)
+    private let input = InputTextView()
+    private let send = UIButton(type: .system)
+    private let join = UIButton(type: .system)
+    private var inputHeight: NSLayoutConstraint!
+
+    private var mentions: [String: PersonView] = [:]
+    private var candidates: [PersonView] = []
+    /// The composer's files as the engine holds them: they upload as soon as they are in.
+    private var files: [AttachmentView] = []
+    private var alsoInChannel = false
+    private var editing: MessageView?
+    private static let maxHeight: CGFloat = 132
+
+    init(model: AppModel, thread: Bool) {
+        self.model = model
+        self.thread = thread
+        super.init(frame: .zero)
+        build()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private func build() {
+        background.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(background)
+        let hairline = UIView()
+        hairline.backgroundColor = .separator
+        hairline.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(hairline)
+
+        stack.axis = .vertical
+        stack.spacing = 6
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+
+        typing.font = .preferredFont(forTextStyle: .caption1)
+        typing.textColor = .secondaryLabel
+        typing.isHidden = true
+
+        suggestions.axis = .vertical
+        suggestions.spacing = 2
+        suggestions.isHidden = true
+
+        let editLabel = UILabel()
+        editLabel.text = "Nachricht bearbeiten"
+        editLabel.font = .preferredFont(forTextStyle: .footnote).bold
+        editLabel.textColor = .tintColor
+        let cancelEdit = UIButton(type: .system)
+        cancelEdit.setTitle("Abbrechen", for: .normal)
+        cancelEdit.titleLabel?.font = .preferredFont(forTextStyle: .footnote)
+        cancelEdit.addAction(UIAction { [weak self] _ in self?.stopEditing() }, for: .primaryActionTriggered)
+        editBanner.addArrangedSubview(editLabel)
+        editBanner.addArrangedSubview(UIView())
+        editBanner.addArrangedSubview(cancelEdit)
+        editBanner.isHidden = true
+
+        chips.axis = .horizontal
+        chips.spacing = 8
+        chips.translatesAutoresizingMaskIntoConstraints = false
+        strip.addSubview(chips)
+        strip.showsHorizontalScrollIndicator = false
+        strip.isHidden = true
+        NSLayoutConstraint.activate([
+            chips.leadingAnchor.constraint(equalTo: strip.contentLayoutGuide.leadingAnchor),
+            chips.trailingAnchor.constraint(equalTo: strip.contentLayoutGuide.trailingAnchor),
+            chips.topAnchor.constraint(equalTo: strip.contentLayoutGuide.topAnchor),
+            chips.bottomAnchor.constraint(equalTo: strip.contentLayoutGuide.bottomAnchor),
+            chips.heightAnchor.constraint(equalTo: strip.frameLayoutGuide.heightAnchor),
+            strip.heightAnchor.constraint(equalToConstant: 64),
+        ])
+
+        var alsoConfig = UIButton.Configuration.plain()
+        alsoConfig.contentInsets = .zero
+        alsoConfig.imagePadding = 6
+        alsoConfig.title = "Auch im Kanal senden"
+        alsoConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var a = attributes
+            a.font = .preferredFont(forTextStyle: .footnote)
+            return a
+        }
+        also.configuration = alsoConfig
+        also.contentHorizontalAlignment = .leading
+        also.isHidden = !thread
+        also.addAction(UIAction { [weak self] _ in self?.toggleAlso() }, for: .primaryActionTriggered)
+        setAlso(false)
+
+        attach.setImage(UIImage(systemName: "plus.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 26, weight: .regular)), for: .normal)
+        attach.tintColor = .secondaryLabel
+        attach.showsMenuAsPrimaryAction = true
+        attach.menu = UIMenu(children: [
+            UIAction(title: "Fotos und Videos", image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in self?.pickPhotos() },
+            UIAction(title: "Dateien", image: UIImage(systemName: "folder")) { [weak self] _ in self?.pickFiles() },
+            UIAction(title: "Person erwähnen", image: UIImage(systemName: "at")) { [weak self] _ in self?.insertAt() },
+        ])
+        attach.accessibilityLabel = "Anhängen"
+        attach.setContentHuggingPriority(.required, for: .horizontal)
+
+        input.delegate = self
+        input.font = .preferredFont(forTextStyle: .body)
+        input.adjustsFontForContentSizeCategory = true
+        input.backgroundColor = .secondarySystemBackground
+        input.layer.cornerRadius = 18
+        input.layer.cornerCurve = .continuous
+        input.textContainerInset = UIEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+        input.isScrollEnabled = false
+        input.returnPressed = { [weak self] in self?.submit(key: true) }
+        input.pastedFiles = { [weak self] files in self?.add(files) }
+        input.arrowUp = { [weak self] in
+            guard let self, self.input.text.isEmpty, self.editing == nil else { return false }
+            self.edit?()
+            return true
+        }
+        inputHeight = input.heightAnchor.constraint(equalToConstant: 36)
+        inputHeight.isActive = true
+
+        send.setImage(UIImage(systemName: "arrow.up.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 30, weight: .semibold)), for: .normal)
+        send.addAction(UIAction { [weak self] _ in self?.submit(key: false) }, for: .primaryActionTriggered)
+        send.accessibilityLabel = "Senden"
+        send.setContentHuggingPriority(.required, for: .horizontal)
+
+        row.axis = .horizontal
+        row.alignment = .bottom
+        row.spacing = 8
+        row.addArrangedSubview(attach)
+        row.addArrangedSubview(input)
+        row.addArrangedSubview(send)
+
+        var joinConfig = UIButton.Configuration.filled()
+        joinConfig.title = "Kanal beitreten"
+        joinConfig.cornerStyle = .large
+        join.configuration = joinConfig
+        join.isHidden = true
+        join.addAction(UIAction { [weak self] _ in
+            guard let self, let conv = self.conv else { return }
+            Haptics.tap()
+            self.model.engine.join(channel: conv.channel)
+        }, for: .primaryActionTriggered)
+        join.heightAnchor.constraint(equalToConstant: 44).isActive = true
+
+        for view in [typing, suggestions, editBanner, strip, also, row, join] as [UIView] { stack.addArrangedSubview(view) }
+
+        NSLayoutConstraint.activate([
+            background.topAnchor.constraint(equalTo: topAnchor),
+            background.leadingAnchor.constraint(equalTo: leadingAnchor),
+            background.trailingAnchor.constraint(equalTo: trailingAnchor),
+            // Reaches below the composer to the screen's edge, under the home indicator.
+            background.bottomAnchor.constraint(equalTo: bottomAnchor, constant: 120),
+            hairline.topAnchor.constraint(equalTo: topAnchor),
+            hairline.leadingAnchor.constraint(equalTo: leadingAnchor),
+            hairline.trailingAnchor.constraint(equalTo: trailingAnchor),
+            hairline.heightAnchor.constraint(equalToConstant: 0.5),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+            stack.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 10),
+            stack.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -10),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+        ])
+        updateSend()
+    }
+
+    // MARK: Conversation
+
+    func update(conv: ConversationView) {
+        let key = (thread ? "thread:\(conv.thread ?? "")" : "") + conv.channel
+        let switched = key != draftKey
+        if switched {
+            keepDraft()
+            draftKey = key
+            restoreDraft()
+        }
+        self.conv = conv
+        input.placeholder = conv.placeholder
+        let member = conv.member || thread
+        row.isHidden = !member
+        join.isHidden = member
+        attach.isHidden = !member
+        show(conv.attachments)
+        if typing.text != conv.typing {
+            typing.text = conv.typing
+            UIView.animate(withDuration: 0.2) { self.typing.isHidden = conv.typing == nil }
+        }
+    }
+
+    func keepDraft() {
+        guard let draftKey, editing == nil else { return }
+        let text = input.text ?? ""
+        model.drafts[draftKey] = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : AppModel.Draft(text: text, mentions: mentions)
+    }
+
+    private func restoreDraft() {
+        let draft = draftKey.flatMap { model.drafts[$0] }
+        input.text = draft?.text ?? ""
+        mentions = draft?.mentions ?? [:]
+        textChanged(report: false)
+    }
+
+    func setText(_ text: String) {
+        input.text = text
+        textChanged(report: true)
+        if !text.isEmpty { input.becomeFirstResponder() }
+    }
+
+    // MARK: Editing an earlier message
+
+    func beginEditing(_ message: MessageView) {
+        editing = message
+        var text = ""
+        mentions = [:]
+        for span in message.spans {
+            switch span.kind {
+            case .mention, .mentionMe:
+                let name = span.text.hasPrefix("@") ? String(span.text.dropFirst()) : span.text
+                text += "@\(name)"
+                mentions[name] = PersonView(id: span.target, name: name, initials: "", color: 0, online: false, image: nil)
+            default:
+                text += span.raw
+            }
+        }
+        input.text = text
+        editBanner.isHidden = false
+        also.isHidden = true
+        textChanged(report: false)
+        input.becomeFirstResponder()
+    }
+
+    private func stopEditing() {
+        editing = nil
+        editBanner.isHidden = true
+        also.isHidden = !thread
+        restoreDraft()
+    }
+
+    // MARK: Text
+
+    func textViewDidChange(_ textView: UITextView) {
+        textChanged(report: true)
+    }
+
+    func textViewDidChangeSelection(_ textView: UITextView) {
+        suggest()
+    }
+
+    private func textChanged(report: Bool) {
+        if report && editing == nil { model.engine.typed(thread: thread, text: input.text ?? "") }
+        input.placeholderVisible = input.text.isEmpty
+        resize()
+        suggest()
+        updateSend()
+    }
+
+    private var lastWidth: CGFloat = 0
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard input.bounds.width != lastWidth else { return }
+        lastWidth = input.bounds.width
+        resize(animated: false)
+    }
+
+    private func resize(animated: Bool = true) {
+        let width = input.bounds.width > 0 ? input.bounds.width : max(bounds.width - 100, 100)
+        let fit = input.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        let height = min(max(fit, 36), Self.maxHeight)
+        input.isScrollEnabled = fit > Self.maxHeight
+        guard inputHeight.constant != height else { return }
+        inputHeight.constant = height
+        guard animated else { return }
+        UIView.animate(withDuration: 0.18, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
+            self.superview?.layoutIfNeeded()
+        }
+    }
+
+    private var beforeCaret: String {
+        guard let range = input.selectedTextRange,
+              let head = input.textRange(from: input.beginningOfDocument, to: range.start),
+              let text = input.text(in: head)
+        else { return input.text ?? "" }
+        return text
+    }
+
+    private func suggest() {
+        let next: [PersonView]
+        if let query = mentionQuery(text: beforeCaret) {
+            next = Array(model.engine.mentionCandidates(query: query).prefix(5))
+        } else {
+            next = []
+        }
+        guard next != candidates else { return }
+        candidates = next
+        suggestions.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for person in next {
+            let button = UIButton(type: .system)
+            var config = UIButton.Configuration.plain()
+            config.title = person.name
+            config.image = UIImage(systemName: person.online ? "circle.fill" : "circle")
+            config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 7)
+            config.imagePadding = 8
+            config.baseForegroundColor = .label
+            config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 6, bottom: 8, trailing: 6)
+            button.configuration = config
+            button.contentHorizontalAlignment = .leading
+            button.addAction(UIAction { [weak self] _ in self?.pick(person) }, for: .primaryActionTriggered)
+            suggestions.addArrangedSubview(button)
+        }
+        UIView.animate(withDuration: 0.15) {
+            self.suggestions.isHidden = next.isEmpty
+            self.superview?.layoutIfNeeded()
+        }
+    }
+
+    private func pick(_ person: PersonView) {
+        Haptics.pick()
+        let before = beforeCaret
+        guard let at = before.lastIndex(of: "@") else { return }
+        let after = String((input.text ?? "").dropFirst(before.count))
+        let head = String(before[..<at]) + "@\(person.name) "
+        input.text = head + after
+        if let position = input.position(from: input.beginningOfDocument, offset: (head as NSString).length) {
+            input.selectedTextRange = input.textRange(from: position, to: position)
+        }
+        mentions[person.name] = person
+        textChanged(report: true)
+    }
+
+    private func insertAt() {
+        let text = input.text ?? ""
+        input.insertText(text.isEmpty || text.hasSuffix(" ") || text.hasSuffix("\n") ? "@" : " @")
+        input.becomeFirstResponder()
+    }
+
+    private var trimmed: String { (input.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func updateSend() {
+        let refused = files.contains { $0.state == .failed }
+        let ready = (!trimmed.isEmpty || (!files.isEmpty && editing == nil)) && !refused
+        send.isEnabled = ready
+        send.tintColor = ready ? .tintColor : .tertiaryLabel
+    }
+
+    private func marked(_ text: String) -> String {
+        var out = text
+        for (name, person) in mentions.sorted(by: { $0.key.count > $1.key.count }) {
+            out = out.replacingOccurrences(of: "@\(name)", with: mentionText(person: person).trimmingCharacters(in: .whitespaces))
+        }
+        return out
+    }
+
+    private func submit(key: Bool) {
+        if key, let first = candidates.first {
+            pick(first)
+            return
+        }
+        let text = marked(trimmed)
+        if let editing {
+            if !text.isEmpty && text != editing.raw { model.engine.edit(message: editing.id, text: text) }
+            stopEditing()
+            return
+        }
+        guard !text.isEmpty || !files.isEmpty, !files.contains(where: { $0.state == .failed }) else { return }
+        model.engine.sendMessage(thread: thread, text: text, alsoInChannel: alsoInChannel)
+        Haptics.tap()
+        input.text = ""
+        mentions = [:]
+        setAlso(false)
+        if let draftKey { model.drafts[draftKey] = nil }
+        textChanged(report: true)
+        sent?()
+    }
+
+    private func toggleAlso() {
+        Haptics.pick()
+        setAlso(!alsoInChannel)
+    }
+
+    private func setAlso(_ on: Bool) {
+        alsoInChannel = on
+        guard var config = also.configuration else { return }
+        config.image = UIImage(systemName: on ? "checkmark.square.fill" : "square")
+        config.baseForegroundColor = on ? .tintColor : .secondaryLabel
+        also.configuration = config
+    }
+
+    // MARK: Attachments
+
+    private var presenter: UIViewController? {
+        var responder: UIResponder? = self
+        while let next = responder?.next {
+            if let controller = next as? UIViewController { return controller }
+            responder = next
+        }
+        return nil
+    }
+
+    private func pickPhotos() {
+        var config = PHPickerConfiguration(photoLibrary: .shared())
+        config.selectionLimit = 10
+        config.filter = .any(of: [.images, .videos, .livePhotos])
+        config.preferredAssetRepresentationMode = .compatible
+        let picker = PHPickerViewController(configuration: config)
+        picker.delegate = self
+        presenter?.present(picker, animated: true)
+    }
+
+    private func pickFiles() {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
+        picker.allowsMultipleSelection = true
+        picker.delegate = self
+        presenter?.present(picker, animated: true)
+    }
+
+    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        let demo = model.demo
+        for result in results {
+            let provider = result.itemProvider
+            let type: UTType = provider.hasItemConformingToTypeIdentifier(UTType.movie.identifier) ? .movie : .image
+            let suggested = provider.suggestedName
+            provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { [weak self] url, _ in
+                guard let url else { return }
+                let name = suggested.map { $0 + "." + url.pathExtension } ?? url.lastPathComponent
+                guard let file = Host.adopt(url, name: name, demo: demo) else { return }
+                DispatchQueue.main.async { self?.add([file]) }
+            }
+        }
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        add(urls.compactMap { Host.adopt($0, demo: model.demo) })
+    }
+
+    private func add(_ new: [NewFile]) {
+        guard !new.isEmpty, editing == nil else { return }
+        model.engine.attachFiles(thread: thread, files: new)
+        input.becomeFirstResponder()
+    }
+
+    /// Follows the engine's files: a chip per file, its state kept up to date in place.
+    private func show(_ next: [AttachmentView]) {
+        guard next != files else { return }
+        files = next
+        let chipsNow = chips.arrangedSubviews.compactMap { $0 as? AttachmentChip }
+        for chip in chipsNow where !next.contains(where: { $0.id == chip.file.id }) {
+            UIView.animate(withDuration: 0.2) { chip.isHidden = true } completion: { _ in chip.removeFromSuperview() }
+        }
+        for file in next {
+            if let chip = chipsNow.first(where: { $0.file.id == file.id }) {
+                chip.update(file)
+            } else {
+                chips.addArrangedSubview(AttachmentChip(file: file) { [weak self] chip in self?.remove(chip) })
+            }
+        }
+        if strip.isHidden == !next.isEmpty {
+            UIView.animate(withDuration: 0.2) {
+                self.strip.isHidden = next.isEmpty
+                self.superview?.layoutIfNeeded()
+            }
+        }
+        updateSend()
+    }
+
+    private func remove(_ chip: AttachmentChip) {
+        Haptics.pick()
+        model.engine.removeAttachment(thread: thread, id: chip.file.id)
+    }
+}
+
+/// A file in the composer: its picture or kind, whether it is still uploading or was refused,
+/// and a button to take it out again.
+final class AttachmentChip: UIView {
+    private(set) var file: AttachmentView
+    private let spinner = UIActivityIndicatorView(style: .medium)
+    private let shade = UIView()
+    private let warning = UIImageView(image: UIImage(systemName: "exclamationmark.triangle.fill"))
+
+    init(file: AttachmentView, remove: @escaping (AttachmentChip) -> Void) {
+        self.file = file
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        backgroundColor = .secondarySystemBackground
+        layer.cornerRadius = 10
+        layer.cornerCurve = .continuous
+        clipsToBounds = true
+
+        let image = UIImageView()
+        image.contentMode = .scaleAspectFill
+        image.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(image)
+        if file.image {
+            Images.shared.load(file.path, pixels: 192) { image.image = $0 }
+        } else {
+            let type = UTType(filenameExtension: (file.name as NSString).pathExtension)
+            image.image = UIImage(systemName: type?.conforms(to: .movie) == true ? "film" : "doc")
+            image.contentMode = .center
+            image.tintColor = .secondaryLabel
+        }
+
+        shade.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        spinner.color = .white
+        warning.tintColor = .systemRed
+        warning.contentMode = .center
+        for view in [shade, spinner, warning] as [UIView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+
+        let close = UIButton(type: .system)
+        close.setImage(UIImage(systemName: "xmark.circle.fill"), for: .normal)
+        close.tintColor = .white
+        close.layer.shadowOpacity = 0.4
+        close.layer.shadowRadius = 2
+        close.layer.shadowOffset = .zero
+        close.translatesAutoresizingMaskIntoConstraints = false
+        close.accessibilityLabel = "\(file.name) entfernen"
+        close.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            remove(self)
+        }, for: .primaryActionTriggered)
+        addSubview(close)
+
+        NSLayoutConstraint.activate([
+            widthAnchor.constraint(equalToConstant: 64),
+            heightAnchor.constraint(equalToConstant: 64),
+            image.topAnchor.constraint(equalTo: topAnchor),
+            image.bottomAnchor.constraint(equalTo: bottomAnchor),
+            image.leadingAnchor.constraint(equalTo: leadingAnchor),
+            image.trailingAnchor.constraint(equalTo: trailingAnchor),
+            shade.topAnchor.constraint(equalTo: topAnchor),
+            shade.bottomAnchor.constraint(equalTo: bottomAnchor),
+            shade.leadingAnchor.constraint(equalTo: leadingAnchor),
+            shade.trailingAnchor.constraint(equalTo: trailingAnchor),
+            spinner.centerXAnchor.constraint(equalTo: centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: centerYAnchor),
+            warning.centerXAnchor.constraint(equalTo: centerXAnchor),
+            warning.centerYAnchor.constraint(equalTo: centerYAnchor),
+            close.topAnchor.constraint(equalTo: topAnchor),
+            close.trailingAnchor.constraint(equalTo: trailingAnchor),
+            close.widthAnchor.constraint(equalToConstant: 28),
+            close.heightAnchor.constraint(equalToConstant: 28),
+        ])
+        update(file)
+    }
+
+    func update(_ next: AttachmentView) {
+        file = next
+        let uploading = next.state == .uploading
+        let failed = next.state == .failed
+        shade.isHidden = !uploading
+        if uploading { spinner.startAnimating() } else { spinner.stopAnimating() }
+        warning.isHidden = !failed
+        layer.borderWidth = failed ? 2 : 0
+        layer.borderColor = UIColor.systemRed.cgColor
+        accessibilityLabel = [next.name, uploading ? "wird hochgeladen" : nil, next.error].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+}
+
+/// The composer's text view: a placeholder, Return on a hardware keyboard, ↑ to edit the last
+/// message, and pictures pasted from the clipboard become attachments.
+final class InputTextView: UITextView {
+    var returnPressed: (() -> Void)?
+    var pastedFiles: (([NewFile]) -> Void)?
+    var arrowUp: (() -> Bool)?
+    private let hint = UILabel()
+
+    var placeholder: String {
+        get { hint.text ?? "" }
+        set { hint.text = newValue }
+    }
+
+    var placeholderVisible: Bool {
+        get { !hint.isHidden }
+        set { hint.isHidden = !newValue }
+    }
+
+    override init(frame: CGRect, textContainer: NSTextContainer?) {
+        super.init(frame: frame, textContainer: textContainer)
+        hint.textColor = .placeholderText
+        hint.font = .preferredFont(forTextStyle: .body)
+        hint.adjustsFontForContentSizeCategory = true
+        hint.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(hint)
+        NSLayoutConstraint.activate([
+            hint.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 15),
+            hint.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+            hint.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -30),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override var keyCommands: [UIKeyCommand]? {
+        let send = UIKeyCommand(input: "\r", modifierFlags: [], action: #selector(sendKey))
+        send.wantsPriorityOverSystemBehavior = true
+        let up = UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(upKey))
+        return [send, up]
+    }
+
+    @objc private func sendKey() { returnPressed?() }
+
+    @objc private func upKey() {
+        if arrowUp?() == true { return }
+        if let range = selectedTextRange, let up = position(from: range.start, in: .up, offset: 1) {
+            selectedTextRange = textRange(from: up, to: up)
+        }
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)) && UIPasteboard.general.hasImages { return true }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        let board = UIPasteboard.general
+        guard board.hasImages, !board.hasStrings, let images = board.images else {
+            super.paste(sender)
+            return
+        }
+        let demo = Host.demo
+        let files = images.enumerated().compactMap { index, image -> NewFile? in
+            guard let data = image.jpegData(compressionQuality: 0.85) else { return nil }
+            return Host.adopt(data: data, name: images.count == 1 ? "Bild.jpg" : "Bild \(index + 1).jpg", demo: demo)
+        }
+        pastedFiles?(files)
+    }
+}
+
+private extension UIFont {
+    var bold: UIFont {
+        guard let descriptor = fontDescriptor.withSymbolicTraits(.traitBold) else { return self }
+        return UIFont(descriptor: descriptor, size: 0)
+    }
+}
+
+/// Emoji to react with or to write, searchable by German and English words.
+struct EmojiPicker: View {
+    let pick: (String) -> Void
+    @State private var query = ""
+
+    private static let all: [(String, String)] = [
+        ("👍", "daumen gut ok thumbs up"), ("👎", "daumen schlecht thumbs down"), ("❤️", "herz liebe heart love"),
+        ("😂", "lachen tränen laugh joy"), ("🎉", "party feiern tada"), ("👀", "augen schauen eyes look"),
+        ("🙏", "bitte danke pray thanks"), ("💯", "hundert perfekt hundred"), ("🚀", "rakete schnell rocket"),
+        ("✅", "erledigt fertig done check"), ("❌", "nein falsch no cross"), ("🔥", "feuer heiß fire"),
+        ("😊", "lächeln froh smile"), ("😅", "puh schwitzen sweat"), ("🤔", "denken hmm think"),
+        ("😮", "wow staunen surprised"), ("😢", "traurig weinen sad cry"), ("😍", "verliebt love eyes"),
+        ("🙌", "hurra hände raise hands"), ("👏", "applaus klatschen clap"), ("💪", "stark muskel strong"),
+        ("🤝", "einverstanden handschlag deal"), ("👋", "hallo winken wave hi"), ("✨", "glanz neu sparkles"),
+        ("⭐", "stern star"), ("💡", "idee glühbirne idea"), ("📌", "pin wichtig pin"),
+        ("📎", "anhang büroklammer clip"), ("📅", "kalender termin calendar"), ("⏰", "wecker zeit alarm"),
+        ("☕", "kaffee pause coffee"), ("🍕", "pizza essen food"), ("🎂", "geburtstag kuchen cake birthday"),
+        ("🥳", "feiern party celebrate"), ("😎", "cool sonnenbrille"), ("🤗", "umarmung hug"),
+        ("🙈", "ups affe oops monkey"), ("😬", "peinlich grimace"), ("🤯", "umgehauen mind blown"),
+        ("😴", "müde schlafen sleep"), ("🤒", "krank sick"), ("🏖️", "urlaub strand vacation beach"),
+        ("🏠", "zuhause home"), ("💻", "laptop computer"), ("📈", "wachstum chart up"),
+        ("📉", "rückgang chart down"), ("⚠️", "warnung achtung warning"), ("🐛", "bug fehler"),
+        ("🔒", "sicher schloss lock"), ("💬", "nachricht reden chat"), ("📣", "ankündigung megaphone"),
+        ("🎯", "ziel treffer target"), ("🏆", "gewinn pokal trophy"), ("🌟", "super stern glow"),
+        ("☀️", "sonne sun"), ("🌧️", "regen rain"), ("❄️", "schnee kalt snow"),
+        ("🐢", "langsam schildkröte slow"), ("⚡", "schnell blitz fast"), ("🧠", "klug gehirn brain"),
+        ("👌", "ok perfekt"), ("🤞", "daumen drücken fingers crossed"), ("🫡", "jawohl salute"),
+        ("🙃", "ironisch upside down"),
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 46), spacing: 4)], spacing: 4) {
+                    ForEach(filtered, id: \.0) { emoji, _ in
+                        Button { pick(emoji) } label: {
+                            Text(emoji).font(.system(size: 30)).frame(width: 46, height: 46)
+                        }
+                        .buttonStyle(Springy())
+                    }
+                }
+                .padding(12)
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Emoji suchen")
+            .navigationTitle("Reaktion")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    private var filtered: [(String, String)] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return q.isEmpty ? Self.all : Self.all.filter { $0.1.contains(q) }
+    }
+}

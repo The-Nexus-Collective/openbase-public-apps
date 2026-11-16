@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 #[derive(Debug, Clone, Default, Deserialize, PartialEq)]
@@ -179,7 +179,7 @@ impl Message {
     }
 }
 
-#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct FileRef {
     pub id: String,
@@ -575,7 +575,7 @@ pub fn content_type_of(name: &str) -> &'static str {
         "csv" => "text/csv",
         "json" => "application/json",
         "zip" => "application/zip",
-        "mp4" => "video/mp4",
+        "mp4" | "m4v" => "video/mp4",
         "mov" => "video/quicktime",
         "mp3" => "audio/mpeg",
         "m4a" => "audio/mp4",

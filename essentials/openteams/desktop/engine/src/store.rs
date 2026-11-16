@@ -50,6 +50,7 @@ impl Store {
     }
 
     fn with(db: Connection) -> rusqlite::Result<Store> {
+        db.busy_timeout(std::time::Duration::from_secs(3))?;
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "synchronous", "NORMAL")?;
         db.execute_batch(SCHEMA)?;
@@ -158,14 +159,17 @@ impl Store {
         self.values("SELECT body FROM outbox WHERE tenant = ?1", tenant)
     }
 
-    /// Makes `list` the workspace's whole outbox.
-    pub fn replace_outbox(&mut self, tenant: &str, list: &[(String, Value)]) {
+    /// Writes the entries of `list` and removes those of `gone`; entries another process added
+    /// meanwhile stay.
+    pub fn save_outbox(&mut self, tenant: &str, list: &[(String, Value)], gone: &[String]) {
         let Ok(tx) = self.db.transaction() else {
             return;
         };
-        let _ = tx.execute("DELETE FROM outbox WHERE tenant = ?1", params![tenant]);
+        for key in gone {
+            let _ = tx.execute("DELETE FROM outbox WHERE tenant = ?1 AND key = ?2", params![tenant, key]);
+        }
         for (key, body) in list {
-            let _ = tx.execute("INSERT INTO outbox (tenant, key, body) VALUES (?1, ?2, ?3)", params![tenant, key, body.to_string()]);
+            let _ = tx.execute("INSERT OR REPLACE INTO outbox (tenant, key, body) VALUES (?1, ?2, ?3)", params![tenant, key, body.to_string()]);
         }
         if let Err(e) = tx.commit() {
             log::warn!("outbox not kept: {e}");
@@ -233,11 +237,13 @@ mod tests {
         s.set("t", "sidebar", &json!({ "x": 1 }));
         assert_eq!(s.get("t", "sidebar"), Some(json!({ "x": 1 })));
         assert_eq!(s.get("u", "sidebar"), None);
-        s.replace_outbox("t", &[("k1".into(), json!({ "key": "k1" })), ("k2".into(), json!({ "key": "k2" }))]);
+        s.save_outbox("t", &[("k1".into(), json!({ "key": "k1" })), ("k2".into(), json!({ "key": "k2" }))], &[]);
         assert_eq!(s.outbox("t").len(), 2);
         assert!(s.outbox("u").is_empty());
-        s.replace_outbox("t", &[("k2".into(), json!({ "key": "k2" }))]);
-        assert_eq!(s.outbox("t"), [json!({ "key": "k2" })]);
+        s.save_outbox("t", &[("k2".into(), json!({ "key": "k2", "x": 1 }))], &["k1".into()]);
+        assert_eq!(s.outbox("t"), [json!({ "key": "k2", "x": 1 })]);
+        s.save_outbox("t", &[("k3".into(), json!({ "key": "k3" }))], &[]);
+        assert_eq!(s.outbox("t").len(), 2, "what another process holds stays");
         s.put_person("t", "p", &json!({ "id": "p", "name": "Ana" }));
         s.clear();
         assert!(s.people("t").is_empty() && s.get("t", "sidebar").is_none());
