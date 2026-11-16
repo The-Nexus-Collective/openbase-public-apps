@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createApiTestClient, createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { channelName, draftKeyOf, type HookRow, mentionsIn, mrkdwn, plainText, quote, reactionOf, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread } from '../shared/teams'
+import { channelName, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, plainText, quote, reactionOf, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread } from '../shared/teams'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -271,6 +271,17 @@ describe('teams', () => {
     expect((await failure(colleague().action('react', { id: sent.id, emoji: 'x'.repeat(25) }))).status).toBe(400)
     expect(reactionOf('👍🏽')).toBe('👍🏽')
     expect(reactionOf('   ')).toBeNull()
+  })
+
+  it('[S27] typed emoticons and shortcodes become emoji, code and web addresses stay as written', async () => {
+    const c = await newChannel({ members: [COLLEAGUE] })
+    const sent = await admin().action<Posted>('post', { channel: c.id, text: 'Klappt ;-) super :) danke :tada: <3 siehe https://example.com/a:/b und `;-)` (gut :D)' })
+    expect((await message(admin(), sent.id)).text).toBe('Klappt 😉 super 🙂 danke 🎉 ❤️ siehe https://example.com/a:/b und `;-)` (gut 😄)')
+    await admin().action('editMessage', { id: sent.id, text: 'Doch nicht :( :unbekannt:' })
+    expect((await message(admin(), sent.id)).text).toBe('Doch nicht 😞 :unbekannt:')
+    expect(await colleague().action('react', { id: sent.id, emoji: ':wink:' })).toMatchObject({ on: true, emoji: '😉' })
+    expect(emojify('Punkt 8) und 12:30 Uhr, C:/Daten, :-)x\n```\n:)\n```')).toBe('Punkt 8) und 12:30 Uhr, C:/Daten, :-)x\n```\n:)\n```')
+    expect(webhookText({ text: 'Build :white_check_mark: :)' }).text).toBe('Build ✅ :)')
   })
 
   it('[S20] messages with web addresses, files or in threads can be found by those filters', async () => {

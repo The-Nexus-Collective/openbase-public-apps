@@ -815,6 +815,16 @@
         "drafts.access",
         "drafts.unique"
       ]
+    },
+    {
+      "id": "R23",
+      "text": "Emoticons typed on their own and known emoji names between colons become the emoji they stand for when a message is sent or changed; code and web addresses keep what was written, and an integration's names between colons become emoji too.",
+      "enforcedBy": [
+        "post",
+        "editMessage",
+        "react",
+        "incoming"
+      ]
     }
   ],
   "scenarios": [
@@ -1151,6 +1161,19 @@
       "given": "a draft changed on one device after another device read it",
       "when": "the other device saves what it saw before",
       "then": "the save is refused and the newer draft stays"
+    },
+    {
+      "id": "S27",
+      "rule": "R23",
+      "covers": [
+        "post",
+        "editMessage",
+        "react"
+      ],
+      "expect": "allowed",
+      "given": "a message with emoticons, emoji names, a web address and code",
+      "when": "it is sent, changed and reacted to by name",
+      "then": "the emoticons and known names show as emoji, an unknown name, the web address and the code stay as written, and the reaction is the emoji"
     }
   ],
   "answers": {},

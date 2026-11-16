@@ -50,6 +50,8 @@ Chat for the workspace, like Slack: public and private channels, direct messages
   - Enforced by: setDraftFiles, post, channel, thread, attachments.access, attachments.draft
 - **R22** A draft follows its author across devices; a device that saw an older version does not overwrite a newer one.
   - Enforced by: drafts.access, drafts.unique
+- **R23** Emoticons typed on their own and known emoji names between colons become the emoji they stand for when a message is sent or changed; code and web addresses keep what was written, and an integration's names between colons become emoji too.
+  - Enforced by: post, editMessage, react, incoming
 
 ## Scenarios
 
@@ -235,3 +237,10 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - Given a draft changed on one device after another device read it
 - When the other device saves what it saw before
 - Then the save is refused and the newer draft stays
+
+### S27 (R23)
+
+- Given a message with emoticons, emoji names, a web address and code
+- When it is sent, changed and reacted to by name
+- Then the emoticons and known names show as emoji, an unknown name, the web address and the code stay as written, and the reaction is the emoji
+- Covers: post, editMessage, react

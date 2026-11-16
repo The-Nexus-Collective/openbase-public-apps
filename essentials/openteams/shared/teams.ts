@@ -158,9 +158,85 @@ export function quote(text: string, author: string): string {
   return `> ${plainText(text, 500)}\n> — ${author.replace(/[\n>]/g, ' ').trim()}\n\n`
 }
 
-/** A reaction is one emoji or a few words on one line. */
+const SMILE = '🙂'
+const WINK = '😉'
+const LAUGH = '😄'
+const SAD = '😞'
+const TONGUE = '😛'
+const TONGUE_WINK = '😜'
+const SURPRISED = '😮'
+const CONFUSED = '😕'
+const NEUTRAL = '😐'
+const KISS = '😘'
+const COOL = '😎'
+const ANGRY = '😠'
+const CRY = '😢'
+const HEART = '❤️'
+
+/** Slack's emoticons; a bare `8)` or `B)` is left alone, it is far more often a list item. */
+const EMOTICONS: Record<string, string> = {
+  ':)': SMILE, ':-)': SMILE, '(:': SMILE, '(-:': SMILE,
+  ';)': WINK, ';-)': WINK,
+  ':D': LAUGH, ':-D': LAUGH,
+  ':(': SAD, ':-(': SAD,
+  ":'(": CRY, ":'-(": CRY,
+  ':P': TONGUE, ':-P': TONGUE, ':p': TONGUE, ':-p': TONGUE,
+  ';P': TONGUE_WINK, ';-P': TONGUE_WINK, ';p': TONGUE_WINK, ';-p': TONGUE_WINK,
+  ':o': SURPRISED, ':-o': SURPRISED, ':O': SURPRISED, ':-O': SURPRISED,
+  ':/': CONFUSED, ':-/': CONFUSED, ':\\': CONFUSED, ':-\\': CONFUSED,
+  ':|': NEUTRAL, ':-|': NEUTRAL,
+  ':*': KISS, ':-*': KISS,
+  '8-)': COOL, 'B-)': COOL,
+  '>:(': ANGRY, '>:-(': ANGRY,
+  '<3': HEART, '</3': '💔',
+}
+
+/** Slack's names for the emoji people use most. */
+const SHORTCODES: Record<string, string> = {
+  slightly_smiling_face: SMILE, wink: WINK, smile: LAUGH, disappointed: SAD, cry: CRY,
+  stuck_out_tongue: TONGUE, stuck_out_tongue_winking_eye: TONGUE_WINK, open_mouth: SURPRISED,
+  confused: CONFUSED, neutral_face: NEUTRAL, kissing_heart: KISS, sunglasses: COOL, angry: ANGRY,
+  heart: HEART, broken_heart: '💔', smiley: '😃', grinning: '😀', grin: '😁', laughing: '😆',
+  sweat_smile: '😅', joy: '😂', rofl: '🤣', blush: '😊', innocent: '😇', heart_eyes: '😍',
+  thinking_face: '🤔', upside_down_face: '🙃', relieved: '😌', sob: '😭', scream: '😱',
+  rage: '😡', sleeping: '😴', face_with_rolling_eyes: '🙄', hugging_face: '🤗', star_struck: '🤩',
+  partying_face: '🥳', '+1': '👍', thumbsup: '👍', '-1': '👎', thumbsdown: '👎', ok_hand: '👌',
+  clap: '👏', pray: '🙏', raised_hands: '🙌', muscle: '💪', wave: '👋', point_up: '☝️',
+  eyes: '👀', tada: '🎉', fire: '🔥', rocket: '🚀', sparkles: '✨', star: '⭐', '100': '💯',
+  white_check_mark: '✅', heavy_check_mark: '✔️', x: '❌', warning: '⚠️', bulb: '💡',
+  coffee: '☕', beers: '🍻', birthday: '🎂', gift: '🎁', memo: '📝', calendar: '📆', zap: '⚡',
+}
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const EMOTICON = new RegExp(
+  `(^|[\\s([])(${Object.keys(EMOTICONS).sort((a, b) => b.length - a.length).map(escape).join('|')})(?=$|[\\s.,!?;:)\\]])`,
+  'gu',
+)
+const SHORTCODE = /:([a-z0-9_+-]{1,40}):/g
+const CODE = /(```[\s\S]*?```|`[^`\n]*`)/
+
+const shortcodes = (text: string) => text.replace(SHORTCODE, (m, name: string) => SHORTCODES[name] ?? m)
+
+/**
+ * Typed emoticons (`;-)`) and known shortcodes (`:wink:`) as the emoji they
+ * stand for, as Slack shows them. An emoticon counts only on its own, not
+ * inside a word or a web address; code keeps what was written.
+ */
+export function emojify(text: string, emoticons = true): string {
+  return text
+    .split(CODE)
+    .map((part, i) => {
+      if (i % 2) return part
+      const named = shortcodes(part)
+      return emoticons ? named.replace(EMOTICON, (_m, before: string, face: string) => `${before}${EMOTICONS[face]}`) : named
+    })
+    .join('')
+}
+
+/** A reaction is one emoji or a few words on one line; a known shortcode becomes its emoji. */
 export function reactionOf(raw: string): string | null {
   const value = raw.trim()
+  if (/^:[a-z0-9_+-]{1,40}:$/.test(value)) return shortcodes(value)
   if (EMOJI_REACTION.test(value)) return value
   if (value.length >= 1 && value.length <= MAX_REACTION_TEXT && !/[\n\r\t]/.test(value)) return value
   return null
@@ -207,7 +283,7 @@ export function webhookText(payload: unknown): { text: string; everyone: boolean
     if (!lines.length && str(a.fallback)) lines.push(mrkdwn(str(a.fallback)))
     if (lines.length) parts.push(lines.join('\n'))
   }
-  const text = parts.join('\n\n').trim()
+  const text = emojify(parts.join('\n\n').trim(), false)
   return { text, everyone: /<!(channel|here|everyone)>/.test(JSON.stringify([p.text, p.blocks, p.attachments])) }
 }
 

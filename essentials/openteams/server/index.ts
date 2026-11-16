@@ -10,6 +10,7 @@ import {
   type Extras,
   directKey,
   draftKeyOf,
+  emojify,
   type FileRef,
   type HookRow,
   type LinkCards,
@@ -610,7 +611,8 @@ const post = defineAction(
     const c = await channelOf(ctx, input.channel)
     writable(c)
     await ensureMember(ctx, c)
-    const body = text(input.text, MAX_TEXT, 'text')
+    const typed = text(input.text, MAX_TEXT, 'text')
+    const body = emojify(typed)
     const files = fileList(input.files)
     if (!body && !files.length) throw new OpenBaseError(400, 'invalid', 'A message needs text or a file')
     let parent: MessageRecord | null = null
@@ -656,7 +658,7 @@ const post = defineAction(
       await ctx.db.collection('messages').delete(m.id).catch(() => undefined)
       throw err
     }
-    if (draft && moved.length === waiting.length && (!draft.value?.trim() || draft.value.trim() === body)) await ctx.db.collection('drafts').delete(draft.id).catch(() => undefined)
+    if (draft && moved.length === waiting.length && (!draft.value?.trim() || draft.value.trim() === typed)) await ctx.db.collection('drafts').delete(draft.id).catch(() => undefined)
     const now = m.createdAt
     if (parent) {
       const me = ctx.user.id
@@ -728,7 +730,7 @@ const editMessage = defineAction(
     const m = shown.echo ? await messageOf(ctx, shown.echo) : shown
     if (m.author !== ctx.user.id || m.kind !== 'message' || m.bot) throw new OpenBaseError(403, 'forbidden', 'Only the author changes a message')
     writable(await channelOf(ctx, m.channel))
-    const body = text(input.text, MAX_TEXT, 'text')
+    const body = emojify(text(input.text, MAX_TEXT, 'text'))
     if (!body && !m.hasFiles) throw new OpenBaseError(400, 'invalid', 'A message needs text or a file; delete it instead')
     const { people, everyone } = mentionsIn(body)
     const hasLink = urlsIn(body).length > 0
