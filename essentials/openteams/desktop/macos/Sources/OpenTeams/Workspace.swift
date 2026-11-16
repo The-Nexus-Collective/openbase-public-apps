@@ -19,11 +19,20 @@ struct WorkspacePane: View {
             }
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
         } detail: {
-            ConversationPane()
-                .inspector(isPresented: $model.threadOpen) {
-                    ThreadPane()
-                        .inspectorColumnWidth(min: 320, ideal: 400, max: 640)
+            Group {
+                switch model.assistant.place {
+                case .chat: AssistantChatPane(beside: false).transition(.opacity)
+                case .all: AssistantAllChats().transition(.opacity)
+                case .hidden, .beside: ConversationPane()
                 }
+            }
+            .animation(.easeOut(duration: 0.16), value: model.assistantInMain)
+            .inspector(isPresented: $model.sideOpen) {
+                Group {
+                    if model.assistant.place == .beside { AssistantChatPane(beside: true) } else { ThreadPane() }
+                }
+                .inspectorColumnWidth(min: 320, ideal: 400, max: 640)
+            }
         }
         .toolbar {
             ToolbarItem(placement: .principal) { SearchField() }
@@ -71,6 +80,7 @@ struct ShortcutsSheet: View {
         ("⇧↩", "Neue Zeile"),
         ("↑", "Im leeren Eingabefeld: letzte eigene Nachricht bearbeiten"),
         ("@", "Person erwähnen"),
+        ("⌘J", "Assistent neben dem Gespräch"),
         ("esc", "Thread schließen"),
         ("⌘/", "Diese Übersicht"),
     ]
@@ -263,8 +273,8 @@ struct SidebarPane: View {
 
     var body: some View {
         let selection = Binding<String?>(
-            get: { model.sidebar.selected },
-            set: { id in if let id, id != model.sidebar.selected { model.engine.open(channel: id) } }
+            get: { model.selection },
+            set: { id in if let id, id != model.selection { model.select(id) } }
         )
         VStack(alignment: .leading, spacing: 0) {
             Text(model.sidebar.workspace)
@@ -277,6 +287,9 @@ struct SidebarPane: View {
             List(selection: selection) {
                 ForEach(model.sidebar.sections, id: \.id) { section in
                     Section {
+                        if section.id == "direct" && model.assistant.available {
+                            AssistantSidebarRows()
+                        }
                         ForEach(section.rows, id: \.id) { row in
                             SidebarRow(row: row).tag(row.id)
                         }

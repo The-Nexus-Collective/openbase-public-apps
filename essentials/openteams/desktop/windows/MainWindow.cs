@@ -30,6 +30,15 @@ internal sealed partial class MainWindow : Window
     private readonly ConversationPanel conversation = new(false);
     private readonly ConversationPanel thread = new(true);
     private readonly Grid threadColumn = new();
+    private readonly AssistantPanel mainAssistant = new(false);
+    private readonly AssistantPanel sideAssistant = new(true);
+    private readonly AssistantChats allChats = new();
+    private readonly Grid header = new() { Padding = new Thickness(20, 0, 12, 0), ColumnSpacing = 12, BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
+    private readonly Grid threadHeader = new() { Padding = new Thickness(16, 0, 8, 0), BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
+    private readonly Button assistantButton = new() { Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock assistantButtonName = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+    private bool assistantChatsShown = true;
+    private AssistantPlace shownPlace = AssistantPlace.Hidden;
     private readonly TextBlock threadTopic = new() { FontSize = 12 };
     private readonly AutoSuggestBox search = new() { PlaceholderText = "Suchen (Strg+F)", Width = 440, HorizontalAlignment = HorizontalAlignment.Center, QueryIcon = new SymbolIcon(Symbol.Find), UpdateTextOnSelect = false, VerticalAlignment = VerticalAlignment.Center };
     private readonly InfoBar notice = new() { IsClosable = true, Severity = InfoBarSeverity.Informational, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(24) };
@@ -84,11 +93,14 @@ internal sealed partial class MainWindow : Window
         model.ConversationChanged += ShowConversation;
         model.ThreadChanged += ShowThread;
         model.SearchChanged += ShowSearch;
+        model.AssistantChanged += ShowAssistant;
+        model.DraftReady += d => (d.Thread ? thread : conversation).Draft(d.Text);
         model.Notice += Say;
         ShowAccount();
         ShowSidebar();
         ShowConversation();
         ShowThread();
+        ShowAssistant();
 
         if (Tour.Folder is string folder) _ = RunTour(folder);
 
@@ -99,6 +111,8 @@ internal sealed partial class MainWindow : Window
         Accelerator(VirtualKey.Up, VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift, () => model.Move(-1, true));
         Accelerator(VirtualKey.Down, VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift, () => model.Move(1, true));
         Accelerator(VirtualKey.Escape, VirtualKeyModifiers.None, () => { if (model.Thread != null) model.Engine.CloseThread(); });
+        Accelerator(VirtualKey.J, VirtualKeyModifiers.Control, () => { if (model.Assistant.Available) model.Engine.ToggleAssistantBeside(); });
+        Accelerator(VirtualKey.J, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => { if (model.Assistant.Available) model.Engine.NewAssistantChat(); });
         Accelerator((VirtualKey)191, VirtualKeyModifiers.Control, Shortcuts);
         Accelerator(VirtualKey.F1, VirtualKeyModifiers.None, Shortcuts);
     }
@@ -113,6 +127,8 @@ internal sealed partial class MainWindow : Window
         ("Umschalt+Enter", "Neue Zeile"),
         ("↑ im leeren Eingabefeld", "Letzte eigene Nachricht bearbeiten"),
         ("@", "Person erwähnen"),
+        ("Strg+J", "Assistent neben dem Gespräch"),
+        ("Strg+Umschalt+J", "Neuer Chat mit dem Assistenten"),
         ("Esc", "Thread schließen"),
         ("Strg+/", "Diese Übersicht"),
     ];
@@ -240,7 +256,7 @@ internal sealed partial class MainWindow : Window
         sidebar.SelectionChanged += (_, _) =>
         {
             if (selecting) return;
-            if (sidebar.SelectedItem is ListViewItem { Tag: string id } && id != model.Sidebar.Selected) model.Engine.Open(id);
+            if (sidebar.SelectedItem is ListViewItem { Tag: string id } && id != model.Selection) model.Select(id);
         };
         Grid.SetColumn(side, 1);
         body.Children.Add(side);
@@ -249,8 +265,8 @@ internal sealed partial class MainWindow : Window
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
         main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var header = new Grid { Padding = new Thickness(20, 0, 12, 0), ColumnSpacing = 12, BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var heading = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -278,11 +294,24 @@ internal sealed partial class MainWindow : Window
         var meet = Ui.IconButton("\uE714", "Besprechung starten", () => model.Engine.StartMeeting(), 16);
         Grid.SetColumn(meet, 2);
         header.Children.Add(meet);
+        var assistantContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        assistantContent.Children.Add(AssistantUi.Mark(16).Also(m => m.VerticalAlignment = VerticalAlignment.Center));
+        assistantContent.Children.Add(assistantButtonName);
+        assistantButton.Content = assistantContent;
+        assistantButton.Click += (_, _) => model.Engine.ToggleAssistantBeside();
+        Grid.SetColumn(assistantButton, 3);
+        header.Children.Add(assistantButton);
         main.Children.Add(header);
         Grid.SetRow(banner, 1);
         main.Children.Add(banner);
         Grid.SetRow(conversation, 2);
         main.Children.Add(conversation);
+        foreach (var pane in new UIElement[] { mainAssistant, allChats })
+        {
+            Grid.SetRowSpan((FrameworkElement)pane, 3);
+            pane.Visibility = Visibility.Collapsed;
+            main.Children.Add(pane);
+        }
         Grid.SetColumn(main, 2);
         body.Children.Add(main);
 
@@ -300,7 +329,6 @@ internal sealed partial class MainWindow : Window
         threadColumn.BorderThickness = new Thickness(1, 1, 0, 0);
         threadColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(52) });
         threadColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var threadHeader = new Grid { Padding = new Thickness(16, 0, 8, 0), BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
         threadHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         threadHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var threadTitle = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -314,6 +342,9 @@ internal sealed partial class MainWindow : Window
         threadColumn.Children.Add(threadHeader);
         Grid.SetRow(thread, 1);
         threadColumn.Children.Add(thread);
+        Grid.SetRowSpan(sideAssistant, 2);
+        sideAssistant.Visibility = Visibility.Collapsed;
+        threadColumn.Children.Add(sideAssistant);
         threadColumn.Visibility = Visibility.Collapsed;
         Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(threadColumn, true);
         if (Ui.Motion)
@@ -462,7 +493,8 @@ internal sealed partial class MainWindow : Window
     {
         var s = model.Sidebar;
         workspaceName.Text = s.Workspace;
-        var shape = string.Join('|', s.Sections.Select(x => x.Id + ":" + string.Join(',', x.Rows.Select(r => r.Id))));
+        var assistant = AssistantRows();
+        var shape = string.Join('|', s.Sections.Select(x => x.Id + ":" + string.Join(',', x.Rows.Select(r => r.Id)))) + "|a:" + string.Join(',', assistant.Select(a => a.Tag));
         selecting = true;
         if (shape != sidebarShape)
         {
@@ -478,17 +510,110 @@ internal sealed partial class MainWindow : Window
                     Padding = new Thickness(16, 14, 8, 2),
                     MinHeight = 0,
                 });
+                if (section.Id == "direct")
+                {
+                    foreach (var (tag, make, sub) in assistant)
+                        sidebar.Items.Add(new ListViewItem { Tag = tag, Content = make(), Padding = new Thickness(12, 0, 8, 0), MinHeight = sub ? 28 : 34 });
+                }
                 foreach (var row in section.Rows) sidebar.Items.Add(new ListViewItem { Tag = row.Id, Content = SidebarRow(row), Padding = new Thickness(12, 0, 8, 0), MinHeight = 34 });
             }
         }
         else
         {
-            var rows = s.Sections.SelectMany(x => x.Rows).ToList();
-            var items = sidebar.Items.OfType<ListViewItem>().Where(i => i.Tag is string).ToList();
-            for (var i = 0; i < rows.Count && i < items.Count; i++) items[i].Content = SidebarRow(rows[i]);
+            var rows = s.Sections.SelectMany(x => x.Rows).GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.First());
+            var made = assistant.ToDictionary(a => a.Tag, a => a.Make);
+            foreach (var item in sidebar.Items.OfType<ListViewItem>())
+            {
+                if (item.Tag is not string tag) continue;
+                if (rows.TryGetValue(tag, out var row)) item.Content = SidebarRow(row);
+                else if (made.TryGetValue(tag, out var make)) item.Content = make();
+            }
         }
-        sidebar.SelectedItem = sidebar.Items.OfType<ListViewItem>().FirstOrDefault(i => i.Tag as string == s.Selected);
+        sidebar.SelectedItem = sidebar.Items.OfType<ListViewItem>().FirstOrDefault(i => i.Tag as string == model.Selection);
         selecting = false;
+    }
+
+    /// The assistant at the top of the direct messages, its newest chats under it.
+    private List<(string Tag, Func<UIElement> Make, bool Sub)> AssistantRows()
+    {
+        var a = model.Assistant;
+        var rows = new List<(string, Func<UIElement>, bool)>();
+        if (!a.Available) return rows;
+        rows.Add((Model.AssistantTag(null), () => AssistantContact(a), false));
+        if (!assistantChatsShown || a.Chats.Length == 0) return rows;
+        foreach (var chat in a.Chats.Take(4)) rows.Add((Model.AssistantTag(chat.Id), () => AssistantUi.ChatRow(chat, false, 28), true));
+        rows.Add((Model.AssistantNew, () => SubAction("\uE70F", "Neuer Chat"), true));
+        rows.Add((Model.AssistantAll, () => SubAction("\uE8FD", "Alle Chats …"), true));
+        return rows;
+    }
+
+    private UIElement AssistantContact(AssistantView a)
+    {
+        var g = new Grid { ColumnSpacing = 8 };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.Children.Add(AssistantUi.Mark(18).Also(m => m.VerticalAlignment = VerticalAlignment.Center));
+        var name = new TextBlock { Text = a.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        Grid.SetColumn(name, 1);
+        g.Children.Add(name);
+        if (a.Waiting > 0)
+        {
+            var w = AssistantUi.Waiting(a.Waiting);
+            Grid.SetColumn(w, 2);
+            g.Children.Add(w);
+        }
+        if (a.Chats.Length > 0)
+        {
+            var toggle = Ui.IconButton(assistantChatsShown ? "\uE70D" : "\uE76C", assistantChatsShown ? "Chats ausblenden" : "Chats einblenden", () =>
+            {
+                assistantChatsShown = !assistantChatsShown;
+                ShowSidebar();
+            }, 10);
+            toggle.Padding = new Thickness(4);
+            Grid.SetColumn(toggle, 3);
+            g.Children.Add(toggle);
+        }
+        var menu = new MenuFlyout();
+        AddItem(menu, "Neuer Chat", "\uE70F", () => model.Engine.NewAssistantChat());
+        AddItem(menu, "Alle Chats …", "\uE8FD", () => model.Engine.AllAssistantChats());
+        g.ContextFlyout = menu;
+        return g;
+    }
+
+    private static UIElement SubAction(string glyph, string text)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Padding = new Thickness(28, 0, 0, 0) };
+        row.Children.Add(Ui.Icon(glyph, 11).Also(i => i.Foreground = Ui.Secondary));
+        row.Children.Add(Ui.Label(text, 12.5, Ui.Secondary));
+        return row;
+    }
+
+    private void ShowAssistant()
+    {
+        var a = model.Assistant;
+        var inChat = a.Place == AssistantPlace.Chat;
+        var inAll = a.Place == AssistantPlace.All;
+        var beside = a.Place == AssistantPlace.Beside;
+        mainAssistant.Visibility = inChat ? Visibility.Visible : Visibility.Collapsed;
+        allChats.Visibility = inAll ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var e in new UIElement[] { header, banner, conversation }) e.Visibility = inChat || inAll ? Visibility.Collapsed : Visibility.Visible;
+        if (inChat) mainAssistant.Update(a);
+        if (inAll)
+        {
+            allChats.Update(a);
+            if (shownPlace != AssistantPlace.All) allChats.FocusQuery();
+        }
+        if (beside) sideAssistant.Update(a);
+        shownPlace = a.Place;
+        assistantButton.Visibility = a.Available ? Visibility.Visible : Visibility.Collapsed;
+        assistantButtonName.Text = a.Name;
+        assistantButton.Style = beside ? (Style)Application.Current.Resources["AccentButtonStyle"] : null;
+        ToolTipService.SetToolTip(assistantButton, beside ? "Assistent schließen (Strg+J)" : $"{a.Name} zu diesem Gespräch fragen (Strg+J)");
+        ShowThread();
+        ShowSidebar();
+        UpdateTitle();
     }
 
     private UIElement SidebarRow(RowView row)
@@ -637,7 +762,13 @@ internal sealed partial class MainWindow : Window
     {
         var total = model.Account.Workspaces.Sum(w => (long)w.Attention);
         var count = total > 0 ? $"({total}) " : "";
-        Title = title.Text.Length > 0 ? $"{count}{title.Text} – OpenTeams" : $"{count}OpenTeams";
+        var shown = model.Assistant.Place switch
+        {
+            AssistantPlace.Chat => model.Assistant.Chat.Title,
+            AssistantPlace.All => "Chats",
+            _ => title.Text,
+        };
+        Title = shown.Length > 0 ? $"{count}{shown} – OpenTeams" : $"{count}OpenTeams";
     }
 
     private bool switching;
@@ -650,10 +781,12 @@ internal sealed partial class MainWindow : Window
         var query = new TextBox { PlaceholderText = "Wechseln zu …", FontSize = 16 };
         var list = new ListView { Height = 340, SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true };
         var matches = new List<RowView>();
+        var chats = new List<AssistantChatRow>();
         ContentDialog? dialog = null;
         void Fill()
         {
             matches = Matches(query.Text);
+            chats = ChatMatches(query.Text);
             list.Items.Clear();
             foreach (var r in matches)
             {
@@ -679,25 +812,47 @@ internal sealed partial class MainWindow : Window
                 }
                 list.Items.Add(g);
             }
-            if (matches.Count > 0) list.SelectedIndex = 0;
+            foreach (var c in chats)
+            {
+                var g = new Grid { ColumnSpacing = 10, Padding = new Thickness(0, 4, 0, 4) };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.Children.Add(AssistantUi.Mark(20).Also(m => m.VerticalAlignment = VerticalAlignment.Center));
+                var row = AssistantUi.ChatRow(c, true);
+                Grid.SetColumn(row, 1);
+                g.Children.Add(row);
+                list.Items.Add(g);
+            }
+            if (matches.Count + chats.Count > 0) list.SelectedIndex = 0;
         }
         void Open(int i)
         {
-            if (i < 0 || i >= matches.Count) return;
-            model.Engine.Open(matches[i].Id);
+            if (i >= 0 && i < matches.Count) model.Engine.Open(matches[i].Id);
+            else if (i >= matches.Count && i < matches.Count + chats.Count) model.Engine.OpenAssistant(chats[i - matches.Count].Id);
+            else return;
             dialog?.Hide();
         }
-        query.TextChanged += (_, _) => Fill();
+        void Found()
+        {
+            if (query.Text.Trim().Length >= 2) Fill();
+        }
+        model.AssistantChanged += Found;
+        query.TextChanged += (_, _) =>
+        {
+            Fill();
+            var q = query.Text.Trim();
+            if (model.Assistant.Available && q.Length >= 2) model.Engine.SearchAssistantChats(q);
+        };
         query.PreviewKeyDown += (_, e) =>
         {
             switch (e.Key)
             {
-                case VirtualKey.Down when matches.Count > 0:
-                    list.SelectedIndex = Math.Min(list.SelectedIndex + 1, matches.Count - 1);
+                case VirtualKey.Down when list.Items.Count > 0:
+                    list.SelectedIndex = Math.Min(list.SelectedIndex + 1, list.Items.Count - 1);
                     list.ScrollIntoView(list.SelectedItem);
                     e.Handled = true;
                     break;
-                case VirtualKey.Up when matches.Count > 0:
+                case VirtualKey.Up when list.Items.Count > 0:
                     list.SelectedIndex = Math.Max(list.SelectedIndex - 1, 0);
                     list.ScrollIntoView(list.SelectedItem);
                     e.Handled = true;
@@ -716,7 +871,19 @@ internal sealed partial class MainWindow : Window
         dialog = new ContentDialog { Content = panel, XamlRoot = root.XamlRoot, RequestedTheme = root.RequestedTheme };
         dialog.Opened += (_, _) => query.Focus(FocusState.Programmatic);
         await dialog.ShowAsync();
+        model.AssistantChanged -= Found;
         switching = false;
+    }
+
+    /// Chats with the assistant whose title holds the letters, then those the server found for them.
+    private List<AssistantChatRow> ChatMatches(string typed)
+    {
+        var a = model.Assistant;
+        var q = typed.Trim().ToLowerInvariant();
+        if (!a.Available || q.Length == 0) return [];
+        var found = a.Chats.Where(c => c.Title.ToLowerInvariant().Contains(q)).ToList();
+        if (a.Query.Equals(typed.Trim(), StringComparison.OrdinalIgnoreCase)) found.AddRange(a.Found.Where(f => found.All(c => c.Id != f.Id)));
+        return found.Take(6).ToList();
     }
 
     /// Unread first when nothing is typed; otherwise names that start with the letters, then
@@ -742,9 +909,13 @@ internal sealed partial class MainWindow : Window
     private void ShowThread()
     {
         var t = model.Thread;
+        var beside = model.Assistant.Place == AssistantPlace.Beside;
         thread.Update(t);
         threadTopic.Text = t?.Topic ?? "";
-        threadColumn.Visibility = t == null ? Visibility.Collapsed : Visibility.Visible;
+        sideAssistant.Visibility = beside ? Visibility.Visible : Visibility.Collapsed;
+        threadHeader.Visibility = beside ? Visibility.Collapsed : Visibility.Visible;
+        thread.Visibility = beside ? Visibility.Collapsed : Visibility.Visible;
+        threadColumn.Visibility = t == null && !beside ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async void SearchTyped(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
@@ -947,6 +1118,22 @@ internal sealed partial class MainWindow
         foreach (var popup in Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot))
             if (popup.Child is ContentDialog dialog) dialog.Hide();
         await Task.Delay(500);
+        model.Engine.OpenAssistant(null);
+        await Task.Delay(2000);
+        await Tour.Shot(root, folder, "10-assistant-chat");
+        model.Engine.AllAssistantChats();
+        await Task.Delay(1500);
+        await Tour.Shot(root, folder, "11-assistant-chats");
+        model.Engine.Open("c-produkt");
+        await Task.Delay(1500);
+        model.Engine.ToggleAssistantBeside();
+        await Task.Delay(1500);
+        sideAssistant.Ask("Fass das Wichtigste zusammen");
+        await Task.Delay(4000);
+        await Tour.Shot(root, folder, "12-assistant-beside");
+        sideAssistant.Ask("Entwirf eine Antwort");
+        await Task.Delay(4000);
+        await Tour.Shot(root, folder, "13-assistant-draft");
         Close();
     }
 }

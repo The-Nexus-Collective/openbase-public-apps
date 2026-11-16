@@ -82,6 +82,24 @@ struct ConversationHeader: View {
             }
             .buttonStyle(HeaderButton())
             .help("Besprechung starten")
+            if model.assistant.available {
+                let on = model.assistant.place == .beside
+                Button { model.engine.toggleAssistantBeside() } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "sparkles")
+                        Text(model.assistant.name)
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(on ? Color.white : Color.primary)
+                    .padding(.horizontal, 9)
+                    .frame(height: 26)
+                    .background(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Color.clear), in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(on ? 0 : 0.35)))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(on ? "Assistent schließen (⌘J)" : "\(model.assistant.name) zu diesem Gespräch fragen (⌘J)")
+            }
         }
         .padding(.horizontal, 16)
         .frame(height: 48)
@@ -628,6 +646,9 @@ struct Toolbar: View {
                     NSPasteboard.general.setString(message.spans.map(\.text).joined(), forType: .string)
                 }
                 Button(message.pinned ? "Nicht mehr anheften" : "Anheften") { model.engine.pin(message: message.id, pinned: !message.pinned) }
+                if model.assistant.available && !message.notice {
+                    Button("\(model.assistant.name) dazu fragen") { model.engine.askAssistantAbout(message: message.id) }
+                }
                 if message.mine && !message.notice {
                     Divider()
                     Button("Bearbeiten", action: edit)

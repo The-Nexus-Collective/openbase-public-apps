@@ -11,11 +11,15 @@ use std::time::{Duration, Instant};
 use openbase_desktop::{ApiError, Desktop};
 use serde_json::Value;
 
+use crate::assistant::Ask;
 use crate::backend::{Backend, Server};
 use crate::demo::{self, Demo};
-use crate::space::{ACCOUNT, ALERT, ALL, BROWSE, Inbox, MAIN, NOTICE, PEOPLE, Reply, SEARCH, SIDEBAR, Space, THREAD};
+use crate::space::{ACCOUNT, ALERT, ALL, ASSISTANT, BROWSE, Inbox, MAIN, NOTICE, PEOPLE, Reply, SEARCH, SIDEBAR, Space, THREAD};
 use crate::store::Store;
-use crate::view::{self, AccountView, AlertView, BrowseView, ConversationView, HitView, PersonView, Phase, SearchView, SidebarView, WorkspaceView};
+use crate::view::{
+    self, AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, HitView, PersonView, Phase, SearchView, SidebarView,
+    WorkspaceView,
+};
 use crate::{Config, Listener, Topic, time};
 
 /// How often the person's workspaces are loaded again (one may have been added or left).
@@ -49,6 +53,7 @@ pub enum Command {
     Meeting,
     OpenAlert(AlertView),
     OpenFile(String, String),
+    Assistant(Ask),
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -74,6 +79,8 @@ pub struct Views {
     pub notice: Option<String>,
     /// From every workspace, until the program takes them.
     pub alerts: Vec<AlertView>,
+    pub assistant: AssistantView,
+    pub draft: Option<AssistantDraft>,
 }
 
 impl Default for AccountView {
@@ -433,6 +440,7 @@ impl Core {
         let mut urls = Vec::new();
         let mut files = Vec::new();
         let mut alerts = Vec::new();
+        let mut drafts = Vec::new();
         for (tenant, space) in &mut self.spaces {
             alerts.append(&mut space.alerts);
             let in_front = current.as_deref() == Some(tenant.as_str());
@@ -445,11 +453,16 @@ impl Core {
                 notices.extend(space.notice.take());
                 urls.extend(space.opened_url.take());
                 files.extend(space.opened_file.take());
+                drafts.extend(space.assistant.draft.take());
             }
             space.dirty = 0;
         }
         for text in notices {
             self.say(text);
+        }
+        if let Some(draft) = drafts.pop() {
+            self.shared.views().draft = Some(draft);
+            self.dirty |= ASSISTANT;
         }
         if !alerts.is_empty() {
             self.shared.views().alerts.extend(alerts);
@@ -523,7 +536,8 @@ impl Core {
                     let notice = v.notice.take();
                     let alerts = std::mem::take(&mut v.alerts);
                     let account = std::mem::take(&mut v.account);
-                    *v = Views { account, notice, alerts, ..Default::default() };
+                    let draft = v.draft.take();
+                    *v = Views { account, notice, alerts, draft, ..Default::default() };
                 }
             }
         }
@@ -537,6 +551,7 @@ impl Core {
             (PEOPLE, Topic::People),
             (NOTICE, Topic::Notice),
             (ALERT, Topic::Alert),
+            (ASSISTANT, Topic::Assistant),
         ]
         .into_iter()
         .filter(|(flag, _)| dirty & flag != 0)
@@ -550,8 +565,14 @@ impl Core {
 
 fn on_space(space: &mut Space, command: Command, now: f64) {
     match command {
-        Command::Open(id) => space.open_channel(&id),
-        Command::OpenThread(id) => space.open_thread(&id, None),
+        Command::Open(id) => {
+            space.open_channel(&id);
+            space.assistant_make_room(false);
+        }
+        Command::OpenThread(id) => {
+            space.open_thread(&id, None);
+            space.assistant_make_room(true);
+        }
         Command::CloseThread => space.close_thread(),
         Command::Older(thread) => space.page_older(thread),
         Command::Newer(thread) => space.page_newer(thread),
@@ -565,7 +586,14 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::React(id, emoji) => space.react(&id, &emoji),
         Command::Act(name, input) => space.act(name, input),
         Command::Search(query, here) => space.run_search(&query, here),
-        Command::Reveal(id) => space.reveal(&id),
+        Command::Reveal(id) => {
+            space.reveal(&id);
+            space.assistant_make_room(false);
+            if space.thread.is_some() {
+                space.assistant_make_room(true);
+            }
+        }
+        Command::Assistant(ask) => space.assistant_ask(ask),
         Command::Browse(query) => space.browse(&query),
         Command::FindPeople(query) => space.find_people(&query),
         Command::OpenNew(name, input) => space.open_new(name, input),
@@ -577,6 +605,9 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
 
 fn fill(v: &mut Views, space: &Space, dirty: u16) {
     let ctx = space.ctx();
+    if dirty & ASSISTANT != 0 {
+        v.assistant = space.assistant_view();
+    }
     if dirty & SIDEBAR != 0 {
         v.sidebar = view::sidebar(&ctx, &space.name, space.open.as_deref());
     }

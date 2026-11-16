@@ -12,6 +12,7 @@ use std::time::Duration;
 use openbase_desktop::{ApiError, AppPerson, LiveEvent, PresenceSnapshot, PresenceState, WindowPage, WindowQuery};
 use serde_json::{Value, json};
 
+use crate::assistant::{Assistant, AssistantReply};
 use crate::backend::{Backend, why};
 use crate::conv::{Conv, Load};
 use crate::core::Input;
@@ -40,6 +41,7 @@ pub const BROWSE: u16 = 1 << 5;
 pub const PEOPLE: u16 = 1 << 6;
 pub const NOTICE: u16 = 1 << 7;
 pub const ALERT: u16 = 1 << 8;
+pub const ASSISTANT: u16 = 1 << 9;
 /// Older messages arriving live (after a reconnect) are not announced any more.
 const ALERT_WITHIN: i64 = 120;
 pub const ALL: u16 = u16::MAX;
@@ -71,6 +73,7 @@ type Answer<T> = Result<T, String>;
 
 #[allow(clippy::large_enum_variant)]
 pub enum Reply {
+    Assistant(AssistantReply),
     Me(Result<String, ApiError>),
     Sidebar(Answer<Value>),
     Detail(String, Answer<Value>),
@@ -180,6 +183,7 @@ pub struct Space {
     /// Pictures that could not be read with the link at hand; tried again with the next one.
     faces_failed: HashSet<String>,
     pub alerts: Vec<AlertView>,
+    pub assistant: Assistant,
     alerted: HashSet<String>,
     /// The window is in front and shows this workspace.
     in_front: bool,
@@ -248,6 +252,7 @@ impl Space {
             facing: HashSet::new(),
             faces_failed: HashSet::new(),
             alerts: Vec::new(),
+            assistant: Assistant::default(),
             alerted: HashSet::new(),
             in_front: false,
             dirty: ALL,
@@ -261,7 +266,20 @@ impl Space {
     }
 
     /// Runs `call` off the engine's thread and hands its reply back.
-    fn run(&self, call: impl FnOnce(&dyn Backend) -> Reply + Send + 'static) {
+    /// Work that answers more than once while it runs (an assistant's turn).
+    pub(crate) fn spawn(&self, work: impl FnOnce(&dyn Backend, &dyn Fn(Reply)) + Send + 'static) {
+        let (backend, inbox, tenant) = (Arc::clone(&self.backend), self.inbox.clone(), self.tenant.clone());
+        let spawned = std::thread::Builder::new().name("openteams-assistant".into()).spawn(move || {
+            work(backend.as_ref(), &|reply| {
+                let _ = inbox.send(Input::Reply(tenant.clone(), reply));
+            });
+        });
+        if let Err(e) = spawned {
+            log::warn!("no thread for the assistant: {e}");
+        }
+    }
+
+    pub(crate) fn run(&self, call: impl FnOnce(&dyn Backend) -> Reply + Send + 'static) {
         let (backend, inbox, tenant) = (Arc::clone(&self.backend), self.inbox.clone(), self.tenant.clone());
         let spawned = std::thread::Builder::new().name("openteams-call".into()).spawn(move || {
             let reply = call(backend.as_ref());
@@ -781,6 +799,7 @@ impl Space {
 
     pub fn receive(&mut self, reply: Reply, now: f64) {
         match reply {
+            Reply::Assistant(r) => self.assistant_came(r, now),
             Reply::Me(Ok(me)) => {
                 self.installed(true);
                 self.signed_in_as(me, now);
@@ -1257,6 +1276,7 @@ impl Space {
             return;
         }
         self.send_due(now);
+        self.assistant_tick(now);
         if !self.sidebar_busy && self.sidebar_due.is_some_and(|at| at <= now) {
             self.sidebar_due = None;
             self.sidebar_busy = true;

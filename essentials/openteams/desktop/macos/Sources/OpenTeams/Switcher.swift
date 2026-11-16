@@ -1,7 +1,21 @@
 import AppKit
 import SwiftUI
 
-/// ⌘K: jump to any conversation of the sidebar by a few letters of its name.
+/// What ⌘K can open: a conversation of the sidebar or a chat with the assistant.
+enum SwitchItem: Identifiable, Equatable {
+    case row(RowView)
+    case chat(AssistantChatRow)
+
+    var id: String {
+        switch self {
+        case .row(let r): return r.id
+        case .chat(let c): return AppModel.assistantTag(c.id)
+        }
+    }
+}
+
+/// ⌘K: jump to any conversation of the sidebar by a few letters of its name, or to a chat with
+/// the assistant by its title or what was said in it.
 struct Switcher: View {
     @Environment(AppModel.self) private var model
     @State private var query = ""
@@ -27,15 +41,18 @@ struct Switcher: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 2) {
-                        ForEach(Array(matches.enumerated()), id: \.element.id) { index, row in
+                        ForEach(Array(matches.enumerated()), id: \.element.id) { index, item in
                             Button {
                                 choice = index
                                 open()
                             } label: {
-                                SwitcherRow(row: row, chosen: index == choice, highlight: highlight)
+                                switch item {
+                                case .row(let row): SwitcherRow(row: row, chosen: index == choice, highlight: highlight)
+                                case .chat(let chat): ChatSwitcherRow(chat: chat, chosen: index == choice, highlight: highlight)
+                                }
                             }
                             .buttonStyle(.plain)
-                            .id(row.id)
+                            .id(item.id)
                             .onHover { if $0 { choose(index) } }
                         }
                     }
@@ -63,7 +80,11 @@ struct Switcher: View {
                 try? await Task.sleep(for: .milliseconds(40))
             }
         }
-        .onChange(of: query) { _, _ in choose(0) }
+        .onChange(of: query) { _, q in
+            choose(0)
+            let trimmed = q.trimmingCharacters(in: .whitespaces)
+            if model.assistant.available && trimmed.count >= 2 { model.engine.searchAssistantChats(query: trimmed) }
+        }
         .animation(.snappy(duration: 0.18), value: matches.map(\.id))
     }
 
@@ -74,9 +95,19 @@ struct Switcher: View {
 
     /// Unread first when nothing is typed; otherwise names that start with the letters, then
     /// names that contain them, then names whose words start with them in order.
-    private var matches: [RowView] {
+    private var matches: [SwitchItem] {
+        let typed = query.trimmingCharacters(in: .whitespaces)
+        let q = typed.lowercased().replacingOccurrences(of: "#", with: "")
+        if q.isEmpty { return rowMatches(q).map(SwitchItem.row) }
+        var chats = model.assistant.chats.filter { $0.title.lowercased().contains(q) }
+        if model.assistant.query.lowercased() == typed.lowercased() {
+            chats += model.assistant.found.filter { f in !chats.contains { $0.id == f.id } }
+        }
+        return rowMatches(q).map(SwitchItem.row) + chats.prefix(6).map(SwitchItem.chat)
+    }
+
+    private func rowMatches(_ q: String) -> [RowView] {
         let rows = model.rows
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased().replacingOccurrences(of: "#", with: "")
         if q.isEmpty {
             return rows.filter { $0.unread > 0 || $0.mentions > 0 } + rows.filter { $0.unread == 0 && $0.mentions == 0 }
         }
@@ -94,7 +125,10 @@ struct Switcher: View {
 
     private func open() {
         guard matches.indices.contains(choice) else { return }
-        model.engine.open(channel: matches[choice].id)
+        switch matches[choice] {
+        case .row(let row): model.engine.open(channel: row.id)
+        case .chat(let chat): model.engine.openAssistant(chat: chat.id)
+        }
         close()
     }
 
@@ -129,6 +163,35 @@ struct SwitcherRow: View {
             if row.mentions > 0 || row.unread > 0 {
                 Badge(count: row.mentions > 0 ? row.mentions : row.unread)
             }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background {
+            if chosen {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.accentColor)
+                    .matchedGeometryEffect(id: "chosen", in: highlight)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+struct ChatSwitcherRow: View {
+    let chat: AssistantChatRow
+    let chosen: Bool
+    let highlight: Namespace.ID
+
+    var body: some View {
+        HStack(spacing: 10) {
+            AssistantMark(size: 20).frame(width: 22)
+            Text(chat.title)
+                .foregroundStyle(chosen ? .white : .primary)
+                .lineLimit(1)
+            Text("Chat").font(.caption).foregroundStyle(chosen ? .white.opacity(0.8) : .secondary)
+            Spacer()
+            if chat.waiting > 0 { WaitingBadge(count: chat.waiting) }
+            Text(chat.when).font(.caption).foregroundStyle(chosen ? .white.opacity(0.8) : .secondary)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)

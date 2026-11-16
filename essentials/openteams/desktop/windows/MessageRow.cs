@@ -270,6 +270,7 @@ internal sealed class MessageRow : UserControl
             Clipboard.SetContent(data);
         });
         Add(m.Pinned ? "Nicht mehr anheften" : "Anheften", "\uE840", () => Model.Engine.Pin(m.Id, !m.Pinned));
+        if (Model.Assistant.Available && !m.Notice) Add($"{Model.Assistant.Name} dazu fragen", "\uE99A", () => Model.Engine.AskAssistantAbout(m.Id));
         if (m.Mine && !m.Notice)
         {
             menu.Items.Add(new MenuFlyoutSeparator());

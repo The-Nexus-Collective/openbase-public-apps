@@ -4,7 +4,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use openbase_desktop::{ApiError, AppClient, AppPerson, Desktop, LiveEvent, PresenceSnapshot, PresenceState, WindowPage, WindowQuery};
+use openbase_desktop::assistant::{self, Action, Thread, ThreadSummary};
+use openbase_desktop::{
+    ApiError, AppClient, AppPerson, ClientCall, Desktop, LiveEvent, PresenceSnapshot, PresenceState, TurnEvent, WindowContext, WindowPage,
+    WindowQuery, WindowResult,
+};
 use serde_json::Value;
 
 use crate::model::Found;
@@ -27,7 +31,44 @@ pub trait Backend: Send + Sync {
     fn person_image(&self, link: &str) -> Result<Vec<u8>>;
     /// Stores a file for one of the app's file fields; answers the file reference.
     fn upload(&self, collection: &str, field: &str, name: &str, content_type: &str, bytes: &[u8]) -> Result<Value>;
+
+    // The person's own assistant of the workspace, the same as on the web.
+
+    /// `None` until the person names it.
+    fn assistant_name(&self) -> Result<Option<String>> {
+        Err(ApiError::NotFound)
+    }
+    fn assistant_threads(&self, _query: &str) -> Result<Vec<ThreadSummary>> {
+        Err(ApiError::NotFound)
+    }
+    fn assistant_waiting(&self) -> Result<Vec<Action>> {
+        Err(ApiError::NotFound)
+    }
+    /// A thread with what was said in it; `None` starts a new one.
+    fn assistant_thread(&self, _id: Option<&str>) -> Result<Thread> {
+        Err(ApiError::NotFound)
+    }
+    /// One message of the person and everything the assistant does for it; blocks.
+    fn assistant_turn(
+        &self,
+        _thread: &str,
+        _text: &str,
+        _window: &mut dyn FnMut() -> WindowContext,
+        _run: &mut WindowRun<'_>,
+        _on: &mut dyn FnMut(TurnEvent),
+    ) -> Result<()> {
+        Err(ApiError::NotFound)
+    }
+    fn assistant_stop(&self, _thread: &str) -> Result<()> {
+        Err(ApiError::NotFound)
+    }
+    /// Answers how the change ended: `executed`, `failed`, `rejected` or `gone`.
+    fn assistant_decide(&self, _action: &str, _approve: bool) -> Result<String> {
+        Err(ApiError::NotFound)
+    }
 }
+
+pub type WindowRun<'a> = dyn FnMut(&[ClientCall]) -> Vec<WindowResult> + 'a;
 
 pub const SLUG: &str = "openteams";
 
@@ -82,6 +123,44 @@ impl Backend for Server {
 
     fn upload(&self, collection: &str, field: &str, name: &str, content_type: &str, bytes: &[u8]) -> Result<Value> {
         self.client.upload(collection, field, name, content_type, bytes)
+    }
+
+    fn assistant_name(&self) -> Result<Option<String>> {
+        self.desktop.call(&self.tenant, |api, t| api.assistant_name(t))
+    }
+
+    fn assistant_threads(&self, query: &str) -> Result<Vec<ThreadSummary>> {
+        self.desktop.call(&self.tenant, |api, t| api.threads(t, query))
+    }
+
+    fn assistant_waiting(&self) -> Result<Vec<Action>> {
+        self.desktop.call(&self.tenant, |api, t| api.waiting(t))
+    }
+
+    fn assistant_thread(&self, id: Option<&str>) -> Result<Thread> {
+        self.desktop.call(&self.tenant, |api, t| match id {
+            Some(id) => api.thread(t, id),
+            None => api.open_thread(t, None),
+        })
+    }
+
+    fn assistant_turn(
+        &self,
+        thread: &str,
+        text: &str,
+        window: &mut dyn FnMut() -> WindowContext,
+        run: &mut WindowRun<'_>,
+        on: &mut dyn FnMut(TurnEvent),
+    ) -> Result<()> {
+        assistant::talk(&self.desktop, &self.tenant, thread, text, window, run, on)
+    }
+
+    fn assistant_stop(&self, thread: &str) -> Result<()> {
+        self.desktop.call(&self.tenant, |api, t| api.stop_turn(t, thread))
+    }
+
+    fn assistant_decide(&self, action: &str, approve: bool) -> Result<String> {
+        self.desktop.call(&self.tenant, |api, t| api.decide(t, action, approve))
     }
 
     /// The app's word search, which [`AppClient`] does not offer: one app session for the call,

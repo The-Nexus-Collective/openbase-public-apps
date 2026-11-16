@@ -11,8 +11,12 @@ use std::time::Duration;
 use openbase_desktop::{ApiError, AppPerson, LiveChange, LiveEvent, PresenceSnapshot, PresenceState, WindowPage, WindowQuery};
 use serde_json::{Value, json};
 
-use crate::backend::{Backend, Result};
+use openbase_desktop::assistant::{Action, Thread, ThreadSummary};
+use openbase_desktop::{TurnEvent, WindowContext};
+
+use crate::backend::{Backend, Result, WindowRun};
 use crate::model::{Found, Hit};
+use crate::sample_assistant::SampleAssistant;
 
 pub const ME: &str = "p-anna";
 pub const BUSY: &str = "c-produkt";
@@ -211,6 +215,7 @@ impl Dice {
 
 pub struct Demo {
     world: Arc<Mutex<World>>,
+    pub assistant: SampleAssistant,
 }
 
 fn at(millis: i64) -> String {
@@ -607,7 +612,7 @@ impl Demo {
         if let Err(e) = spawned {
             log::warn!("no thread for the sample colleague: {e}");
         }
-        Demo { world }
+        Demo { world, assistant: SampleAssistant::new() }
     }
 
     fn world(&self) -> std::sync::MutexGuard<'_, World> {
@@ -664,6 +669,41 @@ fn colleague_writes(world: &Arc<Mutex<World>>) {
 impl Backend for Demo {
     fn me(&self) -> Result<String> {
         Ok(ME.into())
+    }
+
+    fn assistant_name(&self) -> Result<Option<String>> {
+        Ok(None)
+    }
+
+    fn assistant_threads(&self, query: &str) -> Result<Vec<ThreadSummary>> {
+        Ok(self.assistant.threads(query))
+    }
+
+    fn assistant_waiting(&self) -> Result<Vec<Action>> {
+        Ok(self.assistant.waiting())
+    }
+
+    fn assistant_thread(&self, id: Option<&str>) -> Result<Thread> {
+        self.assistant.thread(id)
+    }
+
+    fn assistant_turn(
+        &self,
+        thread: &str,
+        text: &str,
+        window: &mut dyn FnMut() -> WindowContext,
+        run: &mut WindowRun<'_>,
+        on: &mut dyn FnMut(TurnEvent),
+    ) -> Result<()> {
+        self.assistant.turn(thread, text, window, run, on)
+    }
+
+    fn assistant_stop(&self, _thread: &str) -> Result<()> {
+        Ok(())
+    }
+
+    fn assistant_decide(&self, action: &str, approve: bool) -> Result<String> {
+        Ok(self.assistant.decide(action, approve))
     }
 
     fn action(&self, name: &str, input: &Value, _key: Option<&str>) -> Result<Value> {

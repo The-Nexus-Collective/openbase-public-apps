@@ -19,6 +19,7 @@ internal sealed class Model
     public SearchView Search { get; private set; }
     public BrowseView[] Browse { get; private set; } = [];
     public PersonView[] Found { get; private set; } = [];
+    public AssistantView Assistant { get; private set; }
 
     public event Action? AccountChanged;
     public event Action? SidebarChanged;
@@ -27,6 +28,9 @@ internal sealed class Model
     public event Action? SearchChanged;
     public event Action? BrowseChanged;
     public event Action? PeopleChanged;
+    public event Action? AssistantChanged;
+    /// A draft the assistant wrote, for the composer of the conversation or thread.
+    public event Action<AssistantDraft>? DraftReady;
     public event Action<string>? Notice;
     public event Action<AlertView[]>? Alerts;
     /// Brings the window to the front.
@@ -47,6 +51,7 @@ internal sealed class Model
         Account = Engine.Account();
         Sidebar = Engine.Sidebar();
         Search = Engine.SearchResults();
+        Assistant = Engine.Assistant();
         bridge = new Bridge(ui, this);
         Engine.Listen(bridge);
     }
@@ -68,6 +73,11 @@ internal sealed class Model
                     var alerts = Engine.TakeAlerts();
                     if (alerts.Length > 0) Alerts?.Invoke(alerts);
                     break;
+                case Topic.Assistant:
+                    Assistant = Engine.Assistant();
+                    AssistantChanged?.Invoke();
+                    if (Engine.TakeAssistantDraft() is AssistantDraft draft) DraftReady?.Invoke(draft);
+                    break;
                 case Topic.Notice:
                     var text = Engine.TakeNotice();
                     if (text != null) Notice?.Invoke(text);
@@ -77,6 +87,29 @@ internal sealed class Model
     }
 
     public void Say(string text) => Notice?.Invoke(text);
+
+    public const string AssistantNew = "assistant:new";
+    public const string AssistantAll = "assistant:all";
+
+    /// The sidebar's tag of the assistant (none) or of one of its chats.
+    public static string AssistantTag(string? chat) => chat == null ? "assistant" : "assistant:chat:" + chat;
+
+    /// What the sidebar shows selected.
+    public string? Selection => Assistant.Place switch
+    {
+        AssistantPlace.Chat => Assistant.Chat.Id is string id ? AssistantTag(id) : AssistantNew,
+        AssistantPlace.All => AssistantAll,
+        _ => Sidebar.Selected,
+    };
+
+    public void Select(string tag)
+    {
+        if (tag == AssistantNew) Engine.NewAssistantChat();
+        else if (tag == AssistantAll) Engine.AllAssistantChats();
+        else if (tag == AssistantTag(null)) Engine.OpenAssistant(null);
+        else if (tag.StartsWith("assistant:chat:")) Engine.OpenAssistant(tag["assistant:chat:".Length..]);
+        else Engine.Open(tag);
+    }
 
     public void Edit(string message) => EditRequested?.Invoke(message);
 

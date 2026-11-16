@@ -137,6 +137,12 @@ struct Composer: View {
             text = note.object as? String ?? ""
             editor.focus()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .assistantDraft)) { note in
+            guard let draft = note.object as? AssistantDraft, draft.thread == thread else { return }
+            let kept = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            withAnimation(.easeOut(duration: 0.2)) { text = kept.isEmpty ? draft.text : kept + "\n\n" + draft.text }
+            editor.focus()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .tourFormat)) { note in
             guard !thread else { return }
             formatting = note.object as? Bool ?? false

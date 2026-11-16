@@ -271,6 +271,11 @@ internal sealed class Composer : UserControl
         FocusText();
     }
 
+    public void AddDraft(string text)
+    {
+        SetText(box.Text.Trim().Length == 0 ? text : box.Text.TrimEnd() + "\r\r" + text);
+    }
+
     public void Formatting(bool shown)
     {
         formatToggle.IsChecked = shown;

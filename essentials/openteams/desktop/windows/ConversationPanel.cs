@@ -269,5 +269,8 @@ internal sealed class ConversationPanel : UserControl
 
     public void Compose(string text) => composer.SetText(text);
 
+    /// A draft of the assistant: into the composer, after what the person had begun.
+    public void Draft(string text) => composer.AddDraft(text.Replace("\r\n", "\n").Replace('\n', '\r'));
+
     public void Formatting(bool shown) => composer.Formatting(shown);
 }

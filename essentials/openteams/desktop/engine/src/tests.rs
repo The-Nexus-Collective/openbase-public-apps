@@ -220,3 +220,77 @@ fn a_workspace_without_openteams_stays_out_of_the_rail() {
         until(&engine, &rx, "still in the workspace with OpenTeams", |e| Some(e.account()).filter(|a| a.current.as_deref() == Some(demo::WORKSPACE)));
     assert_eq!(account.workspaces.len(), 1);
 }
+
+#[test]
+fn the_assistant_is_a_contact_with_its_recent_chats() {
+    let (engine, rx) = demo();
+    let a = until(&engine, &rx, "the assistant's chats", |e| Some(e.assistant()).filter(|a| a.available && !a.chats.is_empty()));
+    assert_eq!(a.name, "Assistent");
+    assert_eq!(a.chats[0].title, "Design-Review vorbereiten");
+    assert_eq!(a.chats[0].waiting, 1);
+    assert_eq!(a.waiting, 1);
+
+    engine.open_assistant(None);
+    let chat = until(&engine, &rx, "the newest chat", |e| {
+        Some(e.assistant()).filter(|a| a.place == view::AssistantPlace::Chat && !a.chat.loading && !a.chat.lines.is_empty())
+    });
+    assert!(chat.chats[0].selected);
+    assert_eq!(chat.chat.pending.len(), 1);
+
+    engine.decide_assistant(chat.chat.pending[0].id.clone(), true);
+    let done = until(&engine, &rx, "the decision", |e| {
+        Some(e.assistant()).filter(|a| a.chat.pending.is_empty() && a.waiting == 0 && a.chat.lines.len() == 3)
+    });
+    assert!(done.chat.lines[2].spans.iter().any(|s| s.text.contains("angelegt")));
+
+    engine.new_assistant_chat();
+    until(&engine, &rx, "a new chat", |e| Some(e.assistant()).filter(|a| a.chat.id.is_none() && a.chat.lines.is_empty()));
+    engine.send_to_assistant("Was kannst du hier?".into());
+    let started =
+        until(&engine, &rx, "the reply", |e| Some(e.assistant()).filter(|a| a.chat.id.is_some() && !a.chat.busy && a.chat.lines.len() == 2));
+    assert_eq!(started.chat.lines[1].kind, view::AssistantLineKind::Reply);
+    let listed = until(&engine, &rx, "the new chat in the list", |e| Some(e.assistant()).filter(|a| a.chats.len() == 4));
+    assert_eq!(listed.chats[0].title, "Was kannst du hier?");
+
+    engine.open(demo::BUSY.into());
+    until(&engine, &rx, "the channel in front", |e| Some(e.assistant()).filter(|a| a.place == view::AssistantPlace::Hidden));
+}
+
+#[test]
+fn beside_a_conversation_the_assistant_reads_it_and_drafts_a_reply() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the assistant", |e| Some(e.assistant()).filter(|a| a.available));
+    let conv = until(&engine, &rx, "the first channel", |e| e.conversation().filter(|c| c.fresh && !c.messages.is_empty()));
+    engine.open_thread(conv.messages[0].id.clone());
+    until(&engine, &rx, "a thread", |e| e.thread());
+
+    engine.toggle_assistant_beside();
+    let a = until(&engine, &rx, "the assistant beside", |e| Some(e.assistant()).filter(|a| a.place == view::AssistantPlace::Beside));
+    assert_eq!(a.chat.context.as_deref(), Some("#allgemein"));
+    until(&engine, &rx, "the thread closed", |e| e.thread().is_none().then_some(()));
+
+    engine.send_to_assistant("Fass zusammen".into());
+    let summary = until(&engine, &rx, "the summary", |e| Some(e.assistant()).filter(|a| !a.chat.busy && a.chat.lines.len() == 2));
+    assert!(summary.chat.lines[1].spans.iter().any(|s| s.text.contains("Nachrichten gelesen")), "it read the channel: {:?}", summary.chat.lines[1]);
+
+    engine.send_to_assistant("Entwirf eine Antwort".into());
+    let draft = until(&engine, &rx, "the draft", |e| e.take_assistant_draft());
+    assert!(!draft.thread && draft.text.starts_with("Danke euch"));
+    let a = until(&engine, &rx, "the step", |e| Some(e.assistant()).filter(|a| !a.chat.busy && a.chat.lines.len() == 4));
+    assert_eq!(a.chat.lines[3].steps[0].state, view::StepState::Done);
+
+    engine.toggle_assistant_beside();
+    until(&engine, &rx, "hidden again", |e| Some(e.assistant()).filter(|a| a.place == view::AssistantPlace::Hidden));
+    engine.toggle_assistant_beside();
+    let again = until(&engine, &rx, "the same chat again", |e| Some(e.assistant()).filter(|a| a.place == view::AssistantPlace::Beside));
+    assert_eq!(again.chat.lines.len(), 4, "the chat beside the same conversation stays");
+}
+
+#[test]
+fn chats_with_the_assistant_are_found_by_what_was_said() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the assistant", |e| Some(e.assistant()).filter(|a| a.available));
+    engine.search_assistant_chats("tastatur".into());
+    let found = until(&engine, &rx, "a chat", |e| Some(e.assistant()).filter(|a| !a.searching && a.query == "tastatur"));
+    assert_eq!(found.found.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), ["Barrierefreiheit vor dem Release"]);
+}

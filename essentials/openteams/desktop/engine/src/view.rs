@@ -369,6 +369,113 @@ pub struct BrowseView {
     pub joined: bool,
 }
 
+/// Where the assistant shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, uniffi::Enum)]
+pub enum AssistantPlace {
+    #[default]
+    Hidden,
+    /// A chat in the main pane, like a direct message.
+    Chat,
+    /// Every chat, searchable, in the main pane.
+    All,
+    /// Beside the open conversation, where a thread would be: it sees what is open there.
+    Beside,
+}
+
+/// One of the person's chats with the assistant.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AssistantChatRow {
+    pub id: String,
+    pub title: String,
+    pub when: String,
+    /// A reply is being written.
+    pub running: bool,
+    /// Changes that wait for the person's decision.
+    pub waiting: u32,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AssistantLineKind {
+    Mine,
+    Reply,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum StepState {
+    Running,
+    Done,
+    Failed,
+    Waiting,
+}
+
+/// Something the assistant did on the way to its reply.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AssistantStepView {
+    pub label: String,
+    pub state: StepState,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AssistantLineView {
+    pub id: String,
+    pub kind: AssistantLineKind,
+    pub spans: Vec<Span>,
+    pub steps: Vec<AssistantStepView>,
+    /// Still being written.
+    pub streaming: bool,
+}
+
+/// A change the assistant prepared that runs only when the person allows it.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AssistantPendingView {
+    pub id: String,
+    pub summary: String,
+    /// The decision went out; the answer is awaited.
+    pub deciding: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
+pub struct AssistantChatView {
+    /// None until the first message starts the chat on the server.
+    pub id: Option<String>,
+    pub title: String,
+    pub lines: Vec<AssistantLineView>,
+    pub pending: Vec<AssistantPendingView>,
+    pub busy: bool,
+    pub loading: bool,
+    /// What it sees beside a conversation ("#produkt", "Thread in #produkt").
+    pub context: Option<String>,
+    /// The message the person asked about, shown above the chat.
+    pub about: Option<MessageView>,
+    pub placeholder: String,
+}
+
+/// A message the assistant wrote for the person, for the composer; they send it themselves.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AssistantDraft {
+    pub thread: bool,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
+pub struct AssistantView {
+    /// The workspace has the assistant for the person.
+    pub available: bool,
+    pub name: String,
+    pub place: AssistantPlace,
+    /// The person's chats, newest first.
+    pub chats: Vec<AssistantChatRow>,
+    pub chat: AssistantChatView,
+    /// Chats found for `query`, in the list of all chats and in the quick switcher.
+    pub query: String,
+    pub found: Vec<AssistantChatRow>,
+    pub searching: bool,
+    /// Changes waiting across all chats.
+    pub waiting: u32,
+}
+
 const PALETTE: [u32; 10] = [0x4F46E5, 0x0EA5E9, 0x10B981, 0xF59E0B, 0xEF4444, 0xEC4899, 0x8B5CF6, 0x14B8A6, 0xF97316, 0x64748B];
 
 /// A colour that stays the same for one person or workspace on every computer.

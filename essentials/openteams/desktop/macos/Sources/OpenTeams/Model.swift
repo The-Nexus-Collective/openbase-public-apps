@@ -17,6 +17,7 @@ final class AppModel {
     var conversation: ConversationView?
     var thread: ConversationView?
     var search: SearchView
+    var assistant: AssistantView
     var browse: [BrowseView] = []
     var found: [PersonView] = []
     var notice: String?
@@ -41,6 +42,7 @@ final class AppModel {
         account = engine.account()
         sidebar = engine.sidebar()
         search = engine.searchResults()
+        assistant = engine.assistant()
         bridge.model = self
         engine.listen(listener: bridge)
         observeFocus()
@@ -70,6 +72,16 @@ final class AppModel {
                 if let text = engine.takeNotice() { say(text) }
             case .alert:
                 for alert in engine.takeAlerts() { Notifier.shared.post(alert) }
+            case .assistant:
+                let next = engine.assistant()
+                if (assistant.place == .beside) != (next.place == .beside) {
+                    withAnimation(Motion.reduced ? .easeOut(duration: 0.15) : .snappy(duration: 0.28)) { assign(\.assistant, next) }
+                } else {
+                    assign(\.assistant, next)
+                }
+                if let draft = engine.takeAssistantDraft() {
+                    NotificationCenter.default.post(name: .assistantDraft, object: draft)
+                }
             }
         }
     }
@@ -120,9 +132,39 @@ final class AppModel {
         }
     }
 
-    var threadOpen: Bool {
-        get { thread != nil }
-        set { if !newValue { engine.closeThread() } }
+    /// The column at the right: a thread, or the assistant beside the conversation.
+    var sideOpen: Bool {
+        get { thread != nil || assistant.place == .beside }
+        set {
+            guard !newValue else { return }
+            if assistant.place == .beside { engine.closeAssistant() }
+            if thread != nil { engine.closeThread() }
+        }
+    }
+
+    var assistantInMain: Bool { assistant.place == .chat || assistant.place == .all }
+
+    static let assistantNew = "assistant:new"
+    static let assistantAll = "assistant:all"
+
+    /// The sidebar's tag of the assistant (none) or of one of its chats.
+    static func assistantTag(_ chat: String?) -> String { chat.map { "assistant:chat:\($0)" } ?? "assistant" }
+
+    /// What the sidebar shows selected.
+    var selection: String? {
+        switch assistant.place {
+        case .chat: return assistant.chat.id.map { Self.assistantTag($0) } ?? Self.assistantNew
+        case .all: return Self.assistantAll
+        case .hidden, .beside: return sidebar.selected
+        }
+    }
+
+    func select(_ tag: String) {
+        if tag == Self.assistantNew { engine.newAssistantChat() }
+        else if tag == Self.assistantAll { engine.allAssistantChats() }
+        else if tag == Self.assistantTag(nil) { engine.openAssistant(chat: nil) }
+        else if tag.hasPrefix("assistant:chat:") { engine.openAssistant(chat: String(tag.dropFirst("assistant:chat:".count))) }
+        else { engine.open(channel: tag) }
     }
 }
 

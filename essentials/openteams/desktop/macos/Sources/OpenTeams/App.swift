@@ -31,6 +31,13 @@ struct OpenTeamsApp: App {
                 Button("Nächstes ungelesenes Gespräch") { model.move(1, unread: true) }
                     .keyboardShortcut(.downArrow, modifiers: [.option, .shift])
                 Divider()
+                Button("Assistent neben dem Gespräch") { model.engine.toggleAssistantBeside() }
+                    .keyboardShortcut("j", modifiers: .command)
+                    .disabled(!model.assistant.available)
+                Button("Neuer Chat mit dem Assistenten") { model.engine.newAssistantChat() }
+                    .keyboardShortcut("j", modifiers: [.command, .shift])
+                    .disabled(!model.assistant.available)
+                Divider()
                 Button("Thread schließen") { model.engine.closeThread() }
                     .keyboardShortcut(.escape, modifiers: [])
                     .disabled(model.thread == nil)

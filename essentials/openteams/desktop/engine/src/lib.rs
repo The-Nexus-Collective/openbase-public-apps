@@ -14,6 +14,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod assistant;
 mod backend;
 mod conv;
 mod core;
@@ -21,6 +22,7 @@ pub mod demo;
 pub mod format;
 pub mod model;
 mod outbox;
+mod sample_assistant;
 mod space;
 mod store;
 mod time;
@@ -31,8 +33,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::json;
 
+use crate::assistant::Ask;
 use crate::core::{Command, Input, Shared};
-use crate::view::{AccountView, AlertView, BrowseView, ConversationView, PersonView, SearchView, SidebarView};
+use crate::view::{AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, SearchView, SidebarView};
 
 uniffi::setup_scaffolding!();
 
@@ -61,6 +64,8 @@ pub enum Topic {
     Notice,
     /// New alerts wait in `take_alerts`.
     Alert,
+    /// The assistant's view, or a draft waiting in `take_assistant_draft`.
+    Assistant,
 }
 
 /// What the program hears from the engine, on the engine's thread: it hops to its UI thread.
@@ -297,6 +302,63 @@ impl Engine {
 
     pub fn start_meeting(&self) {
         self.send(Command::Meeting);
+    }
+
+    pub fn assistant(&self) -> AssistantView {
+        self.shared.views().assistant.clone()
+    }
+
+    /// A draft the assistant put into the composer, once: the program puts it into the composer
+    /// of the open conversation (or thread) for the person to send.
+    pub fn take_assistant_draft(&self) -> Option<AssistantDraft> {
+        self.shared.views().draft.take()
+    }
+
+    /// Opens a chat with the assistant in the main pane; none opens the newest one.
+    pub fn open_assistant(&self, chat: Option<String>) {
+        self.send(Command::Assistant(Ask::Open(chat)));
+    }
+
+    pub fn new_assistant_chat(&self) {
+        self.send(Command::Assistant(Ask::New));
+    }
+
+    /// Every chat with the assistant, searchable, in the main pane.
+    pub fn all_assistant_chats(&self) {
+        self.send(Command::Assistant(Ask::All));
+    }
+
+    /// Shows the assistant beside the open conversation, where it sees what is open there; when
+    /// it shows there already, hides it.
+    pub fn toggle_assistant_beside(&self) {
+        self.send(Command::Assistant(Ask::Beside));
+    }
+
+    /// A new chat beside the conversation about one of its messages.
+    pub fn ask_assistant_about(&self, message: String) {
+        self.send(Command::Assistant(Ask::About(message)));
+    }
+
+    pub fn close_assistant(&self) {
+        self.send(Command::Assistant(Ask::Close));
+    }
+
+    pub fn send_to_assistant(&self, text: String) {
+        self.send(Command::Assistant(Ask::Send(model::lines(&text))));
+    }
+
+    pub fn stop_assistant(&self) {
+        self.send(Command::Assistant(Ask::Stop));
+    }
+
+    /// The person's decision on a change the assistant prepared.
+    pub fn decide_assistant(&self, action: String, approve: bool) {
+        self.send(Command::Assistant(Ask::Decide(action, approve)));
+    }
+
+    /// Finds chats by their title and what was said in them.
+    pub fn search_assistant_chats(&self, query: String) {
+        self.send(Command::Assistant(Ask::Search(query)));
     }
 }
 
