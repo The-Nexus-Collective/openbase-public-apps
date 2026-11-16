@@ -119,5 +119,6 @@ on). `build.sh ios out` archives the App Store build for `OPENTEAMS_IOS_TEAM`; t
 (`group.<bundle>`), the keychain group (`one.openbase.shared`) and push need to be enabled for
 the bundle identifier in the Apple developer account, and the team needs at least one registered
 device: Xcode signs the archive for development first and only signs for the App Store when it
-exports it, and a development profile needs a device. Openbase.one sends pushes with the APNs key
+exports it, and a development profile needs a device (the workflow's `device` input registers
+one by its UDID). Openbase.one sends pushes with the APNs key
 in `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID`.
