@@ -205,7 +205,8 @@ impl Core {
             Account::Demo => {
                 self.phase = Phase::Ready;
                 self.person = Some("Anna Becker".into());
-                self.workspaces = vec![(demo::WORKSPACE.into(), demo::WORKSPACE_NAME.into())];
+                self.workspaces = vec![(demo::WORKSPACE.into(), demo::WORKSPACE_NAME.into()), (demo::BARE.into(), demo::BARE_NAME.into())];
+                self.start_all();
                 self.show(demo::WORKSPACE);
             }
             Account::Server(desktop) => {
@@ -225,8 +226,55 @@ impl Core {
         self.phase = Phase::Ready;
         self.person = Some(desktop.person().display().to_string());
         self.workspaces = desktop.workspaces().into_iter().map(|w| (w.tenant_id, w.name)).collect();
-        if let Some(w) = desktop.last_workspace() {
-            self.show(&w.tenant_id);
+        self.start_all();
+        let last = desktop.last_workspace().map(|w| w.tenant_id).filter(|t| self.has_openteams(t));
+        if let Some(tenant) = last.or_else(|| self.usable().into_iter().next()) {
+            self.show(&tenant);
+        }
+    }
+
+    /// Every workspace runs, so it is known where OpenTeams is installed, and badges and
+    /// notifications come from all of them.
+    fn start_all(&mut self) {
+        let tenants: Vec<String> = self.workspaces.iter().map(|w| w.0.clone()).collect();
+        for tenant in tenants {
+            self.start(&tenant);
+        }
+    }
+
+    fn start(&mut self, tenant: &str) {
+        let Some(name) = self.workspaces.iter().find(|w| w.0 == tenant).map(|w| w.1.clone()) else {
+            return;
+        };
+        if self.spaces.contains_key(tenant) {
+            return;
+        }
+        let backend: Arc<dyn Backend> = match &self.account {
+            Account::Demo if tenant == demo::BARE => Arc::new(demo::Bare),
+            Account::Demo => Arc::new(Demo::new()),
+            Account::Server(desktop) => Arc::new(Server::new(Arc::clone(desktop), tenant)),
+        };
+        let mut space = Space::start(tenant, &name, backend, self.inbox.clone(), Arc::clone(&self.store));
+        space.files = self.files.join(crate::space::safe(tenant));
+        self.spaces.insert(tenant.to_string(), space);
+    }
+
+    /// False only once a workspace answered that OpenTeams is not installed there.
+    fn has_openteams(&self, tenant: &str) -> bool {
+        self.spaces.get(tenant).is_none_or(|s| !s.not_installed)
+    }
+
+    /// The workspaces shown: those with OpenTeams, in the order of the account.
+    fn usable(&self) -> Vec<String> {
+        self.workspaces.iter().map(|w| w.0.clone()).filter(|t| self.has_openteams(t)).collect()
+    }
+
+    /// Leaves a workspace without OpenTeams for one with it, when there is one.
+    fn leave_if_not_installed(&mut self) {
+        if self.current.as_deref().is_some_and(|c| !self.has_openteams(c))
+            && let Some(other) = self.usable().into_iter().next()
+        {
+            self.show(&other);
         }
     }
 
@@ -239,18 +287,10 @@ impl Core {
 
     /// Brings a workspace to the front, starting it the first time.
     fn show(&mut self, tenant: &str) {
-        let Some(name) = self.workspaces.iter().find(|w| w.0 == tenant).map(|w| w.1.clone()) else {
+        if !self.workspaces.iter().any(|w| w.0 == tenant) {
             return;
-        };
-        if !self.spaces.contains_key(tenant) {
-            let backend: Arc<dyn Backend> = match &self.account {
-                Account::Demo => Arc::new(Demo::new()),
-                Account::Server(desktop) => Arc::new(Server::new(Arc::clone(desktop), tenant)),
-            };
-            let mut space = Space::start(tenant, &name, backend, self.inbox.clone(), Arc::clone(&self.store));
-            space.files = self.files.join(crate::space::safe(tenant));
-            self.spaces.insert(tenant.to_string(), space);
         }
+        self.start(tenant);
         if let Account::Server(desktop) = &self.account {
             desktop.set_last_workspace(tenant);
         }
@@ -280,6 +320,7 @@ impl Core {
                 if let Some(space) = self.spaces.get_mut(&tenant) {
                     space.receive(reply, now);
                 }
+                self.leave_if_not_installed();
             }
             Input::SignedIn(Ok(())) => {
                 if let Account::Server(desktop) = &self.account {
@@ -299,11 +340,16 @@ impl Core {
                 }
                 let known: Vec<String> = self.workspaces.iter().map(|w| w.0.clone()).collect();
                 self.spaces.retain(|t, _| known.contains(t));
-                if self.current.as_ref().is_none_or(|c| !known.contains(c))
-                    && let Some(first) = known.first()
-                {
-                    self.show(first);
+                self.start_all();
+                for space in self.spaces.values() {
+                    space.probe();
                 }
+                if self.current.as_ref().is_none_or(|c| !known.contains(c))
+                    && let Some(first) = self.usable().into_iter().next()
+                {
+                    self.show(&first);
+                }
+                self.leave_if_not_installed();
                 self.dirty |= ACCOUNT;
             }
             Input::Refreshed(Err(ApiError::Unauthorized)) => self.signed_out(),
@@ -330,7 +376,11 @@ impl Core {
                 }
                 self.signed_out();
             }
-            Command::Workspace(tenant) => self.show(&tenant),
+            Command::Workspace(tenant) => {
+                if self.has_openteams(&tenant) {
+                    self.show(&tenant);
+                }
+            }
             Command::Focused(focused) => self.focused = focused,
             Command::OpenAlert(alert) => {
                 if self.spaces.contains_key(&alert.workspace) {
@@ -438,6 +488,7 @@ impl Core {
             workspaces: self
                 .workspaces
                 .iter()
+                .filter(|(id, _)| self.has_openteams(id) || self.current.as_ref() == Some(id) && self.usable().is_empty())
                 .map(|(id, name)| WorkspaceView {
                     id: id.clone(),
                     name: name.clone(),

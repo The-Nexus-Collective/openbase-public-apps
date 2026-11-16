@@ -43,7 +43,7 @@ fn until<T>(engine: &Engine, rx: &Receiver<Vec<Topic>>, what: &str, ready: impl 
 fn the_sample_workspace_opens_on_its_first_channel() {
     let (engine, rx) = demo();
     let account = until(&engine, &rx, "the account", |e| Some(e.account()).filter(|a| a.phase == Phase::Ready && a.current.is_some()));
-    assert_eq!(account.workspaces.len(), 1);
+    assert_eq!(account.current.as_deref(), Some(demo::WORKSPACE));
     let sidebar = until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
     assert_eq!(sidebar.sections.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["channels", "direct"]);
     let conv = until(&engine, &rx, "the first channel", |e| e.conversation().filter(|c| c.fresh && !c.messages.is_empty()));
@@ -169,10 +169,25 @@ fn profile_pictures_come_to_this_computer_and_the_initials_stay_without_one() {
     let (engine, rx) = demo();
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
     engine.open(demo::BUSY.into());
-    let authors = |e: &Engine| e.conversation().filter(|c| c.channel == demo::BUSY).map(|c| c.messages.iter().map(|m| m.author.clone()).collect::<Vec<_>>());
+    let authors =
+        |e: &Engine| e.conversation().filter(|c| c.channel == demo::BUSY).map(|c| c.messages.iter().map(|m| m.author.clone()).collect::<Vec<_>>());
     let dana = until(&engine, &rx, "Dana's picture", |e| authors(e)?.into_iter().find(|a| a.name == "Dana Yilmaz" && a.image.is_some()));
     let png = std::fs::read(dana.image.as_deref().unwrap()).expect("the picture is on disk");
     assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "a PNG");
     let chris = until(&engine, &rx, "Chris among the authors", |e| authors(e)?.into_iter().find(|a| a.name == "Chris Lindqvist"));
     assert_eq!(chris.image, None, "no picture, so the initials show");
+}
+
+#[test]
+fn a_workspace_without_openteams_stays_out_of_the_rail() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    let account = until(&engine, &rx, "only the workspace with OpenTeams", |e| Some(e.account()).filter(|a| a.workspaces.len() == 1));
+    assert_eq!(account.workspaces[0].id, demo::WORKSPACE);
+    assert_eq!(account.problem, None);
+    engine.select_workspace(demo::BARE.into());
+    std::thread::sleep(Duration::from_millis(200));
+    let account =
+        until(&engine, &rx, "still in the workspace with OpenTeams", |e| Some(e.account()).filter(|a| a.current.as_deref() == Some(demo::WORKSPACE)));
+    assert_eq!(account.workspaces.len(), 1);
 }

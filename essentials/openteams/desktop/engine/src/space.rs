@@ -185,13 +185,14 @@ impl Drop for Space {
 
 impl Space {
     pub fn start(tenant: &str, name: &str, backend: Arc<dyn Backend>, inbox: Inbox, store: Arc<Mutex<Store>>) -> Space {
-        let (sidebar, people, outbox_kept) = {
+        let (sidebar, people, outbox_kept, not_installed) = {
             let s = store.lock().unwrap_or_else(PoisonError::into_inner);
+            let not_installed = s.get(tenant, "installed") == Some(Value::Bool(false));
             let sidebar = s.get(tenant, "sidebar").and_then(|v| serde_json::from_value::<Sidebar>(v).ok());
             let people: HashMap<String, AppPerson> =
                 s.people(tenant).into_iter().filter_map(|v| serde_json::from_value::<AppPerson>(v).ok()).map(|p| (p.id.clone(), p)).collect();
             let outbox: Vec<Saved> = s.outbox(tenant).into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect();
-            (sidebar, people, outbox)
+            (sidebar, people, outbox, not_installed)
         };
         let people_stale = people.keys().cloned().collect();
         let space = Space {
@@ -202,7 +203,7 @@ impl Space {
             store,
             me: None,
             me_due: None,
-            not_installed: false,
+            not_installed,
             error: None,
             sidebar,
             sidebar_due: None,
@@ -262,6 +263,22 @@ impl Space {
 
     fn ask_me(&self) {
         self.run(|b| Reply::Me(b.me()));
+    }
+
+    /// Kept, so a workspace without OpenTeams stays out of view from the start.
+    fn installed(&mut self, yes: bool) {
+        if self.not_installed == yes {
+            self.kept(|s| s.set(&self.tenant, "installed", &Value::Bool(yes)));
+        }
+        self.not_installed = !yes;
+        self.dirty |= ACCOUNT;
+    }
+
+    /// Asks again whether OpenTeams is installed here now (an admin may have installed it).
+    pub fn probe(&self) {
+        if self.not_installed && self.me.is_none() {
+            self.ask_me();
+        }
     }
 
     /// Follows the workspace's live changes until the space is dropped, resuming after the last
@@ -696,11 +713,11 @@ impl Space {
 
     pub fn receive(&mut self, reply: Reply, now: f64) {
         match reply {
-            Reply::Me(Ok(me)) => self.signed_in_as(me, now),
-            Reply::Me(Err(ApiError::NotFound)) => {
-                self.not_installed = true;
-                self.dirty |= ACCOUNT;
+            Reply::Me(Ok(me)) => {
+                self.installed(true);
+                self.signed_in_as(me, now);
             }
+            Reply::Me(Err(ApiError::NotFound)) => self.installed(false),
             Reply::Me(Err(e)) => {
                 self.error = Some(why(&e));
                 self.me_due = Some(now + 10.0);

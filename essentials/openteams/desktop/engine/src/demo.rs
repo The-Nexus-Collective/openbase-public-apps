@@ -18,6 +18,9 @@ pub const ME: &str = "p-anna";
 pub const BUSY: &str = "c-produkt";
 pub const WORKSPACE: &str = "demo";
 pub const WORKSPACE_NAME: &str = "Nexus Collective";
+/// A second sample workspace where OpenTeams is not installed; it never shows.
+pub const BARE: &str = "demo-bare";
+pub const BARE_NAME: &str = "Ohne OpenTeams";
 
 const PEOPLE: [(&str, &str, &str); 7] = [
     (ME, "Anna Becker", "online"),
@@ -738,6 +741,51 @@ impl Backend for Demo {
             .map(|record| Hit { record, snippets: Vec::new() })
             .collect();
         Ok(Found { total: items.len() as u32, items, next: None })
+    }
+}
+
+/// The sample workspace without OpenTeams: the app is not found there.
+pub struct Bare;
+
+impl Backend for Bare {
+    fn me(&self) -> Result<String> {
+        Err(ApiError::NotFound)
+    }
+
+    fn action(&self, _name: &str, _input: &Value, _key: Option<&str>) -> Result<Value> {
+        Err(ApiError::NotFound)
+    }
+
+    fn window(&self, _collection: &str, _query: &WindowQuery) -> Result<WindowPage> {
+        Err(ApiError::NotFound)
+    }
+
+    fn list(&self, _collection: &str, _filter: &Value, _limit: u32) -> Result<Vec<Value>> {
+        Err(ApiError::NotFound)
+    }
+
+    fn people(&self, _ids: &[String], _query: Option<&str>, _limit: u32) -> Result<Vec<AppPerson>> {
+        Err(ApiError::NotFound)
+    }
+
+    fn presence(&self, _conn: &str, _collection: &str, _id: &str, _state: PresenceState) -> Result<PresenceSnapshot> {
+        Err(ApiError::NotFound)
+    }
+
+    fn live(&self, _cursor: Option<u64>, _on: &mut dyn FnMut(LiveEvent) -> bool) -> Result<()> {
+        Err(ApiError::NotFound)
+    }
+
+    fn search(&self, _query: &str, _filter: &Value, _limit: u32) -> Result<Found> {
+        Err(ApiError::NotFound)
+    }
+
+    fn file(&self, _id: &str) -> Result<Vec<u8>> {
+        Err(ApiError::NotFound)
+    }
+
+    fn person_image(&self, _link: &str) -> Result<Vec<u8>> {
+        Err(ApiError::NotFound)
     }
 }
 
