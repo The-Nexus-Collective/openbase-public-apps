@@ -1,0 +1,549 @@
+//! The engine's own thread: it owns every workspace's state, takes the program's commands, the
+//! calls' replies and the live changes in the order they come, and after each batch publishes
+//! the views that changed, then tells the program which. The program never waits on it.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use openbase_desktop::{ApiError, Desktop};
+use serde_json::Value;
+
+use crate::backend::{Backend, Server};
+use crate::demo::{self, Demo};
+use crate::space::{ACCOUNT, ALL, BROWSE, Inbox, MAIN, NOTICE, PEOPLE, Reply, SEARCH, SIDEBAR, Space, THREAD};
+use crate::store::Store;
+use crate::view::{self, AccountView, BrowseView, ConversationView, HitView, PersonView, Phase, SearchView, SidebarView, WorkspaceView};
+use crate::{Config, Listener, Topic, time};
+
+/// How often the person's workspaces are loaded again (one may have been added or left).
+const REFRESH_EVERY: f64 = 600.0;
+
+pub enum Command {
+    Listen(Box<dyn Listener>),
+    SignIn,
+    SignOut,
+    Workspace(String),
+    Focused(bool),
+    Open(String),
+    OpenThread(String),
+    CloseThread,
+    Older(bool),
+    Newer(bool),
+    AtBottom(bool, bool),
+    Typed(bool, String),
+    Send { thread: bool, text: String, also_in_channel: bool },
+    Retry(String),
+    Discard(String),
+    React(String, String),
+    Act(&'static str, Value),
+    Search(String, bool),
+    Reveal(String),
+    Browse(String),
+    FindPeople(String),
+    OpenNew(&'static str, Value),
+    Meeting,
+}
+
+#[allow(clippy::large_enum_variant)]
+pub enum Input {
+    Cmd(Command),
+    Reply(String, Reply),
+    SignedIn(Result<(), String>),
+    Refreshed(Result<(), ApiError>),
+    Quit,
+}
+
+#[derive(Default)]
+pub struct Views {
+    pub account: AccountView,
+    pub sidebar: SidebarView,
+    pub main: Option<ConversationView>,
+    pub thread: Option<ConversationView>,
+    pub search: SearchView,
+    pub browse: Vec<BrowseView>,
+    /// Everyone known in the workspace in front but the person, by name: for mentions.
+    pub people: Vec<PersonView>,
+    pub found: Vec<PersonView>,
+    pub notice: Option<String>,
+}
+
+impl Default for AccountView {
+    fn default() -> AccountView {
+        AccountView { phase: Phase::Starting, person: None, workspaces: Vec::new(), current: None, online: false, problem: None }
+    }
+}
+
+#[derive(Default)]
+pub struct Shared {
+    views: Mutex<Views>,
+}
+
+impl Shared {
+    pub fn views(&self) -> MutexGuard<'_, Views> {
+        self.views.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+enum Account {
+    Demo,
+    Server(Arc<Desktop>),
+}
+
+struct Core {
+    inbox: Inbox,
+    shared: Arc<Shared>,
+    listener: Option<Box<dyn Listener>>,
+    store: Arc<Mutex<Store>>,
+    account: Account,
+    phase: Phase,
+    person: Option<String>,
+    workspaces: Vec<(String, String)>,
+    current: Option<String>,
+    spaces: HashMap<String, Space>,
+    focused: bool,
+    dirty: u16,
+    clock: Instant,
+    refresh_due: f64,
+}
+
+pub fn spawn(config: Config, inbox: Inbox, rx: Receiver<Input>, shared: Arc<Shared>) {
+    let spawned = std::thread::Builder::new().name("openteams-engine".into()).spawn(move || {
+        let mut core = Core::new(config, inbox, shared);
+        core.boot();
+        core.run(&rx);
+    });
+    if let Err(e) = spawned {
+        log::error!("no thread for the engine: {e}");
+    }
+}
+
+fn store_of(config: &Config) -> Store {
+    if config.demo || config.data_dir.is_empty() {
+        return Store::memory();
+    }
+    let origin = config.origin.clone().unwrap_or_else(openbase_desktop::origin);
+    let host: String = origin
+        .split("://")
+        .nth(1)
+        .unwrap_or(&origin)
+        .split('/')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '.' { c } else { '_' })
+        .collect();
+    let path = PathBuf::from(&config.data_dir).join(format!("openteams-{host}.sqlite"));
+    Store::open(&path).unwrap_or_else(|e| {
+        log::warn!("no local store at {}: {e}", path.display());
+        Store::memory()
+    })
+}
+
+impl Core {
+    fn new(config: Config, inbox: Inbox, shared: Arc<Shared>) -> Core {
+        let store = Arc::new(Mutex::new(store_of(&config)));
+        let account =
+            if config.demo { Account::Demo } else { Account::Server(config.origin.as_deref().map_or_else(Desktop::load, Desktop::for_origin)) };
+        Core {
+            inbox,
+            shared,
+            listener: None,
+            store,
+            account,
+            phase: Phase::Starting,
+            person: None,
+            workspaces: Vec::new(),
+            current: None,
+            spaces: HashMap::new(),
+            focused: true,
+            dirty: ALL,
+            clock: Instant::now(),
+            refresh_due: REFRESH_EVERY,
+        }
+    }
+
+    fn now(&self) -> f64 {
+        self.clock.elapsed().as_secs_f64()
+    }
+
+    fn run(&mut self, rx: &Receiver<Input>) {
+        loop {
+            let mut batch = match rx.recv_timeout(Duration::from_millis(200)) {
+                Ok(input) => vec![input],
+                Err(RecvTimeoutError::Timeout) => Vec::new(),
+                Err(RecvTimeoutError::Disconnected) => return,
+            };
+            while batch.len() < 500
+                && let Ok(input) = rx.try_recv()
+            {
+                batch.push(input);
+            }
+            for input in batch {
+                if matches!(input, Input::Quit) {
+                    return;
+                }
+                self.handle(input);
+            }
+            self.tick();
+            self.publish();
+        }
+    }
+
+    fn boot(&mut self) {
+        match &self.account {
+            Account::Demo => {
+                self.phase = Phase::Ready;
+                self.person = Some("Anna Becker".into());
+                self.workspaces = vec![(demo::WORKSPACE.into(), demo::WORKSPACE_NAME.into())];
+                self.show(demo::WORKSPACE);
+            }
+            Account::Server(desktop) => {
+                let desktop = Arc::clone(desktop);
+                if desktop.signed_in() {
+                    self.signed_in(&desktop);
+                    self.refresh(&desktop);
+                } else {
+                    self.phase = Phase::SignedOut;
+                }
+            }
+        }
+        self.dirty = ALL;
+    }
+
+    fn signed_in(&mut self, desktop: &Desktop) {
+        self.phase = Phase::Ready;
+        self.person = Some(desktop.person().display().to_string());
+        self.workspaces = desktop.workspaces().into_iter().map(|w| (w.tenant_id, w.name)).collect();
+        if let Some(w) = desktop.last_workspace() {
+            self.show(&w.tenant_id);
+        }
+    }
+
+    fn refresh(&self, desktop: &Arc<Desktop>) {
+        let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
+        let _ = std::thread::Builder::new().name("openteams-account".into()).spawn(move || {
+            let _ = inbox.send(Input::Refreshed(desktop.refresh_workspaces().map(|_| ())));
+        });
+    }
+
+    /// Brings a workspace to the front, starting it the first time.
+    fn show(&mut self, tenant: &str) {
+        let Some(name) = self.workspaces.iter().find(|w| w.0 == tenant).map(|w| w.1.clone()) else {
+            return;
+        };
+        if !self.spaces.contains_key(tenant) {
+            let backend: Arc<dyn Backend> = match &self.account {
+                Account::Demo => Arc::new(Demo::new()),
+                Account::Server(desktop) => Arc::new(Server::new(Arc::clone(desktop), tenant)),
+            };
+            let space = Space::start(tenant, &name, backend, self.inbox.clone(), Arc::clone(&self.store));
+            self.spaces.insert(tenant.to_string(), space);
+        }
+        if let Account::Server(desktop) = &self.account {
+            desktop.set_last_workspace(tenant);
+        }
+        self.current = Some(tenant.to_string());
+        self.dirty = ALL;
+    }
+
+    fn signed_out(&mut self) {
+        self.spaces.clear();
+        self.current = None;
+        self.person = None;
+        self.workspaces.clear();
+        self.phase = Phase::SignedOut;
+        self.store.lock().unwrap_or_else(PoisonError::into_inner).clear();
+        self.dirty = ALL;
+    }
+
+    fn space(&mut self) -> Option<&mut Space> {
+        self.spaces.get_mut(self.current.as_deref()?)
+    }
+
+    fn handle(&mut self, input: Input) {
+        let now = self.now();
+        match input {
+            Input::Cmd(command) => self.command(command, now),
+            Input::Reply(tenant, reply) => {
+                if let Some(space) = self.spaces.get_mut(&tenant) {
+                    space.receive(reply, now);
+                }
+            }
+            Input::SignedIn(Ok(())) => {
+                if let Account::Server(desktop) = &self.account {
+                    let desktop = Arc::clone(desktop);
+                    self.signed_in(&desktop);
+                }
+                self.dirty = ALL;
+            }
+            Input::SignedIn(Err(e)) => {
+                self.phase = Phase::SignedOut;
+                self.say(e);
+            }
+            Input::Refreshed(Ok(())) => {
+                if let Account::Server(desktop) = &self.account {
+                    self.person = Some(desktop.person().display().to_string());
+                    self.workspaces = desktop.workspaces().into_iter().map(|w| (w.tenant_id, w.name)).collect();
+                }
+                let known: Vec<String> = self.workspaces.iter().map(|w| w.0.clone()).collect();
+                self.spaces.retain(|t, _| known.contains(t));
+                if self.current.as_ref().is_none_or(|c| !known.contains(c))
+                    && let Some(first) = known.first()
+                {
+                    self.show(first);
+                }
+                self.dirty |= ACCOUNT;
+            }
+            Input::Refreshed(Err(ApiError::Unauthorized)) => self.signed_out(),
+            Input::Refreshed(Err(e)) => log::info!("workspaces not refreshed: {e}"),
+            Input::Quit => {}
+        }
+    }
+
+    fn say(&mut self, text: String) {
+        self.shared.views().notice = Some(text);
+        self.dirty |= NOTICE;
+    }
+
+    fn command(&mut self, command: Command, now: f64) {
+        match command {
+            Command::Listen(listener) => {
+                self.listener = Some(listener);
+                self.dirty = ALL;
+            }
+            Command::SignIn => self.sign_in(),
+            Command::SignOut => {
+                if let Account::Server(desktop) = &self.account {
+                    desktop.sign_out();
+                }
+                self.signed_out();
+            }
+            Command::Workspace(tenant) => self.show(&tenant),
+            Command::Focused(focused) => self.focused = focused,
+            other => {
+                if let Some(space) = self.space() {
+                    on_space(space, other, now);
+                }
+            }
+        }
+    }
+
+    fn sign_in(&mut self) {
+        let Account::Server(desktop) = &self.account else {
+            return;
+        };
+        if self.phase == Phase::SigningIn {
+            return;
+        }
+        self.phase = Phase::SigningIn;
+        self.dirty |= ACCOUNT;
+        let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
+        let _ = std::thread::Builder::new().name("openteams-sign-in".into()).spawn(move || {
+            let _ = inbox.send(Input::SignedIn(desktop.sign_in().map_err(|e| e.to_string())));
+        });
+    }
+
+    fn tick(&mut self) {
+        let now = self.now();
+        if now >= self.refresh_due {
+            self.refresh_due = now + REFRESH_EVERY;
+            if let Account::Server(desktop) = &self.account
+                && self.phase == Phase::Ready
+            {
+                let desktop = Arc::clone(desktop);
+                self.refresh(&desktop);
+            }
+        }
+        let current = self.current.clone();
+        let mut notices = Vec::new();
+        let mut urls = Vec::new();
+        for (tenant, space) in &mut self.spaces {
+            let in_front = current.as_deref() == Some(tenant.as_str());
+            space.tick(now, self.focused && in_front);
+            if space.dirty & (SIDEBAR | ACCOUNT) != 0 {
+                self.dirty |= ACCOUNT;
+            }
+            if in_front {
+                self.dirty |= space.dirty;
+                notices.extend(space.notice.take());
+                urls.extend(space.opened_url.take());
+            }
+            space.dirty = 0;
+        }
+        for text in notices {
+            self.say(text);
+        }
+        if let Some(listener) = &self.listener {
+            for url in urls {
+                listener.open_url(url);
+            }
+        }
+    }
+
+    fn account_view(&self) -> AccountView {
+        let space = self.current.as_ref().and_then(|t| self.spaces.get(t));
+        let problem = space.and_then(|s| {
+            if s.not_installed {
+                Some("OpenTeams ist in diesem Workspace nicht installiert. Eine Admin-Person kann es im Store installieren.".to_string())
+            } else {
+                s.error.clone()
+            }
+        });
+        AccountView {
+            phase: self.phase,
+            person: self.person.as_ref().map(|name| {
+                let id = space.and_then(|s| s.me.clone()).unwrap_or_default();
+                PersonView {
+                    initials: view::initials(name),
+                    color: view::color_of(if id.is_empty() { name } else { &id }),
+                    name: name.clone(),
+                    id,
+                    online: true,
+                }
+            }),
+            workspaces: self
+                .workspaces
+                .iter()
+                .map(|(id, name)| WorkspaceView {
+                    id: id.clone(),
+                    name: name.clone(),
+                    initials: view::initials(name),
+                    color: view::color_of(id),
+                    attention: self.spaces.get(id).map_or(0, Space::attention),
+                })
+                .collect(),
+            current: self.current.clone(),
+            online: space.is_some_and(|s| s.conn.is_some()),
+            problem,
+        }
+    }
+
+    fn publish(&mut self) {
+        if self.dirty == 0 || self.listener.is_none() {
+            return;
+        }
+        let dirty = std::mem::take(&mut self.dirty);
+        let account = (dirty & ACCOUNT != 0).then(|| self.account_view());
+        let space = self.current.as_ref().and_then(|t| self.spaces.get(t));
+        {
+            let mut v = self.shared.views();
+            if let Some(account) = account {
+                v.account = account;
+            }
+            match space {
+                Some(space) => fill(&mut v, space, dirty),
+                None => {
+                    let notice = v.notice.take();
+                    let account = std::mem::take(&mut v.account);
+                    *v = Views { account, notice, ..Default::default() };
+                }
+            }
+        }
+        let topics: Vec<Topic> = [
+            (ACCOUNT, Topic::Account),
+            (SIDEBAR, Topic::Sidebar),
+            (MAIN, Topic::Conversation),
+            (THREAD, Topic::Thread),
+            (SEARCH, Topic::Search),
+            (BROWSE, Topic::Browse),
+            (PEOPLE, Topic::People),
+            (NOTICE, Topic::Notice),
+        ]
+        .into_iter()
+        .filter(|(flag, _)| dirty & flag != 0)
+        .map(|(_, t)| t)
+        .collect();
+        if let Some(listener) = &self.listener {
+            listener.changed(topics);
+        }
+    }
+}
+
+fn on_space(space: &mut Space, command: Command, now: f64) {
+    match command {
+        Command::Open(id) => space.open_channel(&id),
+        Command::OpenThread(id) => space.open_thread(&id, None),
+        Command::CloseThread => space.close_thread(),
+        Command::Older(thread) => space.page_older(thread),
+        Command::Newer(thread) => space.page_newer(thread),
+        Command::AtBottom(thread, at) => space.at_bottom(thread, at),
+        Command::Typed(thread, text) => space.typed(now, thread, &text),
+        Command::Send { thread, text, also_in_channel } => space.send(now, thread, &text, also_in_channel),
+        Command::Retry(key) => space.retry(&key, now),
+        Command::Discard(key) => space.discard(&key),
+        Command::React(id, emoji) => space.react(&id, &emoji),
+        Command::Act(name, input) => space.act(name, input),
+        Command::Search(query, here) => space.run_search(&query, here),
+        Command::Reveal(id) => space.reveal(&id),
+        Command::Browse(query) => space.browse(&query),
+        Command::FindPeople(query) => space.find_people(&query),
+        Command::OpenNew(name, input) => space.open_new(name, input),
+        Command::Meeting => space.start_meeting(),
+        Command::Listen(_) | Command::SignIn | Command::SignOut | Command::Workspace(_) | Command::Focused(_) => {}
+    }
+}
+
+fn fill(v: &mut Views, space: &Space, dirty: u16) {
+    let ctx = space.ctx();
+    if dirty & SIDEBAR != 0 {
+        v.sidebar = view::sidebar(&ctx, &space.name, space.open.as_deref());
+    }
+    if dirty & MAIN != 0 {
+        v.main = space.conversation(false);
+    }
+    if dirty & THREAD != 0 {
+        v.thread = space.conversation(true);
+    }
+    if dirty & SEARCH != 0 {
+        let s = &space.search;
+        v.search = SearchView {
+            query: s.query.clone(),
+            busy: s.busy,
+            total: s.found.as_ref().map_or(0, |f| f.total),
+            hits: s
+                .found
+                .iter()
+                .flat_map(|f| &f.items)
+                .map(|h| HitView {
+                    id: h.record.id.clone(),
+                    channel: h.record.channel.clone(),
+                    channel_title: ctx.channel_title(&h.record.channel),
+                    thread: h.record.parent.clone(),
+                    author: ctx.person(&h.record.author),
+                    when: time::short_time(&h.record.created_at),
+                    spans: ctx.spans(h.record.text()),
+                })
+                .collect(),
+            error: s.error.clone(),
+        };
+    }
+    if dirty & BROWSE != 0 {
+        v.browse = space
+            .browse
+            .iter()
+            .filter(|b| !b.archived)
+            .map(|b| BrowseView { id: b.id.clone(), name: b.name.clone(), topic: b.topic.clone(), members: b.members, joined: b.joined })
+            .collect();
+    }
+    if dirty & PEOPLE != 0 {
+        let mut people: Vec<PersonView> =
+            space.people.keys().filter(|id| Some(id.as_str()) != space.me.as_deref()).map(|id| ctx.person(id)).collect();
+        people.sort_by_key(|p| p.name.to_lowercase());
+        v.people = people;
+        v.found = space
+            .found
+            .iter()
+            .filter(|p| Some(p.id.as_str()) != space.me.as_deref())
+            .map(|p| PersonView {
+                id: p.id.clone(),
+                name: p.name.clone(),
+                initials: view::initials(&p.name),
+                color: view::color_of(&p.id),
+                online: p.availability.as_deref() == Some("online"),
+            })
+            .collect();
+    }
+}

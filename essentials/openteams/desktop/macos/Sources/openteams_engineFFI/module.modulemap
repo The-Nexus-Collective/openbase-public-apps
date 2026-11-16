@@ -1,0 +1,5 @@
+module openteams_engineFFI {
+    header "openteams_engineFFI.h"
+    link "openteams_engine"
+    export *
+}

@@ -1,0 +1,626 @@
+//! A sample workspace without a server, for previews, screenshots and measuring the native
+//! programs: channels and direct messages, one channel with ten thousand messages over two months,
+//! threads, reactions, files, and a colleague who types and writes now and then. Everything the
+//! person does changes it and comes back as live changes, like the server's.
+
+use std::collections::BTreeMap;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use openbase_desktop::{ApiError, AppPerson, LiveChange, LiveEvent, PresenceSnapshot, PresenceState, WindowPage, WindowQuery};
+use serde_json::{Value, json};
+
+use crate::backend::{Backend, Result};
+use crate::model::{Found, Hit};
+
+pub const ME: &str = "p-anna";
+pub const BUSY: &str = "c-produkt";
+pub const WORKSPACE: &str = "demo";
+pub const WORKSPACE_NAME: &str = "Nexus Collective";
+
+const PEOPLE: [(&str, &str, &str); 7] = [
+    (ME, "Anna Becker", "online"),
+    ("p-ben", "Ben Okafor", "online"),
+    ("p-chris", "Chris Lindqvist", "away"),
+    ("p-dana", "Dana Yilmaz", "online"),
+    ("p-emil", "Emil Šimić", "online"),
+    ("p-fatma", "Fatma Kaya", "away"),
+    ("p-georg", "Georg Brandt", "online"),
+];
+
+const LINES: [&str; 24] = [
+    "Der neue Entwurf für die Startseite ist fertig. Ich habe die Navigation vereinfacht und die Suche nach oben gezogen.",
+    "Feedback gerne bis Montag.",
+    "Sieht stark aus! Eine Frage zur mobilen Ansicht: bleibt die Suche dort auch oben, oder wandert sie in die untere Leiste?",
+    "Ich habe die Zahlen aus dem letzten Test angehängt. Kurz gesagt: die neue Navigation ist deutlich schneller gefunden worden.",
+    "Lasst uns das am Donnerstag final entscheiden.",
+    "Passt für mich. Ich bereite bis dahin die Texte vor.",
+    "Kurze Info: der Build von heute Nacht ist grün, alle Tests laufen.",
+    "Wer übernimmt die Abstimmung mit dem Vertrieb? @[Ben Okafor](person:p-ben) hättest du Zeit?",
+    "Klar, ich melde mich bis morgen Mittag.",
+    "Die Präsentation liegt jetzt im Drive: [Roadmap Q1](https://openbase.one/drive/roadmap-q1)",
+    "Ich finde, wir sollten die Einstellungen **nicht** weiter verschachteln. Zwei Ebenen reichen.",
+    "Zustimmung. Alles darüber findet niemand.",
+    "Können wir `sync` und `offline` als ein Thema behandeln? Das hängt eng zusammen.",
+    "Guter Punkt, ich lege dafür ein gemeinsames Ticket an.",
+    "Heute 15 Uhr Design-Review, der Link kommt gleich.",
+    "Danke euch allen für die schnelle Runde!",
+    "Mir ist aufgefallen, dass die Ladezeiten auf älteren Laptops spürbar länger sind. Hat das schon jemand gemessen?",
+    "Ja, wir sind bei 1,8 s auf dem ältesten Testgerät. Ziel sind unter 500 ms.",
+    "Das schaffen wir, wenn der Cache lokal liegt.",
+    "Ich schreibe die Release-Notes heute Abend.",
+    "Bitte denkt daran, die Zugänge der Praktikanten bis Freitag zu prüfen.",
+    "Erledigt ✅",
+    "Wie sieht es mit der Barrierefreiheit aus? Kontraste und Tastaturbedienung sollten wir vor dem Release testen.",
+    "Steht auf meiner Liste für morgen.",
+];
+
+const REACTIONS: [&str; 8] = ["👍", "🎉", "❤️", "👀", "🙏", "💯", "😂", "🚀"];
+
+struct Channel {
+    row: Value,
+    members: Vec<&'static str>,
+    unread: u32,
+    mentions: u32,
+}
+
+struct World {
+    channels: BTreeMap<String, Channel>,
+    /// Every message, oldest first.
+    messages: Vec<Value>,
+    seq: u64,
+    next: u64,
+    streams: Vec<Sender<LiveEvent>>,
+}
+
+/// Small, fixed pseudo-random numbers, so the sample workspace is the same on every computer.
+struct Dice(u64);
+
+impl Dice {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, n: u64) -> u64 {
+        self.next() % n.max(1)
+    }
+}
+
+pub struct Demo {
+    world: Arc<Mutex<World>>,
+}
+
+fn at(millis: i64) -> String {
+    jiff::Timestamp::from_millisecond(millis).map(|t| t.to_string()).unwrap_or_default()
+}
+
+fn now_millis() -> i64 {
+    jiff::Timestamp::now().as_millisecond()
+}
+
+fn message(id: &str, channel: &str, author: &str, text: &str, created: i64) -> Value {
+    json!({ "id": id, "createdAt": at(created), "channel": channel, "author": author, "kind": "message", "text": text })
+}
+
+fn row(id: &str, kind: &str, name: &str, topic: &str, public: bool, people: &[&str]) -> Value {
+    json!({ "id": id, "kind": kind, "name": name, "topic": topic, "public": public, "archived": false, "people": people,
+            "unread": 0, "mentions": 0, "muted": false, "starred": false, "notify": "all" })
+}
+
+impl World {
+    fn new() -> World {
+        let everyone: Vec<&str> = PEOPLE.iter().map(|p| p.0).collect();
+        let mut channels = BTreeMap::new();
+        let mut add = |row: Value, members: Vec<&'static str>, unread: u32, mentions: u32| {
+            let id = row["id"].as_str().unwrap_or_default().to_string();
+            channels.insert(id, Channel { row, members, unread, mentions });
+        };
+        add(row("c-allgemein", "channel", "allgemein", "Alles, was alle angeht", true, &[]), everyone.clone(), 0, 0);
+        add(
+            row(
+                BUSY,
+                "channel",
+                "produkt-und-design-entscheidungen",
+                "Roadmap, Releases und alles rund um die nächste Version – Entscheidungen landen im Kanal, nicht in Direktnachrichten",
+                true,
+                &[],
+            ),
+            everyone.clone(),
+            3,
+            0,
+        );
+        add(row("c-vertrieb", "channel", "vertrieb", "Kunden, Angebote, Termine", true, &[]), everyone.clone(), 4, 2);
+        add(row("c-gf", "channel", "geschäftsführung", "", false, &[]), vec![ME, "p-ben", "p-georg"], 1, 0);
+        add(row("c-zufall", "channel", "zufall", "Alles andere", true, &[]), everyone.clone(), 9, 0);
+        add(row("d-ben", "direct", "", "", false, &["p-ben"]), vec![ME, "p-ben"], 2, 0);
+        add(row("d-chris", "direct", "", "", false, &["p-chris"]), vec![ME, "p-chris"], 0, 0);
+        add(row("d-dana", "direct", "", "", false, &["p-dana"]), vec![ME, "p-dana"], 0, 0);
+        if let Some(c) = channels.get_mut("c-zufall") {
+            c.row["muted"] = json!(true);
+        }
+
+        let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
+        let mut messages = Vec::new();
+        let now = now_millis();
+        let mut t = now - 4 * 60_000;
+        let busy: Vec<i64> = (0..10_000)
+            .map(|_| {
+                let gap = if dice.below(10) == 0 { 30 + dice.below(600) } else { 1 + dice.below(25) };
+                t -= gap as i64 * 60_000;
+                t
+            })
+            .collect();
+        let mut n = 0u64;
+        for (i, created) in busy.into_iter().rev().enumerate() {
+            n += 1;
+            let author = PEOPLE[dice.below(PEOPLE.len() as u64) as usize].0;
+            let text = LINES[(i + dice.below(3) as usize) % LINES.len()];
+            let id = format!("m{n:05}");
+            let mut m = message(&id, BUSY, author, text, created);
+            if dice.below(4) == 0 {
+                let mut r = serde_json::Map::new();
+                for _ in 0..=dice.below(3) {
+                    let who: Vec<&str> = PEOPLE.iter().filter(|_| dice.below(3) == 0).map(|p| p.0).collect();
+                    if !who.is_empty() {
+                        r.insert(REACTIONS[dice.below(REACTIONS.len() as u64) as usize].into(), json!(who));
+                    }
+                }
+                m["reactions"] = Value::Object(r);
+            }
+            if i % 97 == 5 {
+                m["pinned"] = json!(true);
+            }
+            messages.push(m);
+            if i % 41 == 7 {
+                let replies = 1 + dice.below(4) as i64;
+                let mut repliers = Vec::new();
+                for k in 0..replies {
+                    n += 1;
+                    let who = PEOPLE[dice.below(PEOPLE.len() as u64) as usize].0;
+                    let mut reply = message(&format!("m{n:05}"), BUSY, who, LINES[(i + 3 + k as usize) % LINES.len()], created + (k + 1) * 90_000);
+                    reply["parent"] = json!(id);
+                    repliers.push(who);
+                    messages.push(reply);
+                }
+                let last = messages.len() - 1;
+                let root = messages.len() - 1 - replies as usize;
+                messages[root]["lastReplyAt"] = messages[last]["createdAt"].clone();
+                repliers.dedup();
+                messages[root]["repliers"] = json!(repliers);
+            }
+        }
+        let small = [("c-allgemein", 200usize), ("c-vertrieb", 60), ("c-gf", 30), ("c-zufall", 40), ("d-ben", 25), ("d-chris", 12), ("d-dana", 8)];
+        for (channel, count) in small {
+            let members: Vec<&str> = channels.get(channel).map(|c| c.members.clone()).unwrap_or_default();
+            let mut t = now - 20 * 60_000;
+            let mut list = Vec::new();
+            for i in 0..count {
+                n += 1;
+                t -= (5 + dice.below(400)) as i64 * 60_000;
+                let author = members[dice.below(members.len() as u64) as usize];
+                list.push(message(&format!("m{n:05}"), channel, author, LINES[(i * 7 + count) % LINES.len()], t));
+            }
+            list.reverse();
+            messages.extend(list);
+        }
+        messages.sort_by(|a, b| a["createdAt"].as_str().cmp(&b["createdAt"].as_str()));
+        if let Some(m) = messages.iter_mut().rev().find(|m| m["channel"] == BUSY && m["parent"].is_null() && m["author"] == ME) {
+            m["hasFiles"] = json!(true);
+        }
+        World { channels, messages, seq: 1, next: n + 1, streams: Vec::new() }
+    }
+
+    fn emit(&mut self, event: LiveEvent) {
+        self.streams.retain(|s| s.send(event.clone()).is_ok());
+    }
+
+    fn changed(&mut self, collection: &str, id: &str, record: Option<Value>) {
+        self.seq += 1;
+        let change = LiveChange {
+            seq: self.seq,
+            op: if record.is_some() { "upsert" } else { "delete" }.into(),
+            collection: collection.into(),
+            id: id.into(),
+            version: self.seq,
+            record,
+        };
+        self.emit(LiveEvent::Change(change));
+    }
+
+    fn find(&mut self, id: &str) -> Option<&mut Value> {
+        self.messages.iter_mut().find(|m| m["id"] == id)
+    }
+
+    fn touch(&mut self, id: &str) {
+        if let Some(m) = self.find(id).cloned() {
+            self.changed("messages", id, Some(m));
+        }
+    }
+
+    fn sidebar(&self) -> Value {
+        let mut out = json!({ "channels": [], "direct": [], "starred": [], "unread": 0, "mentions": 0 });
+        for c in self.channels.values().filter(|c| c.members.contains(&ME)) {
+            let mut r = c.row.clone();
+            r["unread"] = json!(c.unread);
+            r["mentions"] = json!(c.mentions);
+            let list = if r["starred"] == true {
+                "starred"
+            } else if r["kind"] == "direct" {
+                "direct"
+            } else {
+                "channels"
+            };
+            if let Some(l) = out[list].as_array_mut() {
+                l.push(r);
+            }
+        }
+        out
+    }
+
+    fn post(&mut self, input: &Value, author: &str) -> Value {
+        let id = format!("m{:05}", self.next);
+        self.next += 1;
+        let channel = input["channel"].as_str().unwrap_or_default();
+        let mut m = message(&id, channel, author, input["text"].as_str().unwrap_or_default(), now_millis());
+        if let Some(key) = input["key"].as_str() {
+            m["key"] = json!(key);
+        }
+        if let Some(parent) = input["parent"].as_str() {
+            m["parent"] = json!(parent);
+            let created = m["createdAt"].clone();
+            if let Some(root) = self.find(parent) {
+                root["lastReplyAt"] = created;
+                let mut repliers: Vec<Value> = root["repliers"].as_array().cloned().unwrap_or_default();
+                if !repliers.contains(&json!(author)) {
+                    repliers.push(json!(author));
+                }
+                root["repliers"] = Value::Array(repliers);
+            }
+            self.touch(parent);
+        }
+        self.messages.push(m.clone());
+        self.changed("messages", &id, Some(m.clone()));
+        if author != ME
+            && let Some(c) = self.channels.get_mut(channel)
+        {
+            c.unread += 1;
+            self.changed("unread", channel, Some(json!({ "channel": channel })));
+        }
+        m
+    }
+
+    fn act(&mut self, name: &str, input: &Value) -> Result<Value> {
+        let id = input["id"].as_str().unwrap_or_default().to_string();
+        match name {
+            "sidebar" => Ok(self.sidebar()),
+            "channel" => {
+                let c = self.channels.get(&id).ok_or(ApiError::NotFound)?;
+                let mut d = c.row.clone();
+                d["member"] = json!(c.members.contains(&ME));
+                d["admin"] = json!(true);
+                d["members"] =
+                    json!(c.members.iter().map(|p| json!({ "person": p, "role": if *p == ME { "admin" } else { "member" } })).collect::<Vec<_>>());
+                let last = self.messages.iter().rev().filter(|m| m["channel"] == id.as_str() && m["parent"].is_null()).nth(c.unread as usize);
+                d["lastRead"] = last.map(|m| m["id"].clone()).unwrap_or(Value::Null);
+                Ok(d)
+            }
+            "thread" => Ok(json!({ "root": self.find(&id).cloned().ok_or(ApiError::NotFound)? })),
+            "post" => Ok(self.post(input, ME)),
+            "react" => {
+                let emoji = input["emoji"].as_str().unwrap_or_default().to_string();
+                let m = self.find(&id).ok_or(ApiError::NotFound)?;
+                if !m["reactions"].is_object() {
+                    m["reactions"] = json!({});
+                }
+                let list = m["reactions"][&emoji].as_array().cloned().unwrap_or_default();
+                let mine = list.contains(&json!(ME));
+                let list: Vec<Value> =
+                    if mine { list.into_iter().filter(|p| p != ME).collect() } else { list.into_iter().chain([json!(ME)]).collect() };
+                if list.is_empty() {
+                    m["reactions"].as_object_mut().map(|r| r.remove(&emoji));
+                } else {
+                    m["reactions"][&emoji] = Value::Array(list);
+                }
+                self.touch(&id);
+                Ok(json!({}))
+            }
+            "editMessage" => {
+                let m = self.find(&id).ok_or(ApiError::NotFound)?;
+                m["text"] = input["text"].clone();
+                m["edited"] = json!(true);
+                self.touch(&id);
+                Ok(json!({}))
+            }
+            "deleteMessage" => {
+                let m = self.find(&id).ok_or(ApiError::NotFound)?;
+                m["deleted"] = json!(true);
+                m["text"] = json!("");
+                m["reactions"] = json!({});
+                self.touch(&id);
+                Ok(json!({}))
+            }
+            "pinMessage" => {
+                self.find(&id).ok_or(ApiError::NotFound)?["pinned"] = input["pinned"].clone();
+                self.touch(&id);
+                Ok(json!({}))
+            }
+            "read" => {
+                let channel = input["channel"].as_str().unwrap_or_default().to_string();
+                if let Some(c) = self.channels.get_mut(&channel) {
+                    c.unread = 0;
+                    c.mentions = 0;
+                }
+                self.changed("unread", &channel, Some(json!({ "channel": channel })));
+                Ok(json!({}))
+            }
+            "settings" => {
+                let channel = input["channel"].as_str().unwrap_or_default().to_string();
+                let c = self.channels.get_mut(&channel).ok_or(ApiError::NotFound)?;
+                for key in ["starred", "muted", "notify"] {
+                    if !input[key].is_null() {
+                        c.row[key] = input[key].clone();
+                    }
+                }
+                self.changed("states", &channel, Some(json!({ "channel": channel })));
+                Ok(json!({}))
+            }
+            "extras" => {
+                let mut replies = serde_json::Map::new();
+                for root in input["threads"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                    let n = self.messages.iter().filter(|m| m["parent"] == root).count();
+                    replies.insert(root.into(), json!(n));
+                }
+                let mut files = serde_json::Map::new();
+                for m in input["files"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                    files.insert(m.into(), json!([{ "id": format!("f-{m}"), "name": "Navigationstest-November.pdf", "size": 482_113, "contentType": "application/pdf" }]));
+                }
+                Ok(json!({ "files": files, "replies": replies }))
+            }
+            "browse" => Ok(json!({ "items": self.channels.values().filter(|c| c.row["kind"] == "channel" && c.row["public"] == true).map(|c| json!({
+                "id": c.row["id"], "name": c.row["name"], "topic": c.row["topic"], "members": c.members.len(), "joined": c.members.contains(&ME), "archived": false
+            })).collect::<Vec<_>>() })),
+            "joinChannel" => {
+                if let Some(c) = self.channels.get_mut(&id)
+                    && !c.members.contains(&ME)
+                {
+                    c.members.push(ME);
+                }
+                self.changed("memberships", &id, Some(json!({ "channel": id })));
+                Ok(json!({}))
+            }
+            "createChannel" => {
+                let name = input["name"].as_str().unwrap_or_default();
+                let id = format!("c-{name}");
+                let public = input["public"].as_bool().unwrap_or(true);
+                self.channels.insert(
+                    id.clone(),
+                    Channel {
+                        row: row(&id, "channel", name, input["topic"].as_str().unwrap_or_default(), public, &[]),
+                        members: vec![ME],
+                        unread: 0,
+                        mentions: 0,
+                    },
+                );
+                self.changed("channels", &id, Some(json!({ "id": id })));
+                Ok(json!({ "id": id }))
+            }
+            "openDirect" => {
+                let people: Vec<String> = input["people"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect();
+                let id = format!("d-{}", people.join("-").trim_start_matches("p-"));
+                if !self.channels.contains_key(&id) {
+                    let refs: Vec<&str> = people.iter().map(String::as_str).collect();
+                    let members: Vec<&'static str> = PEOPLE.iter().map(|p| p.0).filter(|p| *p == ME || people.iter().any(|q| q == p)).collect();
+                    self.channels.insert(id.clone(), Channel { row: row(&id, "direct", "", "", false, &refs), members, unread: 0, mentions: 0 });
+                    self.changed("channels", &id, Some(json!({ "id": id })));
+                }
+                Ok(json!({ "id": id }))
+            }
+            "startMeeting" => Ok(json!({ "message": "", "joinUrl": "https://openbase.one/meet/demo" })),
+            _ => Ok(json!({})),
+        }
+    }
+
+    fn window(&self, query: &WindowQuery) -> WindowPage {
+        let f = &query.filter;
+        let list: Vec<&Value> = self
+            .messages
+            .iter()
+            .filter(|m| match f.get("parent").and_then(Value::as_str) {
+                Some(root) => m["parent"] == root,
+                None => m["channel"] == f["channel"] && m["parent"].is_null(),
+            })
+            .collect();
+        let limit = query.limit.unwrap_or(50) as usize;
+        let index = |id: &str| list.iter().position(|m| m["id"] == id);
+        let (start, end) = if let Some(id) = &query.around {
+            let i = index(id).unwrap_or(list.len().saturating_sub(1));
+            (i.saturating_sub(limit / 2), (i + limit / 2 + 1).min(list.len()))
+        } else if let Some(id) = &query.before {
+            let i = index(id).unwrap_or(0);
+            (i.saturating_sub(limit), i)
+        } else if let Some(id) = &query.after {
+            let i = index(id).map_or(list.len(), |i| i + 1);
+            (i, (i + limit).min(list.len()))
+        } else {
+            (list.len().saturating_sub(limit), list.len())
+        };
+        let items: Vec<Value> = list[start..end].iter().map(|m| (*m).clone()).collect();
+        let (has_before, has_after) = (start > 0, end < list.len());
+        WindowPage {
+            before: has_before.then(|| items.first().map(|m| m["id"].as_str().unwrap_or_default().to_string())).flatten(),
+            after: has_after.then(|| items.last().map(|m| m["id"].as_str().unwrap_or_default().to_string())).flatten(),
+            items,
+            has_before,
+            has_after,
+        }
+    }
+}
+
+impl Demo {
+    pub fn new() -> Demo {
+        let world = Arc::new(Mutex::new(World::new()));
+        let colleague = Arc::clone(&world);
+        let spawned = std::thread::Builder::new().name("openteams-demo".into()).spawn(move || colleague_writes(&colleague));
+        if let Err(e) = spawned {
+            log::warn!("no thread for the sample colleague: {e}");
+        }
+        Demo { world }
+    }
+
+    fn world(&self) -> std::sync::MutexGuard<'_, World> {
+        self.world.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn people_list() -> Vec<AppPerson> {
+        PEOPLE
+            .iter()
+            .map(|(id, name, a)| AppPerson { id: (*id).into(), name: (*name).into(), availability: Some((*a).into()), status_text: None })
+            .collect()
+    }
+}
+
+impl Default for Demo {
+    fn default() -> Demo {
+        Demo::new()
+    }
+}
+
+/// Every half minute Dana types for a few seconds in the busy channel, then writes.
+fn colleague_writes(world: &Arc<Mutex<World>>) {
+    let mut i = 0usize;
+    loop {
+        std::thread::sleep(Duration::from_secs(25));
+        let lock = || world.lock().unwrap_or_else(PoisonError::into_inner);
+        lock().emit(LiveEvent::Presence { collection: "channels".into(), id: BUSY.into(), here: vec![], typing: vec!["p-dana".into()] });
+        std::thread::sleep(Duration::from_secs(4));
+        let mut w = lock();
+        w.emit(LiveEvent::Presence { collection: "channels".into(), id: BUSY.into(), here: vec![], typing: vec![] });
+        w.post(&json!({ "channel": BUSY, "text": LINES[(i * 5 + 3) % LINES.len()] }), "p-dana");
+        i += 1;
+    }
+}
+
+impl Backend for Demo {
+    fn me(&self) -> Result<String> {
+        Ok(ME.into())
+    }
+
+    fn action(&self, name: &str, input: &Value, _key: Option<&str>) -> Result<Value> {
+        self.world().act(name, input)
+    }
+
+    fn window(&self, _collection: &str, query: &WindowQuery) -> Result<WindowPage> {
+        Ok(self.world().window(query))
+    }
+
+    fn list(&self, _collection: &str, filter: &Value, limit: u32) -> Result<Vec<Value>> {
+        let w = self.world();
+        Ok(w.messages
+            .iter()
+            .filter(|m| filter.as_object().is_some_and(|f| f.iter().all(|(k, v)| &m[k] == v)))
+            .take(limit as usize)
+            .cloned()
+            .collect())
+    }
+
+    fn people(&self, ids: &[String], query: Option<&str>, limit: u32) -> Result<Vec<AppPerson>> {
+        let q = query.map(str::to_lowercase);
+        Ok(Demo::people_list()
+            .into_iter()
+            .filter(|p| ids.is_empty() || ids.contains(&p.id))
+            .filter(|p| q.as_ref().is_none_or(|q| p.name.to_lowercase().contains(q)))
+            .take(limit as usize)
+            .collect())
+    }
+
+    fn presence(&self, _conn: &str, _collection: &str, _id: &str, _state: PresenceState) -> Result<PresenceSnapshot> {
+        Ok(PresenceSnapshot::default())
+    }
+
+    fn live(&self, _cursor: Option<u64>, on: &mut dyn FnMut(LiveEvent) -> bool) -> Result<()> {
+        let (tx, rx): (Sender<LiveEvent>, Receiver<LiveEvent>) = channel();
+        let cursor = {
+            let mut w = self.world();
+            w.streams.push(tx);
+            w.seq
+        };
+        if !on(LiveEvent::Hello { conn: "demo".into(), cursor, resumed: false }) {
+            return Ok(());
+        }
+        loop {
+            match rx.recv_timeout(Duration::from_secs(15)) {
+                Ok(event) => {
+                    if !on(event) {
+                        return Ok(());
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    let seq = self.world().seq;
+                    if !on(LiveEvent::Ping { cursor: seq }) {
+                        return Ok(());
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            }
+        }
+    }
+
+    fn search(&self, query: &str, _filter: &Value, limit: u32) -> Result<Found> {
+        let q = query.to_lowercase();
+        let w = self.world();
+        let items: Vec<Hit> = w
+            .messages
+            .iter()
+            .rev()
+            .filter(|m| m["text"].as_str().is_some_and(|t| t.to_lowercase().contains(&q)))
+            .take(limit as usize)
+            .filter_map(crate::model::Message::from_value)
+            .map(|record| Hit { record, snippets: Vec::new() })
+            .collect();
+        Ok(Found { total: items.len() as u32, items, next: None })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_busy_channel_holds_ten_thousand_messages() {
+        let w = World::new();
+        let busy = w.messages.iter().filter(|m| m["channel"] == BUSY && m["parent"].is_null()).count();
+        assert_eq!(busy, 10_000);
+        assert!(w.messages.iter().any(|m| m["channel"] == BUSY && !m["parent"].is_null()), "it has threads");
+        assert!(w.messages.windows(2).all(|p| p[0]["createdAt"].as_str() <= p[1]["createdAt"].as_str()), "oldest first");
+    }
+
+    #[test]
+    fn pages_like_the_server() {
+        let w = World::new();
+        let filter = json!({ "channel": BUSY, "parent": null });
+        let newest = w.window(&WindowQuery { filter: filter.clone(), limit: Some(50), from_end: true, ..Default::default() });
+        assert_eq!(newest.items.len(), 50);
+        assert!(newest.has_before && !newest.has_after);
+        let older = w.window(&WindowQuery { filter, limit: Some(50), before: newest.before.clone(), ..Default::default() });
+        assert_eq!(older.items.len(), 50);
+        assert!(older.items.last().unwrap()["createdAt"].as_str() <= newest.items[0]["createdAt"].as_str());
+    }
+
+    #[test]
+    fn what_the_person_does_comes_back_live() {
+        let mut w = World::new();
+        let (tx, rx) = channel();
+        w.streams.push(tx);
+        let posted = w.act("post", &json!({ "channel": "d-dana", "text": "Hallo", "key": "k1" })).unwrap();
+        let id = posted["id"].as_str().unwrap().to_string();
+        assert!(matches!(rx.try_recv(), Ok(LiveEvent::Change(c)) if c.id == id));
+        w.act("react", &json!({ "id": id, "emoji": "👍" })).unwrap();
+        assert_eq!(w.find(&id).unwrap()["reactions"]["👍"], json!([ME]));
+        w.act("react", &json!({ "id": id, "emoji": "👍" })).unwrap();
+        assert!(w.find(&id).unwrap()["reactions"].get("👍").is_none());
+    }
+}

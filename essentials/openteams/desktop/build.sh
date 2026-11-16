@@ -4,15 +4,17 @@
 #
 #   desktop/build.sh <macos-universal|windows-x64> <out-dir>
 #
-# On Linux there is no package: the launcher offers the web app there (`cargo run -p openteams` in
-# desktop/.upstream after sync.sh still runs the program, for development).
+# Both apps draw natively on the same Rust engine (engine/, exposed through UniFFI): the macOS app
+# in SwiftUI and AppKit (macos/), the Windows app in WinUI 3 (windows/). On Linux there is no
+# package; the launcher offers the web app there (`cargo test` in engine/ runs the engine).
 #
 # The machine sets OPENBASE_DESKTOP_*; without them (a build by hand in the Openbase repository)
 # the names default to OpenTeams' and the version to 0.0.0, which never asks for updates.
 #
-# Needs: cargo and python3 (or $PYTHON); on macOS the Xcode tools (lipo, hdiutil, iconutil) and both
-# Rust targets (aarch64-apple-darwin, x86_64-apple-darwin); on Windows Git Bash and PowerShell, and
-# the WiX toolset (`wix`, v4 or later) for the .msi; without it the package is the portable zip.
+# Needs: cargo and python3 (or $PYTHON). On macOS Xcode 16 (swift, lipo, hdiutil, iconutil) and
+# both Rust targets (aarch64-apple-darwin, x86_64-apple-darwin). On Windows Git Bash, PowerShell,
+# the .NET 8 SDK and the WiX toolset (`wix`, v5 or later) for the .msi; without WiX the package is
+# the portable zip. The C# bindings come from uniffi-bindgen-cs, which is installed when missing.
 #
 # Signing, when the machine is set up for it (the keys stay in its keychain or certificate store;
 # the variables only name them):
@@ -36,35 +38,48 @@ version="${OPENBASE_DESKTOP_VERSION:-0.0.0}"
 bundle="${OPENBASE_DESKTOP_BUNDLE:-one.openbase.openteams}"
 export OPENBASE_DESKTOP_VERSION="$version" OPENBASE_DESKTOP_BUNDLE="$bundle"
 base="$stem-$version-$target"
+numeric="${version%%[-+]*}"
+uniffi_cs_tag="v0.12.0+v0.32.0"
 
-work="$here/.upstream"
-"$here/sync.sh" "$work"
-cd "$work"
-app="apps/openteams"
-icons="$app/brand/hicolor"
-bin="${CARGO_TARGET_DIR:-target}"
+"$here/sdk.sh"
+engine="$here/engine"
+bin="${CARGO_TARGET_DIR:-$engine/target}"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 
-# licenses DIR TRIPLE: the launcher sources' licenses, Inter's and those of every crate it ships.
+# licenses DIR TRIPLE: OpenTeams' own licenses and those of every crate the engine ships.
 licenses() {
   mkdir -p "$1"
-  cp LICENSE-MIT LICENSE-APACHE "$1/"
-  cp "$app/assets/fonts/OFL.txt" "$1/OFL-Inter.txt"
-  "${PYTHON:-python3}" "$sdk/third-party.py" . openteams "$2" >"$1/THIRD-PARTY-LICENSES.txt"
+  cp "$here/LICENSE-MIT" "$here/LICENSE-APACHE" "$1/"
+  "${PYTHON:-python3}" "$sdk/third-party.py" "$engine" openteams-engine "$2" >"$1/THIRD-PARTY-LICENSES.txt"
 }
 
 case "$target" in
   macos-universal)
+    export MACOSX_DEPLOYMENT_TARGET=14.0
     for arch in aarch64-apple-darwin x86_64-apple-darwin; do
-      cargo build --release -p openteams --target "$arch"
+      cargo build --release --lib --manifest-path "$engine/Cargo.toml" --target "$arch"
     done
+    # Only the static library in this folder, so the app links it in and ships no dylib.
+    universal="$bin/universal"
+    mkdir -p "$universal"
+    lipo -create -output "$universal/libopenteams_engine.a" \
+      "$bin/aarch64-apple-darwin/release/libopenteams_engine.a" "$bin/x86_64-apple-darwin/release/libopenteams_engine.a"
+    generated="$(mktemp -d)"
+    (cd "$engine" && cargo run --release --features bindgen --bin uniffi-bindgen -- generate \
+      --library "$bin/aarch64-apple-darwin/release/libopenteams_engine.dylib" --language swift --out-dir "$generated")
+    mkdir -p "$here/macos/Sources/OpenTeams/Engine"
+    cp "$generated/openteams_engineFFI.h" "$here/macos/Sources/openteams_engineFFI/"
+    cp "$generated/openteams_engine.swift" "$here/macos/Sources/OpenTeams/Engine/"
+    OPENTEAMS_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$here/macos"
+    product="$(OPENTEAMS_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$here/macos" --show-bin-path)/OpenTeams"
+
     bundle_dir="$stage/$name.app"
     mkdir -p "$bundle_dir/Contents/MacOS" "$bundle_dir/Contents/Resources"
-    lipo -create -output "$bundle_dir/Contents/MacOS/$name" \
-      "$bin/aarch64-apple-darwin/release/openteams" "$bin/x86_64-apple-darwin/release/openteams"
+    cp "$product" "$bundle_dir/Contents/MacOS/$name"
     sed -e "s/@NAME@/$name/g" -e "s/@BUNDLE@/$bundle/g" -e "s/@VERSION@/$version/g" -e "s/@BUILD_SHA@/$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo local)/g" \
       "$here/packaging/macos/Info.plist.in" >"$bundle_dir/Contents/Info.plist"
+    icons="$here/brand/hicolor"
     iconset="$(mktemp -d)/$name.iconset"
     mkdir -p "$iconset"
     for size in 16 32 128 256 512; do
@@ -90,24 +105,39 @@ case "$target" in
     fi
     ;;
   windows-x64)
-    OPENBASE_REQUIRE_WINRES=1 cargo build --release -p openteams --target x86_64-pc-windows-msvc
+    triple=x86_64-pc-windows-msvc
+    cargo build --release --lib --manifest-path "$engine/Cargo.toml" --target "$triple"
+    dll="$bin/$triple/release/openteams_engine.dll"
+    if ! command -v uniffi-bindgen-cs >/dev/null; then
+      cargo install uniffi-bindgen-cs --locked --force --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag "$uniffi_cs_tag"
+    fi
+    mkdir -p "$here/windows/Engine"
+    (cd "$engine" && uniffi-bindgen-cs --library "$dll" --out-dir "$here/windows/Engine")
+    publish="$stage/app"
+    dotnet publish "$(cygpath -w "$here/windows/OpenTeams.csproj")" -c Release -r win-x64 --self-contained \
+      -p:Version="$numeric" -p:EngineDll="$(cygpath -w "$dll")" -o "$(cygpath -w "$publish")"
     sign() {
       [ -n "${OPENBASE_SIGN_WIN_CERT:-}" ] || return 0
       signtool sign /sha1 "$OPENBASE_SIGN_WIN_CERT" /fd sha256 /td sha256 /tr "${OPENBASE_SIGN_WIN_TIMESTAMP:-http://timestamp.digicert.com}" /d "$name" "$1"
       signtool verify /pa "$1"
     }
-    cp "$bin/x86_64-pc-windows-msvc/release/openteams.exe" "$stage/openteams.exe"
-    sign "$stage/openteams.exe"
-    licenses "$stage" x86_64-pc-windows-msvc
+    sign "$publish/openteams.exe"
+    sign "$publish/openteams_engine.dll"
+    licenses "$publish" "$triple"
+    cat >>"$publish/THIRD-PARTY-LICENSES.txt" <<'EOF'
+
+The Windows app also ships the .NET runtime (MIT, https://github.com/dotnet/runtime) and the
+Windows App SDK with WinUI 3 (MIT, https://github.com/microsoft/WindowsAppSDK), under their terms.
+EOF
     if command -v wix >/dev/null; then
-      wix build -arch x64 -d "Version=${version%%[-+]*}" -d "BinDir=$(cygpath -w "$stage")" \
-        -d "IconPath=$(cygpath -w "$app/brand/openteams.ico")" -d "Site=${OPENBASE_DESKTOP_SITE:-https://openbase.one}" \
+      wix build -arch x64 -d "Version=$numeric" -d "BinDir=$(cygpath -w "$publish")" \
+        -d "IconPath=$(cygpath -w "$here/brand/openteams.ico")" -d "Site=${OPENBASE_DESKTOP_SITE:-https://openbase.one}" \
         -o "$(cygpath -w "$out")\\$base.msi" "$(cygpath -w "$here/packaging/openteams.wxs")"
       # The package is the MSI alone; WiX writes its debug symbols beside it.
       rm -f "$out/$base.wixpdb"
       sign "$out/$base.msi"
     else
-      powershell -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$stage")\\*' -DestinationPath '$(cygpath -w "$out")\\$base-portable.zip'"
+      powershell -NoProfile -Command "Compress-Archive -Path '$(cygpath -w "$publish")\\*' -DestinationPath '$(cygpath -w "$out")\\$base-portable.zip'"
     fi
     ;;
   *)

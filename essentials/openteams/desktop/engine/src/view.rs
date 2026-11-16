@@ -1,0 +1,604 @@
+//! What the native programs draw, computed here once for both: names, initials and colours of
+//! people, grouped messages with their day dividers and the unread line, text as styled runs,
+//! reactions, replies, files, the sidebar's sections. The programs only lay it out.
+
+use std::collections::HashMap;
+
+use openbase_desktop::AppPerson;
+
+use crate::model::{self, ChannelRow, Extras, Message, Piece, Sidebar};
+use crate::outbox::{ConvKey, Pending, State};
+use crate::time;
+
+/// Messages of one author closer together than this are drawn as one group.
+pub const GROUP_SECONDS: i64 = 5 * 60;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Phase {
+    /// The engine reads the account.
+    Starting,
+    SignedOut,
+    /// The browser is open for the sign-in.
+    SigningIn,
+    Ready,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AccountView {
+    pub phase: Phase,
+    pub person: Option<PersonView>,
+    pub workspaces: Vec<WorkspaceView>,
+    pub current: Option<String>,
+    /// The live connection of the workspace in front is up.
+    pub online: bool,
+    /// Why the workspace in front shows nothing (not installed, unreachable).
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct WorkspaceView {
+    pub id: String,
+    pub name: String,
+    pub initials: String,
+    pub color: u32,
+    /// Mentions and direct messages, as the web badge counts them.
+    pub attention: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct PersonView {
+    pub id: String,
+    pub name: String,
+    pub initials: String,
+    pub color: u32,
+    pub online: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum RowKind {
+    Channel,
+    Private,
+    Direct,
+    Group,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RowView {
+    pub id: String,
+    pub title: String,
+    pub kind: RowKind,
+    pub unread: u32,
+    pub mentions: u32,
+    pub muted: bool,
+    pub starred: bool,
+    pub selected: bool,
+    /// The other person of a direct message.
+    pub person: Option<PersonView>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct SectionView {
+    pub id: String,
+    pub title: String,
+    pub rows: Vec<RowView>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
+pub struct SidebarView {
+    pub workspace: String,
+    pub sections: Vec<SectionView>,
+    pub selected: Option<String>,
+    pub loaded: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SpanKind {
+    Text,
+    Bold,
+    Code,
+    Mention,
+    /// A mention of the person themselves.
+    MentionMe,
+    Everyone,
+    Link,
+    Break,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Span {
+    pub kind: SpanKind,
+    pub text: String,
+    /// The web address of a link, the person of a mention.
+    pub target: String,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ReactionView {
+    pub emoji: String,
+    pub count: u32,
+    pub mine: bool,
+    /// Who reacted, as a sentence for the tooltip.
+    pub people: String,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FileView {
+    pub id: String,
+    pub name: String,
+    pub size: String,
+    pub content_type: String,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct LinkView {
+    pub url: String,
+    pub title: String,
+    pub description: String,
+    pub site: String,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum Delivery {
+    Delivered,
+    Sending,
+    /// Not reached; tried again by itself.
+    Waiting,
+    Failed {
+        reason: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MessageView {
+    /// The message's id, or the idempotency key of one not delivered yet.
+    pub id: String,
+    pub author: PersonView,
+    pub bot: Option<String>,
+    pub time: String,
+    pub when: String,
+    /// A day divider above it.
+    pub day: Option<String>,
+    /// The line above the first unread message.
+    pub unread_above: bool,
+    /// Continues the group of the message above: no name, no avatar.
+    pub compact: bool,
+    pub spans: Vec<Span>,
+    pub reactions: Vec<ReactionView>,
+    pub replies: u32,
+    pub repliers: Vec<PersonView>,
+    pub last_reply: Option<String>,
+    pub files: Vec<FileView>,
+    pub links: Vec<LinkView>,
+    pub edited: bool,
+    pub deleted: bool,
+    pub pinned: bool,
+    pub mine: bool,
+    pub mentions_me: bool,
+    /// A notice of the conversation (joined, topic changed) rather than something written.
+    pub notice: bool,
+    pub marked: bool,
+    pub delivery: Delivery,
+    /// A thread reply that was also sent to the conversation: opens that thread.
+    pub echo_of: Option<String>,
+    pub meeting_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ScrollTarget {
+    /// Grows with every new request; the program applies each one once.
+    pub serial: u64,
+    /// The message to show; none means the newest.
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ConversationView {
+    pub channel: String,
+    pub thread: Option<String>,
+    pub title: String,
+    pub topic: String,
+    pub kind: RowKind,
+    pub members: u32,
+    pub member: bool,
+    pub root: Option<MessageView>,
+    pub messages: Vec<MessageView>,
+    pub has_older: bool,
+    pub has_newer: bool,
+    pub loading_older: bool,
+    pub loading_newer: bool,
+    /// Loaded from the server at least once (before, it shows what the computer kept).
+    pub fresh: bool,
+    pub error: Option<String>,
+    pub typing: Option<String>,
+    pub placeholder: String,
+    pub scroll: ScrollTarget,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct HitView {
+    pub id: String,
+    pub channel: String,
+    pub channel_title: String,
+    pub thread: Option<String>,
+    pub author: PersonView,
+    pub when: String,
+    pub spans: Vec<Span>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
+pub struct SearchView {
+    pub query: String,
+    pub busy: bool,
+    pub total: u32,
+    pub hits: Vec<HitView>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BrowseView {
+    pub id: String,
+    pub name: String,
+    pub topic: String,
+    pub members: u32,
+    pub joined: bool,
+}
+
+const PALETTE: [u32; 10] = [0x4F46E5, 0x0EA5E9, 0x10B981, 0xF59E0B, 0xEF4444, 0xEC4899, 0x8B5CF6, 0x14B8A6, 0xF97316, 0x64748B];
+
+/// A colour that stays the same for one person or workspace on every computer.
+pub fn color_of(id: &str) -> u32 {
+    let hash = id.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    PALETTE[(hash % PALETTE.len() as u64) as usize]
+}
+
+pub fn initials(name: &str) -> String {
+    let mut words = name.split_whitespace().filter(|w| w.chars().next().is_some_and(char::is_alphanumeric));
+    let first = words.next().and_then(|w| w.chars().next());
+    let last = words.next_back().and_then(|w| w.chars().next());
+    let out: String = first.into_iter().chain(last).flat_map(char::to_uppercase).collect();
+    if out.is_empty() { "?".into() } else { out }
+}
+
+/// What the views need of a workspace beyond one conversation.
+pub struct Ctx<'a> {
+    pub me: &'a str,
+    pub people: &'a HashMap<String, AppPerson>,
+    pub sidebar: Option<&'a Sidebar>,
+}
+
+impl Ctx<'_> {
+    pub fn name_of(&self, id: &str) -> String {
+        self.people.get(id).map(|p| p.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| "…".into())
+    }
+
+    pub fn person(&self, id: &str) -> PersonView {
+        let name = self.name_of(id);
+        let online = self.people.get(id).and_then(|p| p.availability.as_deref()) == Some("online");
+        PersonView { id: id.to_string(), initials: if name == "…" { "…".into() } else { initials(&name) }, name, color: color_of(id), online }
+    }
+
+    /// The names of a list of people as a sentence: "Anna", "Anna und Ben", "Anna, Ben und 3 weitere".
+    pub fn names(&self, ids: &[String]) -> String {
+        let names: Vec<String> = ids.iter().map(|p| if p == self.me { "Du".into() } else { self.name_of(p) }).collect();
+        match names.as_slice() {
+            [] => String::new(),
+            [a] => a.clone(),
+            [a, b] => format!("{a} und {b}"),
+            [a, b, c] => format!("{a}, {b} und {c}"),
+            [a, b, rest @ ..] => format!("{a}, {b} und {} weitere", rest.len()),
+        }
+    }
+
+    pub fn title_of(&self, row: &ChannelRow) -> String {
+        if row.is_direct() {
+            let others: Vec<String> = row.people.iter().filter(|p| *p != self.me).cloned().collect();
+            if others.is_empty() { "Du".into() } else { others.iter().map(|p| self.name_of(p)).collect::<Vec<_>>().join(", ") }
+        } else {
+            row.name.clone()
+        }
+    }
+
+    pub fn channel_title(&self, channel: &str) -> String {
+        self.sidebar.and_then(|s| s.row(channel)).map(|r| if r.is_direct() { self.title_of(r) } else { format!("#{}", r.name) }).unwrap_or_default()
+    }
+
+    pub fn spans(&self, text: &str) -> Vec<Span> {
+        model::pieces(text)
+            .into_iter()
+            .map(|p| match p {
+                Piece::Text(t) => span(SpanKind::Text, t, ""),
+                Piece::Bold(t) => span(SpanKind::Bold, t, ""),
+                Piece::Code(t) => span(SpanKind::Code, t, ""),
+                Piece::Everyone(t) => span(SpanKind::Everyone, t, ""),
+                Piece::Mention { name, person } => {
+                    let shown = self.people.get(&person).map(|p| p.name.clone()).filter(|n| !n.is_empty()).unwrap_or(name);
+                    span(if person == self.me { SpanKind::MentionMe } else { SpanKind::Mention }, format!("@{shown}"), &person)
+                }
+                Piece::Link { label, url } => span(SpanKind::Link, label, &url),
+                Piece::Break => span(SpanKind::Break, String::new(), ""),
+            })
+            .collect()
+    }
+}
+
+fn span(kind: SpanKind, text: String, target: &str) -> Span {
+    Span { kind, text, target: target.to_string() }
+}
+
+pub fn kind_of(row: Option<&ChannelRow>) -> RowKind {
+    match row {
+        Some(r) if r.is_direct() && r.people.len() > 1 => RowKind::Group,
+        Some(r) if r.is_direct() => RowKind::Direct,
+        Some(r) if !r.public => RowKind::Private,
+        _ => RowKind::Channel,
+    }
+}
+
+pub fn sidebar(ctx: &Ctx, workspace: &str, selected: Option<&str>) -> SidebarView {
+    let Some(s) = ctx.sidebar else {
+        return SidebarView { workspace: workspace.to_string(), ..Default::default() };
+    };
+    let row = |r: &ChannelRow| RowView {
+        id: r.id.clone(),
+        title: ctx.title_of(r),
+        kind: kind_of(Some(r)),
+        unread: r.unread,
+        mentions: r.mentions,
+        muted: r.muted,
+        starred: r.starred,
+        selected: selected == Some(r.id.as_str()),
+        person: (r.is_direct() && r.people.len() == 1).then(|| ctx.person(&r.people[0])),
+    };
+    let sections = [("starred", "Markiert", &s.starred), ("channels", "Kanäle", &s.channels), ("direct", "Direktnachrichten", &s.direct)]
+        .into_iter()
+        .filter(|(id, _, rows)| *id != "starred" || !rows.is_empty())
+        .map(|(id, title, rows)| SectionView { id: id.into(), title: title.into(), rows: rows.iter().map(row).collect() })
+        .collect();
+    SidebarView { workspace: workspace.to_string(), sections, selected: selected.map(str::to_string), loaded: true }
+}
+
+pub fn typing(ctx: &Ctx, typing: &[String]) -> Option<String> {
+    let others: Vec<String> = typing.iter().filter(|p| *p != ctx.me).cloned().collect();
+    match others.len() {
+        0 => None,
+        1 => Some(format!("{} schreibt …", ctx.name_of(&others[0]))),
+        2 | 3 => Some(format!("{} schreiben …", ctx.names(&others))),
+        _ => Some("Mehrere Personen schreiben …".into()),
+    }
+}
+
+/// What a conversation needs to be drawn, from the engine's state of it.
+pub struct ConvParts<'a> {
+    pub key: &'a ConvKey,
+    pub messages: &'a [Message],
+    pub root: Option<&'a Message>,
+    pub extras: &'a Extras,
+    pub unread_after: Option<&'a Option<String>>,
+    pub marked: Option<&'a str>,
+    pub pending: Vec<&'a Pending>,
+}
+
+pub fn messages(ctx: &Ctx, c: &ConvParts) -> Vec<MessageView> {
+    let today = jiff::Zoned::now().date();
+    let unread_from = match c.unread_after {
+        Some(Some(last)) => {
+            c.messages.iter().position(|m| &m.id == last).map(|i| i + 1).filter(|i| c.messages[*i..].iter().any(|m| m.author != ctx.me))
+        }
+        _ => None,
+    };
+    let mut out: Vec<MessageView> = Vec::with_capacity(c.messages.len() + c.pending.len());
+    let mut prev: Option<(&str, &str, bool)> = None;
+    for (i, m) in c.messages.iter().enumerate() {
+        let unread_above = unread_from == Some(i);
+        let mut v = message(ctx, m, c.extras, today);
+        v.marked = c.marked == Some(m.id.as_str());
+        v.unread_above = unread_above;
+        place(&mut v, &m.created_at, &m.author, prev, today);
+        prev = Some((m.created_at.as_str(), m.author.as_str(), v.notice || v.deleted));
+        out.push(v);
+    }
+    for p in &c.pending {
+        let mut v = pending(ctx, p);
+        place(&mut v, &p.created_at, &p.person, prev, today);
+        prev = Some((p.created_at.as_str(), p.person.as_str(), false));
+        out.push(v);
+    }
+    out
+}
+
+/// The day divider and grouping of a message after `prev` (its time, author, whether it ends a group).
+fn place(v: &mut MessageView, at: &str, author: &str, prev: Option<(&str, &str, bool)>, today: jiff::civil::Date) {
+    let day = time::day_of(at);
+    let new_day = prev.is_none_or(|(p, _, _)| time::day_of(p) != day);
+    if new_day {
+        v.day = day.map(|d| time::date_label(d, today));
+    }
+    v.compact = !new_day
+        && !v.unread_above
+        && !v.notice
+        && prev.is_some_and(|(p, a, ends)| !ends && a == author && time::seconds_between(p, at).is_some_and(|s| (0..GROUP_SECONDS).contains(&s)));
+}
+
+pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date) -> MessageView {
+    let reactions = m
+        .reactions
+        .iter()
+        .flatten()
+        .filter(|(_, people)| !people.is_empty())
+        .map(|(emoji, people)| ReactionView {
+            emoji: emoji.clone(),
+            count: people.len() as u32,
+            mine: people.iter().any(|p| p == ctx.me),
+            people: ctx.names(people),
+        })
+        .collect();
+    let repliers: Vec<PersonView> = m.repliers.iter().flatten().take(4).map(|p| ctx.person(p)).collect();
+    let replies = extras.replies.get(&m.id).copied().unwrap_or(if m.last_reply_at.is_some() { repliers.len().max(1) as u32 } else { 0 });
+    let last_reply = m.last_reply_at.as_deref().map(|at| match time::day_of(at) {
+        Some(d) if d == today => format!("Letzte Antwort um {}", time::clock(at)),
+        Some(d) => format!("Letzte Antwort {}", time::date_label(d, today)),
+        None => String::new(),
+    });
+    let files = extras
+        .files
+        .get(&m.id)
+        .into_iter()
+        .flatten()
+        .map(|f| FileView { id: f.id.clone(), name: f.name.clone(), size: model::size(f.size), content_type: f.content_type.clone() })
+        .collect();
+    let links = m
+        .links
+        .iter()
+        .flatten()
+        .filter(|l| !l.title.is_empty())
+        .map(|l| LinkView {
+            url: l.url.clone(),
+            title: l.title.clone(),
+            description: l.description.clone().unwrap_or_default(),
+            site: l.site.clone().unwrap_or_default(),
+        })
+        .collect();
+    let deleted = m.deleted();
+    MessageView {
+        id: m.id.clone(),
+        author: ctx.person(&m.author),
+        bot: m.bot().map(str::to_string),
+        time: time::clock(&m.created_at),
+        when: time::long_time(&m.created_at),
+        day: None,
+        unread_above: false,
+        compact: false,
+        spans: if deleted { Vec::new() } else { ctx.spans(m.text()) },
+        reactions,
+        replies: if m.parent.is_some() { 0 } else { replies },
+        repliers,
+        last_reply,
+        files,
+        links,
+        edited: m.edited.unwrap_or(false),
+        deleted,
+        pinned: m.pinned.unwrap_or(false),
+        mine: m.author == ctx.me,
+        mentions_me: m.mentions(ctx.me) && m.author != ctx.me,
+        notice: m.kind != "message" && m.kind != "meeting" && !m.kind.is_empty(),
+        marked: false,
+        delivery: Delivery::Delivered,
+        echo_of: m.echo.clone(),
+        meeting_url: m.meeting_url.clone(),
+    }
+}
+
+fn pending(ctx: &Ctx, p: &Pending) -> MessageView {
+    MessageView {
+        id: p.key.clone(),
+        author: ctx.person(&p.person),
+        bot: None,
+        time: time::clock(&p.created_at),
+        when: time::long_time(&p.created_at),
+        day: None,
+        unread_above: false,
+        compact: false,
+        spans: ctx.spans(&p.text),
+        reactions: Vec::new(),
+        replies: 0,
+        repliers: Vec::new(),
+        last_reply: None,
+        files: Vec::new(),
+        links: Vec::new(),
+        edited: false,
+        deleted: false,
+        pinned: false,
+        mine: true,
+        mentions_me: false,
+        notice: false,
+        marked: false,
+        delivery: match &p.state {
+            State::Failed(reason) => Delivery::Failed { reason: reason.clone() },
+            State::Waiting if p.tries > 0 => Delivery::Waiting,
+            _ => Delivery::Sending,
+        },
+        echo_of: None,
+        meeting_url: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn people() -> HashMap<String, AppPerson> {
+        [("a", "Anna Becker"), ("b", "Ben Okafor")]
+            .into_iter()
+            .map(|(id, name)| {
+                (id.to_string(), AppPerson { id: id.into(), name: name.into(), availability: Some("online".into()), status_text: None })
+            })
+            .collect()
+    }
+
+    fn msg(id: &str, author: &str, at: &str) -> Message {
+        Message {
+            id: id.into(),
+            author: author.into(),
+            created_at: at.into(),
+            channel: "c".into(),
+            kind: "message".into(),
+            text: Some(format!("Text {id}")),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn names_initials_and_colours() {
+        assert_eq!(initials("Anna Maria Becker"), "AB");
+        assert_eq!(initials("emil"), "E");
+        assert_eq!(initials(""), "?");
+        assert_eq!(color_of("p-anna"), color_of("p-anna"));
+        let people = people();
+        let ctx = Ctx { me: "a", people: &people, sidebar: None };
+        assert_eq!(ctx.names(&["b".into(), "a".into()]), "Ben Okafor und Du");
+        assert_eq!(ctx.names(&["a".into(), "b".into(), "x".into(), "y".into()]), "Du, Ben Okafor und 2 weitere");
+        assert_eq!(typing(&ctx, &["a".into(), "b".into()]).as_deref(), Some("Ben Okafor schreibt …"));
+    }
+
+    #[test]
+    fn messages_group_by_author_and_time() {
+        let people = people();
+        let ctx = Ctx { me: "a", people: &people, sidebar: None };
+        let list = vec![
+            msg("1", "b", "2026-11-10T09:00:00Z"),
+            msg("2", "b", "2026-11-10T09:02:00Z"),
+            msg("3", "b", "2026-11-10T09:30:00Z"),
+            msg("4", "a", "2026-11-10T09:31:00Z"),
+            msg("5", "a", "2026-11-12T09:31:00Z"),
+        ];
+        let key = ConvKey { channel: "c".into(), thread: None };
+        let extras = Extras::default();
+        let last = Some("3".to_string());
+        let parts =
+            ConvParts { key: &key, messages: &list, root: None, extras: &extras, unread_after: Some(&last), marked: Some("2"), pending: Vec::new() };
+        let views = messages(&ctx, &parts);
+        assert_eq!(views.iter().map(|v| v.compact).collect::<Vec<_>>(), [false, true, false, false, false]);
+        assert!(views[0].day.is_some() && views[1].day.is_none() && views[4].day.is_some());
+        assert!(!views.iter().any(|v| v.unread_above), "only the person wrote after the last read one");
+        assert!(views[1].marked);
+        assert_eq!(views[0].author.initials, "BO");
+
+        let last = Some("1".to_string());
+        let parts = ConvParts { unread_after: Some(&last), ..parts };
+        let views = messages(&ctx, &parts);
+        assert!(views[1].unread_above && !views[1].compact);
+    }
+
+    #[test]
+    fn mentions_of_the_person_stand_out() {
+        let people = people();
+        let ctx = Ctx { me: "a", people: &people, sidebar: None };
+        let spans = ctx.spans("Hi @[Anna](person:a) und @[B](person:b), siehe **das** https://x.y");
+        let kinds: Vec<SpanKind> = spans.iter().map(|s| s.kind).collect();
+        assert_eq!(
+            kinds,
+            [SpanKind::Text, SpanKind::MentionMe, SpanKind::Text, SpanKind::Mention, SpanKind::Text, SpanKind::Bold, SpanKind::Text, SpanKind::Link]
+        );
+        assert_eq!(spans[3].text, "@Ben Okafor");
+    }
+}

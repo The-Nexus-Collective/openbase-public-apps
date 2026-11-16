@@ -145,12 +145,7 @@ struct LinkCard {
 
 fn links_by_url<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Vec<LinkPreview>>, D::Error> {
     let cards: Option<BTreeMap<String, LinkCard>> = Option::deserialize(d)?;
-    Ok(cards.map(|cards| {
-        cards
-            .into_iter()
-            .map(|(url, c)| LinkPreview { url, title: c.title, description: c.description, site: c.site })
-            .collect()
-    }))
+    Ok(cards.map(|cards| cards.into_iter().map(|(url, c)| LinkPreview { url, title: c.title, description: c.description, site: c.site }).collect()))
 }
 
 impl Message {
@@ -318,10 +313,16 @@ pub enum Piece {
     Text(String),
     Bold(String),
     Code(String),
-    Mention { name: String, person: String },
+    Mention {
+        name: String,
+        person: String,
+    },
     /// `@channel`, `@here`, `@everyone`.
     Everyone(String),
-    Link { label: String, url: String },
+    Link {
+        label: String,
+        url: String,
+    },
     Break,
 }
 
@@ -608,9 +609,15 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(s.attention(), 3);
-        let d: ChannelDetail = serde_json::from_value(json!({ "id": "c", "kind": "channel", "name": "x", "member": true, "members": [{ "person": "p", "role": "admin" }], "lastRead": "m1" })).unwrap();
+        let d: ChannelDetail = serde_json::from_value(
+            json!({ "id": "c", "kind": "channel", "name": "x", "member": true, "members": [{ "person": "p", "role": "admin" }], "lastRead": "m1" }),
+        )
+        .unwrap();
         assert_eq!((d.row.name.as_str(), d.member, d.last_read.as_deref()), ("x", true, Some("m1")));
-        let m = Message::from_value(&json!({ "id": "m", "createdAt": "t", "channel": "c", "author": "p", "kind": "message", "reactions": { "👍": ["p"] }, "everyone": true })).unwrap();
+        let m = Message::from_value(
+            &json!({ "id": "m", "createdAt": "t", "channel": "c", "author": "p", "kind": "message", "reactions": { "👍": ["p"] }, "everyone": true }),
+        )
+        .unwrap();
         assert!(m.mentions("anyone"));
         assert_eq!(size(1536), "1 KB");
     }

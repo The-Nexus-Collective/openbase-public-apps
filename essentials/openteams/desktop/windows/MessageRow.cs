@@ -1,0 +1,388 @@
+using Microsoft.UI;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using uniffi.openteams_engine;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.UI;
+
+namespace OpenTeams;
+
+/// One message: avatar and name (or only the time when it continues a group), its text, files,
+/// link previews, reactions and replies; a toolbar on hover and a menu on right-click.
+internal sealed class MessageRow : UserControl
+{
+    private MessageView? message;
+    private bool thread;
+    private bool isRoot;
+    private readonly Grid row = new();
+    private readonly StackPanel outer = new();
+    private StackPanel? toolbar;
+    private TextBlock? compactTime;
+    private bool editing;
+
+    public MessageRow()
+    {
+        Content = outer;
+        PointerEntered += (_, _) => Hover(true);
+        PointerExited += (_, _) => Hover(false);
+        RightTapped += (_, e) =>
+        {
+            if (message is { Deleted: false } m && !m.Pending()) Menu(m).ShowAt(this, e.GetPosition(this));
+        };
+    }
+
+    public void Show(MessageView m, bool inThread, bool root = false)
+    {
+        if (message != null && message.Signature() == m.Signature() && thread == inThread && isRoot == root) return;
+        message = m;
+        thread = inThread;
+        isRoot = root;
+        editing = false;
+        Build();
+    }
+
+    private Model Model => Model.Current;
+
+    private void Build()
+    {
+        var m = message!;
+        outer.Children.Clear();
+        if (m.Day is string day) outer.Children.Add(DayDivider(day));
+        if (m.UnreadAbove) outer.Children.Add(UnreadDivider());
+
+        row.Children.Clear();
+        row.ColumnDefinitions.Clear();
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.Padding = new Thickness(16, m.Compact ? 2 : 8, 16, 2);
+        row.Background = Background(m, false);
+        row.Opacity = m.Pending() ? 0.6 : 1;
+        ToolTipService.SetToolTip(row, m.When);
+
+        if (m.Compact)
+        {
+            compactTime = new TextBlock { Text = m.Time, FontSize = 10, Foreground = Ui.Tertiary, Margin = new Thickness(0, 3, 8, 0), HorizontalAlignment = HorizontalAlignment.Right }.Fades();
+            compactTime.Opacity = 0;
+            row.Children.Add(compactTime);
+        }
+        else
+        {
+            compactTime = null;
+            row.Children.Add(Ui.Avatar(m.Author));
+        }
+
+        var body = new StackPanel { Spacing = 4 };
+        Grid.SetColumn(body, 1);
+        if (!m.Compact) body.Children.Add(Header(m));
+        if (m.Deleted)
+        {
+            body.Children.Add(new TextBlock { Text = "Diese Nachricht wurde gelöscht.", FontStyle = Windows.UI.Text.FontStyle.Italic, Foreground = Ui.Secondary });
+        }
+        else
+        {
+            var text = Ui.Rich(m.Spans, m.Notice ? Ui.Secondary : null);
+            body.Children.Add(text);
+            if (m.Edited) body.Children.Add(Ui.Label("(bearbeitet)", 11, Ui.Tertiary));
+        }
+        if (m.MeetingUrl is string meeting && Uri.TryCreate(meeting, UriKind.Absolute, out var join))
+        {
+            var b = new Button { Content = "Beitreten", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+            b.Click += (_, _) => _ = Windows.System.Launcher.LaunchUriAsync(join);
+            body.Children.Add(b);
+        }
+        foreach (var f in m.Files) body.Children.Add(FileCard(f));
+        foreach (var l in m.Links) body.Children.Add(LinkCard(l));
+        if (m.Reactions.Length > 0) body.Children.Add(Reactions(m));
+        if (m.Replies > 0 && !thread) body.Children.Add(Replies(m));
+        if (m.EchoOf is string echo && !thread)
+        {
+            var link = new HyperlinkButton { Content = "Im Thread ansehen", Padding = new Thickness(0), FontSize = 12 };
+            link.Click += (_, _) => Model.Engine.OpenThread(echo);
+            body.Children.Add(link);
+        }
+        if (m.Delivery is Delivery.Waiting) body.Children.Add(Ui.Label("Wird gesendet, sobald die Verbindung da ist", 12, Ui.Secondary));
+        if (m.Delivery is Delivery.Failed failed) body.Children.Add(Failed(m, failed.Reason));
+        row.Children.Add(body);
+
+        toolbar = null;
+        if (!m.Deleted && !m.Pending())
+        {
+            toolbar = Toolbar(m);
+            Grid.SetColumnSpan(toolbar, 2);
+            row.Children.Add(toolbar);
+        }
+        outer.Children.Add(row);
+    }
+
+    private static Brush Background(MessageView m, bool hover)
+    {
+        if (m.Marked) return new SolidColorBrush(Color.FromArgb(48, 250, 204, 21));
+        if (m.MentionsMe) return new SolidColorBrush(Color.FromArgb(22, 250, 204, 21));
+        return hover ? Ui.Subtle : new SolidColorBrush(Colors.Transparent);
+    }
+
+    private void Hover(bool on)
+    {
+        if (message == null) return;
+        row.Background = Background(message, on);
+        toolbar?.Show(on && !editing);
+        if (compactTime != null) compactTime.Opacity = on ? 1 : 0;
+    }
+
+    private static UIElement Header(MessageView m)
+    {
+        var h = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        h.Children.Add(new TextBlock { Text = m.Bot ?? m.Author.Name, FontWeight = FontWeights.Bold, FontSize = 14 });
+        if (m.Bot != null)
+        {
+            h.Children.Add(new Border { Background = Ui.Subtle, CornerRadius = new CornerRadius(3), Padding = new Thickness(4, 0, 4, 0), Child = Ui.Label("App", 11, bold: true) });
+        }
+        h.Children.Add(new TextBlock { Text = m.Time, FontSize = 12, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1) });
+        if (m.Pinned) h.Children.Add(new FontIcon { Glyph = "\uE840", FontSize = 11, Foreground = new SolidColorBrush(Color.FromArgb(255, 0xEA, 0x88, 0x0C)) });
+        return h;
+    }
+
+    private static UIElement DayDivider(string label)
+    {
+        var g = new Grid { Margin = new Thickness(16, 14, 16, 6) };
+        g.Children.Add(new Border { Height = 1, Background = Ui.Divider, VerticalAlignment = VerticalAlignment.Center });
+        g.Children.Add(new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Background = Ui.Card,
+            BorderBrush = Ui.Stroke,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(12, 3, 12, 3),
+            Child = new TextBlock { Text = label, FontSize = 12, FontWeight = FontWeights.SemiBold },
+        });
+        return g;
+    }
+
+    private static UIElement UnreadDivider()
+    {
+        var red = new SolidColorBrush(Color.FromArgb(255, 0xE0, 0x1E, 0x1E));
+        var g = new Grid { Margin = new Thickness(16, 4, 16, 4), ColumnSpacing = 8 };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.Children.Add(new Border { Height = 1, Background = red, VerticalAlignment = VerticalAlignment.Center });
+        var label = new TextBlock { Text = "Neu", Foreground = red, FontSize = 12, FontWeight = FontWeights.Bold };
+        Grid.SetColumn(label, 1);
+        g.Children.Add(label);
+        return g;
+    }
+
+    private StackPanel Toolbar(MessageView m)
+    {
+        var bar = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, -18, 0, 0),
+            Background = Ui.Theme("SolidBackgroundFillColorTertiaryBrush"),
+            BorderBrush = Ui.Stroke,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(2),
+        }.Fades();
+        bar.Translation = new System.Numerics.Vector3(0, 0, 16);
+        bar.Shadow = new ThemeShadow();
+        foreach (var emoji in OpenteamsEngineMethods.QuickReactions().Take(3))
+        {
+            var b = new Button { Content = new TextBlock { Text = emoji, FontSize = 14 }, Padding = new Thickness(6, 2, 6, 2), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
+            ToolTipService.SetToolTip(b, $"Mit {emoji} reagieren");
+            b.Click += (_, _) => Model.Engine.React(m.Id, emoji);
+            bar.Children.Add(b);
+        }
+        var more = Ui.IconButton("\uE76E", "Reaktion hinzufügen", () => { });
+        more.Flyout = EmojiFlyout(m.Id);
+        bar.Children.Add(more);
+        if (!thread) bar.Children.Add(Ui.IconButton("\uE8BD", "Im Thread antworten", () => Model.Engine.OpenThread(m.Id)));
+        var menu = Ui.IconButton("\uE712", "Mehr", () => { });
+        menu.Flyout = Menu(m);
+        bar.Children.Add(menu);
+        bar.Show(false);
+        return bar;
+    }
+
+    private Flyout EmojiFlyout(string id)
+    {
+        var flyout = new Flyout();
+        var grid = new GridView { MaxWidth = 320, MaxHeight = 260, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
+        foreach (var e in Ui.Emoji) grid.Items.Add(new TextBlock { Text = e, FontSize = 22, Width = 30, TextAlignment = TextAlignment.Center });
+        grid.ItemClick += (_, args) =>
+        {
+            if (args.ClickedItem is TextBlock t) Model.Engine.React(id, t.Text);
+            flyout.Hide();
+        };
+        flyout.Content = grid;
+        return flyout;
+    }
+
+    private MenuFlyout Menu(MessageView m)
+    {
+        var menu = new MenuFlyout();
+        void Add(string text, string glyph, Action click)
+        {
+            var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+            item.Click += (_, _) => click();
+            menu.Items.Add(item);
+        }
+        if (!thread) Add("Im Thread antworten", "\uE8BD", () => Model.Engine.OpenThread(m.Id));
+        Add("Text kopieren", "\uE8C8", () =>
+        {
+            var data = new DataPackage();
+            data.SetText(string.Concat(m.Spans.Select(s => s.Kind == SpanKind.Break ? "\n" : s.Text)));
+            Clipboard.SetContent(data);
+        });
+        Add(m.Pinned ? "Nicht mehr anheften" : "Anheften", "\uE840", () => Model.Engine.Pin(m.Id, !m.Pinned));
+        if (m.Mine && !m.Notice)
+        {
+            menu.Items.Add(new MenuFlyoutSeparator());
+            Add("Bearbeiten", "\uE70F", () => Edit(m));
+            Add("Löschen", "\uE74D", () => Model.Engine.Delete(m.Id));
+        }
+        return menu;
+    }
+
+    private void Edit(MessageView m)
+    {
+        editing = true;
+        toolbar?.Show(false);
+        var box = new TextBox { Text = m.Raw(), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 240 };
+        var save = new Button { Content = "Speichern", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        var cancel = new Button { Content = "Abbrechen" };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(save);
+        var panel = new StackPanel { Spacing = 6 };
+        panel.Children.Add(box);
+        panel.Children.Add(buttons);
+        Grid.SetColumn(panel, 1);
+        var body = row.Children.OfType<StackPanel>().FirstOrDefault(c => Grid.GetColumn(c) == 1 && c != toolbar);
+        if (body != null) body.Visibility = Visibility.Collapsed;
+        row.Children.Add(panel);
+        void Done(bool keep)
+        {
+            if (keep && box.Text.Trim().Length > 0) Model.Engine.Edit(m.Id, box.Text.Trim());
+            editing = false;
+            Build();
+        }
+        save.Click += (_, _) => Done(true);
+        cancel.Click += (_, _) => Done(false);
+        box.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Escape) { Done(false); e.Handled = true; }
+            else if (e.Key == Windows.System.VirtualKey.Enter && !Keys.Shift) { Done(true); e.Handled = true; }
+        };
+        box.Loaded += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectionStart = box.Text.Length; };
+    }
+
+    private UIElement Reactions(MessageView m)
+    {
+        var list = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        foreach (var r in m.Reactions)
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            content.Children.Add(new TextBlock { Text = r.Emoji, FontSize = 13 });
+            content.Children.Add(new TextBlock { Text = r.Count.ToString(), FontSize = 12, FontWeight = FontWeights.SemiBold });
+            var b = new Button
+            {
+                Content = content,
+                Padding = new Thickness(8, 1, 8, 1),
+                CornerRadius = new CornerRadius(11),
+                Background = r.Mine ? new SolidColorBrush(Color.FromArgb(40, 0, 120, 212)) : Ui.Subtle,
+                BorderBrush = r.Mine ? Ui.Accent : new SolidColorBrush(Colors.Transparent),
+                BorderThickness = new Thickness(1),
+            };
+            ToolTipService.SetToolTip(b, r.People);
+            b.Click += (_, _) => Model.Engine.React(m.Id, r.Emoji);
+            list.Children.Add(b);
+        }
+        return list;
+    }
+
+    private UIElement Replies(MessageView m)
+    {
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        foreach (var p in m.Repliers.Take(3)) content.Children.Add(Ui.Avatar(p, 20));
+        content.Children.Add(new TextBlock { Text = m.Replies == 1 ? "1 Antwort" : $"{m.Replies} Antworten", FontWeight = FontWeights.SemiBold, Foreground = Ui.AccentText, VerticalAlignment = VerticalAlignment.Center });
+        if (m.LastReply is string last) content.Children.Add(new TextBlock { Text = last, FontSize = 12, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center });
+        var b = new Button { Content = content, Padding = new Thickness(4, 2, 8, 2), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
+        b.Click += (_, _) => Model.Engine.OpenThread(m.Id);
+        return b;
+    }
+
+    private static UIElement FileCard(FileView f)
+    {
+        var g = new Grid { ColumnSpacing = 10, Padding = new Thickness(8), MaxWidth = 360, HorizontalAlignment = HorizontalAlignment.Left, Background = Ui.Card, BorderBrush = Ui.Stroke, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8) };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.Children.Add(new FontIcon { Glyph = f.ContentType.StartsWith("image/") ? "\uEB9F" : "\uE8A5", FontSize = 22, Foreground = Ui.AccentText });
+        var text = new StackPanel();
+        text.Children.Add(Ui.Label(f.Name, 13, bold: true));
+        text.Children.Add(Ui.Label(f.Size, 12, Ui.Secondary));
+        Grid.SetColumn(text, 1);
+        g.Children.Add(text);
+        return g;
+    }
+
+    private static UIElement LinkCard(LinkView l)
+    {
+        var g = new Grid { MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Left, ColumnSpacing = 10 };
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3) });
+        g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        g.Children.Add(new Border { Background = Ui.Accent, CornerRadius = new CornerRadius(1.5) });
+        var text = new StackPanel { Spacing = 2, Padding = new Thickness(0, 4, 0, 4) };
+        if (l.Site.Length > 0) text.Children.Add(Ui.Label(l.Site, 12, Ui.Secondary));
+        var title = new HyperlinkButton { Content = l.Title, Padding = new Thickness(0), FontWeight = FontWeights.SemiBold };
+        if (Uri.TryCreate(l.Url, UriKind.Absolute, out var uri)) title.NavigateUri = uri;
+        text.Children.Add(title);
+        if (l.Description.Length > 0) text.Children.Add(new TextBlock { Text = l.Description, FontSize = 13, Foreground = Ui.Secondary, TextWrapping = TextWrapping.Wrap, MaxLines = 3 });
+        Grid.SetColumn(text, 1);
+        g.Children.Add(text);
+        return g;
+    }
+
+    private UIElement Failed(MessageView m, string reason)
+    {
+        var red = new SolidColorBrush(Color.FromArgb(255, 0xE0, 0x1E, 0x1E));
+        var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        p.Children.Add(new TextBlock { Text = reason, Foreground = red, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        var retry = new HyperlinkButton { Content = "Erneut senden", FontSize = 12, Padding = new Thickness(0) };
+        retry.Click += (_, _) => Model.Engine.Retry(m.Id);
+        var discard = new HyperlinkButton { Content = "Verwerfen", FontSize = 12, Padding = new Thickness(0) };
+        discard.Click += (_, _) => Model.Engine.Discard(m.Id);
+        p.Children.Add(retry);
+        p.Children.Add(discard);
+        return p;
+    }
+}
+
+/// Makes the rows of a conversation, reusing those that scrolled out of view.
+internal sealed class RowFactory(bool thread) : IElementFactory
+{
+    private readonly Stack<MessageRow> pool = new();
+
+    public UIElement GetElement(ElementFactoryGetArgs args)
+    {
+        var row = pool.Count > 0 ? pool.Pop() : new MessageRow();
+        if (args.Data is MessageView m) row.Show(m, thread);
+        return row;
+    }
+
+    public void RecycleElement(ElementFactoryRecycleArgs args)
+    {
+        if (args.Element is MessageRow row) pool.Push(row);
+    }
+}
+
+internal static class Keys
+{
+    public static bool Shift => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+}
