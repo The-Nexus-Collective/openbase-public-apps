@@ -344,10 +344,18 @@ enum RichText {
             switch span.kind {
             case .text, .break: break
             case .bold: part.font = .body.bold()
-            case .code:
+            case .italic: part.font = .body.italic()
+            case .strike: part.strikethroughStyle = .single
+            case .code, .codeBlock:
                 part.font = .system(.callout, design: .monospaced)
                 part.backgroundColor = Color.primary.opacity(0.07)
                 part.foregroundColor = Color.pink
+            case .quote:
+                part = AttributedString("▍ ")
+                part.foregroundColor = Color.secondary.opacity(0.6)
+            case .bullet:
+                part = AttributedString("  •  ")
+                part.foregroundColor = Color.secondary
             case .mention, .everyone:
                 part.foregroundColor = Color.accentColor
                 part.backgroundColor = Color.accentColor.opacity(0.12)

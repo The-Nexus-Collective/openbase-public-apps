@@ -422,7 +422,7 @@ internal sealed partial class MainWindow : Window
 
         rail.Children.Clear();
         foreach (var w in a.Workspaces) rail.Children.Add(Tile(w, w.Id == a.Current));
-        if (!model.Demo && a.Workspaces.Count > 0) rail.Children.Add(AddTile());
+        if (!model.Demo && a.Workspaces.Any()) rail.Children.Add(AddTile());
         if (a.Person is PersonView person)
         {
             account.Content = Ui.Avatar(person, 32);
