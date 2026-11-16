@@ -30,6 +30,8 @@ const PRELOAD: usize = 6;
 /// How long a burst of live changes is gathered before the sidebar is loaded again.
 const SETTLE: f64 = 0.25;
 const HERE_EVERY: f64 = 20.0;
+/// The sidebar of the workspace in front is loaded again this often, besides on live changes.
+const SIDEBAR_EVERY: f64 = 60.0;
 const TYPING_EVERY: f64 = 2.5;
 const PREVIEWS_AT_ONCE: usize = 3;
 const FACES_AT_ONCE: usize = 4;
@@ -165,6 +167,8 @@ pub struct Space {
     pub sidebar: Option<Sidebar>,
     sidebar_due: Option<f64>,
     sidebar_busy: bool,
+    /// When the sidebar was last asked for.
+    sidebar_asked: f64,
     pub open: Option<String>,
     pub detail: Option<ChannelDetail>,
     detail_due: Option<f64>,
@@ -256,6 +260,7 @@ impl Space {
             sidebar,
             sidebar_due: None,
             sidebar_busy: false,
+            sidebar_asked: f64::NEG_INFINITY,
             open: None,
             detail: None,
             detail_due: None,
@@ -344,6 +349,15 @@ impl Space {
         }
         self.not_installed = !yes;
         self.dirty |= ACCOUNT;
+    }
+
+    /// The person came back to the window: what the sidebar and the open conversation's details
+    /// show is loaded again, in case a live change was missed.
+    pub fn look_again(&mut self, now: f64) {
+        self.sidebar_due = Some(now);
+        if self.open.is_some() {
+            self.detail_due = Some(now);
+        }
     }
 
     /// Asks again whether OpenTeams is installed here now (an admin may have installed it).
@@ -1630,8 +1644,12 @@ impl Space {
         }
         self.send_due(now);
         self.assistant_tick(now);
+        if in_front && now - self.sidebar_asked >= SIDEBAR_EVERY {
+            self.sidebar_due.get_or_insert(now);
+        }
         if !self.sidebar_busy && self.sidebar_due.is_some_and(|at| at <= now) {
             self.sidebar_due = None;
+            self.sidebar_asked = now;
             self.sidebar_busy = true;
             self.run(|b| Reply::Sidebar(answer(b.action("sidebar", &json!({}), None))));
         }

@@ -25,8 +25,14 @@ use crate::view::{
 };
 use crate::{Config, Listener, Topic, Uploader, time};
 
-/// How often the person's workspaces are loaded again (one may have been added or left).
-const REFRESH_EVERY: f64 = 600.0;
+/// How often the person's workspaces are loaded again from the server (one may have been added
+/// or left).
+const REFRESH_EVERY: f64 = 300.0;
+/// How often the account the desktop apps share is read again, so a workspace the launcher
+/// added shows here at once.
+const ACCOUNT_EVERY: f64 = 10.0;
+/// Coming back to the window loads the workspaces and the sidebar again, at most this often.
+const LOOK_AGAIN_AFTER: f64 = 30.0;
 /// Transfer results that came before their file was known again, kept at most this many.
 const EARLY_RESULTS: usize = 200;
 
@@ -163,6 +169,8 @@ struct Core {
     dirty: u16,
     clock: Instant,
     refresh_due: f64,
+    account_due: f64,
+    looked: f64,
     files: PathBuf,
     uploader: Option<Box<dyn Uploader>>,
     early: HashMap<String, (u16, String)>,
@@ -229,6 +237,8 @@ impl Core {
             dirty: ALL,
             clock: Instant::now(),
             refresh_due: REFRESH_EVERY,
+            account_due: ACCOUNT_EVERY,
+            looked: 0.0,
             files,
             uploader: None,
             early: HashMap::new(),
@@ -358,6 +368,19 @@ impl Core {
         let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
         let _ = std::thread::Builder::new().name("openteams-account".into()).spawn(move || {
             let _ = inbox.send(Input::Refreshed(desktop.refresh_workspaces().map(|_| ())));
+        });
+    }
+
+    /// Reads the shared account again; when another app changed the workspaces (the launcher
+    /// added or left one), they are taken as if loaded from the server.
+    fn reread_account(&self, desktop: &Arc<Desktop>) {
+        let (desktop, inbox, known) = (Arc::clone(desktop), self.inbox.clone(), self.workspaces.clone());
+        let _ = std::thread::Builder::new().name("openteams-account".into()).spawn(move || {
+            desktop.reload();
+            let now: Vec<(String, String)> = desktop.workspaces().into_iter().map(|w| (w.tenant_id, w.name)).collect();
+            if desktop.signed_in() && now != known {
+                let _ = inbox.send(Input::Refreshed(Ok(())));
+            }
         });
     }
 
@@ -526,7 +549,17 @@ impl Core {
                     self.show(&tenant);
                 }
             }
-            Command::Focused(focused) => self.focused = focused,
+            Command::Focused(focused) => {
+                let back = focused && !self.focused;
+                self.focused = focused;
+                if back && now - self.looked >= LOOK_AGAIN_AFTER {
+                    self.looked = now;
+                    self.refresh_due = now;
+                    if let Some(space) = self.space() {
+                        space.look_again(now);
+                    }
+                }
+            }
             Command::OpenAlert(alert) => {
                 if self.spaces.contains_key(&alert.workspace) {
                     if self.current.as_deref() != Some(alert.workspace.as_str()) {
@@ -642,6 +675,15 @@ impl Core {
             {
                 let desktop = Arc::clone(desktop);
                 self.refresh(&desktop);
+            }
+        }
+        if now >= self.account_due {
+            self.account_due = now + ACCOUNT_EVERY;
+            if let Account::Server(desktop) = &self.account
+                && self.phase == Phase::Ready
+            {
+                let desktop = Arc::clone(desktop);
+                self.reread_account(&desktop);
             }
         }
         let current = self.current.clone();
