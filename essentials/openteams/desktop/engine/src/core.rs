@@ -38,6 +38,8 @@ pub enum Command {
     /// The sheet came back: the code or token, and the verifier of this sign-in.
     FinishSignIn(Result<Handed, String>, String),
     CancelSignIn,
+    /// Signs in to one more workspace, as anyone, keeping the ones there are.
+    AddWorkspace,
     SignOut,
     /// Back in front or woken by the system: read the account again, resume everything.
     Wake,
@@ -95,6 +97,7 @@ pub enum Input {
     Cmd(Command),
     Reply(String, Reply),
     SignedIn(Result<(), String>),
+    Added(Result<(), String>),
     Refreshed(Result<(), ApiError>),
     Quit,
 }
@@ -151,6 +154,7 @@ struct Core {
     store: Arc<Mutex<Store>>,
     account: Account,
     phase: Phase,
+    adding: bool,
     person: Option<String>,
     workspaces: Vec<(String, String)>,
     current: Option<String>,
@@ -216,6 +220,7 @@ impl Core {
             store,
             account,
             phase: Phase::Starting,
+            adding: false,
             person: None,
             workspaces: Vec::new(),
             current: None,
@@ -404,6 +409,17 @@ impl Core {
                 self.phase = Phase::SignedOut;
                 self.say(e);
             }
+            Input::Added(result) => {
+                self.adding = false;
+                match (result, &self.account) {
+                    (Ok(()), Account::Server(desktop)) => {
+                        let desktop = Arc::clone(desktop);
+                        self.signed_in(&desktop);
+                    }
+                    (Err(e), _) => self.say(e),
+                    _ => {}
+                }
+            }
             Input::Refreshed(Ok(())) => {
                 if let Account::Server(desktop) = &self.account {
                     self.person = Some(desktop.person().display().to_string());
@@ -454,6 +470,7 @@ impl Core {
                     self.dirty |= ACCOUNT;
                 }
             }
+            Command::AddWorkspace => self.add_workspace(),
             Command::SignOut => {
                 if let Account::Server(desktop) = &self.account {
                     if let Some(installation) = self.push.take().and_then(|d| d["installation"].as_str().map(str::to_string)) {
@@ -598,6 +615,22 @@ impl Core {
                 }
             }
         }
+    }
+
+    /// The sign-in runs in the browser while the workspaces there are stay open; the added one
+    /// comes to the front.
+    fn add_workspace(&mut self) {
+        let Account::Server(desktop) = &self.account else {
+            return;
+        };
+        if self.adding || self.phase != Phase::Ready {
+            return;
+        }
+        self.adding = true;
+        let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
+        let _ = std::thread::Builder::new().name("openteams-add-workspace".into()).spawn(move || {
+            let _ = inbox.send(Input::Added(desktop.add_account().map_err(|e| e.to_string())));
+        });
     }
 
     fn tick(&mut self) {
@@ -789,6 +822,7 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::OpenFile(id, name) => space.open_file(&id, &name),
         Command::Listen(_)
         | Command::SignIn
+        | Command::AddWorkspace
         | Command::SigningIn
         | Command::FinishSignIn(..)
         | Command::CancelSignIn

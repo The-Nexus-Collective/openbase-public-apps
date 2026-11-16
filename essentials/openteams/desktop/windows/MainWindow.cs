@@ -422,6 +422,7 @@ internal sealed partial class MainWindow : Window
 
         rail.Children.Clear();
         foreach (var w in a.Workspaces) rail.Children.Add(Tile(w, w.Id == a.Current));
+        if (!model.Demo && a.Workspaces.Count > 0) rail.Children.Add(AddTile());
         if (a.Person is PersonView person)
         {
             account.Content = Ui.Avatar(person, 32);
@@ -430,6 +431,7 @@ internal sealed partial class MainWindow : Window
             if (!model.Demo)
             {
                 menu.Items.Add(new MenuFlyoutSeparator());
+                AddItem(menu, "Workspace hinzufügen", "\uE710", () => model.Engine.AddWorkspace());
                 AddItem(menu, "Abmelden", "\uF3B1", () => model.Engine.SignOut());
             }
             account.Flyout = menu;
@@ -486,6 +488,24 @@ internal sealed partial class MainWindow : Window
         var b = new Button { Content = tile, Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
         ToolTipService.SetToolTip(b, w.Name);
         b.Click += (_, _) => model.Engine.SelectWorkspace(w.Id);
+        return Ui.Springy(b);
+    }
+
+    private UIElement AddTile()
+    {
+        var tile = new Border
+        {
+            Width = 40,
+            Height = 40,
+            Margin = new Thickness(4),
+            CornerRadius = new CornerRadius(12),
+            BorderBrush = Ui.Secondary,
+            BorderThickness = new Thickness(1.5),
+            Child = new FontIcon { Glyph = "\uE710", FontSize = 16, Foreground = Ui.Secondary },
+        };
+        var b = new Button { Content = tile, Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
+        ToolTipService.SetToolTip(b, "Workspace hinzufügen");
+        b.Click += (_, _) => model.Engine.AddWorkspace();
         return Ui.Springy(b);
     }
 

@@ -288,6 +288,11 @@ impl Engine {
         self.send(Command::SignIn);
     }
 
+    /// "Workspace hinzufügen": signs in to one more workspace in the browser.
+    pub fn add_workspace(&self) {
+        self.send(Command::AddWorkspace);
+    }
+
     pub fn sign_out(&self) {
         self.send(Command::SignOut);
     }

@@ -137,6 +137,16 @@ struct RailPane: View {
                     .onTapGesture { model.engine.selectWorkspace(id: w.id) }
                     .help(w.name)
             }
+            if !model.demo && !model.account.workspaces.isEmpty {
+                Button { model.engine.addWorkspace() } label: {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(.secondary, lineWidth: 1.5)
+                        .frame(width: 40, height: 40)
+                        .overlay(Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(.secondary))
+                }
+                .buttonStyle(Springy())
+                .help("Workspace hinzufügen")
+            }
             Spacer()
             if let person = model.account.person {
                 Button { accountShown = true } label: {
@@ -160,6 +170,11 @@ struct RailPane: View {
                         }
                         if !model.demo {
                             Divider()
+                            Button("Workspace hinzufügen") {
+                                accountShown = false
+                                model.engine.addWorkspace()
+                            }
+                            .buttonStyle(.link)
                             Button("Abmelden") {
                                 accountShown = false
                                 model.engine.signOut()
