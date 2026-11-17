@@ -162,6 +162,7 @@ describe('calendar', () => {
   it('[S11] a colleague sees no video meetings they are not invited to', async () => {
     const colleague = createTestClient(app, { as: 'colleague' })
     expect(await colleague.collection('calls').list()).toEqual([])
+    expect(app.collections.calls.access).toMatchObject({ read: expect.arrayContaining(['app']) })
     const f = await failure(colleague.action('join', { calendar: 'cal-not-mine', uid: 'someone-elses-meeting' }))
     expect(f.status).toBeGreaterThanOrEqual(400)
     expect(f.status).toBeLessThan(500)

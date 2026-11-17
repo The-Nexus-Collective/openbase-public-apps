@@ -34,7 +34,7 @@ export const calendarPrefs = defineCollection({
 export const calls = defineCollection({
   label: 'Video meetings of events',
   classification: 'personal',
-  access: { owner: 'organizer', read: ['owner', 'field:members'], write: ['owner', 'app'] },
+  access: { owner: 'organizer', read: ['owner', 'field:members', 'app'], write: ['owner', 'app'] },
   fields: {
     title: f.string({ required: true, maxLength: 300, label: 'Title' }),
     calendar: f.string({ required: true, maxLength: 200, label: 'Calendar id' }),
