@@ -119,18 +119,18 @@ internal sealed partial class MainWindow : Window
 
     private static readonly (string Keys, string What)[] Keys =
     [
-        (Shortcut("Ctrl+K"), L("Switch to a conversation")),
-        (Shortcut("Ctrl+F"), L("Search")),
+        (KeyNames("Ctrl+K"), L("Switch to a conversation")),
+        (KeyNames("Ctrl+F"), L("Search")),
         ("Alt+↑ / Alt+↓", L("Previous / next conversation")),
-        (Shortcut("Alt+Shift+↑ / ↓"), L("Previous / next unread conversation")),
+        (KeyNames("Alt+Shift+↑ / ↓"), L("Previous / next unread conversation")),
         ("Enter", L("Send")),
-        (Shortcut("Shift+Enter"), L("New line")),
+        (KeyNames("Shift+Enter"), L("New line")),
         (L("↑ in the empty message field"), L("Edit your last message")),
         ("@", L("Mention someone")),
-        (Shortcut("Ctrl+J"), L("Assistant beside the conversation")),
-        (Shortcut("Ctrl+Shift+J"), L("New chat with the assistant")),
+        (KeyNames("Ctrl+J"), L("Assistant beside the conversation")),
+        (KeyNames("Ctrl+Shift+J"), L("New chat with the assistant")),
         ("Esc", L("Close thread")),
-        (Shortcut("Ctrl+/"), L("This overview")),
+        (KeyNames("Ctrl+/"), L("This overview")),
     ];
 
     private bool showingKeys;

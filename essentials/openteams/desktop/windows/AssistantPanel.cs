@@ -50,7 +50,7 @@ internal static class AssistantUi
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock { Text = count.ToString(), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Colors.White), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };
-        ToolTipService.SetToolTip(badge, L(count: count, "%@ changes wait for your decision"));
+        ToolTipService.SetToolTip(badge, L(count: (int)count, "%@ changes wait for your decision"));
         return badge;
     }
 

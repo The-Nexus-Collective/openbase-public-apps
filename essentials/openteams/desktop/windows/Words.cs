@@ -39,7 +39,7 @@ internal static partial class Words
     }
 
     /// A key combination as the keyboard labels it, "Ctrl+Shift+J" as "Strg+Umschalt+J" in German.
-    public static string Shortcut(string keys) => keys.Replace("Ctrl", L("Ctrl")).Replace("Shift", L("Shift"));
+    public static string KeyNames(string keys) => keys.Replace("Ctrl", L("Ctrl")).Replace("Shift", L("Shift"));
 
     public static string L(string key, params string[] values)
     {

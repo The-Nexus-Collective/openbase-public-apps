@@ -209,9 +209,9 @@ internal sealed class Composer : UserControl
         };
         ToolTipService.SetToolTip(add, L("Attach"));
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.TopEdgeAlignedLeft };
-        var upload = new MenuFlyoutItem { Text = L("Upload a file from the computer …"), Icon = new FontIcon { Glyph = "\uE898" }, KeyboardAcceleratorTextOverride = Shortcut("Ctrl+O") };
+        var upload = new MenuFlyoutItem { Text = L("Upload a file from the computer …"), Icon = new FontIcon { Glyph = "\uE898" }, KeyboardAcceleratorTextOverride = KeyNames("Ctrl+O") };
         upload.Click += (_, _) => _ = ChooseFiles();
-        var snippet = new MenuFlyoutItem { Text = L("Text snippet"), Icon = new FontIcon { Glyph = "\uE943" }, KeyboardAcceleratorTextOverride = Shortcut("Ctrl+Alt+Shift+C") };
+        var snippet = new MenuFlyoutItem { Text = L("Text snippet"), Icon = new FontIcon { Glyph = "\uE943" }, KeyboardAcceleratorTextOverride = KeyNames("Ctrl+Alt+Shift+C") };
         snippet.Click += (_, _) => Apply(Format.CodeBlock);
         menu.Items.Add(upload);
         menu.Items.Add(snippet);
