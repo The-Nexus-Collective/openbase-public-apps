@@ -8,6 +8,7 @@ import { Identity, VaultKey, generatePassword, publicKeyFingerprint, type Locked
 import { VaultSession } from '../crypto/session'
 import { currentSession, installSession, lockSession, sessionGeneration, rememberVaultName, subscribeSession, vaultLabels } from '../session-state'
 import { vaultTitle } from '../navigation'
+import { nameVaults } from '../naming'
 import { batches } from '../batches'
 import { EMPTY, MAX_ITEM_TEXT, readContents, type Contents } from '../item'
 import { defaultAvatar, encrypt, nameContext, readLabel, sealLabel, VAULT_COLORS, VAULT_ICONS, type VaultAvatar, type VaultLabel } from '../sealing'
@@ -173,6 +174,13 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
     setError(''); touch()
     void openVault(routed).catch((e: Error) => alive() && setError(e.message))
   }, [session, vaultId, routed?.id, vaults.loading])
+
+  const named = useRef(new Set<string>())
+  const listed = vaults.items.map((record) => record.id).join()
+  useEffect(() => {
+    if (!session || vaults.loading) return
+    void nameVaults(vaults.items, { session, asked: named.current, trusted: trusted.current, labels: vaultLabels, fetch: (vault) => api.action<ItemsPage>('listItems', { vault, limit: 1 }), current: alive, remember: rememberVaultName }).catch(() => {})
+  }, [session, vaults.loading, listed, labels])
 
   async function unlock() {
     if (!shell.user || shell.secureInput !== true || shell.foreground !== true) throw new Error('This Openbase client must be updated before unlocking Vault')

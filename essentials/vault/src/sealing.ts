@@ -1,5 +1,5 @@
 import { NAV_AVATAR_COLORS, type NavAvatarColor } from '@openbase/app-sdk/ui'
-import type { VaultKey, ItemContext } from './crypto/vault'
+import type { Ciphertext, Identity, ItemContext, KeyGrant, VaultKey } from './crypto/vault'
 import { MAX_ITEM_TEXT } from './item'
 
 export const nameContext = (v: { keyId: string; keyVersion: number }): ItemContext => ({ vaultId: v.keyId, itemId: 'name', keyVersion: v.keyVersion, revision: 1 })
@@ -37,3 +37,11 @@ export function readLabel(bytes: Uint8Array, keyId: string): VaultLabel {
 }
 
 export const sealLabel = (key: VaultKey, label: VaultLabel, context: ItemContext): string => encrypt(key, { name: label.name, avatar: label.avatar }, context)
+
+type NamedVault = { keyId: string; keyVersion: number; encryptedName: string; owner: string }
+export function grantedLabel(identity: Identity, vault: NamedVault, grants: Array<{ wrappedKey: string; keyVersion: number; sender: string }>, senderPublicKey: string): VaultLabel | null {
+  const grant = grants.find((g) => g.keyVersion === vault.keyVersion && g.sender === vault.owner)
+  if (!grant) return null
+  const key = identity.accept(JSON.parse(grant.wrappedKey) as KeyGrant, senderPublicKey, { vaultId: vault.keyId, keyVersion: vault.keyVersion, recipientId: identity.personId })
+  try { return readLabel(key.decrypt(JSON.parse(vault.encryptedName) as Ciphertext, nameContext(vault)), vault.keyId) } finally { key.lock() }
+}
