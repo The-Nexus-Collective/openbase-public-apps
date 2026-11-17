@@ -23,7 +23,7 @@ use crate::view::{
     self, AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, HitView, PersonView, Phase, SearchView, SidebarView,
     WorkspaceView,
 };
-use crate::{Config, Listener, Topic, Uploader, time};
+use crate::{Config, Listener, Topic, Uploader, lang, time};
 
 /// How often the person's workspaces are loaded again from the server (one may have been added
 /// or left).
@@ -589,7 +589,7 @@ impl Core {
         self.dirty |= ACCOUNT;
         let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
         let _ = std::thread::Builder::new().name("openteams-sign-in".into()).spawn(move || {
-            let _ = inbox.send(Input::SignedIn(desktop.sign_in().map_err(|e| e.to_string())));
+            let _ = inbox.send(Input::SignedIn(desktop.sign_in().map_err(|e| lang::sign_in_error(&e))));
         });
     }
 
@@ -600,10 +600,10 @@ impl Core {
         self.dirty |= ACCOUNT;
         let _ = std::thread::Builder::new().name("openteams-sign-in".into()).spawn(move || {
             let token = handed.and_then(|h| match h {
-                Handed::Code(code) => signin::exchange(desktop.api().origin(), &code, &verifier).map_err(|e| e.to_string()),
+                Handed::Code(code) => signin::exchange(desktop.api().origin(), &code, &verifier).map_err(|e| lang::sign_in_error(&e)),
                 Handed::Token(token) => Ok(token),
             });
-            let done = token.and_then(|t| desktop.accept_token(&t).map_err(|e| e.to_string()));
+            let done = token.and_then(|t| desktop.accept_token(&t).map_err(|e| lang::error(&e)));
             let _ = inbox.send(Input::SignedIn(done));
         });
     }
@@ -662,7 +662,7 @@ impl Core {
         self.adding = true;
         let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
         let _ = std::thread::Builder::new().name("openteams-add-workspace".into()).spawn(move || {
-            let _ = inbox.send(Input::Added(desktop.add_account().map_err(|e| e.to_string())));
+            let _ = inbox.send(Input::Added(desktop.add_account().map_err(|e| lang::sign_in_error(&e))));
         });
     }
 
@@ -733,13 +733,7 @@ impl Core {
 
     fn account_view(&self) -> AccountView {
         let space = self.current.as_ref().and_then(|t| self.spaces.get(t));
-        let problem = space.and_then(|s| {
-            if s.not_installed {
-                Some("OpenTeams ist in diesem Workspace nicht installiert. Eine Admin-Person kann es im Store installieren.".to_string())
-            } else {
-                s.error.clone()
-            }
-        });
+        let problem = space.and_then(|s| if s.not_installed { Some(lang::t().not_installed.to_string()) } else { s.error.clone() });
         AccountView {
             phase: self.phase,
             person: self.person.as_ref().map(|name| {

@@ -12,11 +12,11 @@ use serde_json::json;
 use crate::backend::why;
 use crate::model::{Extras, Message};
 use crate::space::{ASSISTANT, Reply, Space};
-use crate::time;
 use crate::view::{
     self, AssistantChatRow, AssistantChatView, AssistantDraft, AssistantLineKind, AssistantLineView, AssistantPendingView, AssistantPlace,
     AssistantStepView, AssistantView, StepState,
 };
+use crate::{lang, time};
 
 /// How often the list of chats is read again (the web may have added one).
 const LIST_EVERY: f64 = 120.0;
@@ -104,8 +104,8 @@ pub enum Ask {
 
 fn explain(message: &str) -> String {
     match message {
-        "too_many_window_steps" => "Der Assistent hat zu viele Schritte gebraucht und aufgehört.".into(),
-        "busy" => "Der Assistent arbeitet in diesem Chat gerade an etwas anderem.".into(),
+        "too_many_window_steps" => lang::t().assistant_too_many_steps.into(),
+        "busy" => lang::t().assistant_busy.into(),
         other => other.to_string(),
     }
 }
@@ -169,7 +169,7 @@ impl Assistant {
     fn row(&self, t: &ThreadSummary) -> AssistantChatRow {
         AssistantChatRow {
             id: t.id.clone(),
-            title: t.title.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "Neuer Chat".into()),
+            title: t.title.clone().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| lang::t().new_chat.into()),
             when: time::short_time(&t.updated_at),
             running: self.running.contains(&t.id),
             waiting: self.waiting.iter().filter(|a| a.thread_id.as_deref() == Some(t.id.as_str())).count() as u32,
@@ -178,7 +178,7 @@ impl Assistant {
     }
 
     pub fn name(&self) -> String {
-        self.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "Assistent".into())
+        self.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| lang::t().assistant.into())
     }
 }
 
@@ -493,10 +493,10 @@ impl Space {
                 a.chat.pending.retain(|p| p.0 != action);
                 a.waiting.retain(|w| w.id != action);
                 self.notice = Some(match got.as_deref() {
-                    Ok("executed") => "Erledigt.".into(),
-                    Ok("rejected") => "Abgelehnt.".into(),
-                    Ok("failed") => "Das hat nicht geklappt.".into(),
-                    Ok(_) => "Diese Änderung gibt es nicht mehr.".into(),
+                    Ok("executed") => lang::t().done.into(),
+                    Ok("rejected") => lang::t().rejected.into(),
+                    Ok("failed") => lang::t().failed.into(),
+                    Ok(_) => lang::t().change_gone.into(),
                     Err(e) => e.clone(),
                 });
                 a.list_due = 0.0;
@@ -552,7 +552,7 @@ impl Space {
             chats: a.chats.iter().map(|t| a.row(t)).collect(),
             chat: AssistantChatView {
                 id: chat.id.clone(),
-                title: chat.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "Neuer Chat".into()),
+                title: chat.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| lang::t().new_chat.into()),
                 lines,
                 pending: chat
                     .pending
@@ -562,8 +562,8 @@ impl Space {
                 busy: chat.busy,
                 loading: chat.loading,
                 placeholder: match &context {
-                    Some(c) => format!("Frag {name} zu {c} …"),
-                    None => format!("Nachricht an {name}"),
+                    Some(c) => lang::fill(lang::t().ask_about, &[("name", &name), ("conversation", c)]),
+                    None => lang::fill(lang::t().message_to, &[("name", &name)]),
                 },
                 context,
                 about: chat.about.as_ref().map(|m| view::message(&ctx, m, &Extras::default(), today)),

@@ -172,11 +172,15 @@ pub fn outcome(status: u16, body: &str) -> Outcome {
         200..=299 => Outcome::Done,
         401 => Outcome::Renew,
         0 | 408 | 425 | 429 | 500..=599 => Outcome::Later,
-        413 => Outcome::Refused("Die Datei ist zu groß.".into()),
+        413 => Outcome::Refused(crate::lang::t().file_too_large.into()),
         _ => {
             let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
             let text = |k: &str| v.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
-            Outcome::Refused(text("message").or_else(|| text("error")).unwrap_or_else(|| format!("Die Datei wurde nicht angenommen ({status}).")))
+            Outcome::Refused(
+                text("message")
+                    .or_else(|| text("error"))
+                    .unwrap_or_else(|| crate::lang::fill(crate::lang::t().file_not_accepted, &[("status", &status.to_string())])),
+            )
         }
     }
 }

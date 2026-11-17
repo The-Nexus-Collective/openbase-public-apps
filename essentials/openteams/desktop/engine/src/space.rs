@@ -19,9 +19,9 @@ use crate::core::Input;
 use crate::model::{self, BrowseRow, ChannelDetail, Extras, FileRef, Found, Meeting, Message, Sidebar};
 use crate::outbox::{self, ConvKey, Draft, Pending, Saved, State, Upload};
 use crate::store::Store;
-use crate::time;
 use crate::transfer::{self, NewFile, Outcome, Prepared, UploadJob};
 use crate::view::{self, AlertView, ConvParts, ConversationView, Ctx, SpanKind};
+use crate::{lang, time};
 
 const PAGE: u32 = 50;
 /// Conversations with something new whose newest page is fetched ahead, so opening them shows
@@ -641,7 +641,7 @@ impl Space {
         };
         let draft = self.attachments.get(&conv).filter(|d| !d.files.is_empty());
         if let Some(f) = draft.and_then(|d| d.files.iter().find(|f| f.refused.is_some())) {
-            let say = format!("„{}“ kann nicht mitgehen. Nimm die Datei heraus, dann geht die Nachricht.", f.name);
+            let say = lang::fill(lang::t().file_cannot_go, &[("name", &f.name)]);
             self.say(say);
             return;
         }
@@ -705,7 +705,7 @@ impl Space {
                 Ok(u) => taken.push(u),
                 Err(e) => {
                     log::warn!("an attachment could not be taken: {e}");
-                    self.say(format!("„{}“ ließ sich nicht anhängen.", f.name));
+                    self.say(lang::fill(lang::t().file_not_attached, &[("name", &f.name)]));
                 }
             }
         }
@@ -723,7 +723,7 @@ impl Space {
             return;
         }
         for f in files.iter_mut().filter(|f| f.size > MAX_ATTACHMENT) {
-            f.refused = Some("Größer als 1 GB".into());
+            f.refused = Some(lang::t().file_over_limit.into());
         }
         self.attachments.entry(conv.clone()).or_insert_with(|| Draft { key, files: Vec::new() }).files.append(&mut files);
         self.dirty |= Space::flag_of(&conv);
@@ -880,7 +880,7 @@ impl Space {
             },
             Outcome::Renew => {
                 f.tries += 1;
-                f.gave_up().then(|| Posted::Refused("Die Anmeldung ist abgelaufen.".into()))
+                f.gave_up().then(|| Posted::Refused(lang::t().signed_out.into()))
             }
             Outcome::Later => Some(Posted::Later),
             Outcome::Refused(why) => Some(Posted::Refused(why)),
@@ -1185,7 +1185,7 @@ impl Space {
                     }
                 }
             }
-            Reply::File(Err(e)) => self.say(format!("Die Datei ließ sich nicht öffnen: {e}")),
+            Reply::File(Err(e)) => self.say(lang::fill(lang::t().file_not_opened, &[("error", &e)])),
             Reply::EchoRoot(Err(e)) | Reply::Opened(Err(e)) | Reply::Meeting(Err(e)) | Reply::Done(Err(e)) => self.say(e),
             Reply::Done(Ok(())) => {}
             Reply::Presence(conv, snapshot) => {
@@ -1839,10 +1839,10 @@ impl Space {
         let today = jiff::Zoned::now().date();
         let (title, topic, placeholder) = if thread {
             let channel = if matches!(kind, view::RowKind::Direct | view::RowKind::Group) { name.clone() } else { format!("#{name}") };
-            ("Thread".to_string(), channel, "Antworten …".to_string())
+            (lang::t().thread.to_string(), channel, lang::t().reply_placeholder.to_string())
         } else {
             let to = if matches!(kind, view::RowKind::Direct | view::RowKind::Group) { name.clone() } else { format!("#{name}") };
-            (name, row.map(|r| r.topic.clone()).unwrap_or_default(), format!("Nachricht an {to}"))
+            (name, row.map(|r| r.topic.clone()).unwrap_or_default(), lang::fill(lang::t().message_to, &[("name", &to)]))
         };
         Some(ConversationView {
             channel: c.key.channel.clone(),
@@ -1878,7 +1878,7 @@ fn file_failed(p: &mut Pending, index: usize, outcome: Posted, now: f64) {
             let f = &mut p.files[index];
             f.tries += 1;
             if f.gave_up() {
-                p.state = State::Failed(format!("„{}“ ließ sich nicht hochladen.", f.name));
+                p.state = State::Failed(lang::fill(lang::t().file_not_uploaded, &[("name", &f.name)]));
             } else {
                 p.later(now);
             }
@@ -1890,7 +1890,7 @@ fn file_failed(p: &mut Pending, index: usize, outcome: Posted, now: f64) {
 /// outbox folder, where it stays until the message is delivered; a file of the person stays
 /// where they keep it.
 fn take_file(f: &NewFile, dir: &std::path::Path, moved: bool) -> std::io::Result<Upload> {
-    let name = if f.name.trim().is_empty() { "Datei".to_string() } else { f.name.trim().to_string() };
+    let name = if f.name.trim().is_empty() { lang::t().file.to_string() } else { f.name.trim().to_string() };
     if !std::fs::metadata(&f.path)?.is_file() {
         return Err(std::io::Error::other("not a file"));
     }
