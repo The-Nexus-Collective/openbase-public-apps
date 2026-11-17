@@ -35,6 +35,8 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
 
     private var mentions: [String: PersonView] = [:]
     private var candidates: [PersonView] = []
+    /// The Slack apps' commands shown after `/`, while the first word is typed.
+    private var commandsShown: [CommandView] = []
     /// The composer's files as the engine holds them: they upload as soon as they are in.
     private var files: [AttachmentView] = []
     private var alsoInChannel = false
@@ -323,6 +325,37 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
     }
 
     private func suggest() {
+        let typed = input.text ?? ""
+        let commands = typed.hasPrefix("/") && !typed.contains(where: \.isWhitespace)
+            ? Array((conv?.commands ?? []).filter { $0.command.hasPrefix(typed.lowercased()) }.prefix(5))
+            : []
+        if commands != commandsShown {
+            commandsShown = commands
+            candidates = []
+            suggestions.arrangedSubviews.forEach { $0.removeFromSuperview() }
+            for command in commands {
+                var config = UIButton.Configuration.plain()
+                config.title = command.command
+                config.subtitle = [command.hint, command.app].filter { !$0.isEmpty }.joined(separator: " · ")
+                config.titlePadding = 1
+                config.baseForegroundColor = .label
+                config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 6)
+                let button = UIButton(configuration: config)
+                button.contentHorizontalAlignment = .leading
+                button.addAction(UIAction { [weak self] _ in
+                    guard let self else { return }
+                    Haptics.pick()
+                    self.input.text = command.command + " "
+                    self.textChanged(report: true)
+                }, for: .primaryActionTriggered)
+                suggestions.addArrangedSubview(button)
+            }
+            UIView.animate(withDuration: 0.15) {
+                self.suggestions.isHidden = commands.isEmpty
+                self.superview?.layoutIfNeeded()
+            }
+        }
+        if !commands.isEmpty { return }
         let next: [PersonView]
         if let query = mentionQuery(text: beforeCaret) {
             next = Array(model.engine.mentionCandidates(query: query).prefix(5))

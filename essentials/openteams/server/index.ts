@@ -1,6 +1,11 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import { f, type AppDefinition, type TriggerEvent } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { slackActions, slackTriggers } from './slack'
+import { slackAppActions } from './slack-apps'
+import { slackApi } from './slack-api'
+import { reactionEvent, slackEventTriggers } from './slack-events'
+import { slackInteractiveActions, slackInteractiveTriggers } from './slack-interactive'
 import {
   type BrowseRow,
   type ChannelDetail,
@@ -252,7 +257,7 @@ const sidebar = defineAction(
     const rows: ChannelRow[] = []
     for (const c of channels) {
       if (!c) continue
-      const people = c.kind === 'direct' ? (c.dmKey ?? '').split(',').filter(Boolean) : []
+      const people = c.kind === 'direct' && !(c.dmKey ?? '').startsWith('app:') ? (c.dmKey ?? '').split(',').filter(Boolean) : []
       rows.push(row(c, states.get(c.id) ?? null, me, people, counts.get(c.id)))
     }
     const byName = (a: ChannelRow, b: ChannelRow) => a.name.localeCompare(b.name)
@@ -728,7 +733,7 @@ const editMessage = defineAction(
   async (input, ctx) => {
     const shown = await messageOf(ctx, input.id)
     const m = shown.echo ? await messageOf(ctx, shown.echo) : shown
-    if (m.author !== ctx.user.id || m.kind !== 'message' || m.bot) throw new OpenBaseError(403, 'forbidden', 'Only the author changes a message')
+    if (m.author !== ctx.user.id || m.kind !== 'message' || m.bot || m.from) throw new OpenBaseError(403, 'forbidden', 'Only the author changes a message')
     writable(await channelOf(ctx, m.channel))
     const body = emojify(text(input.text, MAX_TEXT, 'text'))
     if (!body && !m.hasFiles) throw new OpenBaseError(400, 'invalid', 'A message needs text or a file; delete it instead')
@@ -794,6 +799,7 @@ const react = defineAction(
       }
       return { reactions: all }
     })
+    await reactionEvent(ctx, m, emoji, { person: me }, on)
     return { id: m.id, emoji, on }
   },
 )
@@ -1146,6 +1152,10 @@ export default createWorker(app, {
     createHook,
     revokeHook,
     incoming,
+    ...slackActions,
+    ...slackAppActions,
+    ...slackInteractiveActions,
+    slackApi,
   },
-  triggers: { delivered, previewed, repreviewed },
+  triggers: { delivered, previewed, repreviewed, ...slackTriggers, ...slackEventTriggers, ...slackInteractiveTriggers },
 })

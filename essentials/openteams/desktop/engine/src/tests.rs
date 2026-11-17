@@ -105,6 +105,52 @@ fn threads_open_beside_the_conversation() {
 }
 
 #[test]
+fn slack_apps_answer_commands_clicks_and_forms() {
+    use crate::slack::{ControlKind, FieldValue};
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    engine.open("c-vertrieb".into());
+    let conv = until(&engine, &rx, "the app's message and commands", |e| {
+        e.conversation()
+            .filter(|c| c.channel == "c-vertrieb" && c.fresh && !c.commands.is_empty() && c.messages.iter().any(|m| m.id == demo::SLACK_MESSAGE))
+    });
+    assert_eq!(conv.commands[0].command, "/deploy");
+    let m = conv.messages.iter().find(|m| m.id == demo::SLACK_MESSAGE).cloned().unwrap();
+    assert_eq!(m.bot.as_deref(), Some("Deploybot"));
+    assert_eq!(m.controls.iter().map(|c| c.kind).collect::<Vec<_>>(), [ControlKind::Button, ControlKind::Choice]);
+
+    engine.send_message(false, "/deploy prod".into(), false);
+    let own = until(&engine, &rx, "the answer only the person sees", |e| e.conversation().and_then(|c| c.messages.into_iter().find(|m| m.only_me)));
+    assert!(own.spans.iter().any(|s| s.text == "prod"));
+    assert!(
+        !engine.conversation().unwrap().messages.iter().any(|m| m.mine && m.spans.iter().any(|s| s.text.contains("/deploy"))),
+        "a command is no message"
+    );
+    let stop = own.controls.first().cloned().unwrap();
+    engine.press(own.id.clone(), stop.block_id, stop.action_id, None);
+    until(&engine, &rx, "the answer gone", |e| e.conversation().filter(|c| !c.messages.iter().any(|m| m.only_me)));
+
+    let env = m.controls[1].clone();
+    engine.press(m.id.clone(), env.block_id, env.action_id, Some(env.options[1].value.clone()));
+    until(&engine, &rx, "the replaced message", |e| {
+        e.conversation().and_then(|c| c.messages.into_iter().find(|x| x.id == demo::SLACK_MESSAGE)).filter(|x| x.edited && x.controls.is_empty())
+    });
+
+    engine.send_message(false, "/deploy freigabe".into(), false);
+    let form = until(&engine, &rx, "the form", |e| e.conversation().and_then(|c| c.form));
+    assert_eq!((form.title.as_str(), form.submit.as_deref(), form.fields.len()), ("Freigabe", Some("Freigeben"), 1));
+    let reason = |text: &str| vec![FieldValue { action_id: "reason".into(), values: vec![text.into()] }];
+    engine.submit_form(form.id.clone(), reason("ok"));
+    let form = until(&engine, &rx, "the app's error", |e| e.conversation().and_then(|c| c.form).filter(|f| f.fields[0].error.is_some()));
+    assert_eq!(form.fields[0].values, ["ok"]);
+    engine.submit_form(form.id.clone(), reason("Tests sind grün"));
+    until(&engine, &rx, "the form closed and the app's answer", |e| {
+        e.conversation()
+            .filter(|c| c.form.is_none() && c.messages.iter().any(|m| m.bot.is_some() && m.spans.iter().any(|s| s.text.contains("Tests sind grün"))))
+    });
+}
+
+#[test]
 fn search_finds_and_reveals_old_messages() {
     let (engine, rx) = demo();
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));

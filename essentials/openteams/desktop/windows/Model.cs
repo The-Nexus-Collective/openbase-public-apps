@@ -187,5 +187,5 @@ internal static class Views
         m.Replies, m.LastReply, m.Delivery, string.Concat(m.Files.Select(f => $"{f.Id}:{f.Preview}|")), m.Links.Length, m.EchoOf, m.MeetingUrl,
         string.Concat(m.Spans.Select(s => $"{(int)s.Kind}:{s.Text}:{s.Target}|")),
         string.Concat(m.Reactions.Select(r => $"{r.Emoji}:{r.Count}:{r.Mine}|")),
-        string.Concat(m.Repliers.Select(p => p.Initials)));
+        string.Concat(m.Repliers.Select(p => p.Initials)), Slack.Signature(m));
 }

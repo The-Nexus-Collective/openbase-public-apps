@@ -75,6 +75,108 @@ export type MessageRecord = {
   links?: LinkCards | null
   linkUrls?: string[] | null
   bot?: string | null
+  from?: string | null
+  fromSlack?: string | null
+  slackReactions?: Record<string, string[]> | null
+  ts?: string | null
+  app?: string | null
+  blocks?: SlackBlocks | null
+}
+
+/** Block Kit blocks as a Slack app sent them; the client draws the kinds it knows. */
+export type SlackBlocks = Record<string, unknown>[]
+
+export type SlackCommand = { command: string; url: string; description: string; usageHint: string }
+
+/** A Slack app as people of the workspace see it; its secret and token stay with the app. */
+export type SlackAppRow = {
+  id: string
+  name: string
+  description: string
+  color: string
+  botUser: string
+  commands: SlackCommand[]
+}
+
+/** A Slack app as workspace admins manage it. */
+export type SlackAppAdmin = SlackAppRow & {
+  appId: string
+  botId: string
+  scopes: string[]
+  events: string[]
+  eventsUrl: string
+  interactivityUrl: string
+  origins: { origin: string; status: string }[]
+  verifiedAt: string | null
+  disabled: boolean
+  channels: number
+  /** Why the last event did not arrive, until one arrives again. */
+  problem: string | null
+  problemAt: string | null
+  /** Events still on their way, retries included. */
+  pending: number
+}
+
+/** What the admin decided for someone of an export without an account here. */
+export type ImportDecision = 'keep' | 'drop'
+
+/**
+ * Someone in an export and who they are in the workspace: matched by e-mail
+ * address, chosen by the admin, or nobody. `messages` and `conversations`
+ * say what they wrote; someone without an account who wrote messages needs a
+ * `decision` before the import starts.
+ */
+export type ImportPerson = {
+  key: string
+  name: string
+  email: string | null
+  bot: boolean
+  person: string | null
+  messages: number
+  conversations: string[]
+  decision: ImportDecision | null
+}
+
+/** Kept on the import from the moment the export is read, so the view does not read the export again. */
+export type ImportPeopleSummary = Omit<ImportPerson, 'person' | 'decision'>[]
+
+/** Where someone kept under their Slack name was a member and which messages they reacted to. */
+export type ImportWaiting = { channels: string[]; reactions: string[] }
+
+export type ImportReport = { channels: number; direct: number; members: number; messages: number; files: number; skipped: number; dropped: number }
+
+/**
+ * Files the export names only with an address at Slack: how many, how many
+ * are still to fetch, attached or failed, and whether a workspace admin
+ * approved the address for the app.
+ */
+export type ImportFiles = {
+  origin: string
+  links: number
+  waiting: number
+  done: number
+  failed: number
+  approval: 'none' | 'pending' | 'approved' | 'rejected'
+}
+
+/** What an export holds and how far the import is; the admin checks the people before starting it. */
+export type ImportView = {
+  files: ImportFiles
+  id: string
+  name: string
+  status: 'ready' | 'running' | 'done'
+  people: ImportPerson[]
+  /** People without an account who wrote messages and have no decision yet; the import waits for them. */
+  undecided: number
+  conversations: { public: number; private: number; direct: number }
+  step: number
+  total: number
+  report: ImportReport
+}
+
+/** People of an export without an account who wrote messages, need a decision, and have none. */
+export function undecidedPeople(people: ImportPerson[]): ImportPerson[] {
+  return people.filter((p) => !p.bot && !p.person && p.messages > 0 && !p.decision)
 }
 
 /** Without a setting of their own, people hear about every message of a direct message and about mentions in channels. */
@@ -300,6 +402,37 @@ export function mrkdwn(text: string): string {
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&')
+}
+
+/** Slack's name for an emoji, e.g. `+1` for 👍; a reaction in words or an emoji without a known name is kept as it is. */
+export function shortcodeOf(emoji: string): string {
+  for (const [name, value] of Object.entries(SHORTCODES)) if (value === emoji) return name
+  return emoji
+}
+
+/**
+ * A message's Markdown as Slack's mrkdwn, for Slack apps: mentions as
+ * `<@U…>` (or the name when the person has no Slack id), links as
+ * `<url|label>`, bold `*`, italic `_`, strike `~`, and `&`, `<`, `>`
+ * escaped as Slack does.
+ */
+export function toMrkdwn(markdown: string, slackIdOf: (person: string) => string | undefined): string {
+  const tokens: string[] = []
+  const keep = (t: string) => `\u0000${tokens.push(t) - 1}\u0000`
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  let out = markdown
+    .replace(/@\[([^\]]*)\]\(person:([^)\s]+)\)/g, (_m, name: string, id: string) => {
+      const slack = slackIdOf(id)
+      return keep(slack ? `<@${slack}>` : `@${esc(name)}`)
+    })
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_m, label: string, url: string) => keep(`<${url}|${esc(label)}>`))
+    .replace(/@(channel|here|everyone)\b/g, (_m, who: string) => keep(`<!${who}>`))
+  out = esc(out)
+    .replace(/\*\*([^*\n]+)\*\*/g, (_m, t: string) => `\u0001${t}\u0001`)
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s).,;:!?])/g, '$1_$2_')
+    .replace(/\u0001/g, '*')
+    .replace(/~~([^~\n]+)~~/g, '~$1~')
+  return out.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => tokens[Number(i)] ?? '')
 }
 
 /** Where a conversation's notifications are grouped, so opening it reads them all. */

@@ -123,6 +123,9 @@ pub struct Message {
     pub links: Option<Vec<LinkPreview>>,
     /// The integration that posted it; `author` is the person who connected it.
     pub bot: Option<String>,
+    /// The Slack app that posted it, with its Block Kit layout.
+    pub app: Option<String>,
+    pub blocks: Option<Value>,
 }
 
 /// A web address of a message as the server previewed it.

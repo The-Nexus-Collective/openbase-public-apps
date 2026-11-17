@@ -36,7 +36,7 @@ internal sealed class MessageRow : UserControl
         Unloaded += (_, _) => Model.Current.EditRequested -= EditRequested;
         RightTapped += (_, e) =>
         {
-            if (message is { Deleted: false } m && !m.Pending()) Menu(m).ShowAt(this, e.GetPosition(this));
+            if (message is { Deleted: false, OnlyMe: false } m && !m.Pending()) Menu(m).ShowAt(this, e.GetPosition(this));
         };
     }
 
@@ -109,6 +109,8 @@ internal sealed class MessageRow : UserControl
         }
         foreach (var f in m.Files) body.Children.Add(FileCard(f));
         foreach (var l in m.Links) body.Children.Add(LinkCard(l));
+        if (m.Controls.Length > 0 && !m.Deleted) body.Children.Add(Slack.Controls(m));
+        if (m.OnlyMe) body.Children.Add(Slack.OnlyYou(m));
         if (m.Reactions.Length > 0) body.Children.Add(Reactions(m));
         if (m.Replies > 0 && !thread) body.Children.Add(Replies(m));
         if (m.EchoOf is string echo && !thread)
@@ -122,7 +124,7 @@ internal sealed class MessageRow : UserControl
         row.Children.Add(body);
 
         toolbar = null;
-        if (!m.Deleted && !m.Pending())
+        if (!m.Deleted && !m.Pending() && !m.OnlyMe)
         {
             toolbar = Toolbar(m);
             Grid.SetColumnSpan(toolbar, 2);

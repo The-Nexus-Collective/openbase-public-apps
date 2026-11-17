@@ -18,6 +18,7 @@ use crate::conv::{Conv, Load};
 use crate::core::Input;
 use crate::model::{self, BrowseRow, ChannelDetail, Extras, FileRef, Found, Meeting, Message, Sidebar};
 use crate::outbox::{self, ConvKey, Draft, Pending, Saved, State, Upload};
+use crate::slack::{self, Ephemeral, FormRow, SlackApp, Slash};
 use crate::store::Store;
 use crate::transfer::{self, NewFile, Outcome, Prepared, UploadJob};
 use crate::view::{self, AlertView, ConvParts, ConversationView, Ctx, SpanKind};
@@ -128,6 +129,15 @@ pub enum Reply {
     Preloaded(String, Answer<WindowPage>),
     /// The root of a thread a notification points into, to open it in its channel.
     ThreadAt(String, String, Answer<Message>),
+    /// The workspace's Slack apps, and the answers and forms of apps for the person.
+    Slack(Answer<SlackState>),
+}
+
+#[derive(Debug, Default)]
+pub struct SlackState {
+    pub apps: Vec<SlackApp>,
+    pub ephemerals: Vec<Ephemeral>,
+    pub forms: Vec<FormRow>,
 }
 
 /// Where a call's thread hands its reply to the engine's thread.
@@ -221,6 +231,9 @@ pub struct Space {
     in_front: bool,
     /// What changed since the views were last published.
     pub dirty: u16,
+    slack: SlackState,
+    slack_due: Option<f64>,
+    slack_busy: bool,
 }
 
 impl Drop for Space {
@@ -299,6 +312,9 @@ impl Space {
             alerted: HashSet::new(),
             in_front: false,
             dirty: ALL,
+            slack: SlackState::default(),
+            slack_due: None,
+            slack_busy: false,
         };
         if !space.not_installed
             && let Some(open) = open.filter(|id| space.sidebar.as_ref().is_some_and(|s| s.row(id).is_some()))
@@ -646,6 +662,25 @@ impl Space {
             return;
         }
         if text.is_empty() && draft.is_none() {
+            return;
+        }
+        if draft.is_none()
+            && let Some(command) = slack::slash(&text, &self.slack.apps)
+        {
+            let input = match command {
+                Slash::Invite(app) => ("inviteSlackApp", json!({ "channel": conv.channel, "app": app })),
+                Slash::Command { command, text } => {
+                    let mut input = json!({ "channel": conv.channel, "command": command, "text": text });
+                    if let Some(parent) = &conv.thread {
+                        input["parent"] = json!(parent);
+                    }
+                    ("slackCommand", input)
+                }
+            };
+            if let Some(c) = self.conv_of(thread) {
+                c.draft = false;
+            }
+            self.act(input.0, input.1);
             return;
         }
         let draft = self.attachments.remove(&conv).unwrap_or_else(|| Draft { key: model::new_key(), files: Vec::new() });
@@ -1197,6 +1232,16 @@ impl Space {
                 }
             }
             Reply::Live(event) => self.live(event, now),
+            Reply::Slack(got) => {
+                self.slack_busy = false;
+                match got {
+                    Ok(state) => {
+                        self.slack = state;
+                        self.dirty |= MAIN | THREAD;
+                    }
+                    Err(e) => log::info!("the Slack apps: {e}"),
+                }
+            }
             Reply::Prepared { key, local, got } => self.prepared(&key, &local, got, now),
             Reply::Completed { key, local, got } => self.completed(&key, &local, got, now),
             Reply::Uploaded(id, status, body) => {
@@ -1270,6 +1315,7 @@ impl Space {
         self.me = Some(me);
         self.error = None;
         self.sidebar_due = Some(now);
+        self.slack_due = Some(now);
         self.dirty |= ALL & !NOTICE;
         self.follow();
         self.run(|b| {
@@ -1476,6 +1522,9 @@ impl Space {
                     }
                     _ => {}
                 }
+                if matches!(change.collection.as_str(), "slackApps" | "slackCommands" | "ephemerals" | "slackViews") {
+                    self.slack_due.get_or_insert(now + SETTLE);
+                }
                 if matches!(change.collection.as_str(), "channels" | "memberships" | "states" | "unread") {
                     self.sidebar_due.get_or_insert(now + SETTLE);
                 }
@@ -1582,6 +1631,7 @@ impl Space {
     /// its history stays where the person reads.
     fn reload(&mut self, now: f64) {
         self.sidebar_due = Some(now);
+        self.slack_due = Some(now);
         self.detail_due = Some(now);
         let keys: Vec<ConvKey> =
             [self.main.as_ref(), self.thread.as_ref()].into_iter().flatten().filter(|c| !c.has_after).map(|c| c.key.clone()).collect();
@@ -1652,6 +1702,14 @@ impl Space {
             self.sidebar_asked = now;
             self.sidebar_busy = true;
             self.run(|b| Reply::Sidebar(answer(b.read("sidebar", &json!({})))));
+        }
+        if !self.slack_busy
+            && let Some(me) = self.me.clone()
+            && self.slack_due.is_some_and(|at| at <= now)
+        {
+            self.slack_due = None;
+            self.slack_busy = true;
+            self.run(move |b| Reply::Slack(answer(slack_state(b, &me))));
         }
         if let Some(id) = self.open.clone()
             && self.detail_due.is_some_and(|at| at <= now)
@@ -1827,9 +1885,28 @@ impl Space {
         let kind = view::kind_of(row);
         let name = row.map(|r| ctx.title_of(r)).unwrap_or_default();
         let detail = self.detail.as_ref().filter(|d| d.row.id == c.key.channel);
+        let me = ctx.me;
+        let own: Vec<Message> = self
+            .slack
+            .ephemerals
+            .iter()
+            .filter(|e| e.channel == c.key.channel && e.parent == c.key.thread)
+            .filter(|e| c.has_before.then(|| c.messages.first()).flatten().is_none_or(|m| e.created_at >= m.created_at))
+            .filter(|e| !c.has_after || c.messages.last().is_some_and(|m| e.created_at <= m.created_at))
+            .map(|e| e.message(me, &self.slack.apps))
+            .collect();
+        let merged: Vec<Message>;
+        let messages: &[Message] = if own.is_empty() {
+            &c.messages
+        } else {
+            let mut all: Vec<Message> = c.messages.iter().cloned().chain(own).collect();
+            all.sort_by(|a, b| a.created_at.cmp(&b.created_at));
+            merged = all;
+            &merged
+        };
         let parts = ConvParts {
             key: &c.key,
-            messages: &c.messages,
+            messages,
             root: c.root.as_ref(),
             extras: &c.extras,
             unread_after: c.unread_after.as_ref(),
@@ -1865,6 +1942,8 @@ impl Space {
             placeholder,
             scroll: c.scroll.clone(),
             attachments: self.attachments.get(&c.key).map(|d| d.files.iter().map(view::attachment).collect()).unwrap_or_default(),
+            form: if thread { None } else { slack::top_form(&self.slack.forms, &c.key.channel).map(slack::form) },
+            commands: slack::commands(&self.slack.apps, ""),
         })
     }
 }
@@ -1951,6 +2030,19 @@ fn root_of(v: &Value) -> Option<Message> {
 pub fn safe(id: &str) -> String {
     let s: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(48).collect();
     if s.is_empty() { "_".into() } else { s }
+}
+
+/// The Slack apps that are switched on, the answers only the person sees and their open forms.
+fn slack_state(b: &dyn Backend, me: &str) -> Result<SlackState, ApiError> {
+    let apps = b.read("slackAppList", &json!({})).and_then(parse::<Vec<SlackApp>>)?;
+    let mine = json!({ "person": me });
+    let ephemerals: Vec<Ephemeral> = rows(b.list("ephemerals", &mine, 200)?);
+    let forms: Vec<FormRow> = rows(b.list("slackViews", &mine, 200)?);
+    Ok(SlackState { apps, ephemerals, forms: forms.into_iter().filter(|f| f.status != "closed").collect() })
+}
+
+fn rows<T: serde::de::DeserializeOwned>(list: Vec<Value>) -> Vec<T> {
+    list.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect()
 }
 
 #[cfg(test)]

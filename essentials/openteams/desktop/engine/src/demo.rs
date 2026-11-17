@@ -23,6 +23,11 @@ pub const BUSY: &str = "c-produkt";
 pub const WORKSPACE: &str = "demo";
 pub const WORKSPACE_NAME: &str = "Nexus Collective";
 /// A second sample workspace where OpenTeams is not installed; it never shows.
+/// The sample Slack app: `/deploy` answers only the person, `/deploy freigabe` opens a form,
+/// and its message in #vertrieb has a button and a choice.
+pub const SLACK_APP: &str = "a-deploy";
+pub const SLACK_MESSAGE: &str = "m-deploy";
+
 pub const BARE: &str = "demo-bare";
 pub const BARE_NAME: &str = "Ohne OpenTeams";
 
@@ -195,6 +200,9 @@ struct World {
     streams: Vec<Sender<LiveEvent>>,
     /// Files the person uploaded: their record and bytes.
     uploads: BTreeMap<String, (Value, Vec<u8>)>,
+    /// What the Slack app answered the person alone, and the forms it opened.
+    ephemerals: Vec<Value>,
+    forms: Vec<Value>,
 }
 
 /// Small, fixed pseudo-random numbers, so the sample workspace is the same on every computer.
@@ -341,7 +349,20 @@ impl World {
             m["hasFiles"] = json!(true);
             m["image"] = json!(true);
         }
-        World { channels, messages, seq: 1, next: n + 1, streams: Vec::new(), uploads: BTreeMap::new() }
+        let mut bot = message(SLACK_MESSAGE, "c-vertrieb", "p-ben", "Release 4.2 ist bereit. Freigeben?", now - 15 * 60_000);
+        bot["bot"] = json!("Deploybot");
+        bot["app"] = json!(SLACK_APP);
+        bot["blocks"] = json!([
+            { "type": "section", "text": { "type": "mrkdwn", "text": "Release *4.2* ist bereit. Freigeben?" } },
+            { "type": "actions", "block_id": "release", "elements": [
+                { "type": "button", "action_id": "approve", "style": "primary", "value": "4.2", "text": { "type": "plain_text", "text": "Freigeben" } },
+                { "type": "static_select", "action_id": "env", "placeholder": { "type": "plain_text", "text": "Umgebung" },
+                  "options": [{ "text": { "type": "plain_text", "text": "Staging" }, "value": "staging" }, { "text": { "type": "plain_text", "text": "Produktion" }, "value": "prod" }] }
+            ] }
+        ]);
+        messages.push(bot);
+        messages.sort_by(|a, b| a["createdAt"].as_str().cmp(&b["createdAt"].as_str()));
+        World { channels, messages, seq: 1, next: n + 1, streams: Vec::new(), uploads: BTreeMap::new(), ephemerals: Vec::new(), forms: Vec::new() }
     }
 
     fn emit(&mut self, event: LiveEvent) {
@@ -564,8 +585,95 @@ impl World {
                 Ok(json!({ "id": id }))
             }
             "startMeeting" => Ok(json!({ "message": "", "joinUrl": "https://openbase.one/meet/demo" })),
+            "slackAppList" => Ok(json!([{ "id": SLACK_APP, "name": "Deploybot", "description": "", "color": "#4a154b", "botUser": "U1",
+                "commands": [{ "command": "/deploy", "url": "", "description": "Startet ein Deployment", "usageHint": "[umgebung]" }] }])),
+            "slackCommand" | "slackAction" | "slackSubmitView" | "slackCloseView" | "dismissEphemeral" | "inviteSlackApp" => self.slack(name, input),
             _ => Ok(json!({})),
         }
+    }
+
+    /// What the sample Slack app does with a command, a click or a form.
+    fn slack(&mut self, name: &str, input: &Value) -> Result<Value> {
+        let channel = input["channel"].as_str().unwrap_or_default().to_string();
+        match name {
+            "slackCommand" if input["text"] == "freigabe" => {
+                let id = format!("v{}", self.next);
+                self.next += 1;
+                let form = json!({ "id": id, "person": ME, "app": SLACK_APP, "channel": channel, "viewId": id.to_uppercase(), "rootViewId": id.to_uppercase(),
+                    "hash": "1", "status": "open", "view": { "type": "modal", "title": { "type": "plain_text", "text": "Freigabe" },
+                    "submit": { "type": "plain_text", "text": "Freigeben" }, "blocks": [
+                        { "type": "input", "block_id": "r", "label": { "type": "plain_text", "text": "Begründung" }, "element": { "type": "plain_text_input", "action_id": "reason" } }
+                    ] } });
+                self.forms.push(form.clone());
+                self.changed("slackViews", &id, Some(form));
+            }
+            "slackCommand" => {
+                let id = format!("e{}", self.next);
+                self.next += 1;
+                let text = format!("Deploy nach *{}* gestartet.", input["text"].as_str().filter(|t| !t.is_empty()).unwrap_or("staging"));
+                let mut e = json!({ "id": id, "createdAt": at(now_millis()), "person": ME, "channel": channel, "app": SLACK_APP, "text": text,
+                    "blocks": [{ "type": "actions", "block_id": "run", "elements": [{ "type": "button", "action_id": "stop", "style": "danger", "text": { "type": "plain_text", "text": "Abbrechen" } }] }] });
+                if let Some(parent) = input["parent"].as_str() {
+                    e["parent"] = json!(parent);
+                }
+                self.ephemerals.push(e.clone());
+                self.changed("ephemerals", &id, Some(e));
+            }
+            "slackAction" => {
+                if let Some(e) = input["ephemeral"].as_str() {
+                    self.ephemerals.retain(|x| x["id"] != e);
+                    self.changed("ephemerals", e, None);
+                } else if let Some(id) = input["message"].as_str() {
+                    let m = self.find(id).ok_or(ApiError::NotFound)?;
+                    m["text"] = json!(match input["value"].as_str() {
+                        Some(env) => format!("Release 4.2 geht nach {env}."),
+                        None => "Release 4.2 ist freigegeben.".to_string(),
+                    });
+                    m["blocks"] = Value::Null;
+                    m["edited"] = json!(true);
+                    self.touch(id);
+                }
+            }
+            "slackSubmitView" => {
+                let id = input["view"].as_str().unwrap_or_default().to_string();
+                let reason = input["values"]["reason"].as_str().unwrap_or_default().trim().to_string();
+                let form = self.forms.iter_mut().find(|f| f["id"] == id.as_str()).ok_or(ApiError::NotFound)?;
+                if reason.len() < 3 {
+                    form["errors"] = json!({ "r": "Bitte mit ein paar Worten begründen" });
+                    form["values"] = input["values"].clone();
+                } else {
+                    form["status"] = json!("closed");
+                }
+                let (record, channel) = (form.clone(), form["channel"].as_str().unwrap_or_default().to_string());
+                self.changed("slackViews", &id, Some(record));
+                if reason.len() >= 3 {
+                    let mut m = self.post(&json!({ "channel": channel, "text": format!("Freigegeben: {reason}") }), "p-ben");
+                    m["bot"] = json!("Deploybot");
+                    m["app"] = json!(SLACK_APP);
+                    let mid = m["id"].as_str().unwrap_or_default().to_string();
+                    if let Some(kept) = self.find(&mid) {
+                        kept["bot"] = json!("Deploybot");
+                        kept["app"] = json!(SLACK_APP);
+                    }
+                    self.touch(&mid);
+                }
+            }
+            "slackCloseView" => {
+                let id = input["view"].as_str().unwrap_or_default().to_string();
+                if let Some(f) = self.forms.iter_mut().find(|f| f["id"] == id.as_str()) {
+                    f["status"] = json!("closed");
+                    let record = f.clone();
+                    self.changed("slackViews", &id, Some(record));
+                }
+            }
+            "dismissEphemeral" => {
+                let id = input["id"].as_str().unwrap_or_default().to_string();
+                self.ephemerals.retain(|x| x["id"] != id.as_str());
+                self.changed("ephemerals", &id, None);
+            }
+            _ => {}
+        }
+        Ok(json!({}))
     }
 
     fn window(&self, query: &WindowQuery) -> WindowPage {
@@ -752,14 +860,14 @@ impl Backend for Demo {
         Ok(self.world().window(query))
     }
 
-    fn list(&self, _collection: &str, filter: &Value, limit: u32) -> Result<Vec<Value>> {
+    fn list(&self, collection: &str, filter: &Value, limit: u32) -> Result<Vec<Value>> {
         let w = self.world();
-        Ok(w.messages
-            .iter()
-            .filter(|m| filter.as_object().is_some_and(|f| f.iter().all(|(k, v)| &m[k] == v)))
-            .take(limit as usize)
-            .cloned()
-            .collect())
+        let rows = match collection {
+            "ephemerals" => &w.ephemerals,
+            "slackViews" => &w.forms,
+            _ => &w.messages,
+        };
+        Ok(rows.iter().filter(|m| filter.as_object().is_some_and(|f| f.iter().all(|(k, v)| &m[k] == v))).take(limit as usize).cloned().collect())
     }
 
     fn people(&self, ids: &[String], query: Option<&str>, limit: u32) -> Result<Vec<AppPerson>> {

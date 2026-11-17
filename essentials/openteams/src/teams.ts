@@ -4,6 +4,7 @@ import type { ConversationMessage, MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import { cardsOf, type ChannelDetail, type ChannelRow, type Extras, type MessageRecord, type Sidebar } from '../shared/teams'
 import type { T } from './i18n'
+import { controlMenu } from './slack'
 
 export function useSidebar() {
   return useReadAction<Sidebar>(app, 'sidebar', {}, { collections: ['channels', 'memberships', 'states', 'unread'] })
@@ -22,6 +23,7 @@ export function useTitle() {
   return (c: Pick<ChannelRow, 'kind' | 'name' | 'people'>, t: T) => {
     if (c.kind === 'channel') return `#${c.name}`
     const others = c.people.filter((p) => p !== user?.id)
+    if (!others.length && c.name) return c.name
     return others.length ? others.map((p) => name(p) || '…').join(', ') : t('you')
   }
 }
@@ -31,7 +33,7 @@ export function reactionsOf(m: MessageRecord, me: string): ConversationMessage['
 }
 
 export function toMessage(m: MessageRecord, me: string, t: T, opts: { saved: Set<string>; admin: boolean; locale: string; extras: Extras | null; inThread?: boolean; canWrite?: boolean }): ConversationMessage {
-  const mine = m.author === me && !m.bot
+  const mine = m.author === me && !m.bot && !m.from
   const replies = opts.extras?.replies[m.id] ?? 0
   if (m.kind === 'system') return { kind: 'system', id: m.id, at: m.createdAt, text: m.text ?? '', author: { person: m.author } }
   const menu: MenuEntry[] = m.deleted
@@ -45,6 +47,7 @@ export function toMessage(m: MessageRecord, me: string, t: T, opts: { saved: Set
         { id: 'link', label: t('copyLink'), icon: 'link', share: { path: linkPath(m) } },
         ...(mine && m.kind === 'message' ? [{ id: 'edit', label: t('edit'), icon: 'edit' } as MenuEntry] : []),
         ...(mine || opts.admin ? [{ id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' } as MenuEntry] : []),
+        ...(m.app && m.blocks && opts.canWrite ? controlMenu(m.blocks, m.bot ?? '') : []),
       ]
   const badges = [
     ...(m.pinned ? [{ icon: 'pin', label: t('pinnedBadge') }] : []),
@@ -57,7 +60,7 @@ export function toMessage(m: MessageRecord, me: string, t: T, opts: { saved: Set
   return {
     id: m.id,
     at: m.createdAt,
-    author: m.bot ? { name: m.bot } : { person: m.author },
+    author: m.bot ? { name: m.bot } : m.from ? { name: m.from } : { person: m.author },
     text: m.deleted ? t('deleted') : messageText(m, t, opts.locale),
     mine,
     attachments: m.deleted ? [] : (opts.extras?.files[m.id] ?? []),

@@ -1,11 +1,13 @@
 import { useEffect } from 'react'
-import { useAction } from '@openbase/app-sdk/react'
+import { useAction, useMe } from '@openbase/app-sdk/react'
 import { mountApp, notify, useNavigate, type AppNavigation, type NavigationEvent, type NavItem } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import type { ChannelRow } from '../shared/teams'
 import { useT, type T } from './i18n'
 import { ChannelPage, ThreadPage } from './pages/channel'
 import { ActivityPage, BrowsePage, DirectPage, HomePage, NewChannelPage, SavedPage, SearchPage } from './pages/more'
+import { ImportPage, ImportsPage } from './pages/import'
+import { AppsPage } from './pages/apps'
 import { useActivity } from './activity'
 import { errorText, useSidebar, useTitle } from './teams'
 
@@ -18,6 +20,7 @@ function useNavigation(): AppNavigation | null {
   const title = useTitle()
   const run = useAction(app, 'settings')
   const activity = useActivity({ unread: true, limit: 1 })
+  const admin = useMe(app).access?.isAdmin === true
   const joinMandatory = useAction(app, 'joinMandatory').run
   useEffect(() => {
     void joinMandatory({}).catch(() => undefined)
@@ -32,7 +35,7 @@ function useNavigation(): AppNavigation | null {
     return {
       title: title(c, t),
       path: `/c/${c.id}`,
-      ...(c.kind === 'direct' ? (c.people.length === 1 ? { person: c.people[0]! } : { people: c.people }) : { icon: c.public ? 'hash' : 'lock' }),
+      ...(c.kind === 'direct' ? (c.people.length === 1 ? { person: c.people[0]! } : c.people.length ? { people: c.people } : { icon: 'code' }) : { icon: c.public ? 'hash' : 'lock' }),
       ...(count && !c.muted ? { badge: count } : {}),
       ...(c.unread > 0 && !c.muted ? { unread: true } : {}),
       ...(c.muted ? { quiet: true } : {}),
@@ -58,7 +61,7 @@ function useNavigation(): AppNavigation | null {
         items: sidebar.channels.map(entry),
         collapsible: true,
         add: { title: t('newChannel'), path: '/new' },
-        menu: [{ id: 'browse', label: t('browse'), icon: 'search' }],
+        menu: [{ id: 'browse', label: t('browse'), icon: 'search' }, ...(admin ? [{ id: 'import', label: t('importNav'), icon: 'upload' as const }, { id: 'apps', label: t('appsNav'), icon: 'code' as const }] : [])],
       },
       { id: 'direct', title: t('direct'), items: sidebar.direct.map(entry), collapsible: true, add: { title: t('newDirect'), path: '/dm' } },
     ],
@@ -67,6 +70,8 @@ function useNavigation(): AppNavigation | null {
 
 function onNavigation(e: NavigationEvent) {
   if (e.type === 'section-menu' && e.entry === 'browse') nav.navigate?.('/browse')
+  if (e.type === 'section-menu' && e.entry === 'import') nav.navigate?.('/import')
+  if (e.type === 'section-menu' && e.entry === 'apps') nav.navigate?.('/apps')
   const settings = nav.settings
   const tr = nav.t
   if (e.type === 'menu' && settings) {
@@ -88,6 +93,9 @@ mountApp({
     '/dm/:people': { title: 'Direktnachricht', titles: { en: 'Direct message' }, component: DirectPage },
     '/c/:id': { title: 'Kanal', titles: { en: 'Channel' }, component: ChannelPage },
     '/c/:id/m/:message': { title: 'Kanal', titles: { en: 'Channel' }, component: ChannelPage },
+    '/import': { title: 'Aus Slack importieren', titles: { en: 'Import from Slack' }, icon: 'upload', nav: false, component: ImportsPage },
+    '/import/:id': { title: 'Slack-Import', titles: { en: 'Slack import' }, nav: false, component: ImportPage },
+    '/apps': { title: 'Slack-Apps', titles: { en: 'Slack apps' }, icon: 'code', nav: false, component: AppsPage },
     '/t/:id': { title: 'Thread', component: ThreadPage },
     '/t/:id/m/:message': { title: 'Thread', component: ThreadPage },
   },

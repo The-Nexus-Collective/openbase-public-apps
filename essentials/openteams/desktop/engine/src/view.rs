@@ -8,6 +8,7 @@ use openbase_desktop::AppPerson;
 
 use crate::model::{self, ChannelRow, Extras, Message, Piece, Sidebar};
 use crate::outbox::{ConvKey, Pending, State};
+use crate::slack::{self, CommandView, ControlView, FormView};
 use crate::{lang, time};
 
 /// Messages of one author closer together than this are drawn as one group.
@@ -251,6 +252,10 @@ pub struct MessageView {
     /// A thread reply that was also sent to the conversation: opens that thread.
     pub echo_of: Option<String>,
     pub meeting_url: Option<String>,
+    /// The buttons, choices and dates of a Slack app's message: [`crate::Engine::press`].
+    pub controls: Vec<ControlView>,
+    /// An answer of an app that only the person sees, until they dismiss it.
+    pub only_me: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -286,6 +291,10 @@ pub struct ConversationView {
     pub scroll: ScrollTarget,
     /// Files in the composer, waiting to go with the next message.
     pub attachments: Vec<AttachmentView>,
+    /// A form a Slack app opened for the person from here, shown above the conversation.
+    pub form: Option<FormView>,
+    /// The slash commands of the workspace's Slack apps, for suggestions after `/`.
+    pub commands: Vec<CommandView>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -743,6 +752,8 @@ pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date
         delivery: Delivery::Delivered,
         echo_of: m.echo.clone(),
         meeting_url: m.meeting_url.clone(),
+        controls: if deleted || m.app.is_none() { Vec::new() } else { m.blocks.as_ref().map(slack::controls).unwrap_or_default() },
+        only_me: m.id.starts_with(slack::ONLY_ME),
     }
 }
 
@@ -792,6 +803,8 @@ fn pending(ctx: &Ctx, p: &Pending) -> MessageView {
         },
         echo_of: None,
         meeting_url: None,
+        controls: Vec::new(),
+        only_me: false,
     }
 }
 

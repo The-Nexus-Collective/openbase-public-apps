@@ -1,5 +1,5 @@
 {
-  "summary": "Chat for the workspace, like Slack: public and private channels, direct messages with one or more colleagues, threads, mentions, reactions, files, pinned and saved messages, search and notifications, with unread state per person. A meeting for a conversation comes from the workspace’s meeting app (OpenMeet, through the meeting@1 format) and is posted with its link. The app keeps channels, members, messages with their attachments, each person’s read state and settings, a journal of unread messages and mentions per person and conversation, drafts and saved messages.",
+  "summary": "Chat for the workspace, like Slack: public and private channels, direct messages with one or more colleagues, threads, mentions, reactions, files, pinned and saved messages, search with filters, an activity view and notifications, with unread state per person. Thread replies can also be sent to the conversation, messages can be quoted, web addresses get a preview, and integrations of other services post into channels through a secret address. A meeting for a conversation comes from the workspace’s meeting app (OpenMeet, through the meeting@1 format) and is posted with its link. The app keeps channels, members, messages with their attachments, each person’s read state and settings, a journal of unread messages and mentions per person and conversation, drafts and saved messages. A workspace admin can bring a Slack workspace over from its export. Apps built for Slack work with it when an admin adds them from their manifest and approves their addresses: they call its Slack Web API with their bot token, get the events of the conversations they were added to, answer slash commands, put buttons, menus and forms into messages, and answer a person alone.",
   "collections": {
     "channels": {
       "label": "Channels and direct messages",
@@ -69,13 +69,22 @@
           "type": "string",
           "maxLength": 400,
           "label": "The people of a direct message, sorted"
+        },
+        "slackId": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Slack id (C…, D…), kept from an import or made for Slack apps"
         }
       },
       "unique": [
         [
           "dmKey"
+        ],
+        [
+          "slackId"
         ]
-      ]
+      ],
+      "imports": true
     },
     "memberships": {
       "label": "Members",
@@ -122,7 +131,8 @@
           "channel",
           "person"
         ]
-      ]
+      ],
+      "imports": true
     },
     "messages": {
       "label": "Messages",
@@ -263,8 +273,44 @@
           "type": "string",
           "maxLength": 80,
           "label": "Name of the integration that posted it; the author connected it"
+        },
+        "from": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Imported author without an account here"
+        },
+        "fromSlack": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Slack id of that author, so the admin can name them later"
+        },
+        "slackReactions": {
+          "type": "json",
+          "label": "Reactions of imported people without an account here, by Slack id"
+        },
+        "ts": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Slack timestamp (seconds.micro), unique in the channel"
+        },
+        "app": {
+          "type": "ref",
+          "collection": "slackApps",
+          "onDelete": "nullify",
+          "label": "The Slack app that posted it, as its bot"
+        },
+        "blocks": {
+          "type": "json",
+          "label": "Block Kit layout of a message from a Slack app"
         }
-      }
+      },
+      "unique": [
+        [
+          "channel",
+          "ts"
+        ]
+      ],
+      "imports": true
     },
     "attachments": {
       "label": "Attachments",
@@ -491,6 +537,698 @@
           "message"
         ]
       ]
+    },
+    "imports": {
+      "label": "Imports from another chat tool",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "owner": {
+          "type": "person",
+          "required": true,
+          "label": "The workspace admin who runs it"
+        },
+        "source": {
+          "type": "enum",
+          "values": [
+            "slack"
+          ],
+          "required": true,
+          "label": "Where the export comes from"
+        },
+        "file": {
+          "type": "file",
+          "maxSizeMb": 25,
+          "label": "The export, removed when the import is done"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "File name of the export"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "ready",
+            "running",
+            "done"
+          ],
+          "required": true,
+          "label": "Ready to start, running or done"
+        },
+        "mapping": {
+          "type": "json",
+          "label": "People of the export and who they are here, or nobody"
+        },
+        "decisions": {
+          "type": "json",
+          "label": "People without an account: keep under their Slack name or leave out"
+        },
+        "people": {
+          "type": "json",
+          "label": "The people of the export, how many messages each wrote and where"
+        },
+        "conversations": {
+          "type": "json",
+          "label": "Public, private and direct conversations in the export"
+        },
+        "waiting": {
+          "type": "json",
+          "label": "Channels and reactions of people kept under their Slack name"
+        },
+        "fileLinks": {
+          "type": "number",
+          "integer": true,
+          "label": "Files the export names with an address to fetch them from"
+        },
+        "step": {
+          "type": "number",
+          "integer": true,
+          "label": "The next conversation to bring over"
+        },
+        "report": {
+          "type": "json",
+          "label": "What was brought over and left out"
+        }
+      }
+    },
+    "importFiles": {
+      "label": "Files of an import still to fetch from Slack",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "owner": {
+          "type": "person",
+          "required": true,
+          "label": "The workspace admin who runs the import"
+        },
+        "import": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "label": "The import that brought the message over"
+        },
+        "message": {
+          "type": "ref",
+          "collection": "messages",
+          "onDelete": "nullify",
+          "label": "The message the file belongs to"
+        },
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "onDelete": "nullify",
+          "label": "Its conversation"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "File name, as noted in the message"
+        },
+        "url": {
+          "type": "string",
+          "required": true,
+          "maxLength": 2000,
+          "label": "Where the export says the file is"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "waiting",
+            "done",
+            "failed"
+          ],
+          "required": true,
+          "label": "Waiting, attached to the message, or not fetched"
+        }
+      },
+      "imports": true
+    },
+    "slackUsers": {
+      "label": "Slack ids of people",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "slackId": {
+          "type": "string",
+          "required": true,
+          "maxLength": 20,
+          "label": "Slack user id (U…)"
+        }
+      },
+      "unique": [
+        [
+          "person"
+        ],
+        [
+          "slackId"
+        ]
+      ]
+    },
+    "slackApps": {
+      "label": "Slack apps",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Name shown on its messages"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "What it does"
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 7,
+          "label": "Background colour of its icon, e.g. #4a154b"
+        },
+        "appId": {
+          "type": "string",
+          "required": true,
+          "maxLength": 20,
+          "label": "Slack app id (A…)"
+        },
+        "botId": {
+          "type": "string",
+          "required": true,
+          "maxLength": 20,
+          "label": "Slack bot id (B…)"
+        },
+        "botUser": {
+          "type": "string",
+          "required": true,
+          "maxLength": 20,
+          "label": "Slack user id of its bot (U…)"
+        },
+        "scopes": {
+          "type": "json",
+          "label": "Bot scopes it was granted, e.g. chat:write"
+        },
+        "events": {
+          "type": "json",
+          "label": "Bot events it subscribed to, e.g. app_mention"
+        },
+        "eventsUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Where events go (https)"
+        },
+        "interactivityUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Where clicks and forms go (https)"
+        },
+        "keyId": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "The server key that is its bot token"
+        },
+        "installedBy": {
+          "type": "person",
+          "required": true,
+          "label": "The workspace admin who added it; its messages are written in their name"
+        },
+        "verifiedAt": {
+          "type": "datetime",
+          "label": "When its events address answered the challenge"
+        },
+        "disabled": {
+          "type": "boolean",
+          "label": "Switched off: no events, its token is revoked"
+        },
+        "problem": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Why the last event did not arrive, until one arrives again"
+        },
+        "problemAt": {
+          "type": "datetime",
+          "label": "When an event last did not arrive"
+        }
+      },
+      "unique": [
+        [
+          "botId"
+        ],
+        [
+          "keyId"
+        ]
+      ]
+    },
+    "slackCommands": {
+      "label": "Slash commands of Slack apps",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "app": {
+          "type": "ref",
+          "collection": "slackApps",
+          "required": true,
+          "label": "Slack app"
+        },
+        "command": {
+          "type": "string",
+          "required": true,
+          "maxLength": 33,
+          "label": "The command, e.g. /deploy"
+        },
+        "url": {
+          "type": "string",
+          "required": true,
+          "maxLength": 500,
+          "label": "Where it goes (https)"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "What it does"
+        },
+        "usageHint": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "What to type after it"
+        }
+      }
+    },
+    "slackSecrets": {
+      "label": "Signing secrets of Slack apps",
+      "access": {
+        "read": [
+          "admin",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "app": {
+          "type": "ref",
+          "collection": "slackApps",
+          "required": true,
+          "label": "Slack app"
+        },
+        "secret": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200,
+          "label": "Signing secret its requests are checked with"
+        }
+      },
+      "unique": [
+        [
+          "app"
+        ]
+      ]
+    },
+    "appChannels": {
+      "label": "Slack apps in channels",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "channel"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "app": {
+          "type": "ref",
+          "collection": "slackApps",
+          "required": true,
+          "label": "Slack app"
+        },
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "required": true,
+          "label": "Channel"
+        },
+        "addedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Who invited it"
+        }
+      },
+      "unique": [
+        [
+          "app",
+          "channel"
+        ]
+      ]
+    },
+    "ephemerals": {
+      "label": "Messages only one person sees",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "The one person who sees it"
+        },
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "required": true,
+          "label": "Conversation it is shown in"
+        },
+        "parent": {
+          "type": "ref",
+          "collection": "messages",
+          "onDelete": "nullify",
+          "label": "The thread it is shown in"
+        },
+        "app": {
+          "type": "ref",
+          "collection": "slackApps",
+          "onDelete": "nullify",
+          "label": "The Slack app that sent it"
+        },
+        "text": {
+          "type": "text",
+          "maxLength": 10000,
+          "label": "Text in Markdown"
+        },
+        "blocks": {
+          "type": "json",
+          "label": "Block Kit layout"
+        },
+        "ts": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Slack timestamp"
+        }
+      }
+    },
+    "slackDeliveries": {
+      "label": "Events on their way to Slack apps",
+      "access": {
+        "read": [
+          "admin",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "app": {
+          "type": "ref",
+          "collection": "slackApps",
+          "required": true,
+          "label": "Slack app"
+        },
+        "type": {
+          "type": "string",
+          "required": true,
+          "maxLength": 60,
+          "label": "Event type, e.g. message"
+        },
+        "body": {
+          "type": "text",
+          "required": true,
+          "maxLength": 100000,
+          "label": "The event as JSON, as it is signed and sent"
+        },
+        "attempt": {
+          "type": "number",
+          "required": true,
+          "label": "Retries so far"
+        },
+        "problem": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "What the last attempt answered"
+        },
+        "nextAt": {
+          "type": "datetime",
+          "label": "When it is tried again"
+        },
+        "sweep": {
+          "type": "boolean",
+          "label": "Waits for the hourly round, because its timer would have gone too deep"
+        }
+      }
+    },
+    "slackInteractions": {
+      "label": "Commands and clicks for Slack apps",
+      "access": {
+        "owner": "person",
+        "read": [
+          "admin",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Who typed or clicked"
+        },
+        "app": {
+          "type": "ref",
+          "collection": "slackApps",
+          "onDelete": "nullify",
+          "label": "Slack app; empty once it was removed"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "command",
+            "block_actions",
+            "view_submission",
+            "view_closed"
+          ],
+          "required": true,
+          "label": "What it is"
+        },
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "onDelete": "nullify",
+          "label": "Conversation it happened in"
+        },
+        "input": {
+          "type": "json",
+          "label": "What the person entered or chose"
+        },
+        "responseUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Where the app answers later, for 30 minutes"
+        },
+        "triggerId": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Lets the app open a form for the person once"
+        },
+        "triggerUsed": {
+          "type": "boolean",
+          "label": "The app opened a form with it"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "waiting",
+            "sent",
+            "failed"
+          ],
+          "required": true,
+          "label": "Waiting, taken by the app, or not taken"
+        },
+        "problem": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Why the app did not take it"
+        }
+      }
+    },
+    "slackViews": {
+      "label": "Forms of Slack apps",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Who sees it"
+        },
+        "app": {
+          "type": "ref",
+          "collection": "slackApps",
+          "onDelete": "nullify",
+          "label": "Slack app; empty once it was removed"
+        },
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "onDelete": "nullify",
+          "label": "Conversation it was opened from"
+        },
+        "viewId": {
+          "type": "string",
+          "required": true,
+          "maxLength": 20,
+          "label": "Slack view id (V…)"
+        },
+        "rootViewId": {
+          "type": "string",
+          "required": true,
+          "maxLength": 20,
+          "label": "The first form of the stack"
+        },
+        "previousViewId": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "The form below it"
+        },
+        "externalId": {
+          "type": "string",
+          "maxLength": 255,
+          "label": "Id the app gave it"
+        },
+        "hash": {
+          "type": "string",
+          "required": true,
+          "maxLength": 40,
+          "label": "Changes with every update"
+        },
+        "view": {
+          "type": "json",
+          "required": true,
+          "label": "The form as the app sent it (Block Kit)"
+        },
+        "values": {
+          "type": "json",
+          "label": "What the person entered, by block and action"
+        },
+        "errors": {
+          "type": "json",
+          "label": "What the app said is wrong, by block"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "open",
+            "submitting",
+            "closed"
+          ],
+          "required": true,
+          "label": "Open, sent to the app, or closed"
+        },
+        "problem": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Why the app did not take it"
+        }
+      },
+      "unique": [
+        [
+          "viewId"
+        ]
+      ]
     }
   },
   "actions": {
@@ -512,7 +1250,7 @@
     },
     "extras": {
       "effect": "read",
-      "description": "For the messages on screen: their attached files and how many replies their threads have"
+      "description": "For the messages on screen: the files of those that have some and how many replies the threads of the others have"
     },
     "createChannel": {
       "effect": "write",
@@ -556,7 +1294,7 @@
     },
     "post": {
       "effect": "write",
-      "description": "Sends a message to a channel or direct message, or as a reply in the thread of a message, with mentions and files; a reply may also be sent to the conversation"
+      "description": "Sends a message to a channel or direct message, or as a reply in the thread of a message, with mentions and files"
     },
     "setDraftFiles": {
       "effect": "write",
@@ -609,6 +1347,118 @@
     "incoming": {
       "effect": "write",
       "description": "A message sent to an integration address: text, or Slack-style blocks and attachments"
+    },
+    "startSlackImport": {
+      "effect": "write",
+      "description": "Reads a Slack export a workspace admin uploaded, counts who wrote how many messages where, and matches its people to the workspace by e-mail address; nothing is brought over yet"
+    },
+    "slackImport": {
+      "effect": "read",
+      "description": "One of the admin’s Slack imports: the people of the export, who they are here or what happens with their messages, the conversations and how far the import is"
+    },
+    "setImportPerson": {
+      "effect": "write",
+      "description": "Says who a person of the Slack export is in the workspace, or that they have no account here, before the import starts"
+    },
+    "decideImportPerson": {
+      "effect": "write",
+      "description": "Decides, before the import starts, what happens with the messages of someone of the Slack export who has no account here: keep them under their Slack name, so the admin can name the person later, or leave them out"
+    },
+    "rematchImportPeople": {
+      "effect": "write",
+      "description": "Matches the people of the Slack export who have no account here by e-mail address again, after the admin invited them; people already set stay as they are"
+    },
+    "runSlackImport": {
+      "effect": "write",
+      "description": "Brings the next conversations of a Slack import over with their messages, threads, reactions, authors and times; call again until it is done. It starts only when every person without an account who wrote messages has a decision"
+    },
+    "assignImportPerson": {
+      "effect": "write",
+      "description": "After a Slack import, names who someone kept under their Slack name is here: their messages, reactions and channels move to that person in the background"
+    },
+    "requestSlackFiles": {
+      "effect": "write",
+      "description": "Asks a workspace admin to approve Slack’s file address for the app, so the files the export names can be fetched"
+    },
+    "fetchSlackFiles": {
+      "effect": "write",
+      "description": "Starts fetching the files of a Slack import from Slack in the background; each is attached to its message in place of the note with its name. Needs Slack’s file address approved"
+    },
+    "discardImport": {
+      "effect": "write",
+      "description": "Removes one of the admin’s Slack imports with its export and the file addresses not fetched yet; what was brought over stays"
+    },
+    "slackAppList": {
+      "effect": "read",
+      "description": "The Slack apps of the workspace that are switched on, with their slash commands, for the composer and their messages"
+    },
+    "slackAppsAdmin": {
+      "effect": "read",
+      "description": "For workspace admins: the Slack apps with scopes, events, addresses, which addresses are approved and the API address their clients use"
+    },
+    "addSlackApp": {
+      "effect": "write",
+      "description": "Adds a Slack app from its manifest and signing secret; returns its bot token once and asks for approval of the addresses it calls"
+    },
+    "updateSlackApp": {
+      "effect": "write",
+      "description": "Takes a changed manifest of a Slack app, and a new signing secret when one is given; the token stays"
+    },
+    "newSlackToken": {
+      "effect": "write",
+      "description": "Gives a Slack app a new bot token, shown once; the old one stops working at once"
+    },
+    "disableSlackApp": {
+      "effect": "write",
+      "description": "Switches a Slack app off: its token is revoked and it gets no events, commands or clicks until it gets a new token"
+    },
+    "removeSlackApp": {
+      "effect": "write",
+      "description": "Removes a Slack app: its token, secret and channel memberships go; its messages stay under its name"
+    },
+    "verifySlackApp": {
+      "effect": "write",
+      "description": "Checks the events address of a Slack app as Slack does: it must answer a signed challenge with the challenge"
+    },
+    "channelApps": {
+      "effect": "read",
+      "description": "The Slack apps in a conversation"
+    },
+    "inviteSlackApp": {
+      "effect": "write",
+      "description": "Adds a Slack app to a channel, so it reads and writes there and gets its events"
+    },
+    "removeSlackAppFromChannel": {
+      "effect": "write",
+      "description": "Takes a Slack app out of a channel; it no longer reads, writes or gets events there"
+    },
+    "slackCommand": {
+      "effect": "write",
+      "description": "Runs the slash command of a Slack app in a conversation, e.g. /deploy production; the app answers in the conversation or to the person alone"
+    },
+    "slackAction": {
+      "effect": "write",
+      "description": "A click or choice on a button, menu or date of a Slack app, in a message, in a message only the person sees, or in a form"
+    },
+    "slackSubmitView": {
+      "effect": "write",
+      "description": "Sends a form of a Slack app with what the person entered; the app may close it, show errors, or show the next step"
+    },
+    "slackCloseView": {
+      "effect": "write",
+      "description": "Closes a form of a Slack app without sending it; the form below it, if any, shows again"
+    },
+    "dismissEphemeral": {
+      "effect": "write",
+      "description": "Takes away an answer of a Slack app that only the person sees"
+    },
+    "slackRespond": {
+      "effect": "write",
+      "description": "Where a Slack app answers a command or click later (its response_url): a message for the conversation, for the person alone, or a change of the original"
+    },
+    "slackApi": {
+      "effect": "write",
+      "description": "The Slack Web API for Slack apps the workspace connected; each runs with the bot token an admin made for it"
     }
   },
   "rules": [
@@ -824,6 +1674,100 @@
         "editMessage",
         "react",
         "incoming"
+      ]
+    },
+    {
+      "id": "R24",
+      "text": "Only a workspace admin brings a Slack workspace over from its export: people are matched by e-mail address and can be changed before the start; channels, direct messages, threads and reactions keep their authors and times, people without an account here keep their Slack name, a private conversation without anyone here is left out, and running it again skips what is already here.",
+      "enforcedBy": [
+        "startSlackImport",
+        "slackImport",
+        "setImportPerson",
+        "runSlackImport",
+        "discardImport",
+        "imports.access"
+      ]
+    },
+    {
+      "id": "R25",
+      "text": "A Slack import starts only when the admin has decided for every person of the export without an account here who wrote messages: name a person here, invite them and match again, keep their messages under their Slack name, or leave their messages out. Left out messages do not come over, except that a thread they started stays as a removed message with its replies. Someone kept under their Slack name can be named after the import; their messages, reactions and channels then move to that person.",
+      "enforcedBy": [
+        "startSlackImport",
+        "slackImport",
+        "decideImportPerson",
+        "rematchImportPeople",
+        "runSlackImport",
+        "assignImportPerson"
+      ]
+    },
+    {
+      "id": "R26",
+      "text": "Files a Slack export names only by their address at Slack come over once the import is done and a workspace admin approved Slack's file address for the app: each is attached to its message in place of the note with its name; a file Slack no longer gives stays a note. The addresses carry the export's access token, so only the admin who imports and the app see them.",
+      "enforcedBy": [
+        "requestSlackFiles",
+        "fetchSlackFiles",
+        "importFiles.access"
+      ]
+    },
+    {
+      "id": "R27",
+      "text": "Only a workspace admin adds, changes, switches off or removes a Slack app. Its bot token is shown once and a new one ends the old one; its signing secret is read only by admins and the app; the addresses it is called at are used only after an admin approved them, and its events address counts as checked only when it answered the signed challenge.",
+      "enforcedBy": [
+        "addSlackApp",
+        "updateSlackApp",
+        "newSlackToken",
+        "disableSlackApp",
+        "removeSlackApp",
+        "verifySlackApp",
+        "slackAppsAdmin",
+        "slackSecrets.access"
+      ]
+    },
+    {
+      "id": "R28",
+      "text": "A Slack app works through the Slack Web API with its bot token and gets answers as Slack gives them. It reads and writes only in conversations a member added it to, only what its scopes allow, and never changes or deletes what others wrote; its messages carry its name.",
+      "enforcedBy": [
+        "slackApi",
+        "inviteSlackApp",
+        "removeSlackAppFromChannel",
+        "channelApps",
+        "appChannels.access"
+      ]
+    },
+    {
+      "id": "R29",
+      "text": "What happens in the conversations a Slack app is in reaches it as Slack events, signed as Slack signs, when it subscribed to them and never for its own messages. A delivery its address does not take is tried again three times and then dropped; admins see why.",
+      "enforcedBy": [
+        "post",
+        "react",
+        "joinChannel",
+        "createChannel",
+        "slackDeliveries.access",
+        "slackDeliveries.attempt",
+        "slackApps.problem"
+      ]
+    },
+    {
+      "id": "R30",
+      "text": "A slash command or a click on a button or menu of an app message goes to its app, signed, and only from members of the conversation. What the app answers for the person alone is seen only by them, and they can take it away; the app may answer later at the address it was given, into the conversation or in place of what it sent.",
+      "enforcedBy": [
+        "slackCommand",
+        "slackAction",
+        "slackRespond",
+        "dismissEphemeral",
+        "ephemerals.access",
+        "slackInteractions.access"
+      ]
+    },
+    {
+      "id": "R31",
+      "text": "A Slack app opens a form for a person with the trigger of their command or click, once and only shortly after. Required fields are checked before the form goes to the app; the app answers with errors at fields, a next step, a change or closing; a form the app does not take shows why, and closing reaches the app only when it asked for that.",
+      "enforcedBy": [
+        "slackSubmitView",
+        "slackCloseView",
+        "slackApi",
+        "slackViews.access",
+        "slackViews.unique(viewId)"
       ]
     }
   ],
@@ -1174,6 +2118,292 @@
       "given": "a message with emoticons, emoji names, a web address and code",
       "when": "it is sent, changed and reacted to by name",
       "then": "the emoticons and known names show as emoji, an unknown name, the web address and the code stay as written, and the reaction is the emoji"
+    },
+    {
+      "id": "S28",
+      "rule": "R24",
+      "covers": [
+        "startSlackImport",
+        "slackImport",
+        "setImportPerson",
+        "decideImportPerson",
+        "runSlackImport"
+      ],
+      "expect": "allowed",
+      "given": "a Slack export with a public and a private channel, a thread, reactions, a direct message, a bot and a person without an account here",
+      "when": "an admin uploads it, says who one person is, tries to run it, keeps the other under their Slack name, runs the import until it is done and runs it again",
+      "then": "the run is refused while a person without an account who wrote messages has no decision; afterwards the conversations, threads and reactions are there with their Slack authors and times, the person without an account shows with their Slack name, the private channel only for its members, and the second run brings nothing twice"
+    },
+    {
+      "id": "S29",
+      "rule": "R24",
+      "covers": [
+        "startSlackImport",
+        "slackImport",
+        "runSlackImport"
+      ],
+      "expect": "refused",
+      "given": "a Slack export uploaded by a member who is not an admin",
+      "when": "they start, read or run an import",
+      "then": "each is refused and nothing is brought over"
+    },
+    {
+      "id": "S30",
+      "rule": "R24",
+      "covers": [
+        "discardImport"
+      ],
+      "expect": "allowed",
+      "given": "a Slack import that was brought over",
+      "when": "the admin discards it",
+      "then": "the import is gone and the conversations brought over stay"
+    },
+    {
+      "id": "S31",
+      "rule": "R25",
+      "covers": [
+        "assignImportPerson",
+        "slackImport"
+      ],
+      "expect": "allowed",
+      "given": "a Slack import that is done, with a person kept under their Slack name who wrote a message, reacted to one and was a member of a channel",
+      "when": "the admin names a person here for them",
+      "then": "the message is that person's, the reaction is theirs and they are a member of the channel; a person who already had an account cannot be named this way"
+    },
+    {
+      "id": "S32",
+      "rule": "R25",
+      "covers": [
+        "decideImportPerson",
+        "rematchImportPeople",
+        "setImportPerson",
+        "runSlackImport"
+      ],
+      "expect": "allowed",
+      "given": "a Slack export where a person without an account here started a thread and wrote another message",
+      "when": "the admin sets a matched person to no account, matches again, leaves the other person's messages out and runs the import",
+      "then": "the matched person is found again by e-mail address; neither left out message is there, the thread stays with a removed message as its start and the replies of others, and the report counts what was left out"
+    },
+    {
+      "id": "S33",
+      "rule": "R26",
+      "covers": [
+        "requestSlackFiles",
+        "fetchSlackFiles",
+        "slackImport"
+      ],
+      "expect": "allowed",
+      "given": "a Slack import that is done, with a message that names a file by its address at Slack",
+      "when": "the admin starts fetching before the address is approved, asks for the approval, an admin approves it and the admin starts again",
+      "then": "the first start is refused; afterwards the file hangs on its message, the note with its name is gone, and a colleague sees none of the addresses"
+    },
+    {
+      "id": "S34",
+      "rule": "R27",
+      "covers": [
+        "addSlackApp",
+        "slackAppList",
+        "slackAppsAdmin"
+      ],
+      "expect": "refused",
+      "given": "a workspace admin and a colleague",
+      "when": "the admin adds a Slack app from its manifest and signing secret, and the colleague tries the same",
+      "then": "the admin sees the bot token once and the addresses to approve; the colleague sees the app with its commands but neither the secret nor the addresses, and is refused adding one or reading the admin list"
+    },
+    {
+      "id": "S35",
+      "rule": "R27",
+      "covers": [
+        "addSlackApp"
+      ],
+      "expect": "refused",
+      "given": "a manifest in Socket Mode, one without a name and a signing secret that is too short",
+      "when": "an admin adds each",
+      "then": "each is refused with what to change"
+    },
+    {
+      "id": "S36",
+      "rule": "R28",
+      "covers": [
+        "slackApi"
+      ],
+      "expect": "allowed",
+      "given": "a Slack app with its bot token",
+      "when": "it calls auth.test as JSON and as a form, an unknown method and a message without a conversation, and a person calls the API action directly",
+      "then": "it gets its Slack ids, then Slack's errors; the person is refused"
+    },
+    {
+      "id": "S37",
+      "rule": "R28",
+      "covers": [
+        "slackApi",
+        "inviteSlackApp",
+        "channelApps",
+        "removeSlackAppFromChannel"
+      ],
+      "expect": "refused",
+      "given": "a public channel with a colleague and a Slack app outside it",
+      "when": "the app tries to write and read, someone outside tries to add it, the colleague adds it, the app writes, replies, reacts, changes and deletes, a second app tries to change its message, and the colleague takes it out",
+      "then": "before it is added and after it is taken out it is refused; in between its messages carry its name, mentions and threads work, and the other app cannot change or delete them"
+    },
+    {
+      "id": "S38",
+      "rule": "R28",
+      "covers": [
+        "slackApi",
+        "inviteSlackApp"
+      ],
+      "expect": "refused",
+      "given": "a Slack app that may only read channels, and a private channel",
+      "when": "it lists people and conversations and writes",
+      "then": "what its scopes do not allow is refused with the scope it needs, and the private channel it was not added to is not listed"
+    },
+    {
+      "id": "S39",
+      "rule": "R28",
+      "covers": [
+        "slackApi",
+        "inviteSlackApp"
+      ],
+      "expect": "allowed",
+      "given": "a Slack app and a colleague",
+      "when": "the app opens a direct message with the colleague and joins a public channel itself",
+      "then": "both work, and the app is a member where it joined"
+    },
+    {
+      "id": "S40",
+      "rule": "R27",
+      "covers": [
+        "disableSlackApp",
+        "newSlackToken",
+        "removeSlackApp",
+        "slackAppList"
+      ],
+      "expect": "allowed",
+      "given": "a Slack app with a working token",
+      "when": "an admin switches it off, gives it a new token and removes it",
+      "then": "the old token stops at once and the app leaves the list; the new token works until the app is removed"
+    },
+    {
+      "id": "S41",
+      "rule": "R29",
+      "covers": [
+        "post"
+      ],
+      "expect": "allowed",
+      "given": "a channel with two Slack apps, one subscribed to messages",
+      "when": "a colleague writes and names the other app",
+      "then": "the subscribed app gets the message and the named app gets app_mention, both signed as Slack signs"
+    },
+    {
+      "id": "S42",
+      "rule": "R29",
+      "covers": [
+        "post",
+        "slackApi"
+      ],
+      "expect": "allowed",
+      "given": "a channel with a Slack app subscribed to messages",
+      "when": "the app writes, and a colleague replies in a thread",
+      "then": "the app does not get its own message; the reply carries its thread"
+    },
+    {
+      "id": "S43",
+      "rule": "R29",
+      "covers": [
+        "post",
+        "slackAppsAdmin"
+      ],
+      "expect": "allowed",
+      "given": "a Slack app subscribed to messages whose events address is not approved yet",
+      "when": "a colleague writes, an admin approves the address, and later the address answers with an error until the retries run out",
+      "then": "the event waits with why and arrives once the address is approved, which clears the problem; the failing one is tried three times more, then dropped, and the admin sees why"
+    },
+    {
+      "id": "S44",
+      "rule": "R29",
+      "covers": [
+        "react",
+        "joinChannel",
+        "createChannel"
+      ],
+      "expect": "allowed",
+      "given": "a Slack app subscribed to reactions, joins and new channels",
+      "when": "a colleague reacts and takes it back, someone joins and a public channel is made",
+      "then": "each reaches the app as its Slack event"
+    },
+    {
+      "id": "S45",
+      "rule": "R30",
+      "covers": [
+        "slackCommand"
+      ],
+      "expect": "refused",
+      "given": "a channel with a Slack app that has a slash command",
+      "when": "a member types it, someone outside the channel types it, and an unknown command is typed; the app answers for the person alone, with plain text, fails or answers nothing",
+      "then": "the command reaches the app signed; the answer is seen only by the person; the outsider is refused, an unknown command is not found, a failure is shown to the person"
+    },
+    {
+      "id": "S46",
+      "rule": "R30",
+      "covers": [
+        "slackCommand",
+        "slackRespond",
+        "dismissEphemeral"
+      ],
+      "expect": "allowed",
+      "given": "a slash command that reached its app",
+      "when": "the app answers at its response address into the conversation and for the person alone, someone tries that address directly, and another person and then the person take the answer away",
+      "then": "the conversation shows the answer, the private answer only the person; the direct call is refused, only the person takes their answer away"
+    },
+    {
+      "id": "S47",
+      "rule": "R30",
+      "covers": [
+        "slackAction"
+      ],
+      "expect": "refused",
+      "given": "an app message with a button and a menu in a channel",
+      "when": "a member clicks, someone chooses an option that is not there, someone outside clicks, and the app replaces its message",
+      "then": "the click reaches the app with what was chosen; the wrong option and the outsider are refused; the message shows what the app sent instead"
+    },
+    {
+      "id": "S48",
+      "rule": "R31",
+      "covers": [
+        "slackApi",
+        "slackSubmitView",
+        "slackAction"
+      ],
+      "expect": "refused",
+      "given": "a click that reached its app",
+      "when": "the app opens a form with an unknown, a used and an expired trigger and with its trigger, then changes it with an old hash; the person sends it without a required field and with it, and the app answers with errors, a next form and closing",
+      "then": "wrong triggers and the old hash are refused; the missing field is named before it reaches the app; errors show at their fields, the next form comes on top, closing clears them"
+    },
+    {
+      "id": "S49",
+      "rule": "R31",
+      "covers": [
+        "slackSubmitView",
+        "slackCloseView"
+      ],
+      "expect": "allowed",
+      "given": "a form of a Slack app that asked to hear about closing, and one that did not",
+      "when": "the person sends a form the app does not take, then closes both",
+      "then": "the form shows why; only the app that asked hears that its form was closed"
+    },
+    {
+      "id": "S50",
+      "rule": "R27",
+      "covers": [
+        "updateSlackApp",
+        "verifySlackApp",
+        "slackAppList"
+      ],
+      "expect": "refused",
+      "given": "a Slack app with a working token",
+      "when": "a colleague tries to change it, an admin gives it a changed manifest, a colleague tries to check its events address and the admin checks it while the address answers without the challenge",
+      "then": "the colleague is refused; the name, commands and addresses change and the token keeps working; the check is refused for the colleague and fails for the admin with why, so the address does not count as checked"
     }
   ],
   "answers": {},

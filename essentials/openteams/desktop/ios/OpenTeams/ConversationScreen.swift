@@ -57,6 +57,9 @@ struct ConversationScreen: View {
         .sheet(isPresented: $members) {
             if let conv { MembersSheet(conv: conv).environment(model) }
         }
+        .sheet(item: Binding(get: { thread ? nil : conv?.form }, set: { if $0 == nil, let open = conv?.form { model.engine.closeForm(form: open.id) } })) { form in
+            SlackFormSheet(form: form).environment(model)
+        }
     }
 }
 

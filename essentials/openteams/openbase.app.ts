@@ -1,11 +1,12 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
-import type { LinkCards } from './shared/teams'
+import type { ImportPeopleSummary, ImportWaiting, LinkCards, SlackBlocks } from './shared/teams'
 
 export const channels = defineCollection({
   label: 'Channels and direct messages',
   classification: 'personal',
   access: { owner: 'owner', read: ['owner', 'members:public', 'rel:memberships.person', 'app'], write: ['owner', 'rel:memberships.person', 'app'] },
-  unique: [['dmKey']],
+  unique: [['dmKey'], ['slackId']],
+  imports: true,
   fields: {
     name: f.string({ maxLength: 80, label: 'Name of a channel, e.g. vertrieb' }),
     topic: f.string({ maxLength: 250, label: 'Topic shown in the header' }),
@@ -17,6 +18,7 @@ export const channels = defineCollection({
     mandatory: f.boolean({ label: 'Everyone in the workspace is a member and nobody leaves' }),
     lastMessageAt: f.datetime({ label: 'Latest message' }),
     dmKey: f.string({ maxLength: 400, label: 'The people of a direct message, sorted' }),
+    slackId: f.string({ maxLength: 20, label: 'Slack id (C…, D…), kept from an import or made for Slack apps' }),
   },
 })
 
@@ -25,6 +27,7 @@ export const memberships = defineCollection({
   classification: 'personal',
   access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'], inherit: ['channel'] },
   unique: [['channel', 'person']],
+  imports: true,
   fields: {
     channel: f.ref('channels', { required: true, label: 'Channel' }),
     person: f.person({ required: true, label: 'Member' }),
@@ -36,6 +39,8 @@ export const messages = defineCollection({
   label: 'Messages',
   classification: 'personal',
   access: { read: ['app'], write: ['app'], inherit: ['channel'] },
+  unique: [['channel', 'ts']],
+  imports: true,
   fields: {
     channel: f.ref('channels', { required: true, label: 'Channel' }),
     author: f.person({ required: true, label: 'Written by' }),
@@ -63,6 +68,12 @@ export const messages = defineCollection({
     links: f.json<LinkCards>({ label: 'Previews by web address: title, description and site' }),
     linkUrls: f.json<string[]>({ label: 'The web addresses the previews were made for' }),
     bot: f.string({ maxLength: 80, label: 'Name of the integration that posted it; the author connected it' }),
+    from: f.string({ maxLength: 80, label: 'Imported author without an account here' }),
+    fromSlack: f.string({ maxLength: 40, label: 'Slack id of that author, so the admin can name them later' }),
+    slackReactions: f.json<Record<string, string[]>>({ label: 'Reactions of imported people without an account here, by Slack id' }),
+    ts: f.string({ maxLength: 20, label: 'Slack timestamp (seconds.micro), unique in the channel' }),
+    app: f.ref('slackApps', { onDelete: 'nullify', label: 'The Slack app that posted it, as its bot' }),
+    blocks: f.json<SlackBlocks>({ label: 'Block Kit layout of a message from a Slack app' }),
   },
 })
 
@@ -133,6 +144,196 @@ export const saved = defineCollection({
   },
 })
 
+export const imports = defineCollection({
+  label: 'Imports from another chat tool',
+  classification: 'personal',
+  access: { owner: 'owner', read: ['owner', 'app'], write: ['owner', 'app'] },
+  fields: {
+    owner: f.person({ required: true, label: 'The workspace admin who runs it' }),
+    source: f.enum(['slack'] as const, { required: true, label: 'Where the export comes from' }),
+    file: f.file({ maxSizeMb: 25, label: 'The export, removed when the import is done' }),
+    name: f.string({ maxLength: 200, label: 'File name of the export' }),
+    status: f.enum(['ready', 'running', 'done'] as const, { required: true, label: 'Ready to start, running or done' }),
+    mapping: f.json<Record<string, string | null>>({ label: 'People of the export and who they are here, or nobody' }),
+    decisions: f.json<Record<string, 'keep' | 'drop'>>({ label: 'People without an account: keep under their Slack name or leave out' }),
+    people: f.json<ImportPeopleSummary>({ label: 'The people of the export, how many messages each wrote and where' }),
+    conversations: f.json<Record<string, number>>({ label: 'Public, private and direct conversations in the export' }),
+    waiting: f.json<Record<string, ImportWaiting>>({ label: 'Channels and reactions of people kept under their Slack name' }),
+    fileLinks: f.number({ integer: true, label: 'Files the export names with an address to fetch them from' }),
+    step: f.number({ integer: true, label: 'The next conversation to bring over' }),
+    report: f.json<Record<string, number>>({ label: 'What was brought over and left out' }),
+  },
+})
+
+/** Kept apart from the messages because the address carries the export's access token. */
+export const importFiles = defineCollection({
+  label: 'Files of an import still to fetch from Slack',
+  classification: 'personal',
+  access: { owner: 'owner', read: ['owner', 'app'], write: ['owner', 'app'] },
+  imports: true,
+  fields: {
+    owner: f.person({ required: true, label: 'The workspace admin who runs the import' }),
+    import: f.string({ required: true, maxLength: 64, label: 'The import that brought the message over' }),
+    message: f.ref('messages', { onDelete: 'nullify', label: 'The message the file belongs to' }),
+    channel: f.ref('channels', { onDelete: 'nullify', label: 'Its conversation' }),
+    name: f.string({ required: true, maxLength: 200, label: 'File name, as noted in the message' }),
+    url: f.string({ required: true, maxLength: 2000, label: 'Where the export says the file is' }),
+    status: f.enum(['waiting', 'done', 'failed'] as const, { required: true, label: 'Waiting, attached to the message, or not fetched' }),
+  },
+})
+
+/** Who someone is in the Slack API: kept from an import or made on first use. */
+export const slackUsers = defineCollection({
+  label: 'Slack ids of people',
+  classification: 'personal',
+  access: { read: ['members', 'app'], write: ['admin', 'app'] },
+  unique: [['person'], ['slackId']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    slackId: f.string({ required: true, maxLength: 20, label: 'Slack user id (U…)' }),
+  },
+})
+
+export const slackApps = defineCollection({
+  label: 'Slack apps',
+  classification: 'personal',
+  access: { read: ['members', 'app'], write: ['admin', 'app'] },
+  unique: [['botId'], ['keyId']],
+  fields: {
+    name: f.string({ required: true, maxLength: 80, label: 'Name shown on its messages' }),
+    description: f.string({ maxLength: 300, label: 'What it does' }),
+    color: f.string({ maxLength: 7, label: 'Background colour of its icon, e.g. #4a154b' }),
+    appId: f.string({ required: true, maxLength: 20, label: 'Slack app id (A…)' }),
+    botId: f.string({ required: true, maxLength: 20, label: 'Slack bot id (B…)' }),
+    botUser: f.string({ required: true, maxLength: 20, label: 'Slack user id of its bot (U…)' }),
+    scopes: f.json<string[]>({ label: 'Bot scopes it was granted, e.g. chat:write' }),
+    events: f.json<string[]>({ label: 'Bot events it subscribed to, e.g. app_mention' }),
+    eventsUrl: f.string({ maxLength: 500, label: 'Where events go (https)' }),
+    interactivityUrl: f.string({ maxLength: 500, label: 'Where clicks and forms go (https)' }),
+    keyId: f.string({ maxLength: 64, label: 'The server key that is its bot token' }),
+    installedBy: f.person({ required: true, label: 'The workspace admin who added it; its messages are written in their name' }),
+    verifiedAt: f.datetime({ label: 'When its events address answered the challenge' }),
+    disabled: f.boolean({ label: 'Switched off: no events, its token is revoked' }),
+    problem: f.string({ maxLength: 300, label: 'Why the last event did not arrive, until one arrives again' }),
+    problemAt: f.datetime({ label: 'When an event last did not arrive' }),
+  },
+})
+
+/** A slash command of a Slack app, with the address it goes to. */
+export const slackCommands = defineCollection({
+  label: 'Slash commands of Slack apps',
+  classification: 'internal',
+  access: { read: ['members', 'app'], write: ['admin', 'app'] },
+  fields: {
+    app: f.ref('slackApps', { required: true, label: 'Slack app' }),
+    command: f.string({ required: true, maxLength: 33, label: 'The command, e.g. /deploy' }),
+    url: f.string({ required: true, maxLength: 500, label: 'Where it goes (https)' }),
+    description: f.string({ maxLength: 200, label: 'What it does' }),
+    usageHint: f.string({ maxLength: 200, label: 'What to type after it' }),
+  },
+})
+
+/** An event on its way to a Slack app, kept until its address took it or the retries ran out. */
+export const slackDeliveries = defineCollection({
+  label: 'Events on their way to Slack apps',
+  classification: 'internal',
+  access: { read: ['admin', 'app'], write: ['admin', 'app'] },
+  fields: {
+    app: f.ref('slackApps', { required: true, label: 'Slack app' }),
+    type: f.string({ required: true, maxLength: 60, label: 'Event type, e.g. message' }),
+    body: f.text({ required: true, maxLength: 100000, label: 'The event as JSON, as it is signed and sent' }),
+    attempt: f.number({ required: true, label: 'Retries so far' }),
+    problem: f.string({ maxLength: 300, label: 'What the last attempt answered' }),
+    nextAt: f.datetime({ label: 'When it is tried again' }),
+    sweep: f.boolean({ label: 'Waits for the hourly round, because its timer would have gone too deep' }),
+  },
+})
+
+/** The signing secret is kept apart so that only workspace admins and the app itself read it. */
+export const slackSecrets = defineCollection({
+  label: 'Signing secrets of Slack apps',
+  classification: 'internal',
+  access: { read: ['admin', 'app'], write: ['admin', 'app'] },
+  unique: [['app']],
+  fields: {
+    app: f.ref('slackApps', { required: true, label: 'Slack app' }),
+    secret: f.string({ required: true, maxLength: 200, label: 'Signing secret its requests are checked with' }),
+  },
+})
+
+/** A Slack app in a channel, after someone of the channel invited it. */
+export const appChannels = defineCollection({
+  label: 'Slack apps in channels',
+  classification: 'personal',
+  access: { read: ['app'], write: ['app'], inherit: ['channel'] },
+  unique: [['app', 'channel']],
+  fields: {
+    app: f.ref('slackApps', { required: true, label: 'Slack app' }),
+    channel: f.ref('channels', { required: true, label: 'Channel' }),
+    addedBy: f.person({ required: true, label: 'Who invited it' }),
+  },
+})
+
+/** Only one person sees these: answers of a Slack app to them alone. Kept apart from the messages because access only ever adds readers. */
+export const ephemerals = defineCollection({
+  label: 'Messages only one person sees',
+  classification: 'personal',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  fields: {
+    person: f.person({ required: true, label: 'The one person who sees it' }),
+    channel: f.ref('channels', { required: true, label: 'Conversation it is shown in' }),
+    parent: f.ref('messages', { onDelete: 'nullify', label: 'The thread it is shown in' }),
+    app: f.ref('slackApps', { onDelete: 'nullify', label: 'The Slack app that sent it' }),
+    text: f.text({ maxLength: 10000, label: 'Text in Markdown' }),
+    blocks: f.json<SlackBlocks>({ label: 'Block Kit layout' }),
+    ts: f.string({ maxLength: 20, label: 'Slack timestamp' }),
+  },
+})
+
+/** A slash command, click or form of a person for a Slack app. The person does not read it: it holds the address the app answers at, which posts in the app's name. */
+export const slackInteractions = defineCollection({
+  label: 'Commands and clicks for Slack apps',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['admin', 'app'], write: ['owner', 'app'] },
+  fields: {
+    person: f.person({ required: true, label: 'Who typed or clicked' }),
+    app: f.ref('slackApps', { onDelete: 'nullify', label: 'Slack app; empty once it was removed' }),
+    kind: f.enum(['command', 'block_actions', 'view_submission', 'view_closed'] as const, { required: true, label: 'What it is' }),
+    channel: f.ref('channels', { onDelete: 'nullify', label: 'Conversation it happened in' }),
+    input: f.json<Record<string, unknown>>({ label: 'What the person entered or chose' }),
+    responseUrl: f.string({ maxLength: 500, label: 'Where the app answers later, for 30 minutes' }),
+    triggerId: f.string({ maxLength: 80, label: 'Lets the app open a form for the person once' }),
+    triggerUsed: f.boolean({ label: 'The app opened a form with it' }),
+    status: f.enum(['waiting', 'sent', 'failed'] as const, { required: true, label: 'Waiting, taken by the app, or not taken' }),
+    problem: f.string({ maxLength: 300, label: 'Why the app did not take it' }),
+  },
+})
+
+/** A form (modal) a Slack app opened for one person; forms opened on top of it point to it. */
+export const slackViews = defineCollection({
+  label: 'Forms of Slack apps',
+  classification: 'personal',
+  writes: 'actions',
+  unique: [['viewId']],
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  fields: {
+    person: f.person({ required: true, label: 'Who sees it' }),
+    app: f.ref('slackApps', { onDelete: 'nullify', label: 'Slack app; empty once it was removed' }),
+    channel: f.ref('channels', { onDelete: 'nullify', label: 'Conversation it was opened from' }),
+    viewId: f.string({ required: true, maxLength: 20, label: 'Slack view id (V…)' }),
+    rootViewId: f.string({ required: true, maxLength: 20, label: 'The first form of the stack' }),
+    previousViewId: f.string({ maxLength: 20, label: 'The form below it' }),
+    externalId: f.string({ maxLength: 255, label: 'Id the app gave it' }),
+    hash: f.string({ required: true, maxLength: 40, label: 'Changes with every update' }),
+    view: f.json<Record<string, unknown>>({ required: true, label: 'The form as the app sent it (Block Kit)' }),
+    values: f.json<Record<string, unknown>>({ label: 'What the person entered, by block and action' }),
+    errors: f.json<Record<string, string>>({ label: 'What the app said is wrong, by block' }),
+    status: f.enum(['open', 'submitting', 'closed'] as const, { required: true, label: 'Open, sent to the app, or closed' }),
+    problem: f.string({ maxLength: 300, label: 'Why the app did not take it' }),
+  },
+})
+
 export default defineApp({
   name: 'OpenTeams',
   description: 'Channels, direct messages and threads for the workspace, with mentions, reactions, files, search and meetings',
@@ -140,8 +341,8 @@ export default defineApp({
   icon: 'message',
   color: 'purple',
   category: 'communication',
-  collections: { channels, memberships, messages, attachments, states, unread, drafts, saved },
+  collections: { channels, memberships, messages, attachments, states, unread, drafts, saved, imports, importFiles, slackUsers, slackApps, slackCommands, slackSecrets, appChannels, ephemerals, slackDeliveries, slackInteractions, slackViews },
   formats: { asks: ['meeting@1'] },
-  services: ['web'],
+  services: ['web', 'http'],
   desktop: { name: 'OpenTeams', program: true },
 })

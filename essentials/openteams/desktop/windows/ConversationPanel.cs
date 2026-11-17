@@ -30,6 +30,7 @@ internal sealed class ConversationPanel : UserControl
     private readonly StackPanel typingRow = new() { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(18, 0, 16, 6) };
     private readonly Grid empty = new();
     private ConversationView? conv;
+    private readonly SlackFormDialog form = new();
     private ulong applied;
     private bool atBottom = true;
     /// Follow the newest message. Only the person's own scrolling turns it off: when the content
@@ -134,6 +135,7 @@ internal sealed class ConversationPanel : UserControl
             applied = 0;
             seen = next.Messages.LastOrDefault()?.Key;
         }
+        if (!thread) form.Update(XamlRoot, next.Form);
         composer.Placeholder(next.Placeholder);
         composer.Files(next.Attachments);
         older.Visibility = next.HasOlder ? Visibility.Visible : Visibility.Collapsed;

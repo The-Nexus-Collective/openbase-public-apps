@@ -25,7 +25,7 @@ export function HomePage() {
               key={c.id}
               title={title(c, t)}
               {...(c.topic ? { subtitle: c.topic } : {})}
-              {...(c.kind === 'direct' ? (c.people.length === 1 ? { person: c.people[0] } : { people: c.people }) : { icon: c.public ? 'hash' : 'lock' })}
+              {...(c.kind === 'direct' ? (c.people.length === 1 ? { person: c.people[0] } : c.people.length ? { people: c.people } : { icon: 'code' }) : { icon: c.public ? 'hash' : 'lock' })}
               {...(c.mentions || (c.kind === 'direct' && c.unread) ? { badge: c.kind === 'direct' ? c.unread : c.mentions } : {})}
               unread={c.unread > 0}
               quiet={c.muted}

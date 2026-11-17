@@ -86,6 +86,8 @@ struct MessageRow: View {
                 .buttonStyle(.plain)
         }
         ForEach(message.links, id: \.url) { link in LinkCard(link: link) }
+        if !message.controls.isEmpty { SlackControls(message: message) }
+        if message.onlyMe { OnlyYou(message: message) }
         if !message.reactions.isEmpty { Reactions(message: message) }
         if message.replies > 0 && !thread {
             Button { model.engine.openThread(message: message.id) } label: {

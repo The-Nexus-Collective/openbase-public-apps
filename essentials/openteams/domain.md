@@ -1,8 +1,8 @@
 # Domain
 
-Design version 1, status: confirmed.
+Design version 2, status: confirmed.
 
-Chat for the workspace, like Slack: public and private channels, direct messages with one or more colleagues, threads, mentions, reactions, files, pinned and saved messages, search with filters, an activity view and notifications, with unread state per person. Thread replies can also be sent to the conversation, messages can be quoted, web addresses get a preview, and integrations of other services post into channels through a secret address. A meeting for a conversation comes from the workspace’s meeting app (OpenMeet, through the meeting@1 format) and is posted with its link. The app keeps channels, members, messages with their attachments, each person’s read state and settings, a journal of unread messages and mentions per person and conversation, drafts and saved messages.
+Chat for the workspace, like Slack: public and private channels, direct messages with one or more colleagues, threads, mentions, reactions, files, pinned and saved messages, search with filters, an activity view and notifications, with unread state per person. Thread replies can also be sent to the conversation, messages can be quoted, web addresses get a preview, and integrations of other services post into channels through a secret address. A meeting for a conversation comes from the workspace’s meeting app (OpenMeet, through the meeting@1 format) and is posted with its link. The app keeps channels, members, messages with their attachments, each person’s read state and settings, a journal of unread messages and mentions per person and conversation, drafts and saved messages. A workspace admin can bring a Slack workspace over from its export. Apps built for Slack work with it when an admin adds them from their manifest and approves their addresses: they call its Slack Web API with their bot token, get the events of the conversations they were added to, answer slash commands, put buttons, menus and forms into messages, and answer a person alone.
 
 ## Rules
 
@@ -15,7 +15,7 @@ Chat for the workspace, like Slack: public and private channels, direct messages
 - **R4** Messages from others count as unread for each member until they have seen them; the person’s own messages never do.
   - Enforced by: read, sidebar, post, unread.journal
 - **R5** A mention, a direct message or a mention of the whole channel counts separately and notifies the person, unless they turned notifications off; without a setting of their own people hear about every direct message and about mentions in channels.
-  - Enforced by: post, messages.mentions, sidebar, settings
+  - Enforced by: messages.mentions, post, settings, sidebar
 - **R6** A reply goes into the thread of the message it answers, one level deep; the message shows how many replies it has and who wrote them, and the channel is not counted as unread for it.
   - Enforced by: post, thread, extras, messages.parent
 - **R7** Only the author changes the text of a message; the author or a channel admin deletes it, and a message with replies leaves a note so the thread stays.
@@ -52,6 +52,22 @@ Chat for the workspace, like Slack: public and private channels, direct messages
   - Enforced by: drafts.access, drafts.unique
 - **R23** Emoticons typed on their own and known emoji names between colons become the emoji they stand for when a message is sent or changed; code and web addresses keep what was written, and an integration's names between colons become emoji too.
   - Enforced by: post, editMessage, react, incoming
+- **R24** Only a workspace admin brings a Slack workspace over from its export: people are matched by e-mail address and can be changed before the start; channels, direct messages, threads and reactions keep their authors and times, people without an account here keep their Slack name, a private conversation without anyone here is left out, and running it again skips what is already here.
+  - Enforced by: startSlackImport, slackImport, setImportPerson, runSlackImport, discardImport, imports.access
+- **R25** A Slack import starts only when the admin has decided for every person of the export without an account here who wrote messages: name a person here, invite them and match again, keep their messages under their Slack name, or leave their messages out. Left out messages do not come over, except that a thread they started stays as a removed message with its replies. Someone kept under their Slack name can be named after the import; their messages, reactions and channels then move to that person.
+  - Enforced by: startSlackImport, slackImport, decideImportPerson, rematchImportPeople, runSlackImport, assignImportPerson
+- **R26** Files a Slack export names only by their address at Slack come over once the import is done and a workspace admin approved Slack's file address for the app: each is attached to its message in place of the note with its name; a file Slack no longer gives stays a note. The addresses carry the export's access token, so only the admin who imports and the app see them.
+  - Enforced by: requestSlackFiles, fetchSlackFiles, importFiles.access
+- **R27** Only a workspace admin adds, changes, switches off or removes a Slack app. Its bot token is shown once and a new one ends the old one; its signing secret is read only by admins and the app; the addresses it is called at are used only after an admin approved them, and its events address counts as checked only when it answered the signed challenge.
+  - Enforced by: addSlackApp, updateSlackApp, newSlackToken, disableSlackApp, removeSlackApp, verifySlackApp, slackAppsAdmin, slackSecrets.access
+- **R28** A Slack app works through the Slack Web API with its bot token and gets answers as Slack gives them. It reads and writes only in conversations a member added it to, only what its scopes allow, and never changes or deletes what others wrote; its messages carry its name.
+  - Enforced by: slackApi, inviteSlackApp, removeSlackAppFromChannel, channelApps, appChannels.access
+- **R29** What happens in the conversations a Slack app is in reaches it as Slack events, signed as Slack signs, when it subscribed to them and never for its own messages. A delivery its address does not take is tried again three times and then dropped; admins see why.
+  - Enforced by: post, react, joinChannel, createChannel, slackDeliveries.access, slackDeliveries.attempt, slackApps.problem
+- **R30** A slash command or a click on a button or menu of an app message goes to its app, signed, and only from members of the conversation. What the app answers for the person alone is seen only by them, and they can take it away; the app may answer later at the address it was given, into the conversation or in place of what it sent.
+  - Enforced by: slackCommand, slackAction, slackRespond, dismissEphemeral, ephemerals.access, slackInteractions.access
+- **R31** A Slack app opens a form for a person with the trigger of their command or click, once and only shortly after. Required fields are checked before the form goes to the app; the app answers with errors at fields, a next step, a change or closing; a form the app does not take shows why, and closing reaches the app only when it asked for that.
+  - Enforced by: slackSubmitView, slackCloseView, slackApi, slackViews.access, slackViews.unique(viewId)
 
 ## Scenarios
 
@@ -244,3 +260,164 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When it is sent, changed and reacted to by name
 - Then the emoticons and known names show as emoji, an unknown name, the web address and the code stay as written, and the reaction is the emoji
 - Covers: post, editMessage, react
+
+### S28 (R24)
+
+- Given a Slack export with a public and a private channel, a thread, reactions, a direct message, a bot and a person without an account here
+- When an admin uploads it, says who one person is, tries to run it, keeps the other under their Slack name, runs the import until it is done and runs it again
+- Then the run is refused while a person without an account who wrote messages has no decision; afterwards the conversations, threads and reactions are there with their Slack authors and times, the person without an account shows with their Slack name, the private channel only for its members, and the second run brings nothing twice
+- Covers: startSlackImport, slackImport, setImportPerson, decideImportPerson, runSlackImport
+
+### S29 (R24) - refused
+
+- Given a Slack export uploaded by a member who is not an admin
+- When they start, read or run an import
+- Then each is refused and nothing is brought over
+- Covers: startSlackImport, slackImport, runSlackImport
+
+### S30 (R24)
+
+- Given a Slack import that was brought over
+- When the admin discards it
+- Then the import is gone and the conversations brought over stay
+- Covers: discardImport
+
+### S31 (R25)
+
+- Given a Slack import that is done, with a person kept under their Slack name who wrote a message, reacted to one and was a member of a channel
+- When the admin names a person here for them
+- Then the message is that person's, the reaction is theirs and they are a member of the channel; a person who already had an account cannot be named this way
+- Covers: assignImportPerson, slackImport
+
+### S32 (R25)
+
+- Given a Slack export where a person without an account here started a thread and wrote another message
+- When the admin sets a matched person to no account, matches again, leaves the other person's messages out and runs the import
+- Then the matched person is found again by e-mail address; neither left out message is there, the thread stays with a removed message as its start and the replies of others, and the report counts what was left out
+- Covers: decideImportPerson, rematchImportPeople, setImportPerson, runSlackImport
+
+### S33 (R26)
+
+- Given a Slack import that is done, with a message that names a file by its address at Slack
+- When the admin starts fetching before the address is approved, asks for the approval, an admin approves it and the admin starts again
+- Then the first start is refused; afterwards the file hangs on its message, the note with its name is gone, and a colleague sees none of the addresses
+- Covers: requestSlackFiles, fetchSlackFiles, slackImport
+
+### S34 (R27) - refused
+
+- Given a workspace admin and a colleague
+- When the admin adds a Slack app from its manifest and signing secret, and the colleague tries the same
+- Then the admin sees the bot token once and the addresses to approve; the colleague sees the app with its commands but neither the secret nor the addresses, and is refused adding one or reading the admin list
+- Covers: addSlackApp, slackAppList, slackAppsAdmin
+
+### S35 (R27) - refused
+
+- Given a manifest in Socket Mode, one without a name and a signing secret that is too short
+- When an admin adds each
+- Then each is refused with what to change
+- Covers: addSlackApp
+
+### S36 (R28)
+
+- Given a Slack app with its bot token
+- When it calls auth.test as JSON and as a form, an unknown method and a message without a conversation, and a person calls the API action directly
+- Then it gets its Slack ids, then Slack's errors; the person is refused
+- Covers: slackApi
+
+### S37 (R28) - refused
+
+- Given a public channel with a colleague and a Slack app outside it
+- When the app tries to write and read, someone outside tries to add it, the colleague adds it, the app writes, replies, reacts, changes and deletes, a second app tries to change its message, and the colleague takes it out
+- Then before it is added and after it is taken out it is refused; in between its messages carry its name, mentions and threads work, and the other app cannot change or delete them
+- Covers: slackApi, inviteSlackApp, channelApps, removeSlackAppFromChannel
+
+### S38 (R28) - refused
+
+- Given a Slack app that may only read channels, and a private channel
+- When it lists people and conversations and writes
+- Then what its scopes do not allow is refused with the scope it needs, and the private channel it was not added to is not listed
+- Covers: slackApi, inviteSlackApp
+
+### S39 (R28)
+
+- Given a Slack app and a colleague
+- When the app opens a direct message with the colleague and joins a public channel itself
+- Then both work, and the app is a member where it joined
+- Covers: slackApi, inviteSlackApp
+
+### S40 (R27)
+
+- Given a Slack app with a working token
+- When an admin switches it off, gives it a new token and removes it
+- Then the old token stops at once and the app leaves the list; the new token works until the app is removed
+- Covers: disableSlackApp, newSlackToken, removeSlackApp, slackAppList
+
+### S41 (R29)
+
+- Given a channel with two Slack apps, one subscribed to messages
+- When a colleague writes and names the other app
+- Then the subscribed app gets the message and the named app gets app_mention, both signed as Slack signs
+- Covers: post
+
+### S42 (R29)
+
+- Given a channel with a Slack app subscribed to messages
+- When the app writes, and a colleague replies in a thread
+- Then the app does not get its own message; the reply carries its thread
+- Covers: post, slackApi
+
+### S43 (R29)
+
+- Given a Slack app subscribed to messages whose events address is not approved yet
+- When a colleague writes, an admin approves the address, and later the address answers with an error until the retries run out
+- Then the event waits with why and arrives once the address is approved, which clears the problem; the failing one is tried three times more, then dropped, and the admin sees why
+- Covers: post, slackAppsAdmin
+
+### S44 (R29)
+
+- Given a Slack app subscribed to reactions, joins and new channels
+- When a colleague reacts and takes it back, someone joins and a public channel is made
+- Then each reaches the app as its Slack event
+- Covers: react, joinChannel, createChannel
+
+### S45 (R30) - refused
+
+- Given a channel with a Slack app that has a slash command
+- When a member types it, someone outside the channel types it, and an unknown command is typed; the app answers for the person alone, with plain text, fails or answers nothing
+- Then the command reaches the app signed; the answer is seen only by the person; the outsider is refused, an unknown command is not found, a failure is shown to the person
+- Covers: slackCommand
+
+### S46 (R30)
+
+- Given a slash command that reached its app
+- When the app answers at its response address into the conversation and for the person alone, someone tries that address directly, and another person and then the person take the answer away
+- Then the conversation shows the answer, the private answer only the person; the direct call is refused, only the person takes their answer away
+- Covers: slackCommand, slackRespond, dismissEphemeral
+
+### S47 (R30) - refused
+
+- Given an app message with a button and a menu in a channel
+- When a member clicks, someone chooses an option that is not there, someone outside clicks, and the app replaces its message
+- Then the click reaches the app with what was chosen; the wrong option and the outsider are refused; the message shows what the app sent instead
+- Covers: slackAction
+
+### S48 (R31) - refused
+
+- Given a click that reached its app
+- When the app opens a form with an unknown, a used and an expired trigger and with its trigger, then changes it with an old hash; the person sends it without a required field and with it, and the app answers with errors, a next form and closing
+- Then wrong triggers and the old hash are refused; the missing field is named before it reaches the app; errors show at their fields, the next form comes on top, closing clears them
+- Covers: slackApi, slackSubmitView, slackAction
+
+### S49 (R31)
+
+- Given a form of a Slack app that asked to hear about closing, and one that did not
+- When the person sends a form the app does not take, then closes both
+- Then the form shows why; only the app that asked hears that its form was closed
+- Covers: slackSubmitView, slackCloseView
+
+### S50 (R27) - refused
+
+- Given a Slack app with a working token
+- When a colleague tries to change it, an admin gives it a changed manifest, a colleague tries to check its events address and the admin checks it while the address answers without the challenge
+- Then the colleague is refused; the name, commands and addresses change and the token keeps working; the check is refused for the colleague and fails for the admin with why, so the address does not count as checked
+- Covers: updateSlackApp, verifySlackApp, slackAppList

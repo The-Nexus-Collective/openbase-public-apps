@@ -44,6 +44,12 @@ again and redraws the rows whose content changed.
   thread at that message.
 - **Live**: the app's `_live` stream (resumed by cursor after a drop), presence and typing, read
   marks while the window is in front, *Jetzt besprechen* through the workspace's meeting provider.
+- **Slack apps**: slash commands and `/invite <App>` are sent from the composer, which suggests the
+  commands after `/` on Mac and iPhone;
+  buttons, menus and date pickers of their messages are drawn as controls, answers only the person
+  sees carry *Nur für dich sichtbar* with *Ausblenden*, and a form an app opens comes up as a sheet
+  (Mac, iPhone) or dialog (Windows). The engine (`engine/src/slack.rs`) turns Block Kit into
+  `ControlView` and `FormView`; the server does the Slack side.
 
 OpenTeams talks only to the `teams` app's own actions and data, the same ones the web app uses;
 it needs the app installed in the workspace and says so when it is not.

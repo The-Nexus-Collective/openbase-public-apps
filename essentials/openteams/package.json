@@ -11,11 +11,14 @@
   },
   "dependencies": {
     "@openbase/app-sdk": "file:../../packages/app-sdk",
+    "fflate": "^0.8.3",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@openbase/cli": "file:../../packages/cli",
+    "@slack/bolt": "^5.1.0",
     "@types/node": "^22.10.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

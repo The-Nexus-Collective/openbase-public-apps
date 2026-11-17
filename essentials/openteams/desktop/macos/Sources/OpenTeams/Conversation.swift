@@ -15,13 +15,16 @@ struct ConversationPane: View {
                         .id(conv.channel)
                         .transition(.opacity.animation(.easeOut(duration: 0.16)))
                     if conv.member {
-                        Composer(thread: false, placeholder: conv.placeholder, channel: conv.channel, typing: conv.typing, lastMine: conv.lastMine, attachments: conv.attachments)
+                        Composer(thread: false, placeholder: conv.placeholder, channel: conv.channel, typing: conv.typing, lastMine: conv.lastMine, attachments: conv.attachments, commands: conv.commands)
                     } else {
                         JoinBar(channel: conv.channel, title: conv.title)
                     }
                 }
                 .navigationTitle(title(conv))
                 .modifier(HidesToolbarTitle())
+                .sheet(item: Binding(get: { conv.form }, set: { if $0 == nil, let open = conv.form { model.engine.closeForm(form: open.id) } })) { form in
+                    SlackFormSheet(form: form)
+                }
             } else {
                 ContentUnavailableView(L("No conversation open"), systemImage: "bubble.left.and.bubble.right", description: Text(L("Pick a channel or direct message on the left.")))
             }
@@ -223,7 +226,7 @@ struct ThreadPane: View {
                 .padding(.vertical, 10)
                 Divider()
                 MessageList(conv: thread, thread: true)
-                Composer(thread: true, placeholder: thread.placeholder, channel: thread.channel, typing: thread.typing, lastMine: thread.lastMine, attachments: thread.attachments)
+                Composer(thread: true, placeholder: thread.placeholder, channel: thread.channel, typing: thread.typing, lastMine: thread.lastMine, attachments: thread.attachments, commands: thread.commands)
             }
         } else {
             Color.clear
@@ -502,7 +505,7 @@ struct MessageRow: View, Equatable {
         .padding(.bottom, 2)
         .background(background)
         .overlay(alignment: .topTrailing) {
-            if hover && !editing && !message.deleted && !message.pending {
+            if hover && !editing && !message.deleted && !message.pending && !message.onlyMe {
                 Toolbar(message: message, thread: thread, isRoot: isRoot, edit: { model.editing = message.id }, picking: $picking)
                     .offset(x: -16, y: -14)
                     .transition(Motion.pop(0.96, anchor: .topTrailing))
@@ -575,6 +578,8 @@ struct MessageRow: View, Equatable {
                 .help(L("Open"))
         }
         ForEach(message.links, id: \.url) { link in LinkCard(link: link) }
+        if !message.controls.isEmpty { SlackControls(message: message) }
+        if message.onlyMe { OnlyYou(message: message) }
         if !message.reactions.isEmpty { Reactions(message: message) }
         if message.replies > 0 && !thread {
             Button { model.engine.openThread(message: message.id) } label: {

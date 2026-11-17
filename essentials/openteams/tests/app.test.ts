@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { strToU8, zipSync } from 'fflate'
 import { createApiTestClient, createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { channelName, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, plainText, quote, reactionOf, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread } from '../shared/teams'
+import { channelName, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, plainText, quote, reactionOf, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread, type ImportView } from '../shared/teams'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -412,4 +413,202 @@ describe('teams', () => {
     expect(await drafts.get(d.id)).toMatchObject({ value: 'Neuer Stand vom Telefon', version: newer.version })
     expect((await colleague().collection('drafts').list({ where: { key } })).length).toBe(0)
   })
+
+  describe('Slack import', () => {
+    const tag = Math.random().toString(36).slice(2, 8)
+    const general = `allgemein-${tag}`
+    const at = (ts: string) => new Date(Number(ts) * 1000).toISOString()
+    const exportZip = () => {
+      const users = [
+        { id: 'U1', name: 'chef', profile: { real_name: 'Chefin Slack', email: 'Admin@test.openbase.one' } },
+        { id: 'U2', name: 'colli', profile: { real_name: 'Colli Slack', email: 'colleague@test.openbase.one' } },
+        { id: 'U3', name: 'ex', profile: { real_name: 'Ex Kollegin', email: 'ex@firma.example' } },
+        { id: 'U4', name: 'emp', profile: { real_name: 'Emp Slack', email: 'emp.alt@firma.example' } },
+        { id: 'B1', name: 'ci', is_bot: true, profile: { real_name: 'CI' } },
+      ]
+      const channels = [{ id: `C${tag}`, name: general, created: 1709200000, creator: 'U1', members: ['U1', 'U2', 'U3'], topic: { value: 'Alles' } }]
+      const groups = [
+        { id: `G${tag}`, name: `geheim-${tag}`, created: 1709200000, creator: 'U2', members: ['U2', 'U4'] },
+        { id: `H${tag}`, name: `leer-${tag}`, created: 1709200000, creator: 'U3', members: ['U3'] },
+      ]
+      const dms = [{ id: `D${tag}`, created: 1709200000, members: ['U1', 'U2'] }]
+      const day = (messages: unknown[]) => strToU8(JSON.stringify(messages))
+      return zipSync({
+        'export/users.json': strToU8(JSON.stringify(users)),
+        'export/channels.json': strToU8(JSON.stringify(channels)),
+        'export/groups.json': strToU8(JSON.stringify(groups)),
+        'export/dms.json': strToU8(JSON.stringify(dms)),
+        [`export/${general}/2024-03-01.json`]: day([
+          { type: 'message', user: 'U1', ts: '1709280000.000100', thread_ts: '1709280000.000100', text: 'Hallo <@U2> :tada:', reactions: [{ name: 'tada', users: ['U2', 'U3'] }] },
+          { type: 'message', user: 'U2', ts: '1709280060.000200', thread_ts: '1709280000.000100', text: 'Antwort *fett*' },
+          { type: 'message', subtype: 'channel_join', user: 'U3', ts: '1709280100.000300', text: '<@U3> ist beigetreten' },
+          { type: 'message', user: 'U3', ts: '1709280120.000400', text: 'Ich bin bald weg', user_profile: { real_name: 'Ex Kollegin' } },
+          { type: 'message', subtype: 'bot_message', username: 'CI', bot_id: 'B1', ts: '1709280180.000500', text: 'Build ok', files: [{ id: 'F1', name: 'log.txt', url_private_download: `https://files.slack.com/files-pri/T1-F1/download/log.txt?t=xoxe-${tag}` }] },
+        ]),
+        [`export/geheim-${tag}/2024-03-02.json`]: day([{ type: 'message', user: 'U4', ts: '1709366400.000100', text: 'Psst' }]),
+        [`export/leer-${tag}/2024-03-02.json`]: day([{ type: 'message', user: 'U3', ts: '1709366500.000100', text: 'Allein' }]),
+        [`export/D${tag}/2024-03-03.json`]: day([{ type: 'message', user: 'U2', ts: '1709452800.000100', text: 'Hi Chefin' }]),
+      })
+    }
+    const upload = async () => admin().files.upload(new Blob([exportZip()]), { collection: 'imports', field: 'file', name: 'slack.zip' })
+    const runAll = async (id: string) => {
+      let view = await admin().action<ImportView>('runSlackImport', { id })
+      for (let i = 0; i < 20 && view.status !== 'done'; i++) view = await admin().action<ImportView>('runSlackImport', { id })
+      return view
+    }
+    let first = ''
+
+    it('[S28] an admin brings a Slack workspace over with its authors, times, threads and reactions', async () => {
+      const started = await admin().action<ImportView>('startSlackImport', { file: await upload() })
+      first = started.id
+      expect(started).toMatchObject({ status: 'ready', conversations: { public: 1, private: 2, direct: 1 }, total: 4 })
+      const person = (key: string) => started.people.find((p) => p.key === key)?.person ?? null
+      expect([person('U1'), person('U2'), person('U3'), person('U4'), person('B1')]).toEqual([ADMIN, COLLEAGUE, null, null, null])
+      expect(started.people.find((p) => p.key === 'U3')).toMatchObject({ messages: 2, conversations: [`#${general}`, `#leer-${tag}`], decision: null })
+      expect(started.undecided).toBe(2)
+      await admin().action('setImportPerson', { id: started.id, key: 'U4', person: EMPLOYEE })
+      const checked = await admin().action<ImportView>('slackImport', { id: started.id })
+      expect(checked.people.find((p) => p.key === 'U4')?.person).toBe(EMPLOYEE)
+      expect(checked.undecided).toBe(1)
+      expect((await failure(admin().action('runSlackImport', { id: started.id }))).status).toBe(409)
+      expect((await failure(admin().action('decideImportPerson', { id: started.id, key: 'U1', decision: 'keep' }))).status).toBe(409)
+      await admin().action('decideImportPerson', { id: started.id, key: 'U3', decision: 'keep' })
+      expect((await admin().action<ImportView>('slackImport', { id: started.id })).undecided).toBe(0)
+
+      const done = await runAll(started.id)
+      expect(done).toMatchObject({ status: 'done', step: 4, report: { channels: 2, direct: 1, messages: 6, files: 1, skipped: 1, dropped: 0 } })
+
+      const found = await admin().action<{ items: BrowseRow[] }>('browse', { query: general })
+      const channel = found.items.find((r) => r.name === general)!
+      expect(channel).toBeTruthy()
+      const list = (await admin().collection('messages').list({ where: { channel: channel.id }, limit: 50 })) as unknown as MessageRecord[]
+      const byText = (part: string) => list.find((m) => (m.text ?? '').includes(part))!
+      const root = byText('Hallo')
+      expect(root).toMatchObject({ author: ADMIN, createdAt: at('1709280000.000100'), text: `Hallo @[Colli Slack](person:${COLLEAGUE}) 🎉`, reactions: { '🎉': [COLLEAGUE] }, slackReactions: { '🎉': ['U3'] } })
+      expect(root.from).toBeFalsy()
+      expect(root.ts).toBe('1709280000.000100')
+      expect(((await admin().collection('channels').get(channel.id)) as { slackId?: string }).slackId).toBe(`C${tag}`)
+      const reply = byText('fett')
+      expect(reply).toMatchObject({ author: COLLEAGUE, parent: root.id, createdAt: at('1709280060.000200') })
+      expect(byText('bald weg')).toMatchObject({ author: ADMIN, from: 'Ex Kollegin', fromSlack: 'U3' })
+      expect(byText('Build ok')).toMatchObject({ from: 'CI', text: 'Build ok\n📎 log.txt' })
+      expect(list.some((m) => (m.text ?? '').includes('beigetreten'))).toBe(false)
+      const history = await admin().collection('messages').history(reply.id)
+      expect(history[0]).toMatchObject({ imported: true, importedBy: ADMIN })
+
+      const thread = await colleague().action<Thread>('thread', { id: root.id })
+      expect(thread.root).toMatchObject({ lastReplyAt: at('1709280060.000200'), repliers: [COLLEAGUE] })
+      const secret = (await employee().collection('messages').list({ where: { text: 'Psst' } })) as unknown as MessageRecord[]
+      expect(secret.map((m) => m.author)).toEqual([EMPLOYEE])
+      const members = await employee().collection('memberships').list({ where: { channel: secret[0]!.channel } })
+      expect(members.map((m) => m.person).sort()).toEqual([COLLEAGUE, EMPLOYEE].sort())
+
+      const again = await admin().action<ImportView>('startSlackImport', { file: await upload() })
+      await admin().action('decideImportPerson', { id: again.id, key: 'U3', decision: 'keep' })
+      await admin().action('setImportPerson', { id: again.id, key: 'U4', person: EMPLOYEE })
+      const second = await runAll(again.id)
+      expect(second.report).toMatchObject({ channels: 0, direct: 0, messages: 0 })
+      expect(await admin().collection('messages').list({ where: { channel: channel.id }, limit: 50 })).toHaveLength(list.length)
+    })
+
+    it('[S31] someone kept under their Slack name is named after the import and takes over their messages, reactions and channels', async () => {
+      expect(first).not.toBe('')
+      expect((await admin().action<ImportView>('slackImport', { id: first })).people.find((p) => p.key === 'U3')).toMatchObject({ person: null, decision: 'keep' })
+      expect((await failure(admin().action('assignImportPerson', { id: first, key: 'U2', person: EMPLOYEE }))).status).toBe(409)
+      await admin().action('assignImportPerson', { id: first, key: 'U3', person: EMPLOYEE })
+      await admin().triggers.fire('relinked', `relink:${first}:U3:0`)
+      await admin().triggers.settle()
+
+      const found = await admin().action<{ items: BrowseRow[] }>('browse', { query: general })
+      const channel = found.items.find((r) => r.name === general)!
+      const list = (await admin().collection('messages').list({ where: { channel: channel.id }, limit: 50 })) as unknown as MessageRecord[]
+      const byText = (part: string) => list.find((m) => (m.text ?? '').includes(part))!
+      const moved = byText('bald weg')
+      expect(moved).toMatchObject({ author: EMPLOYEE })
+      expect(moved.from).toBeFalsy()
+      expect(moved.fromSlack).toBeFalsy()
+      expect(byText('Hallo').reactions?.['🎉']?.sort()).toEqual([COLLEAGUE, EMPLOYEE].sort())
+      expect(byText('Hallo').slackReactions).toBeFalsy()
+      const members = await admin().collection('memberships').list({ where: { channel: channel.id, person: EMPLOYEE } })
+      expect(members).toHaveLength(1)
+      expect((await admin().action<ImportView>('slackImport', { id: first })).people.find((p) => p.key === 'U3')).toMatchObject({ person: EMPLOYEE, decision: null })
+    })
+
+    it('[S33] files the export names by their address come from Slack once an admin approved it', async () => {
+      expect(first).not.toBe('')
+      const before = await admin().action<ImportView>('slackImport', { id: first })
+      expect(before.files).toMatchObject({ origin: 'https://files.slack.com', links: 1, waiting: 1, done: 0, approval: 'none' })
+      expect((await failure(admin().action('fetchSlackFiles', { id: first }))).status).toBe(409)
+      expect((await admin().action<ImportView>('requestSlackFiles', { id: first })).files.approval).toBe('pending')
+      await admin().http.decide('https://files.slack.com', 'approved')
+      await admin().http.script([{ match: 'GET https://files.slack.com/files-pri/T1-F1/download/log.txt', status: 200, headers: { 'content-type': 'text/plain' }, body: 'build log' }], { reset: true })
+      await admin().action('fetchSlackFiles', { id: first })
+      await admin().triggers.fire('fetchedFiles', `files:${first}:0`)
+      await admin().triggers.settle()
+      const after = await admin().action<ImportView>('slackImport', { id: first })
+      expect(after.files).toMatchObject({ waiting: 0, done: 1, failed: 0, approval: 'approved' })
+
+      const built = ((await admin().collection('messages').list({ where: { text: 'Build ok' } })) as unknown as MessageRecord[])[0]!
+      expect(built).toMatchObject({ text: 'Build ok', hasFiles: true })
+      const attached = (await admin().collection('attachments').list({ where: { message: built.id } })) as unknown as { file: { name: string; contentType: string } }[]
+      expect(attached.map((a) => a.file)).toMatchObject([{ name: 'log.txt', contentType: 'text/plain' }])
+      expect(await colleague().collection('importFiles').list({})).toHaveLength(0)
+    })
+
+    it('[S32] messages of someone left out do not come over; the thread they started stays as a removed message', async () => {
+      const t2 = Math.random().toString(36).slice(2, 8)
+      const name = `weg-${t2}`
+      const zip = zipSync({
+        'export/users.json': strToU8(JSON.stringify([
+          { id: 'U1', name: 'chef', profile: { real_name: 'Chefin Slack', email: 'Admin@test.openbase.one' } },
+          { id: 'U9', name: 'alt', profile: { real_name: 'Alt Konto', email: 'alt@firma.example' } },
+        ])),
+        'export/channels.json': strToU8(JSON.stringify([{ id: `C${t2}`, name, created: 1709200000, creator: 'U1', members: ['U1', 'U9'] }])),
+        [`export/${name}/2024-03-01.json`]: strToU8(JSON.stringify([
+          { type: 'message', user: 'U9', ts: '1709280000.000100', thread_ts: '1709280000.000100', text: 'Frage von Alt' },
+          { type: 'message', user: 'U1', ts: '1709280060.000200', thread_ts: '1709280000.000100', text: 'Antwort der Chefin' },
+          { type: 'message', user: 'U9', ts: '1709280120.000300', text: 'Noch was von Alt' },
+          { type: 'message', user: 'U1', ts: '1709280180.000400', text: 'Ende' },
+        ])),
+      })
+      const file = await admin().files.upload(new Blob([zip]), { collection: 'imports', field: 'file', name: 'weg.zip' })
+      const started = await admin().action<ImportView>('startSlackImport', { file })
+      expect(started.undecided).toBe(1)
+      await admin().action('setImportPerson', { id: started.id, key: 'U1', person: '' })
+      const rematched = await admin().action<ImportView>('rematchImportPeople', { id: started.id })
+      expect(rematched.people.find((p) => p.key === 'U1')?.person).toBe(ADMIN)
+      await admin().action('decideImportPerson', { id: started.id, key: 'U9', decision: 'drop' })
+      const done = await runAll(started.id)
+      expect(done.report).toMatchObject({ channels: 1, dropped: 2 })
+
+      const channel = (await admin().action<{ items: BrowseRow[] }>('browse', { query: name })).items.find((r) => r.name === name)!
+      const list = (await admin().collection('messages').list({ where: { channel: channel.id }, limit: 50 })) as unknown as MessageRecord[]
+      expect(list.some((m) => (m.text ?? '').includes('Alt'))).toBe(false)
+      const reply = list.find((m) => m.text === 'Antwort der Chefin')!
+      const root = list.find((m) => m.id === reply.parent)!
+      expect(root).toMatchObject({ deleted: true, text: '' })
+      expect(list.filter((m) => !m.parent).map((m) => m.text).sort()).toEqual(['', 'Ende'])
+      await admin().action('discardImport', { id: started.id })
+    })
+
+    it('[S29] only a workspace admin imports from Slack', async () => {
+      const file = await upload()
+      expect((await failure(colleague().action('startSlackImport', { file }))).status).toBe(403)
+      const started = await admin().action<ImportView>('startSlackImport', { file })
+      for (const call of [colleague().action('slackImport', { id: started.id }), employee().action('runSlackImport', { id: started.id })]) {
+        expect((await failure(call)).status).toBe(403)
+      }
+      expect((await admin().action<ImportView>('slackImport', { id: started.id })).status).toBe('ready')
+      await admin().action('discardImport', { id: started.id })
+    })
+
+    it('[S30] discarding an import keeps what was brought over', async () => {
+      expect(first).not.toBe('')
+      await admin().action('discardImport', { id: first })
+      expect((await failure(admin().action('slackImport', { id: first }))).status).toBe(404)
+      const found = await admin().action<{ items: BrowseRow[] }>('browse', { query: general })
+      expect(found.items.some((r) => r.name === general)).toBe(true)
+    })
+  })
 })
+

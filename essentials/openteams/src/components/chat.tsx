@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAction, useClient, useCollection, useMe, useOutbox, usePeople, usePresence, useReadAction, useWindow } from '@openbase/app-sdk/react'
 import type { FileRef } from '@openbase/app-sdk'
-import { Checkbox, Conversation, notify, useNavigate, type ConversationMessage } from '@openbase/app-sdk/ui'
+import { Checkbox, Conversation, notify, useNavigate, type ConversationMessage, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { type ChannelDetail, draftKeyOf, type Extras, type MessageRecord, quote, type Sidebar } from '../../shared/teams'
 import { useReadNotices } from '../activity'
 import { useT } from '../i18n'
+import { controlMenu, isControlEntry, SlackForms, useControls, useSlackApps } from '../slack'
 import { errorText, toMessage } from '../teams'
 
 type Props = {
@@ -18,6 +19,8 @@ type Props = {
   placeholder: string
   sidebar: Sidebar | null
 }
+
+type EphemeralRow = { id: string; createdAt: string; channel: string; parent?: string | null; app?: string | null; text?: string | null; blocks?: unknown }
 
 type PostInput = { channel: string; text: string; parent?: string; files?: FileRef[]; key: string; alsoInChannel?: boolean }
 
@@ -109,8 +112,30 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
       status: entry.state === 'failed' ? 'failed' : 'sending',
     }))
 
+  const slackApps = useSlackApps()
+  const ephemerals = useCollection(app, 'ephemerals', { where: { person: me, channel: channel.id }, limit: 50 })
+  const ephemeralRows = ephemerals.items as unknown as EphemeralRow[]
+  const dismiss = useAction(app, 'dismissEphemeral')
+  const controls = useControls()
+  const oldest = win.hasBefore ? items[0]?.createdAt : undefined
+  const ownOnly: ConversationMessage[] = ephemeralRows
+    .filter((e) => (e.parent ?? null) === thread && (!oldest || e.createdAt >= oldest))
+    .map((e) => {
+      const appName = slackApps.find((a) => a.id === e.app)?.name ?? t('appBadge')
+      return {
+        id: `eph:${e.id}`,
+        at: e.createdAt,
+        author: { name: appName },
+        text: e.text ?? '',
+        menu: [{ id: 'dismiss', label: t('dismiss'), icon: 'close' } as MenuEntry, ...(e.blocks ? controlMenu(e.blocks, appName) : [])],
+        badges: [{ icon: 'eye', label: t('onlyYou') }],
+      }
+    })
+
   const opts = { saved: savedIds, admin: channel.admin, locale, extras: extras ?? null, canWrite: !channel.archived }
-  const messages = [...items.filter((m) => m.id !== thread).map((m) => toMessage(m, me, t, { ...opts, inThread: Boolean(thread) })), ...pending]
+  const messages = [...items.filter((m) => m.id !== thread).map((m) => toMessage(m, me, t, { ...opts, inThread: Boolean(thread) })), ...ownOnly]
+    .sort((a, b) => (a.at ?? '').localeCompare(b.at ?? ''))
+    .concat(pending)
   const head = root ? toMessage(root, me, t, { ...opts, inThread: true }) : undefined
 
   const lastSeen = useRef<string | null>(null)
@@ -120,7 +145,33 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
     void read.run({ channel: channel.id, message: messageId }).catch(() => undefined)
   }
 
+  const command = useAction(app, 'slackCommand')
+  const invite = useAction(app, 'inviteSlackApp')
+  /** `/invite AppName` adds a Slack app, `/command text` runs an app's command, as in Slack; anything else is a message. */
+  const slashed = (value: string): boolean => {
+    const m = /^\s*(\/[a-z0-9][a-z0-9_-]*)(?:\s+([\s\S]*))?$/i.exec(value)
+    if (!m) return false
+    const name = m[1]!.toLowerCase()
+    const rest = (m[2] ?? '').trim()
+    if (name === '/invite' && channel.kind === 'channel') {
+      const wanted = rest.replace(/^@/, '').replace(/^\[@?([^\]]+)\]\([^)]*\)$/, '$1').toLowerCase()
+      const found = slackApps.find((a) => a.name.toLowerCase() === wanted)
+      if (!found) {
+        if (!slackApps.some((a) => a.commands.some((c) => c.command === name))) notify({ message: t('noSuchApp', { name: rest }), tone: 'danger' })
+        return true
+      }
+      run(invite.run({ channel: channel.id, app: found.id }).then(() => notify({ message: t('appInvited', { app: found.name }) })))
+      return true
+    }
+    const owner = slackApps.find((a) => a.commands.some((c) => c.command === name))
+    if (!owner) return false
+    run(command.run({ channel: channel.id, command: name, text: rest, ...(thread ? { parent: thread } : {}) }))
+    justSent.current = draftKey
+    return true
+  }
+
   const send = (detail: { value: string; attachments: FileRef[] }) => {
+    if (!detail.attachments.length && slashed(detail.value)) return
     const key = newKey()
     const input: PostInput = {
       channel: channel.id,
@@ -138,6 +189,16 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
   const run = (call: Promise<unknown>) => void call.catch((err: unknown) => notify({ message: errorText(err, t), tone: 'danger' }))
 
   const onMenu = ({ messageId, actionId }: { messageId: string; actionId: string }) => {
+    if (messageId.startsWith('eph:')) {
+      const id = messageId.slice(4)
+      if (actionId === 'dismiss') run(dismiss.run({ id }))
+      else if (isControlEntry(actionId)) controls.choose({ ephemeral: id }, ephemeralRows.find((e) => e.id === id)?.blocks, actionId)
+      return
+    }
+    if (isControlEntry(actionId)) {
+      controls.choose({ message: messageId }, shown.find((x) => x.id === messageId)?.blocks, actionId)
+      return
+    }
     if (actionId === 'thread') navigate(`/t/${messageId}`)
     else if (actionId === 'edit') setEditing(messageId)
     else if (actionId === 'quote') {
@@ -210,7 +271,16 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
       draftKey={draftKey}
       {...(draft || draftFiles.length ? { draft: { value: (draft?.value as string | undefined) ?? '', attachments: draftFiles } } : {})}
       onDraft={saveDraft}
-      suggestions={[{ trigger: '#', items: channels.map((c) => ({ id: c.id, label: c.name, insert: `[#${c.name}](/c/${c.id})` })) }]}
+      suggestions={[
+        { trigger: '#', items: channels.map((c) => ({ id: c.id, label: c.name, insert: `[#${c.name}](/c/${c.id})` })) },
+        {
+          trigger: '/',
+          items: [
+            ...slackApps.flatMap((a) => a.commands.map((c) => ({ id: `${a.id}${c.command}`, label: c.command.slice(1), description: [c.usageHint, c.description, a.name].filter(Boolean).join(' · '), icon: 'code' as const, insert: `${c.command} ` }))),
+            ...(channel.kind === 'channel' && slackApps.length ? [{ id: 'invite', label: 'invite', description: slackApps.map((a) => a.name).join(', '), icon: 'plus' as const, insert: '/invite ' }] : []),
+          ],
+        },
+      ]}
       editing={editing}
       {...(insert ? { insert } : {})}
       onEdit={({ messageId, value }) => {
@@ -229,6 +299,8 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
       }}
       fill
     />
+    {!thread && <SlackForms channel={channel.id} />}
+    {controls.dialog}
     {thread && writable && (
       <Checkbox
         label={channel.kind === 'channel' ? t('alsoInChannel', { name: channel.name ?? '' }) : t('alsoInDirect')}

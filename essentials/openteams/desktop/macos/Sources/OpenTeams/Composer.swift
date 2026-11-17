@@ -14,6 +14,8 @@ struct Composer: View {
     /// The person's newest message here, which ↑ in the empty composer edits.
     let lastMine: String?
     let attachments: [AttachmentView]
+    /// The Slack apps' slash commands, suggested after `/`.
+    var commands: [CommandView] = []
     @State private var text = ""
     @State private var alsoInChannel = false
     @State private var mentions: [String: PersonView] = [:]
@@ -32,6 +34,9 @@ struct Composer: View {
         VStack(alignment: .leading, spacing: 4) {
             if !candidates.isEmpty {
                 MentionList(people: candidates, choice: choice) { pick($0) }
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if !slash.isEmpty {
+                CommandList(commands: slash) { text = $0.command + " " }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             VStack(alignment: .leading, spacing: 0) {
@@ -160,6 +165,12 @@ struct Composer: View {
     }
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// The commands that start with what follows `/`, while the first word is typed.
+    private var slash: [CommandView] {
+        guard text.hasPrefix("/"), !text.contains(where: \.isWhitespace) else { return [] }
+        let typed = text.lowercased()
+        return Array(commands.filter { $0.command.hasPrefix(typed) }.prefix(8))
+    }
     /// A file still uploading goes with the message once it is up; a refused one has to come out.
     private var refused: Bool { attachments.contains { $0.state == .failed } }
     private var canSend: Bool { (!trimmed.isEmpty || !attachments.isEmpty) && !refused }
@@ -175,6 +186,10 @@ struct Composer: View {
             send()
             return true
         case .tab:
+            if candidates.isEmpty, let first = slash.first {
+                text = first.command + " "
+                return true
+            }
             guard !candidates.isEmpty else { return false }
             pick(candidates[min(choice, candidates.count - 1)])
             return true

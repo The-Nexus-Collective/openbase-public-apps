@@ -24,6 +24,7 @@ mod lang;
 pub mod model;
 mod outbox;
 mod sample_assistant;
+pub mod slack;
 mod space;
 mod store;
 mod time;
@@ -385,6 +386,42 @@ impl Engine {
         self.send(Command::Act("pinMessage", json!({ "id": message, "pinned": pinned })));
     }
 
+    /// A button, choice or date of a Slack app's message (also one only the person sees);
+    /// `value` is the option or date chosen, none for a button.
+    pub fn press(&self, message: String, block_id: String, action_id: String, value: Option<String>) {
+        let mut input = json!({ "blockId": block_id, "actionId": action_id });
+        match message.strip_prefix(slack::ONLY_ME) {
+            Some(id) => input["ephemeral"] = json!(id),
+            None => input["message"] = json!(message),
+        }
+        if let Some(v) = value {
+            input["value"] = json!(v);
+        }
+        self.send(Command::Act("slackAction", input));
+    }
+
+    /// A button inside a form, with what the person entered so far.
+    pub fn press_in_form(&self, form: String, block_id: String, action_id: String, values: Vec<slack::FieldValue>) {
+        let input = json!({ "view": form, "blockId": block_id, "actionId": action_id, "values": form_values(&values) });
+        self.send(Command::Act("slackAction", input));
+    }
+
+    /// Sends a form; the app closes it, shows errors at its fields, or shows the next step.
+    pub fn submit_form(&self, form: String, values: Vec<slack::FieldValue>) {
+        self.send(Command::Act("slackSubmitView", json!({ "view": form, "values": form_values(&values) })));
+    }
+
+    pub fn close_form(&self, form: String) {
+        self.send(Command::Act("slackCloseView", json!({ "view": form })));
+    }
+
+    /// Takes away an answer of an app that only the person sees.
+    pub fn dismiss(&self, message: String) {
+        if let Some(id) = message.strip_prefix(slack::ONLY_ME) {
+            self.send(Command::Act("dismissEphemeral", json!({ "id": id })));
+        }
+    }
+
     pub fn star(&self, channel: String, starred: bool) {
         self.send(Command::Act("settings", json!({ "channel": channel, "starred": starred })));
     }
@@ -526,6 +563,23 @@ pub fn format_text(text: String, start: u32, end: u32, format: format::Format) -
 #[uniffi::export]
 pub fn quick_reactions() -> Vec<String> {
     ["👍", "❤️", "😂", "🎉", "👀", "🙏"].into_iter().map(str::to_string).collect()
+}
+
+/// What a form holds, by action id: one value as text, several as a list, none as null.
+fn form_values(values: &[slack::FieldValue]) -> Value {
+    Value::Object(
+        values
+            .iter()
+            .map(|f| {
+                let v = match f.values.as_slice() {
+                    [] => Value::Null,
+                    [one] => json!(one),
+                    many => json!(many),
+                };
+                (f.action_id.clone(), v)
+            })
+            .collect(),
+    )
 }
 
 #[cfg(test)]

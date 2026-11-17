@@ -19,10 +19,11 @@ a meeting app the person is told to install OpenMeet.
 |---|---|
 | `channels` | Channels and direct messages. Public channels are read by everyone (`members:public`), the rest by their members (`rel:memberships.person`). A direct message is found again by its sorted people (`dmKey`, unique). A `mandatory` channel has everyone in the workspace as a member: only workspace admins set it (`setMandatory`, which makes it public and adds everyone), people who come later are added by `joinMandatory` when the web app or the desktop program starts, and nobody leaves, is removed or archives it while it is set. |
 | `memberships` | Who is in a channel and who manages it (`admin`). |
-| `messages` | Messages, lines about the channel (`system`) and meetings (`meeting`). Replies point at their thread's first message (`parent`); that message keeps the reply count and who replied. Reactions are kept on the message, reaction → people; a reaction is an emoji or up to 24 characters. A reply also sent to the conversation (`alsoInChannel`) gets a top-level copy (`echo` → the reply, `echoRoot` → its thread) that changes and goes with it. `hasLink` and `inThread` serve the search filters; `links` keeps the previews by web address, `bot` the name of the integration that posted. |
+| `messages` | Messages, lines about the channel (`system`) and meetings (`meeting`). Replies point at their thread's first message (`parent`); that message keeps the reply count and who replied. Reactions are kept on the message, reaction → people; a reaction is an emoji or up to 24 characters. A reply also sent to the conversation (`alsoInChannel`) gets a top-level copy (`echo` → the reply, `echoRoot` → its thread) that changes and goes with it. `hasLink` and `inThread` serve the search filters; `links` keeps the previews by web address, `bot` the name of the integration that posted, `from` the Slack name of an imported author without an account here. |
 | `attachments` | The files of a message (`message`) or of a draft (`draft`); the composer uploads into `attachments.file`. `setDraftFiles` keeps the files of the person's draft, so they survive a reload and follow to other devices; `channel` and `thread` return them as `draftFiles`, and `post` moves those rows to the message instead of copying them. Access is inherited from whichever of the two is set; a draft holding files is not deleted directly (`onDelete: restrict`). |
 | `states` | Each person's read state, unread and mention counts, stars, muting and notification setting per conversation. Only the person and the app read them. |
 | `drafts`, `saved` | Each person's own drafts and saved messages. The web app writes the text of a draft directly with the version it last saw (`expectedVersion`), so a device showing an older draft does not overwrite a newer one. |
+| `imports` | A workspace admin's Slack imports: the uploaded export (until the import is done), who each person of the export is here, how far it got and what came over. Only the admin who started one reads it. |
 
 The trigger `delivered` (as the app) counts a new message as unread for the other members and
 notifies those who want to hear about it: every message of a direct message and mentions in
@@ -42,6 +43,68 @@ Channel admins connect an integration in the channel details: OpenTeams creates 
 with `text`, or Slack-style `blocks` and `attachments`; the action `incoming` turns that into a
 message under the integration's name, written in the name of the admin who connected it. It stops
 when the integration is disconnected or the channel archived.
+
+## Import from Slack
+
+Workspace admins open *Aus Slack importieren* from the menu of the channel list and upload the
+ZIP export of a Slack workspace (up to 25 MB). `startSlackImport` reads `users.json`,
+`channels.json`, `groups.json`, `mpims.json` and `dms.json` and matches the people by e-mail
+address (`ctx.people.byEmail`, admins only), and counts who wrote how many messages where. The
+admin can pick another person for anyone before starting (`setImportPerson`). Everyone without an
+account who wrote messages needs a decision first: the screen lists them with their counts, copies
+their addresses for an invitation, matches again after it (`rematchImportPeople`), or keeps or
+leaves out their messages (`decideImportPerson`); `runSlackImport` refuses until each has one.
+`runSlackImport` then brings over a few thousand messages per call
+until it is done, through the OS import (`collection.import`): channels, private channels, direct
+messages, threads, reactions, mentions and edits keep their Slack authors and times, and the
+history of each record says it was imported and by whom. Messages of people kept under their
+Slack name are kept under the admin with that name (`from`) and their Slack id (`fromSlack`),
+their reactions apart (`slackReactions`); bot posts keep the bot's name. Left out messages stay
+behind, a thread they started stays as a removed message. After the import the admin can still
+name a person here for someone kept under their Slack name (`assignImportPerson`); the timer
+trigger `relinked` then moves their messages, reactions and channels to that person in batches.
+Lines about joins and topic changes stay behind. A private conversation without anyone who has
+an account here is left out. Ids follow from the Slack ids, so running an export again skips what
+is already here; a channel name that is taken gets `-slack` after it. When it is done the export
+is removed.
+
+The export holds no files, only their addresses at `https://files.slack.com` with the export's
+token. Messages note each file by name; the addresses wait in `importFiles`, which only the
+importing admin and the app read. After the import the admin asks for the origin
+(`requestSlackFiles`, approved under Admin, Outgoing requests) and starts `fetchSlackFiles`; the
+timer trigger `fetchedFiles` then fetches ten at a time with `ctx.http.download` straight into
+`attachments.file`, replaces the note with the attachment, and pauses when the app's request rate
+is reached. Files Slack no longer gives stay a note.
+
+## Slack apps
+
+Apps built for Slack in HTTP mode (Bolt, `@slack/web-api` or plain HTTP) work with OpenTeams
+without a code change: only their Slack API address and their addresses for events, commands and
+clicks change. Workspace admins add one under *Apps* from its manifest (YAML or JSON) and signing
+secret (`addSlackApp`); the bot token is a server key of the app (`ctx.apiKeys`) and is shown once,
+the secret sits in `slackSecrets`, which only admins and the app read, and the addresses wait for
+approval under Admin, Outgoing requests. Socket Mode is refused: an isolate has no outbound
+connection that stays open.
+
+- **Ids.** Channels, people, apps and messages get fixed Slack ids (`slackId`, `ts`, `slackUsers`),
+  so ids the app stored stay valid and an import keeps the ids of the Slack workspace.
+- **Web API.** The endpoint route `slack` (`defineEndpoint`, `server/slack-api.ts`) takes Slack's
+  method names, JSON or form bodies and answers `{ ok, error }` as Slack does; scopes from the
+  manifest are checked. An app reads and writes only in conversations a member invited it to
+  (`/invite <App>`, `inviteSlackApp`, `appChannels`). Its messages carry its name (`bot`, `app`)
+  and Block Kit (`blocks`).
+- **Events.** Triggers turn messages, reactions, joins and new channels into Slack envelopes
+  (`slackDeliveries`), sign them with v0 and send them with `ctx.http.fetch`; an address that
+  does not take one gets three more tries by timer, and admins see why.
+- **Commands, clicks and forms.** `slackCommand`, `slackAction`, `slackSubmitView` and
+  `slackCloseView` record what a person did (`slackInteractions`); a trigger sends it signed with a
+  `response_url` (an OS hook, `slackRespond`) and a `trigger_id` the app opens a form with
+  (`views.open`, `views.push`, `views.update`, `slackViews`). Answers only one person sees are
+  `ephemerals`. The web app shows an app's controls in the message menu and its forms as dialogs;
+  the desktop programs and iOS draw them natively through the engine.
+
+`tests/slack-bolt.test.ts` runs a real Bolt app against OpenTeams: it gets an `app_mention`,
+answers with `say`, answers a command with `respond` and opens a form with `views.open`.
 
 ## Desktop
 
