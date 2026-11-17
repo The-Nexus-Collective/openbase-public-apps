@@ -392,27 +392,27 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
             }
         }
         var more = reactions
-        more.append(UIAction(title: "Weitere", image: UIImage(systemName: "face.smiling")) { [weak self] _ in self?.pickEmoji(for: message) })
+        more.append(UIAction(title: L("More"), image: UIImage(systemName: "face.smiling")) { [weak self] _ in self?.pickEmoji(for: message) })
         let react = UIMenu(options: .displayInline, preferredElementSize: .small, children: more)
 
         var actions: [UIMenuElement] = []
         if !thread {
-            actions.append(UIAction(title: "Im Thread antworten", image: UIImage(systemName: "bubble.left.and.bubble.right")) { _ in
+            actions.append(UIAction(title: L("Reply in thread"), image: UIImage(systemName: "bubble.left.and.bubble.right")) { _ in
                 engine.openThread(message: message.id)
             })
         }
-        actions.append(UIAction(title: "Text kopieren", image: UIImage(systemName: "doc.on.doc")) { _ in
+        actions.append(UIAction(title: L("Copy text"), image: UIImage(systemName: "doc.on.doc")) { _ in
             UIPasteboard.general.string = message.plain
         })
-        actions.append(UIAction(title: message.pinned ? "Nicht mehr anheften" : "Anheften", image: UIImage(systemName: message.pinned ? "pin.slash" : "pin")) { _ in
+        actions.append(UIAction(title: message.pinned ? L("Unpin") : L("Pin"), image: UIImage(systemName: message.pinned ? "pin.slash" : "pin")) { _ in
             engine.pin(message: message.id, pinned: !message.pinned)
         })
         var own: [UIMenuElement] = []
         if message.mine && !message.notice {
-            own.append(UIAction(title: "Bearbeiten", image: UIImage(systemName: "pencil")) { [weak self] _ in
+            own.append(UIAction(title: L("Edit"), image: UIImage(systemName: "pencil")) { [weak self] _ in
                 self?.composer.beginEditing(message)
             })
-            own.append(UIAction(title: "Löschen", image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
+            own.append(UIAction(title: L("Delete"), image: UIImage(systemName: "trash"), attributes: .destructive) { [weak self] _ in
                 self?.confirmDelete(message)
             })
         }
@@ -433,9 +433,9 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
     }
 
     private func confirmDelete(_ message: MessageView) {
-        let alert = UIAlertController(title: "Nachricht löschen?", message: "Das lässt sich nicht rückgängig machen.", preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Abbrechen", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Löschen", style: .destructive) { [model = self.model] _ in
+        let alert = UIAlertController(title: L("Delete message?"), message: L("This cannot be undone."), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: L("Cancel"), style: .cancel))
+        alert.addAction(UIAlertAction(title: L("Delete"), style: .destructive) { [model = self.model] _ in
             model.engine.delete(message: message.id)
         })
         present(alert, animated: true)
@@ -489,7 +489,7 @@ final class JumpButton: UIButton {
         layer.shadowOpacity = 0.16
         layer.shadowRadius = 8
         layer.shadowOffset = CGSize(width: 0, height: 3)
-        accessibilityLabel = "Zu den neuesten Nachrichten"
+        accessibilityLabel = L("Jump to the newest messages")
     }
 
     @available(*, unavailable)
@@ -497,7 +497,7 @@ final class JumpButton: UIButton {
 
     func set(unseen: Int) {
         guard var config = configuration else { return }
-        let title = unseen == 0 ? nil : (unseen == 1 ? "1 neue Nachricht" : "\(unseen) neue Nachrichten")
+        let title = unseen == 0 ? nil : L(count: Int(unseen), "%@ new messages")
         guard config.title != title else { return }
         config.title = title
         config.baseBackgroundColor = unseen > 0 ? .tintColor : .secondarySystemBackground

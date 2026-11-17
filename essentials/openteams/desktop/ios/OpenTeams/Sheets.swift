@@ -12,7 +12,7 @@ struct SearchSheet: View {
         NavigationStack {
             List {
                 if model.conversation != nil {
-                    Toggle("Nur im offenen Gespräch", isOn: $here)
+                    Toggle(L("Only in the open conversation"), isOn: $here)
                 }
                 if let error = model.search.error {
                     Text(error).foregroundStyle(.secondary)
@@ -34,16 +34,16 @@ struct SearchSheet: View {
             .overlay(alignment: .top) {
                 if model.search.busy { ProgressView().padding(.top, 8) }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Nachrichten suchen")
-            .navigationTitle("Suchen")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search messages"))
+            .navigationTitle(L("Search"))
             .navigationBarTitleDisplayMode(inTab ? .large : .inline)
             .toolbar {
                 if !inTab {
-                    ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button(L("Done")) { dismiss() } }
                 }
                 ToolbarItem(placement: .status) {
                     if !query.isEmpty && !model.search.busy {
-                        Text("\(model.search.total) Treffer").font(.caption).foregroundStyle(.secondary)
+                        Text(L(count: Int(model.search.total), "%@ results")).font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -69,7 +69,7 @@ struct HitRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(hit.author.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(hit.thread != nil ? "\(hit.channelTitle) · Thread" : hit.channelTitle)
+                    Text(hit.thread != nil ? "\(hit.channelTitle) · \(L("Thread"))" : hit.channelTitle)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -96,25 +96,25 @@ struct NewChannelSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Name", text: $name)
+                    TextField(L("Name"), text: $name)
                         .textInputAutocapitalization(.never)
                         .focused($focused)
-                    TextField("Thema (optional)", text: $topic)
+                    TextField(L("Topic (optional)"), text: $topic)
                 } footer: {
                     if !name.isEmpty { Text("#\(channelName(raw: name))") }
                 }
                 Section {
-                    Toggle("Öffentlich", isOn: $isPublic)
+                    Toggle(L("Public"), isOn: $isPublic)
                 } footer: {
-                    Text(isPublic ? "Jede Person im Workspace kann beitreten." : "Nur eingeladene Personen sehen den Kanal.")
+                    Text(isPublic ? L("Anyone in the workspace can join.") : L("Only invited people see the channel."))
                 }
             }
-            .navigationTitle("Neuer Kanal")
+            .navigationTitle(L("New channel"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Erstellen") {
+                    Button(L("Create")) {
                         model.engine.createChannel(name: name, topic: topic, public: isPublic)
                         dismiss()
                     }
@@ -177,14 +177,14 @@ struct NewDirectSheet: View {
                     }
                 }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Name suchen")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search names"))
             .onChange(of: query) { _, q in model.engine.findPeople(query: q) }
-            .navigationTitle("Direktnachricht")
+            .navigationTitle(L("Direct message"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Öffnen") {
+                    Button(L("Open")) {
                         model.engine.openDirect(people: chosen.map(\.id))
                         dismiss()
                     }
@@ -208,14 +208,14 @@ struct BrowseSheet: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("#\(row.name)").fontWeight(.medium)
                         if !row.topic.isEmpty { Text(row.topic).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
-                        Text(row.members == 1 ? "1 Mitglied" : "\(row.members) Mitglieder").font(.caption).foregroundStyle(.tertiary)
+                        Text(L(count: Int(row.members), "%@ members")).font(.caption).foregroundStyle(.tertiary)
                     }
                     Spacer()
                     if row.joined {
-                        Button("Öffnen") { model.engine.open(channel: row.id); dismiss() }
+                        Button(L("Open")) { model.engine.open(channel: row.id); dismiss() }
                             .buttonStyle(.bordered)
                     } else {
-                        Button("Beitreten") {
+                        Button(L("Join")) {
                             Haptics.tap()
                             model.engine.join(channel: row.id)
                             model.engine.open(channel: row.id)
@@ -226,11 +226,11 @@ struct BrowseSheet: View {
                 }
             }
             .listStyle(.plain)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Kanal suchen")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search channels"))
             .onChange(of: query) { _, q in model.engine.browse(query: q) }
-            .navigationTitle("Kanäle")
+            .navigationTitle(L("Channels"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("Done")) { dismiss() } } }
             .onAppear { model.engine.browse(query: "") }
         }
     }

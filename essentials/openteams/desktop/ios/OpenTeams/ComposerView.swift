@@ -73,11 +73,11 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         suggestions.isHidden = true
 
         let editLabel = UILabel()
-        editLabel.text = "Nachricht bearbeiten"
+        editLabel.text = L("Edit message")
         editLabel.font = .preferredFont(forTextStyle: .footnote).bold
         editLabel.textColor = .tintColor
         let cancelEdit = UIButton(type: .system)
-        cancelEdit.setTitle("Abbrechen", for: .normal)
+        cancelEdit.setTitle(L("Cancel"), for: .normal)
         cancelEdit.titleLabel?.font = .preferredFont(forTextStyle: .footnote)
         cancelEdit.addAction(UIAction { [weak self] _ in self?.stopEditing() }, for: .primaryActionTriggered)
         editBanner.addArrangedSubview(editLabel)
@@ -103,7 +103,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         var alsoConfig = UIButton.Configuration.plain()
         alsoConfig.contentInsets = .zero
         alsoConfig.imagePadding = 6
-        alsoConfig.title = "Auch im Kanal senden"
+        alsoConfig.title = L("Also send to channel")
         alsoConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
             var a = attributes
             a.font = .preferredFont(forTextStyle: .footnote)
@@ -119,11 +119,11 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         attach.tintColor = .secondaryLabel
         attach.showsMenuAsPrimaryAction = true
         attach.menu = UIMenu(children: [
-            UIAction(title: "Fotos und Videos", image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in self?.pickPhotos() },
-            UIAction(title: "Dateien", image: UIImage(systemName: "folder")) { [weak self] _ in self?.pickFiles() },
-            UIAction(title: "Person erwähnen", image: UIImage(systemName: "at")) { [weak self] _ in self?.insertAt() },
+            UIAction(title: L("Photos and videos"), image: UIImage(systemName: "photo.on.rectangle")) { [weak self] _ in self?.pickPhotos() },
+            UIAction(title: L("Files"), image: UIImage(systemName: "folder")) { [weak self] _ in self?.pickFiles() },
+            UIAction(title: L("Mention someone"), image: UIImage(systemName: "at")) { [weak self] _ in self?.insertAt() },
         ])
-        attach.accessibilityLabel = "Anhängen"
+        attach.accessibilityLabel = L("Attach")
         attach.setContentHuggingPriority(.required, for: .horizontal)
 
         input.delegate = self
@@ -144,7 +144,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
 
         send.setImage(UIImage(systemName: "arrow.up.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 30, weight: .semibold)), for: .normal)
         send.addAction(UIAction { [weak self] _ in self?.submit(key: false) }, for: .primaryActionTriggered)
-        send.accessibilityLabel = "Senden"
+        send.accessibilityLabel = L("Send")
         send.setContentHuggingPriority(.required, for: .horizontal)
 
         row.axis = .horizontal
@@ -171,7 +171,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         ])
 
         var joinConfig = UIButton.Configuration.filled()
-        joinConfig.title = "Kanal beitreten"
+        joinConfig.title = L("Join channel")
         joinConfig.cornerStyle = .large
         join.configuration = joinConfig
         join.isHidden = true
@@ -336,7 +336,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
             let button = UIButton(type: .system)
             var config = UIButton.Configuration.plain()
             config.title = person.name
-            config.subtitle = person.online ? "Aktiv" : "Abwesend"
+            config.subtitle = person.online ? L("Active") : L("Away")
             config.image = Self.avatar(person, size: 30)
             config.imagePadding = 10
             config.titlePadding = 1
@@ -595,7 +595,7 @@ final class AttachmentChip: UIView {
         close.layer.shadowRadius = 2
         close.layer.shadowOffset = .zero
         close.translatesAutoresizingMaskIntoConstraints = false
-        close.accessibilityLabel = "\(file.name) entfernen"
+        close.accessibilityLabel = L("Remove %@", file.name)
         close.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             remove(self)
@@ -634,7 +634,7 @@ final class AttachmentChip: UIView {
         warning.isHidden = !failed
         layer.borderWidth = failed ? 2 : 0
         layer.borderColor = UIColor.systemRed.cgColor
-        accessibilityLabel = [next.name, uploading ? "wird hochgeladen" : nil, next.error].compactMap { $0 }.joined(separator: ", ")
+        accessibilityLabel = [next.name, uploading ? L("uploading") : nil, next.error].compactMap { $0 }.joined(separator: ", ")
     }
 
     @available(*, unavailable)
@@ -706,7 +706,7 @@ final class InputTextView: UITextView {
         let demo = Host.demo
         let files = images.enumerated().compactMap { index, image -> NewFile? in
             guard let data = image.jpegData(compressionQuality: 0.85) else { return nil }
-            return Host.adopt(data: data, name: images.count == 1 ? "Bild.jpg" : "Bild \(index + 1).jpg", demo: demo)
+            return Host.adopt(data: data, name: (images.count == 1 ? L("Image") : L("Image %@", String(index + 1))) + ".jpg", demo: demo)
         }
         pastedFiles?(files)
     }
@@ -762,8 +762,8 @@ struct EmojiPicker: View {
                 }
                 .padding(12)
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Emoji suchen")
-            .navigationTitle("Reaktion")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search emoji"))
+            .navigationTitle(L("Reaction"))
             .navigationBarTitleDisplayMode(.inline)
         }
     }

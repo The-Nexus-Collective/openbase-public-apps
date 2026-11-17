@@ -94,21 +94,21 @@ struct PhoneLayout: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("Home", systemImage: "house.fill", value: PhoneTab.home) {
+            Tab(L("Home"), systemImage: "house.fill", value: PhoneTab.home) {
                 NavigationStack(path: $homePath) {
                     HomeList(selected: nil, sheet: $sheet, drawer: $drawer) { open($0, in: .home) }
                         .navigationDestination(for: String.self) { ConversationHost(id: $0) }
                 }
             }
             .badge(Int(homeCount))
-            Tab("DMs", systemImage: "bubble.left.and.bubble.right.fill", value: PhoneTab.direct) {
+            Tab(L("DMs"), systemImage: "bubble.left.and.bubble.right.fill", value: PhoneTab.direct) {
                 NavigationStack(path: $directPath) {
                     DirectList(sheet: $sheet) { open($0, in: .direct) }
                         .navigationDestination(for: String.self) { ConversationHost(id: $0) }
                 }
             }
             .badge(Int(directCount))
-            Tab("Du", systemImage: "person.crop.circle", value: PhoneTab.you) {
+            Tab(L("You"), systemImage: "person.crop.circle", value: PhoneTab.you) {
                 NavigationStack { YouView() }
             }
             Tab(value: PhoneTab.search, role: .search) {
@@ -175,7 +175,7 @@ struct ConversationHost: View {
 
 struct EmptyConversation: View {
     var body: some View {
-        ContentUnavailableView("Kein Gespräch gewählt", systemImage: "bubble.left.and.bubble.right", description: Text("Wähle links einen Kanal oder eine Direktnachricht."))
+        ContentUnavailableView(L("No conversation selected"), systemImage: "bubble.left.and.bubble.right", description: Text(L("Pick a channel or direct message on the left.")))
     }
 }
 
@@ -204,7 +204,7 @@ struct HomeList: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
             if !model.account.online || model.account.problem != nil {
-                Label(model.account.problem ?? "Offline – Nachrichten gehen raus, sobald die Verbindung da ist", systemImage: "wifi.slash")
+                Label(model.account.problem ?? L("Offline – messages go out as soon as you are connected"), systemImage: "wifi.slash")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .listRowSeparator(.hidden)
@@ -217,16 +217,16 @@ struct HomeList: View {
                         }
                         if group.id == "channels" {
                             Menu {
-                                Button { sheet = .newChannel } label: { Label("Neuer Kanal", systemImage: "plus") }
-                                Button { sheet = .browse } label: { Label("Kanäle durchsuchen", systemImage: "number") }
+                                Button { sheet = .newChannel } label: { Label(L("New channel"), systemImage: "plus") }
+                                Button { sheet = .browse } label: { Label(L("Browse channels"), systemImage: "number") }
                             } label: {
-                                AddRow(title: "Kanal hinzufügen")
+                                AddRow(title: L("Add channel"))
                             }
                             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
                         } else if group.id == "direct" {
-                            Button { sheet = .newDirect } label: { AddRow(title: "Direktnachricht schreiben") }
+                            Button { sheet = .newDirect } label: { AddRow(title: L("Write a direct message")) }
                                 .buttonStyle(.plain)
                                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                                 .listRowSeparator(.hidden)
@@ -277,7 +277,7 @@ struct HomeList: View {
         let unread = model.rows.filter { !$0.muted && ($0.unread > 0 || $0.mentions > 0) && $0.id != selected }
         let moved = Set(unread.map(\.id))
         var out: [RowGroup] = []
-        if !unread.isEmpty { out.append(RowGroup(id: "unread", title: "Ungelesen", rows: unread)) }
+        if !unread.isEmpty { out.append(RowGroup(id: "unread", title: L("Unread"), rows: unread)) }
         for section in model.sidebar.sections {
             out.append(RowGroup(id: section.id, title: section.title, rows: section.rows.filter { !moved.contains($0.id) }))
         }
@@ -308,7 +308,7 @@ private struct SectionHeader: View {
         .buttonStyle(.plain)
         .textCase(nil)
         .accessibilityLabel(title)
-        .accessibilityValue(folded ? "Eingeklappt" : "Ausgeklappt")
+        .accessibilityValue(folded ? L("Collapsed") : L("Expanded"))
     }
 }
 
@@ -341,14 +341,14 @@ private struct QuickTiles: View {
         let mentions = mentioned.reduce(0) { $0 + Int($1.mentions) }
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
-                Tile(icon: "tray.full.fill", title: "Aufholen", detail: unread.isEmpty ? "Alles gelesen" : "\(unread.count) neu", lit: !unread.isEmpty) {
+                Tile(icon: "tray.full.fill", title: L("Catch up"), detail: unread.isEmpty ? L("All read") : L("%@ new", String(unread.count)), lit: !unread.isEmpty) {
                     if let first = unread.first { open(first.id) }
                 }
-                Tile(icon: "at", title: "Erwähnungen", detail: mentions == 0 ? "Keine neuen" : "\(mentions) neu", lit: mentions > 0) {
+                Tile(icon: "at", title: L("Mentions"), detail: mentions == 0 ? L("None new") : L("%@ new", String(mentions)), lit: mentions > 0) {
                     if let first = mentioned.first { open(first.id) }
                 }
-                Tile(icon: "number", title: "Kanäle", detail: "Durchsuchen", lit: false) { sheet = .browse }
-                Tile(icon: "person.2.fill", title: "Personen", detail: "Neue Nachricht", lit: false) { sheet = .newDirect }
+                Tile(icon: "number", title: L("Channels"), detail: L("Browse"), lit: false) { sheet = .browse }
+                Tile(icon: "person.2.fill", title: L("People"), detail: L("New message"), lit: false) { sheet = .newDirect }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -414,9 +414,9 @@ private struct ComposeButton: View {
 
     var body: some View {
         Menu {
-            Button { sheet = .newDirect } label: { Label("Neue Direktnachricht", systemImage: "person.badge.plus") }
-            Button { sheet = .newChannel } label: { Label("Neuer Kanal", systemImage: "number") }
-            Button { sheet = .browse } label: { Label("Kanäle durchsuchen", systemImage: "list.bullet") }
+            Button { sheet = .newDirect } label: { Label(L("New direct message"), systemImage: "person.badge.plus") }
+            Button { sheet = .newChannel } label: { Label(L("New channel"), systemImage: "number") }
+            Button { sheet = .browse } label: { Label(L("Browse channels"), systemImage: "list.bullet") }
         } label: {
             Image(systemName: "square.and.pencil")
                 .font(.system(size: 22, weight: .semibold))
@@ -425,7 +425,7 @@ private struct ComposeButton: View {
                 .background(Color.accentColor.gradient, in: Circle())
                 .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
         }
-        .accessibilityLabel("Neu")
+        .accessibilityLabel(L("New"))
         .padding(.trailing, 18)
         .padding(.bottom, 18)
     }
@@ -463,7 +463,7 @@ struct WorkspaceButton: View {
                     .frame(maxWidth: 230, alignment: .leading)
             }
         }
-        .accessibilityLabel("Workspaces")
+        .accessibilityLabel(L("Workspaces"))
     }
 
     private var otherAttention: UInt32 {
@@ -478,12 +478,12 @@ struct YouMenu: View {
         Menu {
             if let me = model.account.person {
                 Section(me.name) {
-                    Button { openNotificationSettings() } label: { Label("Mitteilungen", systemImage: "bell.badge") }
+                    Button { openNotificationSettings() } label: { Label(L("Notifications"), systemImage: "bell.badge") }
                 }
             }
             if !model.demo {
                 Button(role: .destructive) { model.engine.signOut() } label: {
-                    Label("Abmelden", systemImage: "rectangle.portrait.and.arrow.right")
+                    Label(L("Sign out"), systemImage: "rectangle.portrait.and.arrow.right")
                 }
             }
         } label: {
@@ -494,7 +494,7 @@ struct YouMenu: View {
                 Image(systemName: "person.crop.circle")
             }
         }
-        .accessibilityLabel("Du")
+        .accessibilityLabel(L("You"))
     }
 }
 
@@ -576,27 +576,27 @@ struct HomeRow: View {
         .listRowBackground(selected ? Color.accentColor.opacity(0.16) : Color.clear)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button { model.engine.mute(channel: row.id, muted: !row.muted) } label: {
-                Label(row.muted ? "Laut" : "Stumm", systemImage: row.muted ? "bell" : "bell.slash")
+                Label(row.muted ? L("Sound on") : L("Silent"), systemImage: row.muted ? "bell" : "bell.slash")
             }
             .tint(.indigo)
         }
         .swipeActions(edge: .leading) {
             Button { model.engine.star(channel: row.id, starred: !row.starred) } label: {
-                Label(row.starred ? "Entfernen" : "Markieren", systemImage: row.starred ? "star.slash" : "star")
+                Label(row.starred ? L("Remove") : L("Star"), systemImage: row.starred ? "star.slash" : "star")
             }
             .tint(.yellow)
         }
         .contextMenu {
             Button { model.engine.star(channel: row.id, starred: !row.starred) } label: {
-                Label(row.starred ? "Markierung entfernen" : "Markieren", systemImage: "star")
+                Label(row.starred ? L("Unstar") : L("Star"), systemImage: "star")
             }
             Button { model.engine.mute(channel: row.id, muted: !row.muted) } label: {
-                Label(row.muted ? "Stummschaltung aufheben" : "Stummschalten", systemImage: "bell.slash")
+                Label(row.muted ? L("Unmute") : L("Mute"), systemImage: "bell.slash")
             }
             if row.kind == .channel || row.kind == .private {
                 Divider()
                 Button(role: .destructive) { model.engine.leave(channel: row.id) } label: {
-                    Label("Kanal verlassen", systemImage: "rectangle.portrait.and.arrow.right")
+                    Label(L("Leave channel"), systemImage: "rectangle.portrait.and.arrow.right")
                 }
             }
         }
@@ -654,21 +654,21 @@ struct DirectList: View {
         .overlay {
             if rows.isEmpty && model.sidebar.loaded {
                 ContentUnavailableView {
-                    Label("Noch keine Direktnachrichten", systemImage: "bubble.left.and.bubble.right")
+                    Label(L("No direct messages yet"), systemImage: "bubble.left.and.bubble.right")
                 } description: {
-                    Text("Schreib jemandem aus deinem Workspace.")
+                    Text(L("Write to someone in your workspace."))
                 } actions: {
-                    Button("Neue Nachricht") { sheet = .newDirect }.buttonStyle(.borderedProminent)
+                    Button(L("New message")) { sheet = .newDirect }.buttonStyle(.borderedProminent)
                 }
             }
         }
         .refreshable { model.engine.wake() }
-        .navigationTitle("Direktnachrichten")
+        .navigationTitle(L("Direct messages"))
         .navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { sheet = .newDirect } label: { Image(systemName: "square.and.pencil") }
-                    .accessibilityLabel("Neue Direktnachricht")
+                    .accessibilityLabel(L("New direct message"))
             }
         }
     }
@@ -701,7 +701,7 @@ private struct DirectRow: View {
         .buttonStyle(RowPress())
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button { model.engine.mute(channel: row.id, muted: !row.muted) } label: {
-                Label(row.muted ? "Laut" : "Stumm", systemImage: row.muted ? "bell" : "bell.slash")
+                Label(row.muted ? L("Sound on") : L("Silent"), systemImage: row.muted ? "bell" : "bell.slash")
             }
             .tint(.indigo)
         }
@@ -710,9 +710,9 @@ private struct DirectRow: View {
     private var unread: Bool { row.unread > 0 && !row.muted }
 
     private var subtitle: String {
-        if row.kind == .group { return "Gruppe" }
+        if row.kind == .group { return L("Group") }
         guard let person = row.person else { return "" }
-        return person.online ? "Aktiv" : "Abwesend"
+        return person.online ? L("Active") : L("Away")
     }
 }
 
@@ -731,14 +731,14 @@ struct YouView: View {
                             Text(me.name).font(.title3.weight(.semibold))
                             HStack(spacing: 6) {
                                 Circle().fill(model.account.online ? Color.green : Color(uiColor: .systemGray3)).frame(width: 8, height: 8)
-                                Text(model.account.online ? "Aktiv" : "Offline").font(.subheadline).foregroundStyle(.secondary)
+                                Text(model.account.online ? L("Active") : L("Offline")).font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
                     }
                     .padding(.vertical, 4)
                 }
             }
-            Section("Workspaces") {
+            Section(L("Workspaces")) {
                 ForEach(model.account.workspaces, id: \.id) { w in
                     Button {
                         Haptics.pick()
@@ -757,12 +757,12 @@ struct YouView: View {
                 }
             }
             Section {
-                Button { openNotificationSettings() } label: { Label("Mitteilungen", systemImage: "bell.badge") }
+                Button { openNotificationSettings() } label: { Label(L("Notifications"), systemImage: "bell.badge") }
             }
             if !model.demo {
                 Section {
                     Button(role: .destructive) { model.engine.signOut() } label: {
-                        Label("Abmelden", systemImage: "rectangle.portrait.and.arrow.right")
+                        Label(L("Sign out"), systemImage: "rectangle.portrait.and.arrow.right")
                     }
                 }
             }
@@ -772,7 +772,7 @@ struct YouView: View {
                     .frame(maxWidth: .infinity)
             }
         }
-        .navigationTitle("Du")
+        .navigationTitle(L("You"))
     }
 }
 
@@ -819,7 +819,7 @@ struct WorkspaceDrawer: View {
 
     private var panel: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Workspaces")
+            Text(L("Workspaces"))
                 .font(.title2.weight(.bold))
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
@@ -838,9 +838,9 @@ struct WorkspaceDrawer: View {
             }
             Divider()
             VStack(spacing: 0) {
-                DrawerAction(icon: "bell.badge", title: "Mitteilungen", destructive: false) { openNotificationSettings() }
+                DrawerAction(icon: "bell.badge", title: L("Notifications"), destructive: false) { openNotificationSettings() }
                 if !model.demo {
-                    DrawerAction(icon: "rectangle.portrait.and.arrow.right", title: "Abmelden", destructive: true) {
+                    DrawerAction(icon: "rectangle.portrait.and.arrow.right", title: L("Sign out"), destructive: true) {
                         close()
                         model.engine.signOut()
                     }
