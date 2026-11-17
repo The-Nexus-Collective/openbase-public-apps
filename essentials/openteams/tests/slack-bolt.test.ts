@@ -39,7 +39,7 @@ type Delivery = { id: string; type: string; body: string }
 function served(address: string): string {
   const { pathname } = new URL(address)
   const at = pathname.indexOf('/api/')
-  return new URL(pathname.slice(at + 1), process.env.OPENBASE_TEST_URL!.replace(/\/?$/, '/')).toString()
+  return new URL(pathname.slice(at + 1), (globalThis as unknown as { process: { env: Record<string, string> } }).process.env.OPENBASE_TEST_URL!.replace(/\/?$/, '/')).toString()
 }
 
 describe('a Bolt app in HTTP mode', () => {

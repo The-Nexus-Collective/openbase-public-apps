@@ -19,20 +19,20 @@ struct SlackControls: View {
         .padding(.top, 2)
         .confirmationDialog(asking?.confirm?.title ?? "", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible, presenting: asking) { control in
             Button(control.confirm?.confirm ?? "OK", role: control.danger ? .destructive : nil) { run(control, control.value) }
-            Button(control.confirm?.deny ?? "Abbrechen", role: .cancel) {}
+            Button(control.confirm?.deny ?? L("Cancel"), role: .cancel) {}
         } message: { control in
             Text(control.confirm?.text ?? "")
         }
         .sheet(isPresented: Binding(get: { dating != nil }, set: { if !$0 { dating = nil } })) {
             if let control = dating {
                 NavigationStack {
-                    DatePicker(control.label.isEmpty ? "Datum" : control.label, selection: $date, displayedComponents: control.kind == .time ? .hourAndMinute : .date)
+                    DatePicker(control.label.isEmpty ? L("Date") : control.label, selection: $date, displayedComponents: control.kind == .time ? .hourAndMinute : .date)
                         .datePickerStyle(.graphical)
                         .padding()
                         .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dating = nil } }
+                            ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dating = nil } }
                             ToolbarItem(placement: .confirmationAction) {
-                                Button("Übernehmen") {
+                                Button(L("Apply")) {
                                     run(control, SlackValue.format(date, time: control.kind == .time))
                                     dating = nil
                                 }
@@ -52,7 +52,7 @@ struct SlackControls: View {
                 .tint(control.danger ? Color.red : control.primary ? Color.accentColor : nil)
                 .controlSize(.small)
         case .choice, .choices:
-            Menu(control.options.first { $0.value == control.initial }?.label ?? (control.label.isEmpty ? "Auswählen" : control.label)) {
+            Menu(control.options.first { $0.value == control.initial }?.label ?? (control.label.isEmpty ? L("Choose") : control.label)) {
                 ForEach(control.options, id: \.value) { option in
                     Button(option.label) { press(control, option.value) }
                 }
@@ -64,7 +64,7 @@ struct SlackControls: View {
                 date = SlackValue.parse(control.initial, time: control.kind == .time) ?? Date()
                 dating = control
             } label: {
-                Label(control.initial ?? (control.label.isEmpty ? "Datum wählen" : control.label), systemImage: control.kind == .time ? "clock" : "calendar")
+                Label(control.initial ?? (control.label.isEmpty ? L("Pick a date") : control.label), systemImage: control.kind == .time ? "clock" : "calendar")
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -112,8 +112,8 @@ struct OnlyYou: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Label("Nur für dich sichtbar", systemImage: "eye").foregroundStyle(.secondary)
-            Button("Ausblenden") { model.engine.dismiss(message: message.id) }
+            Label(L("Only visible to you"), systemImage: "eye").foregroundStyle(.secondary)
+            Button(L("Hide")) { model.engine.dismiss(message: message.id) }
         }
         .font(.caption)
         .buttonStyle(.borderless)
@@ -141,7 +141,7 @@ struct SlackFormSheet: View {
                     Section {
                         SlackFieldEditor(field: field, values: binding(field))
                     } header: {
-                        Text(field.optional ? "\(field.label) (optional)" : field.label)
+                        Text(field.optional ? L("%@ (optional)", field.label) : field.label)
                     } footer: {
                         if let error = field.error {
                             Text(error).foregroundStyle(.red)
@@ -204,7 +204,7 @@ struct SlackFieldEditor: View {
             TextField(field.placeholder, text: one, axis: field.multiline ? .vertical : .horizontal)
                 .lineLimit(field.multiline ? 3...8 : 1...1)
         case .choice:
-            Picker(field.placeholder.isEmpty ? "Auswählen" : field.placeholder, selection: one) {
+            Picker(field.placeholder.isEmpty ? L("Choose") : field.placeholder, selection: one) {
                 Text("–").tag("")
                 ForEach(field.options, id: \.value) { Text($0.label).tag($0.value) }
             }
@@ -217,12 +217,12 @@ struct SlackFieldEditor: View {
             }
         case .date, .time:
             let time = field.kind == .time
-            DatePicker(field.placeholder.isEmpty ? (time ? "Uhrzeit" : "Datum") : field.placeholder, selection: Binding(
+            DatePicker(field.placeholder.isEmpty ? (time ? L("Time") : L("Date")) : field.placeholder, selection: Binding(
                 get: { SlackValue.parse(values.first, time: time) ?? Date() },
                 set: { values = [SlackValue.format($0, time: time)] }
             ), displayedComponents: time ? .hourAndMinute : .date)
         case .button, .unsupported:
-            Text("Dieses Feld kann OpenTeams noch nicht anzeigen.").font(.footnote).foregroundStyle(.secondary)
+            Text(L("OpenTeams cannot show this field yet.")).font(.footnote).foregroundStyle(.secondary)
         }
     }
 }

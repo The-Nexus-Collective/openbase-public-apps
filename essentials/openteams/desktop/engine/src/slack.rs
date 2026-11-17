@@ -5,6 +5,7 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::lang;
 use crate::model::Message;
 
 /// A Slack app of the workspace that is switched on, as `slackAppList` answers.
@@ -218,7 +219,7 @@ fn control(block_id: &str, e: &Value) -> Option<ControlView> {
         title: text_of(&c["title"]),
         text: text_of(&c["text"]),
         confirm: Some(text_of(&c["confirm"])).filter(|t| !t.is_empty()).unwrap_or_else(|| "OK".into()),
-        deny: Some(text_of(&c["deny"])).filter(|t| !t.is_empty()).unwrap_or_else(|| "Abbrechen".into()),
+        deny: Some(text_of(&c["deny"])).filter(|t| !t.is_empty()).unwrap_or_else(|| lang::t().cancel.into()),
     });
     let initial =
         [s(&e["initial_option"]["value"]), s(&e["initial_date"]), s(&e["initial_time"])].into_iter().find(|v| !v.is_empty()).map(str::to_string);
@@ -326,7 +327,7 @@ pub fn form(row: &FormRow) -> FormView {
         title: text_of(&row.view["title"]),
         text: form_text(&without_inputs),
         submit: Some(text_of(&row.view["submit"])).filter(|t| !t.is_empty()),
-        close: Some(text_of(&row.view["close"])).filter(|t| !t.is_empty()).unwrap_or_else(|| "Schließen".into()),
+        close: Some(text_of(&row.view["close"])).filter(|t| !t.is_empty()).unwrap_or_else(|| lang::t().close.into()),
         fields,
         buttons: controls(&without_inputs).into_iter().filter(|c| c.kind == ControlKind::Button).collect(),
         problem: row.problem.clone(),

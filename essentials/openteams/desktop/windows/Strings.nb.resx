@@ -149,4 +149,10 @@
   <data name="%@ replies|one" xml:space="preserve"><value>%@ svar</value></data>
   <data name="%@ replies|few" xml:space="preserve"><value>%@ svar</value></data>
   <data name="%@ replies|other" xml:space="preserve"><value>%@ svar</value></data>
+  <data name="Choose" xml:space="preserve"><value>Velg</value></data>
+  <data name="Pick a date" xml:space="preserve"><value>Velg dato</value></data>
+  <data name="Only visible to you" xml:space="preserve"><value>Bare synlig for deg</value></data>
+  <data name="Hide" xml:space="preserve"><value>Skjul</value></data>
+  <data name="%@ (optional)" xml:space="preserve"><value>%@ (valgfritt)</value></data>
+  <data name="OpenTeams cannot show this field yet." xml:space="preserve"><value>OpenTeams kan ikke vise dette feltet ennå.</value></data>
 </root>

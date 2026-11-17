@@ -121,3 +121,12 @@
 "%@ results|one" = "%@ wynik";
 "%@ results|few" = "%@ wyniki";
 "%@ results|other" = "%@ wyników";
+"Date" = "Data";
+"Apply" = "Zastosuj";
+"Choose" = "Wybierz";
+"Pick a date" = "Wybierz datę";
+"Only visible to you" = "Widoczne tylko dla ciebie";
+"Hide" = "Ukryj";
+"%@ (optional)" = "%@ (opcjonalnie)";
+"OpenTeams cannot show this field yet." = "OpenTeams nie może jeszcze wyświetlić tego pola.";
+"Time" = "Godzina";

@@ -154,3 +154,11 @@
 "%@ results|one" = "%@ result";
 "%@ results|few" = "%@ results";
 "%@ results|other" = "%@ results";
+"Date" = "Date";
+"Apply" = "Apply";
+"Choose" = "Choose";
+"Pick a date" = "Pick a date";
+"Only visible to you" = "Only visible to you";
+"Hide" = "Hide";
+"%@ (optional)" = "%@ (optional)";
+"OpenTeams cannot show this field yet." = "OpenTeams cannot show this field yet.";

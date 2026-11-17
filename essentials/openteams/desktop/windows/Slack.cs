@@ -26,7 +26,7 @@ internal static class Slack
                 case ControlKind.Choice:
                 case ControlKind.Choices:
                     var menu = new MenuFlyout();
-                    var drop = new DropDownButton { Content = c.Options.FirstOrDefault(o => o.Value == c.Initial)?.Label ?? (c.Label.Length > 0 ? c.Label : "Auswählen"), Flyout = menu };
+                    var drop = new DropDownButton { Content = c.Options.FirstOrDefault(o => o.Value == c.Initial)?.Label ?? (c.Label.Length > 0 ? c.Label : L("Choose")), Flyout = menu };
                     foreach (var o in c.Options)
                     {
                         var item = new MenuFlyoutItem { Text = o.Label };
@@ -36,7 +36,7 @@ internal static class Slack
                     panel.Children.Add(drop);
                     break;
                 case ControlKind.Date:
-                    var date = new CalendarDatePicker { PlaceholderText = c.Label.Length > 0 ? c.Label : "Datum wählen" };
+                    var date = new CalendarDatePicker { PlaceholderText = c.Label.Length > 0 ? c.Label : L("Pick a date") };
                     if (DateTimeOffset.TryParse(c.Initial, out var initial)) date.Date = initial;
                     date.DateChanged += (_, e) =>
                     {
@@ -80,8 +80,8 @@ internal static class Slack
     public static UIElement OnlyYou(MessageView m)
     {
         var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        p.Children.Add(Ui.Label("Nur für dich sichtbar", 12, Ui.Secondary));
-        var dismiss = new HyperlinkButton { Content = "Ausblenden", FontSize = 12, Padding = new Thickness(0) };
+        p.Children.Add(Ui.Label(L("Only visible to you"), 12, Ui.Secondary));
+        var dismiss = new HyperlinkButton { Content = L("Hide"), FontSize = 12, Padding = new Thickness(0) };
         dismiss.Click += (_, _) => Model.Engine.Dismiss(m.Id);
         p.Children.Add(dismiss);
         return p;
@@ -165,7 +165,7 @@ internal sealed class SlackFormDialog
     private UIElement Field(FieldView field)
     {
         var p = new StackPanel { Spacing = 4 };
-        p.Children.Add(Ui.Label(field.Optional ? $"{field.Label} (optional)" : field.Label, 13, null, true));
+        p.Children.Add(Ui.Label(field.Optional ? L("%@ (optional)", field.Label) : field.Label, 13, null, true));
         var held = Held(field);
         switch (field.Kind)
         {
@@ -205,7 +205,7 @@ internal sealed class SlackFormDialog
                 p.Children.Add(time);
                 break;
             default:
-                p.Children.Add(Ui.Label("Dieses Feld kann OpenTeams noch nicht anzeigen.", 12, Ui.Secondary));
+                p.Children.Add(Ui.Label(L("OpenTeams cannot show this field yet."), 12, Ui.Secondary));
                 break;
         }
         if (field.Error is string error) p.Children.Add(Ui.Label(error, 12, new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE0, 0x1E, 0x1E))));

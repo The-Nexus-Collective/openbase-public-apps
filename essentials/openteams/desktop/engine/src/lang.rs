@@ -154,6 +154,9 @@ pub struct Texts {
     pub error_status: &'static str,
     pub error_network: &'static str,
     pub error_invalid: &'static str,
+    /// The button that dismisses a question or form of a Slack app that names none.
+    pub cancel: &'static str,
+    pub close: &'static str,
 }
 
 static EN: Texts = Texts {
@@ -209,6 +212,8 @@ static EN: Texts = Texts {
     error_status: "The server answered with {code}.",
     error_network: "No connection to the server.",
     error_invalid: "Unexpected answer from the server.",
+    cancel: "Cancel",
+    close: "Close",
 };
 
 static DE: Texts = Texts {
@@ -264,6 +269,8 @@ static DE: Texts = Texts {
     error_status: "Der Server antwortet mit {code}.",
     error_network: "Keine Verbindung zum Server.",
     error_invalid: "Unerwartete Antwort vom Server.",
+    cancel: "Abbrechen",
+    close: "Schließen",
 };
 
 static PL: Texts = Texts {
@@ -319,6 +326,8 @@ static PL: Texts = Texts {
     error_status: "Serwer odpowiedział kodem {code}.",
     error_network: "Brak połączenia z serwerem.",
     error_invalid: "Nieoczekiwana odpowiedź serwera.",
+    cancel: "Anuluj",
+    close: "Zamknij",
 };
 
 static NB: Texts = Texts {
@@ -374,6 +383,8 @@ static NB: Texts = Texts {
     error_status: "Serveren svarte med {code}.",
     error_network: "Ingen forbindelse med serveren.",
     error_invalid: "Uventet svar fra serveren.",
+    cancel: "Avbryt",
+    close: "Lukk",
 };
 
 #[cfg(test)]

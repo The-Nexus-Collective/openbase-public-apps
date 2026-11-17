@@ -154,3 +154,11 @@
 "%@ results|one" = "%@ treff";
 "%@ results|few" = "%@ treff";
 "%@ results|other" = "%@ treff";
+"Date" = "Dato";
+"Apply" = "Bruk";
+"Choose" = "Velg";
+"Pick a date" = "Velg dato";
+"Only visible to you" = "Bare synlig for deg";
+"Hide" = "Skjul";
+"%@ (optional)" = "%@ (valgfritt)";
+"OpenTeams cannot show this field yet." = "OpenTeams kan ikke vise dette feltet ennå.";

@@ -149,4 +149,10 @@
   <data name="%@ replies|one" xml:space="preserve"><value>%@ reply</value></data>
   <data name="%@ replies|few" xml:space="preserve"><value>%@ replies</value></data>
   <data name="%@ replies|other" xml:space="preserve"><value>%@ replies</value></data>
+  <data name="Choose" xml:space="preserve"><value>Choose</value></data>
+  <data name="Pick a date" xml:space="preserve"><value>Pick a date</value></data>
+  <data name="Only visible to you" xml:space="preserve"><value>Only visible to you</value></data>
+  <data name="Hide" xml:space="preserve"><value>Hide</value></data>
+  <data name="%@ (optional)" xml:space="preserve"><value>%@ (optional)</value></data>
+  <data name="OpenTeams cannot show this field yet." xml:space="preserve"><value>OpenTeams cannot show this field yet.</value></data>
 </root>

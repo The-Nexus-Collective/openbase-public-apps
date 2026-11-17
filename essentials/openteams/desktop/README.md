@@ -47,7 +47,7 @@ again and redraws the rows whose content changed.
 - **Slack apps**: slash commands and `/invite <App>` are sent from the composer, which suggests the
   commands after `/` on Mac and iPhone;
   buttons, menus and date pickers of their messages are drawn as controls, answers only the person
-  sees carry *Nur für dich sichtbar* with *Ausblenden*, and a form an app opens comes up as a sheet
+  sees carry *Only visible to you* with *Hide*, and a form an app opens comes up as a sheet
   (Mac, iPhone) or dialog (Windows). The engine (`engine/src/slack.rs`) turns Block Kit into
   `ControlView` and `FormView`; the server does the Slack side.
 

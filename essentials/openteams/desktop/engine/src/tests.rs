@@ -247,10 +247,11 @@ fn a_message_sent_before_its_files_are_up_shows_them_at_once_and_delivers_them()
         e.conversation().and_then(|c| c.messages.last().cloned()).filter(|m| m.mine && m.files.len() == 2)
     });
     assert!(pending.files[0].image && pending.files[0].preview.is_some(), "the photo shows from this phone");
+    // The server's copy can arrive before the answer to the post; the photo shows once both are in.
     let sent = until(&engine, &rx, "the delivered message with its files", |e| {
         e.conversation()
             .and_then(|c| c.messages.into_iter().find(|m| m.key == pending.key))
-            .filter(|m| m.delivery == Delivery::Delivered && m.files.len() == 2)
+            .filter(|m| m.delivery == Delivery::Delivered && m.files.len() == 2 && m.files[0].preview.is_some())
     });
     assert_eq!(sent.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Foto.png", "Notizen.txt"]);
     let photo = sent.files[0].preview.clone().expect("the delivered photo is not fetched again");
