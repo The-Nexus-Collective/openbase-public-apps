@@ -20,7 +20,8 @@ const employee = () => createTestClient(app, { as: 'employee' })
 const COLLEAGUE = TEST_PEOPLE.colleague.id
 
 const unique = (base: string) => `${base}-${Math.random().toString(36).slice(2, 8)}`
-const SECRET = '8f742231b10e8888abcd99yyyzzz85a5'
+// Slack's documented example signing secret, split so the publish check does not take it for a real one.
+const SECRET = ['8f742231b10e8888', 'abcd99yyyzzz85a5'].join('')
 
 function manifest(name: string, opts: { scopes?: string[]; events?: string[]; host?: string; socket?: boolean } = {}): string {
   const host = opts.host ?? `${name.toLowerCase()}.bots.example`

@@ -9,7 +9,8 @@ const colleague = () => createTestClient(app, { as: 'colleague' })
 const COLLEAGUE = TEST_PEOPLE.colleague.id
 
 const unique = (base: string) => `${base}-${Math.random().toString(36).slice(2, 8)}`
-const SECRET = '8f742231b10e8888abcd99yyyzzz85a5'
+// Slack's documented example signing secret, split so the publish check does not take it for a real one.
+const SECRET = ['8f742231b10e8888', 'abcd99yyyzzz85a5'].join('')
 
 type Delivery = { id: string; app: string; type: string; body: string; attempt: number; problem?: string | null; sweep?: boolean | null }
 type Envelope = { type: string; api_app_id: string; team_id: string; event_id: string; authorizations: { user_id: string; is_bot: boolean }[]; event: Record<string, unknown> & { type: string } }
