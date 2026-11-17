@@ -52,6 +52,12 @@ function useNavigation(): AppNavigation | null {
       { title: t('activity'), path: '/activity', icon: 'bell', ...(activity.unread ? { badge: activity.unread, unread: true } : {}) },
       { title: t('search'), path: '/search', icon: 'search' },
       { title: t('saved'), path: '/saved', icon: 'save' },
+      ...(admin
+        ? [
+            { title: t('appsNav'), path: '/apps', icon: 'code' as const },
+            { title: t('importNav'), path: '/import', icon: 'upload' as const },
+          ]
+        : []),
     ],
     sections: [
       ...(sidebar.starred.length ? [{ id: 'starred', title: t('starred'), items: sidebar.starred.map(entry) }] : []),
@@ -61,7 +67,7 @@ function useNavigation(): AppNavigation | null {
         items: sidebar.channels.map(entry),
         collapsible: true,
         add: { title: t('newChannel'), path: '/new' },
-        menu: [{ id: 'browse', label: t('browse'), icon: 'search' }, ...(admin ? [{ id: 'import', label: t('importNav'), icon: 'upload' as const }, { id: 'apps', label: t('appsNav'), icon: 'code' as const }] : [])],
+        menu: [{ id: 'browse', label: t('browse'), icon: 'search' }],
       },
       { id: 'direct', title: t('direct'), items: sidebar.direct.map(entry), collapsible: true, add: { title: t('newDirect'), path: '/dm' } },
     ],
@@ -70,8 +76,6 @@ function useNavigation(): AppNavigation | null {
 
 function onNavigation(e: NavigationEvent) {
   if (e.type === 'section-menu' && e.entry === 'browse') nav.navigate?.('/browse')
-  if (e.type === 'section-menu' && e.entry === 'import') nav.navigate?.('/import')
-  if (e.type === 'section-menu' && e.entry === 'apps') nav.navigate?.('/apps')
   const settings = nav.settings
   const tr = nav.t
   if (e.type === 'menu' && settings) {
