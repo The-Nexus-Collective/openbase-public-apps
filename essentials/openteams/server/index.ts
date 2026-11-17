@@ -72,9 +72,15 @@ type State = {
 }
 
 const LIMIT = 1000
-// Each read is a round trip to the platform; a sidebar of many channels reads them in parallel batches.
-const SIDEBAR_BATCH = 16
+// Each read is a round trip to the platform; reads of many records go in parallel batches.
+const BATCH = 16
 const MAX_TEXT = 10000
+
+async function inBatches<T, R>(items: T[], read: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = []
+  for (let i = 0; i < items.length; i += BATCH) out.push(...(await Promise.all(items.slice(i, i + BATCH).map(read))))
+  return out
+}
 
 function text(value: unknown, max: number, what: string): string {
   if (value == null) return ''
@@ -246,14 +252,13 @@ const sidebar = defineAction(
   { description: 'The person’s channels and direct messages with unread messages and mentions, starred ones first', effect: 'read', input: {} },
   async (_input, ctx): Promise<Sidebar> => {
     const me = ctx.user.id
-    const mine = (await ctx.db.collection('memberships').list({ where: { person: me }, limit: LIMIT })) as unknown as Membership[]
-    const states = new Map(((await ctx.db.collection('states').list({ where: { person: me }, limit: LIMIT })) as unknown as State[]).map((s) => [s.channel, s]))
-    const counts = await countsOf(ctx, { person: me })
-    const channels: (Channel | null)[] = []
-    for (let i = 0; i < mine.length; i += SIDEBAR_BATCH) {
-      const batch = mine.slice(i, i + SIDEBAR_BATCH)
-      channels.push(...(await Promise.all(batch.map((m) => ctx.db.collection('channels').get(m.channel).catch(() => null) as unknown as Promise<Channel | null>))))
-    }
+    const [mine, stateRows, counts] = await Promise.all([
+      ctx.db.collection('memberships').list({ where: { person: me }, limit: LIMIT }) as unknown as Promise<Membership[]>,
+      ctx.db.collection('states').list({ where: { person: me }, limit: LIMIT }) as unknown as Promise<State[]>,
+      countsOf(ctx, { person: me }),
+    ])
+    const states = new Map(stateRows.map((s) => [s.channel, s]))
+    const channels = await inBatches(mine, (m) => ctx.db.collection('channels').get(m.channel).catch(() => null) as unknown as Promise<Channel | null>)
     const rows: ChannelRow[] = []
     for (const c of channels) {
       if (!c) continue
@@ -278,17 +283,17 @@ const browse = defineAction(
   { description: 'The public channels of the workspace matching what the person typed, with how many members each has and whether the person is one', effect: 'read', input: { query: f.string({ maxLength: 80 }), archived: f.boolean() } },
   async (input, ctx): Promise<{ items: BrowseRow[] }> => {
     const q = channelName(input.query ?? '')
-    const all = (await ctx.db.collection('channels').list({ where: { kind: 'channel', public: true }, limit: LIMIT })) as unknown as Channel[]
-    const mine = new Set(((await ctx.db.collection('memberships').list({ where: { person: ctx.user.id }, limit: LIMIT })) as unknown as Membership[]).map((m) => m.channel))
-    const items: BrowseRow[] = []
-    for (const c of all) {
-      if (Boolean(c.archived) !== Boolean(input.archived)) continue
-      if (q && !(c.name ?? '').includes(q) && !(c.topic ?? '').toLocaleLowerCase().includes(q)) continue
-      const members = await ctx.db.collection('memberships').count({ channel: c.id })
-      const joined = mine.has(c.id)
-      items.push({ id: c.id, name: c.name ?? '', topic: c.topic ?? '', purpose: c.purpose ?? '', members, joined, archived: Boolean(c.archived), lastMessageAt: c.lastMessageAt ?? null })
-      if (items.length >= 200) break
-    }
+    const [all, own] = await Promise.all([
+      ctx.db.collection('channels').list({ where: { kind: 'channel', public: true }, limit: LIMIT }) as unknown as Promise<Channel[]>,
+      ctx.db.collection('memberships').list({ where: { person: ctx.user.id }, limit: LIMIT }) as unknown as Promise<Membership[]>,
+    ])
+    const mine = new Set(own.map((m) => m.channel))
+    const found = all
+      .filter((c) => Boolean(c.archived) === Boolean(input.archived))
+      .filter((c) => !q || (c.name ?? '').includes(q) || (c.topic ?? '').toLocaleLowerCase().includes(q))
+      .slice(0, 200)
+    const counts = await inBatches(found, (c) => ctx.db.collection('memberships').count({ channel: c.id }))
+    const items: BrowseRow[] = found.map((c, i) => ({ id: c.id, name: c.name ?? '', topic: c.topic ?? '', purpose: c.purpose ?? '', members: counts[i] ?? 0, joined: mine.has(c.id), archived: Boolean(c.archived), lastMessageAt: c.lastMessageAt ?? null }))
     return { items: items.sort((a, b) => Number(b.joined) - Number(a.joined) || b.members - a.members || a.name.localeCompare(b.name)) }
   },
 )
@@ -299,11 +304,17 @@ const channel = defineAction(
   async (input, ctx): Promise<ChannelDetail> => {
     const me = ctx.user.id
     const c = await channelOf(ctx, input.id)
-    const members = await membersOf(ctx, c.id)
+    const [members, state, pinned, ownCounts, mandate, draftFiles] = await Promise.all([
+      membersOf(ctx, c.id),
+      stateOf(ctx, c.id, me),
+      ctx.db.collection('messages').count({ channel: c.id, pinned: true }),
+      countsOf(ctx, { person: me, channel: c.id }),
+      c.kind === 'channel' ? workspaceAdmin(ctx) : Promise.resolve(false),
+      draftFilesOf(ctx, draftKeyOf(c.id)),
+    ])
     const own = members.find((m) => m.person === me)
-    const s = own ? await stateOf(ctx, c.id, me) : null
-    const pinned = await ctx.db.collection('messages').count({ channel: c.id, pinned: true })
-    const counts = own ? await countsOf(ctx, { person: me, channel: c.id }) : new Map<string, Counts>()
+    const s = own ? state : null
+    const counts = own ? ownCounts : new Map<string, Counts>()
     return {
       ...row(c, s, me, members.map((m) => m.person), counts.get(c.id)),
       purpose: c.purpose ?? '',
@@ -314,8 +325,8 @@ const channel = defineAction(
       lastRead: s?.lastRead ?? null,
       pinned,
       mandatory: Boolean(c.mandatory),
-      canMandate: c.kind === 'channel' && (await workspaceAdmin(ctx)),
-      draftFiles: await draftFilesOf(ctx, draftKeyOf(c.id)),
+      canMandate: mandate,
+      draftFiles,
     }
   },
 )
@@ -342,11 +353,14 @@ const extras = defineAction(
   async (input, ctx): Promise<Extras> => {
     const ids = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(0, 100) : [])
     const out: Extras = { files: {}, replies: {} }
-    for (const id of ids(input.files)) {
-      const rows = await ctx.db.collection('attachments').list({ where: { message: id }, orderBy: { field: 'createdAt' }, limit: MAX_FILES })
-      out.files[id] = rows.map((r) => r.file as FileRef).filter(Boolean)
-    }
-    for (const id of ids(input.threads)) out.replies[id] = await ctx.db.collection('messages').count({ parent: id })
+    const withFiles = ids(input.files)
+    const withThreads = ids(input.threads)
+    const [files, replies] = await Promise.all([
+      inBatches(withFiles, (id) => ctx.db.collection('attachments').list({ where: { message: id }, orderBy: { field: 'createdAt' }, limit: MAX_FILES })),
+      inBatches(withThreads, (id) => ctx.db.collection('messages').count({ parent: id })),
+    ])
+    withFiles.forEach((id, i) => (out.files[id] = (files[i] ?? []).map((r) => r.file as FileRef).filter(Boolean)))
+    withThreads.forEach((id, i) => (out.replies[id] = replies[i] ?? 0))
     return out
   },
 )

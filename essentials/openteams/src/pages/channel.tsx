@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Dialog, EmptyState, Form, Menu, notify, Page, Progress, Stack, Text, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
@@ -6,7 +6,7 @@ import type { ChannelDetail, Meeting, Thread } from '../../shared/teams'
 import { Chat } from '../components/chat'
 import { DetailsDialog } from '../components/details'
 import { useT, type T } from '../i18n'
-import { errorText, useChannel, useSidebar, useTitle } from '../teams'
+import { errorText, inConversation, useChannel, useSidebar, useTitle } from '../teams'
 
 function NotFound({ t }: { t: T }) {
   const navigate = useNavigate()
@@ -172,8 +172,10 @@ export function ThreadPage({ params }: { params: Record<string, string> }) {
   const { t } = useT()
   const id = params.id ?? ''
   const navigate = useNavigate()
-  const root = useReadAction<Thread>(app, 'thread', { id }, { collections: ['messages', 'attachments'] })
+  const conversation = useRef<string | null>(null)
+  const root = useReadAction<Thread>(app, 'thread', { id }, { collections: ['messages', 'attachments'], touches: (change) => inConversation(conversation.current)(change) })
   const r = root.data?.root ?? null
+  conversation.current = r?.channel ?? null
   const channel = useChannel(r?.channel ?? null)
   const sidebar = useSidebar()
   const title = useTitle()

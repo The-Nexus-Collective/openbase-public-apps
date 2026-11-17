@@ -7,7 +7,7 @@ import { type ChannelDetail, draftKeyOf, type Extras, type MessageRecord, quote,
 import { useReadNotices } from '../activity'
 import { useT } from '../i18n'
 import { controlMenu, isControlEntry, SlackForms, useControls, useSlackApps } from '../slack'
-import { errorText, toMessage } from '../teams'
+import { errorText, inConversation, toMessage } from '../teams'
 
 type Props = {
   channel: ChannelDetail
@@ -52,7 +52,7 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
     app,
     'extras',
     withFiles.length || withThreads.length ? { files: withFiles.slice(-100), threads: withThreads.slice(-100) } : null,
-    { collections: ['messages', 'attachments'] },
+    { collections: ['messages', 'attachments'], touches: inConversation(channel.id) },
   ).data
   const saved = useCollection(app, 'saved', { where: { person: me }, limit: 500 })
   const savedIds = useMemo(() => new Set(saved.items.map((s) => s.message as string).filter(Boolean)), [saved.items])

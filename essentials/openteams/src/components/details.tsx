@@ -4,7 +4,7 @@ import { Banner, Button, Dialog, List, ListItem, notify, PeopleField, Section, S
 import app from '../../openbase.app'
 import type { ChannelDetail, HookRow } from '../../shared/teams'
 import { useT } from '../i18n'
-import { errorText } from '../teams'
+import { errorText, inConversation } from '../teams'
 
 export function DetailsDialog({ channel, open, onClose }: { channel: ChannelDetail; open: boolean; onClose: () => void }) {
   const { t } = useT()
@@ -109,7 +109,7 @@ export function DetailsDialog({ channel, open, onClose }: { channel: ChannelDeta
 
 function Integrations({ channel, open }: { channel: ChannelDetail; open: boolean }) {
   const { t, locale } = useT()
-  const hooks = useReadAction<HookRow[]>(app, 'hooks', open ? { channel: channel.id } : null, { collections: ['messages'] })
+  const hooks = useReadAction<HookRow[]>(app, 'hooks', open ? { channel: channel.id } : null, { collections: ['messages'], touches: inConversation(channel.id) })
   const { name: personName } = usePeople(app, { ids: (hooks.data ?? []).map((h) => h.createdBy) })
   const create = useAction<{ url: string; hook: HookRow }>(app, 'createHook')
   const revoke = useAction(app, 'revokeHook')

@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
+import type { LiveChange } from '@openbase/app-sdk/client'
 import { useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import type { ConversationMessage, MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
@@ -6,12 +7,31 @@ import { cardsOf, type ChannelDetail, type ChannelRow, type Extras, type Message
 import type { T } from './i18n'
 import { controlMenu } from './slack'
 
+/**
+ * Whether a change can concern what a conversation screen shows: changes in
+ * other conversations of the workspace do not, so they do not reload it. A
+ * deletion carries no record and always does.
+ */
+export function inConversation(channel: string | null | undefined) {
+  return (change: LiveChange) => !change.record || !channel || (change.collection === 'channels' ? change.id === channel : change.record.channel === channel)
+}
+
 export function useSidebar() {
-  return useReadAction<Sidebar>(app, 'sidebar', {}, { collections: ['channels', 'memberships', 'states', 'unread'] })
+  const me = useMe(app).user?.id
+  const shown = useRef(new Set<string>())
+  const r = useReadAction<Sidebar>(app, 'sidebar', {}, {
+    collections: ['channels', 'memberships', 'states', 'unread'],
+    touches: (change) => !change.record || !me || (change.collection === 'channels' ? shown.current.has(change.id) : change.record.person === me),
+  })
+  if (r.data) shown.current = new Set([...r.data.starred, ...r.data.channels, ...r.data.direct].map((c) => c.id))
+  return r
 }
 
 export function useChannel(id: string | null) {
-  return useReadAction<ChannelDetail>(app, 'channel', id ? { id } : null, { collections: ['channels', 'memberships', 'states', 'unread', 'messages', 'attachments'] })
+  return useReadAction<ChannelDetail>(app, 'channel', id ? { id } : null, {
+    collections: ['channels', 'memberships', 'states', 'unread', 'messages', 'attachments'],
+    touches: inConversation(id),
+  })
 }
 
 /** What a conversation is called: `#name` for a channel, the other people for a direct message. */
