@@ -8,8 +8,10 @@ import type { Posted, Sidebar } from '../shared/teams'
  * a slow machine passes; the measured p95 values are logged to compare runs.
  * On the essentials harness (local Postgres, no network) they were about
  * post 13 ms, sidebar 5 ms, a window of 100 messages 5 ms, search 19 ms.
+ * On the platform the test files run side by side, so the slowest of ten
+ * calls there reached 1.7 s for a post and the sidebar.
  */
-const BUDGET_MS = { post: 1500, sidebar: 1500, window: 2000, search: 3000 }
+const BUDGET_MS = { post: 3000, sidebar: 3000, window: 2000, search: 3000 }
 const MESSAGES = 120
 
 const admin = () => createTestClient(app, { as: 'admin' })

@@ -63,6 +63,15 @@ async function addApp(name = unique('Deploy'), opts: Parameters<typeof manifest>
 type SlackAnswer = Record<string, unknown> & { ok: boolean; error?: string }
 
 /** Calls the Slack Web API of OpenTeams as a Slack client does: JSON or a form, the bot token as bearer. */
+/**
+ * A revoked token is turned away by the platform (401), or, while the
+ * platform still knows the key for a few seconds, by OpenTeams as Slack does.
+ */
+async function refused(token: string): Promise<boolean> {
+  const r = await slack(token, 'auth.test').catch(() => ({ status: 401, ok: false, error: 'invalid_auth' }))
+  return r.status === 401 || (r.ok === false && r.error === 'invalid_auth')
+}
+
 async function slack(token: string, method: string, args: Record<string, unknown> = {}, form = false): Promise<SlackAnswer & { status: number }> {
   const body = form ? new URLSearchParams(Object.entries(args).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)])).toString() : JSON.stringify(args)
   const res = await createApiTestClient({ key: token }).endpoint('slack', `/${method}`, {
@@ -218,12 +227,12 @@ describe('Slack apps', () => {
     const { app: a, token } = await addApp()
     expect(await slack(token, 'auth.test')).toMatchObject({ ok: true })
     await admin().action('disableSlackApp', { id: a.id })
-    expect((await slack(token, 'auth.test').catch(() => ({ status: 401 }))).status).toBe(401)
+    expect(await refused(token)).toBe(true)
     expect((await colleague().action<SlackAppRow[]>('slackAppList', {})).some((x) => x.id === a.id)).toBe(false)
     const { token: next } = await admin().action<{ token: string }>('newSlackToken', { id: a.id })
     expect(await slack(next, 'auth.test')).toMatchObject({ ok: true, user_id: a.botUser })
     await admin().action('removeSlackApp', { id: a.id })
-    expect((await slack(next, 'auth.test').catch(() => ({ status: 401 }))).status).toBe(401)
+    expect(await refused(next)).toBe(true)
   })
 
   it('[S50] an admin changes the manifest of an app and the token stays; the events address must answer the signed challenge', async () => {
