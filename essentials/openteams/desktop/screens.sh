@@ -4,6 +4,7 @@
 #
 #   desktop/screens.sh <macos-universal|windows-x64|ios-simulator> <out-dir> <screens-dir>
 #
+# The sample workspace is written in German, so its pictures show the apps in German too.
 # For CI (openteams-desktop.yml), on a machine with a desktop session; the iPhone app runs in the
 # newest iPhone simulator and also writes what it measured (start, late frames) to tour.txt.
 set -euo pipefail
@@ -28,7 +29,7 @@ print(phones[-1]["udid"])')"
   xcrun simctl bootstatus "$device" -b
   xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
   xcrun simctl install "$device" "$app"
-  SIMCTL_CHILD_OPENTEAMS_TOUR="$shots" xcrun simctl launch --terminate-running-process "$device" "$bundle" --demo
+  SIMCTL_CHILD_OPENTEAMS_TOUR="$shots" xcrun simctl launch --terminate-running-process "$device" "$bundle" --demo -AppleLanguages "(de)" -AppleLocale de_DE
   for i in $(seq -w 1 40); do
     sleep 2
     xcrun simctl io "$device" screenshot "$shots/screen-$i.png" >/dev/null 2>&1 || true
@@ -81,9 +82,9 @@ ls -l "$exe"
 [ "$target" = windows-x64 ] && { powershell -NoProfile -Command "(New-Object -ComObject Shell.Application).MinimizeAll()" || true; }
 windows_path() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else echo "$1"; fi; }
 if [ "$target" = macos-universal ]; then
-  OPENTEAMS_TOUR="$shots" "$exe" --demo >"$shots/tour.log" 2>&1 &
+  OPENTEAMS_TOUR="$shots" "$exe" --demo -AppleLanguages "(de)" >"$shots/tour.log" 2>&1 &
 else
-  "$exe" --demo --tour "$(windows_path "$shots")" >"$shots/tour.log" 2>&1 &
+  OPENTEAMS_LANGUAGE=de "$exe" --demo --tour "$(windows_path "$shots")" >"$shots/tour.log" 2>&1 &
 fi
 pid=$!
 for i in $(seq -w 1 16); do
@@ -101,7 +102,7 @@ cat "$shots/tour.txt" 2>/dev/null || echo "the tour wrote nothing"
 if [ "$target" = windows-x64 ]; then
   # The window follows the system theme, which only the start sets; dark gets its own run.
   mkdir -p "$shots/dark"
-  OPENTEAMS_THEME=dark timeout 40 "$exe" --demo --tour "$(windows_path "$shots/dark")" >/dev/null 2>&1 || true
+  OPENTEAMS_LANGUAGE=de OPENTEAMS_THEME=dark timeout 40 "$exe" --demo --tour "$(windows_path "$shots/dark")" >/dev/null 2>&1 || true
   ls "$shots/dark"
   cat "$LOCALAPPDATA/OpenTeams/crash.log" 2>/dev/null || true
   powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-10)} -ErrorAction SilentlyContinue |

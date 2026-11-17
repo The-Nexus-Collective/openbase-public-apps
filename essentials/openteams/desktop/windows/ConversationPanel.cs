@@ -71,7 +71,7 @@ internal sealed class ConversationPanel : UserControl
             Shadow = new ThemeShadow(),
         }.Fades(0.15);
         if (Ui.Motion) bottom.TranslationTransition = new Vector3Transition { Duration = TimeSpan.FromMilliseconds(180) };
-        ToolTipService.SetToolTip(bottom, "Zu den neuesten Nachrichten");
+        ToolTipService.SetToolTip(bottom, L("Jump to the newest messages"));
         bottom.Click += (_, _) =>
         {
             if (conv is { HasNewer: true } c && !thread) Model.Current.Engine.Open(c.Channel);
@@ -105,7 +105,7 @@ internal sealed class ConversationPanel : UserControl
 
         empty.Children.Add(new TextBlock
         {
-            Text = "Wähle links einen Kanal oder eine Direktnachricht.",
+            Text = L("Pick a channel or direct message on the left."),
             Foreground = Ui.Secondary,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -147,7 +147,7 @@ internal sealed class ConversationPanel : UserControl
             top.Children.Add(rootRow);
             top.Children.Add(new TextBlock
             {
-                Text = next.Messages.Length == 1 ? "1 Antwort" : $"{next.Messages.Length} Antworten",
+                Text = L(count: next.Messages.Length, "%@ replies"),
                 FontSize = 12,
                 Foreground = Ui.Secondary,
                 Margin = new Thickness(16, 6, 16, 6),
@@ -197,7 +197,7 @@ internal sealed class ConversationPanel : UserControl
         p.Children.Add(new TextBlock { Text = direct ? c.Title : $"#{c.Title}", FontSize = 24, FontWeight = FontWeights.Bold });
         p.Children.Add(new TextBlock
         {
-            Text = direct ? "Das ist der Anfang eurer Direktnachrichten." : $"Das ist der Anfang von #{c.Title}. {c.Topic}",
+            Text = direct ? L("This is the beginning of your direct messages.") : L("This is the beginning of %1$@. %2$@", $"#{c.Title}", c.Topic),
             Foreground = Ui.Secondary,
             TextWrapping = TextWrapping.Wrap,
         });
@@ -256,10 +256,10 @@ internal sealed class ConversationPanel : UserControl
         if (unseen != shownUnseen)
         {
             shownUnseen = unseen;
-            bottomText.Text = unseen == 1 ? "1 neue Nachricht" : $"{unseen} neue Nachrichten";
+            bottomText.Text = L(count: unseen, "%@ new messages");
             bottomText.Visibility = unseen > 0 ? Visibility.Visible : Visibility.Collapsed;
             bottom.Style = unseen > 0 ? (Style)Application.Current.Resources["AccentButtonStyle"] : null;
-            ToolTipService.SetToolTip(bottom, unseen > 0 ? bottomText.Text : "Zu den neuesten Nachrichten");
+            ToolTipService.SetToolTip(bottom, unseen > 0 ? bottomText.Text : L("Jump to the newest messages"));
         }
         bottom.Show(visible);
         bottom.Translation = new System.Numerics.Vector3(0, visible ? 0 : 10, 24);

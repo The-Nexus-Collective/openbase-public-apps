@@ -54,7 +54,8 @@ enum Host {
     }
 
     static func engine(demo: Bool) -> Engine {
-        Engine(config: Config(dataDir: dataDir(demo: demo).path, demo: demo, origin: origin))
+        setLanguage(tag: appLanguage)
+        return Engine(config: Config(dataDir: dataDir(demo: demo).path, demo: demo, origin: origin))
     }
 
     /// The account stays in the keychain readable after the first unlock since the phone
@@ -98,6 +99,6 @@ enum Host {
 
     private static func sanitized(_ name: String) -> String {
         let cleaned = name.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
-        return cleaned.isEmpty ? "Datei" : cleaned
+        return cleaned.isEmpty ? L("File") : cleaned
     }
 }

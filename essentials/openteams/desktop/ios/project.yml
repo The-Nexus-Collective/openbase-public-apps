@@ -13,6 +13,7 @@
 #   OPENBASE_ORIGIN               another server than openbase.one (empty: the default)
 name: OpenTeams
 options:
+  developmentLanguage: en
   deploymentTarget:
     iOS: "18.0"
   createIntermediateGroups: true
@@ -32,7 +33,7 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     DEAD_CODE_STRIPPING: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: NO
-    DEVELOPMENT_LANGUAGE: de
+    DEVELOPMENT_LANGUAGE: en
 targets:
   OpenTeams:
     type: application
@@ -61,7 +62,7 @@ targets:
       path: OpenTeams/Info.plist
       properties:
         CFBundleDisplayName: OpenTeams
-        CFBundleDevelopmentRegion: de
+        CFBundleDevelopmentRegion: en
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.business
@@ -110,7 +111,7 @@ targets:
       path: Share/Info.plist
       properties:
         CFBundleDisplayName: OpenTeams
-        CFBundleDevelopmentRegion: de
+        CFBundleDevelopmentRegion: en
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         OpenTeamsAppGroup: $(OPENTEAMS_APP_GROUP)

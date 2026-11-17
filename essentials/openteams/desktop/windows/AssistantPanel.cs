@@ -50,7 +50,7 @@ internal static class AssistantUi
             VerticalAlignment = VerticalAlignment.Center,
             Child = new TextBlock { Text = count.ToString(), FontSize = 11, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Colors.White), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };
-        ToolTipService.SetToolTip(badge, count == 1 ? "Eine Änderung wartet auf deine Entscheidung" : $"{count} Änderungen warten auf deine Entscheidung");
+        ToolTipService.SetToolTip(badge, L(count: (int)count, "%@ changes wait for your decision"));
         return badge;
     }
 
@@ -58,7 +58,7 @@ internal static class AssistantUi
     public static FrameworkElement Running()
     {
         var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 7, Height = 7, Fill = Ui.Accent, VerticalAlignment = VerticalAlignment.Center };
-        ToolTipService.SetToolTip(dot, "Antwort wird geschrieben");
+        ToolTipService.SetToolTip(dot, L("Writing a reply"));
         return dot;
     }
 
@@ -137,14 +137,14 @@ internal sealed class AssistantPanel : UserControl
         Grid.SetColumn(heading, 1);
         header.Children.Add(heading);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        expand = Ui.IconButton(beside ? "\uE740" : "\uE70F", beside ? "Groß als Chat öffnen" : "Neuer Chat", () =>
+        expand = Ui.IconButton(beside ? "\uE740" : "\uE70F", beside ? L("Open large as a chat") : L("New chat"), () =>
         {
             if (this.beside && chat?.Id is string id) Model.Engine.OpenAssistant(id);
             else Model.Engine.NewAssistantChat();
         });
         actions.Children.Add(expand);
-        if (beside) actions.Children.Add(Ui.IconButton("\uE711", "Assistent schließen (Strg+J)", () => Model.Engine.CloseAssistant()));
-        else actions.Children.Add(Ui.IconButton("\uE8FD", "Alle Chats", () => Model.Engine.AllAssistantChats()));
+        if (beside) actions.Children.Add(Ui.IconButton("\uE711", L("Close assistant (Ctrl+J)"), () => Model.Engine.CloseAssistant()));
+        else actions.Children.Add(Ui.IconButton("\uE8FD", L("All chats"), () => Model.Engine.AllAssistantChats()));
         Grid.SetColumn(actions, 2);
         header.Children.Add(actions);
         root.Children.Add(header);
@@ -160,8 +160,8 @@ internal sealed class AssistantPanel : UserControl
         send.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         send.VerticalAlignment = VerticalAlignment.Bottom;
         stop.VerticalAlignment = VerticalAlignment.Bottom;
-        ToolTipService.SetToolTip(send, "Senden (Enter)");
-        ToolTipService.SetToolTip(stop, "Anhalten");
+        ToolTipService.SetToolTip(send, L("Send (Enter)"));
+        ToolTipService.SetToolTip(stop, L("Stop"));
         send.Click += (_, _) => Send();
         stop.Click += (_, _) => Model.Engine.StopAssistant();
         var buttons = new Grid();
@@ -210,7 +210,7 @@ internal sealed class AssistantPanel : UserControl
         var c = a.Chat;
         chat = c;
         title.Text = beside ? a.Name : c.Title;
-        subtitle.Text = beside ? (c.Context is string ctx ? $"Sieht {ctx} mit dir" : "Dein Assistent") : $"Mit {a.Name} · nur für dich sichtbar";
+        subtitle.Text = beside ? (c.Context is string ctx ? L("Sees %@ with you", ctx) : L("Your assistant")) : L("With %@ · only visible to you", a.Name);
         input.PlaceholderText = c.Placeholder;
         send.Visibility = c.Busy ? Visibility.Collapsed : Visibility.Visible;
         stop.Visibility = c.Busy ? Visibility.Visible : Visibility.Collapsed;
@@ -266,18 +266,18 @@ internal sealed class AssistantPanel : UserControl
     {
         var panel = new StackPanel { Spacing = 10, Margin = new Thickness(0, beside ? 8 : 40, 0, 0), MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Left };
         panel.Children.Add(AssistantUi.Mark(36).Also(m => m.HorizontalAlignment = HorizontalAlignment.Left));
-        panel.Children.Add(Ui.Label(beside ? $"Frag {name} zu {context ?? "diesem Gespräch"}" : $"Chat mit {name}", 18, bold: true));
+        panel.Children.Add(Ui.Label(beside ? L("Ask %1$@ about %2$@", name, context ?? L("this conversation")) : L("Chat with %@", name), 18, bold: true));
         panel.Children.Add(new TextBlock
         {
             Text = beside
-                ? $"{name} sieht, was hier steht, fasst zusammen und schreibt Entwürfe in dein Eingabefeld. Abschicken tust du."
-                : "Derselbe Assistent wie im Web, mit deinen Rechten. Was er ändern möchte, fragt er dich vorher.",
+                ? L("%@ sees what is here, summarises and writes drafts into your message field. You send them.", name)
+                : L("The same assistant as on the web, with your permissions. It asks you before it changes anything."),
             Foreground = Ui.Secondary,
             TextWrapping = TextWrapping.Wrap,
         });
         var starts = beside && context != null
-            ? new[] { "Fass das Wichtigste zusammen", "Was ist hier noch offen?", "Entwirf eine Antwort auf die letzte Nachricht" }
-            : new[] { "Was kannst du für mich tun?", "Was habe ich verpasst?" };
+            ? new[] { L("Summarise the most important points"), L("What is still open here?"), L("Draft a reply to the last message") }
+            : new[] { L("What can you do for me?"), L("What did I miss?") };
         var chips = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal };
         foreach (var start in starts)
         {
@@ -361,13 +361,13 @@ internal sealed class AssistantPanel : UserControl
         var card = new StackPanel { Spacing = 8, Padding = new Thickness(12), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1) };
         card.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(24, amber.R, amber.G, amber.B));
         card.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(90, amber.R, amber.G, amber.B));
-        card.Children.Add(Ui.Label($"{name} möchte etwas ändern", 12, new SolidColorBrush(amber), bold: true));
+        card.Children.Add(Ui.Label(L("%@ would like to change something", name), 12, new SolidColorBrush(amber), bold: true));
         card.Children.Add(new TextBlock { Text = p.Summary, TextWrapping = TextWrapping.Wrap });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         if (p.Deciding) buttons.Children.Add(new ProgressRing { IsActive = true, Width = 16, Height = 16 });
-        var reject = new Button { Content = "Ablehnen", IsEnabled = !p.Deciding };
+        var reject = new Button { Content = L("Decline"), IsEnabled = !p.Deciding };
         reject.Click += (_, _) => Model.Engine.DecideAssistant(p.Id, false);
-        var allow = new Button { Content = "Erlauben", IsEnabled = !p.Deciding, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        var allow = new Button { Content = L("Allow"), IsEnabled = !p.Deciding, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         allow.Click += (_, _) => Model.Engine.DecideAssistant(p.Id, true);
         buttons.Children.Add(reject);
         buttons.Children.Add(allow);
@@ -380,7 +380,7 @@ internal sealed class AssistantPanel : UserControl
 internal sealed class AssistantChats : UserControl
 {
     private readonly TextBlock heading = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBox query = new() { PlaceholderText = "Chats durchsuchen", MaxWidth = 720 };
+    private readonly TextBox query = new() { PlaceholderText = L("Search chats"), MaxWidth = 720 };
     private readonly ListView list = new() { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, MaxWidth = 740 };
     private readonly TextBlock empty = new() { Foreground = Ui.Secondary, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(30) };
     private string shape = "";
@@ -400,7 +400,7 @@ internal sealed class AssistantChats : UserControl
         header.Children.Add(AssistantUi.Mark(26).Also(m => m.VerticalAlignment = VerticalAlignment.Center));
         Grid.SetColumn(heading, 1);
         header.Children.Add(heading);
-        var add = new Button { Content = "Neuer Chat", VerticalAlignment = VerticalAlignment.Center };
+        var add = new Button { Content = L("New chat"), VerticalAlignment = VerticalAlignment.Center };
         add.Click += (_, _) => Model.Engine.NewAssistantChat();
         Grid.SetColumn(add, 2);
         header.Children.Add(add);
@@ -431,7 +431,7 @@ internal sealed class AssistantChats : UserControl
 
     public void Update(AssistantView a)
     {
-        heading.Text = $"Chats mit {a.Name}";
+        heading.Text = L("Chats with %@", a.Name);
         var rows = query.Text.Trim().Length == 0 ? a.Chats : a.Found;
         var next = string.Join('|', rows.Select(r => $"{r.Id}:{r.Title}:{r.Running}:{r.Waiting}:{r.When}"));
         if (next != shape)
@@ -446,7 +446,7 @@ internal sealed class AssistantChats : UserControl
                 list.Items.Add(row);
             }
         }
-        empty.Text = a.Searching ? "Suche …" : query.Text.Trim().Length > 0 ? "Nichts gefunden" : "Noch keine Chats";
+        empty.Text = a.Searching ? L("Searching …") : query.Text.Trim().Length > 0 ? L("Nothing found") : L("No chats yet");
         empty.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }

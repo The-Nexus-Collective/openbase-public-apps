@@ -47,6 +47,7 @@ internal sealed class Model
         Demo = args.Contains("--demo") || Environment.GetEnvironmentVariable("OPENTEAMS_DEMO") == "1";
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenTeams");
         Directory.CreateDirectory(dir);
+        Words.Use();
         Engine = new Engine(new Config(dir, Demo, Environment.GetEnvironmentVariable("OPENBASE_ORIGIN")));
         Account = Engine.Account();
         Sidebar = Engine.Sidebar();
@@ -152,7 +153,7 @@ internal sealed class Model
             }
             catch (Exception e)
             {
-                model.Say($"Die Datei ließ sich nicht öffnen: {e.Message}");
+                model.Say(L("The file could not be opened: %@", e.Message));
             }
         });
     }

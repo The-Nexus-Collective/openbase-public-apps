@@ -23,7 +23,7 @@ struct ConversationPane: View {
                 .navigationTitle(title(conv))
                 .modifier(HidesToolbarTitle())
             } else {
-                ContentUnavailableView("Kein Gespräch geöffnet", systemImage: "bubble.left.and.bubble.right", description: Text("Wähle links einen Kanal oder eine Direktnachricht."))
+                ContentUnavailableView(L("No conversation open"), systemImage: "bubble.left.and.bubble.right", description: Text(L("Pick a channel or direct message on the left.")))
             }
         }
         .background(.background)
@@ -69,7 +69,7 @@ struct ConversationHeader: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(HeaderButton())
-                .help("\(conv.members) Mitglieder anzeigen")
+                .help(L("Show %@ members", String(conv.members)))
                 .popover(isPresented: $peopleShown, arrowEdge: .bottom) {
                     MemberList(people: conv.people, me: model.account.person?.id) { person in
                         peopleShown = false
@@ -81,7 +81,7 @@ struct ConversationHeader: View {
                 Image(systemName: "video").font(.system(size: 13, weight: .medium)).frame(width: 30, height: 26).contentShape(Rectangle())
             }
             .buttonStyle(HeaderButton())
-            .help("Besprechung starten")
+            .help(L("Start meeting"))
             if model.assistant.available {
                 let on = model.assistant.place == .beside
                 Button { model.engine.toggleAssistantBeside() } label: {
@@ -98,7 +98,7 @@ struct ConversationHeader: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(on ? "Assistent schließen (⌘J)" : "\(model.assistant.name) zu diesem Gespräch fragen (⌘J)")
+                .help(on ? L("Close assistant (⌘J)") : L("Ask %@ about this conversation (⌘J)", model.assistant.name))
             }
         }
         .padding(.horizontal, 16)
@@ -136,14 +136,14 @@ struct MemberList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Mitglieder").font(.headline)
+                Text(L("Members")).font(.headline)
                 Spacer()
                 Text("\(people.count)").foregroundStyle(.secondary).monospacedDigit()
             }
             .padding(.horizontal, 14)
             .padding(.top, 12)
             if people.count > 8 {
-                TextField("Filtern", text: $filter)
+                TextField(L("Filter"), text: $filter)
                     .textFieldStyle(.roundedBorder)
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
@@ -163,7 +163,7 @@ struct MemberList: View {
                                             .animation(.easeInOut(duration: 0.4), value: person.online)
                                     }
                                 Text(person.name).lineLimit(1)
-                                if person.id == me { Text("du").foregroundStyle(.secondary) }
+                                if person.id == me { Text(L("you")).foregroundStyle(.secondary) }
                                 Spacer()
                                 if hovered == person.id && person.id != me {
                                     Image(systemName: "bubble.left").foregroundStyle(.secondary)
@@ -176,7 +176,7 @@ struct MemberList: View {
                         }
                         .buttonStyle(.plain)
                         .onHover { inside in hovered = inside ? person.id : (hovered == person.id ? nil : hovered) }
-                        .help(person.id == me ? "" : "Direktnachricht an \(person.name)")
+                        .help(person.id == me ? "" : L("Direct message to %@", person.name))
                     }
                 }
                 .padding(6)
@@ -194,9 +194,9 @@ struct JoinBar: View {
 
     var body: some View {
         HStack {
-            Text("Du liest #\(title) mit.").foregroundStyle(.secondary)
+            Text(L("You are reading #%@.", title)).foregroundStyle(.secondary)
             Spacer()
-            Button("Beitreten") { model.engine.join(channel: channel) }.buttonStyle(.borderedProminent)
+            Button(L("Join")) { model.engine.join(channel: channel) }.buttonStyle(.borderedProminent)
         }
         .padding(14)
         .background(.bar)
@@ -211,13 +211,13 @@ struct ThreadPane: View {
             VStack(spacing: 0) {
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Thread").font(.headline)
+                        Text(L("Thread")).font(.headline)
                         Text(thread.topic).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button { model.engine.closeThread() } label: { Image(systemName: "xmark") }
                         .buttonStyle(.borderless)
-                        .help("Thread schließen (Esc)")
+                        .help(L("Close thread (Esc)"))
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
@@ -327,7 +327,7 @@ struct MessageList: View {
                     }
                     .buttonStyle(Springy())
                     .padding(.bottom, 12)
-                    .help("Zu den neuesten Nachrichten")
+                    .help(L("Jump to the newest messages"))
                     .transition(Motion.reduced ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -375,7 +375,7 @@ struct NewerPill: View {
         HStack(spacing: 6) {
             Image(systemName: "arrow.down").font(.system(size: 11, weight: .bold))
             if unseen > 0 {
-                Text(unseen == 1 ? "1 neue Nachricht" : "\(unseen) neue Nachrichten")
+                Text(L(count: Int(unseen), "%@ new messages"))
                     .contentTransition(.numericText())
                     .transition(.opacity)
             }
@@ -400,8 +400,8 @@ struct ConversationStart: View {
             Text(conv.kind == .direct || conv.kind == .group ? conv.title : "#\(conv.title)")
                 .font(.title.weight(.bold))
             Text(conv.kind == .direct || conv.kind == .group
-                ? "Das ist der Anfang eurer Direktnachrichten."
-                : "Das ist der Anfang von #\(conv.title). \(conv.topic)")
+                ? L("This is the beginning of your direct messages.")
+                : L("This is the beginning of %1$@. %2$@", "#" + conv.title, conv.topic))
                 .foregroundStyle(.secondary)
         }
         .padding(.horizontal, 20)
@@ -415,7 +415,7 @@ struct ThreadDivider: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(count == 1 ? "1 Antwort" : "\(count) Antworten").font(.caption).foregroundStyle(.secondary)
+            Text(L(count: Int(count), "%@ replies")).font(.caption).foregroundStyle(.secondary)
             VStack { Divider() }
         }
         .padding(.horizontal, 16)
@@ -449,7 +449,7 @@ struct UnreadDivider: View {
     var body: some View {
         HStack(spacing: 8) {
             Rectangle().fill(Color.red.opacity(0.7)).frame(height: 1)
-            Text("Neu").font(.caption.weight(.bold)).foregroundStyle(.red)
+            Text(L("New")).font(.caption.weight(.bold)).foregroundStyle(.red)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
@@ -542,7 +542,7 @@ struct MessageRow: View, Equatable {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(message.bot ?? message.author.name).font(.system(size: 13, weight: .semibold))
             if message.bot != nil {
-                Text("App").font(.caption2.weight(.semibold)).padding(.horizontal, 4).background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
+                Text(L("App")).font(.caption2.weight(.semibold)).padding(.horizontal, 4).background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
             }
             Text(message.time).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             if message.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.orange) }
@@ -556,23 +556,23 @@ struct MessageRow: View, Equatable {
                 model.editing = nil
             }, cancel: { model.editing = nil })
         } else if message.deleted {
-            Text("Diese Nachricht wurde gelöscht.").italic().foregroundStyle(.secondary)
+            Text(L("This message was deleted.")).italic().foregroundStyle(.secondary)
         } else {
             HStack(alignment: .lastTextBaseline, spacing: 4) {
                 RichText(spans: message.spans)
                     .foregroundStyle(message.notice ? .secondary : .primary)
-                if message.edited { Text("(bearbeitet)").font(.caption).foregroundStyle(.tertiary) }
+                if message.edited { Text(L("(edited)")).font(.caption).foregroundStyle(.tertiary) }
             }
         }
         if let url = message.meetingUrl, let link = URL(string: url) {
-            Link(destination: link) { Label("Beitreten", systemImage: "video.fill") }
+            Link(destination: link) { Label(L("Join"), systemImage: "video.fill") }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
         }
         ForEach(message.files, id: \.id) { file in
             Button { model.engine.openFile(id: file.id, name: file.name) } label: { FileCard(file: file) }
                 .buttonStyle(.plain)
-                .help("Öffnen")
+                .help(L("Open"))
         }
         ForEach(message.links, id: \.url) { link in LinkCard(link: link) }
         if !message.reactions.isEmpty { Reactions(message: message) }
@@ -580,7 +580,7 @@ struct MessageRow: View, Equatable {
             Button { model.engine.openThread(message: message.id) } label: {
                 HStack(spacing: 6) {
                     ForEach(message.repliers.prefix(3), id: \.id) { p in Avatar(person: p, size: 18) }
-                    Text(message.replies == 1 ? "1 Antwort" : "\(message.replies) Antworten")
+                    Text(L(count: Int(message.replies), "%@ replies"))
                         .font(.callout.weight(.semibold))
                         .foregroundStyle(Color.accentColor)
                     if let last = message.lastReply { Text(last).font(.caption).foregroundStyle(.secondary) }
@@ -590,7 +590,7 @@ struct MessageRow: View, Equatable {
             .padding(.top, 2)
         }
         if let echo = message.echoOf, !thread {
-            Button("Im Thread ansehen") { model.engine.openThread(message: echo) }
+            Button(L("View in thread")) { model.engine.openThread(message: echo) }
                 .buttonStyle(.link)
                 .font(.caption)
         }
@@ -601,12 +601,12 @@ struct MessageRow: View, Equatable {
         switch message.delivery {
         case .delivered, .sending: EmptyView()
         case .waiting:
-            Label("Wird gesendet, sobald die Verbindung da ist", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
+            Label(L("Sends as soon as you are connected"), systemImage: "clock").font(.caption).foregroundStyle(.secondary)
         case .failed(let reason):
             HStack(spacing: 8) {
                 Label(reason, systemImage: "exclamationmark.circle.fill").foregroundStyle(.red)
-                Button("Erneut senden") { model.engine.retry(key: message.id) }.buttonStyle(.link)
-                Button("Verwerfen") { model.engine.discard(key: message.id) }.buttonStyle(.link)
+                Button(L("Send again")) { model.engine.retry(key: message.id) }.buttonStyle(.link)
+                Button(L("Discard")) { model.engine.discard(key: message.id) }.buttonStyle(.link)
             }
             .font(.caption)
         }
@@ -624,11 +624,11 @@ struct Toolbar: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(quickReactions().prefix(3), id: \.self) { emoji in
-                ToolButton(help: "Mit \(emoji) reagieren") { Text(emoji).font(.system(size: 14)) } action: {
+                ToolButton(help: L("React with %@", emoji)) { Text(emoji).font(.system(size: 14)) } action: {
                     model.engine.react(message: message.id, emoji: emoji)
                 }
             }
-            ToolButton(help: "Reaktion hinzufügen") { Image(systemName: "face.smiling") } action: { picking = true }
+            ToolButton(help: L("Add reaction")) { Image(systemName: "face.smiling") } action: { picking = true }
                 .popover(isPresented: $picking, arrowEdge: .top) {
                     EmojiPicker { emoji in
                         model.engine.react(message: message.id, emoji: emoji)
@@ -636,23 +636,23 @@ struct Toolbar: View {
                     }
                 }
             if !thread {
-                ToolButton(help: "Im Thread antworten") { Image(systemName: "bubble.left") } action: {
+                ToolButton(help: L("Reply in thread")) { Image(systemName: "bubble.left") } action: {
                     model.engine.openThread(message: message.id)
                 }
             }
             Menu {
-                Button("Text kopieren") {
+                Button(L("Copy text")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(message.spans.map(\.text).joined(), forType: .string)
                 }
-                Button(message.pinned ? "Nicht mehr anheften" : "Anheften") { model.engine.pin(message: message.id, pinned: !message.pinned) }
+                Button(message.pinned ? L("Unpin") : L("Pin")) { model.engine.pin(message: message.id, pinned: !message.pinned) }
                 if model.assistant.available && !message.notice {
-                    Button("\(model.assistant.name) dazu fragen") { model.engine.askAssistantAbout(message: message.id) }
+                    Button(L("Ask %@ about it", model.assistant.name)) { model.engine.askAssistantAbout(message: message.id) }
                 }
                 if message.mine && !message.notice {
                     Divider()
-                    Button("Bearbeiten", action: edit)
-                    Button("Löschen", role: .destructive) { model.engine.delete(message: message.id) }
+                    Button(L("Edit"), action: edit)
+                    Button(L("Delete"), role: .destructive) { model.engine.delete(message: message.id) }
                 }
             } label: {
                 Image(systemName: "ellipsis").frame(width: 28, height: 26)
@@ -843,8 +843,8 @@ struct EditBox: View {
                     return .handled
                 }
             HStack {
-                Button("Abbrechen", action: cancel)
-                Button("Speichern") { save(text) }.buttonStyle(.borderedProminent)
+                Button(L("Cancel"), action: cancel)
+                Button(L("Save")) { save(text) }.buttonStyle(.borderedProminent)
             }
             .controlSize(.small)
         }

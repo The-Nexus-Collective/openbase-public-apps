@@ -32,7 +32,7 @@ internal sealed class Composer : UserControl
         IsSpellCheckEnabled = true,
     };
     private readonly Button send;
-    private readonly CheckBox also = new() { Content = "Auch an den Kanal senden", FontSize = 12, MinWidth = 0, Margin = new Thickness(6, 0, 0, 0) };
+    private readonly CheckBox also = new() { Content = L("Also send to the channel"), FontSize = 12, MinWidth = 0, Margin = new Thickness(6, 0, 0, 0) };
     private readonly ListView mentions = new() { SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true, MaxHeight = 260 };
     private readonly Border mentionPanel;
     private readonly Grid formatBar = new() { Visibility = Visibility.Collapsed, Padding = new Thickness(2, 0, 2, 4) };
@@ -61,7 +61,7 @@ internal sealed class Composer : UserControl
             IsEnabled = false,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        ToolTipService.SetToolTip(send, "Senden (Enter)");
+        ToolTipService.SetToolTip(send, L("Send (Enter)"));
         send.Click += (_, _) => Send();
         Ui.Springy(send);
         box.Fades(0.25);
@@ -106,7 +106,7 @@ internal sealed class Composer : UserControl
             Background = clear,
             BorderThickness = new Thickness(0),
         };
-        ToolTipService.SetToolTip(formatToggle, "Formatierung");
+        ToolTipService.SetToolTip(formatToggle, L("Formatting"));
         formatToggle.Click += (_, _) =>
         {
             formatBar.Visibility = formatToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -114,14 +114,14 @@ internal sealed class Composer : UserControl
         };
         tools.Children.Add(formatToggle);
         tools.Children.Add(EmojiButton());
-        tools.Children.Add(Ui.IconButton("\uE910", "Person erwähnen (@)", () =>
+        tools.Children.Add(Ui.IconButton("\uE910", L("Mention someone (@)"), () =>
         {
             box.Text += box.Text.Length == 0 || box.Text.EndsWith(' ') || box.Text.EndsWith('\r') ? "@" : " @";
             box.SelectionStart = box.Text.Length;
             FocusText();
         }, 13));
         tools.Children.Add(new Border { Width = 1, Height = 16, Background = Ui.Divider, Margin = new Thickness(4, 0, 4, 0) });
-        tools.Children.Add(Ui.IconButton("\uE714", "Besprechung starten", () => Model.Current.Engine.StartMeeting(), 13));
+        tools.Children.Add(Ui.IconButton("\uE714", L("Start meeting"), () => Model.Current.Engine.StartMeeting(), 13));
         if (thread) tools.Children.Add(also);
 
         var bottom = new Grid { Margin = new Thickness(0, 2, 0, 0) };
@@ -178,19 +178,19 @@ internal sealed class Composer : UserControl
         }
         void Gap() => row.Children.Add(new Border { Width = 1, Height = 16, Background = Ui.Divider, Margin = new Thickness(3, 0, 3, 0) });
 
-        Add(Letter("B", t => t.FontWeight = FontWeights.Bold), "Fett (Strg+B)", Format.Bold);
-        Add(Letter("I", t => t.FontStyle = Windows.UI.Text.FontStyle.Italic), "Kursiv (Strg+I)", Format.Italic);
-        Add(Letter("S", t => t.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough), "Durchgestrichen (Strg+Umschalt+X)", Format.Strike);
+        Add(Letter("B", t => t.FontWeight = FontWeights.Bold), L("Bold (Ctrl+B)"), Format.Bold);
+        Add(Letter("I", t => t.FontStyle = Windows.UI.Text.FontStyle.Italic), L("Italic (Ctrl+I)"), Format.Italic);
+        Add(Letter("S", t => t.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough), L("Strikethrough (Ctrl+Shift+X)"), Format.Strike);
         Gap();
-        Add(Ui.Icon("\uE71B", 14), "Link (Strg+Umschalt+U)", Format.Link);
+        Add(Ui.Icon("\uE71B", 14), L("Link (Ctrl+Shift+U)"), Format.Link);
         Gap();
-        Add(Letter("1.", t => t.FontSize = 13), "Nummerierte Liste (Strg+Umschalt+7)", Format.Numbered);
-        Add(Letter("•", t => t.FontSize = 16), "Aufzählung (Strg+Umschalt+8)", Format.Bullet);
+        Add(Letter("1.", t => t.FontSize = 13), L("Numbered list (Ctrl+Shift+7)"), Format.Numbered);
+        Add(Letter("•", t => t.FontSize = 16), L("Bulleted list (Ctrl+Shift+8)"), Format.Bullet);
         Gap();
-        Add(Letter("\u201C", t => t.FontSize = 18), "Zitat (Strg+Umschalt+9)", Format.Quote);
+        Add(Letter("\u201C", t => t.FontSize = 18), L("Quote (Ctrl+Shift+9)"), Format.Quote);
         Gap();
-        Add(Ui.Icon("\uE943", 14), "Code (Strg+Umschalt+C)", Format.Code);
-        Add(Letter("{ }", t => t.FontFamily = new FontFamily("Cascadia Mono, Consolas")), "Codeblock (Strg+Alt+Umschalt+C)", Format.CodeBlock);
+        Add(Ui.Icon("\uE943", 14), L("Code (Ctrl+Shift+C)"), Format.Code);
+        Add(Letter("{ }", t => t.FontFamily = new FontFamily("Cascadia Mono, Consolas")), L("Code block (Ctrl+Alt+Shift+C)"), Format.CodeBlock);
         formatBar.Children.Add(row);
     }
 
@@ -207,11 +207,11 @@ internal sealed class Composer : UserControl
             BorderThickness = new Thickness(0),
             Margin = new Thickness(2, 0, 4, 0),
         };
-        ToolTipService.SetToolTip(add, "Anhängen");
+        ToolTipService.SetToolTip(add, L("Attach"));
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.TopEdgeAlignedLeft };
-        var upload = new MenuFlyoutItem { Text = "Datei vom Computer hochladen …", Icon = new FontIcon { Glyph = "\uE898" }, KeyboardAcceleratorTextOverride = "Strg+O" };
+        var upload = new MenuFlyoutItem { Text = L("Upload a file from the computer …"), Icon = new FontIcon { Glyph = "\uE898" }, KeyboardAcceleratorTextOverride = KeyNames("Ctrl+O") };
         upload.Click += (_, _) => _ = ChooseFiles();
-        var snippet = new MenuFlyoutItem { Text = "Text-Snippet", Icon = new FontIcon { Glyph = "\uE943" }, KeyboardAcceleratorTextOverride = "Strg+Alt+Umschalt+C" };
+        var snippet = new MenuFlyoutItem { Text = L("Text snippet"), Icon = new FontIcon { Glyph = "\uE943" }, KeyboardAcceleratorTextOverride = KeyNames("Ctrl+Alt+Shift+C") };
         snippet.Click += (_, _) => Apply(Format.CodeBlock);
         menu.Items.Add(upload);
         menu.Items.Add(snippet);
@@ -221,7 +221,7 @@ internal sealed class Composer : UserControl
 
     private Button EmojiButton()
     {
-        var emoji = Ui.IconButton("\uE76E", "Emoji", () => { }, 13);
+        var emoji = Ui.IconButton("\uE76E", L("Emoji"), () => { }, 13);
         var flyout = new Flyout();
         var grid = new GridView { MaxWidth = 320, MaxHeight = 260, SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true };
         foreach (var e in Ui.Emoji) grid.Items.Add(new TextBlock { Text = e, FontSize = 22, Width = 30, TextAlignment = TextAlignment.Center });
@@ -319,8 +319,8 @@ internal sealed class Composer : UserControl
 
         var status = file.State switch
         {
-            AttachmentState.Uploading => Ui.Label("Wird hochgeladen …", 11, Ui.Secondary),
-            AttachmentState.Failed => Ui.Label(file.Error ?? "Hochladen fehlgeschlagen", 11, new SolidColorBrush(Colors.IndianRed)),
+            AttachmentState.Uploading => Ui.Label(L("Uploading …"), 11, Ui.Secondary),
+            AttachmentState.Failed => Ui.Label(file.Error ?? L("Upload failed"), 11, new SolidColorBrush(Colors.IndianRed)),
             _ => Ui.Label(file.Size, 11, Ui.Secondary),
         };
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, MaxWidth = 170 };
@@ -329,7 +329,7 @@ internal sealed class Composer : UserControl
         text.Children.Add(name);
         text.Children.Add(status);
 
-        var remove = Ui.IconButton("\uE711", "Entfernen", () => Model.Current.Engine.RemoveAttachment(thread, file.Id), 10);
+        var remove = Ui.IconButton("\uE711", L("Remove"), () => Model.Current.Engine.RemoveAttachment(thread, file.Id), 10);
         remove.VerticalAlignment = VerticalAlignment.Center;
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -357,7 +357,7 @@ internal sealed class Composer : UserControl
     private void Enable()
     {
         send.IsEnabled = (Trimmed.Length > 0 || files.Length > 0) && !Refused;
-        ToolTipService.SetToolTip(send, Refused ? "Nimm die Datei heraus, die nicht mitgehen kann" : "Senden (Enter)");
+        ToolTipService.SetToolTip(send, Refused ? L("Remove the file that cannot be sent") : L("Send (Enter)"));
     }
 
     private void Changed()
@@ -528,7 +528,7 @@ internal sealed class Composer : UserControl
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Anhängen";
+        e.DragUIOverride.Caption = L("Attach");
         e.Handled = true;
         frame.BorderBrush = Ui.Accent;
     }
@@ -570,7 +570,7 @@ internal sealed class Composer : UserControl
             var decoder = await BitmapDecoder.CreateAsync(source);
             var pixels = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
             var folder = await StorageFolder.GetFolderFromPathAsync(Path.GetTempPath());
-            var file = await folder.CreateFileAsync($"Bild {DateTime.Now:yyyy-MM-dd 'um' HH.mm.ss}.png", CreationCollisionOption.GenerateUniqueName);
+            var file = await folder.CreateFileAsync(L("Image %@", DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss")) + ".png", CreationCollisionOption.GenerateUniqueName);
             using (var target = await file.OpenAsync(FileAccessMode.ReadWrite))
             {
                 var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, target);

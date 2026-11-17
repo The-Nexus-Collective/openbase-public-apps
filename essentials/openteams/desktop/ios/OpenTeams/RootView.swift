@@ -92,24 +92,24 @@ struct SignInView: View {
                 .frame(width: 96, height: 96)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
-            Text("Willkommen bei OpenTeams")
+            Text(L("Welcome to OpenTeams"))
                 .font(.title.weight(.semibold))
                 .multilineTextAlignment(.center)
-            Text("Kanäle, Direktnachrichten und Threads deines Workspace.")
+            Text(L("Channels, direct messages and threads of your workspace."))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Spacer()
             if model.account.phase == .signingIn {
                 HStack(spacing: 10) {
                     ProgressView()
-                    Text("Anmeldung läuft …").foregroundStyle(.secondary)
+                    Text(L("Signing in …")).foregroundStyle(.secondary)
                 }
                 .frame(height: 50)
             } else {
                 Button {
                     model.signIn()
                 } label: {
-                    Text("Mit Openbase anmelden")
+                    Text(L("Sign in with Openbase"))
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)

@@ -80,6 +80,23 @@ The iPhone and iPad app is built for the feel of a native messenger, not of a we
 The demo tour in the simulator (`screens.sh ios-simulator`) keeps screenshots and writes the time
 from start to first frame and the late frames while it scrolls through the open conversation to `tour.txt`.
 
+## Languages
+
+The apps speak English, German, Polish and Norwegian (Bokmål), whichever the system asks for first,
+and English otherwise. Each app keeps its words in tables keyed by the English text and looks them
+up with `L("…")`, or `L(count: n, "…")` for words that change with a count (`|one`, `|few` for
+Polish, `|other`):
+
+- iOS: `ios/Shared/<lang>.lproj/Localizable.strings` (app and share extension)
+- macOS: `macos/Resources/<lang>.lproj/Localizable.strings`
+- Windows: `windows/Strings.resx` (English) and `windows/Strings.<lang>.resx`; `OPENTEAMS_LANGUAGE`
+  sets the language for a run
+
+At start each app tells the engine the language it picked (`set_language`); the engine's own
+words (dates, names, sections, errors, the assistant) live in `engine/src/lang.rs`. `check-words.py`
+checks in CI that every key is in every language with the same places (`%@`, `%1$@`). The sample
+workspace and its tour stay in German, and so do its screenshots.
+
 ## Layout
 
 | Path | What |

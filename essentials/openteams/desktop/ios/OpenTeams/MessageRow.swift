@@ -60,7 +60,7 @@ struct MessageRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(message.bot ?? message.author.name).font(.subheadline.weight(.semibold)).lineLimit(1)
             if message.bot != nil {
-                Text("App").font(.caption2.weight(.semibold)).padding(.horizontal, 4).background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
+                Text(L("App")).font(.caption2.weight(.semibold)).padding(.horizontal, 4).background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
             }
             Text(message.time).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             if message.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.orange) }
@@ -69,15 +69,15 @@ struct MessageRow: View {
 
     @ViewBuilder private var content: some View {
         if message.deleted {
-            Text("Diese Nachricht wurde gelöscht.").italic().foregroundStyle(.secondary)
+            Text(L("This message was deleted.")).italic().foregroundStyle(.secondary)
         } else if !message.spans.isEmpty {
-            (RichText.text(message.spans) + Text(message.edited ? "  (bearbeitet)" : "").font(.caption).foregroundColor(.secondary))
+            (RichText.text(message.spans) + Text(message.edited ? "  " + L("(edited)") : "").font(.caption).foregroundColor(.secondary))
                 .foregroundStyle(message.notice ? .secondary : .primary)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
         if let url = message.meetingUrl, let link = URL(string: url) {
-            Link(destination: link) { Label("Beitreten", systemImage: "video.fill").font(.subheadline.weight(.semibold)) }
+            Link(destination: link) { Label(L("Join"), systemImage: "video.fill").font(.subheadline.weight(.semibold)) }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
         }
@@ -91,7 +91,7 @@ struct MessageRow: View {
             Button { model.engine.openThread(message: message.id) } label: {
                 HStack(spacing: 6) {
                     ForEach(message.repliers.prefix(3), id: \.id) { p in Avatar(person: p, size: 20) }
-                    Text(message.replies == 1 ? "1 Antwort" : "\(message.replies) Antworten")
+                    Text(L(count: Int(message.replies), "%@ replies"))
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Color.accentColor)
                     if let last = message.lastReply { Text(last).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
@@ -102,7 +102,7 @@ struct MessageRow: View {
             .buttonStyle(.plain)
         }
         if let echo = message.echoOf, !thread {
-            Button("Im Thread ansehen") { model.engine.openThread(message: echo) }
+            Button(L("View in thread")) { model.engine.openThread(message: echo) }
                 .font(.caption)
         }
         delivery
@@ -112,13 +112,13 @@ struct MessageRow: View {
         switch message.delivery {
         case .delivered, .sending: EmptyView()
         case .waiting:
-            Label("Wird gesendet, sobald die Verbindung da ist", systemImage: "clock").font(.caption).foregroundStyle(.secondary)
+            Label(L("Sends as soon as you are connected"), systemImage: "clock").font(.caption).foregroundStyle(.secondary)
         case .failed(let reason):
             VStack(alignment: .leading, spacing: 4) {
                 Label(reason, systemImage: "exclamationmark.circle.fill").foregroundStyle(.red)
                 HStack(spacing: 14) {
-                    Button("Erneut senden") { model.engine.retry(key: message.id) }
-                    Button("Verwerfen", role: .destructive) { model.engine.discard(key: message.id) }
+                    Button(L("Send again")) { model.engine.retry(key: message.id) }
+                    Button(L("Discard"), role: .destructive) { model.engine.discard(key: message.id) }
                 }
                 .buttonStyle(.borderless)
             }
@@ -153,7 +153,7 @@ struct UnreadDivider: View {
     var body: some View {
         HStack(spacing: 8) {
             Rectangle().fill(Color.red.opacity(0.7)).frame(height: 1)
-            Text("Neu").font(.caption.weight(.bold)).foregroundStyle(.red)
+            Text(L("New")).font(.caption.weight(.bold)).foregroundStyle(.red)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 4)
@@ -165,7 +165,7 @@ struct ThreadDivider: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(count == 1 ? "1 Antwort" : "\(count) Antworten").font(.caption).foregroundStyle(.secondary)
+            Text(L(count: Int(count), "%@ replies")).font(.caption).foregroundStyle(.secondary)
             Rectangle().fill(.separator).frame(height: 0.5)
         }
         .padding(.horizontal, 14)
@@ -179,7 +179,7 @@ struct ConversationStart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(conv.heading).font(.title2.weight(.bold))
-            Text(conv.direct ? "Das ist der Anfang eurer Direktnachrichten." : "Das ist der Anfang von \(conv.heading). \(conv.topic)")
+            Text(conv.direct ? L("This is the beginning of your direct messages.") : L("This is the beginning of %1$@. %2$@", conv.heading, conv.topic))
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -219,7 +219,7 @@ struct SkeletonRows: View {
             guard !UIAccessibility.isReduceMotionEnabled else { return }
             withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { dim = true }
         }
-        .accessibilityLabel("Wird geladen")
+        .accessibilityLabel(L("Loading"))
     }
 }
 

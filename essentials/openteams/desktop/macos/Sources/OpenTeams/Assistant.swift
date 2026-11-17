@@ -27,7 +27,7 @@ struct RunningDot: View {
                 guard !Motion.reduced else { on = true; return }
                 withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { on = true }
             }
-            .help("Antwort wird geschrieben")
+            .help(L("Writing a reply"))
     }
 }
 
@@ -43,7 +43,7 @@ struct WaitingBadge: View {
             .padding(.horizontal, 5)
             .frame(minWidth: 17, minHeight: 17)
             .background(Color.orange, in: Capsule())
-            .help(count == 1 ? "Eine Änderung wartet auf deine Entscheidung" : "\(count) Änderungen warten auf deine Entscheidung")
+            .help(L(count: Int(count), "%@ changes wait for your decision"))
     }
 }
 
@@ -70,25 +70,25 @@ struct AssistantSidebarRows: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(shown ? "Chats ausblenden" : "Chats einblenden")
+                .help(shown ? L("Hide chats") : L("Show chats"))
             }
         }
         .tag(AppModel.assistantTag(nil))
         .contextMenu {
-            Button("Neuer Chat") { model.engine.newAssistantChat() }
-            Button("Alle Chats …") { model.engine.allAssistantChats() }
+            Button(L("New chat")) { model.engine.newAssistantChat() }
+            Button(L("All chats …")) { model.engine.allAssistantChats() }
         }
         if shown {
             ForEach(a.chats.prefix(Self.recent), id: \.id) { chat in
                 AssistantChatLine(chat: chat).tag(AppModel.assistantTag(chat.id))
             }
-            Label("Neuer Chat", systemImage: "square.and.pencil")
+            Label(L("New chat"), systemImage: "square.and.pencil")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .padding(.leading, 28)
                 .tag(AppModel.assistantNew)
             if !a.chats.isEmpty {
-                Label("Alle Chats …", systemImage: "list.bullet")
+                Label(L("All chats …"), systemImage: "list.bullet")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .padding(.leading, 28)
@@ -148,18 +148,18 @@ struct AssistantChatPane: View {
                 Image(systemName: beside ? "arrow.up.left.and.arrow.down.right" : "square.and.pencil").font(.system(size: 13, weight: .medium)).frame(width: 30, height: 26).contentShape(Rectangle())
             }
             .buttonStyle(HeaderButton())
-            .help(beside ? "Groß als Chat öffnen" : "Neuer Chat")
+            .help(beside ? L("Open large as a chat") : L("New chat"))
             .opacity(beside && a.chat.id == nil ? 0 : 1)
             if !beside {
                 Button { model.engine.allAssistantChats() } label: {
                     Image(systemName: "list.bullet").font(.system(size: 13, weight: .medium)).frame(width: 30, height: 26).contentShape(Rectangle())
                 }
                 .buttonStyle(HeaderButton())
-                .help("Alle Chats")
+                .help(L("All chats"))
             } else {
                 Button { model.engine.closeAssistant() } label: { Image(systemName: "xmark") }
                     .buttonStyle(.borderless)
-                    .help("Assistent schließen (⌘J)")
+                    .help(L("Close assistant (⌘J)"))
             }
         }
         .padding(.horizontal, 16)
@@ -168,10 +168,10 @@ struct AssistantChatPane: View {
 
     private func subtitle(_ a: AssistantView) -> String {
         if beside {
-            if let c = a.chat.context { return "Sieht \(c) mit dir" }
-            return "Dein Assistent"
+            if let c = a.chat.context { return L("Sees %@ with you", c) }
+            return L("Your assistant")
         }
-        return "Mit \(a.name) · nur für dich sichtbar"
+        return L("With %@ · only visible to you", a.name)
     }
 }
 
@@ -225,18 +225,18 @@ struct AssistantIntro: View {
 
     private var starts: [String] {
         if beside, context != nil {
-            return ["Fass das Wichtigste zusammen", "Was ist hier noch offen?", "Entwirf eine Antwort auf die letzte Nachricht"]
+            return [L("Summarise the most important points"), L("What is still open here?"), L("Draft a reply to the last message")]
         }
-        return ["Was kannst du für mich tun?", "Was habe ich verpasst?"]
+        return [L("What can you do for me?"), L("What did I miss?")]
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             AssistantMark(size: 36)
-            Text(beside ? "Frag \(name) zu \(context ?? "diesem Gespräch")" : "Chat mit \(name)").font(.title3.weight(.semibold))
+            Text(beside ? L("Ask %1$@ about %2$@", name, context ?? L("this conversation")) : L("Chat with %@", name)).font(.title3.weight(.semibold))
             Text(beside
-                ? "\(name) sieht, was hier steht, fasst zusammen und schreibt Entwürfe in dein Eingabefeld. Abschicken tust du."
-                : "Derselbe Assistent wie im Web, mit deinen Rechten. Was er ändern möchte, fragt er dich vorher.")
+                ? L("%@ sees what is here, summarises and writes drafts into your message field. You send them.", name)
+                : L("The same assistant as on the web, with your permissions. It asks you before it changes anything."))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             FlowLayout(spacing: 6) {
@@ -329,15 +329,15 @@ struct PendingCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("\(name) möchte etwas ändern", systemImage: "hand.raised.fill")
+            Label(L("%@ would like to change something", name), systemImage: "hand.raised.fill")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.orange)
             Text(pending.summary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 if pending.deciding { ProgressView().controlSize(.small) }
-                Button("Ablehnen") { model.engine.decideAssistant(action: pending.id, approve: false) }
-                Button("Erlauben") { model.engine.decideAssistant(action: pending.id, approve: true) }
+                Button(L("Decline")) { model.engine.decideAssistant(action: pending.id, approve: false) }
+                Button(L("Allow")) { model.engine.decideAssistant(action: pending.id, approve: true) }
                     .buttonStyle(.borderedProminent)
             }
             .disabled(pending.deciding)
@@ -371,7 +371,7 @@ struct AssistantInput: View {
                         .background(Color.secondary, in: RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
-                .help("Anhalten")
+                .help(L("Stop"))
             } else {
                 Button(action: send) {
                     Image(systemName: "arrow.up")
@@ -382,7 +382,7 @@ struct AssistantInput: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSend)
-                .help("Senden (↩)")
+                .help(L("Send (↩)"))
             }
         }
         .padding(.horizontal, 10)
@@ -426,9 +426,9 @@ struct AssistantAllChats: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 AssistantMark(size: 26)
-                Text("Chats mit \(a.name)").font(.system(size: 14, weight: .semibold))
+                Text(L("Chats with %@", a.name)).font(.system(size: 14, weight: .semibold))
                 Spacer()
-                Button { model.engine.newAssistantChat() } label: { Label("Neuer Chat", systemImage: "square.and.pencil") }
+                Button { model.engine.newAssistantChat() } label: { Label(L("New chat"), systemImage: "square.and.pencil") }
                     .buttonStyle(.bordered)
             }
             .padding(.horizontal, 16)
@@ -436,7 +436,7 @@ struct AssistantAllChats: View {
             Divider()
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Chats durchsuchen", text: $query).textFieldStyle(.plain).focused($focused)
+                TextField(L("Search chats"), text: $query).textFieldStyle(.plain).focused($focused)
                 if a.searching { ProgressView().controlSize(.small) }
             }
             .padding(.horizontal, 10)
@@ -451,7 +451,7 @@ struct AssistantAllChats: View {
                             .buttonStyle(.plain)
                     }
                     if rows.isEmpty && !a.searching {
-                        Text(query.isEmpty ? "Noch keine Chats" : "Nichts gefunden").foregroundStyle(.secondary).padding(30)
+                        Text(query.isEmpty ? L("No chats yet") : L("Nothing found")).foregroundStyle(.secondary).padding(30)
                     }
                 }
                 .padding(.horizontal, 10)
@@ -460,7 +460,7 @@ struct AssistantAllChats: View {
             }
         }
         .background(.background)
-        .navigationTitle("Chats")
+        .navigationTitle(L("Chats"))
         .onChange(of: query) { _, q in
             Task {
                 try? await Task.sleep(for: .milliseconds(200))

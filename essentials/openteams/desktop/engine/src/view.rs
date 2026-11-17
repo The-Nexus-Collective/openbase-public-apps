@@ -8,7 +8,7 @@ use openbase_desktop::AppPerson;
 
 use crate::model::{self, ChannelRow, Extras, Message, Piece, Sidebar};
 use crate::outbox::{ConvKey, Pending, State};
-use crate::time;
+use crate::{lang, time};
 
 /// Messages of one author closer together than this are drawn as one group.
 pub const GROUP_SECONDS: i64 = 5 * 60;
@@ -520,22 +520,23 @@ impl Ctx<'_> {
         }
     }
 
-    /// The names of a list of people as a sentence: "Anna", "Anna und Ben", "Anna, Ben und 3 weitere".
+    /// The names of a list of people as a sentence: "Anna", "Anna and Ben", "Anna, Ben and 3 more".
     pub fn names(&self, ids: &[String]) -> String {
-        let names: Vec<String> = ids.iter().map(|p| if p == self.me { "Du".into() } else { self.name_of(p) }).collect();
+        let t = lang::t();
+        let names: Vec<String> = ids.iter().map(|p| if p == self.me { t.you.into() } else { self.name_of(p) }).collect();
         match names.as_slice() {
             [] => String::new(),
             [a] => a.clone(),
-            [a, b] => format!("{a} und {b}"),
-            [a, b, c] => format!("{a}, {b} und {c}"),
-            [a, b, rest @ ..] => format!("{a}, {b} und {} weitere", rest.len()),
+            [a, b] => lang::fill(t.two_names, &[("a", a), ("b", b)]),
+            [a, b, c] => lang::fill(t.three_names, &[("a", a), ("b", b), ("c", c)]),
+            [a, b, rest @ ..] => lang::fill(t.names_and_more, &[("a", a), ("b", b), ("n", &rest.len().to_string())]),
         }
     }
 
     pub fn title_of(&self, row: &ChannelRow) -> String {
         if row.is_direct() {
             let others: Vec<String> = row.people.iter().filter(|p| *p != self.me).cloned().collect();
-            if others.is_empty() { "Du".into() } else { others.iter().map(|p| self.name_of(p)).collect::<Vec<_>>().join(", ") }
+            if others.is_empty() { lang::t().you.into() } else { others.iter().map(|p| self.name_of(p)).collect::<Vec<_>>().join(", ") }
         } else {
             row.name.clone()
         }
@@ -597,7 +598,8 @@ pub fn sidebar(ctx: &Ctx, workspace: &str, selected: Option<&str>) -> SidebarVie
         selected: selected == Some(r.id.as_str()),
         person: (r.is_direct() && r.people.len() == 1).then(|| ctx.person(&r.people[0])),
     };
-    let sections = [("starred", "Markiert", &s.starred), ("channels", "Kanäle", &s.channels), ("direct", "Direktnachrichten", &s.direct)]
+    let t = lang::t();
+    let sections = [("starred", t.starred, &s.starred), ("channels", t.channels, &s.channels), ("direct", t.direct, &s.direct)]
         .into_iter()
         .filter(|(id, _, rows)| *id != "starred" || !rows.is_empty())
         .map(|(id, title, rows)| SectionView { id: id.into(), title: title.into(), rows: rows.iter().map(row).collect() })
@@ -609,9 +611,9 @@ pub fn typing(ctx: &Ctx, typing: &[String]) -> Option<String> {
     let others: Vec<String> = typing.iter().filter(|p| *p != ctx.me).cloned().collect();
     match others.len() {
         0 => None,
-        1 => Some(format!("{} schreibt …", ctx.name_of(&others[0]))),
-        2 | 3 => Some(format!("{} schreiben …", ctx.names(&others))),
-        _ => Some("Mehrere Personen schreiben …".into()),
+        1 => Some(lang::fill(lang::t().typing_one, &[("name", &ctx.name_of(&others[0]))])),
+        2 | 3 => Some(lang::fill(lang::t().typing_few, &[("names", &ctx.names(&others))])),
+        _ => Some(lang::t().typing_many.into()),
     }
 }
 
@@ -683,8 +685,8 @@ pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date
     let repliers: Vec<PersonView> = m.repliers.iter().flatten().take(4).map(|p| ctx.person(p)).collect();
     let replies = extras.replies.get(&m.id).copied().unwrap_or(if m.last_reply_at.is_some() { repliers.len().max(1) as u32 } else { 0 });
     let last_reply = m.last_reply_at.as_deref().map(|at| match time::day_of(at) {
-        Some(d) if d == today => format!("Letzte Antwort um {}", time::clock(at)),
-        Some(d) => format!("Letzte Antwort {}", time::date_label(d, today)),
+        Some(d) if d == today => lang::fill(lang::t().last_reply_at, &[("time", &time::clock(at))]),
+        Some(d) => lang::fill(lang::t().last_reply_on, &[("day", &time::date_label(d, today))]),
         None => String::new(),
     });
     let files = extras

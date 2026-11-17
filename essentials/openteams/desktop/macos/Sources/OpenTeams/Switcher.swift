@@ -27,7 +27,7 @@ struct Switcher: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "arrow.right.circle").foregroundStyle(.secondary).font(.title3)
-                TextField("Wechseln zu …", text: $query)
+                TextField(L("Switch to …"), text: $query)
                     .textFieldStyle(.plain)
                     .font(.title3)
                     .focused($focused)
@@ -64,7 +64,7 @@ struct Switcher: View {
                 }
             }
             if matches.isEmpty {
-                Text("Nichts gefunden").foregroundStyle(.secondary).padding(20)
+                Text(L("Nothing found")).foregroundStyle(.secondary).padding(20)
             }
         }
         .frame(width: 560)
@@ -188,7 +188,7 @@ struct ChatSwitcherRow: View {
             Text(chat.title)
                 .foregroundStyle(chosen ? .white : .primary)
                 .lineLimit(1)
-            Text("Chat").font(.caption).foregroundStyle(chosen ? .white.opacity(0.8) : .secondary)
+            Text(L("Chat")).font(.caption).foregroundStyle(chosen ? .white.opacity(0.8) : .secondary)
             Spacer()
             if chat.waiting > 0 { WaitingBadge(count: chat.waiting) }
             Text(chat.when).font(.caption).foregroundStyle(chosen ? .white.opacity(0.8) : .secondary)

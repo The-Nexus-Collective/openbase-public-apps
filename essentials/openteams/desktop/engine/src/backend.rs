@@ -222,10 +222,7 @@ pub fn search_path(query: &str, filter: &Value, limit: u32) -> String {
 
 /// What the person reads when a call fails: the app's own sentence where it wrote one.
 pub fn why(e: &ApiError) -> String {
-    match e {
-        ApiError::Status(_, msg) if !msg.is_empty() => msg.clone(),
-        other => other.to_string(),
-    }
+    crate::lang::error(e)
 }
 
 #[cfg(test)]

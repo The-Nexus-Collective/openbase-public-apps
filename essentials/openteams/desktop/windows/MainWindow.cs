@@ -40,10 +40,10 @@ internal sealed partial class MainWindow : Window
     private bool assistantChatsShown = true;
     private AssistantPlace shownPlace = AssistantPlace.Hidden;
     private readonly TextBlock threadTopic = new() { FontSize = 12 };
-    private readonly AutoSuggestBox search = new() { PlaceholderText = "Suchen (Strg+F)", Width = 440, HorizontalAlignment = HorizontalAlignment.Center, QueryIcon = new SymbolIcon(Symbol.Find), UpdateTextOnSelect = false, VerticalAlignment = VerticalAlignment.Center };
+    private readonly AutoSuggestBox search = new() { PlaceholderText = L("Search (Ctrl+F)"), Width = 440, HorizontalAlignment = HorizontalAlignment.Center, QueryIcon = new SymbolIcon(Symbol.Find), UpdateTextOnSelect = false, VerticalAlignment = VerticalAlignment.Center };
     private readonly InfoBar notice = new() { IsClosable = true, Severity = InfoBarSeverity.Informational, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(24) };
     private readonly InfoBar banner = new() { IsClosable = false, Severity = InfoBarSeverity.Warning, Margin = new Thickness(16, 8, 16, 0) };
-    private readonly Button signInButton = new() { Content = "Mit Openbase anmelden", MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Button signInButton = new() { Content = L("Sign in with Openbase"), MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly StackPanel signingIn = new() { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center };
     private bool selecting;
     private string sidebarShape = "";
@@ -119,18 +119,18 @@ internal sealed partial class MainWindow : Window
 
     private static readonly (string Keys, string What)[] Keys =
     [
-        ("Strg+K", "Zu einem Gespräch wechseln"),
-        ("Strg+F", "Suchen"),
-        ("Alt+↑ / Alt+↓", "Vorheriges / nächstes Gespräch"),
-        ("Alt+Umschalt+↑ / ↓", "Vorheriges / nächstes ungelesenes Gespräch"),
-        ("Enter", "Senden"),
-        ("Umschalt+Enter", "Neue Zeile"),
-        ("↑ im leeren Eingabefeld", "Letzte eigene Nachricht bearbeiten"),
-        ("@", "Person erwähnen"),
-        ("Strg+J", "Assistent neben dem Gespräch"),
-        ("Strg+Umschalt+J", "Neuer Chat mit dem Assistenten"),
-        ("Esc", "Thread schließen"),
-        ("Strg+/", "Diese Übersicht"),
+        (KeyNames("Ctrl+K"), L("Switch to a conversation")),
+        (KeyNames("Ctrl+F"), L("Search")),
+        ("Alt+↑ / Alt+↓", L("Previous / next conversation")),
+        (KeyNames("Alt+Shift+↑ / ↓"), L("Previous / next unread conversation")),
+        ("Enter", L("Send")),
+        (KeyNames("Shift+Enter"), L("New line")),
+        (L("↑ in the empty message field"), L("Edit your last message")),
+        ("@", L("Mention someone")),
+        (KeyNames("Ctrl+J"), L("Assistant beside the conversation")),
+        (KeyNames("Ctrl+Shift+J"), L("New chat with the assistant")),
+        ("Esc", L("Close thread")),
+        (KeyNames("Ctrl+/"), L("This overview")),
     ];
 
     private bool showingKeys;
@@ -162,7 +162,7 @@ internal sealed partial class MainWindow : Window
             Grid.SetColumn(what, 1);
             grid.Children.Add(what);
         }
-        var dialog = new ContentDialog { Title = "Tastenkürzel", Content = grid, CloseButtonText = "Fertig", XamlRoot = root.XamlRoot, DefaultButton = ContentDialogButton.Close };
+        var dialog = new ContentDialog { Title = L("Keyboard shortcuts"), Content = grid, CloseButtonText = L("Done"), XamlRoot = root.XamlRoot, DefaultButton = ContentDialogButton.Close };
         try
         {
             await dialog.ShowAsync();
@@ -241,11 +241,11 @@ internal sealed partial class MainWindow : Window
         sideHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         sideHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         sideHeader.Children.Add(workspaceName);
-        var add = Ui.IconButton("\uE710", "Kanal oder Direktnachricht", () => { });
+        var add = Ui.IconButton("\uE710", L("Channel or direct message"), () => { });
         var addMenu = new MenuFlyout();
-        AddItem(addMenu, "Neuer Kanal …", "\uE8F4", NewChannel);
-        AddItem(addMenu, "Direktnachricht …", "\uE8BD", NewDirect);
-        AddItem(addMenu, "Kanäle durchsuchen …", "\uE721", Browse);
+        AddItem(addMenu, L("New channel …"), "\uE8F4", NewChannel);
+        AddItem(addMenu, L("Direct message …"), "\uE8BD", NewDirect);
+        AddItem(addMenu, L("Browse channels …"), "\uE721", Browse);
         add.Flyout = addMenu;
         Grid.SetColumn(add, 1);
         sideHeader.Children.Add(add);
@@ -286,12 +286,12 @@ internal sealed partial class MainWindow : Window
             BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
         };
-        ToolTipService.SetToolTip(people, "Mitglieder anzeigen");
+        ToolTipService.SetToolTip(people, L("Show members"));
         people.Click += (_, _) => ShowPeople(people);
         peopleButton = people;
         Grid.SetColumn(people, 1);
         header.Children.Add(people);
-        var meet = Ui.IconButton("\uE714", "Besprechung starten", () => model.Engine.StartMeeting(), 16);
+        var meet = Ui.IconButton("\uE714", L("Start meeting"), () => model.Engine.StartMeeting(), 16);
         Grid.SetColumn(meet, 2);
         header.Children.Add(meet);
         var assistantContent = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -332,11 +332,11 @@ internal sealed partial class MainWindow : Window
         threadHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         threadHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var threadTitle = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        threadTitle.Children.Add(new TextBlock { Text = "Thread", FontWeight = FontWeights.Bold, FontSize = 15 });
+        threadTitle.Children.Add(new TextBlock { Text = L("Thread"), FontWeight = FontWeights.Bold, FontSize = 15 });
         threadTopic.Foreground = Ui.Secondary;
         threadTitle.Children.Add(threadTopic);
         threadHeader.Children.Add(threadTitle);
-        var close = Ui.IconButton("\uE711", "Thread schließen (Esc)", () => model.Engine.CloseThread());
+        var close = Ui.IconButton("\uE711", L("Close thread (Esc)"), () => model.Engine.CloseThread());
         Grid.SetColumn(close, 1);
         threadHeader.Children.Add(close);
         threadColumn.Children.Add(threadHeader);
@@ -393,13 +393,13 @@ internal sealed partial class MainWindow : Window
     {
         signIn.Background = Ui.Theme("SolidBackgroundFillColorBaseBrush");
         var panel = new StackPanel { Spacing = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        panel.Children.Add(new TextBlock { Text = "Willkommen bei OpenTeams", FontSize = 30, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
-        panel.Children.Add(new TextBlock { Text = "Kanäle, Direktnachrichten und Threads deines Workspace.", Foreground = Ui.Secondary, HorizontalAlignment = HorizontalAlignment.Center });
+        panel.Children.Add(new TextBlock { Text = L("Welcome to OpenTeams"), FontSize = 30, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
+        panel.Children.Add(new TextBlock { Text = L("Channels, direct messages and threads of your workspace."), Foreground = Ui.Secondary, HorizontalAlignment = HorizontalAlignment.Center });
         signInButton.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         signInButton.Click += (_, _) => model.Engine.SignIn();
         panel.Children.Add(signInButton);
         signingIn.Children.Add(new ProgressRing { IsActive = true, Width = 18, Height = 18 });
-        signingIn.Children.Add(new TextBlock { Text = "Melde dich im Browser an …", Foreground = Ui.Secondary });
+        signingIn.Children.Add(new TextBlock { Text = L("Sign in in the browser …"), Foreground = Ui.Secondary });
         panel.Children.Add(signingIn);
         signIn.Children.Add(panel);
         signIn.Fades(0.25);
@@ -431,8 +431,8 @@ internal sealed partial class MainWindow : Window
             if (!model.Demo)
             {
                 menu.Items.Add(new MenuFlyoutSeparator());
-                AddItem(menu, "Workspace hinzufügen", "\uE710", () => model.Engine.AddWorkspace());
-                AddItem(menu, "Abmelden", "\uF3B1", () => model.Engine.SignOut());
+                AddItem(menu, L("Add workspace"), "\uE710", () => model.Engine.AddWorkspace());
+                AddItem(menu, L("Sign out"), "\uF3B1", () => model.Engine.SignOut());
             }
             account.Flyout = menu;
             account.Visibility = Visibility.Visible;
@@ -451,7 +451,7 @@ internal sealed partial class MainWindow : Window
         }
         else if (!a.Online && model.Sidebar.Loaded)
         {
-            banner.Message = "Keine Verbindung – was du schreibst, wird gesendet, sobald sie wieder da ist.";
+            banner.Message = L("No connection – what you write is sent as soon as it is back.");
             banner.Severity = InfoBarSeverity.Informational;
             banner.IsOpen = true;
         }
@@ -504,7 +504,7 @@ internal sealed partial class MainWindow : Window
             Child = new FontIcon { Glyph = "\uE710", FontSize = 16, Foreground = Ui.Secondary },
         };
         var b = new Button { Content = tile, Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
-        ToolTipService.SetToolTip(b, "Workspace hinzufügen");
+        ToolTipService.SetToolTip(b, L("Add workspace"));
         b.Click += (_, _) => model.Engine.AddWorkspace();
         return Ui.Springy(b);
     }
@@ -562,8 +562,8 @@ internal sealed partial class MainWindow : Window
         rows.Add((Model.AssistantTag(null), () => AssistantContact(a), false));
         if (!assistantChatsShown || a.Chats.Length == 0) return rows;
         foreach (var chat in a.Chats.Take(4)) rows.Add((Model.AssistantTag(chat.Id), () => AssistantUi.ChatRow(chat, false, 28), true));
-        rows.Add((Model.AssistantNew, () => SubAction("\uE70F", "Neuer Chat"), true));
-        rows.Add((Model.AssistantAll, () => SubAction("\uE8FD", "Alle Chats …"), true));
+        rows.Add((Model.AssistantNew, () => SubAction("\uE70F", L("New chat")), true));
+        rows.Add((Model.AssistantAll, () => SubAction("\uE8FD", L("All chats …")), true));
         return rows;
     }
 
@@ -586,7 +586,7 @@ internal sealed partial class MainWindow : Window
         }
         if (a.Chats.Length > 0)
         {
-            var toggle = Ui.IconButton(assistantChatsShown ? "\uE70D" : "\uE76C", assistantChatsShown ? "Chats ausblenden" : "Chats einblenden", () =>
+            var toggle = Ui.IconButton(assistantChatsShown ? "\uE70D" : "\uE76C", assistantChatsShown ? L("Hide chats") : L("Show chats"), () =>
             {
                 assistantChatsShown = !assistantChatsShown;
                 ShowSidebar();
@@ -596,8 +596,8 @@ internal sealed partial class MainWindow : Window
             g.Children.Add(toggle);
         }
         var menu = new MenuFlyout();
-        AddItem(menu, "Neuer Chat", "\uE70F", () => model.Engine.NewAssistantChat());
-        AddItem(menu, "Alle Chats …", "\uE8FD", () => model.Engine.AllAssistantChats());
+        AddItem(menu, L("New chat"), "\uE70F", () => model.Engine.NewAssistantChat());
+        AddItem(menu, L("All chats …"), "\uE8FD", () => model.Engine.AllAssistantChats());
         g.ContextFlyout = menu;
         return g;
     }
@@ -630,7 +630,7 @@ internal sealed partial class MainWindow : Window
         assistantButton.Visibility = a.Available ? Visibility.Visible : Visibility.Collapsed;
         assistantButtonName.Text = a.Name;
         assistantButton.Style = beside ? (Style)Application.Current.Resources["AccentButtonStyle"] : null;
-        ToolTipService.SetToolTip(assistantButton, beside ? "Assistent schließen (Strg+J)" : $"{a.Name} zu diesem Gespräch fragen (Strg+J)");
+        ToolTipService.SetToolTip(assistantButton, beside ? L("Close assistant (Ctrl+J)") : L("Ask %@ about this conversation (Ctrl+J)", a.Name));
         ShowThread();
         ShowSidebar();
         UpdateTitle();
@@ -670,9 +670,9 @@ internal sealed partial class MainWindow : Window
         }
         else counts.Remove("c:" + row.Id);
         var menu = new MenuFlyout();
-        AddItem(menu, row.Starred ? "Markierung entfernen" : "Markieren", "\uE734", () => model.Engine.Star(row.Id, !row.Starred));
-        AddItem(menu, row.Muted ? "Stummschaltung aufheben" : "Stummschalten", "\uE74F", () => model.Engine.Mute(row.Id, !row.Muted));
-        if (row.Kind is RowKind.Channel or RowKind.Private) AddItem(menu, "Kanal verlassen", "\uE89B", () => model.Engine.Leave(row.Id));
+        AddItem(menu, row.Starred ? L("Unstar") : L("Star"), "\uE734", () => model.Engine.Star(row.Id, !row.Starred));
+        AddItem(menu, row.Muted ? L("Unmute") : L("Mute"), "\uE74F", () => model.Engine.Mute(row.Id, !row.Muted));
+        if (row.Kind is RowKind.Channel or RowKind.Private) AddItem(menu, L("Leave channel"), "\uE89B", () => model.Engine.Leave(row.Id));
         g.ContextFlyout = menu;
         return g;
     }
@@ -729,7 +729,7 @@ internal sealed partial class MainWindow : Window
         if (peopleButton != null)
         {
             peopleButton.Visibility = c.Members > 0 ? Visibility.Visible : Visibility.Collapsed;
-            ToolTipService.SetToolTip(peopleButton, $"{c.Members} Mitglieder anzeigen");
+            ToolTipService.SetToolTip(peopleButton, L("Show %@ members", c.Members.ToString()));
         }
         UpdateTitle();
     }
@@ -741,7 +741,7 @@ internal sealed partial class MainWindow : Window
         var me = model.Account.Person?.Id;
         var flyout = new Flyout();
         var panel = new StackPanel { Width = 280, Spacing = 6 };
-        panel.Children.Add(new TextBlock { Text = $"Mitglieder · {c.People.Length}", FontWeight = FontWeights.SemiBold, FontSize = 15, Margin = new Thickness(4, 0, 0, 4) });
+        panel.Children.Add(new TextBlock { Text = L("Members · %@", c.People.Length.ToString()), FontWeight = FontWeights.SemiBold, FontSize = 15, Margin = new Thickness(4, 0, 0, 4) });
         var list = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, MaxHeight = 380 };
         foreach (var p in c.People)
         {
@@ -761,8 +761,8 @@ internal sealed partial class MainWindow : Window
                 Margin = new Thickness(0, 0, -2, -2),
             });
             row.Children.Add(avatar);
-            row.Children.Add(new TextBlock { Text = p.Id == me ? $"{p.Name} (du)" : p.Name, VerticalAlignment = VerticalAlignment.Center });
-            if (p.Id != me) ToolTipService.SetToolTip(row, $"Direktnachricht an {p.Name}");
+            row.Children.Add(new TextBlock { Text = p.Id == me ? L("%@ (you)", p.Name) : p.Name, VerticalAlignment = VerticalAlignment.Center });
+            if (p.Id != me) ToolTipService.SetToolTip(row, L("Direct message to %@", p.Name));
             list.Items.Add(row);
         }
         list.ItemClick += (_, e) =>
@@ -785,7 +785,7 @@ internal sealed partial class MainWindow : Window
         var shown = model.Assistant.Place switch
         {
             AssistantPlace.Chat => model.Assistant.Chat.Title,
-            AssistantPlace.All => "Chats",
+            AssistantPlace.All => L("Chats"),
             _ => title.Text,
         };
         Title = shown.Length > 0 ? $"{count}{shown} – OpenTeams" : $"{count}OpenTeams";
@@ -793,12 +793,12 @@ internal sealed partial class MainWindow : Window
 
     private bool switching;
 
-    /// Strg+K: jump to any conversation of the sidebar by a few letters of its name.
+    /// Ctrl+K: jump to any conversation of the sidebar by a few letters of its name.
     private async void Switch()
     {
         if (switching) return;
         switching = true;
-        var query = new TextBox { PlaceholderText = "Wechseln zu …", FontSize = 16 };
+        var query = new TextBox { PlaceholderText = L("Switch to …"), FontSize = 16 };
         var list = new ListView { Height = 340, SelectionMode = ListViewSelectionMode.Single, IsItemClickEnabled = true };
         var matches = new List<RowView>();
         var chats = new List<AssistantChatRow>();
@@ -958,7 +958,7 @@ internal sealed partial class MainWindow : Window
             var text = new StackPanel { Spacing = 2 };
             var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             head.Children.Add(Ui.Label(h.Author.Name, 13, bold: true));
-            head.Children.Add(Ui.Label(h.ChannelTitle + (h.Thread != null ? " · Thread" : ""), 12, Ui.Secondary));
+            head.Children.Add(Ui.Label(h.ChannelTitle + (h.Thread != null ? " · " + L("Thread") : ""), 12, Ui.Secondary));
             head.Children.Add(Ui.Label(h.When, 12, Ui.Tertiary));
             text.Children.Add(head);
             text.Children.Add(Ui.Rich(h.Spans, maxLines: 2));
@@ -982,14 +982,14 @@ internal sealed partial class MainWindow : Window
 
     private async void NewChannel()
     {
-        var name = new TextBox { Header = "Name", PlaceholderText = "z. B. team-nord" };
-        var topicBox = new TextBox { Header = "Thema (optional)" };
-        var open = new CheckBox { Content = "Öffentlich – jede Person im Workspace kann beitreten", IsChecked = true };
+        var name = new TextBox { Header = L("Name"), PlaceholderText = L("e.g. team-north") };
+        var topicBox = new TextBox { Header = L("Topic (optional)") };
+        var open = new CheckBox { Content = L("Public – anyone in the workspace can join"), IsChecked = true };
         var panel = new StackPanel { Spacing = 12, Width = 380 };
         panel.Children.Add(name);
         panel.Children.Add(topicBox);
         panel.Children.Add(open);
-        var dialog = new ContentDialog { Title = "Neuer Kanal", Content = panel, PrimaryButtonText = "Erstellen", CloseButtonText = "Abbrechen", DefaultButton = ContentDialogButton.Primary, XamlRoot = root.XamlRoot };
+        var dialog = new ContentDialog { Title = L("New channel"), Content = panel, PrimaryButtonText = L("Create"), CloseButtonText = L("Cancel"), DefaultButton = ContentDialogButton.Primary, XamlRoot = root.XamlRoot };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary && OpenteamsEngineMethods.ChannelName(name.Text).Length > 0)
         {
             model.Engine.CreateChannel(name.Text, topicBox.Text, open.IsChecked == true);
@@ -999,7 +999,7 @@ internal sealed partial class MainWindow : Window
     private async void NewDirect()
     {
         var chosen = new List<PersonView>();
-        var query = new TextBox { PlaceholderText = "Name suchen" };
+        var query = new TextBox { PlaceholderText = L("Search names") };
         var chips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var list = new ListView { Height = 240, IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.None };
         void Fill()
@@ -1027,7 +1027,7 @@ internal sealed partial class MainWindow : Window
         panel.Children.Add(chips);
         panel.Children.Add(query);
         panel.Children.Add(list);
-        var dialog = new ContentDialog { Title = "Direktnachricht", Content = panel, PrimaryButtonText = "Öffnen", CloseButtonText = "Abbrechen", DefaultButton = ContentDialogButton.Primary, XamlRoot = root.XamlRoot };
+        var dialog = new ContentDialog { Title = L("Direct message"), Content = panel, PrimaryButtonText = L("Open"), CloseButtonText = L("Cancel"), DefaultButton = ContentDialogButton.Primary, XamlRoot = root.XamlRoot };
         var result = await dialog.ShowAsync();
         model.PeopleChanged -= Found;
         if (result == ContentDialogResult.Primary && chosen.Count > 0) model.Engine.OpenDirect(chosen.Select(c => c.Id).ToArray());
@@ -1035,7 +1035,7 @@ internal sealed partial class MainWindow : Window
 
     private async void Browse()
     {
-        var query = new TextBox { PlaceholderText = "Kanal suchen" };
+        var query = new TextBox { PlaceholderText = L("Search channels") };
         var list = new ListView { Height = 320, SelectionMode = ListViewSelectionMode.None };
         ContentDialog? dialog = null;
         void Fill()
@@ -1050,7 +1050,7 @@ internal sealed partial class MainWindow : Window
                 text.Children.Add(Ui.Label($"#{b.Name}", 14, bold: true));
                 if (b.Topic.Length > 0) text.Children.Add(Ui.Label(b.Topic, 12, Ui.Secondary));
                 g.Children.Add(text);
-                var action = new Button { Content = b.Joined ? "Öffnen" : "Beitreten" };
+                var action = new Button { Content = b.Joined ? L("Open") : L("Join") };
                 if (!b.Joined) action.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
                 var id = b.Id;
                 var joined = b.Joined;
@@ -1071,7 +1071,7 @@ internal sealed partial class MainWindow : Window
         var panel = new StackPanel { Spacing = 10, Width = 460 };
         panel.Children.Add(query);
         panel.Children.Add(list);
-        dialog = new ContentDialog { Title = "Kanäle durchsuchen", Content = panel, CloseButtonText = "Fertig", XamlRoot = root.XamlRoot };
+        dialog = new ContentDialog { Title = L("Browse channels"), Content = panel, CloseButtonText = L("Done"), XamlRoot = root.XamlRoot };
         await dialog.ShowAsync();
         model.BrowseChanged -= Fill;
     }

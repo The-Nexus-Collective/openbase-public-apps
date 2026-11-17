@@ -175,6 +175,7 @@ EOF
       cp "$icons/$((size * 2))x$((size * 2))/apps/openteams.png" "$iconset/icon_${size}x${size}@2x.png"
     done
     iconutil -c icns -o "$bundle_dir/Contents/Resources/$name.icns" "$iconset"
+    cp -R "$here/macos/Resources/"*.lproj "$bundle_dir/Contents/Resources/"
     licenses "$bundle_dir/Contents/Resources" aarch64-apple-darwin
     if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
       codesign --force --options runtime --timestamp --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$bundle_dir"

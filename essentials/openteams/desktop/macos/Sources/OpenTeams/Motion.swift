@@ -44,7 +44,7 @@ struct SkeletonRows: View {
         .padding(.vertical, 24)
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(Breathing())
-        .accessibilityLabel("Wird geladen")
+        .accessibilityLabel(L("Loading"))
     }
 }
 

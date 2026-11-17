@@ -28,21 +28,21 @@ struct ConversationScreen: View {
             if !thread, let conv {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { model.engine.startMeeting() } label: { Image(systemName: "video") }
-                        .accessibilityLabel("Besprechung starten")
+                        .accessibilityLabel(L("Start meeting"))
                     Menu {
-                        Button { members = true } label: { Label("Mitglieder", systemImage: "person.2") }
+                        Button { members = true } label: { Label(L("Members"), systemImage: "person.2") }
                         if let row = model.rows.first(where: { $0.id == conv.channel }) {
                             Button { model.engine.star(channel: row.id, starred: !row.starred) } label: {
-                                Label(row.starred ? "Markierung entfernen" : "Markieren", systemImage: "star")
+                                Label(row.starred ? L("Unstar") : L("Star"), systemImage: "star")
                             }
                             Button { model.engine.mute(channel: row.id, muted: !row.muted) } label: {
-                                Label(row.muted ? "Stummschaltung aufheben" : "Stummschalten", systemImage: "bell.slash")
+                                Label(row.muted ? L("Unmute") : L("Mute"), systemImage: "bell.slash")
                             }
                         }
                         if !conv.direct && conv.member {
                             Divider()
                             Button(role: .destructive) { model.engine.leave(channel: conv.channel) } label: {
-                                Label("Kanal verlassen", systemImage: "rectangle.portrait.and.arrow.right")
+                                Label(L("Leave channel"), systemImage: "rectangle.portrait.and.arrow.right")
                             }
                         }
                     } label: {
@@ -74,7 +74,7 @@ private struct TitleView: View {
                         .overlay(alignment: .bottomTrailing) { Presence(online: person.online, size: 10) }
                 }
                 VStack(alignment: other != nil && !thread ? .leading : .center, spacing: 0) {
-                    Text(thread ? "Thread" : conv.heading)
+                    Text(thread ? L("Thread") : conv.heading)
                         .font(.headline)
                         .lineLimit(1)
                     Text(subtitle)
@@ -86,7 +86,7 @@ private struct TitleView: View {
             .frame(maxWidth: 230)
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Zeigt die Mitglieder")
+        .accessibilityHint(L("Shows the members"))
     }
 
     /// The other person of a direct message.
@@ -97,8 +97,8 @@ private struct TitleView: View {
 
     private var subtitle: String {
         if thread { return conv.heading }
-        if let person = other { return person.online ? "Aktiv" : "Abwesend" }
-        return conv.members == 1 ? "1 Mitglied" : "\(conv.members) Mitglieder"
+        if let person = other { return person.online ? L("Active") : L("Away") }
+        return L(count: Int(conv.members), "%@ members")
     }
 }
 
@@ -127,9 +127,9 @@ struct MembersSheet: View {
         NavigationStack {
             List {
                 if !conv.topic.isEmpty {
-                    Section("Thema") { Text(conv.topic) }
+                    Section(L("Topic")) { Text(conv.topic) }
                 }
-                Section(conv.members == 1 ? "1 Mitglied" : "\(conv.members) Mitglieder") {
+                Section(L(count: Int(conv.members), "%@ members")) {
                     ForEach(conv.people, id: \.id) { person in
                         HStack(spacing: 12) {
                             Avatar(person: person, size: 32)
@@ -142,7 +142,7 @@ struct MembersSheet: View {
             }
             .navigationTitle(conv.heading)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("Done")) { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
     }

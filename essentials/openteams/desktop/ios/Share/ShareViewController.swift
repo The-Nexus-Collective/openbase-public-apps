@@ -180,7 +180,7 @@ struct ShareView: View {
                 case .starting:
                     ProgressView()
                 case .signedOut, .signingIn:
-                    ContentUnavailableView("Nicht angemeldet", systemImage: "person.crop.circle.badge.exclamationmark", description: Text("Melde dich zuerst in der OpenTeams-App an."))
+                    ContentUnavailableView(L("Not signed in"), systemImage: "person.crop.circle.badge.exclamationmark", description: Text(L("Sign in to the OpenTeams app first.")))
                 case .ready:
                     list
                 }
@@ -188,12 +188,12 @@ struct ShareView: View {
             .navigationTitle("OpenTeams")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { model.cancel() } }
+                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { model.cancel() } }
                 ToolbarItem(placement: .confirmationAction) {
                     if model.stage == .sending {
                         ProgressView()
                     } else {
-                        Button("Senden") { model.send() }
+                        Button(L("Send")) { model.send() }
                             .fontWeight(.semibold)
                             .disabled(model.chosen == nil || model.stage != .ready || (model.text.isEmpty && model.files.isEmpty))
                     }
@@ -206,7 +206,7 @@ struct ShareView: View {
         @Bindable var model = model
         return List {
             Section {
-                TextField("Nachricht", text: $model.text, axis: .vertical)
+                TextField(L("Message"), text: $model.text, axis: .vertical)
                     .lineLimit(2...6)
                 if !model.files.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -227,7 +227,7 @@ struct ShareView: View {
             }
             if model.account.workspaces.count > 1 {
                 Section {
-                    Picker("Workspace", selection: Binding(get: { model.account.current ?? "" }, set: { id in
+                    Picker(L("Workspace"), selection: Binding(get: { model.account.current ?? "" }, set: { id in
                         model.chosen = nil
                         model.engine.selectWorkspace(id: id)
                     })) {
@@ -235,7 +235,7 @@ struct ShareView: View {
                     }
                 }
             }
-            Section("Senden an") {
+            Section(L("Send to")) {
                 ForEach(filtered, id: \.id) { row in
                     Button {
                         model.chosen = row.id
@@ -252,7 +252,7 @@ struct ShareView: View {
                 }
             }
         }
-        .searchable(text: $query, prompt: "Gespräch suchen")
+        .searchable(text: $query, prompt: L("Search conversations"))
         .overlay {
             if !model.sidebar.loaded && model.rows.isEmpty { ProgressView() }
         }

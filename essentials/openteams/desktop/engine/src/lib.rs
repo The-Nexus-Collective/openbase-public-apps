@@ -20,6 +20,7 @@ mod conv;
 mod core;
 pub mod demo;
 pub mod format;
+mod lang;
 pub mod model;
 mod outbox;
 mod sample_assistant;
@@ -489,6 +490,14 @@ impl Engine {
 }
 
 /// The mention the composer inserts for a person.
+/// The language of the engine's own words (dates, notices, errors) as a system language tag,
+/// e.g. the language the program's screens resolved to. Set it before creating the engine;
+/// English when it is not one the engine speaks.
+#[uniffi::export]
+pub fn set_language(tag: String) {
+    lang::set(&tag);
+}
+
 #[uniffi::export]
 pub fn mention_text(person: PersonView) -> String {
     model::mention(&person.name, &person.id)
