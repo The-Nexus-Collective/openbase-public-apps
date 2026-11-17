@@ -500,7 +500,7 @@ impl Space {
         let echo = self.main.as_ref().and_then(|m| m.messages.iter().find(|m| m.id == id)).and_then(|m| m.echo.clone());
         if let Some(reply) = echo {
             self.run(move |b| {
-                let got = b.action("thread", &json!({ "id": reply }), None).and_then(|v| root_of(&v).map(|m| m.id).ok_or(ApiError::NotFound));
+                let got = b.read("thread", &json!({ "id": reply })).and_then(|v| root_of(&v).map(|m| m.id).ok_or(ApiError::NotFound));
                 Reply::EchoRoot(answer(got))
             });
             return;
@@ -523,7 +523,7 @@ impl Space {
         self.dirty |= THREAD;
         let root = id.to_string();
         self.run(move |b| {
-            let got = b.action("thread", &json!({ "id": root }), None).and_then(|v| root_of(&v).ok_or(ApiError::NotFound));
+            let got = b.read("thread", &json!({ "id": root })).and_then(|v| root_of(&v).ok_or(ApiError::NotFound));
             Reply::Root(root, answer(got))
         });
         self.load(&key, at.map_or(Load::Newest, |m| Load::Around(m.to_string())));
@@ -1043,7 +1043,7 @@ impl Space {
 
     pub fn browse(&self, query: &str) {
         let input = json!({ "query": query });
-        self.run(move |b| Reply::Browse(answer(b.action("browse", &input, None).and_then(|v| parse(v.get("items").cloned().unwrap_or(v))))));
+        self.run(move |b| Reply::Browse(answer(b.read("browse", &input).and_then(|v| parse(v.get("items").cloned().unwrap_or(v))))));
     }
 
     pub fn find_people(&mut self, query: &str) {
@@ -1230,7 +1230,7 @@ impl Space {
             ["t", root] | ["t", root, "m", _] => {
                 let (root, id) = (root.to_string(), parts.get(3).unwrap_or(root).to_string());
                 self.run(move |b| {
-                    let got = b.action("thread", &json!({ "id": root }), None).and_then(|v| root_of(&v).ok_or(ApiError::NotFound));
+                    let got = b.read("thread", &json!({ "id": root })).and_then(|v| root_of(&v).ok_or(ApiError::NotFound));
                     Reply::ThreadAt(root, id, answer(got))
                 });
             }
@@ -1651,14 +1651,14 @@ impl Space {
             self.sidebar_due = None;
             self.sidebar_asked = now;
             self.sidebar_busy = true;
-            self.run(|b| Reply::Sidebar(answer(b.action("sidebar", &json!({}), None))));
+            self.run(|b| Reply::Sidebar(answer(b.read("sidebar", &json!({})))));
         }
         if let Some(id) = self.open.clone()
             && self.detail_due.is_some_and(|at| at <= now)
         {
             self.detail_due = None;
             self.run(move |b| {
-                let got = b.action("channel", &json!({ "id": id }), None);
+                let got = b.read("channel", &json!({ "id": id }));
                 Reply::Detail(id, answer(got))
             });
         }
@@ -1775,7 +1775,7 @@ impl Space {
         let input = json!({ "files": tail(&files), "threads": tail(&threads) });
         c.extras_busy = true;
         let conv = key.clone();
-        self.run(move |b| Reply::Extras(conv, answer(b.action("extras", &input, None).and_then(parse))));
+        self.run(move |b| Reply::Extras(conv, answer(b.read("extras", &input).and_then(parse))));
     }
 
     fn presence_if_due(&mut self, key: &ConvKey, now: f64, in_front: bool) {

@@ -19,6 +19,10 @@ pub type Result<T> = std::result::Result<T, ApiError>;
 pub trait Backend: Send + Sync {
     fn me(&self) -> Result<String>;
     fn action(&self, name: &str, input: &Value, key: Option<&str>) -> Result<Value>;
+    /// An action the app declares with `effect: 'read'`; it may go twice.
+    fn read(&self, name: &str, input: &Value) -> Result<Value> {
+        self.action(name, input, None)
+    }
     fn window(&self, collection: &str, query: &WindowQuery) -> Result<WindowPage>;
     fn list(&self, collection: &str, filter: &Value, limit: u32) -> Result<Vec<Value>>;
     fn people(&self, ids: &[String], query: Option<&str>, limit: u32) -> Result<Vec<AppPerson>>;
@@ -96,6 +100,10 @@ impl Backend for Server {
 
     fn action(&self, name: &str, input: &Value, key: Option<&str>) -> Result<Value> {
         self.client.action(name, input, key)
+    }
+
+    fn read(&self, name: &str, input: &Value) -> Result<Value> {
+        self.client.read(name, input)
     }
 
     fn window(&self, collection: &str, query: &WindowQuery) -> Result<WindowPage> {
