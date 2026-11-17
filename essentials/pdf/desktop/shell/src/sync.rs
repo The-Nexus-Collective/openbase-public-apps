@@ -204,6 +204,7 @@ mod tests {
 
     #[test]
     fn a_failed_store_is_tried_again_later() {
+        openbase_desktop::i18n::set(openbase_desktop::i18n::Lang::En);
         let path = temp("retry");
         std::fs::write(&path, b"one").unwrap();
         let mut copies = Copies::default();
@@ -213,7 +214,7 @@ mod tests {
         copies.due(now);
         assert_eq!(copies.due(now + CHECK + SETTLE).len(), 1);
         copies.stored(&path, Err(ApiError::Network("offline".into())), now + CHECK + SETTLE);
-        assert!(copies.items[0].describe().contains("Keine Verbindung"));
+        assert!(copies.items[0].describe().contains("No connection"));
         assert!(copies.due(now + CHECK * 3 + SETTLE).is_empty());
         copies.due(now + RETRY * 2);
         assert!(matches!(copies.items[0].status, Status::Waiting(_)));
