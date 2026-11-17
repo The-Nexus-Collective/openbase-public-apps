@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- OpenTeams for Windows, German. Keys are the English text; check-words.py checks that every language has every key the app uses. -->
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="%@ (you)" xml:space="preserve"><value>%@ (du)</value></data>
+  <data name="%@ sees what is here, summarises and writes drafts into your message field. You send them." xml:space="preserve"><value>%@ sieht, was hier steht, fasst zusammen und schreibt Entwürfe in dein Eingabefeld. Abschicken tust du.</value></data>
+  <data name="%@ would like to change something" xml:space="preserve"><value>%@ möchte etwas ändern</value></data>
+  <data name="(edited)" xml:space="preserve"><value>(bearbeitet)</value></data>
+  <data name="Add reaction" xml:space="preserve"><value>Reaktion hinzufügen</value></data>
+  <data name="Add workspace" xml:space="preserve"><value>Workspace hinzufügen</value></data>
+  <data name="All chats" xml:space="preserve"><value>Alle Chats</value></data>
+  <data name="All chats …" xml:space="preserve"><value>Alle Chats …</value></data>
+  <data name="Allow" xml:space="preserve"><value>Erlauben</value></data>
+  <data name="Also send to the channel" xml:space="preserve"><value>Auch an den Kanal senden</value></data>
+  <data name="App" xml:space="preserve"><value>App</value></data>
+  <data name="Ask %1$@ about %2$@" xml:space="preserve"><value>Frag %1$@ zu %2$@</value></data>
+  <data name="Ask %@ about it" xml:space="preserve"><value>%@ dazu fragen</value></data>
+  <data name="Ask %@ about this conversation (Ctrl+J)" xml:space="preserve"><value>%@ zu diesem Gespräch fragen (Strg+J)</value></data>
+  <data name="Assistant beside the conversation" xml:space="preserve"><value>Assistent neben dem Gespräch</value></data>
+  <data name="Attach" xml:space="preserve"><value>Anhängen</value></data>
+  <data name="Bold (Ctrl+B)" xml:space="preserve"><value>Fett (Strg+B)</value></data>
+  <data name="Browse channels" xml:space="preserve"><value>Kanäle durchsuchen</value></data>
+  <data name="Browse channels …" xml:space="preserve"><value>Kanäle durchsuchen …</value></data>
+  <data name="Bulleted list (Ctrl+Shift+8)" xml:space="preserve"><value>Aufzählung (Strg+Umschalt+8)</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="Channel or direct message" xml:space="preserve"><value>Kanal oder Direktnachricht</value></data>
+  <data name="Channels, direct messages and threads of your workspace." xml:space="preserve"><value>Kanäle, Direktnachrichten und Threads deines Workspace.</value></data>
+  <data name="Chat with %@" xml:space="preserve"><value>Chat mit %@</value></data>
+  <data name="Chats" xml:space="preserve"><value>Chats</value></data>
+  <data name="Chats with %@" xml:space="preserve"><value>Chats mit %@</value></data>
+  <data name="Close assistant (Ctrl+J)" xml:space="preserve"><value>Assistent schließen (Strg+J)</value></data>
+  <data name="Close thread" xml:space="preserve"><value>Thread schließen</value></data>
+  <data name="Close thread (Esc)" xml:space="preserve"><value>Thread schließen (Esc)</value></data>
+  <data name="Code (Ctrl+Shift+C)" xml:space="preserve"><value>Code (Strg+Umschalt+C)</value></data>
+  <data name="Code block (Ctrl+Alt+Shift+C)" xml:space="preserve"><value>Codeblock (Strg+Alt+Umschalt+C)</value></data>
+  <data name="Copy text" xml:space="preserve"><value>Text kopieren</value></data>
+  <data name="Create" xml:space="preserve"><value>Erstellen</value></data>
+  <data name="Ctrl" xml:space="preserve"><value>Strg</value></data>
+  <data name="Decline" xml:space="preserve"><value>Ablehnen</value></data>
+  <data name="Delete" xml:space="preserve"><value>Löschen</value></data>
+  <data name="Direct message" xml:space="preserve"><value>Direktnachricht</value></data>
+  <data name="Direct message to %@" xml:space="preserve"><value>Direktnachricht an %@</value></data>
+  <data name="Direct message …" xml:space="preserve"><value>Direktnachricht …</value></data>
+  <data name="Discard" xml:space="preserve"><value>Verwerfen</value></data>
+  <data name="Done" xml:space="preserve"><value>Fertig</value></data>
+  <data name="Draft a reply to the last message" xml:space="preserve"><value>Entwirf eine Antwort auf die letzte Nachricht</value></data>
+  <data name="e.g. team-north" xml:space="preserve"><value>z. B. team-nord</value></data>
+  <data name="Edit" xml:space="preserve"><value>Bearbeiten</value></data>
+  <data name="Edit your last message" xml:space="preserve"><value>Letzte eigene Nachricht bearbeiten</value></data>
+  <data name="Emoji" xml:space="preserve"><value>Emoji</value></data>
+  <data name="Formatting" xml:space="preserve"><value>Formatierung</value></data>
+  <data name="Hide chats" xml:space="preserve"><value>Chats ausblenden</value></data>
+  <data name="Image %@" xml:space="preserve"><value>Bild %@</value></data>
+  <data name="Italic (Ctrl+I)" xml:space="preserve"><value>Kursiv (Strg+I)</value></data>
+  <data name="Join" xml:space="preserve"><value>Beitreten</value></data>
+  <data name="Jump to the newest messages" xml:space="preserve"><value>Zu den neuesten Nachrichten</value></data>
+  <data name="Keyboard shortcuts" xml:space="preserve"><value>Tastenkürzel</value></data>
+  <data name="Leave channel" xml:space="preserve"><value>Kanal verlassen</value></data>
+  <data name="Link (Ctrl+Shift+U)" xml:space="preserve"><value>Link (Strg+Umschalt+U)</value></data>
+  <data name="Loading" xml:space="preserve"><value>Wird geladen</value></data>
+  <data name="Members · %@" xml:space="preserve"><value>Mitglieder · %@</value></data>
+  <data name="Mention someone" xml:space="preserve"><value>Person erwähnen</value></data>
+  <data name="Mention someone (@)" xml:space="preserve"><value>Person erwähnen (@)</value></data>
+  <data name="More" xml:space="preserve"><value>Mehr</value></data>
+  <data name="Mute" xml:space="preserve"><value>Stummschalten</value></data>
+  <data name="Name" xml:space="preserve"><value>Name</value></data>
+  <data name="New" xml:space="preserve"><value>Neu</value></data>
+  <data name="New channel" xml:space="preserve"><value>Neuer Kanal</value></data>
+  <data name="New channel …" xml:space="preserve"><value>Neuer Kanal …</value></data>
+  <data name="New chat" xml:space="preserve"><value>Neuer Chat</value></data>
+  <data name="New chat with the assistant" xml:space="preserve"><value>Neuer Chat mit dem Assistenten</value></data>
+  <data name="New line" xml:space="preserve"><value>Neue Zeile</value></data>
+  <data name="No chats yet" xml:space="preserve"><value>Noch keine Chats</value></data>
+  <data name="No connection – what you write is sent as soon as it is back." xml:space="preserve"><value>Keine Verbindung – was du schreibst, wird gesendet, sobald sie wieder da ist.</value></data>
+  <data name="Nothing found" xml:space="preserve"><value>Nichts gefunden</value></data>
+  <data name="Numbered list (Ctrl+Shift+7)" xml:space="preserve"><value>Nummerierte Liste (Strg+Umschalt+7)</value></data>
+  <data name="Open" xml:space="preserve"><value>Öffnen</value></data>
+  <data name="Open large as a chat" xml:space="preserve"><value>Groß als Chat öffnen</value></data>
+  <data name="Pick a channel or direct message on the left." xml:space="preserve"><value>Wähle links einen Kanal oder eine Direktnachricht.</value></data>
+  <data name="Pin" xml:space="preserve"><value>Anheften</value></data>
+  <data name="Previous / next conversation" xml:space="preserve"><value>Vorheriges / nächstes Gespräch</value></data>
+  <data name="Previous / next unread conversation" xml:space="preserve"><value>Vorheriges / nächstes ungelesenes Gespräch</value></data>
+  <data name="Public – anyone in the workspace can join" xml:space="preserve"><value>Öffentlich – jede Person im Workspace kann beitreten</value></data>
+  <data name="Quote (Ctrl+Shift+9)" xml:space="preserve"><value>Zitat (Strg+Umschalt+9)</value></data>
+  <data name="React with %@" xml:space="preserve"><value>Mit %@ reagieren</value></data>
+  <data name="Remove" xml:space="preserve"><value>Entfernen</value></data>
+  <data name="Remove the file that cannot be sent" xml:space="preserve"><value>Nimm die Datei heraus, die nicht mitgehen kann</value></data>
+  <data name="Reply in thread" xml:space="preserve"><value>Im Thread antworten</value></data>
+  <data name="Save" xml:space="preserve"><value>Speichern</value></data>
+  <data name="Search" xml:space="preserve"><value>Suchen</value></data>
+  <data name="Search (Ctrl+F)" xml:space="preserve"><value>Suchen (Strg+F)</value></data>
+  <data name="Search channels" xml:space="preserve"><value>Kanal suchen</value></data>
+  <data name="Search chats" xml:space="preserve"><value>Chats durchsuchen</value></data>
+  <data name="Search names" xml:space="preserve"><value>Name suchen</value></data>
+  <data name="Searching …" xml:space="preserve"><value>Suche …</value></data>
+  <data name="Sees %@ with you" xml:space="preserve"><value>Sieht %@ mit dir</value></data>
+  <data name="Send" xml:space="preserve"><value>Senden</value></data>
+  <data name="Send (Enter)" xml:space="preserve"><value>Senden (Enter)</value></data>
+  <data name="Send again" xml:space="preserve"><value>Erneut senden</value></data>
+  <data name="Sends as soon as you are connected" xml:space="preserve"><value>Wird gesendet, sobald die Verbindung da ist</value></data>
+  <data name="Shift" xml:space="preserve"><value>Umschalt</value></data>
+  <data name="Show %@ members" xml:space="preserve"><value>%@ Mitglieder anzeigen</value></data>
+  <data name="Show chats" xml:space="preserve"><value>Chats einblenden</value></data>
+  <data name="Show members" xml:space="preserve"><value>Mitglieder anzeigen</value></data>
+  <data name="Sign in in the browser …" xml:space="preserve"><value>Melde dich im Browser an …</value></data>
+  <data name="Sign in with Openbase" xml:space="preserve"><value>Mit Openbase anmelden</value></data>
+  <data name="Sign out" xml:space="preserve"><value>Abmelden</value></data>
+  <data name="Star" xml:space="preserve"><value>Markieren</value></data>
+  <data name="Start meeting" xml:space="preserve"><value>Besprechung starten</value></data>
+  <data name="Stop" xml:space="preserve"><value>Anhalten</value></data>
+  <data name="Strikethrough (Ctrl+Shift+X)" xml:space="preserve"><value>Durchgestrichen (Strg+Umschalt+X)</value></data>
+  <data name="Summarise the most important points" xml:space="preserve"><value>Fass das Wichtigste zusammen</value></data>
+  <data name="Switch to a conversation" xml:space="preserve"><value>Zu einem Gespräch wechseln</value></data>
+  <data name="Switch to …" xml:space="preserve"><value>Wechseln zu …</value></data>
+  <data name="Text snippet" xml:space="preserve"><value>Text-Snippet</value></data>
+  <data name="The file could not be opened: %@" xml:space="preserve"><value>Die Datei ließ sich nicht öffnen: %@</value></data>
+  <data name="The same assistant as on the web, with your permissions. It asks you before it changes anything." xml:space="preserve"><value>Derselbe Assistent wie im Web, mit deinen Rechten. Was er ändern möchte, fragt er dich vorher.</value></data>
+  <data name="this conversation" xml:space="preserve"><value>diesem Gespräch</value></data>
+  <data name="This is the beginning of %1$@. %2$@" xml:space="preserve"><value>Das ist der Anfang von %1$@. %2$@</value></data>
+  <data name="This is the beginning of your direct messages." xml:space="preserve"><value>Das ist der Anfang eurer Direktnachrichten.</value></data>
+  <data name="This message was deleted." xml:space="preserve"><value>Diese Nachricht wurde gelöscht.</value></data>
+  <data name="This overview" xml:space="preserve"><value>Diese Übersicht</value></data>
+  <data name="Thread" xml:space="preserve"><value>Thread</value></data>
+  <data name="Topic (optional)" xml:space="preserve"><value>Thema (optional)</value></data>
+  <data name="Unmute" xml:space="preserve"><value>Stummschaltung aufheben</value></data>
+  <data name="Unpin" xml:space="preserve"><value>Nicht mehr anheften</value></data>
+  <data name="Unstar" xml:space="preserve"><value>Markierung entfernen</value></data>
+  <data name="Upload a file from the computer …" xml:space="preserve"><value>Datei vom Computer hochladen …</value></data>
+  <data name="Upload failed" xml:space="preserve"><value>Hochladen fehlgeschlagen</value></data>
+  <data name="Uploading …" xml:space="preserve"><value>Wird hochgeladen …</value></data>
+  <data name="View in thread" xml:space="preserve"><value>Im Thread ansehen</value></data>
+  <data name="Welcome to OpenTeams" xml:space="preserve"><value>Willkommen bei OpenTeams</value></data>
+  <data name="What can you do for me?" xml:space="preserve"><value>Was kannst du für mich tun?</value></data>
+  <data name="What did I miss?" xml:space="preserve"><value>Was habe ich verpasst?</value></data>
+  <data name="What is still open here?" xml:space="preserve"><value>Was ist hier noch offen?</value></data>
+  <data name="With %@ · only visible to you" xml:space="preserve"><value>Mit %@ · nur für dich sichtbar</value></data>
+  <data name="Writing a reply" xml:space="preserve"><value>Antwort wird geschrieben</value></data>
+  <data name="Your assistant" xml:space="preserve"><value>Dein Assistent</value></data>
+  <data name="↑ in the empty message field" xml:space="preserve"><value>↑ im leeren Eingabefeld</value></data>
+  <data name="%@ changes wait for your decision|one" xml:space="preserve"><value>Eine Änderung wartet auf deine Entscheidung</value></data>
+  <data name="%@ changes wait for your decision|few" xml:space="preserve"><value>%@ Änderungen warten auf deine Entscheidung</value></data>
+  <data name="%@ changes wait for your decision|other" xml:space="preserve"><value>%@ Änderungen warten auf deine Entscheidung</value></data>
+  <data name="%@ new messages|one" xml:space="preserve"><value>%@ neue Nachricht</value></data>
+  <data name="%@ new messages|few" xml:space="preserve"><value>%@ neue Nachrichten</value></data>
+  <data name="%@ new messages|other" xml:space="preserve"><value>%@ neue Nachrichten</value></data>
+  <data name="%@ replies|one" xml:space="preserve"><value>%@ Antwort</value></data>
+  <data name="%@ replies|few" xml:space="preserve"><value>%@ Antworten</value></data>
+  <data name="%@ replies|other" xml:space="preserve"><value>%@ Antworten</value></data>
+</root>

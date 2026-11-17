@@ -8,6 +8,7 @@
     <RootNamespace>OpenTeams</RootNamespace>
     <AssemblyName>openteams</AssemblyName>
     <Product>OpenTeams</Product>
+    <NeutralLanguage>en</NeutralLanguage>
     <Company>Openbase</Company>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\brand\openteams.ico</ApplicationIcon>

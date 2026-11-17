@@ -124,7 +124,7 @@ internal static class Ui
             row.Children.Add(bars);
             panel.Children.Add(row);
         }
-        AutomationProperties.SetName(panel, "Wird geladen");
+        AutomationProperties.SetName(panel, L("Loading"));
         if (Motion)
         {
             panel.Loaded += (_, _) =>

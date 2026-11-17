@@ -93,17 +93,17 @@ internal sealed class MessageRow : UserControl
         if (!m.Compact) body.Children.Add(Header(m));
         if (m.Deleted)
         {
-            body.Children.Add(new TextBlock { Text = "Diese Nachricht wurde gelöscht.", FontStyle = Windows.UI.Text.FontStyle.Italic, Foreground = Ui.Secondary });
+            body.Children.Add(new TextBlock { Text = L("This message was deleted."), FontStyle = Windows.UI.Text.FontStyle.Italic, Foreground = Ui.Secondary });
         }
         else
         {
             var text = Ui.Rich(m.Spans, m.Notice ? Ui.Secondary : null);
             body.Children.Add(text);
-            if (m.Edited) body.Children.Add(Ui.Label("(bearbeitet)", 11, Ui.Tertiary));
+            if (m.Edited) body.Children.Add(Ui.Label(L("(edited)"), 11, Ui.Tertiary));
         }
         if (m.MeetingUrl is string meeting && Uri.TryCreate(meeting, UriKind.Absolute, out var join))
         {
-            var b = new Button { Content = "Beitreten", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+            var b = new Button { Content = L("Join"), Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
             b.Click += (_, _) => _ = Windows.System.Launcher.LaunchUriAsync(join);
             body.Children.Add(b);
         }
@@ -113,11 +113,11 @@ internal sealed class MessageRow : UserControl
         if (m.Replies > 0 && !thread) body.Children.Add(Replies(m));
         if (m.EchoOf is string echo && !thread)
         {
-            var link = new HyperlinkButton { Content = "Im Thread ansehen", Padding = new Thickness(0), FontSize = 12 };
+            var link = new HyperlinkButton { Content = L("View in thread"), Padding = new Thickness(0), FontSize = 12 };
             link.Click += (_, _) => Model.Engine.OpenThread(echo);
             body.Children.Add(link);
         }
-        if (m.Delivery is Delivery.Waiting) body.Children.Add(Ui.Label("Wird gesendet, sobald die Verbindung da ist", 12, Ui.Secondary));
+        if (m.Delivery is Delivery.Waiting) body.Children.Add(Ui.Label(L("Sends as soon as you are connected"), 12, Ui.Secondary));
         if (m.Delivery is Delivery.Failed failed) body.Children.Add(Failed(m, failed.Reason));
         row.Children.Add(body);
 
@@ -168,7 +168,7 @@ internal sealed class MessageRow : UserControl
         h.Children.Add(new TextBlock { Text = m.Bot ?? m.Author.Name, FontWeight = FontWeights.SemiBold, FontSize = 14 });
         if (m.Bot != null)
         {
-            h.Children.Add(new Border { Background = Ui.Subtle, CornerRadius = new CornerRadius(3), Padding = new Thickness(4, 0, 4, 0), Child = Ui.Label("App", 11, bold: true) });
+            h.Children.Add(new Border { Background = Ui.Subtle, CornerRadius = new CornerRadius(3), Padding = new Thickness(4, 0, 4, 0), Child = Ui.Label(L("App"), 11, bold: true) });
         }
         h.Children.Add(new TextBlock { Text = m.Time, FontSize = 12, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 1) });
         if (m.Pinned) h.Children.Add(new FontIcon { Glyph = "\uE840", FontSize = 11, Foreground = new SolidColorBrush(Color.FromArgb(255, 0xEA, 0x88, 0x0C)) });
@@ -199,7 +199,7 @@ internal sealed class MessageRow : UserControl
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.Children.Add(new Border { Height = 1, Background = red, VerticalAlignment = VerticalAlignment.Center });
-        var label = new TextBlock { Text = "Neu", Foreground = red, FontSize = 12, FontWeight = FontWeights.Bold };
+        var label = new TextBlock { Text = L("New"), Foreground = red, FontSize = 12, FontWeight = FontWeights.Bold };
         Grid.SetColumn(label, 1);
         g.Children.Add(label);
         return g;
@@ -224,15 +224,15 @@ internal sealed class MessageRow : UserControl
         foreach (var emoji in OpenteamsEngineMethods.QuickReactions().Take(3))
         {
             var b = new Button { Content = new TextBlock { Text = emoji, FontSize = 14 }, Padding = new Thickness(6, 2, 6, 2), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
-            ToolTipService.SetToolTip(b, $"Mit {emoji} reagieren");
+            ToolTipService.SetToolTip(b, L("React with %@", emoji));
             b.Click += (_, _) => Model.Engine.React(m.Id, emoji);
             bar.Children.Add(b);
         }
-        var more = Ui.IconButton("\uE76E", "Reaktion hinzufügen", () => { });
+        var more = Ui.IconButton("\uE76E", L("Add reaction"), () => { });
         more.Flyout = EmojiFlyout(m.Id);
         bar.Children.Add(more);
-        if (!thread) bar.Children.Add(Ui.IconButton("\uE8BD", "Im Thread antworten", () => Model.Engine.OpenThread(m.Id)));
-        var menu = Ui.IconButton("\uE712", "Mehr", () => { });
+        if (!thread) bar.Children.Add(Ui.IconButton("\uE8BD", L("Reply in thread"), () => Model.Engine.OpenThread(m.Id)));
+        var menu = Ui.IconButton("\uE712", L("More"), () => { });
         menu.Flyout = Menu(m);
         bar.Children.Add(menu);
         bar.Show(false);
@@ -262,20 +262,20 @@ internal sealed class MessageRow : UserControl
             item.Click += (_, _) => click();
             menu.Items.Add(item);
         }
-        if (!thread) Add("Im Thread antworten", "\uE8BD", () => Model.Engine.OpenThread(m.Id));
-        Add("Text kopieren", "\uE8C8", () =>
+        if (!thread) Add(L("Reply in thread"), "\uE8BD", () => Model.Engine.OpenThread(m.Id));
+        Add(L("Copy text"), "\uE8C8", () =>
         {
             var data = new DataPackage();
             data.SetText(string.Concat(m.Spans.Select(s => s.Kind == SpanKind.Break ? "\n" : s.Text)));
             Clipboard.SetContent(data);
         });
-        Add(m.Pinned ? "Nicht mehr anheften" : "Anheften", "\uE840", () => Model.Engine.Pin(m.Id, !m.Pinned));
-        if (Model.Assistant.Available && !m.Notice) Add($"{Model.Assistant.Name} dazu fragen", "\uE99A", () => Model.Engine.AskAssistantAbout(m.Id));
+        Add(m.Pinned ? L("Unpin") : L("Pin"), "\uE840", () => Model.Engine.Pin(m.Id, !m.Pinned));
+        if (Model.Assistant.Available && !m.Notice) Add(L("Ask %@ about it", Model.Assistant.Name), "\uE99A", () => Model.Engine.AskAssistantAbout(m.Id));
         if (m.Mine && !m.Notice)
         {
             menu.Items.Add(new MenuFlyoutSeparator());
-            Add("Bearbeiten", "\uE70F", () => Edit(m));
-            Add("Löschen", "\uE74D", () => Model.Engine.Delete(m.Id));
+            Add(L("Edit"), "\uE70F", () => Edit(m));
+            Add(L("Delete"), "\uE74D", () => Model.Engine.Delete(m.Id));
         }
         return menu;
     }
@@ -285,8 +285,8 @@ internal sealed class MessageRow : UserControl
         editing = true;
         toolbar?.Show(false);
         var box = new TextBox { Text = m.Raw(), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 240 };
-        var save = new Button { Content = "Speichern", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
-        var cancel = new Button { Content = "Abbrechen" };
+        var save = new Button { Content = L("Save"), Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        var cancel = new Button { Content = L("Cancel") };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         buttons.Children.Add(cancel);
         buttons.Children.Add(save);
@@ -341,7 +341,7 @@ internal sealed class MessageRow : UserControl
     {
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         foreach (var p in m.Repliers.Take(3)) content.Children.Add(Ui.Avatar(p, 20));
-        content.Children.Add(new TextBlock { Text = m.Replies == 1 ? "1 Antwort" : $"{m.Replies} Antworten", FontWeight = FontWeights.SemiBold, Foreground = Ui.AccentText, VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(new TextBlock { Text = L(count: (int)m.Replies, "%@ replies"), FontWeight = FontWeights.SemiBold, Foreground = Ui.AccentText, VerticalAlignment = VerticalAlignment.Center });
         if (m.LastReply is string last) content.Children.Add(new TextBlock { Text = last, FontSize = 12, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center });
         var b = new Button { Content = content, Padding = new Thickness(4, 2, 8, 2), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
         b.Click += (_, _) => Model.Engine.OpenThread(m.Id);
@@ -351,7 +351,7 @@ internal sealed class MessageRow : UserControl
     private static UIElement FileCard(FileView f)
     {
         var open = new Button { Content = FileBody(f), Padding = new Thickness(0), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left };
-        ToolTipService.SetToolTip(open, "Öffnen");
+        ToolTipService.SetToolTip(open, L("Open"));
         open.Click += (_, _) => Model.Current.Engine.OpenFile(f.Id, f.Name);
         return open;
     }
@@ -415,9 +415,9 @@ internal sealed class MessageRow : UserControl
         var red = new SolidColorBrush(Color.FromArgb(255, 0xE0, 0x1E, 0x1E));
         var p = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         p.Children.Add(new TextBlock { Text = reason, Foreground = red, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-        var retry = new HyperlinkButton { Content = "Erneut senden", FontSize = 12, Padding = new Thickness(0) };
+        var retry = new HyperlinkButton { Content = L("Send again"), FontSize = 12, Padding = new Thickness(0) };
         retry.Click += (_, _) => Model.Engine.Retry(m.Id);
-        var discard = new HyperlinkButton { Content = "Verwerfen", FontSize = 12, Padding = new Thickness(0) };
+        var discard = new HyperlinkButton { Content = L("Discard"), FontSize = 12, Padding = new Thickness(0) };
         discard.Click += (_, _) => Model.Engine.Discard(m.Id);
         p.Children.Add(retry);
         p.Children.Add(discard);
