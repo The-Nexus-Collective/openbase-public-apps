@@ -1339,7 +1339,7 @@ impl Space {
                 self.detail = Some(d);
                 self.dirty |= MAIN;
             }
-            Err(e) => self.say(e),
+            Err(e) => log::info!("channel detail not loaded: {e}"),
         }
     }
 
