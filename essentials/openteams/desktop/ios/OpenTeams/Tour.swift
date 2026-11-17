@@ -22,6 +22,7 @@ enum Tour {
             shot("01-start", folder)
 
             model.engine.open(channel: "c-produkt")
+            model.show(channel: "c-produkt")
             try? await Task.sleep(for: .seconds(2.5))
             shot("02-channel", folder)
 
@@ -64,6 +65,13 @@ enum Tour {
             for window in windows { window.overrideUserInterfaceStyle = .dark }
             try? await Task.sleep(for: .seconds(1.5))
             shot("06-dark", folder)
+
+            NotificationCenter.default.post(name: .tourHome, object: nil)
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("07-home-dark", folder)
+            NotificationCenter.default.post(name: .tourDrawer, object: nil)
+            try? await Task.sleep(for: .seconds(1.2))
+            shot("08-workspaces", folder)
             note("tour done", folder)
             exit(0)
         }
@@ -109,4 +117,6 @@ enum Tour {
 
 extension Notification.Name {
     static let tourSheet = Notification.Name("OpenTeamsTourSheet")
+    static let tourHome = Notification.Name("OpenTeamsTourHome")
+    static let tourDrawer = Notification.Name("OpenTeamsTourDrawer")
 }

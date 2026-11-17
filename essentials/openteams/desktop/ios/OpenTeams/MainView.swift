@@ -1,23 +1,64 @@
 import SwiftUI
+import UIKit
 
 enum Sheet: String, Identifiable {
     case search, newChannel, newDirect, browse
     var id: String { rawValue }
 }
 
-/// The conversations beside the open one on an iPad, one above the other on an iPhone. The
-/// list's selection is the screen's own: going back leaves the engine's conversation open (it
-/// opens again at once) but tells it the person no longer looks at it.
+enum PhoneTab: Hashable {
+    case home, direct, you, search
+}
+
+/// The conversations: on an iPad beside the open one, on an iPhone in tabs (home, direct
+/// messages, the person, search), each with its own stack, the way Slack's app is laid out. The
+/// workspaces slide in from the leading edge on both.
 struct MainView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.horizontalSizeClass) private var size
-    @State private var selection: String?
     @State private var sheet: Sheet?
+    @State private var drawer = false
+
+    var body: some View {
+        Group {
+            if size == .regular {
+                SplitLayout(sheet: $sheet, drawer: $drawer)
+            } else {
+                PhoneLayout(sheet: $sheet, drawer: $drawer)
+            }
+        }
+        .overlay { WorkspaceDrawer(open: $drawer) }
+        .sheet(item: $sheet) { sheet in
+            Group {
+                switch sheet {
+                case .search: SearchSheet(inTab: false)
+                case .newChannel: NewChannelSheet()
+                case .newDirect: NewDirectSheet()
+                case .browse: BrowseSheet()
+                }
+            }
+            .environment(model)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .tourSheet)) { note in
+            let name = note.object as? String
+            if name == Sheet.search.rawValue && size != .regular { return }
+            sheet = name.flatMap(Sheet.init(rawValue:))
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .tourDrawer)) { _ in drawer = true }
+    }
+}
+
+/// The iPad: the lists beside the open conversation. The list's selection is the screen's own.
+struct SplitLayout: View {
+    @Environment(AppModel.self) private var model
+    @Binding var sheet: Sheet?
+    @Binding var drawer: Bool
+    @State private var selection: String?
     @State private var columns = NavigationSplitViewVisibility.all
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columns) {
-            SidebarList(selection: $selection, sheet: $sheet)
+            HomeList(selected: selection, sheet: $sheet, drawer: $drawer) { selection = $0 }
         } detail: {
             NavigationStack {
                 if let selection, model.conversation?.channel == selection {
@@ -31,28 +72,103 @@ struct MainView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
-        .sheet(item: $sheet) { sheet in
-            Group {
-                switch sheet {
-                case .search: SearchSheet()
-                case .newChannel: NewChannelSheet()
-                case .newDirect: NewDirectSheet()
-                case .browse: BrowseSheet()
-                }
-            }
-            .environment(model)
-        }
-        .onAppear {
-            if size == .regular { selection = model.sidebar.selected }
-        }
+        .onAppear { selection = model.sidebar.selected }
         .onChange(of: model.sidebar.selected) { _, new in
             if let new, new != selection { selection = new }
         }
         .onChange(of: selection) { _, new in
             if let new, new != model.sidebar.selected { model.engine.open(channel: new) }
         }
+    }
+}
+
+/// The iPhone: it starts on the home tab, as Slack does, and shows a conversation opened from
+/// elsewhere (a push, a banner, a search hit) in the tab it is in.
+struct PhoneLayout: View {
+    @Environment(AppModel.self) private var model
+    @Binding var sheet: Sheet?
+    @Binding var drawer: Bool
+    @State private var tab: PhoneTab = .home
+    @State private var homePath: [String] = []
+    @State private var directPath: [String] = []
+
+    var body: some View {
+        TabView(selection: $tab) {
+            Tab("Home", systemImage: "house.fill", value: PhoneTab.home) {
+                NavigationStack(path: $homePath) {
+                    HomeList(selected: nil, sheet: $sheet, drawer: $drawer) { open($0, in: .home) }
+                        .navigationDestination(for: String.self) { ConversationHost(id: $0) }
+                }
+            }
+            .badge(Int(homeCount))
+            Tab("DMs", systemImage: "bubble.left.and.bubble.right.fill", value: PhoneTab.direct) {
+                NavigationStack(path: $directPath) {
+                    DirectList(sheet: $sheet) { open($0, in: .direct) }
+                        .navigationDestination(for: String.self) { ConversationHost(id: $0) }
+                }
+            }
+            .badge(Int(directCount))
+            Tab("Du", systemImage: "person.crop.circle", value: PhoneTab.you) {
+                NavigationStack { YouView() }
+            }
+            Tab(value: PhoneTab.search, role: .search) {
+                SearchSheet(inTab: true)
+            }
+        }
+        .onChange(of: model.shown) { _, shown in
+            if let shown { follow(shown.channel) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .tourSheet)) { note in
-            sheet = (note.object as? String).flatMap(Sheet.init(rawValue:))
+            if (note.object as? String) == Sheet.search.rawValue {
+                tab = .search
+            } else if tab == .search {
+                tab = .home
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .tourHome)) { _ in
+            tab = .home
+            homePath = []
+            directPath = []
+        }
+    }
+
+    private var homeCount: UInt32 {
+        model.rows.filter { $0.kind == .channel || $0.kind == .private }.reduce(0) { $0 + $1.mentions }
+    }
+
+    private var directCount: UInt32 {
+        model.rows.filter { ($0.kind == .direct || $0.kind == .group) && !$0.muted }.reduce(0) { $0 + max($1.unread, $1.mentions) }
+    }
+
+    private func open(_ id: String, in tab: PhoneTab) {
+        if tab == .direct { directPath = [id] } else { homePath = [id] }
+        if model.sidebar.selected != id || model.conversation?.channel != id { model.engine.open(channel: id) }
+    }
+
+    private func follow(_ id: String) {
+        switch tab {
+        case .direct:
+            if directPath.last != id { directPath = [id] }
+        case .home:
+            if homePath.last != id { homePath = [id] }
+        case .you, .search:
+            tab = .home
+            if homePath.last != id { homePath = [id] }
+        }
+    }
+}
+
+/// A conversation pushed on a tab's stack; it shows once the engine has it open.
+struct ConversationHost: View {
+    @Environment(AppModel.self) private var model
+    let id: String
+
+    var body: some View {
+        if model.conversation?.channel == id {
+            ConversationScreen(thread: false).id(id)
+        } else {
+            Color(uiColor: .systemBackground)
+                .toolbar(.hidden, for: .tabBar)
         }
     }
 }
@@ -63,88 +179,291 @@ struct EmptyConversation: View {
     }
 }
 
-struct SidebarList: View {
+// MARK: Home
+
+private struct RowGroup: Identifiable {
+    let id: String
+    let title: String
+    let rows: [RowView]
+}
+
+/// The workspace's conversations as in Slack's home: what is unread on top, then the sections,
+/// each folding away on a tap of its title.
+struct HomeList: View {
     @Environment(AppModel.self) private var model
-    @Binding var selection: String?
+    let selected: String?
     @Binding var sheet: Sheet?
+    @Binding var drawer: Bool
+    let open: (String) -> Void
+    @State private var folded: Set<String> = []
 
     var body: some View {
-        List(selection: $selection) {
+        List {
+            QuickTiles(sheet: $sheet, open: open)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             if !model.account.online || model.account.problem != nil {
-                Section {
-                    Label(model.account.problem ?? "Offline – Nachrichten gehen raus, sobald die Verbindung da ist", systemImage: "wifi.slash")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                Label(model.account.problem ?? "Offline – Nachrichten gehen raus, sobald die Verbindung da ist", systemImage: "wifi.slash")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .listRowSeparator(.hidden)
             }
-            ForEach(model.sidebar.sections, id: \.id) { section in
-                Section(section.title) {
-                    ForEach(section.rows, id: \.id) { row in
-                        SidebarRow(row: row).tag(row.id)
+            ForEach(groups) { group in
+                Section {
+                    if !folded.contains(group.id) {
+                        ForEach(group.rows, id: \.id) { row in
+                            HomeRow(row: row, selected: row.id == selected) { open(row.id) }
+                        }
+                        if group.id == "channels" {
+                            Menu {
+                                Button { sheet = .newChannel } label: { Label("Neuer Kanal", systemImage: "plus") }
+                                Button { sheet = .browse } label: { Label("Kanäle durchsuchen", systemImage: "number") }
+                            } label: {
+                                AddRow(title: "Kanal hinzufügen")
+                            }
+                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+                        } else if group.id == "direct" {
+                            Button { sheet = .newDirect } label: { AddRow(title: "Direktnachricht schreiben") }
+                                .buttonStyle(.plain)
+                                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
+                        }
+                    }
+                } header: {
+                    SectionHeader(title: group.title, folded: folded.contains(group.id)) {
+                        Haptics.pick()
+                        withAnimation(.snappy(duration: 0.22)) {
+                            if folded.contains(group.id) { folded.remove(group.id) } else { folded.insert(group.id) }
+                        }
                     }
                 }
             }
         }
-        .listStyle(.sidebar)
+        .listStyle(.plain)
+        .listSectionSpacing(.compact)
+        .environment(\.defaultMinListRowHeight, 36)
         .overlay {
             if !model.sidebar.loaded && model.sidebar.sections.isEmpty { ProgressView() }
         }
+        .overlay(alignment: .bottomTrailing) { ComposeButton(sheet: $sheet) }
         .refreshable { model.engine.wake() }
-        .navigationTitle(model.sidebar.workspace.isEmpty ? "OpenTeams" : model.sidebar.workspace)
-        .navigationBarTitleDisplayMode(.large)
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(headerColor, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) { WorkspaceMenu() }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { sheet = .search } label: { Image(systemName: "magnifyingglass") }
-                    .accessibilityLabel("Suchen")
-                Menu {
-                    Button { sheet = .newDirect } label: { Label("Neue Direktnachricht", systemImage: "person.badge.plus") }
-                    Button { sheet = .newChannel } label: { Label("Neuer Kanal", systemImage: "number") }
-                    Button { sheet = .browse } label: { Label("Kanäle durchsuchen", systemImage: "list.bullet") }
-                } label: {
-                    Image(systemName: "square.and.pencil")
-                }
-                .accessibilityLabel("Neu")
-            }
+            ToolbarItem(placement: .topBarLeading) { WorkspaceButton(drawer: $drawer, title: title) }
+            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
+            ToolbarItem(placement: .topBarTrailing) { YouMenu() }
         }
         .animation(.snappy(duration: 0.2), value: model.sidebar.sections)
     }
+
+    private var title: String {
+        model.sidebar.workspace.isEmpty ? "OpenTeams" : model.sidebar.workspace
+    }
+
+    private var headerColor: Color {
+        let current = model.account.workspaces.first { $0.id == model.account.current }
+        return Color(rgb: current?.color ?? 0x4F46E5).mix(with: .black, by: 0.45)
+    }
+
+    private var groups: [RowGroup] {
+        let unread = model.rows.filter { !$0.muted && ($0.unread > 0 || $0.mentions > 0) && $0.id != selected }
+        let moved = Set(unread.map(\.id))
+        var out: [RowGroup] = []
+        if !unread.isEmpty { out.append(RowGroup(id: "unread", title: "Ungelesen", rows: unread)) }
+        for section in model.sidebar.sections {
+            out.append(RowGroup(id: section.id, title: section.title, rows: section.rows.filter { !moved.contains($0.id) }))
+        }
+        return out
+    }
 }
 
-struct WorkspaceMenu: View {
+private struct SectionHeader: View {
+    let title: String
+    let folded: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(folded ? 0 : 90))
+                Spacer()
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .textCase(nil)
+        .accessibilityLabel(title)
+        .accessibilityValue(folded ? "Eingeklappt" : "Ausgeklappt")
+    }
+}
+
+private struct AddRow: View {
+    let title: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "plus")
+                .font(.system(size: 17, weight: .medium))
+                .frame(width: 26)
+            Text(title).font(.system(size: 17))
+            Spacer()
+        }
+        .foregroundStyle(.secondary)
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+    }
+}
+
+/// Shortcuts above the lists: catching up opens the next unread conversation.
+private struct QuickTiles: View {
     @Environment(AppModel.self) private var model
+    @Binding var sheet: Sheet?
+    let open: (String) -> Void
+
+    var body: some View {
+        let unread = model.rows.filter { !$0.muted && ($0.unread > 0 || $0.mentions > 0) }
+        let mentioned = model.rows.filter { $0.mentions > 0 }
+        let mentions = mentioned.reduce(0) { $0 + Int($1.mentions) }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                Tile(icon: "tray.full.fill", title: "Aufholen", detail: unread.isEmpty ? "Alles gelesen" : "\(unread.count) neu", lit: !unread.isEmpty) {
+                    if let first = unread.first { open(first.id) }
+                }
+                Tile(icon: "at", title: "Erwähnungen", detail: mentions == 0 ? "Keine neuen" : "\(mentions) neu", lit: mentions > 0) {
+                    if let first = mentioned.first { open(first.id) }
+                }
+                Tile(icon: "number", title: "Kanäle", detail: "Durchsuchen", lit: false) { sheet = .browse }
+                Tile(icon: "person.2.fill", title: "Personen", detail: "Neue Nachricht", lit: false) { sheet = .newDirect }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+    }
+}
+
+private struct Tile: View {
+    let icon: String
+    let title: String
+    let detail: String
+    let lit: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        Button {
+            Haptics.tap()
+            action()
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(lit ? Color.accentColor : Color.primary)
+                    .overlay(alignment: .topTrailing) {
+                        if lit { Circle().fill(Color.accentColor).frame(width: 7, height: 7).offset(x: 5, y: -3) }
+                    }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.subheadline.weight(.semibold))
+                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+            .frame(width: 112, alignment: .leading)
+            .padding(12)
+            .background(shape.fill(lit ? Color.accentColor.opacity(0.12) : Color(uiColor: .secondarySystemBackground)))
+            .overlay(shape.strokeBorder(Color.primary.opacity(lit ? 0.16 : 0.07)))
+        }
+        .buttonStyle(Pressable())
+    }
+}
+
+/// Shrinks a little under the finger.
+struct Pressable: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .animation(.spring(response: 0.2, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+/// A row that darkens under the finger, across the row's whole width.
+private struct RowPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(Color.primary.opacity(configuration.isPressed ? 0.08 : 0).padding(.horizontal, -20))
+    }
+}
+
+private struct ComposeButton: View {
+    @Binding var sheet: Sheet?
 
     var body: some View {
         Menu {
-            ForEach(model.account.workspaces, id: \.id) { w in
-                Button {
-                    Haptics.pick()
-                    model.engine.selectWorkspace(id: w.id)
-                } label: {
-                    if w.id == model.account.current {
-                        Label(w.name, systemImage: "checkmark")
+            Button { sheet = .newDirect } label: { Label("Neue Direktnachricht", systemImage: "person.badge.plus") }
+            Button { sheet = .newChannel } label: { Label("Neuer Kanal", systemImage: "number") }
+            Button { sheet = .browse } label: { Label("Kanäle durchsuchen", systemImage: "list.bullet") }
+        } label: {
+            Image(systemName: "square.and.pencil")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 58, height: 58)
+                .background(Color.accentColor.gradient, in: Circle())
+                .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+        }
+        .accessibilityLabel("Neu")
+        .padding(.trailing, 18)
+        .padding(.bottom, 18)
+    }
+}
+
+struct WorkspaceButton: View {
+    @Environment(AppModel.self) private var model
+    @Binding var drawer: Bool
+    let title: String
+
+    var body: some View {
+        Button {
+            Haptics.tap()
+            drawer = true
+        } label: {
+            HStack(spacing: 10) {
+                Group {
+                    if let current = model.account.workspaces.first(where: { $0.id == model.account.current }) {
+                        WorkspaceTile(workspace: current, size: 30)
                     } else {
-                        Text(w.attention > 0 ? "\(w.name) (\(w.attention))" : w.name)
+                        Image("Logo").resizable().frame(width: 30, height: 30).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                 }
-            }
-            if !model.demo {
-                Divider()
-                Button("Abmelden", role: .destructive) { model.engine.signOut() }
-            }
-        } label: {
-            if let current = model.account.workspaces.first(where: { $0.id == model.account.current }) {
-                WorkspaceTile(workspace: current, size: 28)
-                    .overlay(alignment: .topTrailing) {
-                        if otherAttention > 0 {
-                            Circle().fill(Color.red).frame(width: 9, height: 9).offset(x: 3, y: -3)
-                        }
+                .overlay(alignment: .topTrailing) {
+                    if otherAttention > 0 {
+                        Circle().fill(Color.red).frame(width: 10, height: 10)
+                            .overlay(Circle().strokeBorder(Color.white, lineWidth: 1.5))
+                            .offset(x: 3, y: -3)
                     }
-            } else {
-                Image(systemName: "building.2")
+                }
+                Text(title)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .frame(maxWidth: 230, alignment: .leading)
             }
         }
-        .accessibilityLabel("Workspace wechseln")
+        .accessibilityLabel("Workspaces")
     }
 
     private var otherAttention: UInt32 {
@@ -152,9 +471,55 @@ struct WorkspaceMenu: View {
     }
 }
 
+struct YouMenu: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Menu {
+            if let me = model.account.person {
+                Section(me.name) {
+                    Button { openNotificationSettings() } label: { Label("Mitteilungen", systemImage: "bell.badge") }
+                }
+            }
+            if !model.demo {
+                Button(role: .destructive) { model.engine.signOut() } label: {
+                    Label("Abmelden", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            }
+        } label: {
+            if let me = model.account.person {
+                Avatar(person: me, size: 30)
+                    .overlay(alignment: .bottomTrailing) { Presence(online: model.account.online, size: 10) }
+            } else {
+                Image(systemName: "person.crop.circle")
+            }
+        }
+        .accessibilityLabel("Du")
+    }
+}
+
+@MainActor
+func openNotificationSettings() {
+    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+}
+
+struct Presence: View {
+    let online: Bool
+    var size: CGFloat = 9
+
+    var body: some View {
+        Circle()
+            .fill(online ? Color.green : Color(uiColor: .systemGray3))
+            .frame(width: size, height: size)
+            .overlay(Circle().strokeBorder(Color(uiColor: .systemBackground), lineWidth: size * 0.2))
+            .offset(x: size * 0.25, y: size * 0.25)
+    }
+}
+
 /// The count of something new; it pops briefly when the count rises.
 struct Badge: View {
     let count: UInt32
+    var tint: Color = .accentColor
     @State private var bump = false
 
     var body: some View {
@@ -164,7 +529,7 @@ struct Badge: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 6)
             .frame(minWidth: 20, minHeight: 20)
-            .background(Color.red, in: Capsule())
+            .background(tint, in: Capsule())
             .contentTransition(.numericText())
             .scaleEffect(bump ? 1.25 : 1)
             .animation(.snappy(duration: 0.2), value: count)
@@ -179,24 +544,36 @@ struct Badge: View {
     }
 }
 
-struct SidebarRow: View {
+struct HomeRow: View {
     @Environment(AppModel.self) private var model
     let row: RowView
+    let selected: Bool
+    let open: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            icon.frame(width: 26)
-            Text(row.title)
-                .fontWeight(row.unread > 0 && !row.muted ? .semibold : .regular)
-                .foregroundStyle(row.muted ? .secondary : .primary)
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            if row.starred { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow) }
-            if row.mentions > 0 || (row.unread > 0 && (row.kind == .direct || row.kind == .group) && !row.muted) {
-                Badge(count: row.mentions > 0 ? row.mentions : row.unread).transition(.scale(scale: 0.4).combined(with: .opacity))
+        Button(action: open) {
+            HStack(spacing: 12) {
+                RowIcon(row: row, size: 24).frame(width: 26)
+                Text(row.title)
+                    .font(.system(size: 17, weight: bold ? .semibold : .regular))
+                    .foregroundStyle(bold || selected ? Color.primary : Color.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if row.muted {
+                    Image(systemName: "bell.slash").font(.caption).foregroundStyle(.tertiary)
+                }
+                if count > 0 {
+                    Badge(count: count).transition(.scale(scale: 0.4).combined(with: .opacity))
+                }
             }
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
         }
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: row.mentions + row.unread > 0)
+        .buttonStyle(RowPress())
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: count > 0)
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .listRowSeparator(.hidden)
+        .listRowBackground(selected ? Color.accentColor.opacity(0.16) : Color.clear)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             Button { model.engine.mute(channel: row.id, muted: !row.muted) } label: {
                 Label(row.muted ? "Laut" : "Stumm", systemImage: row.muted ? "bell" : "bell.slash")
@@ -225,24 +602,311 @@ struct SidebarRow: View {
         }
     }
 
-    @ViewBuilder private var icon: some View {
+    private var bold: Bool { (row.unread > 0 || row.mentions > 0) && !row.muted }
+
+    private var count: UInt32 {
+        if row.mentions > 0 { return row.mentions }
+        return (row.kind == .direct || row.kind == .group) && !row.muted ? row.unread : 0
+    }
+}
+
+struct RowIcon: View {
+    let row: RowView
+    var size: CGFloat = 24
+
+    var body: some View {
         switch row.kind {
-        case .channel: Image(systemName: "number").foregroundStyle(.secondary)
-        case .private: Image(systemName: "lock").foregroundStyle(.secondary)
-        case .group: Image(systemName: "person.2").foregroundStyle(.secondary)
+        case .channel:
+            Image(systemName: "number").font(.system(size: size * 0.72, weight: .semibold)).foregroundStyle(.secondary)
+        case .private:
+            Image(systemName: "lock.fill").font(.system(size: size * 0.66, weight: .semibold)).foregroundStyle(.secondary)
+        case .group:
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                .fill(Color(uiColor: .tertiarySystemFill))
+                .frame(width: size, height: size)
+                .overlay(Image(systemName: "person.2.fill").font(.system(size: size * 0.42)).foregroundStyle(.secondary))
         case .direct:
             if let person = row.person {
-                Avatar(person: person, size: 24)
-                    .overlay(alignment: .bottomTrailing) {
-                        Circle()
-                            .fill(person.online ? Color.green : Color.secondary.opacity(0.5))
-                            .frame(width: 8, height: 8)
-                            .overlay(Circle().strokeBorder(Color(uiColor: .systemBackground), lineWidth: 1.5))
-                            .offset(x: 2, y: 2)
-                    }
+                Avatar(person: person, size: size)
+                    .overlay(alignment: .bottomTrailing) { Presence(online: person.online, size: size * 0.38) }
             } else {
-                Image(systemName: "person").foregroundStyle(.secondary)
+                Image(systemName: "person.fill").foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+// MARK: Direct messages
+
+struct DirectList: View {
+    @Environment(AppModel.self) private var model
+    @Binding var sheet: Sheet?
+    let open: (String) -> Void
+
+    var body: some View {
+        let rows = model.rows.filter { $0.kind == .direct || $0.kind == .group }
+        List {
+            ForEach(rows, id: \.id) { row in
+                DirectRow(row: row) { open(row.id) }
+            }
+        }
+        .listStyle(.plain)
+        .overlay {
+            if rows.isEmpty && model.sidebar.loaded {
+                ContentUnavailableView {
+                    Label("Noch keine Direktnachrichten", systemImage: "bubble.left.and.bubble.right")
+                } description: {
+                    Text("Schreib jemandem aus deinem Workspace.")
+                } actions: {
+                    Button("Neue Nachricht") { sheet = .newDirect }.buttonStyle(.borderedProminent)
+                }
+            }
+        }
+        .refreshable { model.engine.wake() }
+        .navigationTitle("Direktnachrichten")
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { sheet = .newDirect } label: { Image(systemName: "square.and.pencil") }
+                    .accessibilityLabel("Neue Direktnachricht")
+            }
+        }
+    }
+}
+
+private struct DirectRow: View {
+    @Environment(AppModel.self) private var model
+    let row: RowView
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 12) {
+                RowIcon(row: row, size: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.title)
+                        .font(.system(size: 17, weight: unread ? .semibold : .regular))
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                if unread && row.unread > 0 { Badge(count: row.unread) }
+            }
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowPress())
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button { model.engine.mute(channel: row.id, muted: !row.muted) } label: {
+                Label(row.muted ? "Laut" : "Stumm", systemImage: row.muted ? "bell" : "bell.slash")
+            }
+            .tint(.indigo)
+        }
+    }
+
+    private var unread: Bool { row.unread > 0 && !row.muted }
+
+    private var subtitle: String {
+        if row.kind == .group { return "Gruppe" }
+        guard let person = row.person else { return "" }
+        return person.online ? "Aktiv" : "Abwesend"
+    }
+}
+
+// MARK: You
+
+struct YouView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        List {
+            if let me = model.account.person {
+                Section {
+                    HStack(spacing: 14) {
+                        Avatar(person: me, size: 56)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(me.name).font(.title3.weight(.semibold))
+                            HStack(spacing: 6) {
+                                Circle().fill(model.account.online ? Color.green : Color(uiColor: .systemGray3)).frame(width: 8, height: 8)
+                                Text(model.account.online ? "Aktiv" : "Offline").font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            Section("Workspaces") {
+                ForEach(model.account.workspaces, id: \.id) { w in
+                    Button {
+                        Haptics.pick()
+                        model.engine.selectWorkspace(id: w.id)
+                    } label: {
+                        HStack(spacing: 12) {
+                            WorkspaceTile(workspace: w, size: 32)
+                            Text(w.name).foregroundStyle(.primary)
+                            Spacer()
+                            if w.attention > 0 { Badge(count: w.attention, tint: .red) }
+                            if w.id == model.account.current {
+                                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.accentColor)
+                            }
+                        }
+                    }
+                }
+            }
+            Section {
+                Button { openNotificationSettings() } label: { Label("Mitteilungen", systemImage: "bell.badge") }
+            }
+            if !model.demo {
+                Section {
+                    Button(role: .destructive) { model.engine.signOut() } label: {
+                        Label("Abmelden", systemImage: "rectangle.portrait.and.arrow.right")
+                    }
+                }
+            }
+            Section {
+            } footer: {
+                Text("OpenTeams \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))")
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .navigationTitle("Du")
+    }
+}
+
+// MARK: Workspaces
+
+/// The workspaces, sliding in from the leading edge over everything, as in Slack.
+struct WorkspaceDrawer: View {
+    @Environment(AppModel.self) private var model
+    @Binding var open: Bool
+    @GestureState private var drag: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = min(geo.size.width * 0.84, 380)
+            ZStack(alignment: .leading) {
+                Color.black
+                    .opacity(open ? 0.45 : 0)
+                    .ignoresSafeArea()
+                    .onTapGesture { close() }
+                panel
+                    .frame(width: width)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .background {
+                        UnevenRoundedRectangle(bottomTrailingRadius: 28, topTrailingRadius: 28, style: .continuous)
+                            .fill(Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .secondarySystemBackground : .systemBackground }))
+                            .shadow(color: .black.opacity(0.25), radius: 20)
+                            .ignoresSafeArea()
+                    }
+                    .offset(x: open ? min(0, drag) : -width - 40)
+                    .gesture(
+                        DragGesture(minimumDistance: 10)
+                            .updating($drag) { value, state, _ in state = value.translation.width }
+                            .onEnded { value in
+                                if value.translation.width < -width / 4 || value.predictedEndTranslation.width < -width / 2 { close() }
+                            }
+                    )
+            }
+        }
+        .allowsHitTesting(open)
+        .accessibilityHidden(!open)
+        .animation(.spring(response: 0.36, dampingFraction: 0.86), value: open)
+        .animation(.interactiveSpring(), value: drag)
+    }
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Workspaces")
+                .font(.title2.weight(.bold))
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 12)
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(model.account.workspaces, id: \.id) { w in
+                        WorkspaceEntry(workspace: w, current: w.id == model.account.current) {
+                            Haptics.pick()
+                            if w.id != model.account.current { model.engine.selectWorkspace(id: w.id) }
+                            close()
+                        }
+                    }
+                }
+                .padding(.horizontal, 10)
+            }
+            Divider()
+            VStack(spacing: 0) {
+                DrawerAction(icon: "bell.badge", title: "Mitteilungen", destructive: false) { openNotificationSettings() }
+                if !model.demo {
+                    DrawerAction(icon: "rectangle.portrait.and.arrow.right", title: "Abmelden", destructive: true) {
+                        close()
+                        model.engine.signOut()
+                    }
+                }
+            }
+            .padding(.vertical, 8)
+        }
+    }
+
+    private func close() {
+        open = false
+    }
+}
+
+private struct WorkspaceEntry: View {
+    let workspace: WorkspaceView
+    let current: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                WorkspaceTile(workspace: workspace, size: 48)
+                    .padding(3)
+                    .overlay {
+                        if current {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary, lineWidth: 2)
+                        }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if workspace.attention > 0 { Badge(count: workspace.attention, tint: .red).offset(x: 8, y: -6) }
+                    }
+                Text(workspace.name)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(10)
+            .background(current ? Color.primary.opacity(0.06) : Color.clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Pressable())
+        .accessibilityAddTraits(current ? .isSelected : [])
+    }
+}
+
+private struct DrawerAction: View {
+    let icon: String
+    let title: String
+    let destructive: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).frame(width: 26)
+                Text(title)
+                Spacer()
+            }
+            .font(.body)
+            .foregroundStyle(destructive ? Color.red : Color.primary)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowPress())
     }
 }

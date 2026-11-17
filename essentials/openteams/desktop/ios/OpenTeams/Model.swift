@@ -29,6 +29,18 @@ final class AppModel {
     /// A message from another conversation, shown at the top while the app is in front.
     var banner: AlertView?
     @ObservationIgnored var bannerSerial = 0
+    /// A conversation opened from outside the lists (a banner, a push, a search hit); the iPhone
+    /// shows it in its tab. The serial tells opening the same conversation twice apart.
+    var shown: Shown?
+    @ObservationIgnored private var shownSerial = 0
+    /// A push was opened; the conversation the engine selects next is the one to show.
+    @ObservationIgnored var awaitingPush = false
+
+    struct Shown: Equatable {
+        let channel: String
+        let serial: Int
+    }
+
     /// A file of a message, opened in the system's preview.
     var preview: URL?
     var active = true
@@ -64,7 +76,13 @@ final class AppModel {
                     Host.relaxKeychain()
                     Push.shared.start(self)
                 }
-            case .sidebar: assign(\.sidebar, engine.sidebar())
+            case .sidebar:
+                let before = sidebar.selected
+                assign(\.sidebar, engine.sidebar())
+                if awaitingPush, let now = sidebar.selected, now != before {
+                    awaitingPush = false
+                    show(channel: now)
+                }
             case .conversation: assign(\.conversation, engine.conversation())
             case .thread: assign(\.thread, engine.thread())
             case .search: assign(\.search, engine.searchResults())
@@ -111,9 +129,15 @@ final class AppModel {
         }
     }
 
+    func show(channel: String) {
+        shownSerial += 1
+        shown = Shown(channel: channel, serial: shownSerial)
+    }
+
     func openBanner() {
         guard let banner else { return }
         engine.openAlert(alert: banner)
+        show(channel: banner.channel)
         withAnimation(.snappy) { self.banner = nil }
     }
 

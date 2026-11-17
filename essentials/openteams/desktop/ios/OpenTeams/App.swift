@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let info = response.notification.request.content.userInfo
         guard let target = Push.target(info) else { return }
         await MainActor.run {
+            model.awaitingPush = true
             model.engine.openPush(workspace: target.workspace, path: target.path)
         }
     }

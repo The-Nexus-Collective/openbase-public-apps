@@ -20,9 +20,10 @@ struct ConversationScreen: View {
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                if let conv { TitleView(conv: conv, thread: thread) { members = true } }
+                if let conv { TitleView(conv: conv, thread: thread, me: model.account.person?.id) { members = true } }
             }
             if !thread, let conv {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -62,27 +63,41 @@ struct ConversationScreen: View {
 private struct TitleView: View {
     let conv: ConversationView
     let thread: Bool
+    let me: String?
     let tap: () -> Void
 
     var body: some View {
         Button(action: tap) {
-            VStack(spacing: 0) {
-                Text(thread ? "Thread" : conv.heading)
-                    .font(.headline)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            HStack(spacing: 8) {
+                if !thread, let person = other {
+                    Avatar(person: person, size: 28)
+                        .overlay(alignment: .bottomTrailing) { Presence(online: person.online, size: 10) }
+                }
+                VStack(alignment: other != nil && !thread ? .leading : .center, spacing: 0) {
+                    Text(thread ? "Thread" : conv.heading)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
+            .frame(maxWidth: 230)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Zeigt die Mitglieder")
     }
 
+    /// The other person of a direct message.
+    private var other: PersonView? {
+        guard conv.kind == .direct else { return nil }
+        return conv.people.first { $0.id != me } ?? conv.people.first
+    }
+
     private var subtitle: String {
         if thread { return conv.heading }
-        if let person = conv.people.first, conv.kind == .direct { return person.online ? "Aktiv" : "Abwesend" }
+        if let person = other { return person.online ? "Aktiv" : "Abwesend" }
         return conv.members == 1 ? "1 Mitglied" : "\(conv.members) Mitglieder"
     }
 }

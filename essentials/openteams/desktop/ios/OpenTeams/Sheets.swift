@@ -1,8 +1,10 @@
 import SwiftUI
 
+/// Search, as a sheet on an iPad and as the search tab on an iPhone.
 struct SearchSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    let inTab: Bool
     @State private var query = ""
     @State private var here = false
 
@@ -21,7 +23,7 @@ struct SearchSheet: View {
                 ForEach(model.search.hits, id: \.id) { hit in
                     Button {
                         model.engine.reveal(message: hit.id)
-                        dismiss()
+                        if inTab { model.show(channel: hit.channel) } else { dismiss() }
                     } label: {
                         HitRow(hit: hit)
                     }
@@ -34,9 +36,11 @@ struct SearchSheet: View {
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Nachrichten suchen")
             .navigationTitle("Suchen")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(inTab ? .large : .inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+                if !inTab {
+                    ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+                }
                 ToolbarItem(placement: .status) {
                     if !query.isEmpty && !model.search.busy {
                         Text("\(model.search.total) Treffer").font(.caption).foregroundStyle(.secondary)

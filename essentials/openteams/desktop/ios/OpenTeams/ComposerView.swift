@@ -25,6 +25,8 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
     private let chips = UIStackView()
     private let also = UIButton(type: .system)
     private let row = UIStackView()
+    /// One rounded field around the plus, the text and the send button, as in Slack.
+    private let field = UIView()
     private let attach = UIButton(type: .system)
     private let input = InputTextView()
     private let send = UIButton(type: .system)
@@ -113,7 +115,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         also.addAction(UIAction { [weak self] _ in self?.toggleAlso() }, for: .primaryActionTriggered)
         setAlso(false)
 
-        attach.setImage(UIImage(systemName: "plus.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 26, weight: .regular)), for: .normal)
+        attach.setImage(UIImage(systemName: "plus.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 28, weight: .regular)), for: .normal)
         attach.tintColor = .secondaryLabel
         attach.showsMenuAsPrimaryAction = true
         attach.menu = UIMenu(children: [
@@ -127,10 +129,8 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         input.delegate = self
         input.font = .preferredFont(forTextStyle: .body)
         input.adjustsFontForContentSizeCategory = true
-        input.backgroundColor = .secondarySystemBackground
-        input.layer.cornerRadius = 18
-        input.layer.cornerCurve = .continuous
-        input.textContainerInset = UIEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+        input.backgroundColor = .clear
+        input.textContainerInset = UIEdgeInsets(top: 8, left: 2, bottom: 8, right: 2)
         input.isScrollEnabled = false
         input.returnPressed = { [weak self] in self?.submit(key: true) }
         input.pastedFiles = { [weak self] files in self?.add(files) }
@@ -149,10 +149,26 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
 
         row.axis = .horizontal
         row.alignment = .bottom
-        row.spacing = 8
+        row.spacing = 6
         row.addArrangedSubview(attach)
         row.addArrangedSubview(input)
         row.addArrangedSubview(send)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        field.backgroundColor = .secondarySystemBackground
+        field.layer.cornerRadius = 22
+        field.layer.cornerCurve = .continuous
+        field.layer.borderWidth = 0.5
+        field.layer.borderColor = UIColor.separator.resolvedColor(with: traitCollection).cgColor
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: ComposerView, _: UITraitCollection) in
+            view.field.layer.borderColor = UIColor.separator.resolvedColor(with: view.traitCollection).cgColor
+        }
+        field.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: field.topAnchor, constant: 4),
+            row.bottomAnchor.constraint(equalTo: field.bottomAnchor, constant: -4),
+            row.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: 6),
+            row.trailingAnchor.constraint(equalTo: field.trailingAnchor, constant: -6),
+        ])
 
         var joinConfig = UIButton.Configuration.filled()
         joinConfig.title = "Kanal beitreten"
@@ -166,7 +182,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         }, for: .primaryActionTriggered)
         join.heightAnchor.constraint(equalToConstant: 44).isActive = true
 
-        for view in [typing, suggestions, editBanner, strip, also, row, join] as [UIView] { stack.addArrangedSubview(view) }
+        for view in [typing, suggestions, editBanner, strip, also, field, join] as [UIView] { stack.addArrangedSubview(view) }
 
         NSLayoutConstraint.activate([
             background.topAnchor.constraint(equalTo: topAnchor),
@@ -199,7 +215,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         self.conv = conv
         input.placeholder = conv.placeholder
         let member = conv.member || thread
-        row.isHidden = !member
+        field.isHidden = !member
         join.isHidden = member
         attach.isHidden = !member
         show(conv.attachments)
@@ -320,11 +336,23 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
             let button = UIButton(type: .system)
             var config = UIButton.Configuration.plain()
             config.title = person.name
-            config.image = UIImage(systemName: person.online ? "circle.fill" : "circle")
-            config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 7)
-            config.imagePadding = 8
+            config.subtitle = person.online ? "Aktiv" : "Abwesend"
+            config.image = Self.avatar(person, size: 30)
+            config.imagePadding = 10
+            config.titlePadding = 1
             config.baseForegroundColor = .label
-            config.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 6, bottom: 8, trailing: 6)
+            config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 6)
+            config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                var a = attributes
+                a.font = .preferredFont(forTextStyle: .body).bold
+                return a
+            }
+            config.subtitleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                var a = attributes
+                a.font = .preferredFont(forTextStyle: .caption1)
+                a.foregroundColor = .secondaryLabel
+                return a
+            }
             button.configuration = config
             button.contentHorizontalAlignment = .leading
             button.addAction(UIAction { [weak self] _ in self?.pick(person) }, for: .primaryActionTriggered)
@@ -334,6 +362,35 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
             self.suggestions.isHidden = next.isEmpty
             self.superview?.layoutIfNeeded()
         }
+    }
+
+    /// A person's picture (or initials) with their presence, for a suggestion.
+    private static func avatar(_ person: PersonView, size: CGFloat) -> UIImage {
+        let rect = CGRect(x: 0, y: 0, width: size, height: size)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: size + 3, height: size + 3)).image { _ in
+            UIGraphicsGetCurrentContext()?.saveGState()
+            UIBezierPath(roundedRect: rect, cornerRadius: size * 0.28).addClip()
+            if let file = person.image, let picture = UIImage(contentsOfFile: file) {
+                let scale = max(size / max(picture.size.width, 1), size / max(picture.size.height, 1))
+                let drawn = CGSize(width: picture.size.width * scale, height: picture.size.height * scale)
+                picture.draw(in: CGRect(x: (size - drawn.width) / 2, y: (size - drawn.height) / 2, width: drawn.width, height: drawn.height))
+            } else {
+                let c = person.color
+                UIColor(red: CGFloat((c >> 16) & 0xFF) / 255, green: CGFloat((c >> 8) & 0xFF) / 255, blue: CGFloat(c & 0xFF) / 255, alpha: 1).setFill()
+                UIRectFill(rect)
+                let text = person.initials as NSString
+                let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: size * 0.4, weight: .semibold), .foregroundColor: UIColor.white]
+                let measured = text.size(withAttributes: attributes)
+                text.draw(at: CGPoint(x: (size - measured.width) / 2, y: (size - measured.height) / 2), withAttributes: attributes)
+            }
+            UIGraphicsGetCurrentContext()?.restoreGState()
+            let dot = CGRect(x: size - 8, y: size - 8, width: 11, height: 11)
+            UIColor.systemBackground.setFill()
+            UIBezierPath(ovalIn: dot).fill()
+            (person.online ? UIColor.systemGreen : UIColor.systemGray3).setFill()
+            UIBezierPath(ovalIn: dot.insetBy(dx: 2, dy: 2)).fill()
+        }
+        return image.withRenderingMode(.alwaysOriginal)
     }
 
     private func pick(_ person: PersonView) {
