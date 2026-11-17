@@ -1,0 +1,665 @@
+{
+  "summary": "Client-encrypted personal and shared team vaults for logins and secure notes. Each person unlocks locally with their own master password. Shared vaults have an owner, editors and viewers, explicit invitations and recipient-specific encrypted key grants. The server stores encrypted names, item contents and private keys; membership, public keys, timestamps and identifiers remain visible metadata. No plaintext secret actions for the assistant. Implementation depends on the local Openbase extension for secure native entry, foreground lifecycle signals and atomic record writes. Hosted validation and real-device verification remain release requirements.",
+  "collections": {
+    "profiles": {
+      "label": "Encrypted member keys",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true
+        },
+        "salt": {
+          "type": "string",
+          "required": true,
+          "maxLength": 128
+        },
+        "encryptedPrivateKey": {
+          "type": "string",
+          "required": true,
+          "maxLength": 4096
+        },
+        "keyVersion": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1
+        }
+      },
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ],
+      "writes": "actions"
+    },
+    "publicKeys": {
+      "label": "Member public keys",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true
+        },
+        "publicKey": {
+          "type": "string",
+          "required": true,
+          "maxLength": 4096
+        },
+        "keyVersion": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1
+        }
+      },
+      "access": {
+        "owner": "person",
+        "read": [
+          "members"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ],
+      "writes": "actions"
+    },
+    "vaults": {
+      "label": "Vaults",
+      "classification": "personal",
+      "fields": {
+        "owner": {
+          "type": "person",
+          "required": true
+        },
+        "kind": {
+          "type": "enum",
+          "required": true,
+          "values": [
+            "personal",
+            "shared"
+          ]
+        },
+        "editors": {
+          "type": "people"
+        },
+        "viewers": {
+          "type": "people"
+        },
+        "encryptedName": {
+          "type": "string",
+          "required": true,
+          "maxLength": 4096
+        },
+        "keyVersion": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1
+        },
+        "rotationRequired": {
+          "type": "boolean",
+          "required": true
+        },
+        "keyId": {
+          "type": "string",
+          "required": true,
+          "maxLength": 36
+        },
+        "pendingKeyVersion": {
+          "type": "number",
+          "integer": true,
+          "min": 1
+        },
+        "personalOwner": {
+          "type": "person"
+        }
+      },
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner",
+          "field:editors",
+          "field:viewers"
+        ],
+        "write": [
+          "owner",
+          "field:editors"
+        ]
+      },
+      "unique": [
+        [
+          "keyId"
+        ],
+        [
+          "personalOwner"
+        ]
+      ],
+      "writes": "actions"
+    },
+    "keyGrants": {
+      "label": "Encrypted vault keys",
+      "classification": "personal",
+      "fields": {
+        "vault": {
+          "type": "ref",
+          "required": true,
+          "collection": "vaults"
+        },
+        "recipient": {
+          "type": "person",
+          "required": true
+        },
+        "wrappedKey": {
+          "type": "string",
+          "required": true,
+          "maxLength": 4096
+        },
+        "keyVersion": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1
+        },
+        "sender": {
+          "type": "person",
+          "required": true
+        }
+      },
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "vault"
+        ]
+      },
+      "unique": [
+        [
+          "vault",
+          "recipient",
+          "keyVersion"
+        ]
+      ],
+      "writes": "actions"
+    },
+    "items": {
+      "label": "Encrypted items",
+      "classification": "personal",
+      "fields": {
+        "vault": {
+          "type": "ref",
+          "required": true,
+          "collection": "vaults"
+        },
+        "payload": {
+          "type": "string",
+          "required": true,
+          "maxLength": 10000
+        },
+        "keyVersion": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1
+        },
+        "keyId": {
+          "type": "string",
+          "required": true,
+          "maxLength": 36
+        }
+      },
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "vault"
+        ]
+      },
+      "unique": [
+        [
+          "vault",
+          "keyId"
+        ]
+      ],
+      "writes": "actions"
+    }
+  },
+  "actions": {
+    "setupProfile": {
+      "effect": "write",
+      "description": "Register caller-owned public key and encrypted private key once. Never receive a master password or plaintext private key; refuse silent key replacement."
+    },
+    "getPublicKey": {
+      "effect": "read",
+      "description": "Read a member public key and fingerprint for explicit identity verification before sharing. No private-key material."
+    },
+    "createVault": {
+      "effect": "write",
+      "description": "Create a vault owned by the caller, with their encrypted key grant: their one personal vault, which never has other members, or a vault they may share."
+    },
+    "listVaults": {
+      "effect": "read",
+      "description": "List only accessible vault metadata and encrypted names; return no decrypted secrets."
+    },
+    "grantAccess": {
+      "effect": "write",
+      "description": "Owner only: invite an enrolled workspace member as editor or viewer to a shared vault, with recipient-specific encrypted key grant; check vault revision and key version atomically."
+    },
+    "revokeAccess": {
+      "effect": "write",
+      "description": "Owner only: revoke a non-owner member, remove all their key grants and require key rotation. Freeze item writes, imports and further grants until rotation completes; refused while a rotation is running."
+    },
+    "saveItem": {
+      "effect": "write",
+      "description": "Owner or editor stores a versioned encrypted envelope in an accessible vault after revision and current key-version checks. No per-vault item limit. Refuse writes during pending rotation."
+    },
+    "listItems": {
+      "effect": "read",
+      "description": "Return one cursor page of encrypted item envelopes plus the caller's encrypted key grants for the current and, during a rotation, pending key version. Local client must unlock and decrypt; assistant never receives plaintext."
+    },
+    "deleteItem": {
+      "effect": "write",
+      "description": "Owner or editor deletes an encrypted item at its expected revision; refuse during rotation."
+    },
+    "getProfile": {
+      "effect": "read",
+      "description": "Read only the caller’s encrypted profile and public key for local unlocking; never decrypt server-side."
+    },
+    "importItems": {
+      "effect": "write",
+      "description": "Owner or editor inserts a batch of up to 90 client-encrypted items (800k characters at most) in one atomic commit that advances the vault revision once, after revision and current key-version checks. Refuse during pending rotation."
+    },
+    "startRotation": {
+      "effect": "write",
+      "description": "Owner only, while rotation is required: record the pending key version and insert encrypted grants of the next key for exactly the remaining members, atomically with the vault revision check."
+    },
+    "rotateItems": {
+      "effect": "write",
+      "description": "Owner only, during a rotation: replace a batch of up to 90 items still on the old key, each at its expected revision, with envelopes under the pending key, guarded by the vault revision."
+    },
+    "finishRotation": {
+      "effect": "write",
+      "description": "Owner only: once every item uses the pending key and every remaining member holds a pending grant, switch the vault to the new key and encrypted name, delete old-version grants and re-enable writes atomically."
+    },
+    "relabelVault": {
+      "effect": "write",
+      "description": "Owner only: replace the encrypted name and picture of a vault outside a key rotation."
+    },
+    "abortRotation": {
+      "effect": "write",
+      "description": "Owner only: cancel a pending rotation before any item moved to the new key; delete pending grants. Writes stay frozen."
+    },
+    "rotationStatus": {
+      "effect": "read",
+      "description": "Report key versions, total items and items still on the old key for a vault the caller can read."
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Personal vaults have only their owner; shared vault records and items are visible only to the owner and explicitly granted viewers/editors. No workspace-admin decryption override in the data or actions. Whoever can publish Vault's client code (workspace admins, builder keys with publish scope) is trusted like the platform: a malicious version could read master passwords and decrypted items at the next unlock.",
+      "enforcedBy": [
+        "vaults.access",
+        "items.access",
+        "keyGrants.access",
+        "createVault",
+        "grantAccess"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Only the vault owner manages membership and key rotation; viewers cannot write or import items; editors cannot grant themselves membership-management powers. All writes go through actions.",
+      "enforcedBy": [
+        "grantAccess",
+        "revokeAccess",
+        "startRotation",
+        "rotateItems",
+        "finishRotation",
+        "abortRotation",
+        "saveItem",
+        "importItems",
+        "deleteItem"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Writes check current revisions and key versions, including races with membership changes; rejected writes change nothing.",
+      "enforcedBy": [
+        "saveItem",
+        "importItems",
+        "deleteItem",
+        "grantAccess",
+        "revokeAccess",
+        "startRotation",
+        "rotateItems",
+        "finishRotation"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Actions accept only strictly versioned encrypted envelopes, never plaintext credential fields, master passwords or unencrypted private keys. Envelope validation alone cannot prove encryption.",
+      "enforcedBy": [
+        "setupProfile",
+        "createVault",
+        "saveItem",
+        "importItems",
+        "grantAccess",
+        "startRotation",
+        "rotateItems",
+        "finishRotation"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Revocation removes server access immediately and freezes item writes, imports, grants and further revocations until the owner completes a rotation. While frozen only the owner may delete an item, so an item that cannot be re-encrypted never blocks the rotation. Rotation grants the next key to exactly the remaining members, re-encrypts items in resumable batches, and finishes atomically only after every item uses the new key, then deletes old-version grants. Previously copied secrets cannot be recalled.",
+      "enforcedBy": [
+        "revokeAccess",
+        "startRotation",
+        "rotateItems",
+        "finishRotation",
+        "abortRotation",
+        "saveItem",
+        "importItems",
+        "grantAccess",
+        "deleteItem",
+        "vaults.access"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "There is one profile/public key per person and one encrypted key grant per vault/recipient/key version; a member holds two only while a rotation is pending. Setup derives identity from the caller; existing public keys cannot be silently replaced.",
+      "enforcedBy": [
+        "profiles.unique",
+        "publicKeys.unique",
+        "keyGrants.unique",
+        "setupProfile"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Encrypted private-key profiles are visible only to their owner. Public keys contain no secret key material.",
+      "enforcedBy": [
+        "profiles.access",
+        "setupProfile"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Each person has one personal vault, created when they set up Vault; it never has other members. Every other vault may be shared. A vault's picture is encrypted with its name, and only its owner changes them.",
+      "enforcedBy": [
+        "createVault",
+        "grantAccess",
+        "relabelVault",
+        "vaults.unique(personalOwner)"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "expect": "refused",
+      "covers": [
+        "listVaults",
+        "listItems"
+      ],
+      "given": "Alice owns a personal vault",
+      "when": "Bob or an uninvited workspace admin reads it",
+      "then": "No vault, item or key grant is disclosed"
+    },
+    {
+      "id": "S2",
+      "rule": "R2",
+      "expect": "refused",
+      "covers": [
+        "grantAccess",
+        "revokeAccess",
+        "saveItem",
+        "deleteItem"
+      ],
+      "given": "A shared vault has an editor and a viewer",
+      "when": "The editor changes membership or the viewer changes an item",
+      "then": "Every unauthorized operation is refused"
+    },
+    {
+      "id": "S3",
+      "rule": "R3",
+      "expect": "refused",
+      "covers": [
+        "saveItem",
+        "importItems",
+        "deleteItem",
+        "rotateItems",
+        "finishRotation"
+      ],
+      "given": "A vault or item changed after a client read it",
+      "when": "A client submits an old revision or key version",
+      "then": "The operation fails without partial writes"
+    },
+    {
+      "id": "S4",
+      "rule": "R4",
+      "expect": "refused",
+      "covers": [
+        "setupProfile",
+        "createVault",
+        "saveItem",
+        "importItems",
+        "grantAccess",
+        "startRotation",
+        "rotateItems",
+        "finishRotation"
+      ],
+      "given": "An authenticated caller",
+      "when": "They submit plaintext secret fields or malformed envelopes",
+      "then": "Strict input validation rejects the payload"
+    },
+    {
+      "id": "S5",
+      "rule": "R1",
+      "expect": "allowed",
+      "covers": [
+        "setupProfile",
+        "getPublicKey",
+        "createVault",
+        "grantAccess",
+        "listVaults",
+        "listItems",
+        "saveItem",
+        "deleteItem",
+        "getProfile"
+      ],
+      "given": "Two enrolled members and a new shared vault",
+      "when": "The owner explicitly grants editor access with an encrypted key envelope, and the editor creates, lists and deletes an encrypted item",
+      "then": "Both authorized clients retrieve encrypted data; actions never return plaintext"
+    },
+    {
+      "id": "S6",
+      "rule": "R5",
+      "expect": "refused",
+      "covers": [
+        "revokeAccess",
+        "listItems",
+        "saveItem",
+        "importItems",
+        "grantAccess",
+        "deleteItem"
+      ],
+      "given": "A shared vault contains items and a member to remove",
+      "when": "The owner revokes the member and anyone attempts item changes or imports before rotation",
+      "then": "Removed member loses server access; remaining members cannot write under the old key"
+    },
+    {
+      "id": "S7",
+      "rule": "R5",
+      "expect": "allowed",
+      "covers": [
+        "startRotation",
+        "rotateItems",
+        "finishRotation",
+        "rotationStatus",
+        "listItems",
+        "saveItem"
+      ],
+      "given": "Revocation has frozen a vault",
+      "when": "The owner grants the next key to exactly the remaining members, re-encrypts items in batches and finishes",
+      "then": "The vault switches to the new key, old grants are gone and writes are re-enabled; removed member remains excluded"
+    },
+    {
+      "id": "S8",
+      "rule": "R5",
+      "expect": "refused",
+      "covers": [
+        "startRotation",
+        "rotateItems",
+        "finishRotation",
+        "abortRotation"
+      ],
+      "given": "A vault requires rotation",
+      "when": "The owner omits a remaining member or includes a removed member, finishes with items left on the old key, re-rotates a moved item, or a non-owner rotates",
+      "then": "Nothing commits and the vault stays frozen"
+    },
+    {
+      "id": "S9",
+      "rule": "R6",
+      "expect": "refused",
+      "covers": [
+        "setupProfile"
+      ],
+      "given": "A member already has registered keys",
+      "when": "They repeat setup with different keys or spoof another identity",
+      "then": "No identity or existing key is overwritten"
+    },
+    {
+      "id": "S10",
+      "rule": "R7",
+      "expect": "refused",
+      "covers": [
+        "listItems"
+      ],
+      "given": "Alice has an encrypted private-key profile",
+      "when": "Bob reads that profile through the direct data API",
+      "then": "The record is inaccessible"
+    },
+    {
+      "id": "S11",
+      "rule": "R1",
+      "expect": "refused",
+      "covers": [
+        "grantAccess"
+      ],
+      "given": "Alice owns a personal vault",
+      "when": "Alice attempts to add another member",
+      "then": "Personal vault sharing is refused"
+    },
+    {
+      "id": "S12",
+      "rule": "R5",
+      "expect": "allowed",
+      "covers": [
+        "listItems",
+        "rotationStatus",
+        "rotateItems",
+        "finishRotation",
+        "saveItem",
+        "importItems",
+        "revokeAccess"
+      ],
+      "given": "A rotation was started and one batch of items re-encrypted",
+      "when": "The owner opens the vault from a fresh client and continues",
+      "then": "The client receives both key grants, reads items under either key, writes and revocations stay refused, and the rotation completes"
+    },
+    {
+      "id": "S13",
+      "rule": "R3",
+      "expect": "allowed",
+      "covers": [
+        "importItems",
+        "listItems"
+      ],
+      "given": "An editor of a shared vault",
+      "when": "They import more than one batch of encrypted items and page through the vault",
+      "then": "Each batch commits atomically and advances the vault revision once; pages return every item exactly once; stale, oversize, duplicate or viewer imports are refused without partial inserts"
+    },
+    {
+      "id": "S14",
+      "rule": "R6",
+      "expect": "refused",
+      "covers": [
+        "startRotation"
+      ],
+      "given": "A rotation is pending",
+      "when": "A second grant for the same vault, recipient and key version is created",
+      "then": "The duplicate grant is refused"
+    },
+    {
+      "id": "S15",
+      "rule": "R8",
+      "expect": "refused",
+      "covers": [
+        "createVault"
+      ],
+      "given": "Alice has a personal vault",
+      "when": "Alice creates a second personal vault",
+      "then": "It is refused"
+    },
+    {
+      "id": "S16",
+      "rule": "R8",
+      "expect": "refused",
+      "covers": [
+        "relabelVault"
+      ],
+      "given": "Bob is a viewer of Alice's shared vault",
+      "when": "Bob replaces its encrypted name and picture",
+      "then": "It is refused, and Alice can replace them"
+    },
+    {
+      "id": "S17",
+      "rule": "R5",
+      "expect": "allowed",
+      "covers": [
+        "deleteItem"
+      ],
+      "given": "Revocation has frozen a vault that holds an item",
+      "when": "The owner deletes the item before rotating",
+      "then": "The item is gone and the vault stays frozen until the rotation completes"
+    }
+  ],
+  "answers": {
+    "purpose": "User explicitly requested a working encrypted vault for real credentials.",
+    "scope": "User selected shared team vaults as well as personal vaults.",
+    "membership": "Proposed: explicit member invitations, owner/editor/viewer permissions. Org-chart membership alone grants no key.",
+    "recovery": "Proposed first version: no administrator reset capable of decrypting a personal vault; loss of master password and unlocked devices makes personal data unrecoverable. Another authorized owner may re-grant shared access after a separately designed identity-reset flow; reset is out of first-version scope.",
+    "security": "Local encryption and per-recipient key wrapping are required, but crypto suite, key verification protocol, lock lifecycle and secure inputs must be resolved and reviewed before use. The platform serving the client, workspace admins and builder keys with publish scope remain trusted code suppliers; a second approver or signed releases for Vault are out of first-version scope.",
+    "limits": "First version excludes browser autofill, passkeys, attachments, offline mode and automatic org-chart provisioning. No plaintext assistant access.",
+    "verification": "In addition to platform action scenarios: crypto known-answer/tamper tests, wrong-password behavior, recipient isolation, key-substitution detection, no-plaintext network/log/storage checks, lock/background/restart and real-device tests are required. A model design gate passing does not verify these.",
+    "access": "Items and key grants inherit member rights from the vault. The schema requires nonempty base grants, so the only base principal is app; no app-identity triggers or public actions are planned. No unconditional creator/recipient grant may survive vault revocation.",
+    "implementation": "User authorized extending Openbase for the full native vault. Local extension adds secureInput/foreground shell capabilities, masked native inputs, and server-only db.atomic with version checks. Cipher context uses immutable client-generated keyId identifiers because record IDs are assigned by the platform. Vaults have no item limit (target 5,000); items up to 7 KiB, including optional TOTP secrets, extra URLs, tags and labelled custom fields; up to 20 members.",
+    "nativeVersions": "Use Openbase’s built-in record.version for concurrency and item authenticated context. Every item write atomically advances the parent vault version with an empty patch; item live events refresh clients. No duplicated revision counters are stored.",
+    "batches": "User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption."
+  },
+  "confirmed": true
+}

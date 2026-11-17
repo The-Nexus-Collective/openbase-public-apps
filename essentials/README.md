@@ -20,6 +20,7 @@ them against the SDK of the same commit.
 | [`meet`](meet/README.md) | OpenMeet: video meetings with waiting room, guests, phone dial-in and recording; holds `meeting@1`; experimental |
 | [`teams`](teams/README.md) | OpenTeams: chat for the workspace with channels, direct messages, threads, reactions, files and search, meetings through OpenMeet; on the web, the phone and the computer (a native program in Rust); experimental |
 | [`signature`](signature/README.md) | OpenSignature: PDFs signed in order or in parallel by members and guests by mail, templates, reminders, audit trail, completion certificate and digitally signed PDFs; built on OpenSign; experimental |
+| [`vault`](vault/README.md) | Vault: personal and shared vaults for logins, one-time codes and secure notes, encrypted on the device; sharing with fingerprint check, revocation with key rotation, 1Password import; experimental |
 
 `bundles/<slug>.json` are App Store bundles: one store page for several
 essential apps, e.g. `office` for Docs, Sheets and Slides (the format is in

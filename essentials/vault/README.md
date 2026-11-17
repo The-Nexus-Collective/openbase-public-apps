@@ -1,0 +1,57 @@
+# Vault
+
+An implementation of personal and shared encrypted vaults for
+Openbase.one. Login and secure-note contents are encrypted on the client;
+master passwords and plaintext keys are never action inputs. The native UI
+supports setup/unlock, vaults, search, favorites, password generation/copy,
+owner/editor/viewer sharing, revocation and complete key rotation.
+
+An essential app: published from this folder into the App Store by
+`scripts/essentials/publish.ts`, marked experimental until an independent
+security audit is done. Older shells refuse unlocking.
+
+## Development
+
+From the repository root, with a migrated disposable database in `DATABASE_URL`:
+
+```sh
+npm run build -w @openbase/app-sdk
+npx tsc --noEmit -p essentials/vault
+npx tsx scripts/essentials/test.ts vault
+npx tsx scripts/essentials/publish.ts --dry-run vault
+```
+
+The test run covers the cryptography, session and import unit tests and the
+acceptance scenarios in `tests/scenarios.ts`, against the platform's record
+gateway in PostgreSQL.
+
+## Security model and limits
+
+- Argon2id (3 passes, 64 MiB, parallelism 1) derives the profile-encryption key.
+- XChaCha20-Poly1305 encrypts private keys and item/name payloads. Authenticated
+  context binds identities, vault/item IDs, key epochs and item revisions.
+- Curve25519-XSalsa20-Poly1305 wraps a random vault key separately for each
+  recipient. Members manually verify public-key fingerprints through a trusted
+  channel before sharing or accepting a shared key.
+- The server applies record access plus atomic version checks. Revocation
+  removes access and freezes writes until the owner rotates the key (only the owner may
+  still delete an item, so one that cannot be re-encrypted never blocks the
+  rotation): the next
+  key is granted to exactly the remaining members, items are re-encrypted in
+  resumable batches, and the switch commits once no item is left on the old
+  key. Copied old secrets cannot be recalled.
+- Keys live in memory, expire after five minutes without interaction, and are
+  discarded on background/logout/user change. JavaScript string copies and OS
+  clipboard contents cannot be reliably erased by the app.
+- No item limit per vault (imports and rotations run in batches of 90),
+  7 KiB of encoded plaintext per item,
+  20 members including the owner. A 1Password export that declares more than
+  256 MB unpacked is refused. Metadata (membership, public keys, IDs and
+  timestamps) remains visible to the platform. No recovery/reset, autofill,
+  passkeys, attachments, offline vault, or plaintext assistant access.
+
+The platform serving the client remains trusted. Automated tests are not an
+independent security audit; physical-device privacy and performance checks remain outstanding. Hosted gates,
+38 automated tests and desktop/phone browser walkthroughs passed on 2026-11-09.
+
+The confirmed model and scenarios are in [domain.md](domain.md).

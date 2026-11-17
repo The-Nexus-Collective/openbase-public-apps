@@ -1,0 +1,157 @@
+import { useEffect, useState } from 'react'
+import { createClient } from '@openbase/app-sdk/client'
+import { useCollection } from '@openbase/app-sdk/react'
+import { Banner, Button, Card, Checkbox, EmptyState, Heading, List, ListItem, Page, Section, Select, Stack, Text, readLocalFile, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
+import type { RecordOf } from '@openbase/app-sdk'
+import app from '../../openbase.app'
+import { VaultKey, type Ciphertext, type KeyGrant } from '../crypto/vault'
+import { currentSession, rememberVaultName, sessionGeneration, subscribeSession } from '../session-state'
+import { parseOnePux, type ParsedVault, type Skipped } from '../import/onepux'
+import { defaultTargets, importVaultItems } from '../import/run'
+import { defaultAvatar, encrypt, nameContext, readLabel, sealLabel } from '../sealing'
+
+type Vault = RecordOf<typeof app.collections.vaults>
+type Item = RecordOf<typeof app.collections.items>
+type Grant = RecordOf<typeof app.collections.keyGrants>
+type ItemsPage = { vault: Vault; items: Item[]; grant: Grant; senderPublicKey: string; next: string | null }
+type Target = { vault: Vault; name: string }
+const targetList = (targets: Target[]) => targets.map((t) => ({ id: t.vault.id, name: t.name, personal: t.vault.kind === 'personal' }))
+type Outcome = { name: string; imported: number; alreadyThere: number; skipped: Skipped[]; shared: boolean }
+const api = createClient(app)
+const MAX_EXPORT_BYTES = 50 * 1024 * 1024
+
+export function ImportPage() {
+  const [generation, setGeneration] = useState(sessionGeneration())
+  useEffect(() => subscribeSession(() => setGeneration(sessionGeneration())), [])
+  return <ImportScreen key={generation} generation={generation} />
+}
+
+function ImportScreen({ generation }: { generation: number }) {
+  const shell = useShellContext()
+  const navigate = useNavigate()
+  const session = currentSession()
+  const vaults = useCollection(app, 'vaults', { limit: 500 })
+  const [includeArchived, setIncludeArchived] = useState(false)
+  const [parsed, setParsed] = useState<ParsedVault[] | null>(null)
+  const [targets, setTargets] = useState<Target[]>([])
+  const [choice, setChoice] = useState<string[]>([])
+  const [picked, setPicked] = useState(false)
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [progress, setProgress] = useState('')
+  const [outcomes, setOutcomes] = useState<Outcome[]>([])
+  const alive = () => generation === sessionGeneration()
+
+  async function run(task: () => Promise<void>) {
+    if (busy) return
+    setBusy(true); setError('')
+    try { session?.touch(); await task() } catch (e) { if (alive()) setError(e instanceof Error ? e.message : 'Import failed') }
+    finally { if (alive()) { setBusy(false); setProgress('') } }
+  }
+
+  useEffect(() => {
+    if (!session || vaults.loading) return
+    let cancelled = false
+    const me = session.identity()
+    void (async () => {
+      const found: Target[] = []
+      for (const vault of vaults.items.filter((v) => v.owner === me.personId && !v.rotationRequired)) {
+        const page = await api.action<ItemsPage>('listItems', { vault: vault.id, limit: 1 })
+        if (cancelled || !alive()) return
+        if (page.senderPublicKey !== me.publicKey) continue
+        const key = me.accept(JSON.parse(page.grant.wrappedKey) as KeyGrant, me.publicKey, { vaultId: page.vault.keyId, keyVersion: page.vault.keyVersion, recipientId: me.personId })
+        try {
+          const label = readLabel(key.decrypt(JSON.parse(page.vault.encryptedName) as Ciphertext, nameContext(page.vault)), page.vault.keyId)
+          session.attach(key)
+          rememberVaultName(page.vault.id, label)
+          found.push({ vault: page.vault, name: label.name })
+        } catch { key.lock() }
+      }
+      if (!cancelled && alive()) setTargets(found)
+    })().catch((e: Error) => alive() && setError(e.message))
+    return () => { cancelled = true }
+  }, [session, vaults.loading, vaults.items.length])
+
+  async function choose() {
+    const file = await readLocalFile({ accept: ['.1pux'], maxBytes: MAX_EXPORT_BYTES })
+    if (!file || !alive()) return
+    const { vaults: found } = parseOnePux(file.bytes, { includeArchived })
+    setOutcomes([])
+    setParsed(found)
+    setPicked(false)
+    setChoice(defaultTargets(found, targetList(targets)))
+  }
+
+  useEffect(() => {
+    if (parsed && !picked) setChoice(defaultTargets(parsed, targetList(targets)))
+  }, [targets])
+
+  async function createTarget(source: ParsedVault): Promise<Vault> {
+    const me = session!.identity()
+    const keyId = crypto.randomUUID()
+    const key = await VaultKey.create(keyId)
+    try {
+      const label = { name: source.name, avatar: defaultAvatar(keyId) }
+      const { results: [vault] } = await api.action<{ results: [Vault] }>('createVault', { kind: 'shared', keyId, encryptedName: sealLabel(key, label, nameContext({ keyId, keyVersion: 1 })), wrappedKey: JSON.stringify(me.grant(key, me.publicKey, { vaultId: keyId, keyVersion: 1, recipientId: me.personId })) })
+      session!.attach(key)
+      rememberVaultName(vault.id, label)
+      return vault
+    } catch (e) { key.lock(); throw e }
+  }
+
+  async function existingTarget(id: string): Promise<{ vault: Vault; keyIds: Set<string> }> {
+    const keyIds = new Set<string>()
+    let after: string | null = null
+    let page: ItemsPage
+    do {
+      page = await api.action<ItemsPage>('listItems', { vault: id, limit: 500, ...(after ? { after } : {}) })
+      page.items.forEach((item) => keyIds.add(item.keyId))
+      after = page.next
+    } while (after)
+    return { vault: page.vault, keyIds }
+  }
+
+  async function runImport() {
+    if (!session || !parsed) return
+    const done: Outcome[] = []
+    for (const [i, source] of parsed.entries()) {
+      if (!source.items.length) { done.push({ name: source.name, imported: 0, alreadyThere: 0, skipped: source.skipped, shared: source.shared }); continue }
+      setProgress(`${source.name}: preparing`)
+      const { vault, keyIds } = choice[i] === 'new' ? { vault: await createTarget(source), keyIds: new Set<string>() } : await existingTarget(choice[i]!)
+      if (!alive()) return
+      const result = await importVaultItems({
+        api, key: () => session.vault(vault.keyId, vault.keyVersion), items: source.items, existing: keyIds,
+        vault: { id: vault.id, version: vault.version, keyVersion: vault.keyVersion },
+        seal: (key, content, keyId) => encrypt(key, content, { vaultId: vault.keyId, itemId: keyId, keyVersion: vault.keyVersion, revision: 1 }),
+        onProgress: (n, total) => { if (alive()) { session.touch(); setProgress(`${source.name}: ${n} of ${total} items`) } },
+      })
+      if (!alive()) return
+      done.push({ name: source.name, imported: result.imported, alreadyThere: result.alreadyThere, skipped: source.skipped, shared: source.shared })
+      setOutcomes([...done])
+    }
+    setParsed(null)
+  }
+
+  const title = 'Import from 1Password'
+  if (shell.localFiles !== true) return <Page title={title} icon="upload"><EmptyState icon="monitor" title="Import works in Openbase on a computer" description="Open Vault in Openbase on the web to import a 1Password export. The file is read on your computer and never uploaded." /></Page>
+  if (!session) return <Page title={title} icon="upload"><EmptyState icon="lock" title="Unlock Vault first" description="Items are encrypted with your vault keys before they are saved." /><Button variant="primary" icon="unlock" onPress={() => navigate('/')}>Go to Vault</Button></Page>
+  return <Page title={title} icon="upload" subtitle="Items are encrypted on this device before they are saved">
+    {error && <Banner tone="danger">{error}</Banner>}
+    {progress && <Banner tone="info">{progress}</Banner>}
+    {!parsed && !outcomes.length && <Card><Stack>
+      <Heading>Choose your 1Password export</Heading>
+      <Text>In 1Password 8 on a computer, choose File, Export, pick the account and the 1PUX format. Vault reads the file here and never uploads it. Delete the file once the import is done.</Text>
+      <Checkbox label="Include archived items" checked={includeArchived} onChange={setIncludeArchived} disabled={busy} />
+      <Button variant="primary" icon="upload" loading={busy} onPress={() => void run(choose)}>Choose 1PUX file</Button>
+    </Stack></Card>}
+    {parsed && <Section title="Vaults in this export">
+      {!parsed.length && <EmptyState icon="lock" title="This export has no vaults" description="Export the account again from 1Password and choose the 1PUX format." />}
+      <List>{parsed.map((p, i) => <ListItem key={`${p.name}-${i}`} icon="lock" title={p.name} subtitle={`${p.items.length} items to import${p.skipped.length ? `, ${p.skipped.length} left out` : ''}`} actions={<Select label="Import into" value={choice[i] ?? 'new'} disabled={busy} onChange={(value) => { setPicked(true); setChoice((old) => old.map((c, j) => (j === i ? value : c))) }} options={[{ value: 'new', label: `New vault “${p.name}”` }, ...targets.map((t) => ({ value: t.vault.id, label: t.name }))]} />} />)}</List>
+      <Stack direction="horizontal"><Button variant="primary" loading={busy} disabled={!parsed.some((p) => p.items.length)} onPress={() => void run(runImport)}>Import</Button><Button disabled={busy} onPress={() => setParsed(null)}>Cancel</Button></Stack>
+    </Section>}
+    {outcomes.length > 0 && <Section title="Import report" actions={!parsed && <Stack direction="horizontal"><Button disabled={busy} onPress={() => setOutcomes([])}>Import another file</Button><Button variant="primary" onPress={() => navigate('/')}>Go to vaults</Button></Stack>}>
+      {outcomes.map((o, i) => <Section key={`${o.name}-${i}`} title={o.name} description={`${o.imported} imported${o.alreadyThere ? `, ${o.alreadyThere} already in Vault` : ''}`}>
+        {o.shared && <Text tone="muted">Members are not imported. Invite them again from Manage sharing and compare fingerprints.</Text>}
+        {o.skipped.length > 0 && <List>{o.skipped.map((s, j) => <ListItem key={j} icon="x" title={s.title} subtitle={s.reason} />)}</List>}
+      </Section>)}
+    </Section>}
+  </Page>
+}

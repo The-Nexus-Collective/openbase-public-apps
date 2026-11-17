@@ -1,0 +1,39 @@
+import { NAV_AVATAR_COLORS, type NavAvatarColor } from '@openbase/app-sdk/ui'
+import type { VaultKey, ItemContext } from './crypto/vault'
+import { MAX_ITEM_TEXT } from './item'
+
+export const nameContext = (v: { keyId: string; keyVersion: number }): ItemContext => ({ vaultId: v.keyId, itemId: 'name', keyVersion: v.keyVersion, revision: 1 })
+export function decode<T>(bytes: Uint8Array): T { try { return JSON.parse(new TextDecoder().decode(bytes)) as T } finally { bytes.fill(0) } }
+export function encrypt(key: VaultKey, value: unknown, context: ItemContext): string {
+  const plain = new TextEncoder().encode(JSON.stringify(value))
+  try {
+    if (plain.length > MAX_ITEM_TEXT) throw new Error('An item can contain up to 7 KiB of text')
+    return JSON.stringify(key.encrypt(plain, context))
+  } finally { plain.fill(0) }
+}
+
+export const VAULT_COLORS = NAV_AVATAR_COLORS
+export const VAULT_ICONS = ['lock', 'briefcase', 'building', 'code', 'globe', 'home', 'mail', 'monitor', 'plane', 'star', 'chart', 'folder', 'gift', 'ship', 'map'] as const
+export type VaultAvatar = { color: NavAvatarColor; icon: (typeof VAULT_ICONS)[number] }
+export type VaultLabel = { name: string; avatar: VaultAvatar }
+
+const isAvatar = (v: unknown): v is VaultAvatar => {
+  const a = v as Partial<VaultAvatar> | null
+  return !!a && VAULT_COLORS.some((c) => c === a.color) && VAULT_ICONS.some((i) => i === a.icon)
+}
+
+export function defaultAvatar(keyId: string): VaultAvatar {
+  let h = 0
+  for (const c of keyId) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return { color: VAULT_COLORS[h % VAULT_COLORS.length]!, icon: VAULT_ICONS[Math.floor(h / VAULT_COLORS.length) % VAULT_ICONS.length]! }
+}
+
+export function readLabel(bytes: Uint8Array, keyId: string): VaultLabel {
+  const value = decode<unknown>(bytes)
+  if (typeof value === 'string') return { name: value, avatar: defaultAvatar(keyId) }
+  const label = value as Partial<VaultLabel> | null
+  if (label && typeof label.name === 'string' && isAvatar(label.avatar)) return { name: label.name, avatar: { color: label.avatar.color, icon: label.avatar.icon } }
+  throw new Error('Invalid vault name')
+}
+
+export const sealLabel = (key: VaultKey, label: VaultLabel, context: ItemContext): string => encrypt(key, { name: label.name, avatar: label.avatar }, context)

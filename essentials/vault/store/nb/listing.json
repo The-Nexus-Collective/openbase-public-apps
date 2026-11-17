@@ -1,0 +1,6 @@
+{
+  "name": "Vault",
+  "subtitle": "Passord og sikre notater, kryptert på enheten din",
+  "description": "Ta vare på teamets pålogginger, engangskoder, kort, nøkler og sikre notater i personlige og delte hvelv. Alt krypteres på enheten din før det lagres, så verken Openbase eller administratorer kan lese det. Del et hvelv med utvalgte kolleger, kontroller nøkkelfingeravtrykkene deres, og flytt alt fra 1Password med én import.",
+  "releaseNotes": "Import fra 1Password: velg en 1PUX-eksport, så leser Vault den på datamaskinen din, krypterer hver oppføring på enheten og laster aldri opp filen. Oppføringer beholder nå engangskoder, flere nettsteder, tagger og egne felt. Hvelv rommer så mange oppføringer du trenger, og hvelvene dine vises i sidepanelet."
+}

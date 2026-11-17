@@ -1,0 +1,118 @@
+import { expect, it } from 'vitest'
+import { strToU8, zipSync } from 'fflate'
+import { parseOnePux } from '../../src/import/onepux'
+import { EMPTY, parseContents } from '../../src/item'
+
+type Raw = Record<string, unknown>
+const item = (categoryUuid: string, overview: Raw, details: Raw = {}, extra: Raw = {}) => ({ uuid: `uuid-${Math.random()}`, favIndex: 0, state: 'active', categoryUuid, overview, details, ...extra })
+const field = (title: string, value: Raw) => ({ title, id: title, value })
+const pux = (accounts: Array<{ name: string; vaults: Array<{ name: string; type: string; items: Raw[] }> }>) => zipSync({
+  'export.attributes': strToU8(JSON.stringify({ version: 3 })),
+  'export.data': strToU8(JSON.stringify({ accounts: accounts.map((a) => ({ attrs: { accountName: a.name }, vaults: a.vaults.map((v) => ({ attrs: { name: v.name, type: v.type }, items: v.items })) })) })),
+})
+const one = (items: Raw[], type = 'P') => parseOnePux(pux([{ name: 'Me', vaults: [{ name: 'Private', type, items }] }]), { includeArchived: false })
+
+it('maps a login with every field 1Password keeps', () => {
+  const login = item('001', { title: 'Mail', url: 'https://mail', urls: [{ label: '', url: 'https://mail' }, { label: 'Admin', url: 'https://admin' }], tags: ['work'] }, {
+    loginFields: [{ designation: 'username', value: 'me@x' }, { designation: 'password', value: 'pw', fieldType: 'P' }, { name: 'pin', value: '1234', fieldType: 'P' }],
+    notesPlain: 'note',
+    sections: [{ title: 'Security', fields: [field('one-time password', { totp: 'otpauth://totp/x?secret=GEZDGNBV' }), field('recovery', { concealed: 'r-code' }), field('hint', { string: 'blue' }), field('empty', { string: '' })] }],
+  }, { favIndex: 1 })
+  const { vaults: [vault] } = one([login])
+  expect(vault!.items[0]!.content).toEqual({
+    ...EMPTY, title: 'Mail', kind: 'login', username: 'me@x', password: 'pw', url: 'https://mail', notes: 'note', favorite: true, type: 'Login',
+    urls: [{ label: 'Admin', url: 'https://admin' }], totp: 'otpauth://totp/x?secret=GEZDGNBV', tags: ['work'],
+    sections: [{ title: 'Login fields', fields: [{ label: 'pin', value: '1234', concealed: true }] }, { title: 'Security', fields: [{ label: 'recovery', value: 'r-code', concealed: true }, { label: 'hint', value: 'blue', concealed: false }] }],
+  })
+  expect(vault!.items[0]!.source).toBe(login.uuid)
+})
+
+it('maps a standalone password to a login', () => {
+  expect(one([item('005', { title: 'Wifi' }, { password: 'secret' })]).vaults[0]!.items[0]!.content).toMatchObject({ kind: 'login', password: 'secret', type: 'Password' })
+})
+
+it('keeps a credit card as a typed note with concealed number and readable expiry', () => {
+  const card = item('002', { title: 'Visa' }, { sections: [{ title: '', fields: [field('number', { creditCardNumber: '4111111111111111' }), field('verification number', { concealed: '123' }), field('expiry date', { monthYear: 202712 }), field('type', { creditCardType: 'visa' })] }] })
+  expect(one([card]).vaults[0]!.items[0]!.content).toMatchObject({
+    kind: 'note', type: 'Credit Card',
+    sections: [{ title: 'Details', fields: [{ label: 'number', value: '4111111111111111', concealed: true }, { label: 'verification number', value: '123', concealed: true }, { label: 'expiry date', value: '12/2027', concealed: false }, { label: 'type', value: 'visa', concealed: false }] }],
+  })
+})
+
+it('keeps identity dates, addresses, emails and SSH keys', () => {
+  const identity = item('004', { title: 'Me' }, { sections: [{ title: 'Identity', fields: [field('birth date', { date: 946684800 }), field('address', { address: { street: '1 Main', city: 'Town', zip: '00-001', country: 'pl', state: '' } }), field('email', { email: { email_address: 'me@x', provider: null } })] }] })
+  const ssh = item('114', { title: 'Server key' }, { sections: [{ title: '', fields: [field('private key', { sshKey: { privateKey: '-----BEGIN KEY-----', metadata: { publicKey: 'ssh-ed25519 AAA', fingerprint: 'SHA256:x' } } })] }] })
+  const [a, b] = one([identity, ssh]).vaults[0]!.items
+  expect(a!.content.sections[0]!.fields).toEqual([
+    { label: 'birth date', value: '2000-01-01', concealed: false },
+    { label: 'address', value: '1 Main, Town, 00-001, pl', concealed: false },
+    { label: 'email', value: 'me@x', concealed: false },
+  ])
+  expect(b!.content).toMatchObject({ type: 'SSH Key', sections: [{ fields: [{ label: 'private key', value: '-----BEGIN KEY-----', concealed: true }, { label: 'public key', value: 'ssh-ed25519 AAA', concealed: false }] }] })
+})
+
+it('skips archived items unless asked, documents always, and reports why', () => {
+  const archived = item('003', { title: 'Old' }, { notesPlain: 'x' }, { state: 'archived' })
+  const doc = item('006', { title: 'Passport scan' }, { documentAttributes: { fileName: 'scan.pdf' } })
+  const withFile = item('003', { title: 'Has file' }, { notesPlain: 'y', sections: [{ title: '', fields: [field('copy', { file: { fileName: 'a.pdf' } }), field('passkey', { passkey: { rpId: 'x' } })] }] })
+  const parsed = one([archived, doc, withFile])
+  expect(parsed.vaults[0]!.items.map((i) => i.content.title)).toEqual(['Has file'])
+  expect(parsed.vaults[0]!.skipped).toEqual([
+    { title: 'Old', reason: 'archived' },
+    { title: 'Passport scan', reason: 'document' },
+    { title: 'Has file', reason: 'attachment "copy" not imported' },
+    { title: 'Has file', reason: 'passkey "passkey" not imported' },
+  ])
+  const all = parseOnePux(pux([{ name: 'Me', vaults: [{ name: 'Private', type: 'P', items: [archived] }] }]), { includeArchived: true })
+  expect(all.vaults[0]!.items).toHaveLength(1)
+})
+
+it('reports items too large to store', () => {
+  const parsed = one([item('003', { title: 'Huge' }, { notesPlain: 'x'.repeat(8000) })])
+  expect(parsed.vaults[0]!.items).toHaveLength(0)
+  expect(parsed.vaults[0]!.skipped).toEqual([{ title: 'Huge', reason: 'too large (over 7 KiB)' }])
+})
+
+it('names vaults by account when the export has several, and marks shared vaults', () => {
+  const parsed = parseOnePux(pux([
+    { name: 'Personal', vaults: [{ name: 'Private', type: 'P', items: [] }] },
+    { name: 'Move Republic', vaults: [{ name: 'Engineering', type: 'U', items: [] }, { name: 'Shared', type: 'E', items: [] }] },
+  ]), { includeArchived: false })
+  expect(parsed.vaults.map((v) => [v.name, v.shared])).toEqual([['Personal · Private', false], ['Move Republic · Engineering', true], ['Move Republic · Shared', true]])
+})
+
+it('wipes the export bytes and refuses files that are not a 1PUX export', () => {
+  const bytes = pux([{ name: 'Me', vaults: [] }])
+  parseOnePux(bytes, { includeArchived: false })
+  expect(bytes.every((b) => b === 0)).toBe(true)
+  expect(() => parseOnePux(strToU8('not a zip'), { includeArchived: false })).toThrow(/1PUX/)
+  expect(() => parseOnePux(zipSync({ 'other.txt': strToU8('x') }), { includeArchived: false })).toThrow(/1PUX/)
+})
+
+it('keeps a category named like an object property as a plain item type', () => {
+  const { vaults: [vault] } = one([item('__proto__', { title: 'A' }), item('constructor', { title: 'B' })])
+  expect(vault!.items.map((i) => i.content.type)).toEqual(['Item', 'Item'])
+  expect(() => vault!.items.forEach((i) => parseContents(JSON.parse(JSON.stringify(i.content))))).not.toThrow()
+})
+
+it('marks one personal vault per account: the private (P) vault, else the first, never the everyone (E) vault', () => {
+  const accounts = (types: string[]) => parseOnePux(pux([{ name: 'Me', vaults: types.map((type, i) => ({ name: `V${i}`, type, items: [] })) }]), { includeArchived: false }).vaults.map((v) => v.personal)
+  expect(accounts(['U', 'P', 'E'])).toEqual([false, true, false])
+  expect(accounts(['U', 'E'])).toEqual([true, false])
+  expect(accounts(['E', 'U'])).toEqual([false, true])
+  expect(accounts(['E'])).toEqual([false])
+})
+
+it('refuses an export whose data claims to unpack to more than 256 MB, before unpacking it', () => {
+  const bytes = pux([{ name: 'Me', vaults: [] }])
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let patched = 0
+  for (let at = 0; at + 46 <= bytes.length; at++) {
+    if (view.getUint32(at, true) !== 0x02014b50) continue
+    const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + view.getUint16(at + 28, true)))
+    if (name === 'export.data') { view.setUint32(at + 24, 0x7fffffff, true); patched++ }
+  }
+  expect(patched).toBe(1)
+  expect(() => parseOnePux(bytes, { includeArchived: false })).toThrow(/too large/)
+  expect(bytes.every((b) => b === 0)).toBe(true)
+})

@@ -1,0 +1,161 @@
+# Domain
+
+Design version 13, status: confirmed.
+
+Client-encrypted personal and shared team vaults for logins and secure notes. Each person unlocks locally with their own master password. Shared vaults have an owner, editors and viewers, explicit invitations and recipient-specific encrypted key grants. The server stores encrypted names, item contents and private keys; membership, public keys, timestamps and identifiers remain visible metadata. No plaintext secret actions for the assistant. Implementation depends on the local Openbase extension for secure native entry, foreground lifecycle signals and atomic record writes. Hosted validation and real-device verification remain release requirements.
+
+## Rules
+
+- **R1** Personal vaults have only their owner; shared vault records and items are visible only to the owner and explicitly granted viewers/editors. No workspace-admin decryption override in the data or actions. Whoever can publish Vault's client code (workspace admins, builder keys with publish scope) is trusted like the platform: a malicious version could read master passwords and decrypted items at the next unlock.
+  - Enforced by: vaults.access, items.access, keyGrants.access, createVault, grantAccess
+- **R2** Only the vault owner manages membership and key rotation; viewers cannot write or import items; editors cannot grant themselves membership-management powers. All writes go through actions.
+  - Enforced by: grantAccess, revokeAccess, startRotation, rotateItems, finishRotation, abortRotation, saveItem, importItems, deleteItem
+- **R3** Writes check current revisions and key versions, including races with membership changes; rejected writes change nothing.
+  - Enforced by: saveItem, importItems, deleteItem, grantAccess, revokeAccess, startRotation, rotateItems, finishRotation
+- **R4** Actions accept only strictly versioned encrypted envelopes, never plaintext credential fields, master passwords or unencrypted private keys. Envelope validation alone cannot prove encryption.
+  - Enforced by: setupProfile, createVault, saveItem, importItems, grantAccess, startRotation, rotateItems, finishRotation
+- **R5** Revocation removes server access immediately and freezes item writes, imports, grants and further revocations until the owner completes a rotation. While frozen only the owner may delete an item, so an item that cannot be re-encrypted never blocks the rotation. Rotation grants the next key to exactly the remaining members, re-encrypts items in resumable batches, and finishes atomically only after every item uses the new key, then deletes old-version grants. Previously copied secrets cannot be recalled.
+  - Enforced by: revokeAccess, startRotation, rotateItems, finishRotation, abortRotation, saveItem, importItems, grantAccess, deleteItem, vaults.access
+- **R6** There is one profile/public key per person and one encrypted key grant per vault/recipient/key version; a member holds two only while a rotation is pending. Setup derives identity from the caller; existing public keys cannot be silently replaced.
+  - Enforced by: profiles.unique, publicKeys.unique, keyGrants.unique, setupProfile
+- **R7** Encrypted private-key profiles are visible only to their owner. Public keys contain no secret key material.
+  - Enforced by: profiles.access, setupProfile
+- **R8** Each person has one personal vault, created when they set up Vault; it never has other members. Every other vault may be shared. A vault's picture is encrypted with its name, and only its owner changes them.
+  - Enforced by: createVault, grantAccess, relabelVault, vaults.unique(personalOwner)
+
+## Further decisions
+
+- **purpose**: User explicitly requested a working encrypted vault for real credentials.
+- **scope**: User selected shared team vaults as well as personal vaults.
+- **membership**: Proposed: explicit member invitations, owner/editor/viewer permissions. Org-chart membership alone grants no key.
+- **recovery**: Proposed first version: no administrator reset capable of decrypting a personal vault; loss of master password and unlocked devices makes personal data unrecoverable. Another authorized owner may re-grant shared access after a separately designed identity-reset flow; reset is out of first-version scope.
+- **security**: Local encryption and per-recipient key wrapping are required, but crypto suite, key verification protocol, lock lifecycle and secure inputs must be resolved and reviewed before use. The platform serving the client, workspace admins and builder keys with publish scope remain trusted code suppliers; a second approver or signed releases for Vault are out of first-version scope.
+- **limits**: First version excludes browser autofill, passkeys, attachments, offline mode and automatic org-chart provisioning. No plaintext assistant access.
+- **verification**: In addition to platform action scenarios: crypto known-answer/tamper tests, wrong-password behavior, recipient isolation, key-substitution detection, no-plaintext network/log/storage checks, lock/background/restart and real-device tests are required. A model design gate passing does not verify these.
+- **access**: Items and key grants inherit member rights from the vault. The schema requires nonempty base grants, so the only base principal is app; no app-identity triggers or public actions are planned. No unconditional creator/recipient grant may survive vault revocation.
+- **implementation**: User authorized extending Openbase for the full native vault. Local extension adds secureInput/foreground shell capabilities, masked native inputs, and server-only db.atomic with version checks. Cipher context uses immutable client-generated keyId identifiers because record IDs are assigned by the platform. Vaults have no item limit (target 5,000); items up to 7 KiB, including optional TOTP secrets, extra URLs, tags and labelled custom fields; up to 20 members.
+- **nativeVersions**: Use Openbase’s built-in record.version for concurrency and item authenticated context. Every item write atomically advances the parent vault version with an empty patch; item live events refresh clients. No duplicated revision counters are stored.
+- **batches**: User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption.
+
+## Scenarios
+
+Tests name the scenario they prove, e.g. `it('[S1] …')`.
+
+### S1 (R1) - refused
+
+- Given Alice owns a personal vault
+- When Bob or an uninvited workspace admin reads it
+- Then No vault, item or key grant is disclosed
+- Covers: listVaults, listItems
+
+### S2 (R2) - refused
+
+- Given A shared vault has an editor and a viewer
+- When The editor changes membership or the viewer changes an item
+- Then Every unauthorized operation is refused
+- Covers: grantAccess, revokeAccess, saveItem, deleteItem
+
+### S3 (R3) - refused
+
+- Given A vault or item changed after a client read it
+- When A client submits an old revision or key version
+- Then The operation fails without partial writes
+- Covers: saveItem, importItems, deleteItem, rotateItems, finishRotation
+
+### S4 (R4) - refused
+
+- Given An authenticated caller
+- When They submit plaintext secret fields or malformed envelopes
+- Then Strict input validation rejects the payload
+- Covers: setupProfile, createVault, saveItem, importItems, grantAccess, startRotation, rotateItems, finishRotation
+
+### S5 (R1)
+
+- Given Two enrolled members and a new shared vault
+- When The owner explicitly grants editor access with an encrypted key envelope, and the editor creates, lists and deletes an encrypted item
+- Then Both authorized clients retrieve encrypted data; actions never return plaintext
+- Covers: setupProfile, getPublicKey, createVault, grantAccess, listVaults, listItems, saveItem, deleteItem, getProfile
+
+### S6 (R5) - refused
+
+- Given A shared vault contains items and a member to remove
+- When The owner revokes the member and anyone attempts item changes or imports before rotation
+- Then Removed member loses server access; remaining members cannot write under the old key
+- Covers: revokeAccess, listItems, saveItem, importItems, grantAccess, deleteItem
+
+### S7 (R5)
+
+- Given Revocation has frozen a vault
+- When The owner grants the next key to exactly the remaining members, re-encrypts items in batches and finishes
+- Then The vault switches to the new key, old grants are gone and writes are re-enabled; removed member remains excluded
+- Covers: startRotation, rotateItems, finishRotation, rotationStatus, listItems, saveItem
+
+### S8 (R5) - refused
+
+- Given A vault requires rotation
+- When The owner omits a remaining member or includes a removed member, finishes with items left on the old key, re-rotates a moved item, or a non-owner rotates
+- Then Nothing commits and the vault stays frozen
+- Covers: startRotation, rotateItems, finishRotation, abortRotation
+
+### S9 (R6) - refused
+
+- Given A member already has registered keys
+- When They repeat setup with different keys or spoof another identity
+- Then No identity or existing key is overwritten
+- Covers: setupProfile
+
+### S10 (R7) - refused
+
+- Given Alice has an encrypted private-key profile
+- When Bob reads that profile through the direct data API
+- Then The record is inaccessible
+- Covers: listItems
+
+### S11 (R1) - refused
+
+- Given Alice owns a personal vault
+- When Alice attempts to add another member
+- Then Personal vault sharing is refused
+- Covers: grantAccess
+
+### S12 (R5)
+
+- Given A rotation was started and one batch of items re-encrypted
+- When The owner opens the vault from a fresh client and continues
+- Then The client receives both key grants, reads items under either key, writes and revocations stay refused, and the rotation completes
+- Covers: listItems, rotationStatus, rotateItems, finishRotation, saveItem, importItems, revokeAccess
+
+### S13 (R3)
+
+- Given An editor of a shared vault
+- When They import more than one batch of encrypted items and page through the vault
+- Then Each batch commits atomically and advances the vault revision once; pages return every item exactly once; stale, oversize, duplicate or viewer imports are refused without partial inserts
+- Covers: importItems, listItems
+
+### S14 (R6) - refused
+
+- Given A rotation is pending
+- When A second grant for the same vault, recipient and key version is created
+- Then The duplicate grant is refused
+- Covers: startRotation
+
+### S15 (R8) - refused
+
+- Given Alice has a personal vault
+- When Alice creates a second personal vault
+- Then It is refused
+- Covers: createVault
+
+### S16 (R8) - refused
+
+- Given Bob is a viewer of Alice's shared vault
+- When Bob replaces its encrypted name and picture
+- Then It is refused, and Alice can replace them
+- Covers: relabelVault
+
+### S17 (R5)
+
+- Given Revocation has frozen a vault that holds an item
+- When The owner deletes the item before rotating
+- Then The item is gone and the vault stays frozen until the rotation completes
+- Covers: deleteItem

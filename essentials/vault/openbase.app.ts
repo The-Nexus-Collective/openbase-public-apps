@@ -1,0 +1,79 @@
+import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+
+export const profiles = defineCollection({
+  label: "Encrypted member keys",
+  classification: "personal",
+  access: {"owner": "person", "read": ["owner"], "write": ["owner"]},
+  unique: [["person"]],
+  writes: 'actions',
+  fields: {
+    person: f.person({"required": true}),
+    salt: f.string({"required": true, "maxLength": 128}),
+    encryptedPrivateKey: f.string({ required: true, maxLength: 4096 }),
+    keyVersion: f.number({"required": true, "integer": true, "min": 1}),
+  },
+})
+
+export const publicKeys = defineCollection({
+  label: "Member public keys",
+  classification: "personal",
+  access: {"owner": "person", "read": ["members"], "write": ["owner"]},
+  unique: [["person"]],
+  writes: 'actions',
+  fields: {
+    person: f.person({"required": true}),
+    publicKey: f.string({"required": true, "maxLength": 4096}),
+    keyVersion: f.number({"required": true, "integer": true, "min": 1}),
+  },
+})
+
+export const vaults = defineCollection({
+  label: "Vaults",
+  classification: "personal",
+  access: {"owner": "owner", "read": ["owner", "field:editors", "field:viewers"], "write": ["owner", "field:editors"]},
+  unique: [["keyId"], ["personalOwner"]],
+  writes: 'actions',
+  fields: {
+    owner: f.person({"required": true}),
+    kind: f.enum(["personal", "shared"] as const, {"required": true}),
+    personalOwner: f.person({}),
+    editors: f.people({}),
+    viewers: f.people({}),
+    encryptedName: f.string({"required": true, "maxLength": 4096}),
+    keyVersion: f.number({"required": true, "integer": true, "min": 1}),
+    rotationRequired: f.boolean({"required": true}),
+    pendingKeyVersion: f.number({"integer": true, "min": 1}),
+    keyId: f.string({"required": true, "maxLength": 36}),
+  },
+})
+
+export const keyGrants = defineCollection({
+  label: "Encrypted vault keys",
+  classification: "personal",
+  access: {"read": ["app"], "write": ["app"], "inherit": ["vault"]},
+  unique: [["vault", "recipient", "keyVersion"]],
+  writes: 'actions',
+  fields: {
+    vault: f.ref("vaults", {"required": true}),
+    recipient: f.person({"required": true}),
+    wrappedKey: f.string({"required": true, "maxLength": 4096}),
+    keyVersion: f.number({"required": true, "integer": true, "min": 1}),
+    sender: f.person({"required": true}),
+  },
+})
+
+export const items = defineCollection({
+  label: "Encrypted items",
+  classification: "personal",
+  access: {"read": ["app"], "write": ["app"], "inherit": ["vault"]},
+  unique: [["vault", "keyId"]],
+  writes: 'actions',
+  fields: {
+    vault: f.ref("vaults", {"required": true}),
+    payload: f.string({"required": true, "maxLength": 10000}),
+    keyVersion: f.number({"required": true, "integer": true, "min": 1}),
+    keyId: f.string({"required": true, "maxLength": 36}),
+  },
+})
+
+export default defineApp({ name: 'Vault', description: 'Personal and shared encrypted vaults', icon: 'lock', color: 'blue', collections: { profiles, publicKeys, vaults, keyGrants, items } })
