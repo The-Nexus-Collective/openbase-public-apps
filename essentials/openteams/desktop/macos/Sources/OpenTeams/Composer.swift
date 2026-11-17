@@ -65,29 +65,29 @@ struct Composer: View {
                 .onChange(of: text) { _, new in changed(new) }
                 HStack(spacing: 2) {
                     AddMenu(upload: chooseFiles, snippet: { editor.apply(.codeBlock) })
-                    ComposerButton(symbol: "textformat", help: formatting ? "Formatierung ausblenden" : "Formatierung einblenden", active: formatting) {
+                    ComposerButton(symbol: "textformat", help: formatting ? L("Hide formatting") : L("Show formatting"), active: formatting) {
                         withAnimation(.snappy(duration: 0.15)) { formatting.toggle() }
                         editor.focus()
                     }
-                    ComposerButton(symbol: "face.smiling", help: "Emoji") { picking = true }
+                    ComposerButton(symbol: "face.smiling", help: L("Emoji")) { picking = true }
                         .popover(isPresented: $picking, arrowEdge: .top) {
                             EmojiPicker { emoji in
                                 picking = false
                                 editor.insert(emoji)
                             }
                         }
-                    ComposerButton(symbol: "at", help: "Person erwähnen (@)") {
+                    ComposerButton(symbol: "at", help: L("Mention someone (@)")) {
                         text += text.isEmpty || text.hasSuffix(" ") || text.hasSuffix("\n") ? "@" : " @"
                         editor.focus()
                     }
                     Divider().frame(height: 16).padding(.horizontal, 4)
-                    ComposerButton(symbol: "video", help: "Besprechung starten") { model.engine.startMeeting() }
+                    ComposerButton(symbol: "video", help: L("Start meeting")) { model.engine.startMeeting() }
                     if thread {
-                        Toggle("Auch im Kanal", isOn: $alsoInChannel)
+                        Toggle(L("Also in the channel"), isOn: $alsoInChannel)
                             .toggleStyle(.checkbox)
                             .font(.caption)
                             .fixedSize()
-                            .help("Die Antwort erscheint auch im Kanal")
+                            .help(L("The reply also shows in the channel"))
                             .padding(.leading, 6)
                     }
                     Spacer()
@@ -99,7 +99,7 @@ struct Composer: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!canSend)
-                    .help(refused ? "Nimm die Datei heraus, die nicht mitgehen kann" : "Senden (↩)")
+                    .help(refused ? L("Remove the file that cannot be sent") : L("Send (↩)"))
                     .animation(.snappy(duration: 0.15), value: canSend)
                 }
                 .padding(.horizontal, 6)
@@ -219,7 +219,7 @@ struct Composer: View {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.prompt = "Anhängen"
+        panel.prompt = L("Attach")
         panel.begin { answer in
             guard answer == .OK else { return }
             attach(panel.urls)
@@ -269,19 +269,19 @@ struct FormatBar: View {
 
     private static let groups: [[Item]] = [
         [
-            Item(format: .bold, symbol: "bold", help: "Fett (⌘B)"),
-            Item(format: .italic, symbol: "italic", help: "Kursiv (⌘I)"),
-            Item(format: .strike, symbol: "strikethrough", help: "Durchgestrichen (⌘⇧X)"),
+            Item(format: .bold, symbol: "bold", help: L("Bold (⌘B)")),
+            Item(format: .italic, symbol: "italic", help: L("Italic (⌘I)")),
+            Item(format: .strike, symbol: "strikethrough", help: L("Strikethrough (⌘⇧X)")),
         ],
-        [Item(format: .link, symbol: "link", help: "Link (⌘⇧U)")],
+        [Item(format: .link, symbol: "link", help: L("Link (⌘⇧U)"))],
         [
-            Item(format: .numbered, symbol: "list.number", help: "Nummerierte Liste (⌘⇧7)"),
-            Item(format: .bullet, symbol: "list.bullet", help: "Aufzählung (⌘⇧8)"),
+            Item(format: .numbered, symbol: "list.number", help: L("Numbered list (⌘⇧7)")),
+            Item(format: .bullet, symbol: "list.bullet", help: L("Bulleted list (⌘⇧8)")),
         ],
-        [Item(format: .quote, symbol: "text.quote", help: "Zitat (⌘⇧9)")],
+        [Item(format: .quote, symbol: "text.quote", help: L("Quote (⌘⇧9)"))],
         [
-            Item(format: .code, symbol: "chevron.left.forwardslash.chevron.right", help: "Code (⌘⇧C)"),
-            Item(format: .codeBlock, symbol: "curlybraces.square", help: "Codeblock (⌘⌥⇧C)"),
+            Item(format: .code, symbol: "chevron.left.forwardslash.chevron.right", help: L("Code (⌘⇧C)")),
+            Item(format: .codeBlock, symbol: "curlybraces.square", help: L("Code block (⌘⌥⇧C)")),
         ],
     ]
 
@@ -306,8 +306,8 @@ struct AddMenu: View {
 
     var body: some View {
         Menu {
-            Button("Datei vom Computer hochladen …", action: upload).keyboardShortcut("o")
-            Button("Text-Snippet", action: snippet).keyboardShortcut("c", modifiers: [.command, .shift, .option])
+            Button(L("Upload a file from the computer …"), action: upload).keyboardShortcut("o")
+            Button(L("Text snippet"), action: snippet).keyboardShortcut("c", modifiers: [.command, .shift, .option])
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 12, weight: .semibold))
@@ -320,7 +320,7 @@ struct AddMenu: View {
         .fixedSize()
         .frame(width: 28, height: 24)
         .onHover { hover = $0 }
-        .help("Anhängen")
+        .help(L("Attach"))
     }
 }
 
@@ -339,9 +339,9 @@ struct AttachmentChip: View {
                 Text(file.name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
                 Group {
                     switch file.state {
-                    case .uploading: Text("Wird hochgeladen …")
+                    case .uploading: Text(L("Uploading …"))
                     case .ready: Text(file.size)
-                    case .failed: Text(file.error ?? "Hochladen fehlgeschlagen").foregroundStyle(.red)
+                    case .failed: Text(file.error ?? L("Upload failed")).foregroundStyle(.red)
                     }
                 }
                 .font(.caption)
@@ -364,7 +364,7 @@ struct AttachmentChip: View {
                     .foregroundStyle(.white, .black.opacity(0.7))
             }
             .buttonStyle(.plain)
-            .help("Entfernen")
+            .help(L("Remove"))
             .offset(x: 6, y: -6)
             .opacity(hover || file.state == .failed ? 1 : 0)
         }
@@ -526,7 +526,7 @@ struct EmojiPicker: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            TextField("Emoji suchen", text: $query).textFieldStyle(.roundedBorder)
+            TextField(L("Search emoji"), text: $query).textFieldStyle(.roundedBorder)
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(34), spacing: 2), count: 8), spacing: 2) {
                     ForEach(filtered, id: \.0) { emoji, _ in

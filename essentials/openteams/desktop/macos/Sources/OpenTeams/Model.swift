@@ -38,6 +38,7 @@ final class AppModel {
         let dir = support.appendingPathComponent("OpenTeams", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let origin = ProcessInfo.processInfo.environment["OPENBASE_ORIGIN"]
+        setLanguage(tag: appLanguage)
         engine = Engine(config: Config(dataDir: dir.path, demo: demo, origin: origin))
         account = engine.account()
         sidebar = engine.sidebar()

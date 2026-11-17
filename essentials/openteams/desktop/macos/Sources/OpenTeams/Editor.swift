@@ -170,9 +170,9 @@ final class ComposerTextView: NSTextView {
             return nil
         }
         let format = DateFormatter()
-        format.dateFormat = "yyyy-MM-dd 'um' HH.mm.ss"
+        format.dateFormat = "yyyy-MM-dd HH.mm.ss"
         let stamp = format.string(from: Date())
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Bild \(stamp).png")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(L("Image %@", stamp) + ".png")
         return (try? png.write(to: url)) == nil ? nil : url
     }
 

@@ -49,7 +49,7 @@ struct WorkspacePane: View {
             if let problem = model.account.problem {
                 Banner(text: problem, symbol: "exclamationmark.triangle.fill")
             } else if !model.account.online && model.sidebar.loaded {
-                Banner(text: "Keine Verbindung – was du schreibst, wird gesendet, sobald sie wieder da ist.", symbol: "wifi.slash")
+                Banner(text: L("No connection – what you write is sent as soon as it is back."), symbol: "wifi.slash")
             }
         }
         .overlay(alignment: .top) {
@@ -72,22 +72,22 @@ struct WorkspacePane: View {
 struct ShortcutsSheet: View {
     @Environment(\.dismiss) private var dismiss
     private let keys: [(String, String)] = [
-        ("⌘K", "Zu einem Gespräch wechseln"),
-        ("⌘F", "Suchen"),
-        ("⌥↑  ⌥↓", "Vorheriges / nächstes Gespräch"),
-        ("⌥⇧↑  ⌥⇧↓", "Vorheriges / nächstes ungelesenes Gespräch"),
-        ("↩", "Senden"),
-        ("⇧↩", "Neue Zeile"),
-        ("↑", "Im leeren Eingabefeld: letzte eigene Nachricht bearbeiten"),
-        ("@", "Person erwähnen"),
-        ("⌘J", "Assistent neben dem Gespräch"),
-        ("esc", "Thread schließen"),
-        ("⌘/", "Diese Übersicht"),
+        ("⌘K", L("Switch to a conversation")),
+        ("⌘F", L("Search")),
+        ("⌥↑  ⌥↓", L("Previous / next conversation")),
+        ("⌥⇧↑  ⌥⇧↓", L("Previous / next unread conversation")),
+        ("↩", L("Send")),
+        ("⇧↩", L("New line")),
+        ("↑", L("In the empty message field: edit your last message")),
+        ("@", L("Mention someone")),
+        ("⌘J", L("Assistant beside the conversation")),
+        ("esc", L("Close thread")),
+        ("⌘/", L("This overview")),
     ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Tastenkürzel").font(.title2.weight(.bold))
+            Text(L("Keyboard shortcuts")).font(.title2.weight(.bold))
             Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 10) {
                 ForEach(keys, id: \.0) { key in
                     GridRow {
@@ -103,7 +103,7 @@ struct ShortcutsSheet: View {
             }
             HStack {
                 Spacer()
-                Button("Fertig") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(L("Done")) { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)
@@ -145,7 +145,7 @@ struct RailPane: View {
                         .overlay(Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(.secondary))
                 }
                 .buttonStyle(Springy())
-                .help("Workspace hinzufügen")
+                .help(L("Add workspace"))
             }
             Spacer()
             if let person = model.account.person {
@@ -170,12 +170,12 @@ struct RailPane: View {
                         }
                         if !model.demo {
                             Divider()
-                            Button("Workspace hinzufügen") {
+                            Button(L("Add workspace")) {
                                 accountShown = false
                                 model.engine.addWorkspace()
                             }
                             .buttonStyle(.link)
-                            Button("Abmelden") {
+                            Button(L("Sign out")) {
                                 accountShown = false
                                 model.engine.signOut()
                             }
@@ -314,19 +314,19 @@ struct SidebarPane: View {
                             Spacer()
                             if section.id == "channels" {
                                 Menu {
-                                    Button("Neuer Kanal …") { sheet = .newChannel }
-                                    Button("Kanäle durchsuchen …") { sheet = .browse }
+                                    Button(L("New channel …")) { sheet = .newChannel }
+                                    Button(L("Browse channels …")) { sheet = .browse }
                                 } label: {
                                     Image(systemName: "plus")
                                 }
                                 .menuStyle(.borderlessButton)
                                 .menuIndicator(.hidden)
                                 .fixedSize()
-                                .help("Kanal erstellen oder durchsuchen")
+                                .help(L("Create or browse channels"))
                             } else if section.id == "direct" {
                                 Button { sheet = .newDirect } label: { Image(systemName: "plus") }
                                     .buttonStyle(.borderless)
-                                    .help("Neue Direktnachricht")
+                                    .help(L("New direct message"))
                             }
                         }
                     }
@@ -363,11 +363,11 @@ struct SidebarRow: View {
         .animation(Motion.spring(response: 0.3, damping: 0.6), value: row.mentions + row.unread > 0)
         .animation(.easeOut(duration: 0.2), value: row.unread > 0)
         .contextMenu {
-            Button(row.starred ? "Markierung entfernen" : "Markieren") { model.engine.star(channel: row.id, starred: !row.starred) }
-            Button(row.muted ? "Stummschaltung aufheben" : "Stummschalten") { model.engine.mute(channel: row.id, muted: !row.muted) }
+            Button(row.starred ? L("Unstar") : L("Star")) { model.engine.star(channel: row.id, starred: !row.starred) }
+            Button(row.muted ? L("Unmute") : L("Mute")) { model.engine.mute(channel: row.id, muted: !row.muted) }
             if row.kind == .channel || row.kind == .private {
                 Divider()
-                Button("Kanal verlassen", role: .destructive) { model.engine.leave(channel: row.id) }
+                Button(L("Leave channel"), role: .destructive) { model.engine.leave(channel: row.id) }
             }
         }
     }
@@ -405,7 +405,7 @@ struct SearchField: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Suchen (⌘F)", text: $query)
+            TextField(L("Search (⌘F)"), text: $query)
                 .textFieldStyle(.plain)
                 .focused($focused)
                 .onSubmit { run() }
@@ -451,10 +451,10 @@ struct SearchResults: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Toggle("Nur in diesem Gespräch", isOn: $here).toggleStyle(.checkbox)
+                Toggle(L("Only in this conversation"), isOn: $here).toggleStyle(.checkbox)
                 Spacer()
                 if model.search.busy { ProgressView().controlSize(.small) }
-                else { Text("\(model.search.total) Treffer").foregroundStyle(.secondary).font(.caption) }
+                else { Text(L(count: Int(model.search.total), "%@ results")).foregroundStyle(.secondary).font(.caption) }
             }
             .padding(12)
             Divider()
@@ -490,7 +490,7 @@ struct HitRow: View {
                 HStack {
                     Text(hit.author.name).fontWeight(.semibold)
                     Text(hit.channelTitle).foregroundStyle(.secondary)
-                    if hit.thread != nil { Text("im Thread").foregroundStyle(.secondary) }
+                    if hit.thread != nil { Text(L("in the thread")).foregroundStyle(.secondary) }
                     Spacer()
                     Text(hit.when).foregroundStyle(.tertiary).font(.caption)
                 }
@@ -514,19 +514,19 @@ struct NewChannelSheet: View {
 
     var body: some View {
         Form {
-            Section("Neuer Kanal") {
-                TextField("Name", text: $name)
+            Section(L("New channel")) {
+                TextField(L("Name"), text: $name)
                 if !name.isEmpty { Text("#\(channelName(raw: name))").foregroundStyle(.secondary) }
-                TextField("Thema (optional)", text: $topic)
-                Toggle("Öffentlich – jede Person im Workspace kann beitreten", isOn: $isPublic)
+                TextField(L("Topic (optional)"), text: $topic)
+                Toggle(L("Public – anyone in the workspace can join"), isOn: $isPublic)
             }
         }
         .formStyle(.grouped)
         .frame(width: 440)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button(L("Cancel")) { dismiss() } }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Erstellen") {
+                Button(L("Create")) {
                     model.engine.createChannel(name: name, topic: topic, public: isPublic)
                     dismiss()
                 }
@@ -544,7 +544,7 @@ struct NewDirectSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Direktnachricht").font(.title3.weight(.semibold))
+            Text(L("Direct message")).font(.title3.weight(.semibold))
             if !chosen.isEmpty {
                 HStack {
                     ForEach(chosen, id: \.id) { p in
@@ -555,7 +555,7 @@ struct NewDirectSheet: View {
                     }
                 }
             }
-            TextField("Name suchen", text: $query)
+            TextField(L("Search names"), text: $query)
                 .textFieldStyle(.roundedBorder)
                 .onChange(of: query) { _, q in model.engine.findPeople(query: q) }
             List(model.found.filter { p in !chosen.contains { $0.id == p.id } }, id: \.id) { p in
@@ -570,8 +570,8 @@ struct NewDirectSheet: View {
             .frame(height: 220)
             HStack {
                 Spacer()
-                Button("Abbrechen") { dismiss() }
-                Button("Öffnen") {
+                Button(L("Cancel")) { dismiss() }
+                Button(L("Open")) {
                     model.engine.openDirect(people: chosen.map(\.id))
                     dismiss()
                 }
@@ -592,8 +592,8 @@ struct BrowseSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Kanäle durchsuchen").font(.title3.weight(.semibold))
-            TextField("Kanal suchen", text: $query)
+            Text(L("Browse channels")).font(.title3.weight(.semibold))
+            TextField(L("Search channels"), text: $query)
                 .textFieldStyle(.roundedBorder)
                 .onChange(of: query) { _, q in model.engine.browse(query: q) }
             List(model.browse, id: \.id) { row in
@@ -605,15 +605,15 @@ struct BrowseSheet: View {
                     Spacer()
                     Text("\(row.members)").foregroundStyle(.secondary)
                     if row.joined {
-                        Button("Öffnen") { model.engine.open(channel: row.id); dismiss() }
+                        Button(L("Open")) { model.engine.open(channel: row.id); dismiss() }
                     } else {
-                        Button("Beitreten") { model.engine.join(channel: row.id); model.engine.open(channel: row.id); dismiss() }
+                        Button(L("Join")) { model.engine.join(channel: row.id); model.engine.open(channel: row.id); dismiss() }
                             .buttonStyle(.borderedProminent)
                     }
                 }
             }
             .frame(height: 320)
-            HStack { Spacer(); Button("Fertig") { dismiss() }.keyboardShortcut(.defaultAction) }
+            HStack { Spacer(); Button(L("Done")) { dismiss() }.keyboardShortcut(.defaultAction) }
         }
         .padding(20)
         .frame(width: 520)
