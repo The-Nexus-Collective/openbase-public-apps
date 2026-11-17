@@ -84,7 +84,9 @@ export async function startCraft(canvas: HTMLCanvasElement, base: string, host: 
     })
   })
   const glue = (await import(/* @vite-ignore */ new URL(entry.module, root).href)) as Glue
-  const module = await WebAssembly.compileStreaming(fetch(new URL(entry.wasm, root)))
+  const wasm = await fetch(new URL(entry.wasm, root))
+  if (!wasm.ok) throw new Error(`upstream/${entry.wasm}: HTTP ${wasm.status}`)
+  const module = await WebAssembly.compileStreaming(wasm)
   ;(globalThis as { lightcraftModule?: WebAssembly.Module }).lightcraftModule = module
   const font = await fetch(new URL('lightcraft_zh_hans.otf', root))
     .then(async (r) => (r.ok ? new Uint8Array(await r.arrayBuffer()) : new Uint8Array()))

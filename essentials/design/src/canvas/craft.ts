@@ -8,7 +8,7 @@
 
 export const APP = 'designcraft'
 
-type Glue = { default: (options: { module_or_path: string | WebAssembly.Module }) => Promise<unknown>; start?: (arg: string | Uint8Array) => unknown }
+type Glue = { default: (options: { module_or_path: string | Response | WebAssembly.Module }) => Promise<unknown>; start?: (arg: string | Uint8Array) => unknown }
 
 export type SaveDetail = { name: string; bytes: ArrayBuffer; id?: string; saveAs?: boolean }
 
@@ -84,5 +84,7 @@ export async function startCraft(canvas: HTMLCanvasElement, base: string, host: 
     })
   })
   const glue = (await import(/* @vite-ignore */ new URL(entry.module, root).href)) as Glue
-  await glue.default({ module_or_path: new URL(entry.wasm, root).href })
+  const wasm = await fetch(new URL(entry.wasm, root))
+  if (!wasm.ok) throw new Error(`upstream/${entry.wasm}: HTTP ${wasm.status}`)
+  await glue.default({ module_or_path: wasm })
 }
