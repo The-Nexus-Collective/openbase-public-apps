@@ -127,6 +127,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         ])
         attach.accessibilityLabel = L("Attach")
         attach.setContentHuggingPriority(.required, for: .horizontal)
+        attach.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         input.delegate = self
         input.font = .preferredFont(forTextStyle: .body)
@@ -143,11 +144,18 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         }
         inputHeight = input.heightAnchor.constraint(equalToConstant: 36)
         inputHeight.isActive = true
+        // Without scrolling the text view asks to be as wide as its longest line; the row's
+        // buttons must not give way to that.
+        input.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        input.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         send.setImage(UIImage(systemName: "arrow.up.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 30, weight: .semibold)), for: .normal)
         send.addAction(UIAction { [weak self] _ in self?.submit(key: false) }, for: .primaryActionTriggered)
         send.accessibilityLabel = L("Send")
         send.setContentHuggingPriority(.required, for: .horizontal)
+        send.setContentCompressionResistancePriority(.required, for: .horizontal)
+        send.widthAnchor.constraint(equalToConstant: 36).isActive = true
+        send.heightAnchor.constraint(equalToConstant: 36).isActive = true
 
         row.axis = .horizontal
         row.alignment = .bottom

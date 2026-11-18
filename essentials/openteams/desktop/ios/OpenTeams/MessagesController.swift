@@ -61,7 +61,9 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
         collection.allowsSelection = false
         collection.delegate = self
         collection.prefetchDataSource = self
-        collection.selfSizingInvalidation = .enabledIncludingConstraints
+        // Not .enabledIncludingConstraints: the hosted SwiftUI rows touch their constraints while
+        // they are measured, and UIKit ends the app when that keeps the list resizing.
+        collection.selfSizingInvalidation = .enabled
         view.addSubview(collection)
 
         composer.translatesAutoresizingMaskIntoConstraints = false

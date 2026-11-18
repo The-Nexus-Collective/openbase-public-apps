@@ -32,8 +32,8 @@ struct MessageRow: View {
         .padding(.top, message.compact ? 2 : 10)
         .padding(.bottom, 3)
         .background(background)
-        .opacity(sending ? 0.55 : 1)
-        .animation(.easeOut(duration: 0.3), value: sending)
+        // Only the fade animates; a height change at the same moment must reach the list at once.
+        .animation(.easeOut(duration: 0.3)) { $0.opacity(sending ? 0.55 : 1) }
         .accessibilityElement(children: .combine)
     }
 
