@@ -1,0 +1,71 @@
+import { expect, it } from 'vitest'
+import { canCreate, itemSubtitle, moreEntries, unlockFailure, vaultAccess, vaultSummary } from '../../src/screen'
+import { VaultCryptoError } from '../../src/crypto/vault'
+
+const name = (person: string) => ({ ann: 'Ann', bob: 'Bob' })[person] ?? person
+const strong = 'correct horse battery staple'
+
+it.each([
+  [strong, strong, true, true],
+  [strong, strong, false, false],
+  [strong, `${strong}!`, true, false],
+  [strong, '', true, false],
+  ['thirteen char', 'thirteen char', true, false],
+  ['😀'.repeat(13), '😀'.repeat(13), true, false],
+  ['aaaaaaaaaaaaaa', 'aaaaaaaaaaaaaa', true, true],
+  ['', '', true, false],
+])('lets %j with confirmation %j and acknowledgement %j create a master password: %j', (password, confirmation, understood, allowed) => {
+  expect(canCreate(password, confirmation, understood)).toBe(allowed)
+})
+
+it.each([
+  [{ kind: 'personal', owner: 'ann' }, true, 'Only you'],
+  [{ kind: 'shared', owner: 'ann' }, true, 'Not shared yet'],
+  [{ kind: 'shared', owner: 'ann', editors: [], viewers: null }, true, 'Not shared yet'],
+  [{ kind: 'shared', owner: 'ann', editors: ['bob'] }, true, 'Shared with 1 person'],
+  [{ kind: 'shared', owner: 'ann', editors: ['bob'], viewers: ['cy', 'di'] }, true, 'Shared with 3 people'],
+  [{ kind: 'shared', owner: 'bob', viewers: ['ann'] }, true, 'From Bob'],
+  [{ kind: 'shared', owner: 'bob', viewers: ['ann'] }, false, 'From Bob · verify to open'],
+])('describes who can see %j in the vault list (named %j) as %j', (vault, named, text) => {
+  expect(vaultAccess(vault, 'ann', named, name)).toBe(text)
+})
+
+it.each([
+  [{ kind: 'personal', owner: 'ann' }, 'Only you'],
+  [{ kind: 'shared', owner: 'ann' }, 'Not shared yet · You are the owner'],
+  [{ kind: 'shared', owner: 'ann', viewers: ['bob'] }, 'Shared with 1 person · You are the owner'],
+  [{ kind: 'shared', owner: 'bob', editors: ['ann'], viewers: ['cy'] }, 'Shared with 2 people · Owner: Bob'],
+])('summarises %j under the vault title as %j', (vault, text) => {
+  expect(vaultSummary(vault, 'ann', name)).toBe(text)
+})
+
+it.each([
+  [{ username: 'deploy-bot', kind: 'login' as const }, 'deploy-bot'],
+  [{ username: '', kind: 'login' as const }, 'Login'],
+  [{ username: '', kind: 'note' as const }, 'Secure note'],
+])('labels item %j as %j', (content, text) => {
+  expect(itemSubtitle(content)).toBe(text)
+})
+
+it.each([
+  [false, false, ['fingerprint']],
+  [false, true, ['fingerprint']],
+  [true, false, ['vault', 'fingerprint']],
+  [true, true, ['vault', 'picture', 'fingerprint']],
+])('offers the right More entries (in a vault %j, may change picture %j)', (inVault, canChangePicture, ids) => {
+  expect(moreEntries(inVault, canChangePicture, false).map((entry) => 'id' in entry && entry.id)).toEqual(ids)
+})
+
+it.each([true, false])('disables My fingerprint while another operation runs: %j', (busy) => {
+  expect(moreEntries(true, true, busy).filter((entry) => 'disabled' in entry && entry.disabled).map((entry) => 'id' in entry && entry.id)).toEqual(busy ? ['fingerprint'] : [])
+})
+
+it.each([
+  [true, new VaultCryptoError(), 'wrong'],
+  [true, new VaultCryptoError('Invalid master password length'), 'error'],
+  [true, new Error('offline'), 'error'],
+  [false, new VaultCryptoError(), 'error'],
+  [true, 'nope', 'error'],
+])('reports an unlock failure (existing profile %j, %j) as %j', (existing, error, kind) => {
+  expect(unlockFailure(existing, error)).toBe(kind)
+})

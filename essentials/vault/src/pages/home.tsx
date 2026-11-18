@@ -1,20 +1,20 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createClient } from '@openbase/app-sdk/client'
 import { useCollection, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Card, Checkbox, Command, Dialog, EmptyState, Form, Heading, List, ListItem, Page, PersonSelect, Section, Select, Stack, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
+import { Banner, Button, Card, Checkbox, Command, Dialog, EmptyState, Heading, List, ListItem, Menu, Page, PersonSelect, Progress, Section, Select, Stack, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
-import { Identity, VaultKey, generatePassword, publicKeyFingerprint, type LockedProfile, type ItemContext, type Ciphertext, type KeyGrant } from '../crypto/vault'
-import { VaultSession } from '../crypto/session'
-import { currentSession, installSession, lockSession, sessionGeneration, rememberVaultName, subscribeSession, vaultLabels } from '../session-state'
+import { VaultKey, generatePassword, publicKeyFingerprint, type LockedProfile, type ItemContext, type Ciphertext, type KeyGrant } from '../crypto/vault'
+import { currentSession, lockSession, sessionGeneration, rememberVaultName, subscribeSession, vaultLabels } from '../session-state'
 import { vaultTitle } from '../navigation'
 import { nameVaults } from '../naming'
 import { batches } from '../batches'
 import { EMPTY, MAX_ITEM_TEXT, readContents, type Contents } from '../item'
 import { defaultAvatar, encrypt, nameContext, readLabel, sealLabel, VAULT_COLORS, VAULT_ICONS, type VaultAvatar, type VaultLabel } from '../sealing'
 import { parseTotp, totpCode } from '../crypto/totp'
-
-const formatFingerprint = (value: string | null) => value?.match(/.{1,4}/g)?.join(' ') ?? ''
+import { Fingerprint, FingerprintCheck } from '../fingerprint'
+import { Locked } from './locked'
+import { itemSubtitle, moreEntries, vaultAccess, vaultSummary } from '../screen'
 
 type Vault = RecordOf<typeof app.collections.vaults>
 type Item = RecordOf<typeof app.collections.items>
@@ -40,6 +40,10 @@ function PicturePicker({ value, onChange }: { value: VaultAvatar; onChange: (nex
   </Stack>
 }
 
+function Line({ label, value, children }: { label: string; value: string; children?: ReactNode }) {
+  return <Stack direction="horizontal" justify="between" align="center"><Stack gap="xs" grow><Text size="sm" tone="muted">{label}</Text><Text>{value}</Text></Stack><Stack direction="horizontal">{children}</Stack></Stack>
+}
+
 export function HomePage({ params }: { params: Record<string, string> }) {
   const [generation, setGeneration] = useState(sessionGeneration())
   useEffect(() => subscribeSession(() => setGeneration(sessionGeneration())), [])
@@ -51,8 +55,7 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
   const session = currentSession()
   const profile = useReadAction<LockedProfile | null>(app, 'getProfile', {}, { collections: ['profiles', 'publicKeys'] })
   const vaults = useCollection(app, 'vaults', { limit: 500 })
-  const people = usePeople(app)
-  const [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState('')
+  const directory = usePeople(app)
   const [busy, setBusy] = useState(false), [error, setError] = useState('')
   const [myFingerprint, setMyFingerprint] = useState<string | null>(null)
   const [selected, setSelected] = useState<string | null>(null), [details, setDetails] = useState<Details | null>(null)
@@ -64,20 +67,23 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
   const [newVault, setNewVault] = useState(false), [vaultName, setVaultName] = useState(''), [picture, setPicture] = useState<VaultAvatar>(() => defaultAvatar(crypto.randomUUID()))
   const [repicturing, setRepicturing] = useState(false), personalRequested = useRef(false)
   const [editing, setEditing] = useState<Item | 'new' | null>(null), [draft, setDraft] = useState<Contents>({ ...EMPTY })
+  const [editMode, setEditMode] = useState(false), [revealed, setRevealed] = useState<Set<string>>(new Set())
   const [sharing, setSharing] = useState(false), [recipient, setRecipient] = useState(''), [role, setRole] = useState('viewer')
   const [recipientKey, setRecipientKey] = useState(''), [recipientFingerprint, setRecipientFingerprint] = useState(''), [recipientVerified, setRecipientVerified] = useState(false)
   const [remove, setRemove] = useState<string | null>(null), [deleteTarget, setDeleteTarget] = useState<Item | null>(null)
   const [rotationKeys, setRotationKeys] = useState<Array<{ person: string; publicKey: string; fingerprint: string }> | null>(null)
   const [rotationVerified, setRotationVerified] = useState(false)
-  const [rows, setRows] = useState<Map<string, Row>>(new Map()), [shown, setShown] = useState(PAGE), [progress, setProgress] = useState('')
+  const [rows, setRows] = useState<Map<string, Row>>(new Map()), [shown, setShown] = useState(PAGE), [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const opened = useRef<Details | null>(null)
   opened.current = details
+  const shownItem = useRef<Item | 'new' | null>(null)
+  shownItem.current = editing
   const alive = () => generation === sessionGeneration()
   const touch = () => { if (session && !session.locked) session.touch() }
   async function run(task: () => Promise<void>) {
     if (busy) return
     setBusy(true); setError(''); touch()
-    try { await task() } catch (e) { if (alive()) setError(e instanceof Error ? e.message : 'Operation failed') }
+    try { await task() } catch (e) { if (alive()) setError(e instanceof Error ? e.message : 'Something went wrong. Try again.') }
     finally { if (alive()) setBusy(false) }
   }
   function accept(data: Details): Loaded | null {
@@ -164,7 +170,7 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
       })
     })
   }, [session, selected, selectedVersion])
-  useEffect(() => { if (shell.foreground !== true && session) lockSession() }, [shell.foreground, session])
+  useEffect(() => { if (shell.foreground !== true && session) lockSession('away') }, [shell.foreground, session])
   const routed = vaults.items.find((record) => record.id === vaultId)
   useEffect(() => {
     if (!session || vaults.loading) return
@@ -182,26 +188,6 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
     void nameVaults(vaults.items, { session, asked: named.current, trusted: trusted.current, labels: vaultLabels, fetch: (vault) => api.action<ItemsPage>('listItems', { vault, limit: 1 }), current: alive, remember: rememberVaultName }).catch(() => {})
   }, [session, vaults.loading, listed, labels])
 
-  async function unlock() {
-    if (!shell.user || shell.secureInput !== true || shell.foreground !== true) throw new Error('This Openbase client must be updated before unlocking Vault')
-    const entered = new TextEncoder().encode(password)
-    setPassword(''); setConfirmation('')
-    let identity: Identity | undefined
-    try {
-      if (profile.data) identity = await Identity.unlock(profile.data, shell.user.id, entered)
-      else {
-        if (password !== confirmation) throw new Error('Master passwords do not match')
-        const created = await Identity.create(shell.user.id, entered)
-        identity = created.identity
-        if (!alive()) return
-        await api.action('setupProfile', { ...created.profile, personId: undefined, encryptedPrivateKey: JSON.stringify(created.profile.encryptedPrivateKey) })
-      }
-      if (!alive()) return
-      const next = new VaultSession(identity, 5 * 60_000, undefined, lockSession)
-      identity = undefined
-      installSession(next)
-    } finally { entered.fill(0); identity?.lock() }
-  }
   async function addVault(kind: 'personal' | 'shared', label: VaultLabel) {
     if (!session) return
     const keyId = crypto.randomUUID()
@@ -248,7 +234,8 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
     if (!alive()) return
     setDetails((d) => d && { ...d, vault })
     setRows((rowsBefore) => new Map(rowsBefore).set(record.id, { record, content }))
-    setEditing(null); setDraft({ ...EMPTY })
+    if (shownItem.current !== editing) return
+    setEditing(record); setDraft(content); setEditMode(false); setRevealed(new Set())
   }
   async function lookupRecipient() {
     const request = ++recipientRequest.current
@@ -300,17 +287,17 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
       for (const { record, content } of todo) yield { id: record.id, expectedItemVersion: record.version, payload: encrypt(key, content, { vaultId: vault.keyId, itemId: record.keyId, keyVersion: pendingVersion, revision: record.version + 1 }) }
     }
     let done = 0, version = vault.version
-    setProgress(`Re-encrypting 0 of ${todo.length} items`)
+    setProgress({ done: 0, total: todo.length })
     try {
       for (const chunk of batches(encrypted())) {
         const { results: [touched] } = await api.action<{ results: [Vault] }>('rotateItems', { vault: vault.id, keyVersion: pendingVersion, items: chunk })
         version = touched.version
         if (!alive()) return
         done += chunk.length
-        setProgress(`Re-encrypting ${done} of ${todo.length} items`)
+        setProgress({ done, total: todo.length })
       }
       await api.action('finishRotation', { vault: vault.id, expectedVersion: version, keyVersion: pendingVersion, encryptedName: sealLabel(key, vaultLabels()[vault.id]!, nameContext({ keyId: vault.keyId, keyVersion: pendingVersion })) })
-    } finally { if (alive()) setProgress('') }
+    } finally { if (alive()) setProgress(null) }
     if (alive()) await openVault(vault)
   }
   const rotationStarted = !!v?.pendingKeyVersion && [...rows.values()].some(({ record }) => record.keyVersion === v.pendingKeyVersion)
@@ -323,32 +310,68 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
   const otp = totp ? totpCode(totp, now) : null
   const [tagText, setTagText] = useState('')
   useEffect(() => { setTagText(draft.tags.join(', ')) }, [editing])
+  const openRow = editing && editing !== 'new' ? rows.get(editing.id) : undefined
+  useEffect(() => {
+    if (!editing || editing === 'new' || editMode) return
+    if (!openRow || openRow.damaged) { setEditing(null); setDraft({ ...EMPTY }); setRevealed(new Set()) }
+    else if (openRow.record.version > editing.version) { setEditing(openRow.record); setDraft({ ...openRow.content }) }
+  }, [openRow, editMode])
   const errorText = error || profile.error?.message || vaults.error?.message
   if (shell.secureInput !== true || shell.foreground === undefined) return <Page title="Vault" icon="lock"><EmptyState icon="lock" title="Update Openbase to use Vault" description="Vault needs the desktop and mobile shell update that supports secure password entry and background locking." /></Page>
-  if (!session) return <Page title="Vault" icon="lock" subtitle="Your secrets, encrypted before they leave this device">
+  if (!session) return <Locked profile={profile} generation={generation} />
+  const me = session.identity().personId
+  const subtitle = v ? vaultSummary(v, me, directory.name) : undefined
+  const more = moreEntries(!!v, !!(v && isOwner && labels[v.id] && !v.rotationRequired), busy)
+  function chooseMore(id: string) {
+    touch()
+    if (id === 'vault') setNewVault(true)
+    if (id === 'picture' && v && labels[v.id]) { setPicture(labels[v.id]!.avatar); setRepicturing(true) }
+    if (id === 'fingerprint') void run(async () => { const value = await publicKeyFingerprint(session!.identity().publicKey); if (alive()) setMyFingerprint(value) })
+  }
+  const openItem = (record: Item, content: Contents) => { touch(); setDraft({ ...content }); setEditing(record); setEditMode(false); setRevealed(new Set()) }
+  const newItem = () => { touch(); setDraft({ ...EMPTY }); setEditing('new'); setEditMode(true); setRevealed(new Set()) }
+  const closeItem = () => { setEditing(null); setDraft({ ...EMPTY }); setRevealed(new Set()) }
+  const cancelEdit = () => { const row = editing && editing !== 'new' ? rows.get(editing.id) : undefined; if (row && !row.damaged) { setEditing(row.record); setDraft({ ...row.content }); setTagText(row.content.tags.join(', ')); setEditMode(false) } else closeItem() }
+  const secret = (key: string, label: string, value: string) => <Line key={key} label={label} value={revealed.has(key) ? value : '••••••••'}>
+    <Button icon={revealed.has(key) ? 'eye-off' : 'eye'} onPress={() => { touch(); setRevealed((old) => { const next = new Set(old); if (!next.delete(key)) next.add(key); return next }) }}>{revealed.has(key) ? 'Hide' : 'Show'}</Button>
+    <Button icon="copy" copy={value} onPress={touch}>Copy</Button>
+  </Line>
+  const links = [...(draft.url ? [{ label: 'Website', url: draft.url }] : []), ...draft.urls].filter((link) => link.url)
+  const pendingOwner = pending ? directory.name(pending.vault.owner) : ''
+  return <Page title={v ? labels[v.id]?.name ?? 'Vault' : 'Your vaults'} subtitle={subtitle} icon="lock" actions={<>
+    {v ? <Button icon="add" variant="primary" disabled={!canEdit || busy} onPress={newItem}>New item</Button> : <Button icon="add" variant="primary" onPress={() => { touch(); setNewVault(true) }}>New vault</Button>}
+    {v && isOwner && v.kind === 'shared' && <Button icon="users" onPress={() => { touch(); setSharing(true) }}>Share</Button>}
+    <Menu label="More" items={more} onSelect={chooseMore} />
+    <Button icon="lock" onPress={() => lockSession()}>Lock</Button>
+  </>}>
+    <Command label="Lock vault" shortcut="Mod+Shift+L" onRun={() => lockSession()} />
+    <Dialog open={myFingerprint !== null} title="Your key fingerprint" onClose={() => setMyFingerprint(null)}><Stack><Text tone="muted">Read this to a teammate on a call or in person when they share a vault with you or open one of yours. It is public information, not your master password.</Text><Fingerprint value={myFingerprint} /><Button icon="copy" copy={myFingerprint ?? ''} onPress={touch}>Copy fingerprint</Button></Stack></Dialog>
     {errorText && <Banner tone="danger">{errorText}</Banner>}
-    <Card><Stack gap="lg"><Heading>{profile.data ? 'Unlock your vaults' : 'Create your master password'}</Heading>
-      <Text tone="muted">{profile.data ? 'Enter your master password to unlock this session.' : 'Choose a unique passphrase. There is no administrator recovery if you forget it.'}</Text>
-      <Form onSubmit={() => void run(unlock)}><Stack>
-        <TextField label="Master password" type="password" value={password} onChange={setPassword} disabled={busy || profile.loading} />
-        {!profile.data && <TextField label="Confirm master password" type="password" value={confirmation} onChange={setConfirmation} disabled={busy || profile.loading} />}
-        <Button type="submit" variant="primary" icon="unlock" loading={busy} disabled={profile.loading || !!profile.error || !password}>{profile.data ? 'Unlock' : 'Create encrypted profile'}</Button>
-      </Stack></Form>
-    </Stack></Card>
-  </Page>
-  return <Page title={v ? labels[v.id]?.name ?? 'Vault' : 'Your vaults'} icon="lock" actions={<Button icon="lock" onPress={lockSession}>Lock</Button>}>
-    <Command label="Lock vault" shortcut="Mod+Shift+L" onRun={lockSession} />
-    <Dialog open={myFingerprint !== null} title="Your key fingerprint" onClose={() => setMyFingerprint(null)}><Stack><Text>Share this fingerprint with your teammate through a trusted channel. They must compare it with the fingerprint shown when granting you access. This is public information, not your master password.</Text><Text>{formatFingerprint(myFingerprint)}</Text><Button copy={myFingerprint ?? ''} onPress={touch}>Copy fingerprint</Button></Stack></Dialog>
-    {errorText && <Banner tone="danger">{errorText}</Banner>}
-    <Stack direction="horizontal" wrap>{v && <Button icon="arrow-left" onPress={() => { touch(); navigate('/') }}>All vaults</Button>}{v && <Button icon="add" variant="primary" disabled={!canEdit || busy} onPress={() => { touch(); setDraft({ ...EMPTY }); setEditing('new') }}>New item</Button>}<Button icon="add" variant={v ? 'secondary' : 'primary'} onPress={() => { touch(); setNewVault(true) }}>New vault</Button>{v && isOwner && v.kind === 'shared' && <Button icon="users" onPress={() => { touch(); setSharing(true) }}>Manage sharing</Button>}{v && isOwner && labels[v.id] && !v.rotationRequired && <Button icon="image" onPress={() => { touch(); setPicture(labels[v.id]!.avatar); setRepicturing(true) }}>Change picture</Button>}<Button disabled={busy} onPress={() => void run(async () => { const value = await publicKeyFingerprint(session.identity().publicKey); if (alive()) setMyFingerprint(value) })}>My fingerprint</Button></Stack>
-    {!selected && <Section title="Personal and shared vaults"><List>{vaults.items.map((record) => <ListItem key={record.id} icon={record.kind === 'personal' ? 'lock' : 'users'} title={vaultTitle(record, labels, people.name)} subtitle={record.rotationRequired ? 'Key rotation required' : record.kind === 'personal' ? 'Only you' : record.editors?.length || record.viewers?.length ? 'Shared with selected members' : 'Not shared yet'} onPress={() => { touch(); navigate(`/vaults/${record.id}`) }} />)}</List>{!vaults.loading && !vaults.items.length && <EmptyState icon="lock" title="Start with your first vault" description="Create a vault you can share with your team." />}</Section>}
-    {pending && <Card><Stack><Heading>Verify the vault owner</Heading><Text>Compare this fingerprint with {people.name(pending.vault.owner)} through a trusted channel before opening their shared vault.</Text><Text>{formatFingerprint(ownerFingerprint)}</Text><Checkbox label="I compared and verified this fingerprint" checked={verified} onChange={setVerified} /><Button variant="primary" disabled={!verified} onPress={() => void run(async () => { trusted.current.set(pending.vault.owner, pending.senderPublicKey); accept(pending) })}>Open shared vault</Button></Stack></Card>}
-    {v && <Section title="Items">
-      {v.rotationRequired && <Banner tone="warning" title="Rotate the vault key">Access has been revoked. Changes are paused until the owner rotates the key. {isOwner && !v.pendingKeyVersion && <Button onPress={() => void run(prepareRotation)} disabled={busy}>Prepare key rotation</Button>}{isOwner && v.pendingKeyVersion && !progress && <Button onPress={() => void run(() => continueRotation({ data: details!, rows }))} disabled={busy}>Continue key rotation</Button>}{isOwner && v.pendingKeyVersion && !rotationStarted && !progress && <Button variant="danger" onPress={() => void run(async () => { await api.action('abortRotation', { vault: v.id, expectedVersion: v.version }); session.retain(v.keyId, [v.keyVersion]); if (alive()) await openVault(v) })} disabled={busy}>Cancel rotation</Button>}{progress && <Text>{progress}</Text>}</Banner>}
-      <Stack direction="horizontal" wrap><TextField label="Search" placeholder="Search titles, usernames and websites" value={query} onChange={(value) => { touch(); setQuery(value) }} /><Checkbox label="Favorites only" checked={favorites} onChange={(value) => { touch(); setFavorites(value) }} /></Stack>
+    {selected && <Stack direction="horizontal"><Button icon="arrow-left" variant="ghost" onPress={() => { touch(); navigate('/') }}>All vaults</Button></Stack>}
+    {!selected && <Section><List>{vaults.items.map((record) => <ListItem key={record.id} icon={record.kind === 'personal' ? 'lock' : 'users'} title={vaultTitle(record, labels, directory.name)}
+      subtitle={vaultAccess(record, me, !!labels[record.id], directory.name)}
+      meta={record.rotationRequired ? 'Rotate key' : undefined} marker={record.rotationRequired ? 'rotate' : undefined} markerLabel={record.rotationRequired ? 'Key rotation required' : undefined}
+      onPress={() => { touch(); navigate(`/vaults/${record.id}`) }} />)}</List>{!vaults.loading && !vaults.items.length && <EmptyState icon="lock" title="No vaults yet" description="Create a vault you can share with your team." />}</Section>}
+    {pending && <Card><Stack gap="lg"><Heading>{`Check that this vault is from ${pendingOwner}`}</Heading>
+      <FingerprintCheck who={pendingOwner} fingerprint={ownerFingerprint} checked={verified} onChange={setVerified} />
+      <Stack direction="horizontal"><Button variant="primary" disabled={!verified} onPress={() => void run(async () => { trusted.current.set(pending.vault.owner, pending.senderPublicKey); accept(pending) })}>Open vault</Button><Button onPress={() => { touch(); navigate('/') }}>Not now</Button></Stack>
+    </Stack></Card>}
+    {v && <Section>
+      {v.rotationRequired && <Banner tone="warning" title="Rotate the vault key"><Stack>
+        <Text>Someone's access was removed. Changes are paused until the owner rotates the key.</Text>
+        {progress && <Progress value={progress.done} max={Math.max(1, progress.total)} label={`Re-encrypting ${progress.done} of ${progress.total} items`} />}
+        <Stack direction="horizontal" wrap>
+          {isOwner && !v.pendingKeyVersion && <Button onPress={() => void run(prepareRotation)} disabled={busy}>Rotate key</Button>}
+          {isOwner && v.pendingKeyVersion && !progress && <Button onPress={() => void run(() => continueRotation({ data: details!, rows }))} disabled={busy}>Continue rotation</Button>}
+          {isOwner && v.pendingKeyVersion && !rotationStarted && !progress && <Button variant="danger" onPress={() => void run(async () => { await api.action('abortRotation', { vault: v.id, expectedVersion: v.version }); session.retain(v.keyId, [v.keyVersion]); if (alive()) await openVault(v) })} disabled={busy}>Cancel rotation</Button>}
+        </Stack>
+      </Stack></Banner>}
+      <Stack direction="horizontal" wrap align="end"><Stack grow><TextField label="Search" placeholder="Search this vault" value={query} onChange={(value) => { touch(); setQuery(value) }} /></Stack><Checkbox label="Favorites only" checked={favorites} onChange={(value) => { touch(); setFavorites(value) }} /></Stack>
       <List>{filtered.slice(0, shown).map(({ record, content, damaged }) => damaged
-        ? <ListItem key={record.id} icon="x" title={content.title} subtitle="This item could not be decrypted" onPress={() => { touch(); if (canDelete) setDeleteTarget(record) }} />
-        : <ListItem key={record.id} icon={content.favorite ? 'star-filled' : content.kind === 'login' ? 'lock' : 'document'} title={content.title} subtitle={content.username || content.kind} onPress={() => { touch(); setDraft({ ...content }); setEditing(record) }} />)}</List>
+        ? <ListItem key={record.id} icon="x" title={content.title} subtitle={canDelete ? 'Could not be decrypted · press to delete' : 'Could not be decrypted'} onPress={() => { touch(); if (canDelete) setDeleteTarget(record) }} />
+        : <ListItem key={record.id} icon={content.favorite ? 'star-filled' : content.kind === 'login' ? 'lock' : 'document'} title={content.title} subtitle={itemSubtitle(content)} selected={editing !== null && editing !== 'new' && editing.id === record.id}
+          menu={content.username ? [{ id: 'user', label: 'Copy username', icon: 'copy', copy: content.username }] : undefined} quickActions={content.username ? ['user'] : undefined} onMenuSelect={touch}
+          onPress={() => openItem(record, content)} />)}</List>
       {filtered.length > shown && <Button onPress={() => { touch(); setShown(shown + PAGE) }}>{`Show more (${filtered.length - shown} left)`}</Button>}
       {!filtered.length && (!rows.size
         ? <EmptyState icon="document" title="No items yet" description="Save a login or secure note in this vault." />
@@ -356,9 +379,25 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
           ? <EmptyState icon="search" title="No matching items" description={favorites ? 'Try another search, or turn off Favorites only.' : 'Try another search, or clear it to see every item.'} />
           : <EmptyState icon="star" title="No favorites yet" description="Mark an item as a favorite to find it here." />)}
     </Section>}
-    <Dialog open={newVault} title="Create a vault" onClose={() => setNewVault(false)} actions={<Button variant="primary" loading={busy} disabled={!vaultName.trim()} onPress={() => void run(createVault)}>Create vault</Button>}><Stack><TextField label="Vault name" value={vaultName} onChange={(value) => { touch(); setVaultName(value) }} /><PicturePicker value={picture} onChange={(next) => { touch(); setPicture(next) }} /></Stack></Dialog>
+    <Dialog open={newVault} title="New vault" onClose={() => setNewVault(false)} actions={<Button variant="primary" loading={busy} disabled={!vaultName.trim()} onPress={() => void run(createVault)}>Create vault</Button>}><Stack><TextField label="Vault name" value={vaultName} onChange={(value) => { touch(); setVaultName(value) }} /><PicturePicker value={picture} onChange={(next) => { touch(); setPicture(next) }} /></Stack></Dialog>
     <Dialog open={repicturing && !!v} title="Change picture" onClose={() => setRepicturing(false)} actions={<Button variant="primary" loading={busy} onPress={() => void run(changePicture)}>Save picture</Button>}><PicturePicker value={picture} onChange={(next) => { touch(); setPicture(next) }} /></Dialog>
-    <Dialog open={editing !== null} title={editing === 'new' ? 'New item' : draft.title} side="right" size="lg" onClose={() => { setEditing(null); setDraft({ ...EMPTY }) }} actions={<Stack direction="horizontal">{editing !== 'new' && editing && canDelete && <Button variant="danger" onPress={() => setDeleteTarget(editing)}>Delete</Button>}<Button variant="primary" loading={busy} disabled={!canEdit || !draft.title.trim()} onPress={() => void run(save)}>Save</Button></Stack>}><Stack>
+    <Dialog open={editing !== null} title={editing === 'new' ? 'New item' : draft.title} side="right" size="lg" modal={editMode} dismissible={!editMode} onClose={closeItem} actions={editMode
+      ? <>{editing !== 'new' && editing && canDelete && <Button variant="danger" onPress={() => setDeleteTarget(editing)}>Delete</Button>}<Button onPress={cancelEdit}>Cancel</Button><Button variant="primary" loading={busy} disabled={!canEdit || !draft.title.trim()} onPress={() => void run(save)}>Save</Button></>
+      : canEdit ? <Button icon="edit" onPress={() => { touch(); setEditMode(true) }}>Edit</Button> : editing && editing !== 'new' && canDelete ? <Button variant="danger" onPress={() => setDeleteTarget(editing)}>Delete</Button> : undefined}>
+      {!editMode ? <Stack gap="lg">
+        {draft.type && <Text tone="muted">{draft.type}</Text>}
+        {draft.username && <Line label="Username" value={draft.username}><Button icon="copy" copy={draft.username} onPress={touch}>Copy</Button></Line>}
+        {draft.password && secret('password', 'Password', draft.password)}
+        {otp && <Line label="One-time code" value={`${otp.code.slice(0, 3)} ${otp.code.slice(3)} · ${otp.remaining}s`}><Button icon="copy" copy={otp.code} onPress={touch}>Copy</Button></Line>}
+        {draft.totp && !otp && <Text tone="muted">This one-time password secret is not in a supported format.</Text>}
+        {links.map((link, i) => <Line key={`url-${i}`} label={link.label || 'Website'} value={link.url}>{/^https?:\/\//i.test(link.url) && <Button icon="external" href={link.url} onPress={touch}>Open</Button>}</Line>)}
+        {draft.sections.map((section, i) => <Section key={`section-${i}`} title={section.title || 'Details'}><Stack gap="lg">{section.fields.map((field, j) => !field.value ? null : field.concealed
+          ? secret(`field-${i}-${j}`, field.label, field.value)
+          : <Line key={`field-${i}-${j}`} label={field.label} value={field.value}><Button icon="copy" copy={field.value} onPress={touch}>Copy</Button></Line>)}</Stack></Section>)}
+        {draft.notes && <Section title="Notes" actions={<Button icon="copy" copy={draft.notes} onPress={touch}>Copy</Button>}><Stack gap="none">{draft.notes.split('\n').map((line, i) => <Text key={i}>{line || '\u00a0'}</Text>)}</Stack></Section>}
+        {draft.tags.length > 0 && <Line label="Tags" value={draft.tags.join(', ')} />}
+        {editing && editing !== 'new' && <Text size="sm" tone="muted">{`Changed ${new Date(editing.updatedAt).toLocaleDateString()}`}</Text>}
+      </Stack> : <Stack>
       <TextField label="Title" value={draft.title} disabled={!canEdit} onChange={(s) => change('title', s)} /><Select label="Type" value={draft.kind} disabled={!canEdit} onChange={(s) => change('kind', s as 'login' | 'note')} options={[{ value: 'login', label: 'Login' }, { value: 'note', label: 'Secure note' }]} />
       {draft.kind === 'login' && <Section title="Credentials"><Stack><TextField label="Username" value={draft.username} disabled={!canEdit} onChange={(s) => change('username', s)} /><TextField label="Password" type="password" value={draft.password} disabled={!canEdit} onChange={(s) => change('password', s)} /><Stack direction="horizontal" wrap><Button icon="copy" copy={draft.password} onPress={touch} disabled={!draft.password}>Copy password</Button><Button disabled={!canEdit} onPress={() => void run(async () => { const value = await generatePassword(); if (alive()) change('password', value) })}>Generate password</Button></Stack><TextField label="Website" type="url" value={draft.url} disabled={!canEdit} onChange={(s) => change('url', s)} /></Stack></Section>}
       {draft.type && <Text tone="muted">{draft.type}</Text>}
@@ -374,14 +413,17 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
         <TextField label="Tags" description="Separate with commas" value={tagText} disabled={!canEdit} onChange={(s) => { setTagText(s); change('tags', s.split(',').map((t) => t.trim()).filter(Boolean)) }} />
         <Checkbox label="Favorite" checked={draft.favorite} disabled={!canEdit} onChange={(b) => change('favorite', b)} />
       </Stack></Section>
+    </Stack>}</Dialog>
+    <Dialog open={deleteTarget !== null} title="Delete this item?" onClose={() => setDeleteTarget(null)} actions={<Button variant="danger" loading={busy} onPress={() => void run(async () => { if (!v || !deleteTarget) return; const target = deleteTarget; const { results: [vault] } = await api.action<{ results: [Vault] }>('deleteItem', { vault: v.id, expectedVersion: v.version, item: target.id, expectedItemVersion: target.version }); if (alive()) { setDetails((d) => d && { ...d, vault }); setRows((old) => { const next = new Map(old); next.delete(target.id); return next }); setDeleteTarget(null); setEditing(null); setDraft({ ...EMPTY }) } })}>Delete item</Button>}><Text>The item is removed from this vault for everyone. This cannot be undone.</Text></Dialog>
+    <Dialog open={sharing && !!v} title="Share this vault" size="lg" onClose={() => setSharing(false)}><Stack gap="lg">
+      {v && <List>{[v.owner, ...(v.editors ?? []), ...(v.viewers ?? [])].map((person) => <ListItem key={person} person={person} title={directory.name(person)} subtitle={person === v.owner ? 'Owner' : v.editors?.includes(person) ? 'Can edit' : 'Can view'} actions={person !== v.owner && <Button variant="danger" size="sm" onPress={() => setRemove(person)}>Remove</Button>} />)}</List>}
+      <Section title="Add someone"><Stack>
+        <PersonSelect app={app} label="Person" value={recipient} onChange={(person) => { touch(); recipientRequest.current++; setRecipient(person); setRecipientKey(''); setRecipientVerified(false) }} /><Select label="Access" value={role} onChange={setRole} options={[{ value: 'viewer', label: 'Can view' }, { value: 'editor', label: 'Can edit' }]} />
+        {!recipientKey && <Button disabled={!recipient || busy || v?.rotationRequired} onPress={() => void run(lookupRecipient)}>Continue</Button>}
+        {recipientKey && <><FingerprintCheck who={directory.name(recipient)} fingerprint={recipientFingerprint} checked={recipientVerified} onChange={setRecipientVerified} /><Button variant="primary" disabled={!recipientVerified || busy || v?.rotationRequired} onPress={() => void run(invite)}>Grant access</Button></>}
+      </Stack></Section>
     </Stack></Dialog>
-    <Dialog open={deleteTarget !== null} title="Delete this item?" onClose={() => setDeleteTarget(null)} actions={<Button variant="danger" loading={busy} onPress={() => void run(async () => { if (!v || !deleteTarget) return; const target = deleteTarget; const { results: [vault] } = await api.action<{ results: [Vault] }>('deleteItem', { vault: v.id, expectedVersion: v.version, item: target.id, expectedItemVersion: target.version }); if (alive()) { setDetails((d) => d && { ...d, vault }); setRows((old) => { const next = new Map(old); next.delete(target.id); return next }); setDeleteTarget(null); setEditing(null); setDraft({ ...EMPTY }) } })}>Delete item</Button>}><Text>The encrypted item will be removed from this vault.</Text></Dialog>
-    <Dialog open={sharing && !!v} title="Manage sharing" size="lg" onClose={() => setSharing(false)}><Stack>
-      {v && <List>{[v.owner, ...(v.editors ?? []), ...(v.viewers ?? [])].map((person) => <ListItem key={person} title={people.name(person)} subtitle={person === v.owner ? 'Owner' : v.editors?.includes(person) ? 'Editor' : 'Viewer'} actions={person !== v.owner && <Button variant="danger" size="sm" onPress={() => setRemove(person)}>Revoke</Button>} />)}</List>}
-      <PersonSelect app={app} label="Invite member" value={recipient} onChange={(person) => { touch(); recipientRequest.current++; setRecipient(person); setRecipientKey(''); setRecipientVerified(false) }} /><Select label="Permission" value={role} onChange={setRole} options={[{ value: 'viewer', label: 'Viewer' }, { value: 'editor', label: 'Editor' }]} /><Button disabled={!recipient || busy || v?.rotationRequired} onPress={() => void run(lookupRecipient)}>Get member fingerprint</Button>
-      {recipientKey && <><Text>{formatFingerprint(recipientFingerprint)}</Text><Checkbox label="I verified this fingerprint with the member" checked={recipientVerified} onChange={setRecipientVerified} /><Button variant="primary" disabled={!recipientVerified || busy || v?.rotationRequired} onPress={() => void run(invite)}>Grant access</Button></>}
-    </Stack></Dialog>
-    <Dialog open={remove !== null} title="Revoke member access?" onClose={() => setRemove(null)} actions={<Button variant="danger" loading={busy} onPress={() => void run(async () => { if (!v || !remove) return; await api.action('revokeAccess', { vault: v.id, expectedVersion: v.version, recipient: remove }); if (alive()) { setRemove(null); await openVault(v) } })}>Revoke access</Button>}><Text>Server access stops immediately. Then rotate the vault key before making further changes. Previously copied secrets cannot be recalled.</Text></Dialog>
-    <Dialog open={rotationKeys !== null} title="Rotate the vault key" size="lg" onClose={() => setRotationKeys(null)} actions={<Button variant="primary" loading={busy} disabled={!rotationVerified} onPress={() => void run(rotate)}>Rotate key and re-encrypt items</Button>}><Stack><Text>Verify the remaining members’ fingerprints. Every item is then re-encrypted in batches; if this is interrupted, you can continue later.</Text>{rotationKeys?.map((p) => <Section key={p.person} title={people.name(p.person)}><Text>{formatFingerprint(p.fingerprint)}</Text></Section>)}<Checkbox label="I verified the remaining members’ fingerprints" checked={rotationVerified} onChange={setRotationVerified} /></Stack></Dialog>
+    <Dialog open={remove !== null} title={`Remove ${remove ? directory.name(remove) : 'this person'}?`} onClose={() => setRemove(null)} actions={<Button variant="danger" loading={busy} onPress={() => void run(async () => { if (!v || !remove) return; await api.action('revokeAccess', { vault: v.id, expectedVersion: v.version, recipient: remove }); if (alive()) { setRemove(null); await openVault(v) } })}>Remove access</Button>}><Text>They lose access right away. After that, rotate the vault key before making changes. Anything they already copied stays with them.</Text></Dialog>
+    <Dialog open={rotationKeys !== null} title="Rotate the vault key" size="lg" onClose={() => setRotationKeys(null)} actions={<Button variant="primary" loading={busy} disabled={!rotationVerified} onPress={() => void run(rotate)}>Rotate key</Button>}><Stack gap="lg"><Text tone="muted">Compare each remaining person's fingerprint with them on a call or in person. Every item is then encrypted again in batches. If this is interrupted, you can continue later.</Text>{rotationKeys?.map((p) => <Stack key={p.person} gap="xs"><Text weight="semibold">{directory.name(p.person)}</Text><Fingerprint value={p.fingerprint} /></Stack>)}<Checkbox label="I compared every fingerprint and they match" checked={rotationVerified} onChange={setRotationVerified} /></Stack></Dialog>
   </Page>
 }

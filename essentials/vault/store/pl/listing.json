@@ -2,5 +2,5 @@
   "name": "Vault",
   "subtitle": "Hasła i bezpieczne notatki, szyfrowane na Twoim urządzeniu",
   "description": "Przechowuj loginy, kody jednorazowe, karty, klucze i bezpieczne notatki zespołu w sejfach prywatnych i współdzielonych. Wszystko jest szyfrowane na Twoim urządzeniu, zanim zostanie zapisane, więc ani Openbase, ani administratorzy nie mogą tego odczytać. Udostępnij sejf wybranym osobom, sprawdź odciski ich kluczy i przenieś wszystko z 1Password jednym importem.",
-  "releaseNotes": "Import z 1Password: wybierz eksport 1PUX, a Vault odczyta go na Twoim komputerze, zaszyfruje każdy wpis na urządzeniu i nigdy nie wyśle pliku. Wpisy zachowują teraz kody jednorazowe, dodatkowe strony, tagi i własne pola. Sejfy mieszczą tyle wpisów, ile potrzebujesz, a Twoje sejfy widać w panelu bocznym."
+  "releaseNotes": "Dopracowane pierwsze uruchomienie i odblokowanie: hasło główne ustawiasz teraz w dwóch krótkich krokach, z paskiem siły i jasną informacją, że nikt nie może go odzyskać. Przy odblokowaniu problemy pojawiają się pod polem, a Vault informuje, gdy sam się zablokował. Element otwiera się teraz do odczytu z przyciskami kopiowania, a edycja to osobny krok. Mniej przycisków u góry: reszta jest w menu Więcej. Sprawdzanie odcisku klucza wygląda wszędzie tak samo."
 }

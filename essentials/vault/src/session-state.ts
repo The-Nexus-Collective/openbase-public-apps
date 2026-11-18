@@ -6,15 +6,19 @@ let generation = 0
 let locking = false
 let person: string | null = null
 let labels: Record<string, VaultLabel> = {}
+export type LockReason = 'idle' | 'away'
+let reason: LockReason | null = null
 const listeners = new Set<() => void>()
 export const sessionGeneration = () => generation
 export const currentSession = () => session && !session.locked ? session : null
 export const vaultLabels = () => labels
+export const lockReason = () => reason
 export function subscribeSession(listener: () => void): () => void { listeners.add(listener); return () => { listeners.delete(listener) } }
-export function lockSession(): void {
+export function lockSession(why?: LockReason): void {
   if (locking) return
   locking = true
   const old = session
+  if (old) reason = typeof why === 'string' ? why : null
   session = null
   old?.lock()
   labels = {}
@@ -25,6 +29,7 @@ export function lockSession(): void {
 export function installSession(next: VaultSession): void {
   session?.lock()
   session = next
+  reason = null
   labels = {}
   generation++
   listeners.forEach((listener) => listener())
@@ -35,6 +40,8 @@ export function rememberVaultName(id: string, label: VaultLabel): void {
 }
 export function shellChanged(context: ShellContext): void {
   const nextPerson = context.user?.id ?? null
-  if (context.foreground !== true || context.secureInput !== true || (person !== null && person !== nextPerson)) lockSession()
+  const switched = person !== null && person !== nextPerson
+  if (context.foreground !== true || context.secureInput !== true || switched) lockSession('away')
+  if (switched) reason = null
   person = nextPerson
 }

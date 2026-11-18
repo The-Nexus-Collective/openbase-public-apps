@@ -2,7 +2,7 @@ import { afterEach, beforeAll, expect, it } from 'vitest'
 import type { ShellContext } from '@openbase/app-sdk/ui'
 import { Identity, VaultKey, type LockedProfile } from '../../src/crypto/vault'
 import { VaultSession } from '../../src/crypto/session'
-import { currentSession, installSession, lockSession, sessionGeneration, shellChanged, subscribeSession } from '../../src/session-state'
+import { currentSession, installSession, lockReason, lockSession, sessionGeneration, shellChanged, subscribeSession } from '../../src/session-state'
 const password = new TextEncoder().encode('shell lifecycle test password')
 let profile: LockedProfile
 const context = { locale: 'en', theme: 'light', user: { id: 'alice', role: 'member' }, env: 'live', secureInput: true, foreground: true } as ShellContext
@@ -37,4 +37,30 @@ it('keeps an unlocked session for foreground updates of the same user', async ()
   const { session } = await unlocked()
   shellChanged(context)
   expect(currentSession()).toBe(session)
+})
+it('remembers why it locked until the next unlock, and a manual lock gives no reason', async () => {
+  const { session } = await unlocked()
+  lockSession()
+  expect(lockReason()).toBeNull()
+  await unlocked()
+  shellChanged({ ...context, foreground: false })
+  expect(lockReason()).toBe('away')
+  shellChanged({ ...context, foreground: false })
+  lockSession()
+  expect(lockReason()).toBe('away')
+  const identity = await Identity.unlock(profile, 'alice', password)
+  const idle = new VaultSession(identity, 1000, undefined, () => lockSession('idle'))
+  installSession(idle)
+  expect(lockReason()).toBeNull()
+  idle.lock()
+  expect(currentSession()).toBeNull()
+  expect(lockReason()).toBe('idle')
+  expect(session.locked).toBe(true)
+})
+it('shows no lock notice to the next person after the signed-in person changes', async () => {
+  await unlocked()
+  shellChanged({ ...context, user: { id: 'bob', role: 'member' } } as ShellContext)
+  expect(currentSession()).toBeNull()
+  expect(lockReason()).toBeNull()
+  shellChanged(context)
 })

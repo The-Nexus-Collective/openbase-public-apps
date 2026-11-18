@@ -2,5 +2,5 @@
   "name": "Vault",
   "subtitle": "Passwords and secure notes, encrypted on your device",
   "description": "Keep your team's logins, one-time codes, cards, keys and secure notes in personal and shared vaults. Everything is encrypted on your device before it is saved, so Openbase and admins cannot read it. Share a vault with chosen colleagues, check their key fingerprints, and move everything over from 1Password in one import.",
-  "releaseNotes": "Import from 1Password: choose a 1PUX export and Vault reads it on your computer, encrypts every item on the device and never uploads the file. Items now keep one-time codes, extra websites, tags and custom fields. Vaults hold as many items as you need, and your vaults show in the side panel."
+  "releaseNotes": "A finished first run and unlock: setting up your master password now takes two short steps with a strength bar and a plain reminder that nobody can recover it. Unlock shows problems under the field and says when Vault locked itself. Opening an item now shows it with copy buttons, and editing is a separate step. Fewer buttons at the top: the rest moved into More. Checking a fingerprint looks the same everywhere."
 }

@@ -54,4 +54,5 @@ The platform serving the client remains trusted. Automated tests are not an
 independent security audit; physical-device privacy and performance checks remain outstanding. Hosted gates,
 38 automated tests and desktop/phone browser walkthroughs passed on 2026-11-09.
 
-The confirmed model and scenarios are in [domain.md](domain.md).
+The confirmed model and scenarios are in [domain.md](domain.md). The screens,
+their states and wording are in [DESIGN.md](DESIGN.md).
