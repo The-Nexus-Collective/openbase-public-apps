@@ -1,6 +1,6 @@
 import { mountApp, type AppNavigation, type NavItem, type NavSection } from '@openbase/app-sdk/ui'
 import type { Account, Folder } from '../shared/mail'
-import { useT } from './i18n'
+import { titles, useT } from './i18n'
 import { FOLDER_ICON, folderName, useOverview } from './mail'
 import { FolderPage, InboxPage, MessageLinkPage, SearchPage, SettingsPage, StarredPage } from './pages/pages'
 
@@ -40,12 +40,12 @@ function useNavigation(): AppNavigation | null {
 
 mountApp({
   pages: {
-    '/': { title: 'Posteingang', icon: 'message', component: InboxPage },
-    '/starred': { title: 'Markiert', icon: 'star', component: StarredPage },
-    '/search': { title: 'Suche', icon: 'search', component: SearchPage },
-    '/settings': { title: 'Einstellungen', icon: 'settings', nav: false, component: SettingsPage },
-    '/f/:folder': { title: 'Ordner', component: FolderPage },
-    '/m/:folder/:uid': { title: 'Mail', component: MessageLinkPage },
+    '/': { title: 'Inbox', titles: titles('inbox'), icon: 'message', component: InboxPage },
+    '/starred': { title: 'Starred', titles: titles('starred'), icon: 'star', component: StarredPage },
+    '/search': { title: 'Search', titles: titles('search'), icon: 'search', component: SearchPage },
+    '/settings': { title: 'Settings', titles: titles('settings'), icon: 'settings', nav: false, component: SettingsPage },
+    '/f/:folder': { title: 'Folder', titles: titles('folder'), component: FolderPage },
+    '/m/:folder/:uid': { title: 'Message', titles: titles('message'), component: MessageLinkPage },
   },
   navigation: useNavigation,
 })

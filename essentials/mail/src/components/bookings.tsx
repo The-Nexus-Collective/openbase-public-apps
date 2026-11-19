@@ -184,7 +184,7 @@ function useCalendarActions(target: Target, i18n: T, refresh: () => Promise<unkn
   async function put(group: string, legs: BookingItem[]) {
     setBusy(group)
     try {
-      for (const l of legs) await add.run({ mailbox: target.mailbox, uid: target.uid, key: l.key, locale: i18n.lang === 'en' ? 'en' : 'de' })
+      for (const l of legs) await add.run({ mailbox: target.mailbox, uid: target.uid, key: l.key, locale: i18n.lang })
       await refresh()
       void notify({ message: i18n.t('addedToCalendar'), tone: 'success' })
     } catch (err) {

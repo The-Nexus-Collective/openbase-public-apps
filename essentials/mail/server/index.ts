@@ -697,8 +697,10 @@ const bookings = defineAction(
 )
 
 const TEXT = {
-  de: { flight: 'Flug nach', train: 'Zug nach', bus: 'Bus nach', boat: 'Fähre nach', hotel: 'Aufenthalt im', car: 'Mietwagen', restaurant: 'Tisch', event: '', confirmation: 'Bestätigung', seat: 'Sitzplatz', travellers: 'Reisende', manage: 'Buchung verwalten', fromMail: 'Aus der E-Mail', pickUp: 'Abholung', dropOff: 'Rückgabe' },
-  en: { flight: 'Flight to', train: 'Train to', bus: 'Bus to', boat: 'Ferry to', hotel: 'Stay at', car: 'Rental car', restaurant: 'Table', event: '', confirmation: 'Confirmation', seat: 'Seat', travellers: 'Travellers', manage: 'Manage booking', fromMail: 'From the email', pickUp: 'Pick-up', dropOff: 'Drop-off' },
+  de: { open: '„', close: '“', flight: 'Flug nach', train: 'Zug nach', bus: 'Bus nach', boat: 'Fähre nach', hotel: 'Aufenthalt im', car: 'Mietwagen', restaurant: 'Tisch', event: '', confirmation: 'Bestätigung', seat: 'Sitzplatz', travellers: 'Reisende', manage: 'Buchung verwalten', fromMail: 'Aus der E-Mail', pickUp: 'Abholung', dropOff: 'Rückgabe' },
+  en: { open: '“', close: '”', flight: 'Flight to', train: 'Train to', bus: 'Bus to', boat: 'Ferry to', hotel: 'Stay at', car: 'Rental car', restaurant: 'Table', event: '', confirmation: 'Confirmation', seat: 'Seat', travellers: 'Travellers', manage: 'Manage booking', fromMail: 'From the email', pickUp: 'Pick-up', dropOff: 'Drop-off' },
+  pl: { open: '„', close: '”', flight: 'Lot do', train: 'Pociąg do', bus: 'Autobus do', boat: 'Prom do', hotel: 'Pobyt w', car: 'Wynajem auta', restaurant: 'Stolik', event: '', confirmation: 'Potwierdzenie', seat: 'Miejsce', travellers: 'Podróżni', manage: 'Zarządzaj rezerwacją', fromMail: 'Z wiadomości', pickUp: 'Odbiór', dropOff: 'Zwrot' },
+  nb: { open: '«', close: '»', flight: 'Fly til', train: 'Tog til', bus: 'Buss til', boat: 'Ferje til', hotel: 'Opphold på', car: 'Leiebil', restaurant: 'Bord', event: '', confirmation: 'Bekreftelse', seat: 'Sete', travellers: 'Reisende', manage: 'Administrer bestilling', fromMail: 'Fra e-posten', pickUp: 'Henting', dropOff: 'Levering' },
 } as const
 
 function placeLine(p: BookingItem['from']): string {
@@ -706,7 +708,7 @@ function placeLine(p: BookingItem['from']): string {
   return p.code && !p.name.includes(p.code) ? `${p.name} (${p.code})` : p.name
 }
 
-function eventOf(d: Draft, subject: string, locale: 'de' | 'en') {
+function eventOf(d: Draft, subject: string, locale: keyof typeof TEXT) {
   const t = TEXT[locale]
   const leg = d.kind === 'flight' || d.kind === 'train' || d.kind === 'bus' || d.kind === 'boat'
   const dest = d.to ? d.to.city ?? d.to.name : d.title
@@ -721,7 +723,7 @@ function eventOf(d: Draft, subject: string, locale: 'de' | 'en') {
     d.travellers.length ? `${t.travellers}: ${d.travellers.join(', ')}` : '',
     d.manageUrl ? `${t.manage}: ${d.manageUrl}` : '',
     '',
-    `${t.fromMail} „${subject}“`,
+    `${t.fromMail} ${t.open}${subject}${t.close}`,
   ].filter((x, i, all) => x || (i > 0 && all[i - 1])).join('\n').trim()
   if (d.allDay) {
     const startDay = d.start.slice(0, 10)
@@ -738,7 +740,7 @@ const addBooking = defineAction(
   {
     description: 'Puts one booking a mail confirms into the person’s calendar, or updates the entry made for it before',
     effect: 'write',
-    input: { ...bookingTarget, key: f.string({ required: true, maxLength: 64 }), locale: f.enum(['de', 'en'] as const) },
+    input: { ...bookingTarget, key: f.string({ required: true, maxLength: 64 }), locale: f.enum(['en', 'de', 'pl', 'nb'] as const) },
   },
   async (input, ctx): Promise<{ calendar: string; uid: string }> => {
     const { raw, record } = await bookingsOf(ctx, input.mailbox, input.uid, false)
@@ -752,7 +754,7 @@ const addBooking = defineAction(
       await ctx.calendars.remove(calendar, uid).catch(() => undefined)
       return { calendar, uid }
     }
-    await ctx.calendars.put({ calendar, uid, event: eventOf(item, raw.subject, input.locale ?? 'de') })
+    await ctx.calendars.put({ calendar, uid, event: eventOf(item, raw.subject, input.locale ?? 'en') })
     return { calendar, uid }
   },
 )
