@@ -1,6 +1,6 @@
 import { mountApp, type AppNavigation, type NavSection } from '@openbase/app-sdk/ui'
 import { useBooks, useContactList, useMarks } from './contacts'
-import { useT } from './i18n'
+import { titles, useT } from './i18n'
 import { ImportPage } from './pages/import'
 import { MergePage } from './pages/merge'
 import { ContactsScreen, DirectoryScreen } from './pages/screen'
@@ -41,15 +41,15 @@ function useNavigation(): AppNavigation {
 
 mountApp({
   pages: {
-    '/': { title: 'Kontakte', icon: 'user', component: ContactsScreen },
-    '/directory': { title: 'Verzeichnis', icon: 'users', nav: false, component: DirectoryScreen },
-    '/merge': { title: 'Duplikate', icon: 'layers', nav: false, component: MergePage },
-    '/import': { title: 'Importieren', icon: 'upload', nav: false, component: ImportPage },
-    '/settings': { title: 'Einstellungen', icon: 'settings', nav: false, component: SettingsPage },
-    '/new-label': { title: 'Label erstellen', nav: false, component: NewLabelPage },
-    '/labels/:label': { title: 'Label', component: ContactsScreen },
-    '/books/:book': { title: 'Adressbuch', component: ContactsScreen },
-    '/c/:book/:uid': { title: 'Kontakt', component: ContactsScreen },
+    '/': { title: 'Contacts', titles: titles('appName'), icon: 'user', component: ContactsScreen },
+    '/directory': { title: 'Directory', titles: titles('directory'), icon: 'users', nav: false, component: DirectoryScreen },
+    '/merge': { title: 'Duplicates', titles: titles('merge'), icon: 'layers', nav: false, component: MergePage },
+    '/import': { title: 'Import', titles: titles('importTitle'), icon: 'upload', nav: false, component: ImportPage },
+    '/settings': { title: 'Settings', titles: titles('settings'), icon: 'settings', nav: false, component: SettingsPage },
+    '/new-label': { title: 'Create label', titles: titles('newLabel'), nav: false, component: NewLabelPage },
+    '/labels/:label': { title: 'Label', titles: titles('label'), component: ContactsScreen },
+    '/books/:book': { title: 'Address book', titles: titles('addressBook'), component: ContactsScreen },
+    '/c/:book/:uid': { title: 'Contact', titles: titles('contact'), component: ContactsScreen },
   },
   navigation: useNavigation,
 })
