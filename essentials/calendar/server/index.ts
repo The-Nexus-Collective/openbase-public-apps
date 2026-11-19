@@ -226,11 +226,12 @@ const event = defineAction(
 
 async function createCall(ctx: Ctx, data: { title: string; calendar: string; uid: string; start: string; end: string }): Promise<{ url: string; id: string }> {
   const existing = (await ctx.db.collection('calls').list({ where: { uid: data.uid }, limit: 1 }))[0]
-  const record = existing ?? (await ctx.db.collection('calls').insert({ title: data.title || 'Termin', calendar: data.calendar, uid: data.uid, start: data.start, end: data.end, organizer: ctx.user.id }))
+  const untitled = TEXT[await languageOfPerson(ctx)].event
+  const record = existing ?? (await ctx.db.collection('calls').insert({ title: data.title || untitled, calendar: data.calendar, uid: data.uid, start: data.start, end: data.end, organizer: ctx.user.id }))
   if (!existing) await ctx.meetings.configure({ collection: 'calls', record: record.id, moderators: [ctx.user.id], guests: true, lobby: false })
   const end = Math.max(new Date(data.end).getTime() + DAY, Date.now() + DAY)
   const expiresAt = new Date(Math.min(end, Date.now() + GUEST_LINK_DAYS * DAY - 60_000)).toISOString()
-  const invite = await ctx.meetings.invite({ collection: 'calls', record: record.id, label: data.title.slice(0, 100) || 'Termin', expiresAt })
+  const invite = await ctx.meetings.invite({ collection: 'calls', record: record.id, label: data.title.slice(0, 100) || untitled, expiresAt })
   return { url: invite.url, id: record.id }
 }
 
@@ -270,12 +271,27 @@ async function scheduleReminders(ctx: Ctx, calendar: string, uid: string, ics: s
   }
 }
 
-function reminderBody(minutes: number, start: string): string {
-  if (minutes === 0) return 'Jetzt'
-  if (minutes < 60) return `In ${minutes} Minuten`
-  if (minutes % 1440 === 0) return minutes === 1440 ? 'Morgen' : `In ${minutes / 1440} Tagen`
-  if (minutes % 60 === 0) return minutes === 60 ? 'In einer Stunde' : `In ${minutes / 60} Stunden`
-  return `Um ${new Date(start).toISOString().slice(11, 16)} UTC`
+type Language = 'en' | 'de' | 'pl' | 'nb'
+
+const TEXT: Record<Language, { event: string; now: string; minutes: string; tomorrow: string; days: string; hour: string; hours: string; at: string }> = {
+  en: { event: 'Event', now: 'Now', minutes: 'In {n} minutes', tomorrow: 'Tomorrow', days: 'In {n} days', hour: 'In an hour', hours: 'In {n} hours', at: 'At {time} UTC' },
+  de: { event: 'Termin', now: 'Jetzt', minutes: 'In {n} Minuten', tomorrow: 'Morgen', days: 'In {n} Tagen', hour: 'In einer Stunde', hours: 'In {n} Stunden', at: 'Um {time} UTC' },
+  pl: { event: 'Wydarzenie', now: 'Teraz', minutes: 'Za {n} min', tomorrow: 'Jutro', days: 'Za {n} dni', hour: 'Za godzinę', hours: 'Za {n} godz.', at: 'O {time} UTC' },
+  nb: { event: 'Avtale', now: 'Nå', minutes: 'Om {n} minutter', tomorrow: 'I morgen', days: 'Om {n} dager', hour: 'Om en time', hours: 'Om {n} timer', at: 'Kl. {time} UTC' },
+}
+
+async function languageOfPerson(ctx: Ctx): Promise<Language> {
+  const found = (await ctx.db.collection('prefs').list({ where: { person: ctx.user.id }, limit: 1 }).catch(() => []))[0]
+  return found?.language ?? 'en'
+}
+
+function reminderBody(minutes: number, start: string, language: Language): string {
+  const x = TEXT[language]
+  if (minutes === 0) return x.now
+  if (minutes < 60) return x.minutes.replace('{n}', String(minutes))
+  if (minutes % 1440 === 0) return minutes === 1440 ? x.tomorrow : x.days.replace('{n}', String(minutes / 1440))
+  if (minutes % 60 === 0) return minutes === 60 ? x.hour : x.hours.replace('{n}', String(minutes / 60))
+  return x.at.replace('{time}', new Date(start).toISOString().slice(11, 16))
 }
 
 const reminder = defineTrigger(app, { on: { timer: true }, as: 'actor', description: 'Tells the person about an event shortly before it starts and sets the next reminder of a series' }, async (e, ctx) => {
@@ -294,11 +310,12 @@ const reminder = defineTrigger(app, { on: { timer: true }, as: 'actor', descript
   const due = nextStart(s.ics, new Date(new Date(data.start).getTime() - 1000))
   if (due && due.start === data.start) {
     const prefs = await prefsRecord(ctx as unknown as Ctx)
+    const language = prefs.language ?? 'en'
     await ctx.notify({
       to: [ctx.user.id],
       record: { collection: 'prefs', id: prefs.id },
-      title: due.title || 'Termin',
-      body: reminderBody(data.minutes, due.start),
+      title: due.title || TEXT[language].event,
+      body: reminderBody(data.minutes, due.start, language),
       path: `/e/${encodeURIComponent(data.calendar)}/${encodeURIComponent(data.uid)}/${encodeURIComponent(due.start)}`,
       key: `${data.calendar}:${data.uid}:${due.start}:${data.minutes}`.slice(0, 200),
       group: 'reminders',

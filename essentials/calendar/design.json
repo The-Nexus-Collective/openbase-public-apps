@@ -67,6 +67,16 @@
           "min": -1,
           "max": 10080,
           "label": "Default reminder in minutes before (-1: none)"
+        },
+        "language": {
+          "type": "enum",
+          "values": [
+            "en",
+            "de",
+            "pl",
+            "nb"
+          ],
+          "label": "Language of notifications"
         }
       },
       "access": {

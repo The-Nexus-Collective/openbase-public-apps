@@ -56,15 +56,12 @@ function weekdayName(day: string, locale: string) {
   return fmt(locale).weekday.format(parseDay(day))
 }
 
-const ORDINALS_DE = ['ersten', 'zweiten', 'dritten', 'vierten', 'fünften']
-const ORDINALS_EN = ['first', 'second', 'third', 'fourth', 'fifth']
-
 function presets(start: string, locale: string, t: T['t']) {
   const day = start.slice(0, 10)
   const d = parseDay(day)
   const code = DAY_CODES[d.getDay()]!
   const { n, last } = nthOfMonth(day)
-  const ord = (locale.startsWith('de') ? ORDINALS_DE : ORDINALS_EN)[n - 1] ?? String(n)
+  const ord = t('ordinals').split(',')[n - 1] ?? String(n)
   const wd = weekdayName(day, locale)
   const list: { value: string; label: string }[] = [
     { value: '', label: t('once') },

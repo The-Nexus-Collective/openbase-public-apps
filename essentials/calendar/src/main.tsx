@@ -1,7 +1,7 @@
 import { mountApp, type AppNavigation, type NavigationEvent, type NavItem } from '@openbase/app-sdk/ui'
 import type { CalendarSummary } from '../shared/calendar'
 import { useCalendarLooks, useOverview, type CalendarLook } from './cal'
-import { useT } from './i18n'
+import { titles, useT } from './i18n'
 import { CallPage, JoinPage } from './pages/call'
 import { CalendarScreen } from './pages/screen'
 import { CalendarPage, SettingsPage } from './pages/settings'
@@ -55,13 +55,13 @@ function onNavigation(e: NavigationEvent) {
 
 mountApp({
   pages: {
-    '/': { title: 'Kalender', icon: 'calendar', component: CalendarScreen },
-    '/settings': { title: 'Einstellungen', icon: 'settings', component: SettingsPage },
-    '/calendars/:id': { title: 'Kalender', component: CalendarPage },
-    '/e/:calendar/:uid': { title: 'Termin', component: CalendarScreen },
-    '/e/:calendar/:uid/:at': { title: 'Termin', component: CalendarScreen },
-    '/call/:id': { title: 'Video-Meeting', component: CallPage },
-    '/join/:calendar/:uid': { title: 'Video-Meeting', component: JoinPage },
+    '/': { title: 'Calendar', titles: titles('appName'), icon: 'calendar', component: CalendarScreen },
+    '/settings': { title: 'Settings', titles: titles('settings'), icon: 'settings', component: SettingsPage },
+    '/calendars/:id': { title: 'Calendar', titles: titles('calendar'), component: CalendarPage },
+    '/e/:calendar/:uid': { title: 'Event', titles: titles('event'), component: CalendarScreen },
+    '/e/:calendar/:uid/:at': { title: 'Event', titles: titles('event'), component: CalendarScreen },
+    '/call/:id': { title: 'Video meeting', titles: titles('meeting'), component: CallPage },
+    '/join/:calendar/:uid': { title: 'Video meeting', titles: titles('meeting'), component: JoinPage },
   },
   navigation: useNavigation,
   onNavigation,
