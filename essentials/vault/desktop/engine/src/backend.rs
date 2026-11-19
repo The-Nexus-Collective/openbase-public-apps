@@ -1,0 +1,152 @@
+use std::sync::Arc;
+
+use openbase_desktop::{ApiError, AppClient, Desktop};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::crypto::LockedProfile;
+
+pub type Result<T> = std::result::Result<T, ApiError>;
+
+pub const SLUG: &str = "vault";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultRecord {
+    pub id: String,
+    pub version: u64,
+    pub owner: String,
+    pub kind: String,
+    pub key_id: String,
+    pub encrypted_name: String,
+    pub key_version: u64,
+    #[serde(default)]
+    pub pending_key_version: Option<u64>,
+    #[serde(default)]
+    pub rotation_required: bool,
+    #[serde(default)]
+    pub editors: Option<Vec<String>>,
+    #[serde(default)]
+    pub viewers: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemRecord {
+    pub id: String,
+    pub version: u64,
+    pub vault: String,
+    pub key_id: String,
+    pub key_version: u64,
+    pub payload: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GrantRecord {
+    pub vault: String,
+    pub recipient: String,
+    pub sender: String,
+    pub wrapped_key: String,
+    pub key_version: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultGrants {
+    pub vault: VaultRecord,
+    pub grants: Vec<GrantRecord>,
+    pub sender_public_key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemsPage {
+    #[serde(flatten)]
+    pub held: VaultGrants,
+    pub items: Vec<ItemRecord>,
+    pub next: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveItem {
+    pub vault: String,
+    pub expected_version: u64,
+    pub key_id: String,
+    pub key_version: u64,
+    pub payload: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_item_version: Option<u64>,
+}
+
+pub trait VaultBackend: Send + Sync {
+    fn get_profile(&self) -> Result<Option<LockedProfile>>;
+    fn get_public_key(&self, person: &str) -> Result<String>;
+    fn list_vaults(&self) -> Result<Vec<VaultRecord>>;
+    fn list_items(&self, vault: &str, after: Option<&str>, limit: Option<u32>) -> Result<ItemsPage>;
+    fn save_item(&self, save: &SaveItem) -> Result<(VaultRecord, ItemRecord)>;
+    fn delete_item(&self, vault: &str, expected_version: u64, item: &str, expected_item_version: u64) -> Result<VaultRecord>;
+}
+
+pub struct Server {
+    client: AppClient,
+}
+
+impl Server {
+    pub fn new(desktop: Arc<Desktop>, tenant: &str) -> Server {
+        Server { client: AppClient::new(desktop, tenant, SLUG) }
+    }
+}
+
+#[derive(Deserialize)]
+struct Results<T> {
+    results: T,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PublicKey {
+    public_key: String,
+}
+
+fn parse<T: DeserializeOwned>(value: Value) -> Result<T> {
+    serde_json::from_value(value).map_err(|e| ApiError::Invalid(e.to_string()))
+}
+
+impl VaultBackend for Server {
+    fn get_profile(&self) -> Result<Option<LockedProfile>> {
+        parse(self.client.read("getProfile", &json!({}))?)
+    }
+
+    fn get_public_key(&self, person: &str) -> Result<String> {
+        parse::<PublicKey>(self.client.read("getPublicKey", &json!({ "person": person }))?).map(|key| key.public_key)
+    }
+
+    fn list_vaults(&self) -> Result<Vec<VaultRecord>> {
+        parse(self.client.read("listVaults", &json!({}))?)
+    }
+
+    fn list_items(&self, vault: &str, after: Option<&str>, limit: Option<u32>) -> Result<ItemsPage> {
+        let mut input = json!({ "vault": vault });
+        if let Some(after) = after {
+            input["after"] = json!(after);
+        }
+        if let Some(limit) = limit {
+            input["limit"] = json!(limit);
+        }
+        parse(self.client.read("listItems", &input)?)
+    }
+
+    fn save_item(&self, save: &SaveItem) -> Result<(VaultRecord, ItemRecord)> {
+        let input = serde_json::to_value(save).map_err(|e| ApiError::Invalid(e.to_string()))?;
+        parse::<Results<_>>(self.client.action("saveItem", &input, None)?).map(|out| out.results)
+    }
+
+    fn delete_item(&self, vault: &str, expected_version: u64, item: &str, expected_item_version: u64) -> Result<VaultRecord> {
+        let input = json!({ "vault": vault, "expectedVersion": expected_version, "item": item, "expectedItemVersion": expected_item_version });
+        parse::<Results<(VaultRecord, Value)>>(self.client.action("deleteItem", &input, None)?).map(|out| out.results.0)
+    }
+}

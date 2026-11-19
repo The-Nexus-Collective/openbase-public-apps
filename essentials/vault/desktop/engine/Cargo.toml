@@ -1,13 +1,19 @@
 [package]
 name = "vault-engine"
-description = "Vault's engine for Vault for Mac: the crypto of the Vault essential"
-version = "0.1.0"
-edition = "2024"
-license = "MIT OR Apache-2.0"
+description = "Vault for Mac's engine: crypto, session, device trust, local store and the Vault actions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 publish = false
 
 [workspace]
+members = [".", "sdk/openbase-desktop"]
 resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
 
 [lib]
 name = "vault_engine"
@@ -18,11 +24,16 @@ base64 = "0.22"
 blake2 = "0.10"
 chacha20poly1305 = "0.10"
 crypto_box = "0.9"
+openbase-desktop = { path = "sdk/openbase-desktop" }
+rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 subtle = "2"
 x25519-dalek = "2"
 zeroize = "1"
+
+[dev-dependencies]
+tempfile = "3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"

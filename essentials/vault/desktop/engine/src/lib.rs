@@ -1,8 +1,11 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod backend;
 mod crypto;
 mod device;
+#[cfg(test)]
+mod fake;
 mod item;
 #[cfg(target_os = "macos")]
 mod keychain;
@@ -10,9 +13,14 @@ mod sealing;
 mod session;
 #[cfg(test)]
 mod session_tests;
+mod store;
 #[cfg(test)]
 mod tests;
+mod vaults;
+#[cfg(test)]
+mod vaults_tests;
 
+pub use crate::backend::{GrantRecord, ItemRecord, ItemsPage, SaveItem, Server, VaultBackend, VaultGrants, VaultRecord};
 pub use crate::crypto::{
     CIPHERTEXT_FORMAT, Ciphertext, Error, GRANT_FORMAT, GrantContext, Identity, ItemContext, KeyGrant, LockedProfile, MAX_ITEM_BYTES, PROFILE_FORMAT,
     VaultKey, public_key_fingerprint,
@@ -23,3 +31,5 @@ pub use crate::item::{Contents, Field, Kind, Link, MAX_ITEM_TEXT, Section, parse
 pub use crate::keychain::Keychain;
 pub use crate::sealing::{VAULT_COLORS, VAULT_ICONS, VaultAvatar, VaultLabel, default_avatar, name_context, read_label, seal, seal_label};
 pub use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
+pub use crate::store::Store;
+pub use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults};

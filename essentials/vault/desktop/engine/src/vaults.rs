@@ -1,0 +1,441 @@
+use std::collections::BTreeMap;
+use std::fmt;
+use std::sync::Arc;
+
+use openbase_desktop::ApiError;
+use zeroize::Zeroizing;
+
+use crate::backend::{ItemRecord, ItemsPage, SaveItem, VaultBackend, VaultGrants, VaultRecord};
+use crate::crypto::{Ciphertext, Error, ItemContext, VaultKey, digest, random_uuid};
+use crate::device::{Access, Device, DeviceStore, Grant, Scope, VaultAccess};
+use crate::item::{Contents, parse_json, read_contents};
+use crate::sealing::{name_context, read_label, seal};
+use crate::session::Session;
+use crate::store::Store;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum VaultError {
+    Api(ApiError),
+    Crypto(Error),
+    Store(String),
+    Older,
+    RevisionConflict,
+    Conflict,
+    ReadOnly,
+    NotFound,
+    NoAccess(String),
+}
+
+impl fmt::Display for VaultError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            VaultError::Api(e) => e.fmt(f),
+            VaultError::Crypto(e) => e.fmt(f),
+            VaultError::Store(_) => f.write_str("Vault could not read or write its copy on this Mac"),
+            VaultError::Older => f.write_str("This item is older than one you already saw"),
+            VaultError::RevisionConflict => f.write_str("This item has two different versions with the same revision, so it was refused"),
+            VaultError::Conflict => f.write_str("The vault changed. It was reloaded; check it and try again."),
+            VaultError::ReadOnly => f.write_str("This item can't be changed here"),
+            VaultError::NotFound => f.write_str("This item is no longer here"),
+            VaultError::NoAccess(vault) => write!(f, "You no longer have access to {vault}"),
+        }
+    }
+}
+
+impl std::error::Error for VaultError {}
+
+impl From<Error> for VaultError {
+    fn from(e: Error) -> VaultError {
+        VaultError::Crypto(e)
+    }
+}
+
+impl From<rusqlite::Error> for VaultError {
+    fn from(e: rusqlite::Error) -> VaultError {
+        VaultError::Store(e.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VaultView {
+    pub id: String,
+    pub name: String,
+    pub editable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub vault: String,
+    pub item: String,
+    pub title: String,
+    pub detail: String,
+    pub editable: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Secret {
+    Username,
+    Password,
+    Field { section: usize, field: usize },
+}
+
+enum Entry {
+    Item(ItemRecord, Box<Contents>),
+    Unsupported(ItemRecord, String),
+    Damaged(ItemRecord),
+}
+
+struct Opened {
+    held: VaultGrants,
+    name: String,
+    entries: BTreeMap<String, Entry>,
+}
+
+pub type Report = Vec<(String, Result<Access, VaultError>)>;
+
+pub struct Vaults<S: DeviceStore> {
+    scope: Scope,
+    backend: Arc<dyn VaultBackend>,
+    pub(crate) store: Store,
+    device: Device<S>,
+    open: BTreeMap<String, Opened>,
+}
+
+fn editable(vault: &VaultRecord, me: &str) -> bool {
+    (vault.owner == me || vault.editors.as_ref().is_some_and(|editors| editors.iter().any(|e| e == me)))
+        && !vault.rotation_required
+        && vault.pending_key_version.is_none()
+}
+
+fn listed(vault: &str, id: &str, entry: &Entry, editable: bool) -> Listed {
+    let (title, detail, editable) = match entry {
+        Entry::Item(_, c) => (c.title.clone(), if c.username.is_empty() { c.url.clone() } else { c.username.clone() }, editable),
+        Entry::Unsupported(_, title) => (title.clone(), String::new(), false),
+        Entry::Damaged(_) => ("Damaged item".into(), String::new(), false),
+    };
+    Listed { vault: vault.into(), item: id.into(), title, detail, editable }
+}
+
+fn found(contents: &Contents, query: &str) -> bool {
+    [&contents.title, &contents.username, &contents.url]
+        .into_iter()
+        .chain(contents.urls.iter().map(|link| &link.url))
+        .any(|text| text.to_lowercase().contains(query))
+}
+
+fn envelope_digest(envelope: &Ciphertext) -> Result<String, Error> {
+    Ok(digest(&serde_json::to_vec(envelope).map_err(|_| Error::Crypto)?))
+}
+
+impl<S: DeviceStore> Vaults<S> {
+    pub fn new(scope: Scope, backend: Arc<dyn VaultBackend>, store: Store, device: Device<S>) -> Vaults<S> {
+        Vaults { scope, backend, store, device, open: BTreeMap::new() }
+    }
+
+    pub fn cached(&mut self, session: &mut Session) -> Result<Report, VaultError> {
+        let held = self.store.vaults(&self.scope)?;
+        Ok(held.into_iter().map(|held| (held.vault.id.clone(), self.reopen(session, held))).collect())
+    }
+
+    pub fn sync(&mut self, session: &mut Session) -> Result<Report, VaultError> {
+        let listed = self.backend.list_vaults().map_err(VaultError::Api)?;
+        session.revoke_unlisted(&listed.iter().map(|v| v.key_id.clone()).collect::<Vec<_>>());
+        let mut report = Report::new();
+        for held in self.store.vaults(&self.scope)? {
+            if !listed.iter().any(|v| v.id == held.vault.id) {
+                report.push((held.vault.id.clone(), Err(self.lose(session, &held.vault.id))));
+            }
+        }
+        for vault in listed {
+            let outcome = self.load(session, &vault.id);
+            report.push((vault.id, outcome));
+        }
+        Ok(report)
+    }
+
+    pub fn load(&mut self, session: &mut Session, vault: &str) -> Result<Access, VaultError> {
+        let mut page = self.page(session, vault, None)?;
+        let mut items = std::mem::take(&mut page.items);
+        while let Some(after) = page.next.take() {
+            page = self.page(session, vault, Some(&after))?;
+            items.append(&mut page.items);
+        }
+        if page.held.vault.id != vault || items.iter().any(|item| item.vault != vault) {
+            return Err(Error::Inconsistent.into());
+        }
+        let access = self.accept(session, page.held.clone(), &items)?;
+        self.store.keep(&self.scope, &page.held, &items)?;
+        Ok(access)
+    }
+
+    pub fn confirm(&mut self, session: &mut Session, vault: &str) -> Result<Access, VaultError> {
+        let held = self.store.vault(&self.scope, vault)?.ok_or(VaultError::NotFound)?;
+        self.device.confirm_owner(&self.scope, &held.vault.owner, &held.sender_public_key)?;
+        self.reopen(session, held)
+    }
+
+    fn page(&mut self, session: &mut Session, vault: &str, after: Option<&str>) -> Result<ItemsPage, VaultError> {
+        match self.backend.list_items(vault, after, None) {
+            Ok(page) => Ok(page),
+            Err(ApiError::Forbidden | ApiError::NotFound) => Err(self.lose(session, vault)),
+            Err(e) => Err(VaultError::Api(e)),
+        }
+    }
+
+    fn reopen(&mut self, session: &mut Session, held: VaultGrants) -> Result<Access, VaultError> {
+        let items = self.store.items(&self.scope, &held.vault.id)?;
+        self.accept(session, held, &items)
+    }
+
+    fn lose(&mut self, session: &mut Session, vault: &str) -> VaultError {
+        let name = self.open.remove(vault).map_or_else(|| "this vault".into(), |opened| opened.name);
+        match self.store.vault(&self.scope, vault) {
+            Ok(Some(held)) => {
+                session.revoke(&held.vault.key_id);
+                if let Err(e) = self.store.forget(&self.scope, vault) {
+                    return e.into();
+                }
+            }
+            Ok(None) => {}
+            Err(e) => return e.into(),
+        }
+        VaultError::NoAccess(name)
+    }
+
+    fn accept(&mut self, session: &mut Session, held: VaultGrants, items: &[ItemRecord]) -> Result<Access, VaultError> {
+        let vault = &held.vault;
+        let grants = held
+            .grants
+            .iter()
+            .map(|g| {
+                let wrapped_key = serde_json::from_str(&g.wrapped_key).map_err(|_| Error::Crypto)?;
+                Ok(Grant { key_version: g.key_version, sender: g.sender.clone(), wrapped_key })
+            })
+            .collect::<Result<Vec<Grant>, Error>>()?;
+        let access = VaultAccess {
+            key_id: vault.key_id.clone(),
+            owner: vault.owner.clone(),
+            key_version: vault.key_version,
+            pending_key_version: vault.pending_key_version,
+            sender_public_key: held.sender_public_key.clone(),
+            grants,
+        };
+        let outcome = self.device.open_vault(&self.scope, session, &access)?;
+        if outcome != Access::Opened {
+            self.open.remove(&vault.id);
+            return Ok(outcome);
+        }
+        let key = session.vault(&vault.key_id, vault.key_version)?;
+        let name_envelope: Ciphertext = serde_json::from_str(&vault.encrypted_name).map_err(|_| Error::Crypto)?;
+        let name = read_label(&key.decrypt(&name_envelope, &name_context(&vault.key_id, vault.key_version))?, &vault.key_id)
+            .ok_or(Error::Inconsistent)?
+            .name;
+        let mut entries = BTreeMap::new();
+        for record in items {
+            if record.key_version != vault.key_version && Some(record.key_version) != vault.pending_key_version {
+                return Err(Error::Inconsistent.into());
+            }
+            let entry = self.read(session.vault(&vault.key_id, record.key_version)?, vault, record.clone())?;
+            entries.insert(record.id.clone(), entry);
+        }
+        self.open.insert(vault.id.clone(), Opened { held, name, entries });
+        Ok(Access::Opened)
+    }
+
+    fn read(&self, key: &VaultKey, vault: &VaultRecord, record: ItemRecord) -> Result<Entry, VaultError> {
+        let Ok(envelope) = serde_json::from_str::<Ciphertext>(&record.payload) else {
+            return Ok(Entry::Damaged(record));
+        };
+        let context =
+            ItemContext { vault_id: vault.key_id.clone(), item_id: record.key_id.clone(), key_version: record.key_version, revision: record.version };
+        let Ok(plain) = key.decrypt(&envelope, &context) else {
+            return Ok(Entry::Damaged(record));
+        };
+        self.remember(&vault.key_id, &record.key_id, record.version, &envelope)?;
+        Ok(match read_contents(&plain) {
+            Some(contents) => Entry::Item(record, Box::new(contents)),
+            None => {
+                let title = parse_json(&plain).and_then(|v| v.get("title")?.as_str().map(String::from)).unwrap_or_else(|| "Unsupported item".into());
+                Entry::Unsupported(record, title)
+            }
+        })
+    }
+
+    fn remember(&self, vault_key: &str, item_key: &str, revision: u64, envelope: &Ciphertext) -> Result<(), VaultError> {
+        let digest = envelope_digest(envelope)?;
+        match self.store.revision(&self.scope, vault_key, item_key)? {
+            Some((seen, _)) if revision < seen => Err(VaultError::Older),
+            Some((seen, held)) if seen == revision => {
+                if held == digest {
+                    Ok(())
+                } else {
+                    Err(VaultError::RevisionConflict)
+                }
+            }
+            _ => Ok(self.store.mark(&self.scope, vault_key, item_key, revision, &digest)?),
+        }
+    }
+
+    pub fn lock(&mut self) {
+        self.open.clear();
+    }
+
+    pub fn sign_out(&mut self, session: &mut Session) -> Result<(), VaultError> {
+        session.lock();
+        self.lock();
+        self.device.forget_unlock(&self.scope)?;
+        Ok(self.store.sign_out(&self.scope)?)
+    }
+
+    pub fn remove_workspace(&mut self, session: &mut Session) -> Result<(), VaultError> {
+        session.lock();
+        self.lock();
+        self.device.remove_workspace(&self.scope.workspace)?;
+        Ok(self.store.remove_workspace(&self.scope.workspace)?)
+    }
+
+    fn unlocked(&mut self, session: &mut Session) -> bool {
+        let locked = session.locked();
+        if locked {
+            self.lock();
+        }
+        !locked
+    }
+
+    pub fn vaults(&mut self, session: &mut Session) -> Vec<VaultView> {
+        if !self.unlocked(session) {
+            return Vec::new();
+        }
+        let me = &self.scope.person;
+        self.open
+            .iter()
+            .map(|(id, opened)| VaultView { id: id.clone(), name: opened.name.clone(), editable: editable(&opened.held.vault, me) })
+            .collect()
+    }
+
+    pub fn items(&mut self, session: &mut Session, vault: &str) -> Vec<Listed> {
+        if !self.unlocked(session) {
+            return Vec::new();
+        }
+        let Some(opened) = self.open.get(vault) else {
+            return Vec::new();
+        };
+        let can = editable(&opened.held.vault, &self.scope.person);
+        opened.entries.iter().map(|(id, entry)| listed(vault, id, entry, can)).collect()
+    }
+
+    pub fn search(&mut self, session: &mut Session, query: &str) -> Vec<Listed> {
+        if !self.unlocked(session) {
+            return Vec::new();
+        }
+        let query = query.to_lowercase();
+        let me = &self.scope.person;
+        self.open
+            .iter()
+            .flat_map(|(vault, opened)| {
+                let can = editable(&opened.held.vault, me);
+                opened
+                    .entries
+                    .iter()
+                    .filter(|(_, entry)| matches!(entry, Entry::Item(_, c) if found(c, &query)))
+                    .map(move |(id, entry)| listed(vault, id, entry, can))
+            })
+            .collect()
+    }
+
+    pub fn copy(&mut self, session: &mut Session, vault: &str, item: &str, secret: Secret) -> Result<Zeroizing<String>, VaultError> {
+        session.touch()?;
+        let Some(Entry::Item(_, contents)) = self.open.get(vault).and_then(|opened| opened.entries.get(item)) else {
+            return Err(VaultError::NotFound);
+        };
+        let value = match secret {
+            Secret::Username => &contents.username,
+            Secret::Password => &contents.password,
+            Secret::Field { section, field } => &contents.sections.get(section).and_then(|s| s.fields.get(field)).ok_or(VaultError::NotFound)?.value,
+        };
+        Ok(Zeroizing::new(value.clone()))
+    }
+
+    pub fn create(&mut self, session: &mut Session, vault: &str, contents: Contents) -> Result<String, VaultError> {
+        self.save(session, vault, None, contents)
+    }
+
+    pub fn edit(&mut self, session: &mut Session, vault: &str, item: &str, change: impl FnOnce(&mut Contents)) -> Result<String, VaultError> {
+        let (record, mut contents) = match self.open.get(vault).and_then(|opened| opened.entries.get(item)) {
+            Some(Entry::Item(record, contents)) => (record.clone(), contents.as_ref().clone()),
+            Some(_) => return Err(VaultError::ReadOnly),
+            None => return Err(VaultError::NotFound),
+        };
+        change(&mut contents);
+        self.save(session, vault, Some(record), contents)
+    }
+
+    pub fn delete(&mut self, session: &mut Session, vault: &str, item: &str) -> Result<(), VaultError> {
+        session.touch()?;
+        let opened = self.open.get(vault).ok_or(VaultError::NotFound)?;
+        let record = match opened.entries.get(item) {
+            Some(Entry::Item(record, _) | Entry::Unsupported(record, _) | Entry::Damaged(record)) => record.clone(),
+            None => return Err(VaultError::NotFound),
+        };
+        if !editable(&opened.held.vault, &self.scope.person) {
+            return Err(VaultError::ReadOnly);
+        }
+        let version = opened.held.vault.version;
+        match self.backend.delete_item(vault, version, &record.id, record.version) {
+            Ok(updated) => {
+                let opened = self.open.get_mut(vault).ok_or(VaultError::NotFound)?;
+                opened.held.vault = updated;
+                opened.entries.remove(item);
+                self.store.change(&self.scope, &opened.held, item, None)?;
+                Ok(())
+            }
+            Err(e) => Err(self.refused(session, vault, e)),
+        }
+    }
+
+    fn save(&mut self, session: &mut Session, vault: &str, old: Option<ItemRecord>, contents: Contents) -> Result<String, VaultError> {
+        session.touch()?;
+        let opened = self.open.get(vault).ok_or(VaultError::NotFound)?;
+        let record = &opened.held.vault;
+        if !editable(record, &self.scope.person) {
+            return Err(VaultError::ReadOnly);
+        }
+        let key_id = match &old {
+            Some(old) => old.key_id.clone(),
+            None => random_uuid()?,
+        };
+        let revision = old.as_ref().map_or(1, |old| old.version + 1);
+        let context = ItemContext { vault_id: record.key_id.clone(), item_id: key_id.clone(), key_version: record.key_version, revision };
+        let envelope = seal(session.vault(&record.key_id, record.key_version)?, &contents, &context)?;
+        let request = SaveItem {
+            vault: vault.into(),
+            expected_version: record.version,
+            key_id: key_id.clone(),
+            key_version: record.key_version,
+            payload: serde_json::to_string(&envelope).map_err(|_| Error::Crypto)?,
+            item: old.as_ref().map(|old| old.id.clone()),
+            expected_item_version: old.as_ref().map(|old| old.version),
+        };
+        let vault_key = record.key_id.clone();
+        match self.backend.save_item(&request) {
+            Ok((updated, saved)) => {
+                self.remember(&vault_key, &key_id, revision, &envelope)?;
+                let opened = self.open.get_mut(vault).ok_or(VaultError::NotFound)?;
+                opened.held.vault = updated;
+                self.store.change(&self.scope, &opened.held, &saved.id, Some(&saved))?;
+                let id = saved.id.clone();
+                opened.entries.insert(id.clone(), Entry::Item(saved, Box::new(contents)));
+                Ok(id)
+            }
+            Err(e) => Err(self.refused(session, vault, e)),
+        }
+    }
+
+    fn refused(&mut self, session: &mut Session, vault: &str, e: ApiError) -> VaultError {
+        match e {
+            ApiError::Status(409, _) => self.load(session, vault).err().unwrap_or(VaultError::Conflict),
+            ApiError::Forbidden | ApiError::NotFound => self.load(session, vault).err().unwrap_or(VaultError::Api(e)),
+            e => VaultError::Api(e),
+        }
+    }
+}

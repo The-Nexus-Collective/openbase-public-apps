@@ -355,12 +355,19 @@ impl VaultKey {
     pub fn derive_id(&self, label: &str) -> Result<String, Error> {
         let mut mac = <Blake2bMac<U16> as Mac>::new_from_slice(self.key.as_ref()).map_err(|_| Error::Crypto)?;
         Mac::update(&mut mac, format!("vault-import-id-v1\0{}\0{label}", self.vault_id).as_bytes());
-        let mut bytes = mac.finalize().into_bytes();
-        bytes[6] = (bytes[6] & 0x0f) | 0x40;
-        bytes[8] = (bytes[8] & 0x3f) | 0x80;
-        let hex = hex(&bytes);
-        Ok(format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..]))
+        Ok(uuid(mac.finalize().into_bytes().into()))
     }
+}
+
+fn uuid(mut bytes: [u8; 16]) -> String {
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex = hex(&bytes);
+    format!("{}-{}-{}-{}-{}", &hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..])
+}
+
+pub(crate) fn random_uuid() -> Result<String, Error> {
+    Ok(uuid(random::<16>()?))
 }
 
 impl PartialEq for VaultKey {

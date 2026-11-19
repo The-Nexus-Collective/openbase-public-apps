@@ -9,14 +9,14 @@ use zeroize::Zeroizing;
 use super::*;
 
 #[derive(Default)]
-struct MemoryStore(Mutex<BTreeMap<(String, String, Slot), Vec<u8>>>);
+pub(crate) struct MemoryStore(Mutex<BTreeMap<(String, String, Slot), Vec<u8>>>);
 
 impl MemoryStore {
     fn has(&self, scope: &Scope, slot: Slot) -> bool {
         self.read(scope, slot).unwrap().is_some()
     }
 
-    fn version(&self, scope: &Scope, vault_id: &str) -> Option<u64> {
+    pub(crate) fn version(&self, scope: &Scope, vault_id: &str) -> Option<u64> {
         let trust: Value = serde_json::from_slice(&self.read(scope, Slot::Trust).unwrap()?).unwrap();
         trust["versions"][vault_id].as_u64()
     }
@@ -49,10 +49,10 @@ impl DeviceStore for &MemoryStore {
 }
 
 #[derive(Default)]
-struct ManualClock(AtomicU64);
+pub(crate) struct ManualClock(AtomicU64);
 
 impl ManualClock {
-    fn advance(&self, by: Duration) {
+    pub(crate) fn advance(&self, by: Duration) {
         self.0.fetch_add(u64::try_from(by.as_millis()).unwrap(), Ordering::SeqCst);
     }
 }
@@ -63,16 +63,16 @@ impl Clock for ManualClock {
     }
 }
 
-const PASSWORD: &[u8] = b"correct horse battery staple";
+pub(crate) const PASSWORD: &[u8] = b"correct horse battery staple";
 const BINDING: &str = "sign-in-1";
 const VAULT: &str = "vault-1";
 
-struct Person {
-    profile: LockedProfile,
-    identity: Identity,
+pub(crate) struct Person {
+    pub(crate) profile: LockedProfile,
+    pub(crate) identity: Identity,
 }
 
-fn person(id: &str) -> Person {
+pub(crate) fn person(id: &str) -> Person {
     let (profile, identity) = Identity::create(id, PASSWORD).unwrap();
     Person { profile, identity }
 }
