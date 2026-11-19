@@ -238,4 +238,23 @@ describe('meet', () => {
     await admin().action('invite', { id: made.id, people: [TEST_PEOPLE.colleague.id] })
     expect((await failure(colleague().action('cancelMeeting', { meeting: made.id }))).status).toBe(403)
   })
+
+  it('[S18] an invitation reaches each colleague in their own language, and an untitled meeting is named in its host\'s', async () => {
+    const untitled = await createTestClient(app, { as: 'manager' }).action<{ id: string }>('create', {})
+    expect((await createTestClient(app, { as: 'manager' }).action<RoomDetail>('room', { id: untitled.id })).title).toBe('Besprechung')
+    expect((await admin().action<{ id: string }>('create', {}).then((r) => admin().action<RoomDetail>('room', { id: r.id }))).title).toBe('Meeting')
+    const r = await newRoom('Weekly')
+    const host = TEST_PEOPLE.admin.name
+    const rows = [
+      ['manager', `${host} lädt dich zu „Weekly“ ein`, 'Videobesprechung'],
+      ['employee', `${host} zaprasza cię na „Weekly”`, 'Spotkanie wideo'],
+      ['colleague', `${host} inviterer deg til «Weekly»`, 'Videomøte'],
+      ['member', `${host} invites you to “Weekly”`, 'Video meeting'],
+    ] as const
+    await admin().action('invite', { id: r.id, people: rows.map(([persona]) => TEST_PEOPLE[persona].id) })
+    for (const [persona, title, body] of rows) {
+      const notes = await createTestClient(app, { as: persona }).notifications.list({ limit: 100 })
+      expect(notes.items.filter((n) => n.path === `/r/${r.id}`).map((n) => ({ title: n.title, body: n.body }))).toEqual([{ title, body }])
+    }
+  })
 })

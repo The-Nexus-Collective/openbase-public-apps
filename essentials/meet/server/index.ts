@@ -1,5 +1,5 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError, type ActionContext, type MeetingAttendance } from '@openbase/app-sdk/server'
-import { f, type AppDefinition, type TriggerEvent } from '@openbase/app-sdk'
+import { f, type AppDefinition, type Language, type TriggerEvent } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import {
   ADDRESS,
@@ -51,7 +51,6 @@ type Room = {
 const ENTER_TRIGGER = 'enter'
 const DAY = 86_400_000
 const MEET_LABEL = 'Openbase Meet'
-const GUEST_LABEL = 'Gäste-Link'
 const DEFAULT_ORIGIN = 'https://app.getopenbase.ai'
 
 const target = (id: string) => ({ collection: 'rooms', record: id })
@@ -95,6 +94,114 @@ async function writableRoom(ctx: Ctx, id: string): Promise<Room> {
   const r = await roomOf(ctx, id)
   if (!(await ctx.db.collection('rooms').can(id)).write) throw new OpenBaseError(403, 'forbidden', 'Only the hosts of the meeting may change it')
   return r
+}
+
+const TEXT: Record<Language, {
+  meeting: string
+  someone: string
+  videoMeeting: string
+  guestLink: string
+  phone: (pin: string) => string
+  invites: (who: string, title: string) => string
+  wantsIn: (who: string, title: string) => string
+  wantsInBody: string
+  recordingFailed: (title: string) => string
+  recordingDone: (title: string) => string
+  recordingDoneBody: string
+  mailSubject: (title: string) => string
+  mailIntro: (who: string, title: string) => string
+  mailBrowser: string
+  mailPhone: string
+  mailWait: string
+}> = {
+  en: {
+    meeting: 'Meeting',
+    someone: 'Someone',
+    videoMeeting: 'Video meeting',
+    guestLink: 'Guest link',
+    phone: (pin) => `Phone, PIN ${pin}`,
+    invites: (who, title) => `${who} invites you to “${title}”`,
+    wantsIn: (who, title) => `${who} wants to join “${title}”`,
+    wantsInBody: 'Let them in or decline.',
+    recordingFailed: (title) => `The recording of “${title}” could not be saved`,
+    recordingDone: (title) => `The recording of “${title}” is ready`,
+    recordingDoneBody: 'You find it under Recordings.',
+    mailSubject: (title) => `Invitation: ${title}`,
+    mailIntro: (who, title) => (who ? `${who} invites you to a video meeting: ${title}` : `You are invited to a video meeting: ${title}`),
+    mailBrowser: 'Join in the browser:',
+    mailPhone: 'Dial in by phone:',
+    mailWait: 'You wait briefly until you are let in.',
+  },
+  de: {
+    meeting: 'Besprechung',
+    someone: 'Jemand',
+    videoMeeting: 'Videobesprechung',
+    guestLink: 'Gäste-Link',
+    phone: (pin) => `Telefon, PIN ${pin}`,
+    invites: (who, title) => `${who} lädt dich zu „${title}“ ein`,
+    wantsIn: (who, title) => `${who} möchte an „${title}“ teilnehmen`,
+    wantsInBody: 'Lass die Person herein oder lehne ab.',
+    recordingFailed: (title) => `Die Aufnahme von „${title}“ konnte nicht gespeichert werden`,
+    recordingDone: (title) => `Die Aufnahme von „${title}“ ist fertig`,
+    recordingDoneBody: 'Du findest sie unter Aufnahmen.',
+    mailSubject: (title) => `Einladung: ${title}`,
+    mailIntro: (who, title) => (who ? `${who} lädt Sie zu einer Videobesprechung ein: ${title}` : `Sie sind zu einer Videobesprechung eingeladen: ${title}`),
+    mailBrowser: 'Teilnehmen im Browser:',
+    mailPhone: 'Einwahl per Telefon:',
+    mailWait: 'Sie warten kurz, bis Sie hereingelassen werden.',
+  },
+  pl: {
+    meeting: 'Spotkanie',
+    someone: 'Ktoś',
+    videoMeeting: 'Spotkanie wideo',
+    guestLink: 'Link dla gości',
+    phone: (pin) => `Telefon, PIN ${pin}`,
+    invites: (who, title) => `${who} zaprasza cię na „${title}”`,
+    wantsIn: (who, title) => `${who} chce dołączyć do „${title}”`,
+    wantsInBody: 'Wpuść tę osobę albo odrzuć prośbę.',
+    recordingFailed: (title) => `Nie udało się zapisać nagrania „${title}”`,
+    recordingDone: (title) => `Nagranie „${title}” jest gotowe`,
+    recordingDoneBody: 'Znajdziesz je w Nagraniach.',
+    mailSubject: (title) => `Zaproszenie: ${title}`,
+    mailIntro: (who, title) => (who ? `${who} zaprasza na spotkanie wideo: ${title}` : `Zaproszenie na spotkanie wideo: ${title}`),
+    mailBrowser: 'Dołącz w przeglądarce:',
+    mailPhone: 'Połączenie telefoniczne:',
+    mailWait: 'Poczekasz chwilę, aż ktoś cię wpuści.',
+  },
+  nb: {
+    meeting: 'Møte',
+    someone: 'Noen',
+    videoMeeting: 'Videomøte',
+    guestLink: 'Gjestelenke',
+    phone: (pin) => `Telefon, PIN ${pin}`,
+    invites: (who, title) => `${who} inviterer deg til «${title}»`,
+    wantsIn: (who, title) => `${who} vil bli med i «${title}»`,
+    wantsInBody: 'Slipp personen inn eller avvis.',
+    recordingFailed: (title) => `Opptaket av «${title}» kunne ikke lagres`,
+    recordingDone: (title) => `Opptaket av «${title}» er klart`,
+    recordingDoneBody: 'Du finner det under Opptak.',
+    mailSubject: (title) => `Invitasjon: ${title}`,
+    mailIntro: (who, title) => (who ? `${who} inviterer deg til et videomøte: ${title}` : `Du er invitert til et videomøte: ${title}`),
+    mailBrowser: 'Bli med i nettleseren:',
+    mailPhone: 'Ring inn per telefon:',
+    mailWait: 'Du venter litt til du blir sluppet inn.',
+  },
+}
+
+const DATE_LOCALE: Record<Language, string> = { en: 'en-GB', de: 'de-DE', pl: 'pl-PL', nb: 'nb-NO' }
+
+const clip = (s: string) => (s.length > 200 ? `${s.slice(0, 199)}…` : s)
+
+function inEveryLanguage(text: (language: Language) => { title: string; body?: string }) {
+  const at = (language: Language) => {
+    const t = text(language)
+    return { ...t, title: clip(t.title) }
+  }
+  return { ...at('en'), translations: { de: at('de'), pl: at('pl'), nb: at('nb') } }
+}
+
+async function languageOfPerson(ctx: Ctx): Promise<Language> {
+  return (await ctx.people.get(ctx.user.id).catch(() => null))?.locale ?? 'en'
 }
 
 async function names(ctx: Ctx, ids: string[]): Promise<Map<string, string>> {
@@ -214,7 +321,7 @@ const create = defineAction(
   app,
   { description: 'Creates a meeting with its own code and guest link, for now or for later; the person hosts it', effect: 'write', input: { title: f.string({ maxLength: 200 }) } },
   async (input, ctx) => {
-    const r = await createRoom(ctx, { title: text(input.title, 200, 'title') || 'Besprechung' })
+    const r = await createRoom(ctx, { title: text(input.title, 200, 'title') || TEXT[await languageOfPerson(ctx)].meeting })
     return { id: r.id, code: r.code }
   },
 )
@@ -238,7 +345,7 @@ const scheduleMeeting = defineAction(
     const start = input.start ? time(input.start, 'start') : undefined
     const end = input.end ? time(input.end, 'end') : undefined
     if (start && end && end < start) throw new OpenBaseError(400, 'invalid', 'The meeting must not end before it starts')
-    let r = await createRoom(ctx, { title: text(input.title, 200, 'title') || 'Besprechung', start, end })
+    let r = await createRoom(ctx, { title: text(input.title, 200, 'title') || TEXT[await languageOfPerson(ctx)].meeting, start, end })
     if (input.calendar && input.event) r = (await ctx.db.collection('rooms').update(r.id, { calendar: input.calendar, uid: input.event })) as unknown as Room
     return { id: r.id, joinUrl: r.link ?? memberLink(r), guestUrl: r.guests !== false ? (r.guestUrl ?? null) : null }
   },
@@ -383,15 +490,15 @@ const invite = defineAction(
     const pending = await ctx.db.collection('requests').list({ where: { room: r.id }, limit: 200 })
     for (const q of pending) if (fresh.includes(q.person as string)) await ctx.db.collection('requests').delete(q.id)
     if (fresh.length) {
-      const me = (await names(ctx, [ctx.user.id])).get(ctx.user.id) || 'Jemand'
-      await ctx.notify({ to: fresh, record: { collection: 'rooms', id: r.id }, title: `${me} lädt dich zu „${r.title}“ ein`, body: r.start ? whenText(r.start) : 'Videobesprechung', path: `/r/${r.id}`, key: `invite:${r.id}:${Date.now()}`, group: `room:${r.id}` })
+      const me = (await names(ctx, [ctx.user.id])).get(ctx.user.id)
+      await ctx.notify({ to: fresh, record: { collection: 'rooms', id: r.id }, ...inEveryLanguage((l) => ({ title: TEXT[l].invites(me || TEXT[l].someone, r.title), body: r.start ? whenText(r.start, l) : TEXT[l].videoMeeting })), path: `/r/${r.id}`, key: `invite:${r.id}:${Date.now()}`, group: `room:${r.id}` })
     }
     return { added: fresh.length }
   },
 )
 
-function whenText(iso: string): string {
-  return new Intl.DateTimeFormat('de-DE', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Berlin' }).format(new Date(iso))
+function whenText(iso: string, language: Language): string {
+  return new Intl.DateTimeFormat(DATE_LOCALE[language], { dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Berlin' }).format(new Date(iso))
 }
 
 const uninvite = defineAction(
@@ -471,18 +578,20 @@ const sendInvites = defineAction(
     const status = await ctx.meetings.status(target(r.id)).catch(() => null)
     const me = (await names(ctx, [ctx.user.id])).get(ctx.user.id) || ''
     const note = text(input.note, 2000, 'note')
+    const language = await languageOfPerson(ctx)
+    const x = TEXT[language]
     const lines = [
-      `${me || 'Ich'} lädt Sie zu einer Videobesprechung ein: ${r.title}`,
-      ...(r.start ? [whenText(r.start)] : []),
+      x.mailIntro(me, r.title),
+      ...(r.start ? [whenText(r.start, language)] : []),
       '',
       ...(note ? [note, ''] : []),
-      'Teilnehmen im Browser:',
+      x.mailBrowser,
       r.guestUrl,
       '',
-      ...(status?.dialIn ? ['Einwahl per Telefon:', ...status.dialIn.numbers, `PIN: ${status.dialIn.pin}#`, ''] : []),
-      'Sie warten kurz, bis Sie hereingelassen werden.',
+      ...(status?.dialIn ? [x.mailPhone, ...status.dialIn.numbers, `PIN: ${status.dialIn.pin}#`, ''] : []),
+      x.mailWait,
     ]
-    const sent = await ctx.mailboxes.send({ account: account.id, to: list, subject: `Einladung: ${r.title}`, text: lines.join('\n'), idempotencyKey: `meet:${r.id}:${list.join(',')}`.slice(0, 120) })
+    const sent = await ctx.mailboxes.send({ account: account.id, to: list, subject: x.mailSubject(r.title), text: lines.join('\n'), idempotencyKey: `meet:${r.id}:${list.join(',')}`.slice(0, 120) })
     return { sent: sent.recipients.length, suppressed: sent.suppressed }
   },
 )
@@ -552,10 +661,11 @@ const plan = defineAction(
       r = await createRoom(ctx, { title, start, end, notes })
     }
     const status = await ctx.meetings.status(target(r.id)).catch(() => null)
+    const x = TEXT[await languageOfPerson(ctx)]
     const conferences = [
       { url: memberLink(r), label: MEET_LABEL },
-      ...(r.guests !== false && r.guestUrl ? [{ url: r.guestUrl, label: GUEST_LABEL }] : []),
-      ...(status?.dialIn?.numbers[0] ? [{ url: `tel:${status.dialIn.numbers[0].replace(/\s+/g, '')},,${status.dialIn.pin}#`, label: `Telefon, PIN ${status.dialIn.pin}` }] : []),
+      ...(r.guests !== false && r.guestUrl ? [{ url: r.guestUrl, label: x.guestLink }] : []),
+      ...(status?.dialIn?.numbers[0] ? [{ url: `tel:${status.dialIn.numbers[0].replace(/\s+/g, '')},,${status.dialIn.pin}#`, label: x.phone(status.dialIn.pin) }] : []),
     ]
     const sameCalendar = r.calendar === cal.id && r.uid
     if (r.calendar && r.uid && !sameCalendar) await ctx.calendars.remove(r.calendar, r.uid).catch(() => undefined)
@@ -679,8 +789,8 @@ const enterTrigger = defineTrigger(app, { on: { timer: true }, as: 'app', descri
   }
   const asked = (await ctx.db.collection('requests').list({ where: { room: r.id, person: data.person }, limit: 1 }))[0]
   const req = asked ? await ctx.db.collection('requests').update(asked.id, { status: 'pending' }) : await ctx.db.collection('requests').insert({ room: r.id, person: data.person, code: r.code, status: 'pending' })
-  const who = (await names(ctx, [data.person])).get(data.person) || 'Jemand'
-  await ctx.notify({ to: moderatorsOf(r), record: { collection: 'rooms', id: r.id }, title: `${who} möchte an „${r.title}“ teilnehmen`, body: 'Lass die Person herein oder lehne ab.', path: `/r/${r.id}`, key: `request:${req.id}:${req.version}`, group: `room:${r.id}` })
+  const who = (await names(ctx, [data.person])).get(data.person)
+  await ctx.notify({ to: moderatorsOf(r), record: { collection: 'rooms', id: r.id }, ...inEveryLanguage((l) => ({ title: TEXT[l].wantsIn(who || TEXT[l].someone, r.title), body: TEXT[l].wantsInBody })), path: `/r/${r.id}`, key: `request:${req.id}:${req.version}`, group: `room:${r.id}` })
 })
 
 /* ---------- What happened ---------- */
@@ -726,11 +836,12 @@ const recorded = defineTrigger(
     if (!r) return
     const to = [...new Set([...moderatorsOf(r), e.recording.startedBy].filter(Boolean))]
     if (e.recording.status !== 'done' || !e.recording.file) {
-      await ctx.notify({ to, record: { collection: 'rooms', id: r.id }, title: `Die Aufnahme von „${r.title}“ konnte nicht gespeichert werden`, body: e.recording.error ?? '', path: `/r/${r.id}`, key: `recorded:${e.recording.id}` })
+      const error = e.recording.error ?? ''
+      await ctx.notify({ to, record: { collection: 'rooms', id: r.id }, ...inEveryLanguage((l) => ({ title: TEXT[l].recordingFailed(r.title), body: error })), path: `/r/${r.id}`, key: `recorded:${e.recording.id}` })
       return
     }
     await ctx.db.collection('rooms').update(r.id, { recording: e.recording.file, recordedAt: e.recording.endedAt ?? e.at })
-    await ctx.notify({ to, record: { collection: 'rooms', id: r.id }, title: `Die Aufnahme von „${r.title}“ ist fertig`, body: 'Du findest sie unter Aufnahmen.', path: `/recordings/${r.id}`, key: `recorded:${e.recording.id}` })
+    await ctx.notify({ to, record: { collection: 'rooms', id: r.id }, ...inEveryLanguage((l) => ({ title: TEXT[l].recordingDone(r.title), body: TEXT[l].recordingDoneBody })), path: `/recordings/${r.id}`, key: `recorded:${e.recording.id}` })
   },
 )
 

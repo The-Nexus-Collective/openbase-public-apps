@@ -30,6 +30,10 @@ Video meetings for the workspace, like Google Meet: start one at once, create a 
   - Enforced by: home, suggest
 - **R12** Hosts see who took part in each past meeting and when, and may end a running meeting for everyone.
   - Enforced by: history, end
+- **R13** Other apps of the workspace, such as a chat or a calendar, get a meeting with its links for the person asking; only its hosts change or end it.
+  - Enforced by: scheduleMeeting, rescheduleMeeting, cancelMeeting
+- **R14** Notices reach each person in the language they chose in Openbase.one (English, German, Polish or Norwegian), English when they chose none; an untitled meeting, the guest invitation mail and the calendar links are in the language of the person who makes them.
+  - Enforced by: invite, create, sendInvites, plan
 
 ## Scenarios
 
@@ -137,3 +141,24 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When a colleague who is neither invited nor admitted opens it
 - Then they only see that they asked to join
 - Covers: enter, room
+
+### S16 (R13)
+
+- Given another app asks for a meeting for a channel
+- When the person asks, then changes its time and ends it
+- Then the meeting has its links, takes the new time and is gone afterwards
+- Covers: scheduleMeeting, rescheduleMeeting, cancelMeeting
+
+### S17 (R13) - refused
+
+- Given a meeting another app asked for
+- When a colleague who does not host it tries to end it
+- Then it is refused
+- Covers: cancelMeeting
+
+### S18 (R14)
+
+- Given a host and colleagues who read German, Polish, Norwegian or no chosen language
+- When people create untitled meetings and the host invites the colleagues to a meeting
+- Then each untitled meeting is named in its creator's language and each colleague's invitation notice is in their own language
+- Covers: create, room, invite

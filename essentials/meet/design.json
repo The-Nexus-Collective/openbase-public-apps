@@ -454,6 +454,16 @@
         "rescheduleMeeting",
         "cancelMeeting"
       ]
+    },
+    {
+      "id": "R14",
+      "text": "Notices reach each person in the language they chose in Openbase.one (English, German, Polish or Norwegian), English when they chose none; an untitled meeting, the guest invitation mail and the calendar links are in the language of the person who makes them.",
+      "enforcedBy": [
+        "invite",
+        "create",
+        "sendInvites",
+        "plan"
+      ]
     }
   ],
   "scenarios": [
@@ -652,6 +662,18 @@
         "cancelMeeting"
       ],
       "expect": "refused"
+    },
+    {
+      "id": "S18",
+      "rule": "R14",
+      "given": "a host and colleagues who read German, Polish, Norwegian or no chosen language",
+      "when": "people create untitled meetings and the host invites the colleagues to a meeting",
+      "then": "each untitled meeting is named in its creator's language and each colleague's invitation notice is in their own language",
+      "covers": [
+        "create",
+        "room",
+        "invite"
+      ]
     }
   ],
   "answers": {},
