@@ -19,13 +19,17 @@ export type JiraIssue = {
     issuetype?: { name: string; subtask?: boolean; hierarchyLevel?: number }
     created: string
     updated?: string
+    comment?: { comments?: JiraComment[]; total?: number }
+    attachment?: JiraAttachment[]
     [custom: string]: unknown
   }
 }
+export type JiraComment = { id: string; author?: JiraUser | null; body?: AdfNode | null; created: string; updated?: string }
+export type JiraAttachment = { id: string; filename: string; content: string; size?: number }
 
 export const SITE = /^https:\/\/[a-z0-9][a-z0-9-]{0,62}\.atlassian\.net$/
 export const MEDIA_ORIGIN = 'https://api.media.atlassian.com'
-export const ISSUE_FIELDS = ['summary', 'description', 'status', 'priority', 'assignee', 'creator', 'reporter', 'labels', 'duedate', 'parent', 'issuetype', 'created', 'updated']
+export const ISSUE_FIELDS = ['summary', 'description', 'status', 'priority', 'assignee', 'creator', 'reporter', 'labels', 'duedate', 'parent', 'issuetype', 'created', 'updated', 'resolutiondate', 'comment', 'attachment']
 
 export function siteOf(input: string): string | null {
   const trimmed = input.trim().replace(/\/+$/, '').toLowerCase()
@@ -153,4 +157,14 @@ export function adfToMarkdown(doc: AdfNode | null | undefined, people: (accountI
     .filter((s) => s.trim() !== '')
     .join('\n\n')
     .trim()
+}
+
+export function mentionedUsers(doc: AdfNode | null | undefined): JiraUser[] {
+  const out: JiraUser[] = []
+  const walk = (n: AdfNode) => {
+    if (n.type === 'mention' && typeof n.attrs?.id === 'string') out.push({ accountId: n.attrs.id, displayName: String(n.attrs.text ?? '').replace(/^@/, '') })
+    for (const c of n.content ?? []) walk(c)
+  }
+  if (doc) walk(doc)
+  return out
 }

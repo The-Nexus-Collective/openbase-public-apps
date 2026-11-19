@@ -106,7 +106,7 @@ export type Task = {
   archived?: boolean | null
   subscribers?: string[] | null
 }
-export type Comment = { id: string; version: number; createdAt: string; task: string; author: string; text: string; mentions?: string[] | null; edited?: boolean | null; viaAgent?: boolean | null }
+export type Comment = { id: string; version: number; createdAt: string; task: string; author?: string | null; externalAuthor?: string | null; text: string; mentions?: string[] | null; edited?: boolean | null; viaAgent?: boolean | null }
 export type Label = { id: string; version: number; name: string }
 export type KeyedTask = { task: Task; key: string }
 export type TaskList = { space: Space; tasks: KeyedTask[]; total: number }

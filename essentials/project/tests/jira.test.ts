@@ -124,7 +124,7 @@ describe('jira import', () => {
     expect(await a.action('jiraProjects', {})).toEqual({ projects: [{ id: '1', key: project, name: 'Move Republic app' }] })
     const started = (await a.action('jiraStart', { project, name: 'Move Republic app' })) as { import: string; space: string; key: string }
     expect(started.key).toBe(project)
-    expect(await a.action('jiraStep', { import: started.import })).toEqual({ imported: 3, skipped: 0, done: true })
+    expect(await a.action('jiraStep', { import: started.import })).toMatchObject({ imported: 3, skipped: 0, updated: 0, done: true })
     const tasks = (await a.collection('tasks').list({ where: { space: started.space }, limit: 10 })) as unknown as Task[]
     const byNumber = Object.fromEntries(tasks.map((t) => [t.number, t]))
     expect(Object.keys(byNumber).sort()).toEqual(['1', '5', '7'])
@@ -149,7 +149,7 @@ describe('jira import', () => {
     expect(((await a.action('jiraOverview', {})) as { unmatched: { accountId: string }[] }).unmatched.map((u) => u.accountId)).not.toContain('acc-stranger')
     await a.action('jiraRerun', { import: started.import })
     await a.http.script([{ match: `GET ${SITE}/rest/api/3/search/jql`, status: 200, body: JSON.stringify({ issues: issues(project), isLast: true }) }], { reset: true })
-    expect(await a.action('jiraStep', { import: started.import })).toEqual({ imported: 0, skipped: 3, done: true })
+    expect(await a.action('jiraStep', { import: started.import })).toMatchObject({ imported: 0, skipped: 3, updated: 0, done: true })
     expect(await failure(employee().action('jiraStep', { import: started.import }))).toMatchObject({ code: 'forbidden' })
   })
 
@@ -160,5 +160,53 @@ describe('jira import', () => {
     const key = newKey()
     const started = (await a.action('jiraStart', { project: 'MOVEREP', name: 'Long key', key })) as { import: string; key: string }
     expect(started.key).toBe(key)
+  })
+
+  it('[S34] brings comments and attachments along, and a second run takes what changed in Jira unless it changed here since', async () => {
+    const project = newKey()
+    const a = await connect(project)
+    const started = (await a.action('jiraStart', { project, name: 'Comments' })) as { import: string; space: string }
+    const issue = (summary: string, updated: string, status: { name: string; statusCategory: { key: string } }, comments: unknown[]) => ({
+      id: '20001',
+      key: `${project}-3`,
+      fields: {
+        summary,
+        status,
+        priority: { name: 'Medium' },
+        creator: user('employee'),
+        issuetype: { name: 'Task' },
+        created: '2025-03-01T08:00:00.000+0000',
+        updated,
+        comment: { comments, total: comments.length },
+        attachment: [{ id: '501', filename: 'trace.log', content: `${SITE}/rest/api/3/attachment/content/501`, size: 12 }],
+      },
+    })
+    const said = (id: string, author: unknown, text: string, created: string) => ({ id, author, created, body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } })
+    const first = [said('1', user('colleague'), 'Seen it too', '2025-03-01T09:00:00.000+0000'), said('2', { accountId: 'acc-auditor', displayName: 'Visiting Auditor' }, 'Fixed upstream?', '2025-03-01T10:00:00.000+0000')]
+    const todo = { name: 'To Do', statusCategory: { key: 'new' } }
+    await a.http.script([{ match: `GET ${SITE}/rest/api/3/search/jql`, status: 200, body: JSON.stringify({ issues: [issue('Flaky deploy', '2025-03-01T10:00:00.000+0000', todo, first)], isLast: true }) }], { reset: true })
+    expect(await a.action('jiraStep', { import: started.import })).toMatchObject({ imported: 1, comments: 2, left: 1, done: false })
+    await a.http.script([{ match: `GET ${SITE}/rest/api/3/attachment/content/501`, status: 200, headers: { 'content-type': 'text/plain' }, body: 'stack trace' }], { reset: true })
+    expect(await a.action('jiraStep', { import: started.import })).toMatchObject({ files: 1, left: 0, done: true })
+    const [task] = (await a.collection('tasks').list({ where: { space: started.space }, limit: 5 })) as unknown as Task[]
+    const said1 = await a.collection('comments').list({ where: { task: task!.id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 10 })
+    expect(said1.map((c) => [c.author ?? null, c.externalAuthor ?? null, c.text, c.createdAt])).toEqual([
+      [TEST_PEOPLE.colleague.id, null, 'Seen it too', '2025-03-01T09:00:00.000Z'],
+      [null, 'Visiting Auditor', 'Fixed upstream?', '2025-03-01T10:00:00.000Z'],
+    ])
+    expect(task!.subscribers).toEqual(expect.arrayContaining([TEST_PEOPLE.employee.id, TEST_PEOPLE.colleague.id]))
+    const files = await a.collection('attachments').list({ where: { task: task!.id }, limit: 5 })
+    expect(files.map((f) => f.file?.name)).toEqual(['trace.log'])
+    const done = { name: 'Done', statusCategory: { key: 'done' } }
+    await a.action('jiraRerun', { import: started.import })
+    await a.http.script([{ match: `GET ${SITE}/rest/api/3/search/jql`, status: 200, body: JSON.stringify({ issues: [issue('Flaky deploy fixed', '2025-03-05T10:00:00.000+0000', done, [...first, said('3', user('employee'), 'Shipped', '2025-03-05T10:00:00.000+0000')])], isLast: true }) }], { reset: true })
+    expect(await a.action('jiraStep', { import: started.import })).toMatchObject({ imported: 0, updated: 1, comments: 1, left: 0, done: true })
+    expect(await a.collection('tasks').get(task!.id)).toMatchObject({ title: 'Flaky deploy fixed', state: 'done' })
+    expect(await a.collection('attachments').list({ where: { task: task!.id }, limit: 5 })).toHaveLength(1)
+    await employee().action('updateTask', { id: task!.id, title: 'Renamed here' })
+    await a.action('jiraRerun', { import: started.import })
+    await a.http.script([{ match: `GET ${SITE}/rest/api/3/search/jql`, status: 200, body: JSON.stringify({ issues: [issue('Jira title', '2025-03-06T10:00:00.000+0000', done, [])], isLast: true }) }], { reset: true })
+    expect(await a.action('jiraStep', { import: started.import })).toMatchObject({ updated: 0, skipped: 1 })
+    expect(await a.collection('tasks').get(task!.id)).toMatchObject({ title: 'Renamed here' })
   })
 })

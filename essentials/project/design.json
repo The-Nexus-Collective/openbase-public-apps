@@ -356,6 +356,7 @@
         ]
       },
       "writes": "actions",
+      "imports": true,
       "fields": {
         "task": {
           "type": "ref",
@@ -365,8 +366,12 @@
         },
         "author": {
           "type": "person",
-          "required": true,
           "label": "Written by"
+        },
+        "externalAuthor": {
+          "type": "string",
+          "label": "Name of the author in Jira when they have no account here",
+          "maxLength": 200
         },
         "text": {
           "type": "text",
@@ -404,6 +409,11 @@
         ]
       },
       "writes": "actions",
+      "unique": [
+        [
+          "source"
+        ]
+      ],
       "fields": {
         "task": {
           "type": "ref",
@@ -415,6 +425,11 @@
           "type": "file",
           "label": "File",
           "maxSizeMb": 1024
+        },
+        "source": {
+          "type": "string",
+          "label": "Where it came from, e.g. the Jira attachment it was copied from",
+          "maxLength": 80
         }
       }
     },
@@ -575,6 +590,59 @@
           "label": "The person here; empty until matched"
         }
       }
+    },
+    "jiraFiles": {
+      "label": "Jira attachments to copy",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "admin",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "source"
+        ]
+      ],
+      "fields": {
+        "import": {
+          "type": "ref",
+          "required": true,
+          "label": "The import that found it",
+          "collection": "jiraImports",
+          "onDelete": "restrict"
+        },
+        "task": {
+          "type": "ref",
+          "label": "The task it belongs to",
+          "collection": "tasks",
+          "onDelete": "nullify"
+        },
+        "source": {
+          "type": "string",
+          "required": true,
+          "label": "Jira site and attachment id",
+          "maxLength": 80
+        },
+        "url": {
+          "type": "string",
+          "required": true,
+          "label": "Where Jira serves it",
+          "maxLength": 500
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "File name",
+          "maxLength": 255
+        }
+      }
     }
   },
   "actions": {
@@ -716,7 +784,7 @@
     },
     "jiraStep": {
       "effect": "write",
-      "description": "Imports the next batch of up to 50 issues of a Jira import, keeping their numbers, authors and times; returns how many and whether the import is done. For workspace admins"
+      "description": "Imports the next batch of a Jira import: up to 50 issues with their comments, keeping their numbers, authors and times, and updating issues that changed in Jira; once every issue is read, copies the attachments a few at a time. Returns what it did and whether the import is done. For workspace admins"
     },
     "jiraRerun": {
       "effect": "write",
@@ -949,6 +1017,14 @@
       "text": "A Jira project whose key is not 2 to 6 capital letters is imported under a space key of its own.",
       "enforcedBy": [
         "jiraStart"
+      ]
+    },
+    {
+      "id": "R25",
+      "text": "Comments come along with their authors and times, a Jira author without an account here by name; attachments are copied once; a second run takes what changed in Jira since, unless the task changed here after that.",
+      "enforcedBy": [
+        "jiraStep",
+        "jiraRerun"
       ]
     }
   ],
@@ -1341,6 +1417,18 @@
       "given": "a Jira project with the key MOVEREP",
       "when": "an admin imports it without a space key, then with one",
       "then": "the first is refused and the second makes the space under the key given"
+    },
+    {
+      "id": "S34",
+      "rule": "R25",
+      "covers": [
+        "jiraStep",
+        "jiraRerun"
+      ],
+      "expect": "allowed",
+      "given": "a Jira issue with two comments, one by a person here and one by someone without an account, and an attachment",
+      "when": "it is imported, changed in Jira and imported again, then renamed here and imported once more",
+      "then": "both comments keep author and time, the attachment is copied once, the second run takes the new title, stage and comment, and the third leaves the name given here"
     }
   ],
   "answers": {},

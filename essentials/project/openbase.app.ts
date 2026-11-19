@@ -95,9 +95,11 @@ export const comments = defineCollection({
   label: 'Comments',
   classification: 'personal',
   access: { read: ['app'], write: ['app'], inherit: ['task'] },
+  imports: true,
   fields: {
     task: f.ref('tasks', { required: true, label: 'Task' }),
-    author: f.person({ required: true, label: 'Written by' }),
+    author: f.person({ label: 'Written by' }),
+    externalAuthor: f.string({ maxLength: 200, label: 'Name of the author in Jira when they have no account here' }),
     text: f.text({ required: true, maxLength: 20000, search: true, label: 'Text in Markdown; mentions as @[Name](person:id)' }),
     mentions: f.people({ label: 'People mentioned' }),
     edited: f.boolean({ label: 'Changed after posting' }),
@@ -109,9 +111,11 @@ export const attachments = defineCollection({
   label: 'Attachments',
   classification: 'personal',
   access: { read: ['app'], write: ['app'], inherit: ['task'] },
+  unique: [['source']],
   fields: {
     task: f.ref('tasks', { required: true, label: 'Task' }),
     file: f.file({ maxSizeMb: 1024, label: 'File' }),
+    source: f.string({ maxLength: 80, label: 'Where it came from, e.g. the Jira attachment it was copied from' }),
   },
 })
 
@@ -153,6 +157,20 @@ export const jiraImports = defineCollection({
   },
 })
 
+export const jiraFiles = defineCollection({
+  label: 'Jira attachments to copy',
+  classification: 'personal',
+  access: { read: ['admin', 'app'], write: ['admin', 'app'] },
+  unique: [['source']],
+  fields: {
+    import: f.ref('jiraImports', { required: true, onDelete: 'restrict', label: 'The import that found it' }),
+    task: f.ref('tasks', { onDelete: 'nullify', label: 'The task it belongs to' }),
+    source: f.string({ required: true, maxLength: 80, label: 'Jira site and attachment id' }),
+    url: f.string({ required: true, maxLength: 500, label: 'Where Jira serves it' }),
+    name: f.string({ required: true, maxLength: 255, label: 'File name' }),
+  },
+})
+
 export const jiraPeople = defineCollection({
   label: 'Jira people',
   classification: 'personal',
@@ -176,5 +194,5 @@ export default defineApp({
   surfaces: { 'project.panel': { title: 'Tasks' } },
   services: ['http'],
   roles: {},
-  collections: { spaces, members, stages, labels, tasks, aliases, comments, attachments, views, jiraSites, jiraImports, jiraPeople },
+  collections: { spaces, members, stages, labels, tasks, aliases, comments, attachments, views, jiraSites, jiraImports, jiraPeople, jiraFiles },
 })

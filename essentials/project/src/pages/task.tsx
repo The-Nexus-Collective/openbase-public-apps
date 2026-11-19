@@ -138,7 +138,7 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
           messages={detail.comments.map((c) => ({
             id: c.id,
             at: c.createdAt,
-            author: { person: c.author },
+            author: c.author ? { person: c.author } : { name: c.externalAuthor ?? '?' },
             text: c.text,
             mine: c.author === me,
             edited: !!c.edited,

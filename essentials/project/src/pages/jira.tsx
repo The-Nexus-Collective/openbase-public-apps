@@ -33,19 +33,19 @@ export function JiraPage() {
   const [key, setKey] = useState('')
   const [running, setRunning] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [counts, setCounts] = useState({ imported: 0, skipped: 0 })
+  const [counts, setCounts] = useState({ imported: 0, updated: 0, comments: 0, files: 0 })
   const stop = useRef(false)
 
   useEffect(() => {
     if (!running) return
     stop.current = false
-    setCounts({ imported: 0, skipped: 0 })
+    setCounts({ imported: 0, updated: 0, comments: 0, files: 0 })
     let alive = true
     void (async () => {
       try {
         for (;;) {
-          const out = (await step.run({ import: running })) as { done: boolean; imported: number; skipped: number }
-          setCounts((c) => ({ imported: c.imported + out.imported, skipped: c.skipped + out.skipped }))
+          const out = (await step.run({ import: running })) as { done: boolean; imported: number; updated: number; comments: number; files: number }
+          setCounts((c) => ({ imported: c.imported + out.imported, updated: c.updated + out.updated, comments: c.comments + out.comments, files: c.files + out.files }))
           await overview.refresh()
           if (out.done || stop.current || !alive) break
         }
