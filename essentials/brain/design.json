@@ -522,7 +522,7 @@
     },
     "readPage": {
       "effect": "read",
-      "description": "Reads one page in full as markdown, by id, title, slug or another name."
+      "description": "Reads one page in full as markdown, by id, title, slug or another name, with the pages above it and inside it."
     },
     "listBacklinks": {
       "effect": "read",
@@ -619,6 +619,10 @@
     "attachAsset": {
       "effect": "write",
       "description": "Keeps a picture or file someone placed on a page with that page, so everyone who may read the page sees it."
+    },
+    "search": {
+      "effect": "read",
+      "description": "Finds pages by what they say, as far as the person may read them, with the passage that matched and the pages above each, optionally inside one page."
     }
   },
   "rules": [
@@ -950,6 +954,15 @@
         "attachAsset",
         "assets.access",
         "assets.page"
+      ]
+    },
+    {
+      "id": "R37",
+      "text": "Search finds only pages the person may read and that are not deleted, and names the pages above a hit only as far as the person may read them; reading a page names its place the same way.",
+      "enforcedBy": [
+        "search",
+        "readPage",
+        "pages.access"
       ]
     }
   ],
@@ -1823,6 +1836,30 @@
       "given": "a private page shared with a colleague to view, and a shared space",
       "when": "the colleague, or a member it is not shared with, places a picture on the page, or a member who is no admin places one on the space",
       "then": "each is refused and the page keeps its one picture"
+    },
+    {
+      "id": "S79",
+      "rule": "R37",
+      "covers": [
+        "search",
+        "readPage"
+      ],
+      "expect": "allowed",
+      "given": "pages in the space for new knowledge, one inside another, and a deleted page that says the same",
+      "when": "a colleague searches for what they say, once across everything and once inside the outer page, and reads the inner page",
+      "then": "the hits name each page with the passage that matched and the pages above it, the search inside keeps to the outer page and the one in it, the deleted page is not found, and reading names the pages above and inside"
+    },
+    {
+      "id": "S80",
+      "rule": "R37",
+      "covers": [
+        "search",
+        "readPage"
+      ],
+      "expect": "refused",
+      "given": "an employee's private page, and another page of their private space shared with a colleague to view",
+      "when": "the colleague searches for what the private page says, searches inside the private space or that page, and finds and reads the shared page",
+      "then": "the private page is never a hit, searching inside what the colleague may not read is refused as not found, and the shared page names no place above it"
     }
   ],
   "answers": {},

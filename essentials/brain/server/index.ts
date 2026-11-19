@@ -33,6 +33,7 @@ import {
   type PageState,
   type SourceKind,
 } from './engine'
+import { searchPages } from './search'
 import { enter, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, sweep, tree } from './tree'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
@@ -150,7 +151,7 @@ const readPage = defineAction(
   app,
   {
     description:
-      'Reads one knowledge page in full, as markdown: title, summary and body, with [[slug]] links to other pages. Name it by `page` or by `title` (its title, slug or another name).',
+      'Reads one knowledge page in full, as markdown: title, summary and body, with [[slug]] links to other pages. Name it by `page` or by `title` (its title, slug or another name). Also says where it sits: the pages above it, outermost first, and the pages inside it.',
     effect: 'read',
     input: {
       page: f.ref('pages'),
@@ -161,15 +162,41 @@ const readPage = defineAction(
     const found = await findPage(ctx, { page: input.page ?? null, title: input.title ?? null })
     if (!found) throw notFound('Page')
     const page = await hydrate(ctx, found)
+    const col = ctx.db.collection('pages')
     return {
       id: page.id,
       slug: page.slug,
       title: page.title,
       status: page.status,
+      kind: page.kind ?? 'page',
+      parent: page.parent,
       aliases: page.aliases,
       markdown: pageMarkdown(page),
       backlinks: page.status === 'active' ? await backlinks(ctx, page.slug, page.id) : [],
+      path: (await col.path(page.id)).filter((p) => p.id !== page.id).map((p) => ({ id: p.id, title: p.title })),
+      children: page.status === 'active'
+        ? (await col.list({ where: { parent: page.id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 200 })).map((p) => ({ id: p.id, title: p.title }))
+        : [],
     }
+  },
+)
+
+const search = defineAction(
+  app,
+  {
+    description:
+      'Finds pages by what they say, as far as the person may read them, best first; deleted pages are left out. `within` keeps the search to one page and the pages inside it. Each hit names the page with its title, the passage that matched and the titles of the pages it sits in, outermost first.',
+    effect: 'read',
+    input: {
+      query: f.string({ required: true, maxLength: 500 }),
+      limit: f.number({ integer: true, min: 1, max: 20 }),
+      within: f.ref('pages'),
+    },
+  },
+  async (input, ctx) => {
+    const query = str(input.query, 500)
+    if (!query) throw invalid('Say what to look for', ['query'])
+    return searchPages(ctx, { query, limit: input.limit ?? null, within: input.within ?? null })
   },
 )
 
@@ -606,6 +633,7 @@ export default createWorker(app, {
     correct,
     retract,
     readPage,
+    search,
     listBacklinks,
     updates,
     pageView,

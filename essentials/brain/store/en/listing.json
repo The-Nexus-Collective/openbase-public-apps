@@ -2,5 +2,5 @@
   "name": "Brain",
   "subtitle": "What your workspace knows, as pages",
   "description": "Brain keeps the knowledge of your workspace as pages. Notes, documents, corrections and what the assistant learns in conversations are read, sorted onto the page of their subject and kept with their source. Every change keeps the version before it, so pages can be restored and contributions taken back. The assistant reads and extends the pages for everyone.",
-  "releaseNotes": "A block editor for pages: headings, lists, check lists, tables, code, pictures and links to other pages. Several people write on one page at the same time and see each other, the page saves by itself, and every save stays as a version to restore."
+  "releaseNotes": "The assistant and other apps can search the pages by what they say, as far as the person may read them: each hit comes with the passage that matched and where the page sits, and a search can stay inside one page. Reading a page now also names the pages above and inside it."
 }

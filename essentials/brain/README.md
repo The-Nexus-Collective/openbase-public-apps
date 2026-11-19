@@ -130,7 +130,8 @@ Every action is a described contract, so the assistant can do what the screens d
 | `contribute` | write | Hands in knowledge (`source`, `title`, `content`, `provenance`, `explicit`). Empty, too short or secret-bearing content is declined unless `explicit`. Same content from the same source and person is kept once. |
 | `correct` | write | Corrects a page named by `page` or `title`; `supersedes`, `reason`, `sources`. Handed in like knowledge and rewrites the section it contradicts. |
 | `retract` | write | Takes a contribution back; every page it changed records the retraction. |
-| `readPage` | read | One page as markdown, with its other names and backlinks, by `page` or `title`. |
+| `readPage` | read | One page as markdown, with its other names and backlinks, by `page` or `title`; also `kind`, `parent`, the pages above it (`path`, outermost first) and the pages inside it (`children`). |
+| `search` | read | Pages by what they say (`query`), best first, at most `limit` (10, up to 20), optionally `within` one page and the pages inside it. Each hit: the page, its title, the passage that matched and the titles of the pages above it. Deleted pages are left out; the pages above a hit are named only as far as the person may read them. |
 | `listBacklinks` | read | Active pages linking to a page. |
 | `updates` | read | Page changes of given contributions, of a message or conversation, or the latest of the workspace, with whether each can still be reverted. |
 | `pageView` | read | A page with links, backlinks, sources, attachments and history (the page screen). |
@@ -169,8 +170,13 @@ the same place. The `sweep`, `pageChanged` and `extract` triggers run as the app
 
 Brain holds `knowledge@1`: other apps and the assistant reach its pages through
 `callFormat('knowledge@1', ...)` without knowing the app. The format maps
-`title`, `summary`, `body`, `aliases`, `status` of `pages` and the actions
-`contribute`, `correct` and `retract`.
+`title`, `summary`, `body`, `aliases`, `status`, `kind` and `parent` of `pages`
+and the actions `contribute`, `correct`, `retract` and `search`.
+
+Search uses the platform's semantic search on `title`, `summary` and `body`,
+which cuts the text into passages itself, so Brain keeps no passages of its
+own. It reaches the first 50 KB of a page's text (the body); `within` reads up
+to 50 hits and keeps those inside the page.
 
 ## Development
 

@@ -148,8 +148,8 @@ export default defineApp({
     holds: {
       'knowledge@1': {
         collection: 'pages',
-        fields: { title: 'title', summary: 'summary', body: 'body', aliases: 'aliases', status: 'status' },
-        actions: { contribute: 'contribute', correct: 'correct', retract: 'retract' },
+        fields: { title: 'title', summary: 'summary', body: 'body', aliases: 'aliases', status: 'status', kind: 'kind', parent: 'parent' },
+        actions: { contribute: 'contribute', correct: 'correct', retract: 'retract', search: 'search' },
       },
     },
   },
