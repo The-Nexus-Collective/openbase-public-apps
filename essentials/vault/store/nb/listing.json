@@ -2,5 +2,5 @@
   "name": "Vault",
   "subtitle": "Passord og sikre notater, kryptert på enheten din",
   "description": "Ta vare på teamets pålogginger, engangskoder, kort, nøkler og sikre notater i personlige og delte hvelv. Alt krypteres på enheten din før det lagres, så verken Openbase eller administratorer kan lese det. Del et hvelv med utvalgte kolleger, kontroller nøkkelfingeravtrykkene deres, og flytt alt fra 1Password med én import.",
-  "releaseNotes": "Ferdig første oppstart og opplåsing: Du setter nå opp hovedpassordet i to korte trinn, med styrkeindikator og en tydelig påminnelse om at ingen kan gjenopprette det. Ved opplåsing vises problemer rett under feltet, og Vault sier fra når det låste seg selv. Et element åpnes nå for lesing med kopieringsknapper, og redigering er et eget trinn. Færre knapper øverst: resten ligger under Mer. Kontroll av fingeravtrykk ser lik ut overalt."
+  "releaseNotes": "Etter opplåsing vises navnene og bildene til hvelvene dine nå samtidig, ikke ett og ett."
 }

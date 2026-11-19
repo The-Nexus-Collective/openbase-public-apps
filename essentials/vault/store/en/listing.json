@@ -2,5 +2,5 @@
   "name": "Vault",
   "subtitle": "Passwords and secure notes, encrypted on your device",
   "description": "Keep your team's logins, one-time codes, cards, keys and secure notes in personal and shared vaults. Everything is encrypted on your device before it is saved, so Openbase and admins cannot read it. Share a vault with chosen colleagues, check their key fingerprints, and move everything over from 1Password in one import.",
-  "releaseNotes": "A finished first run and unlock: setting up your master password now takes two short steps with a strength bar and a plain reminder that nobody can recover it. Unlock shows problems under the field and says when Vault locked itself. Opening an item now shows it with copy buttons, and editing is a separate step. Fewer buttons at the top: the rest moved into More. Checking a fingerprint looks the same everywhere."
+  "releaseNotes": "After you unlock, the names and pictures of your vaults now appear together instead of one after another."
 }

@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { vaultNavigation, vaultTitle } from '../../src/navigation'
-import { lockSession, rememberVaultName, subscribeSession, vaultLabels } from '../../src/session-state'
+import { lockSession, rememberVaultName, rememberVaultNames, subscribeSession, vaultLabels } from '../../src/session-state'
 import type { VaultLabel } from '../../src/sealing'
 
 afterEach(lockSession)
@@ -39,4 +39,16 @@ it('forgets decrypted vault labels on lock', () => {
   expect(vaultLabels()).toEqual({})
   expect(vaultTitle(vaults[1]!, vaultLabels(), owner)).toBe('Shared vault · Bob')
   expect(notices).toBe(2)
+})
+
+it('takes several vault names at once, keeps the names it already had, and tells its listeners once', () => {
+  rememberVaultName('v2', label('aws'))
+  const before = vaultLabels()
+  let notices = 0
+  const unsubscribe = subscribeSession(() => notices++)
+  rememberVaultNames({ v1: label('Employee'), v3: label('dataops') })
+  unsubscribe()
+  expect(vaultLabels()).toEqual({ v1: label('Employee'), v2: label('aws'), v3: label('dataops') })
+  expect(vaultLabels()).not.toBe(before)
+  expect(notices).toBe(1)
 })

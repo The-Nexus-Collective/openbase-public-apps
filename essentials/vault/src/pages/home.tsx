@@ -5,7 +5,7 @@ import { Banner, Button, Card, Checkbox, Command, Dialog, EmptyState, Heading, L
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../../openbase.app'
 import { VaultKey, generatePassword, publicKeyFingerprint, type LockedProfile, type ItemContext, type Ciphertext, type KeyGrant } from '../crypto/vault'
-import { currentSession, lockSession, sessionGeneration, rememberVaultName, subscribeSession, vaultLabels } from '../session-state'
+import { currentSession, lockSession, sessionGeneration, rememberVaultName, rememberVaultNames, subscribeSession, vaultLabels } from '../session-state'
 import { vaultTitle } from '../navigation'
 import { nameVaults } from '../naming'
 import { batches } from '../batches'
@@ -185,7 +185,7 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
   const listed = vaults.items.map((record) => record.id).join()
   useEffect(() => {
     if (!session || vaults.loading) return
-    void nameVaults(vaults.items, { session, asked: named.current, trusted: trusted.current, labels: vaultLabels, fetch: (vault) => api.action<ItemsPage>('listItems', { vault, limit: 1 }), current: alive, remember: rememberVaultName }).catch(() => {})
+    void nameVaults(vaults.items, { session, asked: named.current, trusted: trusted.current, labels: vaultLabels, fetch: (vault) => api.action<ItemsPage>('listItems', { vault, limit: 1 }), current: alive, remember: rememberVaultNames }).catch(() => {})
   }, [session, vaults.loading, listed, labels])
 
   async function addVault(kind: 'personal' | 'shared', label: VaultLabel) {

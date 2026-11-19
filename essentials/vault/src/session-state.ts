@@ -34,10 +34,11 @@ export function installSession(next: VaultSession): void {
   generation++
   listeners.forEach((listener) => listener())
 }
-export function rememberVaultName(id: string, label: VaultLabel): void {
-  labels = { ...labels, [id]: label }
+export function rememberVaultNames(found: Record<string, VaultLabel>): void {
+  labels = { ...labels, ...found }
   listeners.forEach((listener) => listener())
 }
+export const rememberVaultName = (id: string, label: VaultLabel): void => rememberVaultNames({ [id]: label })
 export function shellChanged(context: ShellContext): void {
   const nextPerson = context.user?.id ?? null
   const switched = person !== null && person !== nextPerson
