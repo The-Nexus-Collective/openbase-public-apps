@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createYrsSession, type YrsSession } from '@betteroffice/docx/yrs'
 import type { CanvasTool } from '@openbase/app-sdk/canvas'
 import { blocksFromMarkdown, writeDocx } from '../server/write-docx'
@@ -8,7 +8,14 @@ import { DocAgent, resultText, type DocAgentHost } from '../src/canvas/agent/too
 
 const bytes = writeDocx({ title: 'Plan', blocks: blocksFromMarkdown('# Ziele\n\nErster Absatz.\n\nZweiter Absatz.') })
 
-const idle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const idle = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const host = (over: Partial<DocAgentHost> = {}): DocAgentHost => ({
   bytes,

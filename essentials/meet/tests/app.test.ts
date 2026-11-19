@@ -14,13 +14,11 @@ async function failure(call: Promise<unknown>): Promise<Failure> {
   throw new Error('expected the call to be refused')
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
-/** The app lets people in from a timer trigger; give it a moment. */
-async function until<T>(fn: () => Promise<T>, done: (v: T) => boolean, tries = 20): Promise<T> {
+/** The app lets people in from a timer trigger; outside live it runs on `settle`. */
+async function until<T>(fn: () => Promise<T>, done: (v: T) => boolean, tries = 5): Promise<T> {
   let v = await fn()
   for (let i = 0; i < tries && !done(v); i++) {
-    await sleep(750)
+    await admin().triggers.settle()
     v = await fn()
   }
   return v

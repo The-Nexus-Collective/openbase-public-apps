@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initWasm, openWorkbook, type WorkbookHandle } from '@betteroffice/xlsx'
 import type { CanvasTool } from '@openbase/app-sdk/canvas'
 import { emptyWorkbook } from '../server/write-xlsx'
@@ -20,7 +20,14 @@ beforeAll(async () => {
   bytes = (await writeCells(emptyWorkbook({ sheet: 'Plan' }), { rows: [['Monat', 'Betrag'], ['Januar', '1200']], boldFirstRow: true })).bytes
 })
 
-const idle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const idle = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 const host = (over: Partial<SheetAgentHost> = {}): SheetAgentHost => ({
   bytes,

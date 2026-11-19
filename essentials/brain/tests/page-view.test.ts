@@ -148,8 +148,10 @@ const view = (p: Stored) => ({
   revisions: [{ id: 'r1', number: 1, kind: 'manual_edit', actorKind: 'user', actor: null, contribution: null, source: null, changeSummary: 'x', title: p.title, at: '2026-11-18T10:00:00Z' }],
 })
 
-const tick = (ms = 40) => new Promise((r) => setTimeout(r, ms))
-const LAG = 10
+const tick = async (turns = 4) => {
+  for (let i = 0; i < turns; i++) await new Promise((done) => setTimeout(done, 0))
+}
+const LAG = 2
 
 async function mount(id: string) {
   const { PageView } = await import('../src/pages/page-view')

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { initWasm, openPresentation, type AsyncCollaborationReplica, type PresentationHandle } from '@betteroffice/pptx'
 import type { CanvasTool } from '@openbase/app-sdk/canvas'
 import { writePptx } from '../server/write-pptx'
@@ -20,7 +20,14 @@ beforeAll(async () => {
   bytes = writePptx({ title: 'Plan', outline: '# Ziele\n- Wachstum\n- Kunden\n# Zahlen\n- Umsatz' }).bytes
 })
 
-const idle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const idle = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 /** A presentation handle as the worker editor hands it over: answering asynchronously. */
 function asyncOf(handle: PresentationHandle): AsyncCollaborationReplica {

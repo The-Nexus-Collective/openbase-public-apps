@@ -15,14 +15,11 @@ async function failure(call: Promise<unknown>): Promise<Failure> {
   throw new Error('expected the call to be refused')
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
 /** Unread counts follow from a trigger; outside live it runs on `settle`. */
-async function until<T>(fn: () => Promise<T>, done: (v: T) => boolean, tries = 20): Promise<T> {
+async function until<T>(fn: () => Promise<T>, done: (v: T) => boolean, tries = 5): Promise<T> {
   await admin().triggers.settle()
   let v = await fn()
   for (let i = 0; i < tries && !done(v); i++) {
-    await sleep(500)
     await admin().triggers.settle()
     v = await fn()
   }
