@@ -1,0 +1,707 @@
+{
+  "summary": "OpenPost: plans and publishes the workspace's social media posts on LinkedIn, Facebook, Instagram, Threads, X, Bluesky, Mastodon, TikTok, YouTube and Pinterest. A channel is one connected account and who it posts as there (a profile, a Page, a company page, a board); workspace accounts are granted to the app by an admin and added as channels by publishers, a person's own account is a channel only for them. A post has one text, images and videos, a time, its channels, and per channel its own version: text, kind (post, reel, story, video, short, pin), title, link and audience. Before it is planned it must fit every channel. Posts on channels that need approval wait for a publisher. The queue uses the posting times of a channel. Publishing runs in timer triggers through the OS connector requests, step by step for large videos and media the network processes; failures are kept with the network's reason and the author is told.",
+  "collections": {
+    "channels": {
+      "label": "Channels",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "role:publisher",
+          "field:addedBy",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "search": true,
+          "label": "Name, e.g. Acme on LinkedIn"
+        },
+        "network": {
+          "type": "enum",
+          "values": [
+            "linkedin",
+            "facebook",
+            "instagram",
+            "threads",
+            "x",
+            "bluesky",
+            "mastodon",
+            "tiktok",
+            "youtube",
+            "pinterest"
+          ],
+          "required": true,
+          "label": "Network"
+        },
+        "account": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "label": "The connected account posts go out on"
+        },
+        "scope": {
+          "type": "enum",
+          "values": [
+            "personal",
+            "workspace"
+          ],
+          "required": true,
+          "label": "personal: one person's own account; workspace: granted to the app"
+        },
+        "addedBy": {
+          "type": "person",
+          "required": true,
+          "label": "Who added it; for a personal channel the person whose account it is"
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "The identity inside the account requests act as, e.g. a Facebook Page"
+        },
+        "target": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Who the network shows as the author: profile, page, company page or board id"
+        },
+        "handle": {
+          "type": "string",
+          "maxLength": 200,
+          "label": "Name on the network, e.g. @acme"
+        },
+        "profileUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Address of the profile or page"
+        },
+        "origin": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "The account's own server, for networks that have many (Mastodon, Bluesky)"
+        },
+        "slots": {
+          "type": "json",
+          "label": "Posting times: {\"days\":[1,3,5],\"times\":[\"09:00\"]}, 0 is Sunday"
+        },
+        "timezone": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "label": "Time zone of the posting times, e.g. Europe/Berlin"
+        },
+        "approval": {
+          "type": "boolean",
+          "label": "Posts by people without the publisher role wait for a publisher's approval"
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Removed: kept for the posts that went out on it"
+        }
+      },
+      "unique": [
+        [
+          "network",
+          "target"
+        ]
+      ],
+      "opens": "/channels/:id"
+    },
+    "posts": {
+      "label": "Posts",
+      "access": {
+        "owner": "author",
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "role:publisher",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "personal",
+      "fields": {
+        "text": {
+          "type": "text",
+          "maxLength": 63206,
+          "search": true,
+          "label": "Text for every channel that has none of its own"
+        },
+        "at": {
+          "type": "datetime",
+          "label": "When it goes out"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "review",
+            "scheduled",
+            "publishing",
+            "published",
+            "partial",
+            "failed"
+          ],
+          "required": true,
+          "label": "Where the post stands, from the states of its channels"
+        },
+        "channels": {
+          "type": "refs",
+          "collection": "channels",
+          "label": "Channels it goes out on"
+        },
+        "author": {
+          "type": "person",
+          "required": true,
+          "label": "Written by"
+        },
+        "reviewer": {
+          "type": "person",
+          "label": "The publisher who approved or sent it back"
+        },
+        "reviewNote": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Why it was sent back"
+        },
+        "publishedAt": {
+          "type": "datetime",
+          "label": "When the last channel published it"
+        },
+        "viaAgent": {
+          "type": "boolean",
+          "label": "Written through an agent acting for the person"
+        }
+      },
+      "opens": "/posts/:id"
+    },
+    "variants": {
+      "label": "Post per channel",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "post"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "post": {
+          "type": "ref",
+          "collection": "posts",
+          "required": true,
+          "label": "Post"
+        },
+        "channel": {
+          "type": "ref",
+          "collection": "channels",
+          "required": true,
+          "label": "Channel"
+        },
+        "text": {
+          "type": "text",
+          "maxLength": 63206,
+          "label": "Text for this channel only; empty: the post's text"
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "post",
+            "reel",
+            "story",
+            "video",
+            "short",
+            "pin"
+          ],
+          "required": true,
+          "label": "What it becomes there: post, reel, story, video, short or pin"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100,
+          "label": "Title (YouTube, Pinterest)"
+        },
+        "link": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Where the pin leads (Pinterest)"
+        },
+        "privacy": {
+          "type": "enum",
+          "values": [
+            "public",
+            "unlisted",
+            "private"
+          ],
+          "label": "Who sees the video (YouTube, TikTok)"
+        },
+        "state": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "review",
+            "scheduled",
+            "publishing",
+            "published",
+            "failed",
+            "cancelled"
+          ],
+          "required": true,
+          "label": "draft, review, scheduled, publishing, published, failed or cancelled"
+        },
+        "step": {
+          "type": "json",
+          "label": "How far publishing got: uploads and containers the network is still processing"
+        },
+        "tries": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Runs of publishing so far"
+        },
+        "remoteId": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Id of the post on the network"
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 1000,
+          "label": "Address of the published post"
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 1000,
+          "label": "Why publishing failed"
+        },
+        "publishedAt": {
+          "type": "datetime",
+          "label": "Published at"
+        }
+      },
+      "unique": [
+        [
+          "post",
+          "channel"
+        ]
+      ]
+    },
+    "media": {
+      "label": "Images and videos",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "post"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "post": {
+          "type": "ref",
+          "collection": "posts",
+          "required": true,
+          "label": "Post"
+        },
+        "file": {
+          "type": "file",
+          "maxSizeMb": 1024,
+          "accept": [
+            "image/*",
+            "video/*"
+          ],
+          "label": "Image or video"
+        },
+        "alt": {
+          "type": "string",
+          "maxLength": 1500,
+          "label": "Description for people who cannot see it"
+        },
+        "position": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 0,
+          "label": "Order in the post"
+        }
+      }
+    }
+  },
+  "roles": {
+    "publisher": {
+      "label": "Publisher",
+      "description": "Adds workspace channels and approves posts on channels that need approval",
+      "default": "admin"
+    }
+  },
+  "actions": {
+    "findChannels": {
+      "effect": "write",
+      "description": "Lists the accounts of a network the person can post on and who each can post as (profile, pages, company pages, boards); asks a workspace admin to approve requests to the network if that is still missing"
+    },
+    "addChannel": {
+      "effect": "write",
+      "description": "Adds a channel: one account of a network and who it posts as there (the profile, a Page, a company page, a board). Workspace accounts are added by publishers, a person's own account only by them"
+    },
+    "updateChannel": {
+      "effect": "write",
+      "description": "Renames a channel or changes its posting times, time zone or whether posts need approval; publishers for workspace channels, the owner for their own"
+    },
+    "removeChannel": {
+      "effect": "write",
+      "description": "Removes a channel; posts planned on it are no longer published there, published ones stay listed"
+    },
+    "savePost": {
+      "effect": "write",
+      "description": "Writes a new post or changes one that is not out yet, as a draft: its text, channels, time, images and videos, and per channel its own text, kind (post, reel, story, video, short, pin), title, link and audience. A planned post goes back to draft"
+    },
+    "schedulePost": {
+      "effect": "write",
+      "description": "Plans a post: at a time (when \"at\"), right away (\"now\") or at the next free posting time of its channels (\"queue\"). On channels that need approval a post by someone without the publisher role waits for a publisher"
+    },
+    "unschedulePost": {
+      "effect": "write",
+      "description": "Takes a planned post or one waiting for approval back to draft"
+    },
+    "approvePost": {
+      "effect": "write",
+      "description": "Approves a post waiting for approval, so it goes out at its time (or now if that passed); for publishers"
+    },
+    "rejectPost": {
+      "effect": "write",
+      "description": "Sends a post waiting for approval back to its author as a draft, with a note why; for publishers"
+    },
+    "retryPost": {
+      "effect": "write",
+      "description": "Publishes a post again right away on the channels where it failed"
+    },
+    "deletePost": {
+      "effect": "write",
+      "description": "Deletes a post here; what was published stays on the networks. For its author and publishers"
+    },
+    "postDetail": {
+      "effect": "read",
+      "description": "A post with its version per channel (state, address once published, error), its images and videos and its channels"
+    },
+    "calendar": {
+      "effect": "read",
+      "description": "Posts planned or published between two times, with the channels each goes out on and how far it got there"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "OpenPost sends requests to a network only after a workspace admin approved its address; until then no channel can be added on it.",
+      "enforcedBy": [
+        "findChannels",
+        "addChannel"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "Channels of workspace accounts are added and changed by publishers; a person's own account becomes a channel only for that person, who alone changes it.",
+      "enforcedBy": [
+        "addChannel",
+        "updateChannel",
+        "removeChannel"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A profile, page or board of a network is one channel; adding it again is refused, and adding a removed one brings it back.",
+      "enforcedBy": [
+        "addChannel",
+        "channels.unique(network,target)"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Only the person whose own account it is posts on a personal channel.",
+      "enforcedBy": [
+        "savePost",
+        "schedulePost"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "A post is planned only when it fits every one of its channels: text length, title, number and kind of images and videos; the reasons are named per channel.",
+      "enforcedBy": [
+        "schedulePost",
+        "retryPost"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "On a workspace channel that needs approval, a post by someone without the publisher role waits until a publisher approves it or sends it back with a note; publishers are told when a post waits, the author when it is sent back.",
+      "enforcedBy": [
+        "schedulePost",
+        "approvePost",
+        "rejectPost"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "The queue puts a post on the first posting time of its channel, in the channel's time zone, that no other planned post takes.",
+      "enforcedBy": [
+        "schedulePost",
+        "updateChannel"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "A post taken back is a draft again; removing a channel cancels what was planned on it.",
+      "enforcedBy": [
+        "unschedulePost",
+        "removeChannel"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "A planned post is published at its time and keeps the address of what was published; once out it is not edited.",
+      "enforcedBy": [
+        "schedulePost",
+        "savePost",
+        "variants.url"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Large videos and media the network still processes are published over several runs, each continuing where the last stopped.",
+      "enforcedBy": [
+        "variants.step"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "When the network refuses, the post failed there with the network's reason and its author is told; it is tried again only when someone asks.",
+      "enforcedBy": [
+        "retryPost",
+        "variants.error"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "A rate limit of the network only delays publishing; nothing is created twice.",
+      "enforcedBy": [
+        "variants.tries"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "A post on a person's own channel is published as that person.",
+      "enforcedBy": [
+        "schedulePost",
+        "channels.scope"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "A post is deleted by its author or a publisher, never while it is being published; what was published stays on the network.",
+      "enforcedBy": [
+        "deletePost"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R1",
+      "covers": [
+        "findChannels",
+        "addChannel"
+      ],
+      "expect": "refused",
+      "given": "a network whose address no admin approved yet",
+      "when": "someone looks for channels on it and tries to add one",
+      "then": "an admin is asked to approve the address, adding is refused, and once approved the accounts list who they post as"
+    },
+    {
+      "id": "S2",
+      "rule": "R2",
+      "covers": [
+        "addChannel",
+        "updateChannel"
+      ],
+      "expect": "refused",
+      "given": "a person without the publisher role",
+      "when": "they add a channel of a workspace account, add their own account, and a colleague changes it",
+      "then": "the workspace channel and the colleague's change are refused; their own channel is theirs"
+    },
+    {
+      "id": "S3",
+      "rule": "R3",
+      "covers": [
+        "addChannel",
+        "removeChannel"
+      ],
+      "expect": "refused",
+      "given": "a channel for a profile",
+      "when": "the same profile is added again, then the channel is removed and the profile added once more",
+      "then": "the second add is refused, the last one brings the removed channel back"
+    },
+    {
+      "id": "S4",
+      "rule": "R4",
+      "covers": [
+        "savePost",
+        "postDetail"
+      ],
+      "expect": "refused",
+      "given": "a person's own channel",
+      "when": "a colleague writes a post on it",
+      "then": "it is refused; the owner writes one"
+    },
+    {
+      "id": "S5",
+      "rule": "R5",
+      "covers": [
+        "savePost",
+        "schedulePost"
+      ],
+      "expect": "refused",
+      "given": "a post longer than one of its channels takes",
+      "when": "it is planned, then given a shorter text for that channel",
+      "then": "planning is refused naming the channel and the limit, then it is planned"
+    },
+    {
+      "id": "S6",
+      "rule": "R6",
+      "covers": [
+        "schedulePost",
+        "approvePost"
+      ],
+      "expect": "refused",
+      "given": "a channel that needs approval and a post by someone without the publisher role",
+      "when": "they plan it and approve it themselves, then a publisher approves it",
+      "then": "it waits and publishers are told, their own approval is refused, the publisher's plans it"
+    },
+    {
+      "id": "S7",
+      "rule": "R6",
+      "covers": [
+        "rejectPost"
+      ],
+      "expect": "refused",
+      "given": "a post waiting for approval",
+      "when": "its author sends it back, then a publisher sends it back with a note",
+      "then": "the author is refused; after the publisher it is a draft with the note and the author is told"
+    },
+    {
+      "id": "S8",
+      "rule": "R7",
+      "covers": [
+        "updateChannel",
+        "schedulePost"
+      ],
+      "expect": "allowed",
+      "given": "a channel with posting times in Europe/Berlin",
+      "when": "two posts are put on the queue",
+      "then": "they take the next two free posting times; on a channel without posting times the queue is refused"
+    },
+    {
+      "id": "S9",
+      "rule": "R8",
+      "covers": [
+        "unschedulePost",
+        "removeChannel"
+      ],
+      "expect": "allowed",
+      "given": "a planned post",
+      "when": "it is taken back, planned again and its channel removed",
+      "then": "it is a draft, then cancelled on the channel, and nothing is published"
+    },
+    {
+      "id": "S10",
+      "rule": "R9",
+      "covers": [
+        "schedulePost",
+        "savePost",
+        "calendar",
+        "postDetail"
+      ],
+      "expect": "allowed",
+      "given": "a planned post",
+      "when": "its time comes",
+      "then": "it is published, keeps the address on the network, shows in the calendar, and can no longer be edited"
+    },
+    {
+      "id": "S11",
+      "rule": "R10",
+      "covers": [
+        "savePost",
+        "schedulePost"
+      ],
+      "expect": "allowed",
+      "given": "a post with an image the network processes for a while",
+      "when": "publishing runs again and again",
+      "then": "each run continues the last until the post is out"
+    },
+    {
+      "id": "S12",
+      "rule": "R11",
+      "covers": [
+        "schedulePost",
+        "retryPost"
+      ],
+      "expect": "allowed",
+      "given": "a post the network refuses",
+      "when": "publishing runs, then its author tries again",
+      "then": "it failed with the network's reason and the author was told; the retry publishes it"
+    },
+    {
+      "id": "S13",
+      "rule": "R12",
+      "covers": [
+        "schedulePost"
+      ],
+      "expect": "allowed",
+      "given": "a network that answers with a rate limit",
+      "when": "publishing runs and later runs again",
+      "then": "the post waits, then is published once"
+    },
+    {
+      "id": "S14",
+      "rule": "R13",
+      "covers": [
+        "schedulePost"
+      ],
+      "expect": "allowed",
+      "given": "a planned post on a person's own channel",
+      "when": "its time comes",
+      "then": "it is published with that person's account"
+    },
+    {
+      "id": "S15",
+      "rule": "R14",
+      "covers": [
+        "deletePost"
+      ],
+      "expect": "refused",
+      "given": "a post and a post being published",
+      "when": "a colleague, then the author delete the first, and a publisher deletes the second",
+      "then": "the colleague is refused, the author deletes it, deleting during publishing is refused"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

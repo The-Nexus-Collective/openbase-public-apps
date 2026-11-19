@@ -1,0 +1,6 @@
+{
+  "name": "OpenPost",
+  "subtitle": "Plan and publish social media posts",
+  "description": "Write a post once and publish it on LinkedIn, Facebook, Instagram, Threads, X, Bluesky, Mastodon, TikTok, YouTube and Pinterest, with a version per channel: reels, stories, shorts, videos, pins. OpenPost checks that the post fits every network, puts it on your posting times or a time you choose, and lets publishers approve posts on company channels. Per channel you see whether it is out, with its link, or why it failed.",
+  "releaseNotes": "OpenPost as an experimental app: channels for workspace and own accounts, a calendar, a composer with per-channel versions and live checks, posting times, approvals and publishing on ten networks."
+}
