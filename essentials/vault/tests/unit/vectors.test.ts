@@ -7,7 +7,7 @@ import { Identity, MAX_ITEM_BYTES, PROFILE_FORMAT, VaultKey, publicKeyFingerprin
 import { EMPTY, MAX_ITEM_TEXT, readContents, type Contents } from '../../src/item'
 import { encrypt, nameContext, readLabel, sealLabel, type VaultLabel } from '../../src/sealing'
 
-const FORMAT = 'openvault-vectors-v1'
+const FORMAT = 'vault-vectors-v1'
 const dir = fileURLToPath(new URL('../../desktop/vectors/', import.meta.url))
 const paths = { profile: `${dir}profile.json`, ts: `${dir}ts.json`, rust: `${dir}rust.json` }
 

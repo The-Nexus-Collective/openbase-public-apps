@@ -22,7 +22,7 @@ Regenerate the TS files with `VAULT_WRITE_VECTORS=1 npx vitest run tests/unit/ve
 ## `profile.json`
 
 ```
-{ "format": "openvault-vectors-v1",
+{ "format": "vault-vectors-v1",
   "profiles": [{ personId, password, salt, privateKey, publicKey, masterKey, profile: LockedProfile }] }
 ```
 
@@ -31,7 +31,7 @@ Regenerate the TS files with `VAULT_WRITE_VECTORS=1 npx vitest run tests/unit/ve
 ## `ts.json` / `rust.json`
 
 ```
-{ "format": "openvault-vectors-v1",
+{ "format": "vault-vectors-v1",
   "generator": "ts" | "rust",
   "maxItemText": 7168,     // largest sealable item plaintext, UTF-8 bytes
   "maxItemBytes": 32768,   // largest plaintext the opener accepts

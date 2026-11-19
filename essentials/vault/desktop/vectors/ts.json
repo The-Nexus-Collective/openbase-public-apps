@@ -1,5 +1,5 @@
 {
-  "format": "openvault-vectors-v1",
+  "format": "vault-vectors-v1",
   "generator": "ts",
   "maxItemText": 7168,
   "maxItemBytes": 32768,

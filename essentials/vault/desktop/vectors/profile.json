@@ -1,5 +1,5 @@
 {
-  "format": "openvault-vectors-v1",
+  "format": "vault-vectors-v1",
   "profiles": [
     {
       "personId": "person-ascii",
