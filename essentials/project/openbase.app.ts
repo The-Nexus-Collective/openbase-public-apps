@@ -133,6 +133,7 @@ export default defineApp({
   icon: 'list',
   color: 'blue',
   category: 'projects',
+  desktop: { name: 'OpenProject' },
   roles: {},
   collections: { spaces, members, stages, labels, tasks, aliases, comments, attachments, views },
 })

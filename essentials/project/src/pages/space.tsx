@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Board, Button, Command, Dialog, EmptyState, Filter, FilterBar, Form, Menu, Page, Select, Table, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Banner, Board, Button, Command, Dialog, EmptyState, Filter, FilterBar, Form, List, ListItem, Menu, Page, Select, Table, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { TASK_GROUPS, type Board as BoardData, type Label, type Stage, type TaskGroup, type TaskList } from '../../shared/project'
 import { useT } from '../i18n'
@@ -8,6 +8,7 @@ import { attempt, CATEGORY_TONES, priorityLevels, priorityOptions, stageOptions,
 import { TaskBody, TaskHeader, TaskMenu, useTask } from './task'
 
 const PAGE_SIZE = 50
+const PHONE_MAX = 200
 const ORDER: Record<string, 'priority' | 'due' | 'updatedAt'> = { priority: 'priority', due: 'due', updatedAt: 'updatedAt' }
 
 type View = TaskGroup | 'archived' | 'board'
@@ -16,6 +17,7 @@ type Filters = { group: View; stage: string; assignee: string; priority: string;
 export function SpacePage({ params }: { params: Record<string, string> }) {
   const { t } = useT()
   const navigate = useNavigate()
+  const phone = useShellContext().formFactor === 'phone'
   const id = params.id ?? ''
   const [group, setGroup] = useState<TaskGroup | 'archived' | 'board'>('board')
   const [search, setSearch] = useState('')
@@ -65,7 +67,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           ...(priority ? { priority: Number(priority) } : {}),
           ...(label ? { label } : {}),
           ...(sort && ORDER[sort.key] ? { orderBy: ORDER[sort.key] } : {}),
-          ...(group === 'board' ? {} : { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
+          ...(group === 'board' ? {} : phone ? { limit: Math.min(PAGE_SIZE * page, PHONE_MAX) } : { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
         }
       : null,
     { collections: ['tasks', 'spaces'], touches: (change) => !change.record || change.collection === 'spaces' || change.record.space === id },
@@ -164,6 +166,26 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           <Filter id="priority" label={t('priority')} value={priority} options={priorityOptions(t)} onChange={(v) => filter(setPriority)(String(v ?? ''))} />
           <Filter id="label" label={t('labels')} value={label} searchable options={labels.map((l) => ({ value: l.id, label: l.name }))} onChange={(v) => filter(setLabel)(String(v ?? ''))} />
         </FilterBar>
+        {phone ? (
+          <>
+            <List>
+              {(list.data?.tasks ?? []).map(({ task, key }) => (
+                <ListItem
+                  key={task.id}
+                  title={task.title}
+                  subtitle={`${key} · ${stageById.get(task.stage)?.name ?? ''}`}
+                  person={task.assignee ?? undefined}
+                  meta={task.due ?? undefined}
+                  marker={task.priority >= 3 ? 'chevron-up' : undefined}
+                  markerLabel={task.priority >= 3 ? t(task.priority === 4 ? 'urgent' : 'high') : undefined}
+                  onPress={() => navigate(`/tasks/${task.id}`)}
+                />
+              ))}
+            </List>
+            {!list.loading && !list.data?.tasks.length ? <EmptyState icon="check" title={t('noTasks')} /> : null}
+            {(list.data?.total ?? 0) > (list.data?.tasks.length ?? 0) && PAGE_SIZE * page < PHONE_MAX ? <Button variant="ghost" onPress={() => setPage(page + 1)}>{t('showMore')}</Button> : null}
+          </>
+        ) : (
         <Table
           caption={t('tasks', { n: list.data?.total ?? 0 })}
           emptyText={t('noTasks')}
@@ -196,6 +218,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           activeRow={openId ?? undefined}
           onRowPress={setOpenId}
         />
+        )}
         </>
       )}
       <Dialog open={openId !== null} side="right" size="lg" modal={false} title={open.data?.task.title ?? ''} header={open.data ? <><TaskHeader detail={open.data} /><TaskMenu detail={open.data} onGone={() => setOpenId(null)} /></> : null} onClose={() => setOpenId(null)}>

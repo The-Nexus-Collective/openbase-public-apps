@@ -104,11 +104,11 @@ function Members({ space, owners, admin }: { space: string; owners: string[]; ad
   const [adding, setAdding] = useState<string[]>([])
   const menuFor = (m: Member): MenuEntry[] | undefined => {
     const owner = owners.includes(m.person)
-    const own: MenuEntry[] = m.person === me && !owner ? [{ id: 'leave', label: t('leave'), icon: 'logout', tone: 'danger' }] : []
+    const own: MenuEntry[] = m.person === me && !owner ? [{ id: 'leave', label: t('leave'), icon: 'arrow-right', tone: 'danger' }] : []
     if (!admin || owner) return own.length ? own : undefined
     return [
-      m.role === 'admin' ? { id: 'member', label: t('makeMember'), icon: 'user' } : { id: 'admin', label: t('makeAdmin'), icon: 'shield' },
-      ...(m.role === 'admin' ? [{ id: 'owner', label: t('makeOwner'), icon: 'key' }] : []),
+      m.role === 'admin' ? { id: 'member', label: t('makeMember'), icon: 'user' } : { id: 'admin', label: t('makeAdmin'), icon: 'lock' },
+      ...(m.role === 'admin' ? [{ id: 'owner', label: t('makeOwner'), icon: 'star' }] : []),
       ...(m.person === me ? own : [{ id: 'remove', label: t('remove'), icon: 'trash', tone: 'danger' as const }]),
     ]
   }

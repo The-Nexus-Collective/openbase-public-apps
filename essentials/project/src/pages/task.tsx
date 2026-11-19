@@ -62,7 +62,7 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
       {locked ? <Banner tone="warning">{t('spaceArchived')}</Banner> : null}
       {locked ? null : (
         <>
-          <Command label={t('assignToMe')} shortcut="i" icon="person" group={detail.key} disabled={!me || task.assignee === me} onRun={() => me && set({ assignee: me })} />
+          <Command label={t('assignToMe')} shortcut="i" icon="user" group={detail.key} disabled={!me || task.assignee === me} onRun={() => me && set({ assignee: me })} />
           {PRIORITIES.map((p, i) => (
             <Command key={p} label={t('setPriority', { p: t(p) })} shortcut={String(i)} group={detail.key} disabled={task.priority === i} onRun={() => set({ priority: i })} />
           ))}
@@ -124,7 +124,7 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
           </List>
         </Section>
       ) : null}
-      <Section title={t('attachments')} actions={locked ? null : <UploadButton size="sm" variant="ghost" icon="attach" label={t('attach')} collection="attachments" field="file" multiple onUpload={(files: FileRef[]) => void attempt(attach.run({ task: task.id, files }), t)} />}>
+      <Section title={t('attachments')} actions={locked ? null : <UploadButton size="sm" variant="ghost" icon="paperclip" label={t('attach')} collection="attachments" field="file" multiple onUpload={(files: FileRef[]) => void attempt(attach.run({ task: task.id, files }), t)} />}>
         <List>
           {detail.attachments.map((a) =>
             a.file ? (

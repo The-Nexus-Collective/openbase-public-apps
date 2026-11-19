@@ -19,7 +19,7 @@ export function MyTasksPage() {
             {tasks
               .filter((x) => x.task.state === state)
               .map(({ task, key }) => (
-                <ListItem key={task.id} title={task.title} subtitle={key} meta={task.due ?? undefined} marker={task.priority >= 3 ? 'alert' : undefined} markerLabel={task.priority >= 3 ? t(task.priority === 4 ? 'urgent' : 'high') : undefined} onPress={() => navigate(`/tasks/${task.id}`)} />
+                <ListItem key={task.id} title={task.title} subtitle={key} meta={task.due ?? undefined} marker={task.priority >= 3 ? 'chevron-up' : undefined} markerLabel={task.priority >= 3 ? t(task.priority === 4 ? 'urgent' : 'high') : undefined} onPress={() => navigate(`/tasks/${task.id}`)} />
               ))}
           </List>
         </Section>
