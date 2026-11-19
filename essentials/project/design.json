@@ -55,6 +55,18 @@
           "type": "string",
           "label": "The Openbase project the space is attached to; its tasks show there",
           "maxLength": 64
+        },
+        "estimates": {
+          "type": "enum",
+          "label": "How tasks are sized: points or categories; empty: no estimates",
+          "values": [
+            "points",
+            "categories"
+          ]
+        },
+        "cycles": {
+          "type": "boolean",
+          "label": "The space plans its work in cycles"
         }
       },
       "unique": [
@@ -156,6 +168,111 @@
           "type": "number",
           "required": true,
           "label": "Order of the stages in the space, lowest first"
+        }
+      },
+      "unique": [
+        [
+          "space",
+          "name"
+        ]
+      ]
+    },
+    "cycles": {
+      "label": "Cycles",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "space"
+        ]
+      },
+      "writes": "actions",
+      "imports": true,
+      "opens": "/cycles/:id",
+      "fields": {
+        "space": {
+          "type": "ref",
+          "required": true,
+          "label": "Space",
+          "collection": "spaces"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Name, e.g. Sprint 12",
+          "maxLength": 80,
+          "search": true
+        },
+        "description": {
+          "type": "text",
+          "label": "What the cycle is for",
+          "maxLength": 2000
+        },
+        "start": {
+          "type": "date",
+          "label": "First day; without dates the cycle is a draft"
+        },
+        "end": {
+          "type": "date",
+          "label": "Last day"
+        },
+        "completedAt": {
+          "type": "datetime",
+          "label": "When it was completed before its last day"
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived: a completed cycle off the list"
+        },
+        "transferred": {
+          "type": "boolean",
+          "label": "Its unfinished tasks went to another cycle"
+        }
+      }
+    },
+    "estimates": {
+      "label": "Estimate values",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "space"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "space": {
+          "type": "ref",
+          "required": true,
+          "label": "Space",
+          "collection": "spaces"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "The value as shown, e.g. 5 or XL",
+          "maxLength": 20
+        },
+        "points": {
+          "type": "number",
+          "label": "The points it counts for; only in a space sized by points",
+          "min": 0,
+          "max": 1000
+        },
+        "position": {
+          "type": "number",
+          "required": true,
+          "label": "Order of the values, smallest first"
         }
       },
       "unique": [
@@ -276,6 +393,18 @@
           "label": "Labels",
           "collection": "labels",
           "onDelete": "remove"
+        },
+        "estimate": {
+          "type": "ref",
+          "label": "Size of the work, one of the estimate values of the space",
+          "collection": "estimates",
+          "onDelete": "nullify"
+        },
+        "cycle": {
+          "type": "ref",
+          "label": "The cycle of its space the task is planned in",
+          "collection": "cycles",
+          "onDelete": "nullify"
         },
         "due": {
           "type": "date",
@@ -700,7 +829,7 @@
     },
     "listTasks": {
       "effect": "read",
-      "description": "Tasks of a space for its list, 200 per page. group narrows to active (to do and in progress), backlog, closed (done and cancelled) or all; further filters are stage, state, assignee, priority, label, text in the title and a due date up to a day. Ordered by rank, priority (then due date), due date or last change. Archived tasks are left out unless asked for"
+      "description": "Tasks of a space for its list, 200 per page. group narrows to active (to do and in progress), backlog, closed (done and cancelled) or all; further filters are stage, state, assignee, priority, label, cycle, text in the title and a due date up to a day. Ordered by rank, priority (then due date), due date or last change. Archived tasks are left out unless asked for"
     },
     "moveStage": {
       "effect": "write",
@@ -756,7 +885,7 @@
     },
     "updateSpace": {
       "effect": "write",
-      "description": "Changes the name, the description or who sees a space (everyone in the workspace or only its members); for admins of the space"
+      "description": "Changes the name, the description, who sees a space (everyone in the workspace or only its members) or whether it plans in cycles; for admins of the space"
     },
     "attachSpace": {
       "effect": "write",
@@ -764,7 +893,7 @@
     },
     "updateTask": {
       "effect": "write",
-      "description": "Changes the title, description, assignee, priority, labels or due date of a task. Name a field in clear to empty it (assignee, due, description). The new assignee is told"
+      "description": "Changes the title, description, assignee, priority, labels, estimate, cycle or due date of a task. Name a field in clear to empty it (assignee, due, description, estimate, cycle). The new assignee is told"
     },
     "jiraConnect": {
       "effect": "write",
@@ -793,6 +922,46 @@
     "jiraMatch": {
       "effect": "write",
       "description": "Matches a Jira account to a person of the workspace, for issues imported after it. For workspace admins"
+    },
+    "setEstimates": {
+      "effect": "write",
+      "description": "Sets how the tasks of a space are sized: points (numbers such as 1, 2, 3, 5, 8) or categories (names such as S, M, L), with up to 20 values, or turns estimates off. Values left out are removed from the tasks that had them; turning off keeps them for later. For admins of the space"
+    },
+    "createCycle": {
+      "effect": "write",
+      "description": "Plans a cycle in a space: a name and a start and end date that overlap no other cycle of the space that is not completed. Without dates it is a draft. The space plans in cycles"
+    },
+    "updateCycle": {
+      "effect": "write",
+      "description": "Changes the name, description or dates of a cycle that is not completed; clear names dates or description to empty them. The dates overlap no other cycle of the space that is not completed"
+    },
+    "startCycle": {
+      "effect": "write",
+      "description": "Starts the next upcoming cycle of a space today, before its start date; only while no other cycle is active"
+    },
+    "completeCycle": {
+      "effect": "write",
+      "description": "Completes the active cycle of a space today, before its end date. Its unfinished tasks stay in it and keep their stages; transferCycle moves them to another cycle"
+    },
+    "transferCycle": {
+      "effect": "write",
+      "description": "Moves the unfinished tasks (backlog, to do, in progress) of a completed cycle to an active, upcoming or draft cycle of the same space, 200 per call; says how many are left. Done once per cycle"
+    },
+    "deleteCycle": {
+      "effect": "write",
+      "description": "Deletes a cycle that is not completed; its tasks stay in the space without a cycle. For admins of the space and the person who planned it"
+    },
+    "archiveCycle": {
+      "effect": "write",
+      "description": "Archives a completed cycle, taking it off the list of cycles, or brings it back"
+    },
+    "listCycles": {
+      "effect": "read",
+      "description": "The cycles of a space with their status (draft, upcoming, active, completed) and progress: tasks and points done out of all but cancelled ones. Archived cycles only when asked for"
+    },
+    "cycleDetail": {
+      "effect": "read",
+      "description": "A cycle with its status, progress, its tasks with their keys (up to 500), how many are unfinished, and per day from start to end the tasks and points not yet done"
     }
   },
   "rules": [
@@ -1025,6 +1194,54 @@
       "enforcedBy": [
         "jiraStep",
         "jiraRerun"
+      ]
+    },
+    {
+      "id": "R26",
+      "text": "Admins of a space choose how its tasks are sized: points or categories, from a preset or their own values, or no estimates. A task's estimate is one of its own space's values while estimates are on, and a value taken out leaves the tasks that had it.",
+      "enforcedBy": [
+        "setEstimates",
+        "createTask",
+        "updateTask"
+      ]
+    },
+    {
+      "id": "R27",
+      "text": "A space plans in cycles once its admins turn them on. A cycle has both a start and an end date, or neither and is a draft; its status follows its dates: draft, upcoming, active or completed. Dates of cycles that are not completed never overlap, and a cycle ends today or later when its dates are set.",
+      "enforcedBy": [
+        "updateSpace",
+        "createCycle",
+        "updateCycle"
+      ]
+    },
+    {
+      "id": "R28",
+      "text": "A task is in at most one cycle, of its own space, and a completed cycle takes no more tasks. Deleting a cycle leaves its tasks without one, and a task moved to another space leaves its cycle.",
+      "enforcedBy": [
+        "createTask",
+        "updateTask",
+        "moveToSpace",
+        "deleteCycle"
+      ]
+    },
+    {
+      "id": "R29",
+      "text": "The next upcoming cycle starts early only while no other is active, and the active one completes early; its unfinished tasks stay in it with their stages. A completed cycle hands its unfinished tasks once to a cycle that is not completed, and is archived but neither edited nor deleted. A cycle is deleted by an admin of the space or the person who planned it.",
+      "enforcedBy": [
+        "startCycle",
+        "completeCycle",
+        "transferCycle",
+        "updateCycle",
+        "deleteCycle",
+        "archiveCycle"
+      ]
+    },
+    {
+      "id": "R30",
+      "text": "A cycle's progress counts its tasks and, in a space sized by points, its points done out of all but cancelled ones; its burn-down shows for each day so far what was not yet done.",
+      "enforcedBy": [
+        "listCycles",
+        "cycleDetail"
       ]
     }
   ],
@@ -1429,6 +1646,126 @@
       "given": "a Jira issue with two comments, one by a person here and one by someone without an account, and an attachment",
       "when": "it is imported, changed in Jira and imported again, then renamed here and imported once more",
       "then": "both comments keep author and time, the attachment is copied once, the second run takes the new title, stage and comment, and the third leaves the name given here"
+    },
+    {
+      "id": "S35",
+      "rule": "R26",
+      "covers": [
+        "setEstimates",
+        "createTask",
+        "updateTask"
+      ],
+      "expect": "allowed",
+      "given": "a space whose admin sets Fibonacci points and later takes out 13, then switches to T-shirt sizes and turns estimates off",
+      "when": "tasks get and lose estimates along the way",
+      "then": "points are kept in order, the task sized 13 has no estimate afterwards, others keep theirs, and turning off keeps the values"
+    },
+    {
+      "id": "S36",
+      "rule": "R26",
+      "covers": [
+        "setEstimates",
+        "updateTask"
+      ],
+      "expect": "refused",
+      "given": "a space with a plain member and another space with its own values",
+      "when": "the member sets the estimates, an admin gives points that are not numbers, or a task takes a value of the other space or of a space with estimates off",
+      "then": "each is refused"
+    },
+    {
+      "id": "S37",
+      "rule": "R27",
+      "covers": [
+        "updateSpace",
+        "createCycle",
+        "updateCycle"
+      ],
+      "expect": "allowed",
+      "given": "a space that plans in cycles",
+      "when": "a cycle without dates, one around today, one after it and one dated later and undated again are planned",
+      "then": "they are a draft, active, upcoming, and upcoming then draft again"
+    },
+    {
+      "id": "S38",
+      "rule": "R27",
+      "covers": [
+        "createCycle",
+        "updateCycle"
+      ],
+      "expect": "refused",
+      "given": "a space before and after its cycles are turned on, with a cycle for the next two weeks",
+      "when": "a cycle is planned while off, with one date, in the past, ending before it starts, or overlapping, or a later cycle is moved onto it",
+      "then": "each is refused"
+    },
+    {
+      "id": "S39",
+      "rule": "R28",
+      "covers": [
+        "createTask",
+        "updateTask",
+        "listTasks",
+        "deleteCycle",
+        "moveToSpace"
+      ],
+      "expect": "allowed",
+      "given": "a space with two cycles",
+      "when": "a task is planned in one, moved to the other, the other is deleted, and the task is planned again and moved to another space",
+      "then": "it is in one cycle at a time, the list finds it by its cycle, and it has none after the delete and after the move"
+    },
+    {
+      "id": "S40",
+      "rule": "R28",
+      "covers": [
+        "createTask",
+        "updateTask"
+      ],
+      "expect": "refused",
+      "given": "a completed cycle and a cycle of another space",
+      "when": "a task is put in either",
+      "then": "both are refused"
+    },
+    {
+      "id": "S41",
+      "rule": "R29",
+      "covers": [
+        "completeCycle",
+        "transferCycle",
+        "startCycle",
+        "archiveCycle",
+        "listCycles"
+      ],
+      "expect": "allowed",
+      "given": "an active cycle with an open and a done task, and the next cycle",
+      "when": "the active cycle completes early, hands on its unfinished tasks, the next starts early and the completed one is archived",
+      "then": "the completed cycle ends today with the open task unchanged until the transfer moves only it, the next starts today, and the archived cycle leaves the list"
+    },
+    {
+      "id": "S42",
+      "rule": "R29",
+      "covers": [
+        "startCycle",
+        "archiveCycle",
+        "deleteCycle",
+        "updateCycle",
+        "completeCycle",
+        "transferCycle"
+      ],
+      "expect": "refused",
+      "given": "an active cycle, two upcoming ones and a draft planned by an admin",
+      "when": "an upcoming cycle starts while one is active or another comes first, an active cycle is archived, a member deletes the admin's draft, or a completed cycle is edited, deleted, completed again or transferred a second time",
+      "then": "each is refused"
+    },
+    {
+      "id": "S43",
+      "rule": "R30",
+      "covers": [
+        "listCycles",
+        "cycleDetail"
+      ],
+      "expect": "allowed",
+      "given": "an active cycle sized by points with a done, two open and a cancelled task",
+      "when": "its progress and burn-down are read",
+      "then": "progress leaves out the cancelled task, and each day so far shows the tasks and points not yet done, later days nothing"
     }
   ],
   "answers": {},

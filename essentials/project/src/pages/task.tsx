@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Banner, Button, Command, Conversation, EmptyState, FileLink, List, ListItem, Menu, Page, Properties, Property, RichText, RichTextField, Section, Stack, Text, UploadButton, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { CLOSED, PRIORITIES, type FileRef, type Label, type Space, type Stage, type TaskDetail } from '../../shared/project'
+import { CLOSED, cycleStatus, PRIORITIES, type Cycle, type FileRef, type Label, type Space, type Stage, type TaskDetail } from '../../shared/project'
 import { useT } from '../i18n'
-import { attempt, CATEGORY_KEYS, CATEGORY_TONES, priorityOptions, stageOptions } from '../project'
+import { attempt, CATEGORY_KEYS, CATEGORY_TONES, estimateText, priorityOptions, stageOptions, useEstimates } from '../project'
 
 export function useTask(id: string | null) {
   return useReadAction<TaskDetail>(app, 'taskDetail', id ? { id } : null, { collections: ['tasks', 'comments', 'attachments', 'stages', 'spaces'] })
@@ -43,6 +43,8 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
   const { task, space, stage } = detail
   const stages = useCollection(app, 'stages', { where: { space: space.id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
   const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
+  const estimates = useEstimates(space)
+  const cycles = (useCollection(app, 'cycles', { where: { space: space.cycles ? space.id : '' }, orderBy: { field: 'start', direction: 'desc' }, limit: 100 }).items as unknown as Cycle[]).filter((c) => c.id === task.cycle || (!c.archived && cycleStatus(c) !== 'completed'))
   const update = useAction(app, 'updateTask')
   const move = useAction(app, 'moveTask')
   const create = useAction(app, 'createTask')
@@ -77,6 +79,12 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
         <Property label={t('assignee')} type="person" value={task.assignee ?? ''} readOnly={locked} onChange={(v) => set(v ? { assignee: v } : { clear: ['assignee'] })} />
         <Property label={t('priority')} type="select" value={String(task.priority)} options={priorityOptions(t)} readOnly={locked} onChange={(v) => set({ priority: Number(v) })} />
         <Property label={t('labels')} type="multi-select" value={task.labels ?? []} options={labels.map((l) => ({ value: l.id, label: l.name }))} readOnly={locked} onChange={(v) => set({ labels: v })} />
+        {space.estimates ? (
+          <Property label={t('estimate')} type="select" value={task.estimate ?? ''} options={[{ value: '', label: t('none') }, ...estimates.map((e) => ({ value: e.id, label: estimateText(e, t)! }))]} readOnly={locked} onChange={(v) => set(v ? { estimate: v } : { clear: ['estimate'] })} />
+        ) : null}
+        {space.cycles ? (
+          <Property label={t('cycle')} type="select" value={task.cycle ?? ''} options={[{ value: '', label: t('noCycle') }, ...cycles.map((c) => ({ value: c.id, label: c.name }))]} readOnly={locked} onChange={(v) => set(v ? { cycle: v } : { clear: ['cycle'] })} />
+        ) : null}
         <Property label={t('due')} type="date" value={task.due ?? ''} readOnly={locked} onChange={(v) => set(v ? { due: v } : { clear: ['due'] })} />
         <Property label={t('space')} type="link" value={space.name} onPress={() => navigate(`/spaces/${space.id}`)} />
         {detail.parent ? <Property label={t('parent')} type="link" value={detail.parent.title} onPress={() => navigate(`/tasks/${detail.parent!.id}`)} /> : null}

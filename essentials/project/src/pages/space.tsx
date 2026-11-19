@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Board, Button, Command, Dialog, EmptyState, Filter, FilterBar, Form, List, ListItem, Menu, Page, Select, Table, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { TASK_GROUPS, type Board as BoardData, type Label, type Stage, type TaskGroup, type TaskList } from '../../shared/project'
+import { TASK_GROUPS, type Board as BoardData, type Cycle, type Label, type Stage, type TaskGroup, type TaskList } from '../../shared/project'
 import { useT } from '../i18n'
-import { attempt, CATEGORY_TONES, priorityLevels, priorityOptions, stageOptions, stageTones, useLastView } from '../project'
+import { attempt, CATEGORY_TONES, estimateText, priorityLevels, priorityOptions, stageOptions, stageTones, useEstimates, useLastView } from '../project'
 import { TaskBody, TaskHeader, TaskMenu, useTask } from './task'
 
 const PAGE_SIZE = 50
@@ -12,7 +12,7 @@ const PHONE_MAX = 200
 const ORDER: Record<string, 'priority' | 'due' | 'updatedAt'> = { priority: 'priority', due: 'due', updatedAt: 'updatedAt' }
 
 type View = TaskGroup | 'archived' | 'board'
-type Filters = { group: View; stage: string; assignee: string; priority: string; label: string; sort: { key: string; direction: 'asc' | 'desc' } | null }
+type Filters = { group: View; stage: string; assignee: string; priority: string; label: string; cycle?: string; sort: { key: string; direction: 'asc' | 'desc' } | null }
 
 export function SpacePage({ params }: { params: Record<string, string> }) {
   const { t } = useT()
@@ -25,6 +25,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const [assignee, setAssignee] = useState('')
   const [priority, setPriority] = useState('')
   const [label, setLabel] = useState('')
+  const [cycle, setCycle] = useState('')
   const [sort, setSort] = useState<{ key: string; direction: 'asc' | 'desc' } | undefined>()
   const [page, setPage] = useState(1)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -41,19 +42,21 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     setAssignee(f?.assignee ?? '')
     setPriority(f?.priority ?? '')
     setLabel(f?.label ?? '')
+    setCycle(f?.cycle ?? '')
     setSort(f?.sort ?? undefined)
     setPage(1)
     setApplied(id)
   }, [last.ready, last.saved, id, applied])
   useEffect(() => {
     if (applied !== id) return
-    const now: Filters = { group, stage, assignee, priority, label, sort: sort ?? null }
+    const now: Filters = { group, stage, assignee, priority, label, cycle, sort: sort ?? null }
     const was = last.saved
-    const same = (was?.group ?? 'board') === group && (was?.stage ?? '') === stage && (was?.assignee ?? '') === assignee && (was?.priority ?? '') === priority && (was?.label ?? '') === label && was?.sort?.key === sort?.key && was?.sort?.direction === sort?.direction
+    const same = (was?.group ?? 'board') === group && (was?.stage ?? '') === stage && (was?.assignee ?? '') === assignee && (was?.priority ?? '') === priority && (was?.label ?? '') === label && (was?.cycle ?? '') === cycle && was?.sort?.key === sort?.key && was?.sort?.direction === sort?.direction
     if (!same) last.save(now)
-  }, [applied, id, group, stage, assignee, priority, label, sort])
+  }, [applied, id, group, stage, assignee, priority, label, cycle, sort])
   const stages = useCollection(app, 'stages', { where: { space: id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
   const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
+  const cycles = useCollection(app, 'cycles', { where: { space: id, archived: null }, orderBy: { field: 'start', direction: 'desc' }, limit: 100 }).items as unknown as Cycle[]
   const list = useReadAction<TaskList>(
     app,
     'listTasks',
@@ -66,6 +69,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           ...(assignee ? { assignee } : {}),
           ...(priority ? { priority: Number(priority) } : {}),
           ...(label ? { label } : {}),
+          ...(cycle ? { cycle } : {}),
           ...(sort && ORDER[sort.key] ? { orderBy: ORDER[sort.key] } : {}),
           ...(group === 'board' ? {} : phone ? { limit: Math.min(PAGE_SIZE * page, PHONE_MAX) } : { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
         }
@@ -82,6 +86,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     setPage(1)
   }
   const space = list.data?.space
+  const estimates = useEstimates(space)
   if (!space) {
     return <Page title={t('space')}>{list.loading ? null : <EmptyState icon="search" title={t('notFound')} description={t('notFoundText')} />}</Page>
   }
@@ -107,7 +112,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           <Button variant="primary" icon="add" disabled={!!space.archived} onPress={() => setCreating(true)}>
             {t('newTask')}
           </Button>
-          <Menu icon="more" label={t('space')} variant="ghost" items={[{ id: 'settings', label: t('settings'), icon: 'settings' }, { id: 'share', label: t('share'), icon: 'share', share: { path: `/spaces/${space.id}`, title: space.name } }]} onSelect={(a) => a === 'settings' && navigate(`/spaces/${space.id}/settings`)} />
+          <Menu icon="more" label={t('space')} variant="ghost" items={[...(space.cycles ? [{ id: 'cycles', label: t('cycles'), icon: 'calendar' as const }] : []), { id: 'settings', label: t('settings'), icon: 'settings' }, { id: 'share', label: t('share'), icon: 'share', share: { path: `/spaces/${space.id}`, title: space.name } }]} onSelect={(a) => (a === 'settings' || a === 'cycles') && navigate(`/spaces/${space.id}/${a}`)} />
         </>
       }
     >
@@ -133,7 +138,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
               person: task.assignee ?? undefined,
               date: task.due ?? undefined,
               level: task.priority >= 2 ? priorityLevels(t)[String(task.priority)] : undefined,
-              tags: (task.labels ?? []).flatMap((l) => labels.find((x) => x.id === l)?.name ?? []),
+              tags: [estimateText(estimates.find((e) => e.id === task.estimate), t) ?? [], ...(task.labels ?? []).map((l) => labels.find((x) => x.id === l)?.name ?? [])].flat(),
             })),
           }))}
           cardMenu={space.archived ? [] : [{ id: 'archive', label: t('archive'), icon: 'archive' }]}
@@ -158,6 +163,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
             setAssignee('')
             setPriority('')
             setLabel('')
+            setCycle('')
             setPage(1)
           }}
         >
@@ -165,6 +171,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           <Filter id="assignee" label={t('assignee')} kind="person" value={assignee} onChange={(v) => filter(setAssignee)(String(v ?? ''))} />
           <Filter id="priority" label={t('priority')} value={priority} options={priorityOptions(t)} onChange={(v) => filter(setPriority)(String(v ?? ''))} />
           <Filter id="label" label={t('labels')} value={label} searchable options={labels.map((l) => ({ value: l.id, label: l.name }))} onChange={(v) => filter(setLabel)(String(v ?? ''))} />
+          {space.cycles ? <Filter id="cycle" label={t('cycle')} value={cycle} options={cycles.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => filter(setCycle)(String(v ?? ''))} /> : null}
         </FilterBar>
         {phone ? (
           <>

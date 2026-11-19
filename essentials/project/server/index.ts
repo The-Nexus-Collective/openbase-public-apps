@@ -6,9 +6,12 @@ import {
   BOARD_DAYS,
   CATEGORIES,
   CLOSED,
+  cycleStatus,
   DEFAULT_STAGES,
+  ESTIMATE_KINDS,
   GROUP_STATES,
   KEY,
+  MAX_ESTIMATES,
   MAX_STAGES,
   OPEN,
   TASK_GROUPS,
@@ -17,13 +20,21 @@ import {
   rankAfter,
   rankBetween,
   taskKey,
+  today,
+  TRANSFER_BATCH,
   type Board,
+  type Burndown,
+  type Cycle,
+  type CycleDetail,
+  type CycleList,
   type Category,
   type Comment,
+  type Estimate,
   type FileRef,
   type KeyedTask,
   type Member,
   type PrivateSpace,
+  type Progress,
   type Space,
   type Stage,
   type Task,
@@ -34,6 +45,8 @@ import {
 type Ctx = ActionContext<typeof app extends AppDefinition<infer C> ? C : never>
 
 const COLUMN = 100
+const CYCLE_TASKS = 500
+const MAX_CHART_DAYS = 400
 const PAGE = 200
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -159,9 +172,9 @@ const createSpace = defineAction(
 const updateSpace = defineAction(
   app,
   {
-    description: 'Changes the name, the description or who sees a space (everyone in the workspace or only its members); for admins of the space',
+    description: 'Changes the name, the description, who sees a space (everyone in the workspace or only its members) or whether it plans in cycles; for admins of the space',
     effect: 'write',
-    input: { id: f.string({ required: true }), name: f.string({ maxLength: 80 }), description: f.text({ maxLength: 2000 }), private: f.boolean() },
+    input: { id: f.string({ required: true }), name: f.string({ maxLength: 80 }), description: f.text({ maxLength: 2000 }), private: f.boolean(), cycles: f.boolean() },
   },
   async (input, ctx) => {
     const space = await spaceOf(ctx, input.id)
@@ -171,6 +184,7 @@ const updateSpace = defineAction(
       ...(input.name != null ? { name: trimmed(input.name, 'name') } : {}),
       ...(input.description != null ? { description: input.description || null } : {}),
       ...(input.private != null ? { open: !input.private } : {}),
+      ...(input.cycles != null ? { cycles: input.cycles || null } : {}),
     }
     return ctx.db.collection('spaces').update(space.id, patch, { expectedVersion: space.version })
   },
@@ -383,6 +397,48 @@ const removeStage = defineAction(
   },
 )
 
+const setEstimates = defineAction(
+  app,
+  {
+    description: `Sets how the tasks of a space are sized: points (numbers such as 1, 2, 3, 5, 8) or categories (names such as S, M, L), with up to ${MAX_ESTIMATES} values, or turns estimates off. Values left out are removed from the tasks that had them; turning off keeps them for later. For admins of the space`,
+    effect: 'write',
+    input: {
+      space: f.string({ required: true }),
+      kind: f.enum(ESTIMATE_KINDS, { description: 'Empty: estimates off' }),
+      values: f.json({ description: 'The values in order, e.g. ["1", "2", "3", "5", "8"] or ["S", "M", "L"]' }),
+    },
+  },
+  async (input, ctx) => {
+    const space = await spaceOf(ctx, input.space)
+    await requireSpaceAdmin(ctx, space)
+    writable(space)
+    if (!input.kind) return ctx.db.collection('spaces').update(space.id, { estimates: null }, { expectedVersion: space.version })
+    const raw = Array.isArray(input.values) ? (input.values as unknown[]) : []
+    const names = [...new Set(raw.map((v) => (typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim() : '')))]
+    if (!names.length || names.length > MAX_ESTIMATES || names.length !== raw.length || names.some((n) => !n || n.length > 20)) {
+      throw invalid(`values is a list of 1 to ${MAX_ESTIMATES} different values of up to 20 characters`)
+    }
+    const points = input.kind === 'points'
+    if (points && names.some((n) => !/^\d+(\.\d+)?$/.test(n) || Number(n) > 1000)) throw invalid('Points are numbers from 0 to 1000')
+    const ordered = points ? [...names].sort((a, b) => Number(a) - Number(b)) : names
+    const existing = (await ctx.db.collection('estimates').list({ where: { space: space.id }, limit: MAX_ESTIMATES * 2 })) as unknown as Estimate[]
+    for (const e of existing) if (!ordered.includes(e.name)) await ctx.db.collection('estimates').delete(e.id)
+    for (const [i, name] of ordered.entries()) {
+      const was = existing.find((e) => e.name === name)
+      const data = { position: i + 1, points: points ? Number(name) : null }
+      if (!was) await ctx.db.collection('estimates').insert({ space: space.id, name, ...data })
+      else if (was.position !== data.position || (was.points ?? null) !== data.points) await ctx.db.collection('estimates').update(was.id, data)
+    }
+    return space.estimates === input.kind ? space : ctx.db.collection('spaces').update(space.id, { estimates: input.kind }, { expectedVersion: space.version })
+  },
+)
+
+async function estimateIn(ctx: Ctx, space: Space, id: string): Promise<string> {
+  const estimate = (await ctx.db.collection('estimates').get(id)) as unknown as Estimate | null
+  if (!space.estimates || !estimate || estimate.space !== space.id) throw invalid('estimate names an estimate value of the task\'s space')
+  return estimate.id
+}
+
 async function editable(ctx: Ctx, spaceId: string): Promise<Space> {
   const space = await spaceOf(ctx, spaceId)
   writable(space)
@@ -402,12 +458,16 @@ const createTask = defineAction(
       assignee: f.person(),
       priority: f.number({ integer: true, min: 0, max: 4, description: '0 none, 1 low, 2 medium, 3 high, 4 urgent' }),
       labels: f.json({ description: 'Ids of labels, e.g. ["…"]' }),
+      estimate: f.string({ description: 'Id of an estimate value of the space' }),
+      cycle: f.string({ description: 'Id of a cycle of the space that is not completed' }),
       due: f.date(),
       parent: f.string({ description: 'Id of the task this one is a subtask of' }),
     },
   },
   async (input, ctx) => {
     const space = await editable(ctx, input.space)
+    const estimate = input.estimate ? await estimateIn(ctx, space, input.estimate) : null
+    const cycle = input.cycle ? await cycleIn(ctx, space, input.cycle) : null
     const stages = await stagesOf(ctx, space.id)
     const stage = input.stage ? stages.find((s) => s.id === input.stage) : (stages.find((s) => s.category === 'todo') ?? stages[0])
     if (!stage) throw invalid('stage names a stage of the space')
@@ -430,6 +490,8 @@ const createTask = defineAction(
       ...(input.due ? { due: input.due } : {}),
       ...(input.parent ? { parent: input.parent } : {}),
       ...(input.labels != null ? { labels: idList(input.labels, 'labels', 100) } : {}),
+      ...(estimate ? { estimate } : {}),
+      ...(cycle ? { cycle } : {}),
       ...closing(null, stage.category),
       ...(ctx.user.agent ? { viaAgent: true } : {}),
     }))) as unknown as Task
@@ -442,7 +504,7 @@ const createTask = defineAction(
 const updateTask = defineAction(
   app,
   {
-    description: 'Changes the title, description, assignee, priority, labels or due date of a task. Name a field in clear to empty it (assignee, due, description). The new assignee is told',
+    description: 'Changes the title, description, assignee, priority, labels, estimate, cycle or due date of a task. Name a field in clear to empty it (assignee, due, description, estimate, cycle). The new assignee is told',
     effect: 'write',
     input: {
       id: f.string({ required: true }),
@@ -451,6 +513,8 @@ const updateTask = defineAction(
       assignee: f.person(),
       priority: f.number({ integer: true, min: 0, max: 4 }),
       labels: f.json({ description: 'Ids of all labels the task has afterwards' }),
+      estimate: f.string({ description: 'Id of an estimate value of the space' }),
+      cycle: f.string({ description: 'Id of a cycle of the space that is not completed' }),
       due: f.date(),
       clear: f.json({ description: 'Fields to empty, e.g. ["assignee", "due"]' }),
     },
@@ -459,7 +523,9 @@ const updateTask = defineAction(
     const task = await taskOf(ctx, input.id)
     const space = await editable(ctx, task.space)
     const clear = Array.isArray(input.clear) ? (input.clear as unknown[]) : []
-    if (clear.some((c) => c !== 'assignee' && c !== 'due' && c !== 'description')) throw invalid('clear names assignee, due or description')
+    if (clear.some((c) => c !== 'assignee' && c !== 'due' && c !== 'description' && c !== 'estimate' && c !== 'cycle')) throw invalid('clear names assignee, due, description, estimate or cycle')
+    const estimate = clear.includes('estimate') ? null : input.estimate ? await estimateIn(ctx, space, input.estimate) : undefined
+    const cycle = clear.includes('cycle') ? null : input.cycle && input.cycle !== task.cycle ? await cycleIn(ctx, space, input.cycle) : undefined
     const assignee = clear.includes('assignee') ? null : input.assignee
     const patch = {
       ...(input.title != null ? { title: trimmed(input.title, 'title') } : {}),
@@ -468,6 +534,8 @@ const updateTask = defineAction(
       ...(assignee && !(task.subscribers ?? []).includes(assignee) ? { subscribers: [...(task.subscribers ?? []), assignee] } : {}),
       ...(input.priority != null ? { priority: input.priority } : {}),
       ...(input.labels != null ? { labels: idList(input.labels, 'labels', 100) } : {}),
+      ...(estimate !== undefined ? { estimate } : {}),
+      ...(cycle !== undefined ? { cycle } : {}),
       ...(clear.includes('due') ? { due: null } : input.due != null ? { due: input.due } : {}),
     }
     const next = (await ctx.db.collection('tasks').update(task.id, patch, { expectedVersion: task.version })) as unknown as Task
@@ -544,7 +612,7 @@ const moveToSpace = defineAction(
     const out = await ranked(async () => ctx.db.atomic({
       operations: [
         { op: 'insert', collection: 'aliases', data: { task: task.id, key: oldKey } },
-        { op: 'update', collection: 'tasks', id: task.id, expectedVersion: task.version, patch: { space: to.id, stage: stage.id, state: stage.category, rank: rankAfter(await lastRank(ctx, stage.id)), ...closing(task.state, stage.category) } },
+        { op: 'update', collection: 'tasks', id: task.id, expectedVersion: task.version, patch: { space: to.id, stage: stage.id, state: stage.category, rank: rankAfter(await lastRank(ctx, stage.id)), estimate: null, cycle: null, ...closing(task.state, stage.category) } },
       ],
     }))
     return { id: task.id, key: taskKey(to.key, (out.results[1] as unknown as Task).number) }
@@ -643,6 +711,241 @@ const removeAttachment = defineAction(
   },
 )
 
+async function cycleOf(ctx: Ctx, id: string): Promise<Cycle> {
+  const cycle = (await ctx.db.collection('cycles').get(id)) as unknown as Cycle | null
+  if (!cycle) throw notFound('cycle')
+  return cycle
+}
+
+async function planning(ctx: Ctx, spaceId: string): Promise<Space> {
+  const space = await editable(ctx, spaceId)
+  if (!space.cycles) throw conflict('The space does not plan in cycles; an admin of the space turns them on in its settings')
+  return space
+}
+
+async function cycleIn(ctx: Ctx, space: Space, id: string): Promise<string> {
+  const cycle = (await ctx.db.collection('cycles').get(id)) as unknown as Cycle | null
+  if (!space.cycles || !cycle || cycle.space !== space.id) throw invalid('cycle names a cycle of the task\'s space')
+  if (cycleStatus(cycle) === 'completed') throw conflict('A completed cycle takes no more tasks')
+  return cycle.id
+}
+
+async function dated(ctx: Ctx, space: string, self: string | null, start: string | null, end: string | null): Promise<void> {
+  if (!start !== !end) throw invalid('A cycle has both a start and an end date, or neither')
+  if (!start || !end) return
+  if (start > end) throw invalid('A cycle ends on or after the day it starts')
+  if (end < today()) throw invalid('A cycle ends today or later')
+  const others = (await ctx.db.collection('cycles').list({ where: { space, start: { lte: end }, end: { gte: start } }, limit: 50 })) as unknown as Cycle[]
+  const clash = others.find((c) => c.id !== self && cycleStatus(c) !== 'completed')
+  if (clash) throw conflict(`The dates overlap with ${clash.name}`)
+}
+
+async function progressOf(ctx: Ctx, space: Space, cycles: string[]): Promise<Map<string, Progress>> {
+  const sums = new Map<string, [number, number, number, number]>(cycles.map((id) => [id, [0, 0, 0, 0]]))
+  if (cycles.length) {
+    const points = new Map(((await ctx.db.collection('estimates').list({ where: { space: space.id }, limit: MAX_ESTIMATES * 2 })) as unknown as Estimate[]).map((e) => [e.id, e.points ?? 0]))
+    const rows = await ctx.db.collection('tasks').balance({ sum: ['priority'], groupBy: ['cycle', 'state', 'estimate'], where: { space: space.id, archived: null, cycle: { in: cycles } } })
+    for (const row of rows) {
+      const s = sums.get(String(row.group.cycle))
+      if (!s || row.group.state === 'cancelled') continue
+      const weight = (space.estimates === 'points' && row.group.estimate ? (points.get(String(row.group.estimate)) ?? 0) : 0) * row.count
+      const done = row.group.state === 'done' ? 1 : 0
+      sums.set(String(row.group.cycle), [s[0] + row.count, s[1] + done * row.count, s[2] + weight, s[3] + done * weight])
+    }
+  }
+  return new Map([...sums].map(([id, [total, done, points, donePoints]]) => [id, { total, done, points, donePoints }]))
+}
+
+const createCycle = defineAction(
+  app,
+  {
+    description: 'Plans a cycle in a space: a name and a start and end date that overlap no other cycle of the space that is not completed. Without dates it is a draft. The space plans in cycles',
+    effect: 'write',
+    input: { space: f.string({ required: true }), name: f.string({ required: true, maxLength: 80 }), description: f.text({ maxLength: 2000 }), start: f.date(), end: f.date() },
+  },
+  async (input, ctx) => {
+    const space = await planning(ctx, input.space)
+    await dated(ctx, space.id, null, input.start ?? null, input.end ?? null)
+    return ctx.db.collection('cycles').insert({
+      space: space.id,
+      name: trimmed(input.name, 'name'),
+      ...(input.description ? { description: input.description } : {}),
+      ...(input.start && input.end ? { start: input.start, end: input.end } : {}),
+    })
+  },
+)
+
+const updateCycle = defineAction(
+  app,
+  {
+    description: 'Changes the name, description or dates of a cycle that is not completed; clear names dates or description to empty them. The dates overlap no other cycle of the space that is not completed',
+    effect: 'write',
+    input: { id: f.string({ required: true }), name: f.string({ maxLength: 80 }), description: f.text({ maxLength: 2000 }), start: f.date(), end: f.date(), clear: f.json({ description: 'Fields to empty, e.g. ["dates"]' }) },
+  },
+  async (input, ctx) => {
+    const cycle = await cycleOf(ctx, input.id)
+    await planning(ctx, cycle.space)
+    if (cycleStatus(cycle) === 'completed') throw conflict('Completed cycles are not editable')
+    const clear = Array.isArray(input.clear) ? (input.clear as unknown[]) : []
+    if (clear.some((c) => c !== 'dates' && c !== 'description')) throw invalid('clear names dates or description')
+    const start = clear.includes('dates') ? null : (input.start ?? cycle.start ?? null)
+    const end = clear.includes('dates') ? null : (input.end ?? cycle.end ?? null)
+    if (start !== (cycle.start ?? null) || end !== (cycle.end ?? null)) await dated(ctx, cycle.space, cycle.id, start, end)
+    return ctx.db.collection('cycles').update(
+      cycle.id,
+      {
+        ...(input.name != null ? { name: trimmed(input.name, 'name') } : {}),
+        ...(clear.includes('description') ? { description: null } : input.description != null ? { description: input.description } : {}),
+        start,
+        end,
+      },
+      { expectedVersion: cycle.version },
+    )
+  },
+)
+
+const startCycle = defineAction(
+  app,
+  { description: 'Starts the next upcoming cycle of a space today, before its start date; only while no other cycle is active', effect: 'write', input: { id: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const cycle = await cycleOf(ctx, input.id)
+    await planning(ctx, cycle.space)
+    if (cycleStatus(cycle) !== 'upcoming') throw conflict('Only an upcoming cycle starts early')
+    const all = (await ctx.db.collection('cycles').list({ where: { space: cycle.space, archived: null, start: { lte: cycle.start! } }, limit: 500 })) as unknown as Cycle[]
+    if (all.some((c) => cycleStatus(c) === 'active')) throw conflict('Another cycle is active; complete it first')
+    if (all.some((c) => c.id !== cycle.id && cycleStatus(c) === 'upcoming')) throw conflict('Only the next upcoming cycle starts early')
+    return ctx.db.collection('cycles').update(cycle.id, { start: today() }, { expectedVersion: cycle.version })
+  },
+)
+
+const completeCycle = defineAction(
+  app,
+  {
+    description: 'Completes the active cycle of a space today, before its end date. Its unfinished tasks stay in it and keep their stages; transferCycle moves them to another cycle',
+    effect: 'write',
+    input: { id: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    const cycle = await cycleOf(ctx, input.id)
+    await planning(ctx, cycle.space)
+    if (cycleStatus(cycle) !== 'active') throw conflict('Only the active cycle is completed early')
+    const day = today()
+    return ctx.db.collection('cycles').update(cycle.id, { completedAt: new Date().toISOString(), ...(cycle.end && cycle.end > day ? { end: day } : {}) }, { expectedVersion: cycle.version })
+  },
+)
+
+const transferCycle = defineAction(
+  app,
+  {
+    description: `Moves the unfinished tasks (backlog, to do, in progress) of a completed cycle to an active, upcoming or draft cycle of the same space, ${TRANSFER_BATCH} per call; says how many are left. Done once per cycle`,
+    effect: 'write',
+    input: { from: f.string({ required: true }), to: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    const from = await cycleOf(ctx, input.from)
+    const space = await planning(ctx, from.space)
+    if (cycleStatus(from) !== 'completed') throw conflict('Only a completed cycle hands on its unfinished tasks')
+    if (from.transferred) throw conflict('The unfinished tasks of this cycle were transferred already')
+    const to = await cycleIn(ctx, space, input.to)
+    if (to === from.id) throw invalid('to names another cycle')
+    const where = { cycle: from.id, state: { in: [...OPEN] } }
+    const batch = (await ctx.db.collection('tasks').list({ where, limit: TRANSFER_BATCH })) as unknown as Task[]
+    for (const t of batch) await ctx.db.collection('tasks').update(t.id, { cycle: to })
+    const left = await ctx.db.collection('tasks').count(where)
+    if (!left) await ctx.db.collection('cycles').update(from.id, { transferred: true })
+    return { moved: batch.length, left }
+  },
+)
+
+const deleteCycle = defineAction(
+  app,
+  { description: 'Deletes a cycle that is not completed; its tasks stay in the space without a cycle. For admins of the space and the person who planned it', effect: 'write', input: { id: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const cycle = await cycleOf(ctx, input.id)
+    const space = await editable(ctx, cycle.space)
+    if (cycleStatus(cycle) === 'completed') throw conflict('A completed cycle is archived, not deleted')
+    if (cycle.createdBy !== ctx.user.id) await requireSpaceAdmin(ctx, space)
+    await ctx.db.collection('cycles').delete(cycle.id)
+    return { deleted: true }
+  },
+)
+
+const archiveCycle = defineAction(
+  app,
+  { description: 'Archives a completed cycle, taking it off the list of cycles, or brings it back', effect: 'write', input: { id: f.string({ required: true }), archived: f.boolean({ required: true }) } },
+  async (input, ctx) => {
+    const cycle = await cycleOf(ctx, input.id)
+    await editable(ctx, cycle.space)
+    if (cycleStatus(cycle) !== 'completed') throw conflict('Only completed cycles are archived')
+    return ctx.db.collection('cycles').update(cycle.id, { archived: input.archived ? true : null }, { expectedVersion: cycle.version })
+  },
+)
+
+const listCycles = defineAction(
+  app,
+  {
+    description: 'The cycles of a space with their status (draft, upcoming, active, completed) and progress: tasks and points done out of all but cancelled ones. Archived cycles only when asked for',
+    effect: 'read',
+    input: { space: f.string({ required: true }), archived: f.boolean() },
+  },
+  async (input, ctx): Promise<CycleList> => {
+    const space = await spaceOf(ctx, input.space)
+    const rows = (await ctx.db.collection('cycles').list({ where: { space: space.id, archived: input.archived ? true : null }, orderBy: { field: 'start', direction: 'desc' }, limit: 200 })) as unknown as Cycle[]
+    const progress = new Map<string, Progress>()
+    for (let i = 0; i < rows.length; i += 50) for (const [k, v] of await progressOf(ctx, space, rows.slice(i, i + 50).map((c) => c.id))) progress.set(k, v)
+    return { space, cycles: rows.map((cycle) => ({ cycle, status: cycleStatus(cycle), progress: progress.get(cycle.id)! })) }
+  },
+)
+
+function burndown(cycle: Cycle, tasks: Task[], points: Map<string, number>, withPoints: boolean): Burndown | null {
+  if (!cycle.start || !cycle.end) return null
+  const days: string[] = []
+  for (let d = new Date(`${cycle.start}T00:00:00Z`); days.length < MAX_CHART_DAYS; d = new Date(d.getTime() + 86_400_000)) {
+    const day = d.toISOString().slice(0, 10)
+    if (day > cycle.end) break
+    days.push(day)
+  }
+  const now = today()
+  const scope = tasks.filter((t) => t.state !== 'cancelled')
+  const left = (day: string, weight: (t: Task) => number) =>
+    day > now ? null : scope.reduce((sum, t) => (t.state === 'done' && (t.closedAt ?? cycle.start!).slice(0, 10) <= day ? sum : sum + weight(t)), 0)
+  return {
+    days,
+    tasks: days.map((d) => left(d, () => 1)),
+    points: withPoints ? days.map((d) => left(d, (t) => (t.estimate ? (points.get(t.estimate) ?? 0) : 0))) : [],
+  }
+}
+
+const cycleDetail = defineAction(
+  app,
+  {
+    description: `A cycle with its status, progress, its tasks with their keys (up to ${CYCLE_TASKS}), how many are unfinished, and per day from start to end the tasks and points not yet done`,
+    effect: 'read',
+    input: { id: f.string({ required: true }) },
+  },
+  async (input, ctx): Promise<CycleDetail> => {
+    const cycle = await cycleOf(ctx, input.id)
+    const space = await spaceOf(ctx, cycle.space)
+    const [rows, open, estimates, progress] = await Promise.all([
+      ctx.db.collection('tasks').list({ where: { cycle: cycle.id, archived: null }, orderBy: { field: 'rank', direction: 'asc' }, limit: CYCLE_TASKS }),
+      ctx.db.collection('tasks').count({ cycle: cycle.id, state: { in: [...OPEN] } }),
+      ctx.db.collection('estimates').list({ where: { space: space.id }, limit: MAX_ESTIMATES * 2 }),
+      progressOf(ctx, space, [cycle.id]),
+    ])
+    const tasks = rows as unknown as Task[]
+    const points = new Map((estimates as unknown as Estimate[]).map((e) => [e.id, e.points ?? 0]))
+    return {
+      cycle,
+      status: cycleStatus(cycle),
+      progress: progress.get(cycle.id)!,
+      space,
+      open,
+      tasks: tasks.map((task) => ({ task, key: taskKey(space.key, task.number) })),
+      burndown: burndown(cycle, tasks, points, space.estimates === 'points'),
+    }
+  },
+)
+
 const board = defineAction(
   app,
   {
@@ -688,7 +991,7 @@ const listTasks = defineAction(
   app,
   {
     description:
-      'Tasks of a space for its list, 200 per page. group narrows to active (to do and in progress), backlog, closed (done and cancelled) or all; further filters are stage, state, assignee, priority, label, text in the title and a due date up to a day. Ordered by rank, priority (then due date), due date or last change. Archived tasks are left out unless asked for',
+      'Tasks of a space for its list, 200 per page. group narrows to active (to do and in progress), backlog, closed (done and cancelled) or all; further filters are stage, state, assignee, priority, label, cycle, text in the title and a due date up to a day. Ordered by rank, priority (then due date), due date or last change. Archived tasks are left out unless asked for',
     effect: 'read',
     input: {
       space: f.string({ required: true }),
@@ -701,6 +1004,7 @@ const listTasks = defineAction(
       unassigned: f.boolean(),
       priority: f.number({ integer: true, min: 0, max: 4 }),
       label: f.string(),
+      cycle: f.string(),
       archived: f.boolean(),
       orderBy: f.enum(['rank', 'priority', 'due', 'updatedAt'] as const),
       offset: f.number({ integer: true, min: 0 }),
@@ -719,6 +1023,7 @@ const listTasks = defineAction(
       ...(input.unassigned ? { assignee: null } : input.assignee ? { assignee: input.assignee } : {}),
       ...(input.priority != null ? { priority: input.priority } : {}),
       ...(input.label ? { labels: input.label } : {}),
+      ...(input.cycle ? { cycle: input.cycle } : {}),
     }
     const order = input.orderBy ?? 'rank'
     const rows = (await ctx.db.collection('tasks').list({
@@ -782,6 +1087,16 @@ export default createWorker(app, {
     moveStage,
     emptyStage,
     removeStage,
+    setEstimates,
+    createCycle,
+    updateCycle,
+    startCycle,
+    completeCycle,
+    transferCycle,
+    deleteCycle,
+    archiveCycle,
+    listCycles,
+    cycleDetail,
     createTask,
     updateTask,
     moveTask,

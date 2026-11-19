@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Page, PeopleField, Section, Select, Sortable, SortableItem, Stack, Switch, Text, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Page, PeopleField, Section, SegmentedControl, Select, Sortable, SortableItem, Stack, Switch, Text, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { CATEGORIES, type Category, type Member, type Stage, type TaskList } from '../../shared/project'
-import { useT } from '../i18n'
+import { CATEGORIES, ESTIMATE_PRESETS, MAX_ESTIMATES, type Category, type Estimate, type EstimateKind, type Member, type Space, type Stage, type TaskList } from '../../shared/project'
+import { useT, type Key } from '../i18n'
 import { attempt, CATEGORY_KEYS, stageOptions } from '../project'
 
 function Stages({ space, stages }: { space: string; stages: Stage[] }) {
@@ -92,6 +92,59 @@ function Stages({ space, stages }: { space: string; stages: Stage[] }) {
   )
 }
 
+const PRESET_KEYS: Record<string, Key> = { linear: 'presetLinear', fibonacci: 'presetFibonacci', squares: 'presetSquares', tshirt: 'presetTshirt', difficulty: 'presetDifficulty' }
+
+function Estimates({ space }: { space: Space }) {
+  const { t } = useT()
+  const values = useCollection(app, 'estimates', { where: { space: space.id }, orderBy: { field: 'position', direction: 'asc' }, limit: MAX_ESTIMATES * 2 }).items as unknown as Estimate[]
+  const set = useAction(app, 'setEstimates')
+  const [kind, setKind] = useState<EstimateKind | '' | null>(null)
+  const [text, setText] = useState<string | null>(null)
+  const current = values.map((v) => v.name).join(', ')
+  const chosen = kind ?? space.estimates ?? ''
+  const shown = text ?? (chosen && chosen === space.estimates ? current : '')
+  const presets = chosen ? ESTIMATE_PRESETS[chosen] : {}
+  const preset = Object.entries(presets).find(([, v]) => v.join(', ') === shown)?.[0] ?? 'custom'
+  const list = shown.split(',').map((v) => v.trim()).filter(Boolean)
+  const changed = chosen !== (space.estimates ?? '') || (!!chosen && shown !== current)
+  const save = () =>
+    void attempt(set.run({ space: space.id, ...(chosen ? { kind: chosen, values: list } : {}) }), t).then((ok) => {
+      if (!ok) return
+      setKind(null)
+      setText(null)
+    })
+  return (
+    <Section title={t('estimates')} description={t('estimatesText')}>
+      <Form onSubmit={save}>
+        <SegmentedControl
+          label={t('estimates')}
+          value={chosen}
+          options={[{ value: '', label: t('estimatesOff') }, { value: 'points', label: t('estimatePoints') }, { value: 'categories', label: t('estimateCategories') }]}
+          onChange={(v) => {
+            const next = v as EstimateKind | ''
+            setKind(next)
+            setText(next && next === space.estimates ? current : next ? Object.values(ESTIMATE_PRESETS[next])[0]!.join(', ') : '')
+          }}
+        />
+        {chosen ? (
+          <>
+            <Select
+              label={t('startFrom')}
+              value={preset}
+              options={[...Object.keys(presets).map((p) => ({ value: p, label: t(PRESET_KEYS[p]!) })), { value: 'custom', label: t('presetCustom') }]}
+              onChange={(p) => presets[p] && setText(presets[p].join(', '))}
+            />
+            <TextField label={t('estimateValues')} value={shown} onChange={setText} description={t('estimateValuesText')} />
+          </>
+        ) : null}
+        <Button type="submit" variant="primary" disabled={!changed || (!!chosen && !list.length)} loading={set.loading}>
+          {t('save')}
+        </Button>
+      </Form>
+    </Section>
+  )
+}
+
 function Members({ space, owners, admin }: { space: string; owners: string[]; admin: boolean }) {
   const { t } = useT()
   const me = useMe(app).user?.id
@@ -168,12 +221,14 @@ export function SpaceSettingsPage({ params }: { params: Record<string, string> }
             </Button>
           </Form>
           <Switch label={t('privateSpace')} description={t('privateHelp')} checked={!space.open} disabled={!!space.archived} onChange={(secret) => void attempt(update.run({ id: space.id, private: secret }), t)} />
+          <Switch label={t('planInCycles')} description={t('planInCyclesText')} checked={!!space.cycles} disabled={!!space.archived} onChange={(on) => void attempt(update.run({ id: space.id, cycles: on }), t)} />
           <Button variant={space.archived ? 'secondary' : 'danger'} icon="archive" loading={archive.loading} onPress={() => void attempt(archive.run({ id: space.id, archived: !space.archived }), t)}>
             {t(space.archived ? 'unarchiveSpace' : 'archiveSpace')}
           </Button>
         </Section>
       ) : null}
       {admin && !space.archived ? <Stages space={space.id} stages={stages} /> : null}
+      {admin && !space.archived ? <Estimates space={space} /> : null}
       <Members space={space.id} owners={space.owners} admin={admin} />
     </Page>
   )

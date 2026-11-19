@@ -1,5 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
-import { CATEGORIES } from './shared/project'
+import { CATEGORIES, ESTIMATE_KINDS } from './shared/project'
 
 export const spaces = defineCollection({
   label: 'Spaces',
@@ -15,6 +15,26 @@ export const spaces = defineCollection({
     archived: f.boolean({ label: 'Archived: kept to read, no changes' }),
     owners: f.people({ required: true, label: 'The owner: one admin of the space who cannot be removed' }),
     project: f.string({ maxLength: 64, label: 'The Openbase project the space is attached to; its tasks show there' }),
+    estimates: f.enum(ESTIMATE_KINDS, { label: 'How tasks are sized: points or categories; empty: no estimates' }),
+    cycles: f.boolean({ label: 'The space plans its work in cycles' }),
+  },
+})
+
+export const cycles = defineCollection({
+  label: 'Cycles',
+  classification: 'internal',
+  access: { read: ['app'], write: ['app'], inherit: ['space'] },
+  imports: true,
+  opens: '/cycles/:id',
+  fields: {
+    space: f.ref('spaces', { required: true, label: 'Space' }),
+    name: f.string({ required: true, maxLength: 80, search: true, label: 'Name, e.g. Sprint 12' }),
+    description: f.text({ maxLength: 2000, label: 'What the cycle is for' }),
+    start: f.date({ label: 'First day; without dates the cycle is a draft' }),
+    end: f.date({ label: 'Last day' }),
+    completedAt: f.datetime({ label: 'When it was completed before its last day' }),
+    archived: f.boolean({ label: 'Archived: a completed cycle off the list' }),
+    transferred: f.boolean({ label: 'Its unfinished tasks went to another cycle' }),
   },
 })
 
@@ -40,6 +60,19 @@ export const stages = defineCollection({
     name: f.string({ required: true, maxLength: 40, label: 'Name of the column, e.g. In review' }),
     category: f.enum(CATEGORIES, { required: true, label: 'What the stage means: backlog, to do, in progress, done or cancelled' }),
     position: f.number({ required: true, label: 'Order of the stages in the space, lowest first' }),
+  },
+})
+
+export const estimates = defineCollection({
+  label: 'Estimate values',
+  classification: 'internal',
+  access: { read: ['app'], write: ['app'], inherit: ['space'] },
+  unique: [['space', 'name']],
+  fields: {
+    space: f.ref('spaces', { required: true, label: 'Space' }),
+    name: f.string({ required: true, maxLength: 20, label: 'The value as shown, e.g. 5 or XL' }),
+    points: f.number({ min: 0, max: 1000, label: 'The points it counts for; only in a space sized by points' }),
+    position: f.number({ required: true, label: 'Order of the values, smallest first' }),
   },
 })
 
@@ -71,6 +104,8 @@ export const tasks = defineCollection({
     assignee: f.person({ label: 'Who does it' }),
     priority: f.number({ required: true, integer: true, min: 0, max: 4, label: 'Priority: 0 none, 1 low, 2 medium, 3 high, 4 urgent' }),
     labels: f.refs('labels', { onDelete: 'remove', label: 'Labels' }),
+    estimate: f.ref('estimates', { onDelete: 'nullify', label: 'Size of the work, one of the estimate values of the space' }),
+    cycle: f.ref('cycles', { onDelete: 'nullify', label: 'The cycle of its space the task is planned in' }),
     due: f.date({ label: 'Due date' }),
     parent: f.ref('tasks', { label: 'The task this one is a subtask of' }),
     rank: f.string({ required: true, maxLength: 120, label: 'Order within the stage, lowest first' }),
@@ -194,5 +229,5 @@ export default defineApp({
   surfaces: { 'project.panel': { title: 'Tasks' } },
   services: ['http'],
   roles: {},
-  collections: { spaces, members, stages, labels, tasks, aliases, comments, attachments, views, jiraSites, jiraImports, jiraPeople, jiraFiles },
+  collections: { spaces, members, stages, cycles, estimates, labels, tasks, aliases, comments, attachments, views, jiraSites, jiraImports, jiraPeople, jiraFiles },
 })

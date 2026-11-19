@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { useCollection, useMe } from '@openbase/app-sdk/react'
 import { notify, type SelectOption, type TableColumn, type Tone } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
-import { PRIORITIES, type Category, type Stage } from '../shared/project'
+import { MAX_ESTIMATES, PRIORITIES, type Category, type Estimate, type Space, type Stage } from '../shared/project'
 import type { Key, T } from './i18n'
 
 export const CATEGORY_KEYS: Record<Category, Key> = { backlog: 'backlog', todo: 'todo', started: 'inProgress', done: 'done', cancelled: 'cancelled' }
@@ -43,6 +43,17 @@ export function stageOptions(stages: Stage[]): SelectOption[] {
 
 export function stageTones(stages: Stage[]): Record<string, Tone> {
   return Object.fromEntries(stages.map((s) => [s.name, CATEGORY_TONES[s.category]]))
+}
+
+export function useEstimates(space: Space | null | undefined): Estimate[] {
+  const on = !!space?.estimates
+  const items = useCollection(app, 'estimates', { where: { space: space?.id ?? '' }, orderBy: { field: 'position', direction: 'asc' }, limit: MAX_ESTIMATES * 2 }).items as unknown as Estimate[]
+  return on ? items : []
+}
+
+export function estimateText(estimate: Estimate | undefined, t: T): string | undefined {
+  if (!estimate) return undefined
+  return estimate.points != null ? t('pointsShort', { n: estimate.name }) : estimate.name
 }
 
 export function useLastView<F extends Record<string, unknown>>(view: string) {

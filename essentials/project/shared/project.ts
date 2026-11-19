@@ -11,6 +11,29 @@ export const TASK_GROUPS = ['active', 'backlog', 'closed', 'all'] as const
 export type TaskGroup = (typeof TASK_GROUPS)[number]
 export const GROUP_STATES: Record<TaskGroup, readonly Category[]> = { active: ['todo', 'started'], backlog: ['backlog'], closed: ['done', 'cancelled'], all: CATEGORIES }
 
+export const ESTIMATE_KINDS = ['points', 'categories'] as const
+export type EstimateKind = (typeof ESTIMATE_KINDS)[number]
+export const MAX_ESTIMATES = 20
+export const ESTIMATE_PRESETS: Record<EstimateKind, Record<string, string[]>> = {
+  points: { linear: ['1', '2', '3', '4', '5', '6'], fibonacci: ['1', '2', '3', '5', '8', '13'], squares: ['1', '4', '9', '16', '25', '36'] },
+  categories: { tshirt: ['XS', 'S', 'M', 'L', 'XL', 'XXL'], difficulty: ['Easy', 'Medium', 'Hard', 'Very hard'] },
+}
+
+export const CYCLE_STATUSES = ['active', 'upcoming', 'completed'] as const
+export type CycleStatus = 'draft' | (typeof CYCLE_STATUSES)[number]
+export const TRANSFER_BATCH = 200
+
+export function today(): string {
+  return new Date().toISOString().slice(0, 10)
+}
+
+export function cycleStatus(cycle: Pick<Cycle, 'start' | 'end' | 'completedAt'>, on: string = today()): CycleStatus {
+  if (cycle.completedAt) return 'completed'
+  if (!cycle.start || !cycle.end) return 'draft'
+  if (cycle.end < on) return 'completed'
+  return cycle.start > on ? 'upcoming' : 'active'
+}
+
 export const DEFAULT_STAGES: ReadonlyArray<{ name: string; category: Category }> = [
   { name: 'Backlog', category: 'backlog' },
   { name: 'To do', category: 'todo' },
@@ -82,7 +105,14 @@ export function mentionsIn(text: string): string[] {
 }
 
 export type FileRef = { id: string; name: string; size: number; contentType: string }
-export type Space = { id: string; version: number; name: string; key: string; description?: string | null; open?: boolean | null; archived?: boolean | null; owners: string[]; project?: string | null }
+export type Space = { id: string; version: number; name: string; key: string; description?: string | null; open?: boolean | null; archived?: boolean | null; owners: string[]; project?: string | null; estimates?: EstimateKind | null; cycles?: boolean | null }
+export type Cycle = { id: string; version: number; createdBy?: string | null; space: string; name: string; description?: string | null; start?: string | null; end?: string | null; completedAt?: string | null; archived?: boolean | null; transferred?: boolean | null }
+export type Progress = { total: number; done: number; points: number; donePoints: number }
+export type CycleSummary = { cycle: Cycle; status: CycleStatus; progress: Progress }
+export type CycleList = { space: Space; cycles: CycleSummary[] }
+export type Burndown = { days: string[]; tasks: Array<number | null>; points: Array<number | null> }
+export type CycleDetail = CycleSummary & { space: Space; tasks: KeyedTask[]; burndown: Burndown | null; open: number }
+export type Estimate = { id: string; version: number; space: string; name: string; points?: number | null; position: number }
 export type Member = { id: string; version: number; space: string; person: string; role: 'admin' | 'member' }
 export type Stage = { id: string; version: number; space: string; name: string; category: Category; position: number }
 export type Task = {
@@ -99,6 +129,8 @@ export type Task = {
   assignee?: string | null
   priority: number
   labels?: string[] | null
+  estimate?: string | null
+  cycle?: string | null
   due?: string | null
   parent?: string | null
   rank: string

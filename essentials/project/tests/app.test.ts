@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { rankBetween, type Board, type Member, type PrivateSpace, type Stage, type Task, type TaskDetail, type TaskList } from '../shared/project'
+import { rankBetween, type Board, type Cycle, type CycleDetail, type CycleList, type Estimate, type Member, type PrivateSpace, type Stage, type Task, type TaskDetail, type TaskList } from '../shared/project'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -462,5 +462,174 @@ describe('comments and subscribers', () => {
     expect(await employee().collection('tasks').get(t.id)).toMatchObject({ viaAgent: true, createdBy: EMPLOYEE })
     const c = (await viaAgent.action('addComment', { task: t.id, text: 'Done by the assistant' })) as { id: string }
     expect(await employee().collection('comments').get(c.id)).toMatchObject({ viaAgent: true, author: EMPLOYEE })
+  })
+})
+
+describe('estimates', () => {
+  const values = async (s: Made) => ((await employee().collection('estimates').list({ where: { space: s.id }, orderBy: { field: 'position', direction: 'asc' } })) as unknown as Estimate[]).map((e) => [e.name, e.points ?? null])
+
+  it('[S35] an admin of a space sizes its tasks in points or categories; a value taken out leaves the tasks that had it', async () => {
+    const s = await space(employee())
+    await employee().action('setEstimates', { space: s.id, kind: 'points', values: ['8', '1', '3', '2', '5', '13'] })
+    expect(await values(s)).toEqual([['1', 1], ['2', 2], ['3', 3], ['5', 5], ['8', 8], ['13', 13]])
+    const byName = async (name: string) => ((await employee().collection('estimates').list({ where: { space: s.id, name } })) as unknown as Estimate[])[0]!.id
+    const big = await task(employee(), { space: s.id, title: 'Big', estimate: await byName('13') })
+    const small = await task(employee(), { space: s.id, title: 'Small' })
+    await employee().action('updateTask', { id: small.id, estimate: await byName('2') })
+    await employee().action('setEstimates', { space: s.id, kind: 'points', values: ['1', '2', '3', '5', '8'] })
+    expect(((await employee().collection('tasks').get(big.id)) as unknown as Task).estimate ?? null).toBeNull()
+    expect(((await employee().collection('tasks').get(small.id)) as unknown as Task).estimate).toBe(await byName('2'))
+    await employee().action('updateTask', { id: small.id, clear: ['estimate'] })
+    expect(((await employee().collection('tasks').get(small.id)) as unknown as Task).estimate ?? null).toBeNull()
+    await employee().action('setEstimates', { space: s.id, kind: 'categories', values: ['S', 'M', 'L'] })
+    expect(await values(s)).toEqual([['S', null], ['M', null], ['L', null]])
+    await employee().action('setEstimates', { space: s.id })
+    expect(((await employee().collection('spaces').get(s.id)) as unknown as { estimates?: string | null }).estimates ?? null).toBeNull()
+    expect(await values(s)).toHaveLength(3)
+  })
+
+  it('[S36] only admins of a space set its estimates, and a task takes only a value of its own space while estimates are on', async () => {
+    const s = await space(employee())
+    const other = await space(employee())
+    await employee().action('setMember', { space: s.id, person: COLLEAGUE, role: 'member' })
+    expect(await failure(colleague().action('setEstimates', { space: s.id, kind: 'points', values: ['1', '2'] }))).toMatchObject({ status: 403 })
+    expect(await failure(employee().action('setEstimates', { space: s.id, kind: 'points', values: ['1', 'two'] }))).toMatchObject({ status: 400 })
+    await employee().action('setEstimates', { space: s.id, kind: 'points', values: ['1', '2'] })
+    await employee().action('setEstimates', { space: other.id, kind: 'points', values: ['1', '2'] })
+    const foreign = ((await employee().collection('estimates').list({ where: { space: other.id } })) as unknown as Estimate[])[0]!.id
+    const t = await task(employee(), { space: s.id, title: 'Sized elsewhere' })
+    expect(await failure(employee().action('updateTask', { id: t.id, estimate: foreign }))).toMatchObject({ status: 400 })
+    await employee().action('setEstimates', { space: other.id })
+    const t2 = await task(employee(), { space: other.id, title: 'Estimates off' })
+    expect(await failure(employee().action('updateTask', { id: t2.id, estimate: foreign }))).toMatchObject({ status: 400 })
+  })
+})
+
+describe('cycles', () => {
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
+  const planned = async () => {
+    const s = await space(employee())
+    await employee().action('updateSpace', { id: s.id, cycles: true })
+    return s
+  }
+  const cycle = async (s: Made, name: string, start?: number, end?: number) =>
+    (await employee().action('createCycle', { space: s.id, name, ...(start !== undefined && end !== undefined ? { start: day(start), end: day(end) } : {}) })) as unknown as Cycle
+  const statuses = async (s: Made) => Object.fromEntries(((await employee().action('listCycles', { space: s.id })) as CycleList).cycles.map((c) => [c.cycle.name, c.status]))
+  const cycleOfTask = async (id: string) => ((await employee().collection('tasks').get(id)) as unknown as Task).cycle ?? null
+
+  it('[S37] a space that plans in cycles has drafts, upcoming and active cycles, by their dates', async () => {
+    const s = await planned()
+    await cycle(s, 'Someday')
+    await cycle(s, 'Now', -3, 10)
+    await cycle(s, 'Next', 11, 24)
+    expect(await statuses(s)).toEqual({ Someday: 'draft', Now: 'active', Next: 'upcoming' })
+    const later = await cycle(s, 'Later')
+    await employee().action('updateCycle', { id: later.id, start: day(25), end: day(38) })
+    expect((await statuses(s)).Later).toBe('upcoming')
+    await employee().action('updateCycle', { id: later.id, clear: ['dates'] })
+    expect((await statuses(s)).Later).toBe('draft')
+  })
+
+  it('[S38] cycles stay off until turned on, need both dates or none, end today or later and never overlap', async () => {
+    const s = await space(employee())
+    expect(await failure(employee().action('createCycle', { space: s.id, name: 'Off' }))).toMatchObject({ status: 409 })
+    await employee().action('updateSpace', { id: s.id, cycles: true })
+    expect(await failure(employee().action('createCycle', { space: s.id, name: 'Half', start: day(1) }))).toMatchObject({ status: 400 })
+    expect(await failure(employee().action('createCycle', { space: s.id, name: 'Past', start: day(-20), end: day(-10) }))).toMatchObject({ status: 400 })
+    expect(await failure(employee().action('createCycle', { space: s.id, name: 'Backwards', start: day(5), end: day(1) }))).toMatchObject({ status: 400 })
+    await cycle(s, 'First', 0, 13)
+    expect(await failure(employee().action('createCycle', { space: s.id, name: 'Overlap', start: day(13), end: day(20) }))).toMatchObject({ status: 409 })
+    const second = await cycle(s, 'Second', 14, 27)
+    expect(await failure(employee().action('updateCycle', { id: second.id, start: day(10) }))).toMatchObject({ status: 409 })
+  })
+
+  it('[S39] a task is in one cycle of its space at a time, and leaves it when the cycle is deleted or the task moves to another space', async () => {
+    const s = await planned()
+    const now = await cycle(s, 'Now', 0, 13)
+    const next = await cycle(s, 'Next', 14, 27)
+    const t = await task(employee(), { space: s.id, title: 'Planned', cycle: now.id })
+    expect(await cycleOfTask(t.id)).toBe(now.id)
+    await employee().action('updateTask', { id: t.id, cycle: next.id })
+    expect(await cycleOfTask(t.id)).toBe(next.id)
+    expect(((await employee().action('listTasks', { space: s.id, cycle: next.id })) as TaskList).tasks.map((x) => x.task.id)).toEqual([t.id])
+    await employee().action('deleteCycle', { id: next.id })
+    expect(await cycleOfTask(t.id)).toBeNull()
+    await employee().action('updateTask', { id: t.id, cycle: now.id })
+    const elsewhere = await space(employee())
+    await employee().action('moveToSpace', { id: t.id, space: elsewhere.id })
+    expect(await cycleOfTask(t.id)).toBeNull()
+    await employee().action('updateTask', { id: (await task(employee(), { space: s.id, title: 'Unplanned', cycle: now.id })).id, clear: ['cycle'] })
+  })
+
+  it('[S40] a task takes no cycle of another space and no completed cycle', async () => {
+    const s = await planned()
+    const other = await planned()
+    const foreign = await cycle(other, 'Theirs', 0, 13)
+    const done = await cycle(s, 'Done', 0, 13)
+    await employee().action('completeCycle', { id: done.id })
+    const t = await task(employee(), { space: s.id, title: 'Homeless' })
+    expect(await failure(employee().action('updateTask', { id: t.id, cycle: foreign.id }))).toMatchObject({ status: 400 })
+    expect(await failure(employee().action('updateTask', { id: t.id, cycle: done.id }))).toMatchObject({ status: 409 })
+    expect(await failure(employee().action('createTask', { space: s.id, title: 'Late', cycle: done.id }))).toMatchObject({ status: 409 })
+  })
+
+  it('[S41] the active cycle completes early, hands its unfinished tasks once to the next, which starts early; completed cycles are archived', async () => {
+    const s = await planned()
+    const now = await cycle(s, 'Now', -5, 8)
+    const next = await cycle(s, 'Next', 9, 22)
+    const open = await task(employee(), { space: s.id, title: 'Open', cycle: now.id })
+    const done = await task(employee(), { space: s.id, title: 'Done', cycle: now.id, stage: stageNamed(s, 'Done').id })
+    await employee().action('completeCycle', { id: now.id })
+    expect(await employee().collection('cycles').get(now.id)).toMatchObject({ end: day(0) })
+    expect(await statuses(s)).toMatchObject({ Now: 'completed', Next: 'upcoming' })
+    expect(await employee().collection('tasks').get(open.id)).toMatchObject({ cycle: now.id, state: 'todo' })
+    expect(await employee().action('transferCycle', { from: now.id, to: next.id })).toEqual({ moved: 1, left: 0 })
+    expect(await cycleOfTask(open.id)).toBe(next.id)
+    expect(await cycleOfTask(done.id)).toBe(now.id)
+    await employee().action('startCycle', { id: next.id })
+    expect(await employee().collection('cycles').get(next.id)).toMatchObject({ start: day(0) })
+    expect((await statuses(s)).Next).toBe('active')
+    await employee().action('archiveCycle', { id: now.id, archived: true })
+    expect(await statuses(s)).toEqual({ Next: 'active' })
+  })
+
+  it('[S42] only the next upcoming cycle starts early and only while none is active; completed cycles are not edited, deleted or transferred twice', async () => {
+    const s = await planned()
+    await employee().action('setMember', { space: s.id, person: COLLEAGUE, role: 'member' })
+    const now = await cycle(s, 'Now', 0, 6)
+    const next = await cycle(s, 'Next', 7, 13)
+    const after = await cycle(s, 'After', 14, 20)
+    const target = await cycle(s, 'Target')
+    expect(await failure(employee().action('startCycle', { id: next.id }))).toMatchObject({ status: 409 })
+    expect(await failure(employee().action('archiveCycle', { id: now.id, archived: true }))).toMatchObject({ status: 409 })
+    expect(await failure(colleague().action('deleteCycle', { id: target.id }))).toMatchObject({ status: 403 })
+    await task(employee(), { space: s.id, title: 'Open', cycle: now.id })
+    await employee().action('completeCycle', { id: now.id })
+    expect(await failure(employee().action('startCycle', { id: after.id }))).toMatchObject({ status: 409 })
+    expect(await failure(employee().action('updateCycle', { id: now.id, name: 'Renamed' }))).toMatchObject({ status: 409 })
+    expect(await failure(employee().action('deleteCycle', { id: now.id }))).toMatchObject({ status: 409 })
+    expect(await failure(employee().action('completeCycle', { id: now.id }))).toMatchObject({ status: 409 })
+    await employee().action('transferCycle', { from: now.id, to: target.id })
+    expect(await failure(employee().action('transferCycle', { from: now.id, to: next.id }))).toMatchObject({ status: 409 })
+  })
+
+  it('[S43] progress counts tasks and points done out of all but cancelled ones, and the burn-down shows what was left each day', async () => {
+    const s = await planned()
+    await employee().action('setEstimates', { space: s.id, kind: 'points', values: ['1', '3', '5'] })
+    const points = Object.fromEntries(((await employee().collection('estimates').list({ where: { space: s.id } })) as unknown as Estimate[]).map((e) => [e.name, e.id]))
+    const now = await cycle(s, 'Now', -2, 4)
+    await task(employee(), { space: s.id, title: 'Done', cycle: now.id, estimate: points['3'], stage: stageNamed(s, 'Done').id })
+    await task(employee(), { space: s.id, title: 'Open', cycle: now.id, estimate: points['5'] })
+    await task(employee(), { space: s.id, title: 'Small', cycle: now.id, estimate: points['1'] })
+    await task(employee(), { space: s.id, title: 'Dropped', cycle: now.id, estimate: points['5'], stage: stageNamed(s, 'Cancelled').id })
+    const listed = ((await employee().action('listCycles', { space: s.id })) as CycleList).cycles[0]!
+    expect(listed.progress).toEqual({ total: 3, done: 1, points: 9, donePoints: 3 })
+    const detail = (await employee().action('cycleDetail', { id: now.id })) as CycleDetail
+    expect(detail.progress).toEqual(listed.progress)
+    expect(detail.open).toBe(2)
+    expect(detail.tasks).toHaveLength(4)
+    expect(detail.burndown!.days).toEqual([-2, -1, 0, 1, 2, 3, 4].map(day))
+    expect(detail.burndown!.tasks).toEqual([3, 3, 2, null, null, null, null])
+    expect(detail.burndown!.points).toEqual([9, 9, 6, null, null, null, null])
   })
 })
