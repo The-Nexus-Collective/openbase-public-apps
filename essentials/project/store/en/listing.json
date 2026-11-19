@@ -1,6 +1,6 @@
 {
-  "name": "Project",
+  "name": "OpenProject",
   "subtitle": "Tasks and issues for your teams",
   "description": "Keep each team's work in a space with its own stages. Tasks have a key such as DESK-12, an assignee, a priority, labels, a due date, subtasks, comments and files. Move cards on the board of a space, filter its list, see your own tasks across all spaces, and let your assistant create, move and comment on tasks for you.",
-  "releaseNotes": "Project as an experimental app: spaces with their own stages, task lists with filters, my tasks, subtasks, labels, comments with mentions, files and notifications."
+  "releaseNotes": "OpenProject as an experimental app: spaces with their own stages, task lists with filters, my tasks, subtasks, labels, comments with mentions, files and notifications."
 }

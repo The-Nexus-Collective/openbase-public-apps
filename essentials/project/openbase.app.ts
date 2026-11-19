@@ -127,7 +127,7 @@ export const views = defineCollection({
 })
 
 export default defineApp({
-  name: 'Project',
+  name: 'OpenProject',
   description: 'Tasks and issues in spaces with their own stages: boards, lists, keys such as DESK-12, labels, subtasks and comments',
   subtitle: 'Tasks and issues for your teams',
   icon: 'list',

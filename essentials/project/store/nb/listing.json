@@ -1,6 +1,6 @@
 {
-  "name": "Project",
+  "name": "OpenProject",
   "subtitle": "Oppgaver og saker for teamene dine",
   "description": "Arbeidet til hvert team ligger i et område med egne faser. Oppgaver har en nøkkel som DESK-12, en ansvarlig, prioritet, etiketter, frist, deloppgaver, kommentarer og filer. Flytt kort på tavlen i et område, filtrer listen, se dine egne oppgaver på tvers av områdene, og la assistenten opprette, flytte og kommentere oppgaver for deg.",
-  "releaseNotes": "Project som eksperimentell app: områder med egne faser, oppgavelister med filtre, mine oppgaver, deloppgaver, etiketter, kommentarer med omtaler, filer og varsler."
+  "releaseNotes": "OpenProject som eksperimentell app: områder med egne faser, oppgavelister med filtre, mine oppgaver, deloppgaver, etiketter, kommentarer med omtaler, filer og varsler."
 }

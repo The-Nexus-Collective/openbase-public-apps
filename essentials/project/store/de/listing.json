@@ -1,6 +1,6 @@
 {
-  "name": "Project",
+  "name": "OpenProject",
   "subtitle": "Aufgaben und Tickets für deine Teams",
   "description": "Die Arbeit jedes Teams liegt in einem Bereich mit eigenen Phasen. Aufgaben haben ein Kürzel wie DESK-12, eine zuständige Person, Priorität, Labels, Fälligkeit, Teilaufgaben, Kommentare und Dateien. Verschiebe Karten auf dem Board eines Bereichs, filtere seine Liste, sieh deine Aufgaben aus allen Bereichen und lass deinen Assistenten Aufgaben anlegen, verschieben und kommentieren.",
-  "releaseNotes": "Project als experimentelle App: Bereiche mit eigenen Phasen, Aufgabenlisten mit Filtern, meine Aufgaben, Teilaufgaben, Labels, Kommentare mit Erwähnungen, Dateien und Benachrichtigungen."
+  "releaseNotes": "OpenProject als experimentelle App: Bereiche mit eigenen Phasen, Aufgabenlisten mit Filtern, meine Aufgaben, Teilaufgaben, Labels, Kommentare mit Erwähnungen, Dateien und Benachrichtigungen."
 }
