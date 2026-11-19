@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { adfToMarkdown, categoryOf, numberOf, priorityOf, siteOf, stableId } from '../shared/jira'
-import type { Stage, Task } from '../shared/project'
+import { cycleStatus, type Cycle, type Estimate, type Space, type Stage, type Task } from '../shared/project'
 
 type Failure = { code?: string; message?: string }
 
@@ -41,7 +41,7 @@ function issues(project: string) {
         parent: { id: '9000', key: `${project}-0`, fields: { summary: 'Payments', issuetype: { name: 'Epic', hierarchyLevel: 1 } } },
         created: '2025-02-03T10:00:00.000+0000',
         updated: '2025-02-10T12:00:00.000+0000',
-        customfield_10020: [{ name: 'Sprint 4' }],
+        customfield_10020: [{ id: 4, name: 'Sprint 4', state: 'closed', startDate: '2025-02-01T09:00:00.000Z', endDate: '2025-02-14T17:00:00.000Z', completeDate: '2025-02-14T16:00:00.000Z' }],
         customfield_10016: 3,
       },
     },
@@ -134,7 +134,10 @@ describe('jira import', () => {
     expect(bug).toMatchObject({ title: 'Checkout fails on Safari', state: 'started', priority: 3, assignee: TEST_PEOPLE.employee.id, createdBy: TEST_PEOPLE.colleague.id, createdAt: '2025-02-03T10:00:00.000Z' })
     expect(stageName(bug.stage)).toBe('In progress')
     expect(bug.description).toContain(`@[Test Colleague](person:${TEST_PEOPLE.colleague.id})`)
-    expect(bug.description).toContain(`From Jira ${project}-1 · Sprint: Sprint 4 · Story points: 3`)
+    expect(bug.description).toContain(`From Jira ${project}-1`)
+    expect(bug.description).not.toContain('Story points')
+    expect(await a.collection('cycles').get(bug.cycle!)).toMatchObject({ name: 'Sprint 4', start: '2025-02-01', end: '2025-02-14' })
+    expect(await a.collection('estimates').get(bug.estimate!)).toMatchObject({ name: '3', points: 3 })
     const labelNames = (await a.collection('labels').list({ limit: 500 })).filter((l) => (bug.labels ?? []).includes(l.id)).map((l) => l.name).sort()
     expect(labelNames).toEqual(['Bug', 'Epic: Payments', 'backend'])
     expect(byNumber['5']).toMatchObject({ parent: bug.id, state: 'done', closedAt: '2025-02-05T09:00:00.000Z' })
@@ -208,5 +211,40 @@ describe('jira import', () => {
     await a.http.script([{ match: `GET ${SITE}/rest/api/3/search/jql`, status: 200, body: JSON.stringify({ issues: [issue('Jira title', '2025-03-06T10:00:00.000+0000', done, [])], isLast: true }) }], { reset: true })
     expect(await a.action('jiraStep', { import: started.import })).toMatchObject({ updated: 0, skipped: 1 })
     expect(await a.collection('tasks').get(task!.id)).toMatchObject({ title: 'Renamed here' })
+  })
+
+  it('[S44] Jira sprints become cycles of the space and story points its estimates, and a second run follows a sprint that closed', async () => {
+    const project = newKey()
+    const a = await connect(project)
+    const started = (await a.action('jiraStart', { project, name: 'Sprints' })) as { import: string; space: string }
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString()
+    const past = { id: 7, name: 'Sprint 7', state: 'closed', goal: 'Payments', startDate: '2025-04-01T09:00:00.000Z', endDate: '2025-04-14T17:00:00.000Z', completeDate: '2025-04-14T15:00:00.000Z' }
+    const active = { id: 8, name: 'Sprint 8', state: 'active', startDate: day(-3), endDate: day(10) }
+    const future = { id: 9, name: 'Sprint 9', state: 'future' }
+    const issue = (id: string, n: number, sprints: unknown[], points: number | null, updated: string) => ({
+      id,
+      key: `${project}-${n}`,
+      fields: { summary: `Issue ${n}`, status: { name: 'To Do', statusCategory: { key: 'new' } }, issuetype: { name: 'Task' }, created: '2025-04-01T08:00:00.000+0000', updated, customfield_10020: sprints, customfield_10016: points },
+    })
+    const first = [issue('30001', 1, [past, active], 5, '2025-04-02T08:00:00.000+0000'), issue('30002', 2, [future], 8, '2025-04-02T08:00:00.000+0000'), issue('30003', 3, [], 0.5, '2025-04-02T08:00:00.000+0000')]
+    await a.http.script([{ match: `GET ${SITE}/rest/api/3/search/jql`, status: 200, body: JSON.stringify({ issues: first, isLast: true }) }], { reset: true })
+    await a.action('jiraStep', { import: started.import })
+    expect(await a.collection('spaces').get(started.space)).toMatchObject({ cycles: true, estimates: 'points' })
+    const cycles = Object.fromEntries(((await a.collection('cycles').list({ where: { space: started.space }, limit: 10 })) as unknown as Cycle[]).map((c) => [c.name, c]))
+    expect(Object.fromEntries(Object.entries(cycles).map(([k, c]) => [k, cycleStatus(c)]))).toEqual({ 'Sprint 7': 'completed', 'Sprint 8': 'active', 'Sprint 9': 'draft' })
+    expect(cycles['Sprint 7']).toMatchObject({ description: 'Payments', completedAt: '2025-04-14T15:00:00.000Z' })
+    const values = ((await a.collection('estimates').list({ where: { space: started.space }, limit: 20 })) as unknown as Estimate[]).map((e) => e.points).sort((x, y) => x! - y!)
+    expect(values).toEqual([0.5, 5, 8])
+    const tasks = Object.fromEntries(((await a.collection('tasks').list({ where: { space: started.space }, limit: 10 })) as unknown as Task[]).map((t) => [t.number, t]))
+    expect(tasks['1']!.cycle).toBe(cycles['Sprint 8']!.id)
+    expect(tasks['2']!.cycle).toBe(cycles['Sprint 9']!.id)
+    expect(tasks['3']!.cycle ?? null).toBeNull()
+    const closed = { ...active, state: 'closed', completeDate: day(0) }
+    await a.action('jiraRerun', { import: started.import })
+    await a.http.script([{ match: `GET ${SITE}/rest/api/3/search/jql`, status: 200, body: JSON.stringify({ issues: [issue('30001', 1, [past, closed, future], 5, '2025-04-20T08:00:00.000+0000')], isLast: true }) }], { reset: true })
+    await a.action('jiraStep', { import: started.import })
+    expect(cycleStatus((await a.collection('cycles').get(cycles['Sprint 8']!.id)) as unknown as Cycle)).toBe('completed')
+    expect(((await a.collection('tasks').get(tasks['1']!.id)) as unknown as Task).cycle).toBe(cycles['Sprint 9']!.id)
+    expect(((await a.collection('spaces').get(started.space)) as unknown as Space).cycles).toBe(true)
   })
 })

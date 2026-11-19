@@ -1,8 +1,8 @@
 import { defineAction, OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import { f, type AppDefinition } from '@openbase/app-sdk'
 import app from '../openbase.app'
-import { adfToMarkdown, categoryOf, ISSUE_FIELDS, MEDIA_ORIGIN, mentionedUsers, numberOf, priorityOf, siteOf, stableId, type JiraComment, type JiraIssue, type JiraUser } from '../shared/jira'
-import { CATEGORIES, DEFAULT_STAGES, KEY, MAX_STAGES, mentionsIn, rankAfter, type Category, type Stage, type Task } from '../shared/project'
+import { adfToMarkdown, categoryOf, cycleFrom, ISSUE_FIELDS, MEDIA_ORIGIN, mentionedUsers, numberOf, priorityOf, siteOf, sprintOf, sprintsOf, stableId, type JiraComment, type JiraIssue, type JiraSprint, type JiraUser } from '../shared/jira'
+import { CATEGORIES, DEFAULT_STAGES, KEY, MAX_ESTIMATES, MAX_STAGES, mentionsIn, rankAfter, type Category, type Cycle, type Estimate, type Space, type Stage, type Task } from '../shared/project'
 
 type Ctx = ActionContext<typeof app extends AppDefinition<infer C> ? C : never>
 type Site = { id: string; site: string; email: string; token?: string }
@@ -181,13 +181,48 @@ async function labelIds(ctx: Ctx, cache: Map<string, string>, names: string[]): 
   return out
 }
 
-function note(issue: JiraIssue, custom: Import['customFields']): string {
-  const parts = [`From Jira ${issue.key}`]
-  const sprints = custom?.sprint ? (issue.fields[custom.sprint] as { name?: string }[] | null | undefined) : null
-  if (Array.isArray(sprints) && sprints.length) parts.push(`Sprint: ${sprints.map((s) => s?.name).filter(Boolean).join(', ')}`)
-  const points = custom?.points ? issue.fields[custom.points] : null
-  if (typeof points === 'number') parts.push(`Story points: ${points}`)
-  return parts.join(' · ')
+function note(issue: JiraIssue, unsized: number | null): string {
+  return [`From Jira ${issue.key}`, ...(unsized !== null ? [`Story points: ${unsized}`] : [])].join(' · ')
+}
+
+async function cyclesFor(ctx: Ctx, site: Site, space: Space, sprints: JiraSprint[]): Promise<Map<number, string>> {
+  const out = new Map<number, string>()
+  const unique = [...new Map(sprints.map((s) => [s.id, s])).values()]
+  if (!unique.length) return out
+  if (!space.cycles) await ctx.db.collection('spaces').update(space.id, { cycles: true })
+  const now = new Date().toISOString()
+  const records = []
+  for (const sprint of unique) {
+    const id = await stableId(site.site, 'sprint', String(sprint.id))
+    out.set(sprint.id, id)
+    const data = cycleFrom(sprint)
+    const was = (await ctx.db.collection('cycles').get(id)) as unknown as Cycle | null
+    if (!was) {
+      const at = sprint.startDate ? new Date(sprint.startDate).toISOString() : now
+      records.push({ id, createdAt: at < now ? at : now, createdBy: null, data: { space: space.id, ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null)), name: data.name } })
+    } else if (was.space === space.id && (Object.keys(data) as (keyof typeof data)[]).some((k) => (was[k] ?? null) !== data[k])) {
+      await ctx.db.collection('cycles').update(id, data)
+    }
+  }
+  if (records.length) await ctx.db.collection('cycles').import(records)
+  return out
+}
+
+async function estimatesFor(ctx: Ctx, space: Space, values: number[]): Promise<Map<number, string>> {
+  const out = new Map<number, string>()
+  const wanted = [...new Set(values.filter((v) => Number.isFinite(v) && v >= 0 && v <= 1000))]
+  if (!wanted.length || space.estimates === 'categories') return out
+  if (!space.estimates) await ctx.db.collection('spaces').update(space.id, { estimates: 'points' })
+  const existing = (await ctx.db.collection('estimates').list({ where: { space: space.id }, limit: MAX_ESTIMATES * 2 })) as unknown as Estimate[]
+  for (const e of existing) if (e.points != null) out.set(e.points, e.id)
+  let count = existing.length
+  for (const v of wanted.sort((a, b) => a - b)) {
+    if (out.has(v) || count >= MAX_ESTIMATES) continue
+    const made = (await ctx.db.collection('estimates').insert({ space: space.id, name: String(v), points: v, position: v })) as unknown as Estimate
+    out.set(v, made.id)
+    count++
+  }
+  return out
 }
 
 async function commentsOf(ctx: Ctx, site: Site, issue: JiraIssue): Promise<JiraComment[]> {
@@ -221,7 +256,7 @@ async function copyFiles(ctx: Ctx, site: Site, run: Import): Promise<{ copied: n
 const jiraStep = defineAction(
   app,
   {
-    description: 'Imports the next batch of a Jira import: up to 50 issues with their comments, keeping their numbers, authors and times, and updating issues that changed in Jira; once every issue is read, copies the attachments a few at a time. Returns what it did and whether the import is done. For workspace admins',
+    description: 'Imports the next batch of a Jira import: up to 50 issues with their comments, keeping their numbers, authors and times, their sprints as cycles and story points as estimates, and updating issues that changed in Jira; once every issue is read, copies the attachments a few at a time. Returns what it did and whether the import is done. For workspace admins',
     effect: 'write',
     input: { import: f.string({ required: true }) },
   },
@@ -235,6 +270,7 @@ const jiraStep = defineAction(
       return { imported: 0, skipped: 0, updated: 0, comments: 0, files: files.copied, failed: files.failed, left: files.left, done: files.left === 0 }
     }
     const space = run.space
+    const spaceRecord = (await ctx.db.collection('spaces').get(space)) as unknown as Space
     const jql = encodeURIComponent(`project = "${run.project}" ORDER BY key ASC`)
     const page = await jira<{ issues: JiraIssue[]; nextPageToken?: string; isLast?: boolean }>(
       ctx,
@@ -242,6 +278,12 @@ const jiraStep = defineAction(
       `/rest/api/3/search/jql?jql=${jql}&maxResults=${BATCH}&fields=${[...ISSUE_FIELDS, ...Object.values(run.customFields ?? {})].join(',')}${run.cursor ? `&nextPageToken=${encodeURIComponent(run.cursor)}` : ''}`,
     )
     const issues = page.issues ?? []
+    const sprintField = run.customFields?.sprint
+    const pointsField = run.customFields?.points
+    const sprints = issues.map((i) => (sprintField ? sprintsOf(i.fields[sprintField]) : []))
+    const cycles = await cyclesFor(ctx, site, spaceRecord, sprints.flat())
+    const sizes = issues.map((i) => (pointsField && typeof i.fields[pointsField] === 'number' ? (i.fields[pointsField] as number) : null))
+    const estimates = await estimatesFor(ctx, spaceRecord, sizes.filter((v): v is number => v !== null))
     const comments = await Promise.all(issues.map((i) => commentsOf(ctx, site, i)))
     const people = await peopleFor(ctx, [
       ...issues.flatMap((i) => [i.fields.assignee, i.fields.creator, i.fields.reporter, ...mentionedUsers(i.fields.description)]),
@@ -277,9 +319,14 @@ const jiraStep = defineAction(
       const creator = person(fx.creator) ?? person(fx.reporter)
       const category = stage.category
       const closedAt = category === 'done' || category === 'cancelled' ? new Date((fx.resolutiondate as string | undefined) ?? fx.updated ?? fx.created).toISOString() : null
+      const size = sizes[n]!
+      const estimate = size !== null ? (estimates.get(size) ?? null) : null
+      const sprint = sprintOf(sprints[n]!)
+      const cycle = sprint ? (cycles.get(sprint.id) ?? null) : null
       const fields = {
         title: (fx.summary ?? issue.key).trim().slice(0, 300) || issue.key,
-        description: `${body ? `${body}\n\n` : ''}---\n${note(issue, run.customFields)}`.slice(0, 50000),
+        description: `${body ? `${body}\n\n` : ''}---\n${note(issue, size !== null && !estimate ? size : null)}`.slice(0, 50000),
+
         priority: priorityOf(fx.priority?.name),
         labels: names.length ? await labelIds(ctx, labels, names) : [],
       }
@@ -291,6 +338,8 @@ const jiraStep = defineAction(
         }
         await ctx.db.collection('tasks').update(was.id, {
           ...fields,
+          estimate,
+          cycle,
           assignee: assignee ?? null,
           due: fx.duedate ?? null,
           closedAt,
@@ -318,6 +367,8 @@ const jiraStep = defineAction(
           ...(parent ? { parent } : {}),
           ...(closedAt ? { closedAt } : {}),
           ...(number ? { number } : {}),
+          ...(estimate ? { estimate } : {}),
+          ...(cycle ? { cycle } : {}),
         },
       })
     }

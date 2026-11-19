@@ -168,3 +168,28 @@ export function mentionedUsers(doc: AdfNode | null | undefined): JiraUser[] {
   if (doc) walk(doc)
   return out
 }
+
+export type JiraSprint = { id: number; name: string; state?: string; goal?: string | null; startDate?: string | null; endDate?: string | null; completeDate?: string | null }
+
+export function sprintsOf(value: unknown): JiraSprint[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((s): s is JiraSprint => !!s && typeof s === 'object' && typeof (s as JiraSprint).id === 'number' && typeof (s as JiraSprint).name === 'string')
+}
+
+export function sprintOf(sprints: JiraSprint[]): JiraSprint | null {
+  return sprints.filter((s) => s.state !== 'closed').at(-1) ?? sprints.at(-1) ?? null
+}
+
+export function cycleFrom(sprint: JiraSprint): { name: string; description: string | null; start: string | null; end: string | null; completedAt: string | null } {
+  const start = sprint.startDate ? sprint.startDate.slice(0, 10) : null
+  const end = sprint.endDate ? sprint.endDate.slice(0, 10) : null
+  const dated = !!start && !!end && start <= end
+  const closed = sprint.completeDate ?? (sprint.state === 'closed' ? sprint.endDate : null)
+  return {
+    name: sprint.name.trim().slice(0, 80) || `Sprint ${sprint.id}`,
+    description: sprint.goal?.trim() ? sprint.goal.trim().slice(0, 2000) : null,
+    start: dated ? start : null,
+    end: dated ? end : null,
+    completedAt: closed ? new Date(closed).toISOString() : null,
+  }
+}

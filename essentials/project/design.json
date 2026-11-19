@@ -913,7 +913,7 @@
     },
     "jiraStep": {
       "effect": "write",
-      "description": "Imports the next batch of a Jira import: up to 50 issues with their comments, keeping their numbers, authors and times, and updating issues that changed in Jira; once every issue is read, copies the attachments a few at a time. Returns what it did and whether the import is done. For workspace admins"
+      "description": "Imports the next batch of a Jira import: up to 50 issues with their comments, keeping their numbers, authors and times, their sprints as cycles and story points as estimates, and updating issues that changed in Jira; once every issue is read, copies the attachments a few at a time. Returns what it did and whether the import is done. For workspace admins"
     },
     "jiraRerun": {
       "effect": "write",
@@ -1242,6 +1242,14 @@
       "enforcedBy": [
         "listCycles",
         "cycleDetail"
+      ]
+    },
+    {
+      "id": "R31",
+      "text": "Jira sprints become cycles of the space with their names, goals, dates and completion, and the space then plans in cycles; an issue is in its open sprint, else its last one. Story points become point estimates of the space, up to its limit of values, unless the space is sized by categories. A second run follows sprints that changed in Jira.",
+      "enforcedBy": [
+        "jiraStep",
+        "jiraRerun"
       ]
     }
   ],
@@ -1766,6 +1774,19 @@
       "given": "an active cycle sized by points with a done, two open and a cancelled task",
       "when": "its progress and burn-down are read",
       "then": "progress leaves out the cancelled task, and each day so far shows the tasks and points not yet done, later days nothing"
+    },
+    {
+      "id": "S44",
+      "rule": "R31",
+      "covers": [
+        "jiraStart",
+        "jiraStep",
+        "jiraRerun"
+      ],
+      "expect": "allowed",
+      "given": "Jira issues in a closed and an active sprint, in a future sprint without dates, and in no sprint, with story points 5, 8 and 0.5",
+      "when": "they are imported, then the active sprint closes in Jira and the issue moves on to the future sprint and is imported again",
+      "then": "the cycles are completed, active and a draft, the space plans in cycles sized by points 0.5, 5 and 8, each task is in its open sprint, and after the second run the sprint is completed and the task is in the next one"
     }
   ],
   "answers": {},
