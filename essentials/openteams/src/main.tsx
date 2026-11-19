@@ -3,7 +3,7 @@ import { useAction, useMe } from '@openbase/app-sdk/react'
 import { mountApp, notify, useNavigate, type AppNavigation, type NavigationEvent, type NavItem } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import type { ChannelRow } from '../shared/teams'
-import { useT, type T } from './i18n'
+import { titles, useT, type T } from './i18n'
 import { ChannelPage, ThreadPage } from './pages/channel'
 import { ActivityPage, BrowsePage, DirectPage, HomePage, NewChannelPage, SavedPage, SearchPage } from './pages/more'
 import { ImportPage, ImportsPage } from './pages/import'
@@ -87,21 +87,21 @@ function onNavigation(e: NavigationEvent) {
 
 mountApp({
   pages: {
-    '/': { title: 'OpenTeams', titles: { en: 'OpenTeams' }, icon: 'message', component: HomePage },
-    '/activity': { title: 'Aktivität', titles: { en: 'Activity' }, icon: 'bell', nav: false, component: ActivityPage },
-    '/search': { title: 'Suche', titles: { en: 'Search' }, icon: 'search', nav: false, component: SearchPage },
-    '/saved': { title: 'Gespeichert', titles: { en: 'Saved' }, icon: 'save', nav: false, component: SavedPage },
-    '/browse': { title: 'Kanäle durchsuchen', titles: { en: 'Browse channels' }, icon: 'hash', nav: false, component: BrowsePage },
-    '/new': { title: 'Neuer Kanal', titles: { en: 'New channel' }, nav: false, component: NewChannelPage },
-    '/dm': { title: 'Neue Direktnachricht', titles: { en: 'New direct message' }, nav: false, component: DirectPage },
-    '/dm/:people': { title: 'Direktnachricht', titles: { en: 'Direct message' }, component: DirectPage },
-    '/c/:id': { title: 'Kanal', titles: { en: 'Channel' }, component: ChannelPage },
-    '/c/:id/m/:message': { title: 'Kanal', titles: { en: 'Channel' }, component: ChannelPage },
-    '/import': { title: 'Aus Slack importieren', titles: { en: 'Import from Slack' }, icon: 'upload', nav: false, component: ImportsPage },
-    '/import/:id': { title: 'Slack-Import', titles: { en: 'Slack import' }, nav: false, component: ImportPage },
-    '/apps': { title: 'Slack-Apps', titles: { en: 'Slack apps' }, icon: 'code', nav: false, component: AppsPage },
-    '/t/:id': { title: 'Thread', component: ThreadPage },
-    '/t/:id/m/:message': { title: 'Thread', component: ThreadPage },
+    '/': { title: 'OpenTeams', titles: titles('appName'), icon: 'message', component: HomePage },
+    '/activity': { title: 'Activity', titles: titles('activity'), icon: 'bell', nav: false, component: ActivityPage },
+    '/search': { title: 'Search', titles: titles('search'), icon: 'search', nav: false, component: SearchPage },
+    '/saved': { title: 'Saved', titles: titles('saved'), icon: 'save', nav: false, component: SavedPage },
+    '/browse': { title: 'Browse channels', titles: titles('browse'), icon: 'hash', nav: false, component: BrowsePage },
+    '/new': { title: 'New channel', titles: titles('newChannel'), nav: false, component: NewChannelPage },
+    '/dm': { title: 'New direct message', titles: titles('newDirect'), nav: false, component: DirectPage },
+    '/dm/:people': { title: 'Direct message', titles: titles('directMessage'), component: DirectPage },
+    '/c/:id': { title: 'Channel', titles: titles('channel'), component: ChannelPage },
+    '/c/:id/m/:message': { title: 'Channel', titles: titles('channel'), component: ChannelPage },
+    '/import': { title: 'Import from Slack', titles: titles('importTitle'), icon: 'upload', nav: false, component: ImportsPage },
+    '/import/:id': { title: 'Slack import', titles: titles('slackImport'), nav: false, component: ImportPage },
+    '/apps': { title: 'Slack apps', titles: titles('appsTitle'), icon: 'code', nav: false, component: AppsPage },
+    '/t/:id': { title: 'Thread', titles: titles('thread'), component: ThreadPage },
+    '/t/:id/m/:message': { title: 'Thread', titles: titles('thread'), component: ThreadPage },
   },
   navigation: useNavigation,
   onNavigation,

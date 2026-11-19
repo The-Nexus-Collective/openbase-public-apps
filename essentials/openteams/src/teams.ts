@@ -3,8 +3,9 @@ import type { LiveChange } from '@openbase/app-sdk/client'
 import { useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import type { ConversationMessage, MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
+import { isSystemEvent, systemText } from '../shared/system'
 import { cardsOf, type ChannelDetail, type ChannelRow, type Extras, type MessageRecord, type Sidebar } from '../shared/teams'
-import type { T } from './i18n'
+import { languageOf, type T } from './i18n'
 import { controlMenu } from './slack'
 
 /**
@@ -55,7 +56,7 @@ export function reactionsOf(m: MessageRecord, me: string): ConversationMessage['
 export function toMessage(m: MessageRecord, me: string, t: T, opts: { saved: Set<string>; admin: boolean; locale: string; extras: Extras | null; inThread?: boolean; canWrite?: boolean }): ConversationMessage {
   const mine = m.author === me && !m.bot && !m.from
   const replies = opts.extras?.replies[m.id] ?? 0
-  if (m.kind === 'system') return { kind: 'system', id: m.id, at: m.createdAt, text: m.text ?? '', author: { person: m.author } }
+  if (m.kind === 'system') return { kind: 'system', id: m.id, at: m.createdAt, text: isSystemEvent(m.event) ? systemText(m.event, languageOf(opts.locale)) : (m.text ?? ''), author: { person: m.author } }
   const menu: MenuEntry[] = m.deleted
     ? []
     : [

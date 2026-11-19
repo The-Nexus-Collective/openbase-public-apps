@@ -6,11 +6,20 @@ that follow the person across devices, search with filters, an activity view and
 Openbase.one app that workspaces install from the App Store; it is built against the public SDK
 like any builder's app.
 
+It speaks English, German, Polish and Norwegian, in the language each person chose in
+Openbase.one, English when they chose another language or none; dates follow the person's own
+locale, British English when they chose none. Lines about a channel ("Anna changed the topic",
+"Anna added Ben", "The app “X” joined") are kept as what happened (`event`) next to an English
+text, so on the web each reader sees them in their own language; lines written before keep the
+text they were stored with. Message notifications reach each recipient in their own language, and
+a Slack app form's required-field error and the note that a command did not arrive are in the
+language of the person they are for.
+
 ## Meetings
 
-OpenTeams keeps no meetings of its own. *Besprechung starten* in a conversation asks the
+OpenTeams keeps no meetings of its own. *Start meeting* in a conversation asks the
 workspace's holder of `meeting@1` (normally OpenMeet, `../meet`) for a meeting and posts it into
-the conversation with its join link; *Besprechung planen* does the same for a later time. Without
+the conversation with its join link; *Schedule meeting* does the same for a later time. Without
 a meeting app the person is told to install OpenMeet.
 
 ## Data
@@ -19,7 +28,7 @@ a meeting app the person is told to install OpenMeet.
 |---|---|
 | `channels` | Channels and direct messages. Public channels are read by everyone (`members:public`), the rest by their members (`rel:memberships.person`). A direct message is found again by its sorted people (`dmKey`, unique). A `mandatory` channel has everyone in the workspace as a member: only workspace admins set it (`setMandatory`, which makes it public and adds everyone), people who come later are added by `joinMandatory` when the web app or the desktop program starts, and nobody leaves, is removed or archives it while it is set. |
 | `memberships` | Who is in a channel and who manages it (`admin`). |
-| `messages` | Messages, lines about the channel (`system`) and meetings (`meeting`). Replies point at their thread's first message (`parent`); that message keeps the reply count and who replied. Reactions are kept on the message, reaction → people; a reaction is an emoji or up to 24 characters. A reply also sent to the conversation (`alsoInChannel`) gets a top-level copy (`echo` → the reply, `echoRoot` → its thread) that changes and goes with it. `hasLink` and `inThread` serve the search filters; `links` keeps the previews by web address, `bot` the name of the integration that posted, `from` the Slack name of an imported author without an account here. |
+| `messages` | Messages, lines about the channel (`system`, with what happened in `event`) and meetings (`meeting`). Replies point at their thread's first message (`parent`); that message keeps the reply count and who replied. Reactions are kept on the message, reaction → people; a reaction is an emoji or up to 24 characters. A reply also sent to the conversation (`alsoInChannel`) gets a top-level copy (`echo` → the reply, `echoRoot` → its thread) that changes and goes with it. `hasLink` and `inThread` serve the search filters; `links` keeps the previews by web address, `bot` the name of the integration that posted, `from` the Slack name of an imported author without an account here. |
 | `attachments` | The files of a message (`message`) or of a draft (`draft`); the composer uploads into `attachments.file`. `setDraftFiles` keeps the files of the person's draft, so they survive a reload and follow to other devices; `channel` and `thread` return them as `draftFiles`, and `post` moves those rows to the message instead of copying them. Access is inherited from whichever of the two is set; a draft holding files is not deleted directly (`onDelete: restrict`). |
 | `states` | Each person's read state, unread and mention counts, stars, muting and notification setting per conversation. Only the person and the app read them. |
 | `drafts`, `saved` | Each person's own drafts and saved messages. The web app writes the text of a draft directly with the version it last saw (`expectedVersion`), so a device showing an older draft does not overwrite a newer one. |
@@ -30,7 +39,7 @@ notifies those who want to hear about it: every message of a direct message and 
 channels by default, every message for `notify: all`, nothing for `nothing`. Thread replies notify
 the people in the thread; the copy of a reply sent to the conversation counts as unread but does
 not notify again. Notifications of a conversation share the group `channel:<id>`; opening the
-conversation reads them, and the *Aktivität* page lists them with the bell's unread count.
+conversation reads them, and the *Activity* page lists them with the bell's unread count.
 
 The triggers `previewed` and `repreviewed` read up to three web addresses of a new or changed
 message once with `ctx.web.read` (service `web`) and keep title, a short description and the site.
@@ -46,7 +55,7 @@ when the integration is disconnected or the channel archived.
 
 ## Import from Slack
 
-Workspace admins open *Aus Slack importieren* from the menu of the channel list and upload the
+Workspace admins open *Import from Slack* from the menu of the channel list and upload the
 ZIP export of a Slack workspace (up to 25 MB). `startSlackImport` reads `users.json`,
 `channels.json`, `groups.json`, `mpims.json` and `dms.json` and matches the people by e-mail
 address (`ctx.people.byEmail`, admins only), and counts who wrote how many messages where. The

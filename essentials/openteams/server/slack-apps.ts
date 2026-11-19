@@ -2,8 +2,17 @@ import { parse as parseYaml } from 'yaml'
 import { defineAction, OpenBaseError, type HttpResponse } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { systemText, type SystemEvent } from '../shared/system'
 import type { SlackAppAdmin, SlackAppRow, SlackCommand } from '../shared/teams'
 import { channelSlackId, newSlackId, type ChannelRecord, type Ctx } from './slack-ids'
+
+async function mention(ctx: Ctx): Promise<string> {
+  return `@[${((await ctx.people.get(ctx.user.id))?.name ?? '').replace(/[[\]]/g, '')}](person:${ctx.user.id})`
+}
+
+async function systemLine(ctx: Ctx, channel: string, event: SystemEvent): Promise<void> {
+  await ctx.db.collection('messages').insert({ channel, author: ctx.user.id, kind: 'system', event, text: systemText(event, 'en') })
+}
 
 export type SlackAppRecord = {
   id: string
@@ -454,7 +463,7 @@ const inviteSlackApp = defineAction(
     if (await appInChannel(ctx, a.id, c.id)) return { channel: c.id, app: a.id, added: false }
     await channelSlackId(ctx, c)
     await ctx.db.collection('appChannels').insert({ app: a.id, channel: c.id, addedBy: ctx.user.id })
-    await ctx.db.collection('messages').insert({ channel: c.id, author: ctx.user.id, kind: 'system', text: `@[${(await ctx.people.get(ctx.user.id))?.name ?? ''}](person:${ctx.user.id}) hat die App „${a.name}“ hinzugefügt` })
+    await systemLine(ctx, c.id, { kind: 'appAdded', who: await mention(ctx), name: a.name })
     return { channel: c.id, app: a.id, added: true }
   },
 )
@@ -469,7 +478,7 @@ const removeSlackAppFromChannel = defineAction(
     if (!row) return { channel: c.id, removed: false }
     await ctx.db.collection('appChannels').delete(row.id)
     const a = (await ctx.db.collection('slackApps').get(input.app).catch(() => null)) as unknown as SlackAppRecord | null
-    await ctx.db.collection('messages').insert({ channel: c.id, author: ctx.user.id, kind: 'system', text: `@[${(await ctx.people.get(ctx.user.id))?.name ?? ''}](person:${ctx.user.id}) hat die App „${a?.name ?? 'App'}“ entfernt` })
+    await systemLine(ctx, c.id, { kind: 'appRemoved', who: await mention(ctx), name: a?.name ?? 'App' })
     return { channel: c.id, removed: true }
   },
 )

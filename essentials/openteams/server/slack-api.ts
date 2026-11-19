@@ -1,5 +1,6 @@
 import { defineEndpoint, OpenBaseError, type EndpointRequest, type EndpointResponse } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
+import { systemText, type SystemEvent } from '../shared/system'
 import { type MessageRecord, mentionsIn, mrkdwn, reactionOf, shortcodeOf, toMrkdwn, urlsIn, webhookText, type SlackBlocks } from '../shared/teams'
 import { allApps, appInChannel, appsInChannel, type SlackAppRecord } from './slack-apps'
 import { reactionEvent } from './slack-events'
@@ -496,7 +497,8 @@ async function join(ctx: Ctx, caller: Caller, p: Params): Promise<Answer> {
   const already = await appInChannel(ctx, caller.app.id, c.id)
   if (!already) {
     await ctx.db.collection('appChannels').insert({ app: caller.app.id, channel: c.id, addedBy: caller.app.installedBy })
-    await ctx.db.collection('messages').insert({ channel: c.id, author: caller.app.installedBy, kind: 'system', text: `Die App „${caller.app.name}“ ist beigetreten` })
+    const event: SystemEvent = { kind: 'appJoined', name: caller.app.name }
+    await ctx.db.collection('messages').insert({ channel: c.id, author: caller.app.installedBy, kind: 'system', event, text: systemText(event, 'en') })
   }
   return { channel: await conversationObject(ctx, caller, c), ...(already ? { warning: 'already_in_channel', response_metadata: { warnings: ['already_in_channel'] } } : {}) }
 }

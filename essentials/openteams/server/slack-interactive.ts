@@ -1,11 +1,22 @@
 import { defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
-import { f } from '@openbase/app-sdk'
+import { f, type Language } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { blockControls, type Control, valueOf, viewFields } from '../shared/blocks'
 import { toMrkdwn, type MessageRecord, type SlackBlocks } from '../shared/teams'
 import { callerFor, contentOf, idsFor, insertAppMessage, messageObject, rootByTs, SlackError, type Caller } from './slack-api'
 import { allApps, commandsOf, sendSigned, type SlackAppRecord } from './slack-apps'
 import { channelSlackId, messageTs, newSlackId, slackUserIds, tsFor, type ChannelRecord, type Ctx } from './slack-ids'
+
+const TEXT: Record<Language, { required: string; theAction: string; open: string; close: string; notArrived: (what: string, problem: string) => string }> = {
+  en: { required: 'Please fill in', theAction: 'The action', open: '“', close: '”', notArrived: (what, problem) => `${what} did not arrive: ${problem}` },
+  de: { required: 'Bitte ausfüllen', theAction: 'Die Aktion', open: '„', close: '“', notArrived: (what, problem) => `${what} ist nicht angekommen: ${problem}` },
+  pl: { required: 'Wypełnij to pole', theAction: 'Akcja', open: '„', close: '”', notArrived: (what, problem) => `${what}: nie dotarło (${problem})` },
+  nb: { required: 'Fyll ut', theAction: 'Handlingen', open: '«', close: '»', notArrived: (what, problem) => `${what} kom ikke frem: ${problem}` },
+}
+
+async function languageOf(ctx: Ctx, person: string): Promise<Language> {
+  return (await ctx.people.get(person).catch(() => null))?.locale ?? 'en'
+}
 
 export type Interaction = {
   id: string
@@ -216,9 +227,10 @@ const slackSubmitView = defineAction(
     if (!a.interactivityUrl) throw new OpenBaseError(409, 'conflict', 'The app takes no forms')
     const values = obj(input.values) as Record<string, string | string[] | null>
     const missing: Record<string, string> = {}
+    const required = TEXT[await languageOf(ctx, ctx.user.id)].required
     for (const field of viewFields(v.view.blocks)) {
       const got = values[field.actionId]
-      if (!field.optional && (got == null || got === '' || (Array.isArray(got) && !got.length))) missing[field.blockId] = 'Bitte ausfüllen'
+      if (!field.optional && (got == null || got === '' || (Array.isArray(got) && !got.length))) missing[field.blockId] = required
     }
     if (Object.keys(missing).length) {
       await ctx.db.collection('slackViews').update(v.id, { values, errors: missing })
@@ -550,8 +562,9 @@ async function failed(ctx: Ctx, it: Interaction, a: SlackAppRecord, problem: str
     }
   }
   if (it.kind === 'view_closed' || !it.channel) return
-  const what = it.kind === 'command' ? `„${str(input.command)}“` : 'Die Aktion'
-  await ctx.db.collection('ephemerals').insert({ person: it.person, channel: it.channel, app: a.id, text: `${what} ist nicht angekommen: ${problem}`, ...(str(input.parent) ? { parent: str(input.parent) } : {}) })
+  const x = TEXT[await languageOf(ctx, it.person)]
+  const what = it.kind === 'command' ? `${x.open}${str(input.command)}${x.close}` : x.theAction
+  await ctx.db.collection('ephemerals').insert({ person: it.person, channel: it.channel, app: a.id, text: x.notArrived(what, problem), ...(str(input.parent) ? { parent: str(input.parent) } : {}) })
 }
 
 function parsed(body: string): Record<string, unknown> | null {

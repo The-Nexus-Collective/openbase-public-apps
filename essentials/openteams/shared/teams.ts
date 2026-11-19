@@ -53,6 +53,7 @@ export type MessageRecord = {
   author: string
   text?: string | null
   kind: 'message' | 'system' | 'meeting'
+  event?: unknown
   parent?: string | null
   lastReplyAt?: string | null
   repliers?: string[] | null

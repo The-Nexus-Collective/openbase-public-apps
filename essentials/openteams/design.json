@@ -177,6 +177,10 @@
           "required": true,
           "label": "A message, a line about the channel, or a meeting"
         },
+        "event": {
+          "type": "json",
+          "label": "For a line about the channel: what happened, shown in each reader's language"
+        },
         "parent": {
           "type": "ref",
           "collection": "messages",

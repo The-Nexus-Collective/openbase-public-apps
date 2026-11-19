@@ -101,7 +101,7 @@ describe('Slack commands, clicks and forms', () => {
     await answer(a, 'commands', 500, 'kaputt')
     await colleague().action('slackCommand', { channel: c.id, command: a.command, text: '' })
     expect(await lastInteraction(a)).toMatchObject({ status: 'failed', problem: expect.stringMatching(/500/) })
-    expect((await ephemerals(c.id)).some((e) => /nicht angekommen/.test(e.text))).toBe(true)
+    expect((await ephemerals(c.id)).some((e) => e.text.startsWith(`«${a.command}» kom ikke frem: `))).toBe(true)
   })
 
   it('[S46] the app answers later at the response_url: in the conversation, or replacing what it sent', async () => {
@@ -186,7 +186,7 @@ describe('Slack commands, clicks and forms', () => {
     const updated = await slack(a.token, 'views.update', { view_id: view!.viewId, hash: view!.hash, view: { ...MODAL, title: { type: 'plain_text', text: 'Freigabe 2' } } })
     expect(updated).toMatchObject({ ok: true, view: { title: { text: 'Freigabe 2' } } })
 
-    expect(await colleague().action('slackSubmitView', { view: view!.id, values: {} })).toMatchObject({ ok: false, errors: { r: expect.any(String) } })
+    expect(await colleague().action('slackSubmitView', { view: view!.id, values: {} })).toMatchObject({ ok: false, errors: { r: 'Fyll ut' } })
 
     await answer(a, 'interactive', 200, { response_action: 'errors', errors: { r: 'Zu kurz' } })
     expect(await colleague().action('slackSubmitView', { view: view!.id, values: { reason: 'ok' } })).toMatchObject({ ok: true })

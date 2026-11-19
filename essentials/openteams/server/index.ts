@@ -1,5 +1,5 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
-import { f, type AppDefinition, type TriggerEvent } from '@openbase/app-sdk'
+import { f, type AppDefinition, type Language, type TriggerEvent } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { slackActions, slackTriggers } from './slack'
 import { slackAppActions } from './slack-apps'
@@ -38,6 +38,7 @@ import {
   urlsIn,
   webhookText,
 } from '../shared/teams'
+import { systemText, type SystemEvent } from '../shared/system'
 
 type Ctx = ActionContext<typeof app extends AppDefinition<infer C> ? C : never>
 
@@ -141,7 +142,7 @@ async function join(ctx: Ctx, c: Channel): Promise<Membership> {
   const me = ctx.user.id
   const m = (await ctx.db.collection('memberships').insert({ channel: c.id, person: me, role: 'member' })) as unknown as Membership
   await ensureState(ctx, c.id, me)
-  await systemLine(ctx, c, `${await who(ctx, me)} ist beigetreten`)
+  await systemLine(ctx, c, { kind: 'joined', who: await who(ctx, me) })
   return m
 }
 
@@ -195,8 +196,21 @@ async function whoAll(ctx: Ctx, people: string[]): Promise<string> {
   return people.map((p) => `@[${(byId.get(p) ?? '').replace(/[[\]]/g, '')}](person:${p})`).join(', ')
 }
 
-async function systemLine(ctx: Ctx, c: Channel, line: string): Promise<void> {
-  await ctx.db.collection('messages').insert({ channel: c.id, author: ctx.user.id, kind: 'system', text: line })
+const NOTICE: Record<Language, { someone: string; in: string; thread: string; meeting: string; file: string }> = {
+  en: { someone: 'Someone', in: 'in', thread: 'thread', meeting: 'Meeting', file: 'File' },
+  de: { someone: 'Jemand', in: 'in', thread: 'Thread', meeting: 'Besprechung', file: 'Datei' },
+  pl: { someone: 'Ktoś', in: 'w', thread: 'wątek', meeting: 'Spotkanie', file: 'Plik' },
+  nb: { someone: 'Noen', in: 'i', thread: 'tråd', meeting: 'Møte', file: 'Fil' },
+}
+
+function clip(s: string, max: number): string {
+  if (s.length <= max) return s
+  const cut = s.slice(0, max - 1)
+  return `${/[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut}…`
+}
+
+async function systemLine(ctx: Ctx, c: Channel, event: SystemEvent): Promise<void> {
+  await ctx.db.collection('messages').insert({ channel: c.id, author: ctx.user.id, kind: 'system', event, text: systemText(event, 'en') })
 }
 
 /** Changes a record whose counters several people change at the same time, retrying on a newer version. */
@@ -398,7 +412,7 @@ const createChannel = defineAction(
     await ctx.db.collection('memberships').insert({ channel: c.id, person: ctx.user.id, role: 'admin' })
     await ensureState(ctx, c.id, ctx.user.id)
     for (const p of others) await ctx.db.collection('memberships').insert({ channel: c.id, person: p, role: 'member' })
-    await systemLine(ctx, c, `${await who(ctx, ctx.user.id)} hat #${name} erstellt`)
+    await systemLine(ctx, c, { kind: 'created', who: await who(ctx, ctx.user.id), name })
     return { id: c.id, name }
   },
 )
@@ -435,7 +449,7 @@ const updateChannel = defineAction(
     writable(c)
     if (!(await membershipOf(ctx, c.id, ctx.user.id))) throw new OpenBaseError(403, 'forbidden', 'Only members change the channel')
     const patch: Record<string, unknown> = {}
-    const lines: string[] = []
+    const lines: SystemEvent[] = []
     if (input.name != null || input.purpose != null || input.public != null) await requireAdmin(ctx, c)
     if (input.name != null) {
       const name = channelName(input.name)
@@ -444,18 +458,18 @@ const updateChannel = defineAction(
         const taken = await ctx.db.collection('channels').list({ where: { kind: 'channel', name }, limit: 1 })
         if (taken.length) throw new OpenBaseError(409, 'conflict', `A channel named ${name} already exists`)
         patch.name = name
-        lines.push(`${await who(ctx, ctx.user.id)} hat den Kanal in #${name} umbenannt`)
+        lines.push({ kind: 'renamed', who: await who(ctx, ctx.user.id), name })
       }
     }
     if (input.topic != null) {
       patch.topic = text(input.topic, 250, 'topic')
-      lines.push(patch.topic ? `${await who(ctx, ctx.user.id)} hat das Thema geändert: ${patch.topic}` : `${await who(ctx, ctx.user.id)} hat das Thema entfernt`)
+      lines.push(patch.topic ? { kind: 'topic', who: await who(ctx, ctx.user.id), topic: String(patch.topic) } : { kind: 'topicRemoved', who: await who(ctx, ctx.user.id) })
     }
     if (input.purpose != null) patch.purpose = text(input.purpose, 1000, 'purpose')
     if (input.public != null && input.public !== Boolean(c.public)) {
       if (!input.public) stays(c)
       patch.public = input.public
-      lines.push(input.public ? `${await who(ctx, ctx.user.id)} hat den Kanal öffentlich gemacht` : `${await who(ctx, ctx.user.id)} hat den Kanal privat gemacht`)
+      lines.push({ kind: input.public ? 'public' : 'private', who: await who(ctx, ctx.user.id) })
     }
     if (Object.keys(patch).length) await ctx.db.collection('channels').update(c.id, patch)
     for (const l of lines) await systemLine(ctx, c, l)
@@ -472,7 +486,7 @@ const archiveChannel = defineAction(
     if (Boolean(c.archived) === input.archived) return { id: c.id, archived: input.archived }
     if (input.archived) stays(c)
     if (!input.archived) await ctx.db.collection('channels').update(c.id, { archived: false })
-    await systemLine(ctx, c, input.archived ? `${await who(ctx, ctx.user.id)} hat den Kanal archiviert` : `${await who(ctx, ctx.user.id)} hat den Kanal wiederhergestellt`)
+    await systemLine(ctx, c, { kind: input.archived ? 'archived' : 'restored', who: await who(ctx, ctx.user.id) })
     if (input.archived) await ctx.db.collection('channels').update(c.id, { archived: true })
     return { id: c.id, archived: input.archived }
   },
@@ -526,7 +540,7 @@ const setMandatory = defineAction(
       const present = new Set((await membersOf(ctx, c.id)).map((m) => m.person))
       for (const p of await ctx.people.list({ limit: 200 })) if (!present.has(p.id) && p.role !== 'visitor' && (await addMember(ctx, c.id, p.id))) added++
     }
-    await systemLine(ctx, c, input.mandatory ? `${await who(ctx, ctx.user.id)} hat den Kanal für alle im Workspace verbindlich gemacht` : `${await who(ctx, ctx.user.id)} hat den Kanal wieder freiwillig gemacht`)
+    await systemLine(ctx, c, { kind: input.mandatory ? 'mandatory' : 'voluntary', who: await who(ctx, ctx.user.id) })
     return { id: c.id, mandatory: input.mandatory, added }
   },
 )
@@ -560,7 +574,7 @@ const leaveChannel = defineAction(
     stays(c)
     const members = await membersOf(ctx, c.id)
     if (m.role === 'admin' && members.length > 1 && !members.some((x) => x.person !== m.person && x.role === 'admin')) throw new OpenBaseError(409, 'conflict', 'Make another member admin before you leave')
-    await systemLine(ctx, c, `${await who(ctx, ctx.user.id)} hat den Kanal verlassen`)
+    await systemLine(ctx, c, { kind: 'left', who: await who(ctx, ctx.user.id) })
     await ctx.db.collection('memberships').delete(m.id)
     return { id: c.id }
   },
@@ -584,7 +598,7 @@ const addMembers = defineAction(
       await ctx.db.collection('memberships').insert({ channel: c.id, person: p, role: 'member' })
       added.push(p)
     }
-    if (added.length) await systemLine(ctx, c, `${await who(ctx, ctx.user.id)} hat ${await whoAll(ctx, added)} hinzugefügt`)
+    if (added.length) await systemLine(ctx, c, { kind: 'added', who: await who(ctx, ctx.user.id), whom: await whoAll(ctx, added) })
     return { id: c.id, added }
   },
 )
@@ -605,7 +619,7 @@ const removeMember = defineAction(
     if (input.person === ctx.user.id) throw new OpenBaseError(400, 'invalid', 'Leave the channel instead')
     stays(c)
     await ctx.db.collection('memberships').delete(m.id)
-    await systemLine(ctx, c, `${await who(ctx, ctx.user.id)} hat ${await who(ctx, input.person)} entfernt`)
+    await systemLine(ctx, c, { kind: 'removed', who: await who(ctx, ctx.user.id), whom: await who(ctx, input.person) })
     return { id: c.id }
   },
 )
@@ -828,7 +842,7 @@ const pinMessage = defineAction(
     if (!(await membershipOf(ctx, c.id, ctx.user.id))) throw new OpenBaseError(403, 'forbidden', 'Only members pin messages')
     if (Boolean(m.pinned) !== input.pinned) {
       await ctx.db.collection('messages').update(m.id, { pinned: input.pinned })
-      if (input.pinned) await systemLine(ctx, c, `${await who(ctx, ctx.user.id)} hat eine Nachricht angeheftet`)
+      if (input.pinned) await systemLine(ctx, c, { kind: 'pinned', who: await who(ctx, ctx.user.id) })
     }
     return { id: m.id, pinned: input.pinned }
   },
@@ -979,12 +993,15 @@ const delivered = defineTrigger(
     for (let i = 0; i < entries.length; i += 100) await ctx.db.collection('unread').post(entries.slice(i, i + 100))
     if (c.public && !m.echo) for (const p of mentioned) if (p !== m.author && !members.some((x) => x.person === p)) to.push(p)
     if (!to.length) return
-    const who = m.bot || (await names(ctx, [m.author])).get(m.author) || 'Jemand'
-    const where = direct ? who : `${who} in #${c.name ?? ''}`
-    const title = root ? `${where} (Thread)` : where
-    const body = m.kind === 'meeting' ? `Besprechung: ${m.text ?? ''}` : plainText(m.text ?? '') || (m.hasFiles ? 'Datei' : '')
+    const author = m.bot || (await names(ctx, [m.author])).get(m.author)
+    const text = (language: Language) => {
+      const x = NOTICE[language]
+      const who = author || x.someone
+      const where = direct ? who : `${who} ${x.in} #${c.name ?? ''}`
+      return { title: clip(root ? `${where} (${x.thread})` : where, 200), body: clip(m.kind === 'meeting' ? `${x.meeting}: ${m.text ?? ''}` : plainText(m.text ?? '') || (m.hasFiles ? x.file : ''), 4000) }
+    }
     const path = root ? `/t/${root.id}/m/${m.id}` : `/c/${c.id}/m/${m.id}`
-    await ctx.notify({ to: [...new Set(to)].slice(0, 500), record: { collection: 'messages', id: m.id }, title, body, path, key: `message:${m.id}`, group: noticeGroup(c.id) })
+    await ctx.notify({ to: [...new Set(to)].slice(0, 500), record: { collection: 'messages', id: m.id }, ...text('en'), translations: { de: text('de'), pl: text('pl'), nb: text('nb') }, path, key: `message:${m.id}`, group: noticeGroup(c.id) })
   },
 )
 
@@ -1077,7 +1094,7 @@ const createHook = defineAction(
     const name = text(input.name, 80, 'name')
     if (!name) throw new OpenBaseError(400, 'invalid', 'An integration needs a name')
     const made = await ctx.hooks.create({ action: 'incoming', target: hookTarget(c.id, ctx.user.id), name })
-    await systemLine(ctx, c, `${await who(ctx, ctx.user.id)} hat die Integration „${name}“ verbunden`)
+    await systemLine(ctx, c, { kind: 'hookConnected', who: await who(ctx, ctx.user.id), name })
     return { url: made.url, hook: { id: made.hook.id, name: made.hook.name, createdBy: made.hook.createdBy, createdAt: made.hook.createdAt, lastUsedAt: null } satisfies HookRow }
   },
 )
@@ -1091,7 +1108,7 @@ const revokeHook = defineAction(
     const hook = (await hookRows(ctx, c.id)).find((h) => h.id === input.id)
     if (!hook) throw new OpenBaseError(404, 'not_found', 'Integration not found')
     await ctx.hooks.revoke(hook.id)
-    await systemLine(ctx, c, `${await who(ctx, ctx.user.id)} hat die Integration „${hook.name}“ getrennt`)
+    await systemLine(ctx, c, { kind: 'hookRemoved', who: await who(ctx, ctx.user.id), name: hook.name })
     return { id: hook.id }
   },
 )

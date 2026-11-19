@@ -1,4 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import type { SystemEvent } from './shared/system'
 import type { ImportPeopleSummary, ImportWaiting, LinkCards, SlackBlocks } from './shared/teams'
 
 export const channels = defineCollection({
@@ -46,6 +47,7 @@ export const messages = defineCollection({
     author: f.person({ required: true, label: 'Written by' }),
     text: f.text({ maxLength: 10000, search: true, label: 'Text in Markdown; mentions as @[Name](person:id)' }),
     kind: f.enum(['message', 'system', 'meeting'] as const, { required: true, label: 'A message, a line about the channel, or a meeting' }),
+    event: f.json<SystemEvent>({ label: 'For a line about the channel: what happened, shown in each reader\'s language' }),
     parent: f.ref('messages', { label: 'The message this one answers in a thread' }),
     lastReplyAt: f.datetime({ label: 'Latest reply in its thread' }),
     repliers: f.people({ label: 'Who replied in its thread, most recent first' }),
