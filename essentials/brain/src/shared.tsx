@@ -8,7 +8,7 @@ export type LinkedPage = { id: string; title: string; status: 'active' | 'archiv
 export function readableMarkdown(body: string, links: Record<string, LinkedPage> = {}): string {
   return body
     .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/\[\[([a-z0-9-]+)(?:\|([^\]\n]+))?\]\]/g, (_m, slug: string, display?: string) => `**${display?.trim() || links[slug]?.title || slug}**`)
+    .replace(/\[\[([a-z0-9-]+)(?:\\?\|([^\]\n]+))?\]\]/g, (_m, slug: string, display?: string) => `**${display?.trim() || links[slug]?.title || slug}**`)
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }

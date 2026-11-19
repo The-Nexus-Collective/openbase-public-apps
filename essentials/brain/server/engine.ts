@@ -1,5 +1,5 @@
 import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
-import type { RecordOf } from '@openbase/app-sdk'
+import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import app, { MODEL, SOURCE_KINDS, type attachments, type contributions, type pages, type revisions } from '../openbase.app'
 import {
   annotate,
@@ -10,6 +10,7 @@ import {
   contributionIdsIn,
   contributionTitle,
   evaluateCapture,
+  fitBody,
   MAX_CONTRIBUTION_CHARS,
   mergeAliases,
   normalizeAlias,
@@ -41,9 +42,13 @@ import {
   DIGEST_MAX_PAGES,
   DIGEST_MIN_INPUT_CHARS,
   IDENTITY_CARD_MAX_CHARS,
+  candidateViews,
   identityCardPrompts,
   ingestPrompts,
 } from './prompts'
+
+import type { Envelope } from '../shared/blocks/types'
+import { bodyOf, markdownOf, readEnvelope, storeContent } from './content'
 
 export type Ctx = ActionContext<(typeof app)['collections']>
 export type SourceKind = (typeof SOURCE_KINDS)[number]
@@ -64,6 +69,14 @@ export type PageState = {
   status: 'active' | 'archived'
   summaryBodyLength: number
   version: number
+  parent: string | null
+  kind: 'page' | 'space' | null
+  privateOf: string[]
+  defaultSpace: boolean
+  trashRoot: string | null
+  content: FileRef | null
+  extractedFrom: string | null
+  bodyTruncated: boolean
 }
 
 export function pageState(r: PageRecord): PageState {
@@ -77,13 +90,77 @@ export function pageState(r: PageRecord): PageState {
     status: r.status,
     summaryBodyLength: r.summaryBodyLength ?? 0,
     version: r.version,
+    parent: r.parent ?? null,
+    kind: r.kind ?? null,
+    privateOf: r.privateOf ?? [],
+    defaultSpace: r.defaultSpace === true,
+    trashRoot: r.trashRoot ?? null,
+    content: r.content ?? null,
+    extractedFrom: r.extractedFrom ?? null,
+    bodyTruncated: r.bodyTruncated === true,
   }
 }
 
-const isConflict = (err: unknown) => err instanceof OpenBaseError && err.status === 409
+export const isConflict = (err: unknown) => err instanceof OpenBaseError && err.status === 409
+const conflictOn = (err: unknown, field: string) => err instanceof OpenBaseError && (err.issues ?? []).some((i) => i.startsWith('unique:') && i.includes(field))
 
 export const notFound = (what: string) => new OpenBaseError(404, 'not_found', `${what} not found`)
-const refused = (code: string, message: string) => new OpenBaseError(409, 'conflict', message, [code])
+export const refused = (code: string, message: string) => new OpenBaseError(409, 'conflict', message, [code])
+
+export const forbidden = (message: string) => new OpenBaseError(403, 'forbidden', message)
+
+export const blankPage = (title: string, slug: string) => ({
+  title,
+  slug,
+  summary: '',
+  body: '',
+  aliases: [title],
+  status: 'active' as const,
+  summaryBodyLength: 0,
+  membersView: false,
+  membersEdit: false,
+  adminManaged: false,
+})
+
+export const slugsFor = (base: string) => [base, ...Array.from({ length: 3 }, () => `${base.slice(0, 75)}-${crypto.randomUUID().slice(0, 4)}`)]
+
+export async function canWrite(ctx: Ctx, id: string): Promise<boolean> {
+  return (await ctx.db.collection('pages').can(id)).write
+}
+
+export async function requireSpaceAdmin(ctx: Ctx, page: PageState): Promise<void> {
+  if (page.kind !== 'space' || page.privateOf.length > 0) return
+  if (!(await ctx.access.me()).isAdmin) throw forbidden('Only workspace admins manage shared spaces')
+}
+
+export async function requireChange(ctx: Ctx, page: PageState): Promise<void> {
+  if (!(await canWrite(ctx, page.id))) throw forbidden('You may not change this page')
+  await requireSpaceAdmin(ctx, page)
+}
+
+export type Root = { id: string; kind: 'shared' | 'private' | 'partial' }
+
+export async function rootOf(ctx: Ctx, page: PageState): Promise<Root> {
+  const [first] = await ctx.db.collection('pages').path(page.id)
+  const top = first ? pageState(first) : page
+  if (top.kind === 'space') return { id: top.id, kind: top.privateOf.length ? 'private' : 'shared' }
+  return { id: top.id, kind: top.kind === null && !top.parent ? 'shared' : 'partial' }
+}
+
+export type Scope = { kind: 'shared' } | { kind: 'root'; id: string }
+
+const inScope = (scope: Scope, root: Root) => (scope.kind === 'shared' ? root.kind === 'shared' : root.id === scope.id)
+
+export async function scopeOf(ctx: Ctx, pageId: string | null): Promise<Scope> {
+  const target = pageId ? await pageById(ctx, pageId) : null
+  if (target) {
+    const root = await rootOf(ctx, target)
+    return root.kind === 'shared' ? { kind: 'shared' } : { kind: 'root', id: root.id }
+  }
+  const company = await companySpace(ctx)
+  if (company && company.status === 'active' && (await canWrite(ctx, company.id))) return { kind: 'shared' }
+  return { kind: 'root', id: (await privateSpace(ctx)).id }
+}
 
 // ---------------------------------------------------------------------------
 // Pages and revisions
@@ -105,14 +182,14 @@ export function cleanSlug(raw: string): string {
   return slugify(raw.replace(/\.md$/, '').replace(/^pages\//, ''))
 }
 
-type RevisionArgs = { kind: RevisionKind; actorKind: ActorKind; actor: string | null; contribution: string | null; source?: SourceKind | null; changeSummary: string }
+export type RevisionArgs = { kind: RevisionKind; actorKind: ActorKind; actor: string | null; contribution: string | null; source?: SourceKind | null; changeSummary: string }
 
 /**
  * Keeps the page as it was before a change; every revision can be restored.
  * Revision 0 is the creation; every later one is numbered by the page
  * version the change replaced, which no other change can replace too.
  */
-async function snapshot(ctx: Ctx, page: PageState, number: number, args: RevisionArgs): Promise<void> {
+export async function snapshot(ctx: Ctx, page: PageState, number: number, args: RevisionArgs): Promise<void> {
   await ctx.db.collection('revisions').insert({
     page: page.id,
     number,
@@ -123,7 +200,8 @@ async function snapshot(ctx: Ctx, page: PageState, number: number, args: Revisio
     source: args.source ?? null,
     title: page.title,
     summary: page.summary,
-    body: page.body,
+    body: fitBody(page.body),
+    contentBefore: page.content?.id ?? null,
     changeSummary: args.changeSummary.slice(0, 500),
   })
 }
@@ -144,17 +222,39 @@ async function syncLinks(ctx: Ctx, pageId: string, body: string, active: boolean
   }
 }
 
-type PagePatch = Partial<Pick<PageState, 'title' | 'summary' | 'body' | 'aliases' | 'status' | 'summaryBodyLength'>>
+type PagePatch = Partial<Pick<PageState, 'title' | 'summary' | 'body' | 'aliases' | 'status' | 'summaryBodyLength' | 'trashRoot'>> & { trashedAt?: string | null; envelope?: Envelope }
+
+export async function hydrate(ctx: Ctx, page: PageState): Promise<PageState> {
+  if (!page.content || (page.content.id === page.extractedFrom && !page.bodyTruncated)) return page
+  const envelope = await readEnvelope(ctx.files, page.content.id)
+  return envelope ? { ...page, body: markdownOf(envelope) } : page
+}
 
 /** Writes over exactly the state `page` holds; a page someone changed meanwhile answers 409. */
 async function writePage(ctx: Ctx, page: PageState, patch: PagePatch): Promise<PageState> {
-  const updated = pageState(await ctx.db.collection('pages').update(page.id, patch, { expectedVersion: page.version }))
-  if (patch.body !== undefined || patch.status !== undefined) await syncLinks(ctx, updated.id, updated.body, updated.status === 'active')
+  const { envelope, ...fields } = patch
+  const said = envelope ? { envelope } : fields.body !== undefined ? { body: fields.body } : null
+  const stored = said ? await storeContent(ctx.files, fields.title ?? page.title, await readEnvelope(ctx.files, page.content?.id), said) : {}
+  const updated = pageState(await ctx.db.collection('pages').update(page.id, { ...fields, ...stored }, { expectedVersion: page.version }))
+  if (said || patch.status !== undefined) await syncLinks(ctx, updated.id, updated.body, updated.status === 'active')
   return updated
 }
 
+/** A page from before content files gets one written from its body; the text stays as it is. */
+export async function ensureContent(ctx: Ctx, page: PageState): Promise<PageState> {
+  if (page.content) return page
+  const start: Envelope = { v: 1, blocks: [{ id: crypto.randomUUID(), type: 'paragraph', props: {}, content: [], children: [] }], provenance: {} }
+  try {
+    return await writePage(ctx, page, page.body.trim() ? { body: page.body } : { envelope: start })
+  } catch (err) {
+    if (!isConflict(err)) throw err
+    return (await pageById(ctx, page.id)) ?? page
+  }
+}
+
 /** A change and its revision, written over the state it was computed from, then kept as that state's revision. */
-async function commit(ctx: Ctx, page: PageState, patch: PagePatch, revision: RevisionArgs): Promise<{ page: PageState; revision: number }> {
+export async function commit(ctx: Ctx, page: PageState, patch: PagePatch, revision: RevisionArgs): Promise<{ page: PageState; revision: number }> {
+  await requireSpaceAdmin(ctx, page)
   const updated = await writePage(ctx, page, patch)
   await snapshot(ctx, page, page.version, revision)
   return { page: updated, revision: page.version }
@@ -171,10 +271,11 @@ type Change = { patch: PagePatch; revision: RevisionArgs } | null
 async function changePage(ctx: Ctx, start: PageState, change: (page: PageState) => Promise<Change>): Promise<{ page: PageState; revision: number | null } | null> {
   let page: PageState | null = start
   for (let attempt = 0; page; attempt++) {
-    const next = await change(page)
-    if (!next) return { page, revision: null }
+    const current = await hydrate(ctx, page)
+    const next = await change(current)
+    if (!next) return { page: current, revision: null }
     try {
-      return await commit(ctx, page, next.patch, next.revision)
+      return await commit(ctx, current, next.patch, next.revision)
     } catch (err) {
       if (!isConflict(err) || attempt >= 4) throw err
     }
@@ -200,33 +301,156 @@ async function summaryFor(ctx: Ctx, title: string, newBody: string, current: { s
   return { summary: await identityCard(ctx, title, newBody), summaryBodyLength: newBody.length }
 }
 
+export async function companySpace(ctx: Ctx): Promise<PageState | null> {
+  const col = ctx.db.collection('pages')
+  const find = async () => {
+    const [r] = await col.list({ where: { defaultSpace: true }, limit: 1 })
+    return r ? pageState(r) : null
+  }
+  const found = await find()
+  if (found) return found
+  for (const slug of ['company', `company-${crypto.randomUUID().slice(0, 8)}`]) {
+    try {
+      const created = pageState(await col.insert({ ...blankPage('Company', slug), kind: 'space', position: 0, defaultSpace: true, membersEdit: true, adminManaged: true }))
+      await snapshot(ctx, created, 0, { kind: 'create', actorKind: 'system', actor: null, contribution: null, changeSummary: 'Created the space for new knowledge' })
+      return created
+    } catch (err) {
+      if (!isConflict(err)) throw err
+      const raced = await find()
+      if (raced) return raced
+      if (conflictOn(err, 'defaultSpace')) return null
+    }
+  }
+  return null
+}
+
+export async function privateSlug(person: string): Promise<string> {
+  return `private_${(await sha256(person)).slice(0, 24)}`
+}
+
+export async function privateSpace(ctx: Ctx): Promise<PageState> {
+  const col = ctx.db.collection('pages')
+  const slug = await privateSlug(ctx.user.id)
+  const find = async () => {
+    const [r] = await col.list({ where: { slug }, limit: 1 })
+    return r && r.kind === 'space' && (r.privateOf ?? []).includes(ctx.user.id) ? pageState(r) : null
+  }
+  const found = await find()
+  if (found) return found
+  try {
+    const created = pageState(await col.insert({ ...blankPage('Private', slug), kind: 'space', position: 0, privateOf: [ctx.user.id] }))
+    await snapshot(ctx, created, 0, { kind: 'create', actorKind: 'system', actor: null, contribution: null, changeSummary: 'Created the private space' })
+    return created
+  } catch (err) {
+    if (!isConflict(err)) throw err
+    const raced = await find()
+    if (!raced) throw err
+    return raced
+  }
+}
+
+async function homeFor(ctx: Ctx, scope: Scope): Promise<PageState> {
+  const home = scope.kind === 'shared' ? await companySpace(ctx) : await pageById(ctx, scope.id)
+  if (home && home.status === 'active' && (await canWrite(ctx, home.id))) return home
+  return privateSpace(ctx)
+}
+
 /**
  * The page for a title: its slug is the topic key, so a title whose slug
  * exists lands on that page (an archived one comes back) instead of a sibling.
  */
-async function createPage(ctx: Ctx, args: { title: string; actor: string | null; contribution: string | null; source?: SourceKind | null }): Promise<PageState | null> {
-  const slug = slugify(args.title) || crypto.randomUUID().slice(0, 8)
-  const actorKind: ActorKind = args.contribution ? 'llm_ingest' : 'user'
-  try {
-    const created = pageState(
-      await ctx.db.collection('pages').insert({ title: args.title, slug, summary: '', body: '', aliases: [args.title], status: 'active', summaryBodyLength: 0 }),
-    )
-    await snapshot(ctx, created, 0, { kind: 'create', actorKind, actor: args.actor, contribution: args.contribution, source: args.source, changeSummary: `Created "${args.title}"` })
-    return created
-  } catch (err) {
-    if (!isConflict(err)) throw err
+async function createPage(ctx: Ctx, args: { title: string; scope: Scope; actor: string | null; contribution: string | null; source?: SourceKind | null }): Promise<PageState> {
+  const base = slugify(args.title) || crypto.randomUUID().slice(0, 8)
+  const col = ctx.db.collection('pages')
+  const revision = (changeSummary: string): RevisionArgs => ({
+    kind: 'create',
+    actorKind: args.contribution ? 'llm_ingest' : 'user',
+    actor: args.actor,
+    contribution: args.contribution,
+    source: args.source,
+    changeSummary,
+  })
+  const usable = async (p: PageState) => p.kind !== 'space' && (await canWrite(ctx, p.id)) && inScope(args.scope, await rootOf(ctx, p))
+  const known = [await pageBySlug(ctx, base), ...(await col.list({ where: { title: args.title }, limit: 20 })).map(pageState)]
+  for (const p of known) {
+    if (!p || !(await usable(p))) continue
+    if (p.status === 'active') return p
+    if (p.trashRoot && p.trashRoot !== p.id) continue
+    try {
+      return await restorePage(ctx, p, revision(`Re-activated archived page "${p.title}"`))
+    } catch (err) {
+      if (!isConflict(err)) throw err
+    }
   }
-  const existing = await pageBySlug(ctx, slug)
-  if (!existing || existing.status === 'active') return existing
-  const revived = await changePage(ctx, existing, async (page) =>
-    page.status === 'active'
-      ? null
-      : {
-          patch: { status: 'active' },
-          revision: { kind: 'create', actorKind, actor: args.actor, contribution: args.contribution, source: args.source, changeSummary: `Re-activated archived page "${page.title}"` },
-        },
-  )
-  return revived?.page ?? null
+  const home = await homeFor(ctx, args.scope)
+  for (const slug of slugsFor(base)) {
+    try {
+      const created = pageState(await col.insert({ ...blankPage(args.title, slug), parent: home.id, kind: 'page', position: Date.now() }))
+      await snapshot(ctx, created, 0, revision(`Created "${args.title}"`))
+      return created
+    } catch (err) {
+      if (!isConflict(err)) throw err
+    }
+    const raced = await pageBySlug(ctx, slug)
+    if (raced && raced.status === 'active' && (await usable(raced))) return raced
+  }
+  throw refused('no_place', `No page could be made for "${args.title}"`)
+}
+
+const TRASH_MAX = 300
+const MOVE_MAX = 500
+
+async function below(ctx: Ctx, rootId: string, max: number): Promise<{ pages: PageState[]; levels: number }> {
+  const pages: PageState[] = []
+  let levels = 0
+  let level = [rootId]
+  while (level.length) {
+    const next: string[] = []
+    for (const id of level) {
+      for (const r of await ctx.db.collection('pages').list({ where: { parent: id, status: 'active' }, limit: 500 })) {
+        pages.push(pageState(r))
+        next.push(r.id)
+      }
+      if (pages.length > max) throw refused('too_many_pages', `More than ${max} pages sit below this one; take parts of it first`)
+    }
+    if (next.length) levels += 1
+    level = next
+  }
+  return { pages, levels }
+}
+
+export async function levelsBelow(ctx: Ctx, id: string): Promise<number> {
+  return (await below(ctx, id, MOVE_MAX)).levels
+}
+
+export async function trashPage(ctx: Ctx, page: PageState, revision: RevisionArgs): Promise<{ page: PageState; revision: number }> {
+  if (page.status !== 'active') throw refused('already_archived', 'The page is already archived')
+  if (page.kind === 'space' && (page.defaultSpace || page.privateOf.length > 0)) throw refused('space_kept', 'This space cannot be deleted')
+  await requireChange(ctx, page)
+  const { pages } = await below(ctx, page.id, TRASH_MAX)
+  const patch = { status: 'archived' as const, trashRoot: page.id }
+  const done = await commit(ctx, page, { ...patch, trashedAt: new Date().toISOString() }, revision)
+  for (const p of pages) await commit(ctx, p, patch, { ...revision, changeSummary: `Deleted with "${page.title}"` })
+  return done
+}
+
+export async function restorePage(ctx: Ctx, page: PageState, revision: RevisionArgs): Promise<PageState> {
+  if (page.status === 'active') throw refused('not_archived', 'The page is not archived')
+  await requireChange(ctx, page)
+  const parent = page.parent ? await pageById(ctx, page.parent) : null
+  if (parent && parent.status !== 'active') throw refused('parent_archived', 'The page it sits in is archived; restore that one first')
+  const patch = { status: 'active' as const, trashRoot: null, trashedAt: null }
+  const { page: restored } = await commit(ctx, page, patch, revision)
+  const root = page.trashRoot
+  if (!root) return restored
+  if (root !== page.id) {
+    const lead = await pageById(ctx, root)
+    if (!lead || lead.status !== 'active') return restored
+  }
+  for (const r of await ctx.db.collection('pages').list({ where: { trashRoot: root, status: 'archived' }, limit: 500 })) {
+    if (r.id !== page.id) await commit(ctx, pageState(r), patch, { ...revision, changeSummary: `Restored with "${page.title}"` })
+  }
+  return restored
 }
 
 // ---------------------------------------------------------------------------
@@ -260,6 +484,7 @@ export async function capture(ctx: Ctx, input: CaptureInput): Promise<CaptureRes
   if (!evaluation.accepted && !input.explicit) return { id: null, declined: evaluation.reason }
 
   const truncated = content.slice(0, MAX_CONTRIBUTION_CHARS)
+  const scope = await scopeOf(ctx, typeof input.metadata?.pageId === 'string' ? input.metadata.pageId : null)
   const contentHash = await sha256([input.sourceKind, input.sourceRef ?? '', ctx.user.id, truncated].join('\n'))
   const col = ctx.db.collection('contributions')
   const find = async () => (await col.list({ where: { contentHash }, limit: 1 }))[0] ?? null
@@ -286,6 +511,7 @@ export async function capture(ctx: Ctx, input: CaptureInput): Promise<CaptureRes
       explicit: Boolean(input.explicit),
       status: 'pending',
       capturedBy: ctx.user.id,
+      adminVisible: scope.kind === 'shared',
     })
     return { id: created.id, created: true }
   } catch (err) {
@@ -300,13 +526,15 @@ export async function capture(ctx: Ctx, input: CaptureInput): Promise<CaptureRes
 // Ingest
 // ---------------------------------------------------------------------------
 
-async function candidatePages(ctx: Ctx, contribution: ContributionRecord): Promise<CandidatePage[]> {
+async function candidatePages(ctx: Ctx, contribution: ContributionRecord, scope: Scope): Promise<CandidatePage[]> {
   const col = ctx.db.collection('pages')
   const query = `${contribution.title}\n\n${contribution.content.slice(0, SEMANTIC_QUERY_CHARS)}`
   const out = new Map<string, CandidatePage>()
+  const states = new Map<string, PageState>()
   const add = (r: PageRecord, similarity: number | null) => {
-    if (r.status !== 'active' || out.has(r.id)) return
+    if (r.status !== 'active' || r.kind === 'space' || out.has(r.id)) return
     const p = pageState(r)
+    states.set(p.id, p)
     out.set(r.id, { id: p.id, slug: p.slug, title: p.title, summary: p.summary, body: p.body, aliases: p.aliases, similarity })
   }
   const hits = await col.search({ semantic: query, where: { status: 'active' }, limit: PAGE_MATCH_TOP_K })
@@ -323,9 +551,18 @@ async function candidatePages(ctx: Ctx, contribution: ContributionRecord): Promi
   const target = typeof contribution.metadata?.pageId === 'string' ? contribution.metadata.pageId : null
   if (target) hinted.push(await pageById(ctx, target))
   for (const p of hinted) {
-    if (p && p.status === 'active' && !out.has(p.id)) out.set(p.id, { ...p, similarity: null })
+    if (!p || p.status !== 'active' || p.kind === 'space' || out.has(p.id)) continue
+    states.set(p.id, p)
+    out.set(p.id, { ...p, similarity: null })
   }
-  return [...out.values()]
+  const kept = await Promise.all(
+    [...out.values()].map(async (c) => {
+      const state = states.get(c.id)
+      if (!state || !(await canWrite(ctx, c.id)) || !inScope(scope, await rootOf(ctx, state))) return null
+      return { ...c, body: (await hydrate(ctx, state)).body }
+    }),
+  )
+  return kept.filter((c): c is CandidatePage => c !== null)
 }
 
 type Extraction = { raw: RawDecision[]; normalized: IngestDecision[]; demotions: Demotion[]; fallback?: { reason: string; attempts: number } }
@@ -344,19 +581,19 @@ async function extractDecisions(ctx: Ctx, contribution: ContributionRecord, cand
   }
 }
 
-type ApplyArgs = { contribution: ContributionRecord }
+type ApplyArgs = { contribution: ContributionRecord; scope: Scope; shown: Map<string, string> }
 
-async function applyDecision(ctx: Ctx, decision: IngestDecision, { contribution }: ApplyArgs): Promise<string[]> {
+async function applyDecision(ctx: Ctx, decision: IngestDecision, { contribution, scope, shown }: ApplyArgs): Promise<string[]> {
   const actor = contribution.capturedBy ?? null
   const source = contribution.sourceKind
   if (decision.action === 'skip_redundant') {
     const page = decision.targetPageSlug ? await pageBySlug(ctx, decision.targetPageSlug) : null
     return page ? [page.id] : []
   }
-  if (decision.action === 'merge_pages') return mergePages(ctx, decision, contribution)
+  if (decision.action === 'merge_pages') return mergePages(ctx, decision, contribution, shown)
 
   let target = decision.targetPageSlug ? await pageBySlug(ctx, decision.targetPageSlug) : null
-  if (!target && decision.newPageTitle) target = await createPage(ctx, { title: decision.newPageTitle, actor, contribution: contribution.id, source })
+  if (!target && decision.newPageTitle) target = await createPage(ctx, { title: decision.newPageTitle, scope, actor, contribution: contribution.id, source })
   if (!target) return []
   const rewrite = decision.action === 'rewrite_section'
   const block = annotate(rewrite ? decision.sectionRewrite ?? '' : decision.markdown ?? '', contribution.id)
@@ -388,7 +625,7 @@ async function applyDecision(ctx: Ctx, decision: IngestDecision, { contribution 
     if (!changed) break
     if (!full) return [...touched, changed.page.id]
     touched.push(changed.page.id)
-    target = await continuation(ctx, changed.page, { actor, contribution: contribution.id, source })
+    target = await continuation(ctx, changed.page, { scope, actor, contribution: contribution.id, source })
   }
   return touched
 }
@@ -399,17 +636,18 @@ const MAX_CONTINUATIONS = 20
  * The page a full page continues on, created and linked from the full page
  * on first need. A link to a page that is gone or archived is replaced.
  */
-async function continuation(ctx: Ctx, full: PageState, args: { actor: string | null; contribution: string; source: SourceKind }): Promise<PageState | null> {
+async function continuation(ctx: Ctx, full: PageState, args: { scope: Scope; actor: string | null; contribution: string; source: SourceKind }): Promise<PageState | null> {
   const linked = continuedOn(full.body)
   const existing = linked ? await pageBySlug(ctx, linked) : null
-  if (existing?.status === 'active') return existing
+  if (existing?.status === 'active' && existing.kind !== 'space' && (await canWrite(ctx, existing.id)) && inScope(args.scope, await rootOf(ctx, existing))) return existing
   let next: PageState | null = null
+  const parent = full.parent && (await canWrite(ctx, full.parent)) ? full.parent : full.id
   for (let n = 2; !next && n < 2 + MAX_CONTINUATIONS; n++) {
     const title = continuationTitle(full.title, n)
     const slug = slugify(title)
     if (!slug || slug === full.slug) continue
     try {
-      next = pageState(await ctx.db.collection('pages').insert({ title, slug, summary: '', body: '', aliases: [title], status: 'active', summaryBodyLength: 0 }))
+      next = pageState(await ctx.db.collection('pages').insert({ ...blankPage(title, slug), parent, kind: 'page', position: Date.now() }))
     } catch (err) {
       if (!isConflict(err)) throw err
     }
@@ -429,20 +667,21 @@ async function continuation(ctx: Ctx, full: PageState, args: { actor: string | n
 }
 
 /** Folds sibling pages into the target: the target is rewritten, each source archived, both with a revision. */
-async function mergePages(ctx: Ctx, decision: IngestDecision, contribution: ContributionRecord): Promise<string[]> {
+async function mergePages(ctx: Ctx, decision: IngestDecision, contribution: ContributionRecord, shown: Map<string, string>): Promise<string[]> {
   const target = decision.targetPageSlug ? await pageBySlug(ctx, decision.targetPageSlug) : null
   if (!target) return []
+  const asShown = async (p: PageState) => !p.bodyTruncated && (await hydrate(ctx, p)).body === shown.get(p.id)
   const sources: PageState[] = []
   for (const slug of decision.mergeFromSlugs ?? []) {
     if (slug === target.slug) continue
     const src = await pageBySlug(ctx, slug)
-    if (src && src.status === 'active') sources.push(src)
+    if (src && src.status === 'active' && src.kind !== 'space' && src.parent === target.parent && (await asShown(src))) sources.push(src)
   }
-  if (!sources.length) return [target.id]
+  if (!sources.length || !(await asShown(target))) return [target.id]
   const actor = contribution.capturedBy ?? null
   const source = contribution.sourceKind
   const body = annotate(decision.mergedBody ?? '', contribution.id)
-  const merged = await changePage(ctx, target, async (page) => ({
+  const merged = await changePage(ctx, target, async (page) => page.body !== shown.get(page.id) ? null : ({
     patch: {
       ...(await summaryFor(ctx, page.title, body, { summary: page.summary, summaryBodyLength: 0 })),
       body,
@@ -458,7 +697,11 @@ async function mergePages(ctx: Ctx, decision: IngestDecision, contribution: Cont
     },
   }))
   if (!merged) return []
+  if (merged.revision === null) return [target.id]
   for (const src of sources) {
+    for (const child of await ctx.db.collection('pages').list({ where: { parent: src.id, status: 'active' }, limit: 500 })) {
+      await ctx.db.collection('pages').update(child.id, { parent: target.id })
+    }
     await changePage(ctx, src, async (page) =>
       page.status === 'active'
         ? { patch: { status: 'archived' }, revision: { kind: 'retract', actorKind: 'llm_ingest', actor, contribution: contribution.id, source, changeSummary: `Merged into ${target.slug}` } }
@@ -487,7 +730,11 @@ export async function ingest(ctx: Ctx, contributionId: string): Promise<IngestRe
   const contribution = await col.get(contributionId)
   if (!contribution || contribution.status === 'retracted') return null
   try {
-    const candidates = await candidatePages(ctx, contribution)
+    const scope = await scopeOf(ctx, typeof contribution.metadata?.pageId === 'string' ? contribution.metadata.pageId : null)
+    if (scope.kind !== 'shared' && contribution.adminVisible !== false) await col.update(contribution.id, { adminVisible: false })
+    const candidates = await candidatePages(ctx, contribution, scope)
+    const whole = new Set(candidateViews(candidates).flatMap((view) => (view.whole ? [view.id] : [])))
+    const shown = new Map(candidates.flatMap((c) => (whole.has(c.id) ? [[c.id, c.body] as const] : [])))
     const extraction = await extractDecisions(ctx, contribution, candidates)
     const touched = new Set<string>()
     const redundant: { pageSlug: string; sectionHeading: string; reason: string }[] = []
@@ -498,7 +745,7 @@ export async function ingest(ctx: Ctx, contributionId: string): Promise<IngestRe
         continue
       }
       mutating += 1
-      for (const id of await applyDecision(ctx, decision, { contribution })) touched.add(id)
+      for (const id of await applyDecision(ctx, decision, { contribution, scope, shown })) touched.add(id)
     }
 
     const file = typeof contribution.metadata?.file === 'string' ? contribution.metadata.file : null
@@ -572,7 +819,9 @@ export type ConsolidateResult =
  * answer is empty, shrinks the page below 40% or drops a provenance marker.
  * `actor` null: the ingest ran it.
  */
-export async function consolidatePage(ctx: Ctx, page: PageState, actor: string | null): Promise<ConsolidateResult> {
+export async function consolidatePage(ctx: Ctx, stored: PageState, actor: string | null): Promise<ConsolidateResult> {
+  if (actor) await requireChange(ctx, stored)
+  const page = await hydrate(ctx, stored)
   const original = page.body
   if (!original.trim()) return { ok: false, reason: 'page_empty' }
   const { system, user } = consolidationPrompts({ title: page.title, summary: page.summary, body: original })
@@ -607,6 +856,7 @@ export async function consolidatePage(ctx: Ctx, page: PageState, actor: string |
 // ---------------------------------------------------------------------------
 
 export async function editPage(ctx: Ctx, page: PageState, input: { title?: string | null; summary?: string | null; body: string }): Promise<PageState> {
+  await requireChange(ctx, page)
   const title = input.title?.trim() || page.title
   const body = input.body.trim()
   if (!bodyFits(body)) throw refused('page_too_long', 'The page is too long for one page; move part of it to another page')
@@ -616,9 +866,14 @@ export async function editPage(ctx: Ctx, page: PageState, input: { title?: strin
   return (await commit(ctx, page, patch, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: 'Manual edit via wiki UI' })).page
 }
 
+export async function renamePage(ctx: Ctx, page: PageState, title: string): Promise<PageState> {
+  if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be renamed')
+  await requireChange(ctx, page)
+  return (await commit(ctx, page, { title }, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: `Renamed from "${page.title}"` })).page
+}
+
 export async function archivePage(ctx: Ctx, page: PageState): Promise<PageState> {
-  if (page.status !== 'active') throw refused('already_archived', 'The page is already archived')
-  return (await commit(ctx, page, { status: 'archived' }, { kind: 'retract', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: 'Page deleted by user' })).page
+  return (await trashPage(ctx, page, { kind: 'retract', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: 'Page deleted by user' })).page
 }
 
 /**
@@ -627,23 +882,50 @@ export async function archivePage(ctx: Ctx, page: PageState): Promise<PageState>
  */
 export async function revertPage(ctx: Ctx, page: PageState, number: number): Promise<{ archived: boolean; revision: number }> {
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be reverted')
+  await requireChange(ctx, page)
   const [target] = await ctx.db.collection('revisions').list({ where: { page: page.id, number }, limit: 1 })
   if (!target) throw notFound('Revision')
   if (target.number === 0 && target.kind === 'create') {
-    const { revision } = await commit(ctx, page, { status: 'archived' }, { kind: 'retract', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: `${REVERT_PREFIX}0 (archive)` })
+    const { revision } = await trashPage(ctx, page, { kind: 'retract', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: `${REVERT_PREFIX}0 (archive)` })
     return { archived: true, revision }
   }
+  const before = await readEnvelope(ctx.files, target.contentBefore)
   const { revision } = await commit(
     ctx,
     page,
-    { title: target.title, summary: target.summary ?? '', body: target.body ?? '' },
+    { title: target.title, summary: target.summary ?? '', ...(before ? { envelope: before } : { body: target.body ?? '' }) },
     { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: `${REVERT_PREFIX}${target.number}` },
   )
   return { archived: false, revision }
 }
 
-export async function regenerateSummary(ctx: Ctx, page: PageState): Promise<string> {
-  if (page.status !== 'active') throw refused('page_archived', 'The page is archived')
+const EXTRACT_TRIES = 3
+
+export async function extract(ctx: Ctx, pageId: string): Promise<'done' | 'in_sync' | 'unreadable' | 'gone'> {
+  for (let attempt = 0; ; attempt++) {
+    const page = await pageById(ctx, pageId)
+    if (!page) return 'gone'
+    if (!page.content || page.content.id === page.extractedFrom) return 'in_sync'
+    const envelope = await readEnvelope(ctx.files, page.content.id)
+    const derived = envelope ? bodyOf(envelope) : null
+    const summary = derived && page.summaryBodyLength === 0 ? { summary: snippetSummary(derived.body, page.title) } : {}
+    try {
+      await ctx.db.collection('pages').update(page.id, { ...derived, ...summary, extractedFrom: page.content.id }, { expectedVersion: page.version })
+    } catch (err) {
+      if (isConflict(err) && attempt < EXTRACT_TRIES) continue
+      if (!derived || !(err instanceof OpenBaseError && err.status === 413)) throw err
+      await ctx.db.collection('pages').update(page.id, { extractedFrom: page.content.id, bodyTruncated: true }, { expectedVersion: page.version })
+      return 'unreadable'
+    }
+    if (derived) await syncLinks(ctx, page.id, derived.body, page.status === 'active')
+    return derived ? 'done' : 'unreadable'
+  }
+}
+
+export async function regenerateSummary(ctx: Ctx, stored: PageState): Promise<string> {
+  if (stored.status !== 'active') throw refused('page_archived', 'The page is archived')
+  await requireChange(ctx, stored)
+  const page = await hydrate(ctx, stored)
   if (!page.body.trim()) throw refused('page_empty', 'The page has no body yet')
   const summary = await identityCard(ctx, page.title, page.body)
   await commit(ctx, page, { summary, summaryBodyLength: page.body.length }, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: 'Summary rewritten' })
@@ -662,16 +944,18 @@ export async function retract(ctx: Ctx, contributionId: string): Promise<{ id: s
   await col.update(contribution.id, { status: 'retracted' })
   const touched = await ctx.db.collection('revisions').list({ where: { contribution: contribution.id }, limit: 500 })
   const pageIds = [...new Set(touched.map((r) => r.page))]
+  let recorded = 0
   for (const id of pageIds) {
     const page = await pageById(ctx, id)
-    if (!page) continue
+    if (!page || !(await canWrite(ctx, id))) continue
+    recorded += 1
     // The page text stays; writing its status again records the retraction in line with every other change.
     await changePage(ctx, page, async (current) => ({
       patch: { status: current.status },
       revision: { kind: 'retract', actorKind: 'system', actor: null, contribution: contribution.id, source: contribution.sourceKind, changeSummary: `Contribution ${contribution.id} retracted` },
     }))
   }
-  return { id: contribution.id, retracted: true, pagesAffected: pageIds.length }
+  return { id: contribution.id, retracted: true, pagesAffected: recorded }
 }
 
 /** A page named by id, slug, title or another name of it. */
@@ -835,6 +1119,11 @@ export async function linkedPages(ctx: Ctx, body: string): Promise<Record<string
     if (p) out[slug] = { id: p.id, title: p.title, status: p.status }
   }
   return out
+}
+
+export async function assetsOf(ctx: Ctx, pageId: string): Promise<FileRef[]> {
+  const records = await ctx.db.collection('assets').list({ where: { page: pageId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 500 })
+  return records.map((a) => a.file)
 }
 
 export async function attachmentsOf(ctx: Ctx, pageId: string): Promise<AttachmentRecord[]> {

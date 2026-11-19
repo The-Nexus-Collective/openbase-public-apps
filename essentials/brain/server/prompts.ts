@@ -172,23 +172,27 @@ const indent = (text: string, prefix: string) =>
     .join('\n')
 
 /** Candidates best first; once the body budget is spent, later ones keep their header so their slug can still be chosen. */
-export function candidateBlock(candidates: CandidatePage[]): string {
-  if (!candidates.length) return '(no existing pages yet)'
+export function candidateViews(candidates: CandidatePage[]): { id: string; text: string; whole: boolean }[] {
   const sorted = [...candidates].sort((a, b) => (b.similarity ?? -1) - (a.similarity ?? -1))
   let budget = CANDIDATE_BODY_TOTAL_CHARS
-  return sorted
-    .map((c, i) => {
-      const sim = c.similarity == null ? '?' : c.similarity.toFixed(2)
-      const aliases = c.aliases.length ? ` aliases=[${c.aliases.slice(0, 6).join(', ')}]` : ''
-      const head = `${i + 1}. slug=${c.slug} title="${c.title}" similarity=${sim}${aliases}\n   summary: ${c.summary.trim().slice(0, 200)}`
-      if (budget <= 0) return `${head}\n   body: (omitted — token budget)`
-      const body = c.body.trim()
-      if (!body) return `${head}\n   body: (empty)`
-      const slice = Math.min(CANDIDATE_BODY_PER_PAGE_CHARS, budget)
-      const shown = body.length > slice ? `${body.slice(0, slice)}\n…(truncated)` : body
-      budget -= shown.length
-      return `${head}\n   body:\n${indent(shown, '     ')}`
-    })
+  return sorted.map((c, i) => {
+    const sim = c.similarity == null ? '?' : c.similarity.toFixed(2)
+    const aliases = c.aliases.length ? ` aliases=[${c.aliases.slice(0, 6).join(', ')}]` : ''
+    const head = `${i + 1}. slug=${c.slug} title="${c.title}" similarity=${sim}${aliases}\n   summary: ${c.summary.trim().slice(0, 200)}`
+    if (budget <= 0) return { id: c.id, text: `${head}\n   body: (omitted — token budget)`, whole: false }
+    const body = c.body.trim()
+    if (!body) return { id: c.id, text: `${head}\n   body: (empty)`, whole: true }
+    const slice = Math.min(CANDIDATE_BODY_PER_PAGE_CHARS, budget)
+    const shown = body.length > slice ? `${body.slice(0, slice)}\n…(truncated)` : body
+    budget -= shown.length
+    return { id: c.id, text: `${head}\n   body:\n${indent(shown, '     ')}`, whole: body.length <= slice }
+  })
+}
+
+export function candidateBlock(candidates: CandidatePage[]): string {
+  if (!candidates.length) return '(no existing pages yet)'
+  return candidateViews(candidates)
+    .map((view) => view.text)
     .join('\n\n')
 }
 

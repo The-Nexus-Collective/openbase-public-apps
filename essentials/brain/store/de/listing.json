@@ -2,5 +2,5 @@
   "name": "Brain",
   "subtitle": "Was dein Workspace weiß, als Seiten",
   "description": "Brain hält das Wissen deines Workspaces als Seiten fest. Notizen, Dokumente, Korrekturen und was der Assistent in Gesprächen erfährt, werden gelesen, der Seite ihres Themas zugeordnet und mit ihrer Quelle behalten. Jede Änderung bewahrt die Version davor, sodass Seiten wiederhergestellt und Beiträge zurückgenommen werden können. Der Assistent liest und ergänzt die Seiten für alle.",
-  "releaseNotes": "Brain als App: Seiten, Verlauf, Quellen, Dokument-Upload und das Wissen des Assistenten an einem Ort."
+  "releaseNotes": "Ein Blockeditor für Seiten: Überschriften, Listen, Checklisten, Tabellen, Code, Bilder und Links zu anderen Seiten. Mehrere Personen schreiben gleichzeitig an einer Seite und sehen einander, die Seite speichert von selbst, und jeder Stand bleibt als Version zum Wiederherstellen."
 }

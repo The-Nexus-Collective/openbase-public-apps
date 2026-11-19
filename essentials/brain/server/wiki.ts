@@ -124,6 +124,19 @@ export function bodyFits(body: string): boolean {
   return body.length <= MAX_PAGE_BODY_CHARS && utf8.encode(JSON.stringify(body)).length <= MAX_PAGE_BODY_BYTES
 }
 
+export function fitBody(body: string): string {
+  if (bodyFits(body)) return body
+  let fit = 0
+  let over = Math.min(body.length, MAX_PAGE_BODY_CHARS + 1)
+  while (over - fit > 1) {
+    const mid = (fit + over) >> 1
+    if (bodyFits(body.slice(0, mid))) fit = mid
+    else over = mid
+  }
+  const last = body.charCodeAt(fit - 1)
+  return body.slice(0, last >= 0xd800 && last <= 0xdbff ? fit - 1 : fit)
+}
+
 /** A full page ends with a line linking the page it continues on. */
 export function withContinuation(body: string, slug: string): string {
   return `${body.trimEnd()}\n\n→ [[${slug}]]`
@@ -219,7 +232,9 @@ export function snippetSummary(body: string, title: string): string {
     .split(/\n\s*\n/)
     .map((p) => p.trim())
     .find((p) => p.length > 0 && !p.startsWith('#'))
-  return first ? first.replace(/<!--[\s\S]*?-->/g, '').trim().slice(0, 280) : title
+  const cut = first ? first.replace(/<!--[\s\S]*?-->/g, '').trim().slice(0, 280) : title
+  const last = cut.charCodeAt(cut.length - 1)
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut
 }
 
 export function shouldRegenerateSummary(newBodyLength: number, summaryBodyLength: number): boolean {
@@ -233,10 +248,10 @@ export type WikiLink = { slug: string; display?: string }
 /** `[[slug]]` and `[[slug|display]]`, first occurrence of each slug. Only slugs as `slugify` makes them count. */
 export function parseWikiLinks(markdown: string): WikiLink[] {
   const seen = new Map<string, WikiLink>()
-  for (const m of (markdown ?? '').matchAll(/\[\[([a-z0-9-]+)(?:\|([^\]\n]+))?\]\]/g)) {
+  for (const m of (markdown ?? '').matchAll(/\[\[([a-z0-9-]+)(?:\\?\|([^\]\n]+))?\]\]/g)) {
     const slug = m[1]
     if (!slug || seen.has(slug)) continue
-    const display = m[2]?.trim()
+    const display = m[2]?.trim().replace(/\\([!-/:-@[-`{-~])/g, '$1')
     seen.set(slug, display ? { slug, display } : { slug })
   }
   return [...seen.values()]

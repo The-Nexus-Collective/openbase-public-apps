@@ -1,8 +1,32 @@
 {
-  "summary": "The Company Brain: what the workspace knows, as one page per subject. People, the assistant, documents and meetings hand in knowledge (contributions); the ingest sorts each onto the page of its subject, folding aspects and siblings into it. Everyone in the workspace reads the pages; pages change only through the app's actions, and every change is a revision that can be restored. Contributions are personal: only the person who handed one in and admins see it and take it back. Corrections rewrite what a page says, retractions are recorded on every page they touched, and consolidation never drops a source. Documents from Files can be digested, people keep their own notes, and the progress overview shows how far sorting is.",
+  "summary": "The Company Brain: what the workspace knows, as a tree of pages in spaces. Admins create shared spaces and decide what everyone may do in them; every person has a private space. A page is read and changed by whoever may read and change the place it sits in, and by the people and teams it is shared with. People, the assistant, documents and meetings hand in knowledge (contributions); the ingest sorts each onto the page of its subject among the shared pages that person may change, folding aspects and siblings into it, and never mixes shared pages with a private space. Pages change only through the app's actions, and every change of what a page says is a revision that can be restored. Deleting a page deletes the pages inside it, and restoring it brings them back. Contributions are personal: only the person who handed one in and admins see it and take it back. Corrections rewrite what a page says, retractions are recorded on every page they touched, and consolidation never drops a source. Documents from Files can be digested, people keep their own notes, and the progress overview shows how far sorting is. What a page says is kept as blocks in a content file next to its text as markdown; both are written together, and content saved on its own is read back into the text.",
   "collections": {
     "pages": {
       "label": "Pages",
+      "access": {
+        "read": [
+          "field:viewers",
+          "field:viewerTeams",
+          "field:editors",
+          "field:editorTeams",
+          "field:privateOf",
+          "members:membersView",
+          "members:membersEdit",
+          "admin:adminManaged",
+          "app"
+        ],
+        "write": [
+          "field:editors",
+          "field:editorTeams",
+          "field:privateOf",
+          "members:membersEdit",
+          "admin:adminManaged",
+          "app"
+        ],
+        "inherit": [
+          "parent"
+        ]
+      },
       "writes": "actions",
       "classification": "internal",
       "fields": {
@@ -29,7 +53,7 @@
         },
         "body": {
           "type": "text",
-          "maxLength": 100000,
+          "maxLength": 50100,
           "search": "semantic",
           "label": "Body",
           "description": "Markdown with H2 sections; <!-- contrib:<id> --> comments name the contribution a block came from."
@@ -53,11 +77,103 @@
           "min": 0,
           "label": "Body length when the summary was written",
           "description": "0 when the summary is a snippet and should be rewritten on the next change."
+        },
+        "parent": {
+          "type": "ref",
+          "collection": "pages",
+          "label": "Inside",
+          "description": "The page or space this page sits in; whoever may read or change that one may read or change this one."
+        },
+        "kind": {
+          "type": "enum",
+          "values": [
+            "page",
+            "space"
+          ],
+          "label": "Kind",
+          "description": "A space is a top-level page that holds others."
+        },
+        "position": {
+          "type": "number",
+          "label": "Position",
+          "description": "Order among the pages of the same parent, lowest first."
+        },
+        "viewers": {
+          "type": "people",
+          "label": "People who can view"
+        },
+        "viewerTeams": {
+          "type": "teams",
+          "label": "Teams that can view"
+        },
+        "editors": {
+          "type": "people",
+          "label": "People who can edit"
+        },
+        "editorTeams": {
+          "type": "teams",
+          "label": "Teams that can edit"
+        },
+        "privateOf": {
+          "type": "people",
+          "label": "Private space of",
+          "description": "Set on the one space that belongs to a single person."
+        },
+        "membersView": {
+          "type": "boolean",
+          "label": "Everyone can view"
+        },
+        "membersEdit": {
+          "type": "boolean",
+          "label": "Everyone can edit",
+          "backfill": true
+        },
+        "adminManaged": {
+          "type": "boolean",
+          "label": "Admins manage it",
+          "backfill": true
+        },
+        "defaultSpace": {
+          "type": "boolean",
+          "label": "Space for new knowledge",
+          "description": "True on the one space new pages go to; empty everywhere else."
+        },
+        "trashRoot": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Deleted with",
+          "description": "The page whose deletion took this one along; its own id on that page."
+        },
+        "trashedAt": {
+          "type": "datetime",
+          "label": "Deleted at"
+        },
+        "content": {
+          "type": "file",
+          "accept": [
+            "application/json"
+          ],
+          "label": "Content",
+          "description": "What the page says, as blocks. The body is its text as markdown."
+        },
+        "extractedFrom": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Body written from",
+          "description": "The content file the body was last written from."
+        },
+        "bodyTruncated": {
+          "type": "boolean",
+          "label": "Body is the start only",
+          "description": "True when the content is longer than a body can hold."
         }
       },
       "unique": [
         [
           "slug"
+        ],
+        [
+          "defaultSpace"
         ]
       ],
       "opens": "/pages/:id"
@@ -65,6 +181,17 @@
     "revisions": {
       "label": "Revisions",
       "kind": "journal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "page"
+        ]
+      },
       "writes": "actions",
       "classification": "internal",
       "fields": {
@@ -139,8 +266,14 @@
         },
         "body": {
           "type": "text",
-          "maxLength": 100000,
+          "maxLength": 50100,
           "label": "Body before"
+        },
+        "contentBefore": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Content before",
+          "description": "The content file the page held before the change."
         },
         "changeSummary": {
           "type": "string",
@@ -155,11 +288,11 @@
         "owner": "capturedBy",
         "read": [
           "owner",
-          "admin"
+          "admin:adminVisible"
         ],
         "write": [
           "owner",
-          "admin"
+          "admin:adminVisible"
         ]
       },
       "writes": "actions",
@@ -245,6 +378,12 @@
         "capturedBy": {
           "type": "person",
           "label": "Handed in by"
+        },
+        "adminVisible": {
+          "type": "boolean",
+          "label": "Admins may see it",
+          "description": "False when it was sorted into a private or partly shared place.",
+          "backfill": true
         }
       },
       "unique": [
@@ -255,6 +394,17 @@
     },
     "links": {
       "label": "Links",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "page"
+        ]
+      },
       "writes": "actions",
       "classification": "internal",
       "fields": {
@@ -280,6 +430,17 @@
     },
     "attachments": {
       "label": "Attachments",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "page"
+        ]
+      },
       "writes": "actions",
       "classification": "internal",
       "fields": {
@@ -314,6 +475,36 @@
           "file"
         ]
       ]
+    },
+    "assets": {
+      "label": "Page files",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "page"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "file": {
+          "type": "file",
+          "required": true,
+          "label": "File",
+          "description": "A picture or file placed on the page."
+        }
+      }
     }
   },
   "actions": {
@@ -355,7 +546,7 @@
     },
     "archivePage": {
       "effect": "write",
-      "description": "Archives a page: it leaves the knowledge and stops counting as a link target."
+      "description": "Deletes a page together with every page inside it: they leave the knowledge and stop counting as link targets. Restoring the page brings all of them back."
     },
     "revertPage": {
       "effect": "write",
@@ -384,12 +575,56 @@
     "jobs": {
       "effect": "read",
       "description": "How far sorting knowledge onto the pages is: contributions and pages per status, the latest waiting and failed."
+    },
+    "restorePage": {
+      "effect": "write",
+      "description": "Brings a deleted page back, with the pages that were deleted with it. The page it sits in has to be there; restore that one first otherwise."
+    },
+    "renamePage": {
+      "effect": "write",
+      "description": "Gives a page or a space another title. Its address and the [[slug]] other pages link it by stay the same."
+    },
+    "enter": {
+      "effect": "write",
+      "description": "Prepares the knowledge for the person opening it: makes their private space on first use and names the space new knowledge goes to. Pages from before spaces existed are moved into that space in the background."
+    },
+    "tree": {
+      "effect": "read",
+      "description": "The pages the person may read as a tree: every space and page with the page it sits in. Pages shared from a place the person may not read have a parent that is not in the list."
+    },
+    "createPage": {
+      "effect": "write",
+      "description": "Creates an empty page inside a space or another page. Whoever may read or change that one may read or change the new page; the person needs to be allowed to change it."
+    },
+    "createSpace": {
+      "effect": "write",
+      "description": "Creates a space, a top-level place for pages. `access` says what everyone in the workspace may do in it: `none`, `view` or `edit`; share it with people and teams for the rest. Only workspace admins create spaces."
+    },
+    "setSpaceAccess": {
+      "effect": "write",
+      "description": "Sets what everyone in the workspace may do in a shared space and everything inside it: `none`, `view` or `edit`. Only workspace admins change it."
+    },
+    "movePage": {
+      "effect": "write",
+      "description": "Moves a page, with everything inside it, into another page or space. From then on it follows who may read and change that place. The person needs to be allowed to change both the page and the new place."
+    },
+    "sharePage": {
+      "effect": "write",
+      "description": "Shares a page and everything inside it: sets the people and teams that may view it and those that may edit it. Each list given replaces the earlier one; a list left out stays. Sharing only adds to who may already read the place the page sits in."
+    },
+    "openPage": {
+      "effect": "write",
+      "description": "Gets a page ready for the editor: a page that has only its text gets its content written from it. The text stays as it is."
+    },
+    "attachAsset": {
+      "effect": "write",
+      "description": "Keeps a picture or file someone placed on a page with that page, so everyone who may read the page sees it."
     }
   },
   "rules": [
     {
       "id": "R1",
-      "text": "Everyone in the workspace reads every page, its history, its links and its attachments.",
+      "text": "A page, its history, its links and its attachments are read by whoever may read the page: the people who may read the space or page it sits in, and the people and teams it is shared with.",
       "enforcedBy": [
         "pages.access",
         "revisions.access",
@@ -410,7 +645,7 @@
     },
     {
       "id": "R3",
-      "text": "Every change of a page is a revision that keeps the state before it, what kind of change it was, who made it (a person, the ingest or the system) and when.",
+      "text": "Every change of what a page says, and every deletion or restoring of it, is a revision that keeps the state before it, what kind of change it was, who made it (a person, the ingest or the system) and when.",
       "enforcedBy": [
         "revisions.journal",
         "revisions.kind",
@@ -421,15 +656,16 @@
     },
     {
       "id": "R4",
-      "text": "Restoring an earlier revision creates a new revision and erases nothing; restoring revision 0 of a page knowledge created takes the page back out (archives it). An archived page cannot be restored further.",
+      "text": "Restoring an earlier revision creates a new revision and erases nothing, and brings back the very blocks the page held then; restoring revision 0 of a page knowledge created takes the page back out (archives it). An archived page cannot be restored further.",
       "enforcedBy": [
         "revertPage",
-        "revisions.journal"
+        "revisions.journal",
+        "revisions.contentBefore"
       ]
     },
     {
       "id": "R5",
-      "text": "One subject, one page: the slug is the canonical key of a page, so titles that differ only in case, punctuation or diacritics are the same page and no second page with that slug is created.",
+      "text": "One subject, one page: the slug is the canonical key of a page, so titles that differ only in case, punctuation or diacritics are the same page and no second page with that slug is created. The one exception is a page the person may not change (R27).",
       "enforcedBy": [
         "pages.unique(slug)",
         "pages.slug"
@@ -446,10 +682,11 @@
     },
     {
       "id": "R7",
-      "text": "A contribution is personal data: only the person who handed it in and admins see it, and only they take it back. Others see at most that a page block came from a source of some kind.",
+      "text": "A contribution is personal data: only the person who handed it in and admins see it, and only they take it back. A contribution sorted into a private or partly shared place is seen by the person alone. Others see at most that a page block came from a source of some kind.",
       "enforcedBy": [
         "contributions.access",
         "contributions.capturedBy",
+        "contributions.adminVisible",
         "retract"
       ]
     },
@@ -463,7 +700,7 @@
     },
     {
       "id": "R9",
-      "text": "The ingest sorts knowledge onto the page of its subject: an aspect of a subject goes onto the subject's page instead of a new sibling page, a sibling page is folded into the subject page and archived, and knowledge the page already holds changes nothing.",
+      "text": "The ingest sorts knowledge onto the page of its subject: an aspect of a subject goes onto the subject's page instead of a new sibling page, a sibling page in the same place is folded into the subject page and archived, and knowledge the page already holds changes nothing. One run stays on one side: shared pages, or the one private or partly shared place it was aimed at. A page is folded into another only as the text the ingest was shown in full: not when it changed meanwhile, is longer than its body, or was shown only in part.",
       "enforcedBy": [
         "contribute",
         "reprocess",
@@ -488,7 +725,7 @@
     },
     {
       "id": "R12",
-      "text": "Retracting a contribution keeps the page text but every page it changed records the retraction; retracting again changes nothing, and a retracted contribution is not sorted onto pages again.",
+      "text": "Retracting a contribution keeps the page text; every page it changed that the person may still change records the retraction. Retracting again changes nothing, and a retracted contribution is not sorted onto pages again.",
       "enforcedBy": [
         "retract",
         "reprocess",
@@ -497,7 +734,7 @@
     },
     {
       "id": "R13",
-      "text": "A person edits or archives a page through the actions; an archived page leaves the knowledge, stops counting as a link target and cannot be edited or archived again.",
+      "text": "A person edits or deletes a page through the actions; a deleted page leaves the knowledge, stops counting as a link target and cannot be edited or deleted again.",
       "enforcedBy": [
         "editPage",
         "archivePage",
@@ -538,7 +775,7 @@
     },
     {
       "id": "R18",
-      "text": "Reading answers what the pages say: a page as markdown without source markers, its backlinks, its full view with history, any earlier revision, and the page changes knowledge led to.",
+      "text": "Reading answers what the pages say: a page as markdown without source markers, its backlinks, its full view with history, where it sits, what is inside it and what the reader may do with it, any earlier revision, and the page changes knowledge led to.",
       "enforcedBy": [
         "readPage",
         "listBacklinks",
@@ -553,6 +790,166 @@
       "enforcedBy": [
         "pages.body",
         "editPage"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "A page sits in a space or in another page. Whoever may read that place reads the page, and whoever may change that place changes the page and adds pages to it.",
+      "enforcedBy": [
+        "pages.access",
+        "pages.parent",
+        "createPage"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "Spaces are the top level. Only workspace admins create a shared space and decide what everyone in the workspace may do in it and everything inside it: nothing, view or edit.",
+      "enforcedBy": [
+        "createSpace",
+        "setSpaceAccess",
+        "pages.membersView",
+        "pages.membersEdit"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "Every person has one private space, made on first use. Only they read it, admins included, until they share a page from it. A page somebody else made never becomes a person's private space.",
+      "enforcedBy": [
+        "enter",
+        "pages.privateOf",
+        "pages.access"
+      ]
+    },
+    {
+      "id": "R23",
+      "text": "Whoever may change a page shares it with people and teams, to view or to edit. Sharing opens the page and everything inside it and nothing above it; taking someone off closes it at once.",
+      "enforcedBy": [
+        "sharePage",
+        "pages.viewers",
+        "pages.viewerTeams",
+        "pages.editors",
+        "pages.editorTeams"
+      ]
+    },
+    {
+      "id": "R24",
+      "text": "Moving a page takes everything inside it along and needs the right to change the page, the place it sits in and the new place. A page moves into a private or partly shared place only from inside that place, so nothing is taken out of everyone else's reach. A page cannot move below itself, and spaces stay at the top level.",
+      "enforcedBy": [
+        "movePage",
+        "pages.parent"
+      ]
+    },
+    {
+      "id": "R25",
+      "text": "Deleting a page needs the right to change it and deletes every page inside it; restoring it brings them all back. A page whose parent is deleted is restored after its parent. The space for new knowledge and private spaces are never deleted.",
+      "enforcedBy": [
+        "archivePage",
+        "restorePage",
+        "pages.trashRoot"
+      ]
+    },
+    {
+      "id": "R26",
+      "text": "Workspace admins read and change every shared space and everything inside it, whatever everyone else may do there.",
+      "enforcedBy": [
+        "pages.adminManaged",
+        "pages.access"
+      ]
+    },
+    {
+      "id": "R27",
+      "text": "A page that new knowledge creates goes into the space for new knowledge when the person handing it in may change that space, else into their private space. A title whose slug belongs to a page outside that side, or to one the person may not change, gets a page of its own with a slug that ends in a few random characters; that other page is neither shown nor changed.",
+      "enforcedBy": [
+        "contribute",
+        "createPage",
+        "pages.defaultSpace",
+        "pages.slug"
+      ]
+    },
+    {
+      "id": "R28",
+      "text": "Renaming a page or a space keeps its slug, so links to it hold, and the earlier title stays in the history.",
+      "enforcedBy": [
+        "renamePage",
+        "pages.slug"
+      ]
+    },
+    {
+      "id": "R29",
+      "text": "The tree lists the spaces and pages a person may read, each with the place it sits in, and nothing of a place they may not read.",
+      "enforcedBy": [
+        "tree",
+        "pages.access"
+      ]
+    },
+    {
+      "id": "R30",
+      "text": "Pages from before spaces existed stay open to everyone in the workspace until they are moved, without anyone doing it, into the space for new knowledge. From then on they follow that space, and a page that already sits somewhere is left where it is.",
+      "enforcedBy": [
+        "enter",
+        "pages.kind",
+        "pages.membersEdit",
+        "pages.defaultSpace"
+      ]
+    },
+    {
+      "id": "R31",
+      "text": "A shared space itself is changed by workspace admins only: they alone rename, share, edit, delete, restore, revert or tidy it. Everyone who may edit the space still changes the pages inside it.",
+      "enforcedBy": [
+        "renamePage",
+        "sharePage",
+        "editPage",
+        "archivePage",
+        "restorePage",
+        "revertPage",
+        "consolidatePage",
+        "regenerateSummary"
+      ]
+    },
+    {
+      "id": "R32",
+      "text": "What a page says is kept as blocks in a content file, next to its text as markdown in the body. Every change through the app writes both together, keeps each earlier file as a version, and leaves the blocks it did not touch as they were, also those markdown has no form for.",
+      "enforcedBy": [
+        "pages.content",
+        "pages.extractedFrom",
+        "editPage",
+        "contribute"
+      ]
+    },
+    {
+      "id": "R33",
+      "text": "Content saved on its own, as an editor saves it, is read back into the body, the summary and the links shortly after, and reading the page says the new text at once. A file that is no content changes nothing. A text too long for a body keeps its start there, and changes still work on the whole.",
+      "enforcedBy": [
+        "pages.content",
+        "pages.extractedFrom",
+        "pages.bodyTruncated",
+        "readPage"
+      ]
+    },
+    {
+      "id": "R34",
+      "text": "Only someone who may change a page saves its content; whoever may read the page reads its content file, and nobody else does.",
+      "enforcedBy": [
+        "pages.access",
+        "pages.content"
+      ]
+    },
+    {
+      "id": "R35",
+      "text": "On a computer a page is written in a block editor, by several people at once: each sees what the others type, the page saves itself a few seconds after the last change, and every save stays as a version that anyone who may change the page restores, for all who are editing it. A page that has only its text gets its content written from it when someone who may change it opens it, and the text stays as it is. Someone who may only view a page reads it in the same form and changes nothing. On a phone a page is read, and changed as text.",
+      "enforcedBy": [
+        "openPage",
+        "pages.content",
+        "pages.access"
+      ]
+    },
+    {
+      "id": "R36",
+      "text": "A picture or file placed on a page is kept with that page: whoever may read the page sees it, nobody else does, and only someone who may change the page adds one.",
+      "enforcedBy": [
+        "attachAsset",
+        "assets.access",
+        "assets.page"
       ]
     }
   ],
@@ -988,6 +1385,444 @@
       "given": "a page",
       "when": "someone saves a body too long for one page",
       "then": "the edit is refused and the page stays as it was"
+    },
+    {
+      "id": "S40",
+      "rule": "R20",
+      "covers": [
+        "createPage"
+      ],
+      "expect": "allowed",
+      "given": "the space for new knowledge, which everyone may edit",
+      "when": "an employee creates a page in it, and a colleague edits that page and adds a page inside it",
+      "then": "both read and change the pages"
+    },
+    {
+      "id": "S41",
+      "rule": "R20",
+      "covers": [
+        "createPage",
+        "renamePage"
+      ],
+      "expect": "refused",
+      "given": "a space everyone may only view",
+      "when": "a member adds a page to it or renames it",
+      "then": "both are refused and the member still reads the space"
+    },
+    {
+      "id": "S42",
+      "rule": "R21",
+      "covers": [
+        "createSpace"
+      ],
+      "expect": "allowed",
+      "given": "an admin",
+      "when": "the admin creates a space everyone may edit",
+      "then": "a member adds a page to it, and the space shows that everyone may edit and that admins manage it"
+    },
+    {
+      "id": "S43",
+      "rule": "R21",
+      "covers": [
+        "createSpace",
+        "setSpaceAccess",
+        "renamePage",
+        "sharePage",
+        "archivePage",
+        "editPage"
+      ],
+      "expect": "refused",
+      "given": "a shared space everyone may edit and an employee who is no admin",
+      "when": "the employee creates a space, changes what everyone may do in the shared one, renames, shares, deletes or edits it, or an admin names a private space",
+      "then": "every one of them is refused and the space keeps its title"
+    },
+    {
+      "id": "S44",
+      "rule": "R21",
+      "covers": [
+        "setSpaceAccess"
+      ],
+      "expect": "allowed",
+      "given": "a space everyone may edit, with a page in it, shared with a colleague by name",
+      "when": "an admin sets it to no access for everyone",
+      "then": "a member no longer reads the space or its page, and the colleague named still reads and edits the page"
+    },
+    {
+      "id": "S45",
+      "rule": "R22",
+      "covers": [
+        "enter"
+      ],
+      "expect": "allowed",
+      "given": "an employee who opens the knowledge",
+      "when": "they open it twice and create a page in their private space",
+      "then": "they get the same private space both times, another person gets a different one, and the page sits in it"
+    },
+    {
+      "id": "S46",
+      "rule": "R22",
+      "covers": [],
+      "expect": "refused",
+      "given": "a page in an employee's private space",
+      "when": "an admin or a colleague opens the space, the page, its history or its links, lists or searches for it, reads the tree, or adds a page to the space",
+      "then": "none of it is found"
+    },
+    {
+      "id": "S47",
+      "rule": "R23",
+      "covers": [
+        "sharePage"
+      ],
+      "expect": "allowed",
+      "given": "a private page with a page inside it",
+      "when": "its owner shares it with a colleague to view",
+      "then": "the colleague reads both pages and their history, not the private space above, and can neither edit nor add pages; others still read nothing"
+    },
+    {
+      "id": "S48",
+      "rule": "R23",
+      "covers": [
+        "sharePage"
+      ],
+      "expect": "allowed",
+      "given": "a private page shared with one viewer",
+      "when": "its owner also shares it with a team to edit",
+      "then": "a member of that team edits the page inside it, the viewer stays, and an admin outside the team reads nothing"
+    },
+    {
+      "id": "S49",
+      "rule": "R23",
+      "covers": [
+        "sharePage"
+      ],
+      "expect": "refused",
+      "given": "a page a colleague may only view",
+      "when": "the colleague shares it further or deletes it, or someone who cannot read it shares it",
+      "then": "all are refused"
+    },
+    {
+      "id": "S50",
+      "rule": "R23",
+      "covers": [
+        "sharePage"
+      ],
+      "expect": "allowed",
+      "given": "a page shared with a viewer and a team",
+      "when": "its owner takes both off",
+      "then": "neither reads the page or the page inside it any more, nor finds it in a list"
+    },
+    {
+      "id": "S51",
+      "rule": "R24",
+      "covers": [
+        "movePage"
+      ],
+      "expect": "allowed",
+      "given": "a private page with a page inside it",
+      "when": "its owner moves it into the space everyone may edit",
+      "then": "a member reads both pages"
+    },
+    {
+      "id": "S52",
+      "rule": "R24",
+      "covers": [
+        "movePage"
+      ],
+      "expect": "refused",
+      "given": "a page in a shared space, a space everyone may only view and a private space",
+      "when": "someone moves the page into the view-only space, into a private space they cannot read or below itself, or an admin moves a space",
+      "then": "every move is refused and the page stays where it was"
+    },
+    {
+      "id": "S53",
+      "rule": "R25",
+      "covers": [
+        "archivePage",
+        "restorePage"
+      ],
+      "expect": "allowed",
+      "given": "a page with a page inside it",
+      "when": "someone deletes it and someone else who may change it restores it",
+      "then": "both pages leave the tree together and come back together"
+    },
+    {
+      "id": "S54",
+      "rule": "R25",
+      "covers": [
+        "restorePage",
+        "archivePage"
+      ],
+      "expect": "refused",
+      "given": "a deleted page whose parent is deleted too, the space for new knowledge and a private space",
+      "when": "someone restores the inner page first, or deletes one of the two spaces",
+      "then": "each is refused; the inner page is restored after its parent"
+    },
+    {
+      "id": "S55",
+      "rule": "R26",
+      "covers": [],
+      "expect": "allowed",
+      "given": "a shared space set to no access for everyone",
+      "when": "an admin opens a page in it and renames it",
+      "then": "the admin reads and changes it"
+    },
+    {
+      "id": "S56",
+      "rule": "R27",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "allowed",
+      "given": "the space for new knowledge set to no access for everyone, and then to view only",
+      "when": "an employee hands in knowledge on a new subject each time",
+      "then": "each page is created in the employee's private space, and an admin finds neither the page nor the contribution"
+    },
+    {
+      "id": "S57",
+      "rule": "R27",
+      "covers": [
+        "createPage",
+        "contribute"
+      ],
+      "expect": "allowed",
+      "given": "a private page titled Salary Bands",
+      "when": "another person creates a page with the same title in a shared space and hands in knowledge under that title",
+      "then": "they get a page of their own whose slug ends in random characters, the knowledge lands there, and the private page is neither shown to them nor changed"
+    },
+    {
+      "id": "S58",
+      "rule": "R28",
+      "covers": [
+        "renamePage"
+      ],
+      "expect": "allowed",
+      "given": "a page",
+      "when": "someone who may change it renames it",
+      "then": "the title changes, the slug stays and the earlier title is in the history; an empty title is refused"
+    },
+    {
+      "id": "S59",
+      "rule": "R29",
+      "covers": [
+        "tree"
+      ],
+      "expect": "allowed",
+      "given": "shared spaces, a closed space and private spaces with pages",
+      "when": "an employee, a colleague and an admin read the tree",
+      "then": "each sees the spaces and pages they may read with where they sit, only their own private space, and nothing of the closed space unless they are an admin"
+    },
+    {
+      "id": "S60",
+      "rule": "R22",
+      "covers": [
+        "enter",
+        "createPage"
+      ],
+      "expect": "allowed",
+      "given": "a page a manager created whose address imitates the private space of a member who has not opened the knowledge yet",
+      "when": "the member opens the knowledge for the first time",
+      "then": "the member gets a space of their own, at the top level, that the manager cannot read"
+    },
+    {
+      "id": "S61",
+      "rule": "R30",
+      "covers": [],
+      "expect": "allowed",
+      "given": "active and deleted pages from before spaces existed, one of them with the address the space for new knowledge would take",
+      "when": "the move runs, and runs again",
+      "then": "all of them sit in the one space for new knowledge with their state unchanged and without access of their own, the second run moves nothing, and pages that already sat somewhere stay there"
+    },
+    {
+      "id": "S62",
+      "rule": "R24",
+      "covers": [
+        "movePage"
+      ],
+      "expect": "refused",
+      "given": "a page in the shared space, and a private page with a page inside it that its owner shared with a colleague to edit",
+      "when": "the owner moves the shared page into their private space, or the colleague moves the private page out or the page inside it into their own private space",
+      "then": "every move is refused and each page stays where it was"
+    },
+    {
+      "id": "S63",
+      "rule": "R9",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "allowed",
+      "given": "an employee with a private page titled Quokka Stipend",
+      "when": "they hand in knowledge under that title",
+      "then": "it lands on a new shared page, the private page is no candidate and is unchanged, and an admin sees the contribution"
+    },
+    {
+      "id": "S64",
+      "rule": "R7",
+      "covers": [
+        "correct",
+        "reprocess",
+        "retract"
+      ],
+      "expect": "allowed",
+      "given": "a private page and a shared page with the same title",
+      "when": "its owner corrects the private page",
+      "then": "only the private page changes, and an admin neither sees the contribution in lists or the overview nor can run it again or take it back"
+    },
+    {
+      "id": "S65",
+      "rule": "R25",
+      "covers": [
+        "archivePage"
+      ],
+      "expect": "refused",
+      "given": "a colleague who may view a page and edit the page inside it",
+      "when": "the colleague deletes the outer page",
+      "then": "the deletion is refused and the inner page is untouched"
+    },
+    {
+      "id": "S66",
+      "rule": "R9",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "allowed",
+      "given": "two pages on one subject, one sitting inside the other",
+      "when": "the ingest decides to fold the inner one into the outer",
+      "then": "nothing is folded: both stay as they were"
+    },
+    {
+      "id": "S67",
+      "rule": "R31",
+      "covers": [
+        "consolidatePage",
+        "regenerateSummary",
+        "revertPage",
+        "restorePage"
+      ],
+      "expect": "refused",
+      "given": "a shared space everyone may edit",
+      "when": "an employee tidies it, rewrites its summary, reverts it or, after an admin deleted it, restores it",
+      "then": "each is refused, and the admin restores it"
+    },
+    {
+      "id": "S68",
+      "rule": "R32",
+      "covers": [
+        "editPage"
+      ],
+      "expect": "allowed",
+      "given": "a new page",
+      "when": "someone edits it twice, the second time changing one paragraph",
+      "then": "each edit writes a content file whose blocks match the text, the second keeps the untouched blocks as they were, the first file stays as a version and the revision names it"
+    },
+    {
+      "id": "S69",
+      "rule": "R33",
+      "covers": [
+        "readPage"
+      ],
+      "expect": "allowed",
+      "given": "a page with content",
+      "when": "new content with one more paragraph and a link to another page is saved on its own",
+      "then": "reading the page says the new text at once, and shortly after the body, the links and the mark of what the body was written from follow, with no revision added"
+    },
+    {
+      "id": "S70",
+      "rule": "R33",
+      "covers": [
+        "editPage"
+      ],
+      "expect": "allowed",
+      "given": "a page with content",
+      "when": "a file that is no content is saved in its place, and then someone edits the page",
+      "then": "the body keeps the last text, and the edit writes proper content again"
+    },
+    {
+      "id": "S71",
+      "rule": "R4",
+      "covers": [
+        "revertPage"
+      ],
+      "expect": "allowed",
+      "given": "a page edited after its content was saved",
+      "when": "someone restores the revision of that edit",
+      "then": "the page holds the very blocks of the earlier content in a new file"
+    },
+    {
+      "id": "S72",
+      "rule": "R34",
+      "covers": [],
+      "expect": "refused",
+      "given": "a private page shared with a colleague to view",
+      "when": "the colleague saves content for it, or a member it is not shared with opens its content file",
+      "then": "both are refused, the colleague still reads the file, and the page keeps its content"
+    },
+    {
+      "id": "S73",
+      "rule": "R33",
+      "covers": [
+        "readPage",
+        "contribute"
+      ],
+      "expect": "allowed",
+      "given": "content longer than a body can hold, saved on its own",
+      "when": "it is read back, read as a page, and knowledge is handed in for it",
+      "then": "the body holds the start up to a whole block, reading says all of it, the page keeps every block and continues on a follow-up page, and it is not folded together with another page"
+    },
+    {
+      "id": "S74",
+      "rule": "R9",
+      "covers": [
+        "contribute"
+      ],
+      "expect": "allowed",
+      "given": "two pages in the same place on one subject, one of them longer than the ingest is shown",
+      "when": "knowledge is handed in and the ingest decides to fold one into the other, either way round",
+      "then": "neither page is folded or archived, and both keep their text"
+    },
+    {
+      "id": "S75",
+      "rule": "R35",
+      "covers": [
+        "openPage"
+      ],
+      "expect": "allowed",
+      "given": "a new page without content",
+      "when": "someone who may change it opens it for the editor, twice",
+      "then": "the page has content written from its text (an empty page one empty paragraph, so people who start typing together share it), the text and the history are as before, and the second time changes nothing"
+    },
+    {
+      "id": "S76",
+      "rule": "R35",
+      "covers": [
+        "openPage"
+      ],
+      "expect": "refused",
+      "given": "a private page shared with a colleague to view, a deleted page, and a shared space",
+      "when": "the colleague, or a member it is not shared with, opens the page for the editor, its owner opens the deleted one, or a member who is no admin opens the space",
+      "then": "each is refused and the page keeps what it had"
+    },
+    {
+      "id": "S77",
+      "rule": "R36",
+      "covers": [
+        "attachAsset",
+        "pageView"
+      ],
+      "expect": "allowed",
+      "given": "a private page shared with a colleague to view",
+      "when": "its owner places a picture on it",
+      "then": "the page lists the picture for the owner and the colleague, the colleague reads the file, and a member the page is not shared with does not"
+    },
+    {
+      "id": "S78",
+      "rule": "R36",
+      "covers": [
+        "attachAsset"
+      ],
+      "expect": "refused",
+      "given": "a private page shared with a colleague to view, and a shared space",
+      "when": "the colleague, or a member it is not shared with, places a picture on the page, or a member who is no admin places one on the space",
+      "then": "each is refused and the page keeps its one picture"
     }
   ],
   "answers": {},

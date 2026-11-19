@@ -4,13 +4,20 @@ export const SOURCE_KINDS = ['meeting', 'assistant_message', 'artifact', 'decisi
 export const REVISION_KINDS = ['create', 'ingest', 'correction', 'manual_edit', 'retract', 'consolidate'] as const
 export const REVISION_ACTORS = ['user', 'llm_ingest', 'system'] as const
 export const CONTRIBUTION_STATUSES = ['pending', 'processed', 'redundant', 'failed', 'retracted'] as const
+export const PAGE_KINDS = ['page', 'space'] as const
+export const SPACE_ACCESS = ['none', 'view', 'edit'] as const
 
 /** One page per subject. The slug is the canonical topic key: two titles with the same slug are the same page. */
 export const pages = defineCollection({
   label: 'Pages',
   classification: 'internal',
   opens: '/pages/:id',
-  unique: [['slug']],
+  access: {
+    read: ['field:viewers', 'field:viewerTeams', 'field:editors', 'field:editorTeams', 'field:privateOf', 'members:membersView', 'members:membersEdit', 'admin:adminManaged', 'app'],
+    write: ['field:editors', 'field:editorTeams', 'field:privateOf', 'members:membersEdit', 'admin:adminManaged', 'app'],
+    inherit: ['parent'],
+  },
+  unique: [['slug'], ['defaultSpace']],
   fields: {
     title: f.string({ required: true, maxLength: 300, search: 'semantic', label: 'Title' }),
     slug: f.string({ required: true, maxLength: 80, label: 'Slug', description: 'Lowercase letters, digits and hyphens; how other pages link here as [[slug]].' }),
@@ -19,6 +26,23 @@ export const pages = defineCollection({
     aliases: f.json<string[]>({ label: 'Other names' }),
     status: f.enum(['active', 'archived'], { required: true, label: 'Status' }),
     summaryBodyLength: f.number({ integer: true, min: 0, label: 'Body length when the summary was written', description: '0 when the summary is a snippet and should be rewritten on the next change.' }),
+    parent: f.ref('pages', { label: 'Inside', description: 'The page or space this page sits in; whoever may read or change that one may read or change this one.' }),
+    kind: f.enum(PAGE_KINDS, { label: 'Kind', description: 'A space is a top-level page that holds others.' }),
+    position: f.number({ label: 'Position', description: 'Order among the pages of the same parent, lowest first.' }),
+    viewers: f.people({ label: 'People who can view' }),
+    viewerTeams: f.teams({ label: 'Teams that can view' }),
+    editors: f.people({ label: 'People who can edit' }),
+    editorTeams: f.teams({ label: 'Teams that can edit' }),
+    privateOf: f.people({ label: 'Private space of', description: 'Set on the one space that belongs to a single person.' }),
+    membersView: f.boolean({ label: 'Everyone can view' }),
+    membersEdit: f.boolean({ label: 'Everyone can edit', backfill: true }),
+    adminManaged: f.boolean({ label: 'Admins manage it', backfill: true }),
+    defaultSpace: f.boolean({ label: 'Space for new knowledge', description: 'True on the one space new pages go to; empty everywhere else.' }),
+    trashRoot: f.string({ maxLength: 40, label: 'Deleted with', description: 'The page whose deletion took this one along; its own id on that page.' }),
+    trashedAt: f.datetime({ label: 'Deleted at' }),
+    content: f.file({ accept: ['application/json'], maxSizeMb: 5, label: 'Content', description: 'What the page says, as blocks. The body is its text as markdown.' }),
+    extractedFrom: f.string({ maxLength: 64, label: 'Body written from', description: 'The content file the body was last written from.' }),
+    bodyTruncated: f.boolean({ label: 'Body is the start only', description: 'True when the content is longer than a body can hold.' }),
   },
 })
 
@@ -27,6 +51,7 @@ export const revisions = defineCollection({
   label: 'Revisions',
   kind: 'journal',
   classification: 'internal',
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
   fields: {
     page: f.ref('pages', { required: true, label: 'Page' }),
     number: f.number({ required: true, integer: true, min: 0, label: 'Number' }),
@@ -38,6 +63,7 @@ export const revisions = defineCollection({
     title: f.string({ required: true, maxLength: 300, label: 'Title before' }),
     summary: f.text({ maxLength: 2_000, label: 'Summary before' }),
     body: f.text({ maxLength: 50_100, label: 'Body before' }),
+    contentBefore: f.string({ maxLength: 64, label: 'Content before', description: 'The content file the page held before the change.' }),
     changeSummary: f.string({ maxLength: 500, label: 'Change' }),
   },
 })
@@ -49,7 +75,7 @@ export const revisions = defineCollection({
 export const contributions = defineCollection({
   label: 'Contributions',
   classification: 'personal',
-  access: { owner: 'capturedBy', read: ['owner', 'admin'], write: ['owner', 'admin'] },
+  access: { owner: 'capturedBy', read: ['owner', 'admin:adminVisible'], write: ['owner', 'admin:adminVisible'] },
   unique: [['contentHash']],
   fields: {
     sourceKind: f.enum(SOURCE_KINDS, { required: true, label: 'Source' }),
@@ -65,6 +91,7 @@ export const contributions = defineCollection({
     status: f.enum(CONTRIBUTION_STATUSES, { required: true, label: 'Status' }),
     audit: f.json<Record<string, unknown>>({ label: 'Ingest audit' }),
     capturedBy: f.person({ label: 'Handed in by' }),
+    adminVisible: f.boolean({ label: 'Admins may see it', description: 'False when it was sorted into a private or partly shared place.', backfill: true }),
   },
 })
 
@@ -72,6 +99,7 @@ export const contributions = defineCollection({
 export const links = defineCollection({
   label: 'Links',
   classification: 'internal',
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
   unique: [['page', 'target']],
   fields: {
     page: f.ref('pages', { required: true, label: 'From page' }),
@@ -83,12 +111,24 @@ export const links = defineCollection({
 export const attachments = defineCollection({
   label: 'Attachments',
   classification: 'internal',
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
   unique: [['page', 'file']],
   fields: {
     page: f.ref('pages', { required: true, label: 'Page' }),
     file: f.string({ required: true, maxLength: 64, label: 'Drive file' }),
     name: f.string({ required: true, maxLength: 300, label: 'File name' }),
     contribution: f.ref('contributions', { onDelete: 'nullify', label: 'Contribution' }),
+  },
+})
+
+/** Pictures and files people placed on a page; whoever reads the page reads them. */
+export const assets = defineCollection({
+  label: 'Page files',
+  classification: 'internal',
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    file: f.file({ required: true, maxSizeMb: 20, label: 'File', description: 'A picture or file placed on the page.' }),
   },
 })
 
@@ -101,7 +141,7 @@ export default defineApp({
   icon: 'layers',
   color: 'purple',
   category: 'knowledge',
-  collections: { pages, revisions, contributions, links, attachments },
+  collections: { pages, revisions, contributions, links, attachments, assets },
   services: ['ai'],
   models: [MODEL],
   formats: {

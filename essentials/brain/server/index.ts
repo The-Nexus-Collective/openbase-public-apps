@@ -1,8 +1,9 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
-import app, { CONTRIBUTION_STATUSES, SOURCE_KINDS } from '../openbase.app'
+import app, { CONTRIBUTION_STATUSES, SOURCE_KINDS, SPACE_ACCESS } from '../openbase.app'
 import {
   archivePage,
+  assetsOf,
   attachmentsOf,
   backlinks,
   capture,
@@ -10,7 +11,10 @@ import {
   correct as correctPage,
   digestFile,
   editPage,
+  ensureContent,
+  extract,
   findPage,
+  hydrate,
   ingest,
   linkedPages,
   notFound,
@@ -18,6 +22,9 @@ import {
   pageMarkdown,
   provenanceOf,
   regenerateSummary,
+  renamePage,
+  requireChange,
+  restorePage,
   retract as retractContribution,
   revertPage,
   updates as pageUpdates,
@@ -26,6 +33,7 @@ import {
   type PageState,
   type SourceKind,
 } from './engine'
+import { enter, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, sweep, tree } from './tree'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
 
@@ -150,8 +158,9 @@ const readPage = defineAction(
     },
   },
   async (input, ctx) => {
-    const page = await findPage(ctx, { page: input.page ?? null, title: input.title ?? null })
-    if (!page) throw notFound('Page')
+    const found = await findPage(ctx, { page: input.page ?? null, title: input.title ?? null })
+    if (!found) throw notFound('Page')
+    const page = await hydrate(ctx, found)
     return {
       id: page.id,
       slug: page.slug,
@@ -216,14 +225,21 @@ const pageView = defineAction(
     input: { id: f.ref('pages', { required: true }) },
   },
   async (input, ctx) => {
-    const page = await requirePage(ctx, input.id)
+    const page = await hydrate(ctx, await requirePage(ctx, input.id))
     const revs = await ctx.db.collection('revisions').list({ where: { page: page.id }, orderBy: { field: 'number', direction: 'desc' }, limit: 200 })
+    const col = ctx.db.collection('pages')
     return {
       page,
+      access: await col.can(page.id),
+      admin: (await ctx.access.me()).isAdmin,
+      sharing: await sharing(ctx, page.id),
+      path: (await col.path(page.id)).map((p) => ({ id: p.id, title: p.title })),
+      children: (await col.list({ where: { parent: page.id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 200 })).map((p) => ({ id: p.id, title: p.title, summary: p.summary ?? '' })),
       backlinks: await backlinks(ctx, page.slug, page.id),
       links: await linkedPages(ctx, page.body),
       provenance: await provenanceOf(ctx, page),
       attachments: (await attachmentsOf(ctx, page.id)).map((a) => ({ id: a.id, file: a.file, name: a.name, contribution: a.contribution ?? null, at: a.createdAt })),
+      assets: await assetsOf(ctx, page.id),
       revisions: revs.map((r) => ({
         id: r.id,
         number: r.number,
@@ -276,14 +292,155 @@ const editPageAction = defineAction(
   },
 )
 
+const openPageAction = defineAction(
+  app,
+  {
+    description: 'Gets a page ready for the editor: a page that has only its text gets its content written from it. The text stays as it is.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.id)
+    if (page.status !== 'active') throw new OpenBaseError(409, 'conflict', 'An archived page cannot be edited', ['page_archived'])
+    await requireChange(ctx, page)
+    return { content: (await ensureContent(ctx, page)).content }
+  },
+)
+
+const attachAssetAction = defineAction(
+  app,
+  {
+    description: 'Keeps a picture or file someone placed on a page with that page, so everyone who may read the page sees it.',
+    effect: 'write',
+    input: {
+      page: f.ref('pages', { required: true }),
+      file: f.file({ required: true, maxSizeMb: 20, description: 'The picture or file, uploaded for assets.file' }),
+    },
+  },
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.page)
+    await requireChange(ctx, page)
+    const made = await ctx.db.collection('assets').insert({ page: page.id, file: input.file })
+    return { id: made.id }
+  },
+)
+
 const archivePageAction = defineAction(
   app,
   {
-    description: 'Archives a page: it leaves the knowledge and stops counting as a link target. Restoring an earlier revision brings it back.',
+    description: 'Deletes a page together with every page inside it: they leave the knowledge and stop counting as link targets. Restoring the page brings all of them back.',
     effect: 'write',
     input: { id: f.ref('pages', { required: true }) },
   },
   async (input, ctx) => archivePage(ctx, await requirePage(ctx, input.id)),
+)
+
+const restorePageAction = defineAction(
+  app,
+  {
+    description: 'Brings a deleted page back, with the pages that were deleted with it. The page it sits in has to be there; restore that one first otherwise.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) =>
+    restorePage(ctx, await requirePage(ctx, input.id), { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, contribution: null, changeSummary: 'Restored' }),
+)
+
+const renamePageAction = defineAction(
+  app,
+  {
+    description: 'Gives a page or a space another title. Its address and the [[slug]] other pages link it by stay the same.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }) },
+  },
+  async (input, ctx) => {
+    const title = str(input.title, 300)
+    if (!title) throw invalid('The page needs a title', ['title'])
+    return renamePage(ctx, await requirePage(ctx, input.id), title)
+  },
+)
+
+const enterAction = defineAction(
+  app,
+  {
+    description:
+      'Prepares the knowledge for the person opening it: makes their private space on first use and names the space new knowledge goes to. Pages from before spaces existed are moved into that space in the background.',
+    effect: 'write',
+    input: {},
+  },
+  async (_input, ctx) => enter(ctx),
+)
+
+const treeAction = defineAction(
+  app,
+  {
+    description:
+      'The pages the person may read as a tree: every space and page with the page it sits in. Pages shared from a place the person may not read have a parent that is not in the list.',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => tree(ctx),
+)
+
+const createPageAction = defineAction(
+  app,
+  {
+    description: 'Creates an empty page inside a space or another page. Whoever may read or change that one may read or change the new page; the person needs to be allowed to change it.',
+    effect: 'write',
+    input: { parent: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }) },
+  },
+  async (input, ctx) => {
+    const title = str(input.title, 300)
+    if (!title) throw invalid('The page needs a title', ['title'])
+    return newPage(ctx, { parent: input.parent, title })
+  },
+)
+
+const createSpaceAction = defineAction(
+  app,
+  {
+    description:
+      'Creates a space, a top-level place for pages. `access` says what everyone in the workspace may do in it: `none`, `view` or `edit`; share it with people and teams for the rest. Only workspace admins create spaces.',
+    effect: 'write',
+    input: { title: f.string({ required: true, maxLength: 300 }), access: f.enum(SPACE_ACCESS, { required: true }) },
+  },
+  async (input, ctx) => {
+    const title = str(input.title, 300)
+    if (!title) throw invalid('The space needs a title', ['title'])
+    return newSpace(ctx, { title, access: input.access })
+  },
+)
+
+const setSpaceAccessAction = defineAction(
+  app,
+  {
+    description: 'Sets what everyone in the workspace may do in a shared space and everything inside it: `none`, `view` or `edit`. Only workspace admins change it.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }), access: f.enum(SPACE_ACCESS, { required: true }) },
+  },
+  async (input, ctx) => setSpaceAccess(ctx, await requirePage(ctx, input.id), input.access),
+)
+
+const movePageAction = defineAction(
+  app,
+  {
+    description: 'Moves a page, with everything inside it, into another page or space. From then on it follows who may read and change that place. The person needs to be allowed to change both the page and the new place.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }), parent: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => movePage(ctx, await requirePage(ctx, input.id), input.parent),
+)
+
+const sharePageAction = defineAction(
+  app,
+  {
+    description:
+      'Shares a page and everything inside it: sets the people and teams that may view it and those that may edit it. Each list given replaces the earlier one; a list left out stays. Sharing only adds to who may already read the place the page sits in.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }), viewers: f.people(), viewerTeams: f.teams(), editors: f.people(), editorTeams: f.teams() },
+  },
+  async (input, ctx) =>
+    sharePage(ctx, await requirePage(ctx, input.id), { viewers: input.viewers, viewerTeams: input.viewerTeams, editors: input.editors, editorTeams: input.editorTeams }),
 )
 
 const revertPageAction = defineAction(
@@ -394,6 +551,37 @@ const jobs = defineAction(
 // Ingest
 // ---------------------------------------------------------------------------
 
+const EXTRACT_DELAY_MS = 30_000
+
+const pageChanged = defineTrigger(
+  app,
+  { on: { collection: 'pages', event: 'updated' }, as: 'app', description: 'Notices a page whose content was saved without its text' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    const page = await pageById(ctx, event.recordId)
+    if (!page?.content || page.content.id === page.extractedFrom) return
+    await ctx.timers.set({ trigger: 'extract', key: `extract:${page.id}`, at: new Date(Date.now() + EXTRACT_DELAY_MS), data: { page: page.id } })
+  },
+)
+
+const extractContent = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Writes the text, summary and links of a page from its saved content' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const id = (event.data as { page?: unknown } | null)?.page
+    if (typeof id === 'string') await extract(ctx, id)
+  },
+)
+
+const sweepLegacy = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Moves pages from before spaces existed into the space for new knowledge' },
+  async (_event, ctx) => {
+    await sweep(ctx)
+  },
+)
+
 const ingestContribution = defineTrigger(
   app,
   { on: { collection: 'contributions', event: 'created' }, as: 'actor', description: 'Sorts new knowledge onto the pages' },
@@ -409,6 +597,8 @@ export type ConsolidateActionResult = Awaited<ReturnType<typeof consolidatePageA
 export type DigestActionResult = Awaited<ReturnType<typeof digest>>
 export type JobsResult = Awaited<ReturnType<typeof jobs>>
 export type UpdatesResult = Awaited<ReturnType<typeof updates>>
+export type TreeResult = Awaited<ReturnType<typeof treeAction>>
+export type EnterResult = Awaited<ReturnType<typeof enterAction>>
 
 export default createWorker(app, {
   actions: {
@@ -421,7 +611,18 @@ export default createWorker(app, {
     pageView,
     revision,
     editPage: editPageAction,
+    openPage: openPageAction,
+    attachAsset: attachAssetAction,
     archivePage: archivePageAction,
+    restorePage: restorePageAction,
+    renamePage: renamePageAction,
+    enter: enterAction,
+    tree: treeAction,
+    createPage: createPageAction,
+    createSpace: createSpaceAction,
+    setSpaceAccess: setSpaceAccessAction,
+    movePage: movePageAction,
+    sharePage: sharePageAction,
     revertPage: revertPageAction,
     consolidatePage: consolidatePageAction,
     regenerateSummary: regenerateSummaryAction,
@@ -430,5 +631,5 @@ export default createWorker(app, {
     reprocess,
     jobs,
   },
-  triggers: { ingest: ingestContribution },
+  triggers: { ingest: ingestContribution, sweep: sweepLegacy, pageChanged, extract: extractContent },
 })
