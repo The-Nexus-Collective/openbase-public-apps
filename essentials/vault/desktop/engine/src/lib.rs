@@ -2,8 +2,14 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod crypto;
+mod device;
 mod item;
+#[cfg(target_os = "macos")]
+mod keychain;
 mod sealing;
+mod session;
+#[cfg(test)]
+mod session_tests;
 #[cfg(test)]
 mod tests;
 
@@ -11,5 +17,9 @@ pub use crate::crypto::{
     CIPHERTEXT_FORMAT, Ciphertext, Error, GRANT_FORMAT, GrantContext, Identity, ItemContext, KeyGrant, LockedProfile, MAX_ITEM_BYTES, PROFILE_FORMAT,
     VaultKey, public_key_fingerprint,
 };
+pub use crate::device::{Access, Device, DeviceStore, Grant, Scope, Slot, VaultAccess};
 pub use crate::item::{Contents, Field, Kind, Link, MAX_ITEM_TEXT, Section, parse_contents, read_contents};
+#[cfg(target_os = "macos")]
+pub use crate::keychain::Keychain;
 pub use crate::sealing::{VAULT_COLORS, VAULT_ICONS, VaultAvatar, VaultLabel, default_avatar, name_context, read_label, seal, seal_label};
+pub use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};

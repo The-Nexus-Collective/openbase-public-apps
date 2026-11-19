@@ -22,7 +22,7 @@ pub const MAX_ITEM_BYTES: usize = 32_768;
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 const MEMORY_KIB: u32 = 64 * 1024;
 const OPERATIONS: u32 = 3;
-const KEY_BYTES: usize = 32;
+pub(crate) const KEY_BYTES: usize = 32;
 const NONCE_BYTES: usize = 24;
 const TAG_BYTES: usize = 16;
 const SALT_BYTES: usize = 16;
@@ -38,6 +38,12 @@ pub enum Error {
     InvalidRecipientKey,
     ItemTooLarge,
     TextTooLarge,
+    Locked,
+    Inconsistent,
+    InvalidSession,
+    NeedsPassword,
+    ProfileMismatch,
+    Keychain(i32),
 }
 
 impl fmt::Display for Error {
@@ -52,6 +58,12 @@ impl fmt::Display for Error {
             Error::InvalidRecipientKey => "Invalid recipient key",
             Error::ItemTooLarge => "Item is too large",
             Error::TextTooLarge => "An item can contain up to 7 KiB of text",
+            Error::Locked => "Vault is locked",
+            Error::Inconsistent => "Vault key metadata is inconsistent",
+            Error::InvalidSession => "Invalid session",
+            Error::NeedsPassword => "Unlock with your master password",
+            Error::ProfileMismatch => "The server returned a different Vault profile than the one this Mac unlocked",
+            Error::Keychain(_) => "The keychain refused the request",
         })
     }
 }
@@ -170,7 +182,7 @@ fn profile_context(person_id: &str, public_key: &str) -> Result<String, Error> {
     json((PROFILE_FORMAT, id(person_id)?, public_key))
 }
 
-fn seal(plain: &[u8], key: &[u8; KEY_BYTES], context: &str) -> Result<Ciphertext, Error> {
+pub(crate) fn seal(plain: &[u8], key: &[u8; KEY_BYTES], context: &str) -> Result<Ciphertext, Error> {
     let nonce = random::<NONCE_BYTES>()?;
     let data = XChaCha20Poly1305::new(key.into())
         .encrypt(XNonce::from_slice(&nonce), Payload { msg: plain, aad: context.as_bytes() })
@@ -178,7 +190,7 @@ fn seal(plain: &[u8], key: &[u8; KEY_BYTES], context: &str) -> Result<Ciphertext
     Ok(Ciphertext { format: CIPHERTEXT_FORMAT.into(), nonce: encode(&nonce), data: encode(&data) })
 }
 
-fn open(envelope: &Ciphertext, key: &[u8; KEY_BYTES], context: &str, max: usize) -> Result<Zeroizing<Vec<u8>>, Error> {
+pub(crate) fn open(envelope: &Ciphertext, key: &[u8; KEY_BYTES], context: &str, max: usize) -> Result<Zeroizing<Vec<u8>>, Error> {
     if envelope.format != CIPHERTEXT_FORMAT {
         return Err(Error::Crypto);
     }
@@ -207,7 +219,7 @@ pub struct Identity {
 }
 
 impl Identity {
-    fn new(person_id: &str, secret: Zeroizing<[u8; KEY_BYTES]>) -> Result<Identity, Error> {
+    pub(crate) fn new(person_id: &str, secret: Zeroizing<[u8; KEY_BYTES]>) -> Result<Identity, Error> {
         Ok(Identity { person_id: id(person_id)?.into(), public_key: encode(&public_key_of(&secret)), secret })
     }
 
@@ -364,4 +376,8 @@ fn hex(bytes: &[u8]) -> String {
 pub fn public_key_fingerprint(public_key: &str) -> Result<String, Error> {
     let key = decode(public_key, KEY_BYTES, KEY_BYTES)?;
     Ok(hex(&Blake2b::<U32>::digest(key.as_slice())))
+}
+
+pub(crate) fn digest(bytes: &[u8]) -> String {
+    hex(&Blake2b::<U32>::digest(bytes))
 }

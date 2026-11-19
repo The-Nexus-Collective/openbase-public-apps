@@ -1,0 +1,220 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
+
+use crate::crypto::{Ciphertext, Error, GrantContext, KeyGrant, LockedProfile, VaultKey, digest, public_key_fingerprint};
+use crate::session::{Clock, Session};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Scope {
+    pub workspace: String,
+    pub person: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Slot {
+    UnlockKey,
+    Identity,
+    Trust,
+}
+
+pub trait DeviceStore {
+    fn read(&self, scope: &Scope, slot: Slot) -> Result<Option<Zeroizing<Vec<u8>>>, Error>;
+    fn write(&self, scope: &Scope, slot: Slot, bytes: &[u8]) -> Result<(), Error>;
+    fn delete(&self, scope: &Scope, slot: Slot) -> Result<(), Error>;
+    fn delete_workspace(&self, workspace: &str) -> Result<(), Error>;
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Trust {
+    binding: Option<String>,
+    profile: Option<String>,
+    pins: BTreeMap<String, String>,
+    versions: BTreeMap<String, u64>,
+}
+
+#[derive(Debug, Clone)]
+pub struct Grant {
+    pub key_version: u64,
+    pub sender: String,
+    pub wrapped_key: KeyGrant,
+}
+
+#[derive(Debug, Clone)]
+pub struct VaultAccess {
+    pub key_id: String,
+    pub owner: String,
+    pub key_version: u64,
+    pub pending_key_version: Option<u64>,
+    pub sender_public_key: String,
+    pub grants: Vec<Grant>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Access {
+    Opened,
+    NeedsVerification { owner: String, fingerprint: String },
+    KeyChanged { owner: String, pinned: String, current: String },
+}
+
+fn profile_stamp(profile: &LockedProfile) -> Result<String, Error> {
+    Ok(digest(&serde_json::to_vec(profile).map_err(|_| Error::Crypto)?))
+}
+
+fn identity_context(scope: &Scope, stamp: &str, binding: &str) -> Result<String, Error> {
+    serde_json::to_string(&("vault-device-identity-v1", &scope.workspace, &scope.person, stamp, binding)).map_err(|_| Error::Crypto)
+}
+
+pub struct Device<S: DeviceStore> {
+    store: S,
+}
+
+impl<S: DeviceStore> Device<S> {
+    pub fn new(store: S) -> Device<S> {
+        Device { store }
+    }
+
+    fn trust(&self, scope: &Scope) -> Result<Trust, Error> {
+        match self.store.read(scope, Slot::Trust)? {
+            Some(bytes) => serde_json::from_slice(&bytes).map_err(|_| Error::Inconsistent),
+            None => Ok(Trust::default()),
+        }
+    }
+
+    fn save(&self, scope: &Scope, trust: &Trust) -> Result<(), Error> {
+        self.store.write(scope, Slot::Trust, &serde_json::to_vec(trust).map_err(|_| Error::Crypto)?)
+    }
+
+    pub fn enable_quick_unlock(&self, scope: &Scope, session: &mut Session, profile: &LockedProfile, binding: &str) -> Result<(), Error> {
+        let identity = session.identity()?;
+        if profile.person_id != scope.person || identity.person_id() != scope.person || identity.public_key() != profile.public_key {
+            return Err(Error::ProfileMismatch);
+        }
+        let stamp = profile_stamp(profile)?;
+        let (unlock_key, sealed) = session.seal_identity(&identity_context(scope, &stamp, binding)?)?;
+        self.store.write(scope, Slot::Identity, &serde_json::to_vec(&sealed).map_err(|_| Error::Crypto)?)?;
+        self.store.write(scope, Slot::UnlockKey, unlock_key.as_slice())?;
+        let mut trust = self.trust(scope)?;
+        trust.binding = Some(binding.into());
+        trust.profile = Some(stamp);
+        self.save(scope, &trust)
+    }
+
+    pub fn quick_unlock(
+        &self,
+        scope: &Scope,
+        profile: &LockedProfile,
+        binding: &str,
+        idle: Duration,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Session, Error> {
+        self.check_sign_in(scope, Some(binding))?;
+        let Some(stamp) = self.trust(scope)?.profile else {
+            return Err(Error::NeedsPassword);
+        };
+        if profile.person_id != scope.person || profile_stamp(profile)? != stamp {
+            self.forget_unlock(scope)?;
+            return Err(Error::ProfileMismatch);
+        }
+        let sealed = self.store.read(scope, Slot::Identity)?.ok_or(Error::NeedsPassword)?;
+        let sealed: Ciphertext = serde_json::from_slice(&sealed).map_err(|_| Error::Crypto)?;
+        let unlock_key = self.store.read(scope, Slot::UnlockKey)?.ok_or(Error::NeedsPassword)?;
+        Session::unseal(profile, &unlock_key, &sealed, &identity_context(scope, &stamp, binding)?, idle, clock)
+    }
+
+    pub fn check_sign_in(&self, scope: &Scope, binding: Option<&str>) -> Result<(), Error> {
+        let trust = self.trust(scope)?;
+        if binding.is_none() || trust.binding.as_deref() != binding {
+            self.forget_unlock(scope)?;
+        }
+        Ok(())
+    }
+
+    pub fn forget_unlock(&self, scope: &Scope) -> Result<(), Error> {
+        self.store.delete(scope, Slot::UnlockKey)?;
+        self.store.delete(scope, Slot::Identity)?;
+        let mut trust = self.trust(scope)?;
+        if trust.binding.is_some() || trust.profile.is_some() {
+            trust.binding = None;
+            trust.profile = None;
+            self.save(scope, &trust)?;
+        }
+        Ok(())
+    }
+
+    pub fn remove_workspace(&self, workspace: &str) -> Result<(), Error> {
+        self.store.delete_workspace(workspace)
+    }
+
+    pub fn confirm_owner(&self, scope: &Scope, owner: &str, public_key: &str) -> Result<(), Error> {
+        public_key_fingerprint(public_key)?;
+        let mut trust = self.trust(scope)?;
+        match trust.pins.get(owner) {
+            Some(pinned) if pinned == public_key => Ok(()),
+            Some(_) => Err(Error::Inconsistent),
+            None => {
+                trust.pins.insert(owner.into(), public_key.into());
+                self.save(scope, &trust)
+            }
+        }
+    }
+
+    pub fn open_vault(&self, scope: &Scope, session: &mut Session, access: &VaultAccess) -> Result<Access, Error> {
+        let mut trust = self.trust(scope)?;
+        let stored = trust.versions.get(&access.key_id).copied().unwrap_or(0);
+        if access.key_version < stored {
+            return Err(Error::Inconsistent);
+        }
+        let identity = session.identity()?;
+        let me = identity.person_id().to_owned();
+        let pinned = if access.owner == me { Some(identity.public_key().to_owned()) } else { trust.pins.get(&access.owner).cloned() };
+        match pinned {
+            None => {
+                return Ok(Access::NeedsVerification {
+                    owner: access.owner.clone(),
+                    fingerprint: public_key_fingerprint(&access.sender_public_key)?,
+                });
+            }
+            Some(pinned) if pinned != access.sender_public_key => {
+                return Ok(Access::KeyChanged {
+                    owner: access.owner.clone(),
+                    pinned: public_key_fingerprint(&pinned)?,
+                    current: public_key_fingerprint(&access.sender_public_key)?,
+                });
+            }
+            Some(_) => {}
+        }
+        let versions: Vec<u64> = [Some(access.key_version), access.pending_key_version].into_iter().flatten().collect();
+        if !access.grants.iter().any(|grant| grant.key_version == access.key_version)
+            || access.grants.iter().any(|grant| grant.sender != access.owner || !versions.contains(&grant.key_version))
+        {
+            return Err(Error::Inconsistent);
+        }
+        let identity = session.identity()?;
+        let keys = access
+            .grants
+            .iter()
+            .map(|grant| {
+                let context = GrantContext { vault_id: access.key_id.clone(), key_version: grant.key_version, recipient_id: me.clone() };
+                identity.accept(&grant.wrapped_key, &access.sender_public_key, &context)
+            })
+            .collect::<Result<Vec<VaultKey>, Error>>()?;
+        for key in &keys {
+            session.check(key)?;
+        }
+        session.observe(&access.key_id, access.key_version, access.pending_key_version)?;
+        if access.key_version > stored {
+            trust.versions.insert(access.key_id.clone(), access.key_version);
+            self.save(scope, &trust)?;
+        }
+        for key in keys {
+            session.attach(key)?;
+        }
+        session.retain(&access.key_id, &versions);
+        Ok(Access::Opened)
+    }
+}
