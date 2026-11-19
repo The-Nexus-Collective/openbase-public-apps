@@ -162,11 +162,33 @@ async function mount(id: string) {
 
 const shown = (el: HTMLElement) => el.querySelector('[data-canvas]')?.getAttribute('data-canvas') ?? null
 const button = (el: HTMLElement, text: string) => [...el.querySelectorAll('button')].filter((b) => b.textContent === text)
-const confirmLast = (el: HTMLElement) => {
-  const dialogs = el.querySelectorAll('[data-el="dialog"]')
-  const last = dialogs[dialogs.length - 1]!
+const until = <T>(check: () => T) => vi.waitFor(check, { timeout: 5_000, interval: 10 })
+const showing = (el: HTMLElement, value: string | null) => until(() => expect(shown(el)).toBe(value))
+const press = async (el: HTMLElement, selector: string) =>
+  (await until(() => {
+    const found = el.querySelector(selector)
+    if (!found) throw new Error(`no ${selector}`)
+    return found as HTMLButtonElement
+  })).click()
+const pressText = async (el: HTMLElement, text: string) =>
+  (await until(() => {
+    const [found] = button(el, text)
+    if (!found) throw new Error(`no button ${text}`)
+    return found
+  })).click()
+const confirmLast = async (el: HTMLElement) => {
+  const last = await until(() => {
+    const dialogs = el.querySelectorAll('[data-el="dialog"]')
+    const found = dialogs[dialogs.length - 1]
+    if (!found?.querySelector('button')) throw new Error('no dialog')
+    return found
+  })
   const buttons = last.querySelectorAll('button')
   ;(buttons[buttons.length - 1] as HTMLButtonElement).click()
+}
+const refreshAll = async () => {
+  await Promise.all([...h.refreshers].map((r) => r()))
+  await tick()
 }
 
 describe('the page screen with the editor', () => {
@@ -219,71 +241,64 @@ describe('the page screen with the editor', () => {
 
   it('opens the editor on the content an action rewrote: tidy, a revert, deleting and restoring', async () => {
     const { el, unmount } = await mount('A')
-    expect(shown(el)).toBe('a1')
-    ;(el.querySelector('[data-menu="tidy"]') as HTMLButtonElement).click()
-    await tick(200)
-    expect(shown(el)).toBe('a2-tidied')
+    await showing(el, 'a1')
+    await press(el, '[data-menu="tidy"]')
+    await showing(el, 'a2-tidied')
 
-    button(el, 'Details')[0]!.click()
-    await tick()
-    ;(el.querySelector('[data-item-menu$=":revert"]') as HTMLButtonElement).click()
-    await tick()
-    confirmLast(el)
-    await tick(200)
-    expect(shown(el)).toBe('a2-reverted')
+    await pressText(el, 'Details')
+    await press(el, '[data-item-menu$=":revert"]')
+    await confirmLast(el)
+    await showing(el, 'a2-reverted')
 
     server.pages.A!.content = file('a5-autosaved')
-    for (const r of [...h.refreshers]) void r()
-    await tick(100)
+    await refreshAll()
     expect(shown(el)).toBe('a2-reverted')
-    ;(el.querySelector('[data-menu="delete"]') as HTMLButtonElement).click()
-    await tick()
-    confirmLast(el)
-    await tick(200)
-    expect(shown(el)).toBeNull()
-    button(el, 'Restore')[0]!.click()
-    await tick(200)
-    expect(shown(el)).toBe('a5-autosaved')
+    await press(el, '[data-menu="delete"]')
+    await confirmLast(el)
+    await showing(el, null)
+    await pressText(el, 'Restore')
+    await showing(el, 'a5-autosaved')
     unmount()
   })
 
   it('opens the editor on the current content after the page was read on a phone', async () => {
     const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
     server.pages.A!.content = file('a7-autosaved')
-    for (const r of [...h.refreshers]) void r()
-    await tick(100)
+    await refreshAll()
     expect(shown(el)).toBe('a1')
     h.formFactor = 'phone'
-    for (const r of [...h.refreshers]) void r()
-    await tick(100)
-    expect(shown(el)).toBeNull()
+    await refreshAll()
+    await showing(el, null)
     h.formFactor = 'desktop'
-    for (const r of [...h.refreshers]) void r()
-    await tick(100)
-    expect(shown(el)).toBe('a7-autosaved')
+    await refreshAll()
+    await showing(el, 'a7-autosaved')
     unmount()
   })
 
   it('asks for a version only on the page it belongs to, and drops the request on another page', async () => {
     const { el, go, unmount } = await mount('A')
-    button(el, 'Details')[0]!.click()
-    await tick(100)
-    ;(el.querySelector('[data-item-menu$=":restore"]') as HTMLButtonElement).click()
-    await tick()
-    confirmLast(el)
-    await tick(100)
-    const onA = h.canvas.at(-1)
-    expect(onA.props.restore?.file).toBe('a0')
+    await showing(el, 'a1')
+    await pressText(el, 'Details')
+    await press(el, '[data-item-menu$=":restore"]')
+    await confirmLast(el)
+    const onA = await until(() => {
+      const last = h.canvas.at(-1)
+      expect(last.props.restore?.file).toBe('a0')
+      return last
+    })
     expect(onA.files.map((f: { id: string }) => f.id)).toContain('a0')
 
     go('B')
-    await tick(200)
-    const onB = h.canvas.at(-1)
-    expect(onB.document.record).toBe('B')
+    const onB = await until(() => {
+      const last = h.canvas.at(-1)
+      expect(last.document.record).toBe('B')
+      return last
+    })
     expect(onB.props.restore).toBeNull()
     expect(onB.files.map((f: { id: string }) => f.id)).not.toContain('a0')
     go('A')
-    await tick(200)
+    await until(() => expect(h.canvas.at(-1).document.record).toBe('A'))
     expect(h.canvas.at(-1).props.restore).toBeNull()
     unmount()
   })
@@ -291,9 +306,9 @@ describe('the page screen with the editor', () => {
   it('offers no version to restore while the editor may not save', async () => {
     h.writable = false
     const { el, unmount } = await mount('A')
-    button(el, 'Details')[0]!.click()
-    await tick(100)
-    expect(el.querySelector('[data-item-menu$=":revert"]')).not.toBeNull()
+    await showing(el, 'a1')
+    await pressText(el, 'Details')
+    await until(() => expect(el.querySelector('[data-item-menu$=":revert"]')).not.toBeNull())
     expect(el.querySelector('[data-item-menu$=":restore"]')).toBeNull()
     unmount()
   })
