@@ -1,0 +1,62 @@
+# Vault crypto vectors
+
+These files check that the Rust engine (`desktop/engine`) and the TS crypto in `src/` read and write the same bytes. The check lives in `tests/unit/vectors.test.ts`.
+
+Nonces are random, so the two sides can't regenerate each other's output and compare bytes. Instead, each side writes vectors and the other side must open them:
+
+| File | Written by | Opened by | Regenerated |
+| --- | --- | --- | --- |
+| `profile.json` | TS test (libsodium, fixed inputs) | TS `Identity.unlock`, Rust | Deterministic: regenerating gives identical bytes |
+| `ts.json` | TS test, from the app's own code | TS (self-check), Rust | Fresh random keys and nonces on each run |
+| `rust.json` | Rust engine (later) | TS test, when the file exists | Rust's choice |
+
+Regenerate the TS files with `VAULT_WRITE_VECTORS=1 npx vitest run tests/unit/vectors.test.ts` inside `essentials/vault`. A plain `npx vitest run` checks that `profile.json` still reproduces, opens every entry of `ts.json`, and opens every entry of `rust.json` if it exists.
+
+## Encoding
+
+- Binary values (keys, salts, nonces, ciphertext) are base64url without padding.
+- Passwords are JSON strings. Hash their UTF-8 bytes as they are, with no Unicode normalization.
+- `envelope` and `grant` are the objects the app stores. A stored record holds `JSON.stringify(envelope)` as a string.
+- `payload` is the JSON value that was sealed. The plaintext is its UTF-8 JSON text. Compare payloads after parsing, not as bytes.
+
+## `profile.json`
+
+```
+{ "format": "openvault-vectors-v1",
+  "profiles": [{ personId, password, salt, privateKey, publicKey, masterKey, profile: LockedProfile }] }
+```
+
+`masterKey` is Argon2id v1.3 (t=3, m=64 MiB, p=1, 32 bytes) of the password with `salt`. `profile.encryptedPrivateKey` is XChaCha20-Poly1305 of `privateKey` under `masterKey`, with associated data `JSON.stringify([profile.format, personId, publicKey])`. Rust must re-derive `masterKey`, open the profile, and get back `privateKey`, whose X25519 public key is `publicKey`.
+
+## `ts.json` / `rust.json`
+
+```
+{ "format": "openvault-vectors-v1",
+  "generator": "ts" | "rust",
+  "maxItemText": 7168,     // largest sealable item plaintext, UTF-8 bytes
+  "maxItemBytes": 32768,   // largest plaintext the opener accepts
+  "identities":   [{ personId, password, publicKey, profile: LockedProfile }],
+  "grants":       [{ name, vaultKey, context: GrantContext, senderPublicKey, recipientPublicKey, grant: KeyGrant }],
+  "items":        [{ name, vaultKey, context: ItemContext, envelope, payload, contents }],
+  "oversized":    [{ name, bytes, payload }],
+  "names":        [{ name, vaultKey, keyId, keyVersion, context: ItemContext, envelope, payload, label }],
+  "derivedIds":   [{ vaultKey, vaultId, keyVersion, label, id }],
+  "fingerprints": [{ publicKey, fingerprint }] }
+```
+
+- **identities**: unlock `profile` with `password`. The result has public key `publicKey`.
+- **grants**: the recipient is the identity whose `personId` is `context.recipientId`. It opens `grant` from `senderPublicKey`, which yields the 32-byte `vaultKey`.
+- **items**: open `envelope` with `vaultKey` and `context`. The result parses to `payload`. `contents` is what the app's item reader (`readContents`) makes of the payload, or `null` when the app refuses the item. TS behaviour that Rust should mirror:
+  - `login-before-extended-format`: a payload with missing optional fields gets their empty defaults. In `favorite-non-boolean`, a `favorite` that isn't `true` becomes `false`.
+  - `unknown-extra-field`: unknown fields are kept in `contents`, so an edit carries them forward.
+  - `unknown-type-label`: `type` is a free label, so an unknown label opens normally.
+  - `unknown-kind`: a `kind` other than `login` or `note` is refused (`contents: null`). TS shows nothing for it. Rust may open such items read-only, but must not rewrite them.
+  - `invalid-field-shape`: refused (`contents: null`).
+  - `max-size`: the plaintext is exactly `maxItemText` bytes and must seal.
+  - `type-*`: one entry per known type label.
+- **oversized**: `payload` serializes to `bytes` (`maxItemText + 1`) UTF-8 bytes. Sealing it must fail.
+- **names**: vault names are sealed with `context = { vaultId: keyId, itemId: "name", keyVersion, revision: 1 }`. `label` is the decoded `{ name, avatar }`. A legacy plain-string name gets the avatar the app derives from `keyId`. `label: null` means the app refuses the name.
+- **derivedIds**: `id` is the import id that the vault key derives for `label` (keyed BLAKE2b).
+- **fingerprints**: the fingerprint is the unkeyed BLAKE2b-256 hex digest of the public key.
+
+Associated data for items and names is `JSON.stringify(["vault-item-v1", vaultId, itemId, keyVersion, revision])`. For grants it is `JSON.stringify(["vault-grant-v1", vaultId, keyVersion, recipientId, senderPublicKey, recipientPublicKey])`, and it is appended to the 32-byte key inside the `crypto_box` plaintext.

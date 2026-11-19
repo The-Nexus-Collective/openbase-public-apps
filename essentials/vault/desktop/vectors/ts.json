@@ -1,0 +1,1980 @@
+{
+  "format": "openvault-vectors-v1",
+  "generator": "ts",
+  "maxItemText": 7168,
+  "maxItemBytes": 32768,
+  "identities": [
+    {
+      "personId": "person-owner",
+      "password": "owner master password ✓ żółw",
+      "publicKey": "EUBjC0EQQ2kMUeR0l-tvCQZ2WPQFLYYJmwYOAJQPk2g",
+      "profile": {
+        "format": "vault-profile-argon2id-3-64m-v1",
+        "personId": "person-owner",
+        "publicKey": "EUBjC0EQQ2kMUeR0l-tvCQZ2WPQFLYYJmwYOAJQPk2g",
+        "salt": "PfdDAgGeV1uVJML4SoACyA",
+        "encryptedPrivateKey": {
+          "format": "xchacha20poly1305-v1",
+          "nonce": "SiSdYXhJL1hOh91o_jecGI5rIfZvLUkI",
+          "data": "MI56iGI8N0uezeJhKpkMiRrYvOtHjouUjY7LXahSzJSLYs1p13mMGACoxF4Wr8-J"
+        }
+      }
+    },
+    {
+      "personId": "person-member",
+      "password": "member master password 1234",
+      "publicKey": "OjTuz6p5UKJwsiWIrqRDcGrUqQ4Fy4Lx1oCWi1GNKwE",
+      "profile": {
+        "format": "vault-profile-argon2id-3-64m-v1",
+        "personId": "person-member",
+        "publicKey": "OjTuz6p5UKJwsiWIrqRDcGrUqQ4Fy4Lx1oCWi1GNKwE",
+        "salt": "l6xDYQyKG8lQRpVpITkIwg",
+        "encryptedPrivateKey": {
+          "format": "xchacha20poly1305-v1",
+          "nonce": "iuu5ix7N60coTvFvbHAio1Alfwgb77HQ",
+          "data": "TBPvVzc0TFeyYgpUzRKj_RqqRNUgCS0x0ILT97qh9O1I2B-ALn8QTDWuJLCvG_LQ"
+        }
+      }
+    }
+  ],
+  "grants": [
+    {
+      "name": "owner-to-person-owner-v1",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "keyVersion": 1,
+        "recipientId": "person-owner"
+      },
+      "senderPublicKey": "EUBjC0EQQ2kMUeR0l-tvCQZ2WPQFLYYJmwYOAJQPk2g",
+      "recipientPublicKey": "EUBjC0EQQ2kMUeR0l-tvCQZ2WPQFLYYJmwYOAJQPk2g",
+      "grant": {
+        "format": "curve25519-xsalsa20poly1305-v1",
+        "nonce": "spOnRXcKuAj2Bevv2_eAkY5h8KFyyiBz",
+        "data": "XSC9QmCdc12NNoURlBkD6GPIo68eklzDoukqCJuBuV2WoJIoqmpuvgAtueinaxYRblHzTajWPYkdthhFGXI6Fdw1XoOH37czdyMkmH8G-MkYgszh92OhkgOIbPECQNwUHrQK1Towd4_DwRmTaSb2nEh-UCTvCZqKtFTE7q2XkwL6wUtGcY9d-bTD8K8ooH9l0F-P3AcTF-ddac_9RDDkNgGxr5B2lCUq6nuwliWkV2rf0voBA-cLlzjfb20KU58OBtTOTEig3kvCEJ38d41QijGZsrHTXQ"
+      }
+    },
+    {
+      "name": "owner-to-person-member-v1",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "keyVersion": 1,
+        "recipientId": "person-member"
+      },
+      "senderPublicKey": "EUBjC0EQQ2kMUeR0l-tvCQZ2WPQFLYYJmwYOAJQPk2g",
+      "recipientPublicKey": "OjTuz6p5UKJwsiWIrqRDcGrUqQ4Fy4Lx1oCWi1GNKwE",
+      "grant": {
+        "format": "curve25519-xsalsa20poly1305-v1",
+        "nonce": "wGVb37ToQLC46Njp-aGnfeMRwJIxJGBM",
+        "data": "Zf0Zh9r3p1L0qer8WVB3Oxt3I842C75uwoTg5jIsPRqwswsWPzZUNMTFZZgoT1Fxq_ggaMuW31UDlh0WlARcZbns1inGDWaqAU5xqfpXrxO_HQyCVo-1WO2KeDLBcB-mMfJXwiT9Nfbpzg9JULSKdfhOuC4MLHyG36Wa2q9G9E5xyei05yT7JjIqs6xH39uXIyjffezoIetly06RUXLx5WoUxRBcVZNF0ZsOeDU9LaB7KU86zlVsKhn06w6l4iIrC3-virEmplzmEV8UmNlxOtO6_vJtfeU"
+      }
+    },
+    {
+      "name": "owner-to-person-owner-v2",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "keyVersion": 2,
+        "recipientId": "person-owner"
+      },
+      "senderPublicKey": "EUBjC0EQQ2kMUeR0l-tvCQZ2WPQFLYYJmwYOAJQPk2g",
+      "recipientPublicKey": "EUBjC0EQQ2kMUeR0l-tvCQZ2WPQFLYYJmwYOAJQPk2g",
+      "grant": {
+        "format": "curve25519-xsalsa20poly1305-v1",
+        "nonce": "ONGktQDbwyAUq7J9WGl49A2tM5KcZawA",
+        "data": "SXPWvS6TVd7bIjq-q_686lXcLPa7H-3qfy2lxN4hdrzhBB4XKl-zLMWbNRfRrpv3H8wSur1qtkDGr2VqlTbSzoWoGhdrxcTPDBwfOV6ZI-IACYwXJ97CKIvc8TOUBsd0ou13hJUPO8o0-ZfcGgxxT3Z6pl3F-71UywJ4Py7R4wWhe4rUQngq26X8DB53b9RRDxkgHV-IBki-s437XGlGAubc88MlRzhZf3q3Jq9UvtFS1guSTJ3tMxWJ16_HxKgbUJuIibmIp3sdRE74EMx5vrzMVvI2Cg"
+      }
+    },
+    {
+      "name": "owner-to-person-member-v2",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "keyVersion": 2,
+        "recipientId": "person-member"
+      },
+      "senderPublicKey": "EUBjC0EQQ2kMUeR0l-tvCQZ2WPQFLYYJmwYOAJQPk2g",
+      "recipientPublicKey": "OjTuz6p5UKJwsiWIrqRDcGrUqQ4Fy4Lx1oCWi1GNKwE",
+      "grant": {
+        "format": "curve25519-xsalsa20poly1305-v1",
+        "nonce": "lT1Hd33t317Bu6IOL3yYqmMUaGNCo5cF",
+        "data": "-Ec0hGQXvztmUmcY8Y-gO1BeIkInTNkrbWY0fzAGRPkED3j__YNio89Q_KW_RmUEP9bE5bc_BGnyyEldgKgTWin4NV94UistC3Bw-MctIQVEgWoy58lutEJph9uj4Crpu2xDMd0fKE_jjc9qQQm4--Kpc4gVA_rS8dBKqcvNjCLAtucW4XJK886x_Bbqzp2CVxdhLSuIib8LL2FiTXQlRgHuKyTBHFbJTeWTD9m46YLaSshP0xSTSG01qRwctU9Yls6_5cD40-ja7sBWAoeAb-l-8VoXCMk"
+      }
+    }
+  ],
+  "items": [
+    {
+      "name": "login-before-extended-format",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "079c0e76-2265-4385-bd52-9674d4443272",
+        "keyVersion": 1,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "1LsLA3Z6uv9Xf1iaumvfuXJ4F7TzesbT",
+        "data": "T2pOg1H9PVakmpjGPWFHmP9-1jf5OMUz0emT2oGk4KyuqADwdm2jHMzPLDzufOmCUA7VbbmsKtWUzAOwMUThXrJkZD4u6KgtBV7WSYJ-_om3qHT64ZKCRyShUbMwNUare0ldUCI3OLcx1s_9hqoQcMWzHK7VajMQFK8VgsthvSvGKJyj6ZVSJI3XzodFfbhwZsvqAUYJvg"
+      },
+      "payload": {
+        "title": "Email",
+        "kind": "login",
+        "username": "me@example.test",
+        "password": "pä$$wörd 🔑",
+        "url": "https://mail.example.test",
+        "notes": ""
+      },
+      "contents": {
+        "title": "Email",
+        "kind": "login",
+        "username": "me@example.test",
+        "password": "pä$$wörd 🔑",
+        "url": "https://mail.example.test",
+        "notes": "",
+        "favorite": false,
+        "type": "",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "login-every-field",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "8824213c-6ece-40eb-acff-2fb4e6567e8b",
+        "keyVersion": 2,
+        "revision": 2
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "qwcpr3BKlb9VqKUg5eRLrSM-8rseH_he",
+        "data": "_kokAsJpaz6YEQJm_sml2MwVe39yhIcuHpNCj3CHcty2JXNnmy3pBpualsqsasW1oFgTWHK4C2Iz762vyOulBFVpO2CWF2xVEazu56fvvGOFFdk5GR0XCI9WXcOVY2b0UdlqmncWzvQx9E6UGV61xaLDPqV87GU-vWF1FWdMcFOGoK-EIfLU35T2daQISMys6EEtaCdT33s70ptRqdoJjY5zGn9YC8sXHqa848JwRAr0YuiRarv1LJP3_tXAfWJGeOEZuM4omPBwAw_Hx57ze9NU5waw96241LAcYQWsM8ZMDin0MXQJ06AqRtGelnid5XtmqAiy6-4QPujoSFwgIO_dBq9SX7WpvIhLqVl7rkVFvIIge4CBWnsnNlAl_xmTzNrqbmN80dX18XwgYpufuyy85cnYXPNzkw2S4ZLxdd8OaFplqq3Pk9dYyvB-HQwMCBKieFP7l0L15HSjbtJcmsWiJ6nLLf68MlOBw3Rmq9rzFldO8jIfi6Dhs5iHkvbYZQBeUmWFv_hwps0QEHtMdBGLBt87S2tDxGVU1nIZectbtF2ai4NPLjK0FFGRfAI9QjH3Cz4QcYVVFTkUcprUpSDMvTPcbfnGaqzSRVoAywLbfeKpRQNYkKkaUkoB3TPJSDbH4j8G_gKD8jYzEp_aNeeYKoTxv9SFG6xA0e-8Z0mT_0R6bDU4giTDg0fvL7twEzIqKMr-5riuTB6k59P7ciluTGIw7JrsMG0dNJKMczhfww_VMQW6JPVl5OQLxUoLAOfTBXP9Ca4I_pkl2gQPZLuMJ167Gq_ohT4o4aOdL4YGZHBdCUorkSn3o0hdYI6rFls"
+      },
+      "payload": {
+        "title": "Email",
+        "kind": "login",
+        "username": "me@example.test",
+        "password": "pä$$wörd 🔑",
+        "url": "https://mail.example.test",
+        "notes": "line one\nline two \"quoted\" \\ backslash",
+        "favorite": true,
+        "type": "Login",
+        "urls": [
+          {
+            "label": "Admin",
+            "url": "https://admin.example.test"
+          },
+          {
+            "label": "",
+            "url": "https://alt.example.test/login?a=1&b=2"
+          }
+        ],
+        "totp": "otpauth://totp/Example:me?secret=GEZDGNBVGY3TQOJQ&issuer=Example",
+        "tags": [
+          "work",
+          "żółw"
+        ],
+        "sections": [
+          {
+            "title": "Card",
+            "fields": [
+              {
+                "label": "Number",
+                "value": "4111 1111 1111 1111",
+                "concealed": false
+              },
+              {
+                "label": "CVV",
+                "value": "123",
+                "concealed": true
+              }
+            ]
+          },
+          {
+            "title": "",
+            "fields": []
+          }
+        ]
+      },
+      "contents": {
+        "title": "Email",
+        "kind": "login",
+        "username": "me@example.test",
+        "password": "pä$$wörd 🔑",
+        "url": "https://mail.example.test",
+        "notes": "line one\nline two \"quoted\" \\ backslash",
+        "favorite": true,
+        "type": "Login",
+        "urls": [
+          {
+            "label": "Admin",
+            "url": "https://admin.example.test"
+          },
+          {
+            "label": "",
+            "url": "https://alt.example.test/login?a=1&b=2"
+          }
+        ],
+        "totp": "otpauth://totp/Example:me?secret=GEZDGNBVGY3TQOJQ&issuer=Example",
+        "tags": [
+          "work",
+          "żółw"
+        ],
+        "sections": [
+          {
+            "title": "Card",
+            "fields": [
+              {
+                "label": "Number",
+                "value": "4111 1111 1111 1111",
+                "concealed": false
+              },
+              {
+                "label": "CVV",
+                "value": "123",
+                "concealed": true
+              }
+            ]
+          },
+          {
+            "title": "",
+            "fields": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "note",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "e9ee1c83-dff0-46c5-b933-bb12ec4d1e55",
+        "keyVersion": 1,
+        "revision": 3
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "UOfyZx8wShyJh1GPRN1WrvoLPWiQH_6O",
+        "data": "NjPIeBx_7PBjTtPN7BSCRNc9CuPcYZo7etWBxuQMMRC-YMw-TssRMVJtw4SF5M6iHRbhl_bWAYKciBM-QEClp22Tz4BI0Y38VBQpaEHs7OSsAtdkWltDwl-x0p-KIMR8V3oqeQg8B2QacetCq1BV9dRPh9EY5vVB3WH0xRzpeP5RJZkebv6-zN_2fMan6Lfg5A1GAcRKfCU30m6bXsw5wwU8On66LlTUnTaMWzMKOHiEaqe_KYoWc1feYE67sICg3hFBqVWKv8sz403eZ8I1"
+      },
+      "payload": {
+        "title": "Wi-Fi",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "SSID: home\nKey: hunter2",
+        "favorite": false,
+        "type": "Secure Note",
+        "urls": [],
+        "totp": "",
+        "tags": [
+          "home"
+        ],
+        "sections": []
+      },
+      "contents": {
+        "title": "Wi-Fi",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "SSID: home\nKey: hunter2",
+        "favorite": false,
+        "type": "Secure Note",
+        "urls": [],
+        "totp": "",
+        "tags": [
+          "home"
+        ],
+        "sections": []
+      }
+    },
+    {
+      "name": "favorite-false-explicit",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "316d6bcd-2eef-4e64-b7e1-6c4556b47a00",
+        "keyVersion": 2,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "Xr968jV8tXNl0lCQJqBAbP7ryEyzTht2",
+        "data": "QN4I96SDcrqbE44A5QTjLOssQJu-JvvsPf5PCyW-CiUMlp3deg7I8YHjD57eTHdCvNl0HawF2faEnJK1KxPQQQad_yHx3MzBNttMP6cfIqhfOMAF1HFrc6hgJ99kiud72rdNPOWqF9eSdC8w-KmGuY45z_FynsWo4zXi0ecV5LB6ZkQWYEd3ZwirMITUtOgpB0LrT9afZUnlQ_ksdstpfXeYypsNz2vF0oMYH1HRxA-m2NbXmRYy7NaZENexxp6ME2SE9adHPZj3EVI5zrGq2cY_oY8bwUV9wDJpUPmuNBgYm_LKOfOI9j5v_Md5jF9Pnd5UptedRZO3_hdpuIarxwxaZyCK8_lGlPzPCwmbLu0i1pL4UOVP2nDRO_VTw3EYOO_K9vgaSCWQJQ5ydm7Q16bQpl7aZvPfRy4uI8kteAhvOJzHu2-ScMzBybfRkGfZqQZE07rauv4EVAeQHe_mmswLNeZbiQueqLjo34PPXGzN6a0qlJedUNISVLF7yrQz66OmJU0noCo98cW5ez4ypjbft1VG59miLROu50N4_FdsnXPq_RiqWj--yEBNlkESpCZf5GhmZ7WO_-PFbp3Iv9ji0Lfnbp-YgkvoUYhtapy06n0BPJF-vVjkUn91J7qf_sPFGq6aEx5JzQVvCxuKlr98UX1Rwm3q4O6IK8ujrRlggyftF8DsJ3o0CH3uvNvz8o3U5QUSw6Vv-cfkivEWIGR3qJW0wl76RyJo-r1ccnY46F15M69yPIPjEE-YT2YInTE8EBT0wMkoA-TudkzS4j56yW4Gp17XrfiiGDTav5BtIMo27R5VYcibmf6c3wtj2sv4"
+      },
+      "payload": {
+        "title": "Email",
+        "kind": "login",
+        "username": "me@example.test",
+        "password": "pä$$wörd 🔑",
+        "url": "https://mail.example.test",
+        "notes": "line one\nline two \"quoted\" \\ backslash",
+        "favorite": false,
+        "type": "Login",
+        "urls": [
+          {
+            "label": "Admin",
+            "url": "https://admin.example.test"
+          },
+          {
+            "label": "",
+            "url": "https://alt.example.test/login?a=1&b=2"
+          }
+        ],
+        "totp": "otpauth://totp/Example:me?secret=GEZDGNBVGY3TQOJQ&issuer=Example",
+        "tags": [
+          "work",
+          "żółw"
+        ],
+        "sections": [
+          {
+            "title": "Card",
+            "fields": [
+              {
+                "label": "Number",
+                "value": "4111 1111 1111 1111",
+                "concealed": false
+              },
+              {
+                "label": "CVV",
+                "value": "123",
+                "concealed": true
+              }
+            ]
+          },
+          {
+            "title": "",
+            "fields": []
+          }
+        ]
+      },
+      "contents": {
+        "title": "Email",
+        "kind": "login",
+        "username": "me@example.test",
+        "password": "pä$$wörd 🔑",
+        "url": "https://mail.example.test",
+        "notes": "line one\nline two \"quoted\" \\ backslash",
+        "favorite": false,
+        "type": "Login",
+        "urls": [
+          {
+            "label": "Admin",
+            "url": "https://admin.example.test"
+          },
+          {
+            "label": "",
+            "url": "https://alt.example.test/login?a=1&b=2"
+          }
+        ],
+        "totp": "otpauth://totp/Example:me?secret=GEZDGNBVGY3TQOJQ&issuer=Example",
+        "tags": [
+          "work",
+          "żółw"
+        ],
+        "sections": [
+          {
+            "title": "Card",
+            "fields": [
+              {
+                "label": "Number",
+                "value": "4111 1111 1111 1111",
+                "concealed": false
+              },
+              {
+                "label": "CVV",
+                "value": "123",
+                "concealed": true
+              }
+            ]
+          },
+          {
+            "title": "",
+            "fields": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "favorite-non-boolean",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "dfa14be4-e629-4544-8b2a-d284f93c4ebb",
+        "keyVersion": 1,
+        "revision": 2
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "MXvYSG8B8aNuXdPnuGGfg_sAp7CA5bMp",
+        "data": "gdwKOB0YV8QAezDS-kEBwPgYMZ4SkSQZ32CcxctO6XfMlS97GFAjdCfShiKmZBh2lZm8MdyJaaVVds7-qdZE72uSV9TBhHBbsz5lVRhB6G_w8xjWCUoER0NbSFHjlMCCxf9o5hsZpgsbu9qXGRnkaTyVjKUU-yBDeGEjkDf6j7N8W2ioH7d7FYFpwtFJ0vgn0O-whzZf-6dMiYWBVTYyE2SoeWMHzJMc"
+      },
+      "payload": {
+        "title": "Email",
+        "kind": "login",
+        "username": "me@example.test",
+        "password": "pä$$wörd 🔑",
+        "url": "https://mail.example.test",
+        "notes": "",
+        "favorite": "yes"
+      },
+      "contents": {
+        "title": "Email",
+        "kind": "login",
+        "username": "me@example.test",
+        "password": "pä$$wörd 🔑",
+        "url": "https://mail.example.test",
+        "notes": "",
+        "favorite": false,
+        "type": "",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-none",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "d28ed415-7601-43d5-8a48-47285d5268b5",
+        "keyVersion": 2,
+        "revision": 3
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "mSjJrq5dXVB1lQbtSlAG2k0BK-deQUiX",
+        "data": "mJvtGgVxf69IddJGEGEOeKJwF3X28JkVAnOywOXsEsNcj1ZcUTraPolSWzh2ma3hbkbO05rZeZ5bzNFNqEQCQtvvW5hCU-fuw9R66-iw1W8dwvp8Eo2rqNOoiDNq0Zppggsf8oVTLtTvY7aalIfu7ZY1M5f4z9LyKxFg6F8ojDremlFQzDYFqwD2FOXySEj0m7t4yWAsSqsbwy25jwSN3P1ycOTqstoN1Y86E9k"
+      },
+      "payload": {
+        "title": "A plain item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A plain item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Item",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "e7568e52-4286-4cbc-92ff-c7e036431a52",
+        "keyVersion": 1,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "ZKmdpDBVZJtbdQSiZNUR7AXfWbodrjef",
+        "data": "OtuqKV6nTh-3pHy19cYRSLuvi0Q4IwiNWl0QvrWhECnSSMgWjTB1-JUxB6cS0RS1uWo4QLkC2EDi7LsBYs802m5UeqpSLgA8M1lkCPVPPKSCtxzWH675sk4uKwJq4_WOFlqQCoaszLuhx8S4XfOlpT_haThecejpoIRlcTrsmhLtKV05WEX8tVTTmkeWbUn2yJgU3DSbZQSO1ol-gyK9b0DmWhD4ciIhyc9Sn_eZLkI"
+      },
+      "payload": {
+        "title": "A Item item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Item",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Item item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Item",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Login",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "7a9c70ef-5603-431e-80e8-8fcb06c0994c",
+        "keyVersion": 2,
+        "revision": 2
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "_3wrio38bWbLPWdpdWfA2CPrN80EnLzr",
+        "data": "kbJt_cs7ITBIk0k8Dm8Ma1P_45ARByCuN228P-hRcQogVzi39StM89muymI95cpnM2EOpkmhCun_2QD-Q6tJYPlBTacRylwSI2fGX_jg7ub-eDmP8UowYE50tPKfxEOLgTy1RWnCRj_D0zaa09hmyEFt9eRtXwZ0gMsNbYKcpXaKJHPYhdwJ64j_sqdauhQDG0rAI1eQcGjr8rmE5T3pIREUudjTRBa_1joXYpWobNhe_C0"
+      },
+      "payload": {
+        "title": "A Login item",
+        "kind": "login",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Login",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Login item",
+        "kind": "login",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Login",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Password",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "2f1fa842-66e6-449e-9b8f-ab7afcb6c1ef",
+        "keyVersion": 1,
+        "revision": 3
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "OT8MJkmGudPdL1ONPnfWDp8dcsX0zzRS",
+        "data": "edT3PDbbDEA-AwY4W1WorFlFMaufMCiANmyDTpKkBWU299pxNY0yrD9DNfTabG0eqz-_dQ4Jq-QehKNci19t7oitgZie0VryEyh3UzSifqtmgM5YlJVIgw3h4-hqtZQmC75Bir-yGKxLt5sWmpUbrgsCO26ZxI1LPV4T5E2tmlfRwmpEIotnt1bxpJTG2fWnVeZPc_jSym38P-WGU51zeQTEa_JGhTqawwxAo_sCVRIf2zVzrDS8a-Y"
+      },
+      "payload": {
+        "title": "A Password item",
+        "kind": "login",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Password",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Password item",
+        "kind": "login",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Password",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Credit Card",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "74d22b7f-ed58-46a5-9001-6cc8bfc525bd",
+        "keyVersion": 2,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "97Uy9HDtyTZr5sDDeS3CEo6J46f8fkgU",
+        "data": "EqBKlxkiAY-3GcrV3_Dl7sQlIxC9_pwBHXDjjShfGqoOjh7OJhftrSEnjvqCpzgFtpVYl7Bs_zE7KwOlOZlG9aAltAcOQGT-QyzVlPK9A3_c2IMpRTYmdSaotRsxTvZimyrm71fc3qpIetAXo8YAyK5PPuTYYIWhFwIkXTmSMenhLpZcyeOwsYOfJNbCB6NuhD7D7pDQ-8YEc8uJooVsYwTmJ8bnf9Jz8sNmECQvjnpqpMPiqqzvNWoP8Zg59Q"
+      },
+      "payload": {
+        "title": "A Credit Card item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Credit Card",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Credit Card item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Credit Card",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Secure Note",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "0467a92c-454e-4993-bf0d-f5cb48f2d9b8",
+        "keyVersion": 1,
+        "revision": 2
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "2TmaD29_F7pYnyZBrSo4oy4QSr9MR8G7",
+        "data": "xNVcjmxCZ6WfSot5uxNSQBB1A8HQHaVUYEzWFaZkJ5wfxmaKSTKDzyfXjGe04JVT2M7ACXBSEcv4swuY1lfamYu5X7vvAGbu1fW0Y1ejRXyQnCzQQ9Qmx2qJhHiQAGFLxwZoJETxQbAAow5QK30cqtFPd0t0wJgjis7oJd-EKzJY9PNZp0dyZXg-MicMOsG4URrXuPUN4qVuMkHPDr_UYZ4YeQwNNIxNPZcjBvulQnWXYwKUem-a1Y3CLqyvyg"
+      },
+      "payload": {
+        "title": "A Secure Note item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Secure Note",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Secure Note item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Secure Note",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Identity",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "2d1e77e5-6778-4814-a34e-007d3b44c57c",
+        "keyVersion": 2,
+        "revision": 3
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "F_r1-n2xlYCwsyM1l_RtUwqn90uTPlQt",
+        "data": "nnMuTU9vuWQFzIoQ9fdpFL061Ev5m7PVY2jDrMgOB9ZXec52_x_eEqLMwF44YgkHstb-PyioXfGGJFDxkEyMeqmBTE3kn7r-jrlnMXLkjZpfF96UA36vALaziyXj4n_Kce6YsyVlRezZ4CG6ktdCsI18wKMcmEzxDoVPzCl45uCEX5IjbXGmKAKODURIH2MmfdF0xyS9yP1rcQtnQL_7xkgbn28W5uUpAgmtpY8mECoF2O8trubjvQ"
+      },
+      "payload": {
+        "title": "A Identity item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Identity",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Identity item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Identity",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Document",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "d9ce3194-4e25-4c6b-9312-60ab1d05f641",
+        "keyVersion": 1,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "6DkpBD8yvk6FZIUX7opJs71L2oppQ5O9",
+        "data": "BQt54K8K8sRV51-oiiNi2xo-5skr-1mMIngF_1cudrsq62rvhQFZIQS7CoT5oNopOsBEBEGd3_vEciZhSkOu9oUcDspG7nXnrcWYFpKM7N2HzYA3Qrg6nlFdwC4TNTgPanqW4tAFUaXcz7Yi8bmdzEF6G54c5bQ7UyrdiP5gCs7TTP0h6rvHsjOKEulu1i1Raz1ni617hK_q4y9LBOzj9fod_rMbZiZU9Mh44WTUDLe3CK-l_ZXDAg"
+      },
+      "payload": {
+        "title": "A Document item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Document",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Document item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Document",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Software License",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "7d7a94da-1f5b-4d75-b352-8a48f098939d",
+        "keyVersion": 2,
+        "revision": 2
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "MvRm0VPDMEl0RDpxZTt3cQQPBsscjrx9",
+        "data": "ccM-9WG8w5dz6PjFptIpAVNzCLwgljOVyAYAS3WvHo6OWjph_EdW-edYI7Ru_LmlXbdDZrrflX5VrvwRfvXFoJ5IEYoj-gLD3xpIWdhmEqvAZFHuo01CnIRrCB1RVWbPPEj3D7ZrKJk1cGuNscaQUvfJCBTuYq86Nay61W-psOxMxfWnyVRKkQktaXhes17ayWvVuTkgvInzK1dWQ7bC6PMftQz4EkTQY9xacjk-MJxJLARDhBZDV2cVeKctpilzoJiNq4TcXKI"
+      },
+      "payload": {
+        "title": "A Software License item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Software License",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Software License item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Software License",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Bank Account",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "c313f1c0-c4e0-4108-b04e-3ee3c1d8aaff",
+        "keyVersion": 1,
+        "revision": 3
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "qbpnGOEi9kkBIlEmAUNYz6mEOS_6CTFs",
+        "data": "SCyfOw3FaZfA4IRP1TTkh1IZpxWI4EDTlp1DF6nesLkCNziKXJJYe23FU13Brc1x4sPlrg1tUWMaTJNwXKhYJD3g3bTcVsXB0rwrLNS3KBLW8Pyb-c2BW3F0dasSOiSiGkJOfmGxgsVVv5lC-FXg7B-fKkNrOkLAILKcravrN-uh7x2vfqEbcwFgLlPnwePxqZPREohgel0O6wzLkMUwsIH8ucoZ7EgIVJmjOjAS8UqBLOdgK1uUy_sezEQflptD"
+      },
+      "payload": {
+        "title": "A Bank Account item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Bank Account",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Bank Account item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Bank Account",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Database",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "dfcf7a56-3c59-46fe-b73d-5e83fa84a543",
+        "keyVersion": 2,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "2ur7lC5FabIZAPh3a8kE6VI5MXxPz-qB",
+        "data": "xYLDl_Bmokmz3ucmMfDdd3JbuiHikRVfL1CmLJgTOL2f5gYtGu0Uv0MCoZ_GM875WCfdRR1pRpLOW2LIup3aKbWBNkKhn3ktsmRjrgriciFKv1MA15z5mafEwtKE7Y2lTe5KFeHbt6HKWTb2K9WXxn1KSwrWgDGC6l-ZKFlJioaETO4Hr4k6C-Jd9qhR64EecZydscTYsAFSennNJZu83d6B7zsl5jVf_mTGv_-trHSLo8If1Z0mPw"
+      },
+      "payload": {
+        "title": "A Database item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Database",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Database item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Database",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Driver License",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "008fce4b-116c-4db5-9740-f7b9524745b0",
+        "keyVersion": 1,
+        "revision": 2
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "Z0gdqh1ihpNJFi0C0BSrwzXP1tzrP_za",
+        "data": "WUzQDNPP2yyWgNHurVzNSKh0oppsbwdDmu1vb2Y9Bgu4LVKQyeL6ZumQfJeXczi-9hLMbg0_dHSejKLpFu41b64TNjEn5FNj9sY2oq3-Vb3uvjJba5OUyDa0P8V01vOYnfl1cO4F8ih1vZseZVcA5xJbIK2WeacrKLftuLmd-Se8tZ98BJXvim6kvddy0uNO0ALDZUwNGFn9PPMqbIpqWCCym1TyLLTJAhcu9cHVFnH-jT73IJF_oqJVIXh0EbLZuIKpRw"
+      },
+      "payload": {
+        "title": "A Driver License item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Driver License",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Driver License item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Driver License",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Outdoor License",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "0538ac7a-e13d-4767-8f1c-33b269152862",
+        "keyVersion": 2,
+        "revision": 3
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "blt8SgaFTW8vIxzLTtHECpA6AABy79tw",
+        "data": "8jtHWswn0lmLrHxWespS4ioLc5cyycTwk38_ozylN-KhMV8IFb6RFwI06eIi5Un-wc_IXDKGmTeLeVGPB262hAxr5W_hPQkX-xyatKKJPF96uieCxaxcQQc6oMbbu1Ym6K7uQMjBuWD3cUCHkJHbWhNM8fa0k-OOL5XOR-OjBFChq3782V63_8OP2iM-rSySgaYwrPeafpDsRM9IoLyzAPkD3ZuogvGnNKUdQF7wEWoSoM94TiagA7bsCuJHC6t2NG_cLOT-"
+      },
+      "payload": {
+        "title": "A Outdoor License item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Outdoor License",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Outdoor License item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Outdoor License",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Membership",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "eb3659df-ce8d-4e2b-948b-f0b95829e982",
+        "keyVersion": 1,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "fLSx9AsuecPhA4nzKRznEUwi_8MoMv-t",
+        "data": "x3WGpf5IBoIzj7Q-cnR636LKLXsKLs_7Y19cQb3zdNTYAFFMzo9kRuXVv_ZddwapvFvFK1brSntyZDUoscTMzURXV_Bs-o5HXoCfnAVW7CWy3QV_52GsxvW3ZRrFYnXVsO1IGwNK7TdcyC6s-9WYQkRS82VuVsqDHo60JAHFbC94lURbc_LrageVn8_pvbP-htqMPFRNx_FFLujRkFEIO39LYxOwi8DSz4EwGVdgxngZX_cL8d9GpZxuLhY"
+      },
+      "payload": {
+        "title": "A Membership item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Membership",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Membership item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Membership",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Passport",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "32580556-fd16-4f2e-bcbb-392a7da6dfaa",
+        "keyVersion": 2,
+        "revision": 2
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "nVFjAAK1mb5iPhumRuQ7V8FiKpGSZmqH",
+        "data": "NOm9FBJamFOhLrqGEiY5NHUrztODT2Muw73uZUZJYrsAyn0gxxONzzWH8SjKCEjWYJqheDbRcNMYn_BDqSb4K6FvmUP-sTNCMctZBHCtf82CXdS9yYykxl6ldYyIyB3BScNgSng8XHfz2-NwYfQBXDz0z88rPDZ1q1XLTusbgEWWPN64Zvc0PgqagipRo4OHVSpqQcrngNgz5EKg8trm9hk-TxXXdRy51Ciimyj3Z7mJjWGutsAUhw"
+      },
+      "payload": {
+        "title": "A Passport item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Passport",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Passport item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Passport",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Reward Program",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "f0dd4920-171a-4ca3-8d52-480cdc24ee44",
+        "keyVersion": 1,
+        "revision": 3
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "9VFCsYfjyYUKz8iMo7CuFami7spbGtvu",
+        "data": "WEHW37K3ik_gR_BKwA92u75Qbmql58H7cNarZS1Zd3tP37LxVzj5rt8l2yvw_tNMXFFZHgdQdKOiMlIzMwrPFbK2lemhLdVb-FofdwhrFCuwYZA2vpcHfFLKEekIVEe5ngPd6q4JbJkz98wbjmiDqxRuAJfA295yF2dn0-IYoUcig44EPMrxpcC_fQimpca02lYPH5Tu6TJ7VERM7tFt-yo4GCMMROJN8If7Sx9hR8jbzNQ6QI5RIE9Vw2n6GG6Ms3Crdw"
+      },
+      "payload": {
+        "title": "A Reward Program item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Reward Program",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Reward Program item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Reward Program",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Social Security Number",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "63ac85dd-af11-4f00-85e9-d2e01f6271ce",
+        "keyVersion": 2,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "s4Hq7f3FJ9zNi1Vpuf_dTYuVIGX4nR5f",
+        "data": "mfBiRL0decPApLAuahwn_8UY1jvBeRybsSd4CtwnECDe9qO7lHPG2KwNxCQPRXnCc4LkkC0LvcFzRMdeWGgI82sBpTdhxRfXh3YSf0uBP74ACPmGpXQ43caRadsMU_I0rYPPzeInFhptDYZT-UhA-SvCbvGQODiNiDW5861NG0msgGpgSbA1I8QfcWi_8T8CA1oWvA5cN5cVjak_LcGrvhQsOR_HNJls8LhYrKq-7fyuogsnMGfr1OrO5lHgFqCAVH1e6UXdZ1diZFZigv80RVDum4c"
+      },
+      "payload": {
+        "title": "A Social Security Number item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Social Security Number",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Social Security Number item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Social Security Number",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Wireless Router",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "79d1ff4c-a2f2-4aaf-b32d-bb75c3366db5",
+        "keyVersion": 1,
+        "revision": 2
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "COTVqY2hjz8TM9qwyqKp2bnt6CtjJHLj",
+        "data": "eQup7GJLJLW_ozlx2OnLhO4EWRvPQ0DTAGuwtREjQwQSBrG6ILqsml3Ey4rbTFT5jNbCZEXlkbtKXORDdyqKzYCESzpRy-YI7luEL3ZQIVcPCtvkN1Yjng3nDSxFoYTCmi41BWNUmo2kckKdRQhGw2YSB5HJLUSCwmfLNGRadD1PgojRx5V8bntSiTqX0UQbAy20V7QBrfML62F2BZ3kP7tZl52ZFsVy-S_VnUFzAN-QeNdqhGS6C0zRM1jkIgLvd9cAXV9J"
+      },
+      "payload": {
+        "title": "A Wireless Router item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Wireless Router",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Wireless Router item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Wireless Router",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Server",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "2d944651-e7c3-4f00-abb6-7c192914dc48",
+        "keyVersion": 2,
+        "revision": 3
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "qgazJRj-NOYjr505JOhZx_dOuX1n1v74",
+        "data": "jTCuuA5HyQrfCPEiN0FmvUJ8eVJUhUhvHJ5-R69gqDW5_34SNjqr5gqNBN7gCQT7ZLtAP-tqMOI9I8Avcebgrv73aN-378ImgRnSwbppPtmNNgkq91pRyn8iAydaUrYeZnIcS32rBupaNxkFcOVOyNIViOf7SyV8ZcjEYzlpBS_q3L9hYbKEEml9kUfSq-VPpCS42UEbFIQyVQH6tIQCdiW_ZwxzKl0a2cIz-MRq0IwmC8eJ"
+      },
+      "payload": {
+        "title": "A Server item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Server",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Server item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Server",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Email Account",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "d64e0d3e-32d7-41e7-9bc1-459f9b1f7cd8",
+        "keyVersion": 1,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "pzTT-To99KsE9RT0usPrW-VDxksyeVz_",
+        "data": "xtGYhWu-pKRmKve5-qtZvCw8A8aJNlqzMwwjyr_o9_ahOojhnrOD96niVwQyZNM4rIH3H1n8w0_bhuZpxcF7hU-LT6nSsLWAKOcXFIy0tXKFPGSRYvh7OzZfCKScbqVWIi2Pz60INNcVJpT24VpP91SskOe_IFyQ1e7rCbup13AiKfPLKAXHD308aJpL8HvicJ4CSL2owUGiSPsn_D08XaCEKcEHZLnFA7wxgaW9yFefxsE3_tyqKeZJnStLVmKxE0g"
+      },
+      "payload": {
+        "title": "A Email Account item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Email Account",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Email Account item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Email Account",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-API Credential",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "8c2de3b0-2a0b-44e7-bbf8-29c822e6b863",
+        "keyVersion": 2,
+        "revision": 2
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "nnymD_AuEB0ylFa0L1JwnBmUsjczs8L3",
+        "data": "HLicfM56uXtII4Bl1wMpVYQ-_VsoT84AnW7qsAgzqRERjMbKhXQL0vSgOEkyF0-u-_ErC0aK8OyUUaPy6ZJ4aWUdGLkNwalIcyKaDt7Lf7nYcyUB7bZWoGoMXFjYSrkY6je9MCWaOsCcb0ZcX0LWUoZ3J2pouAMOISydJS0nO_-1GMYy0pUAnccITv3QCdlAQbjf7GZh0nsSyKvJfCGVWarcNxWLEO2v62iFhB6QG2TIYekH7SUk5ezvUGPD4igVtvGZ9g"
+      },
+      "payload": {
+        "title": "A API Credential item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "API Credential",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A API Credential item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "API Credential",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Medical Record",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "8a3873b9-7a6e-41b1-942f-9536e4ae53ad",
+        "keyVersion": 1,
+        "revision": 3
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "lFUhYQmX2BbdpVKum12RxAxctdNgGcrI",
+        "data": "yP-xtt8OPo86Nev120Gp_pFFJzHz9l1WOzfraC4n_dFtUj4XApsAJ1uB84kfJK71fFpv1ZRrZridT9D-uAP8PvuMpNMVDKzF-wZ0ehpFqwGSqDV7_uw-h4uA8FHZ9S0upqPDlQbUhZts2bnrgmdlKQVuqGi7wFSOS8CMSEnT_zZ-mgxPk0RB4NGylGejNWIRiUHojUElbkHc18WeBBJvuoFKZCwQfDVoKe3KPl1UyfsBx33pOzNEeZi_DURGBCg34pu4Nw"
+      },
+      "payload": {
+        "title": "A Medical Record item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Medical Record",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Medical Record item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Medical Record",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-SSH Key",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "cae9a014-203e-409f-a5ef-c70dcd9f92ea",
+        "keyVersion": 2,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "JjLe9C-xZwz6qcP8e1l2Lqsut5G5ncjO",
+        "data": "lrU-76UjbA6ImmlNyN3KpziMY0EnmFTRfeAr9aICLxSqNABaRtCVhm5U14KMRecxJDyXPmDKu0skF1A_RY7jZsqlNp0jNFGHFZvgW8Sw1frSe5gtrSK86RWvXh-bo0ch4Qj0xGXskjcXZxxREl2mS_F93r2C9TTfNvJRijU4ITc72wg-ICO_3OIFYk9OJaQy0ciXq5E6eZ5IlR_CahAkPiIN5RYTOW3nfQeCR9X4t5eigrGcLjw"
+      },
+      "payload": {
+        "title": "A SSH Key item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "SSH Key",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A SSH Key item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "SSH Key",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "type-Crypto Wallet",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "7271d39e-17a6-441e-937d-2e7ebfbf901a",
+        "keyVersion": 1,
+        "revision": 2
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "b_ZIgt8qB90ooxfyEU8H1kNwhoBL2RVO",
+        "data": "zS7cIFLSOkX3_fTBL4TPHGUmFAU7ldTekm_nm_lOZwBR0Ft2lMHN_OlZFEoRYd0E0bi79-K5aDdr0y7t_H_RAvY9445V9r_GGF9d4zSxrLchI1gzNSELSsuvUPv0uq9TO20dQ4s_KuDliMZgwqmzQZCXPi5lq_-Bx7JKXgbhXBGArlfMaMFkrBIyS1QMbsc8ElsdEGx-7Xd7HuadyhlDq-wBmLq6LIJRSiGTsJaDbBnSNPcaenjN-GI8RLYAo0qcIKk"
+      },
+      "payload": {
+        "title": "A Crypto Wallet item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Crypto Wallet",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "A Crypto Wallet item",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Crypto Wallet",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "unknown-extra-field",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "df189892-8890-4d8f-9a88-659841a85a93",
+        "keyVersion": 2,
+        "revision": 3
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "Nz3FjciY4XZGWHq4tgmljSIbkN1bP4Ee",
+        "data": "ZHHH1oBJrvTxL-0MyBkMOj3HXvC9C2xw8l7LIZdZlJf7dGqvP0sdW_2t7KSIDVfsnZVYn9HHI24kRd-dDX_fHkclG_As7-xRLhOPwiOIDDMuM_ULnYQG20LEzXNK5vqoYYNFS2Rw4PhKOFyje0g-fZgv3AepIF5J-QV0oNIwVAZzfuOq_5C3J0PawJTmaX9812O6sTzose4GdLsNSSyj1Hpl7PhFb8rfUFxM7YRINHCdM49wKfvAl05rWsbs43Cvd4RK1nWUKz30Ru-AtwjJPeFGgEd42OrfeVlsEh1NmC4vyN9nQuO5RlrV__UxyDF6CCdGJlJwTe0p27ZmkFdWlRIpDAIVD8PQl8eYVWTr2jCKosekucstYBlsyZHgzn21BbfoNuWlbiWQLvfOSMn-zTUs8COKz6Rf3H8uVA0yuR2rMlR_m03x1AvIfccb30tWQ1R5KTQkcJbrdZ3kdz_8C344bNRSL3SR41mX08BXnSzJ5OR3L67UcrTcI1ZJi1V74v3RPTUzDXJS-KnWwrfirdDNkY6iLKGtzQyShTM9xGLRUePSTe_YSc0b6SdwZeEz7SaS1jdn-to-FZqscIQU-G9sZfTJPa9yw3kAIKxKpoZPfwpxng5CLe2H9CskVo4ybWsn-7jVmFivVJtZgy-qMct4n9vH5kDO0iFvEgSVYMrgVJCiOUn4Rd3SzQSikA3sif4w8AcxOX8obl63hTeciSvtfEWq5-ddf5P5QbyIpupAl60Q4iyifpxM-Oz8968PhQN2X67U2T-SMB5o6fD8WBtAD-thNwCwVA0TPbC-0FHK1K5yL_gzkKwJUGsCEvgRoRTAOrFzvlsdw-NTkqlClgZfQMffeCqsJPHIZ7GSKZeq5DubSNEHPlGrlRzX97-wA5zKPEpP"
+      },
+      "payload": {
+        "title": "Email",
+        "kind": "login",
+        "username": "me@example.test",
+        "password": "pä$$wörd 🔑",
+        "url": "https://mail.example.test",
+        "notes": "line one\nline two \"quoted\" \\ backslash",
+        "favorite": true,
+        "type": "Login",
+        "urls": [
+          {
+            "label": "Admin",
+            "url": "https://admin.example.test"
+          },
+          {
+            "label": "",
+            "url": "https://alt.example.test/login?a=1&b=2"
+          }
+        ],
+        "totp": "otpauth://totp/Example:me?secret=GEZDGNBVGY3TQOJQ&issuer=Example",
+        "tags": [
+          "work",
+          "żółw"
+        ],
+        "sections": [
+          {
+            "title": "Card",
+            "fields": [
+              {
+                "label": "Number",
+                "value": "4111 1111 1111 1111",
+                "concealed": false
+              },
+              {
+                "label": "CVV",
+                "value": "123",
+                "concealed": true
+              }
+            ]
+          },
+          {
+            "title": "",
+            "fields": []
+          }
+        ],
+        "color": "teal",
+        "attachments": [
+          {
+            "id": "a1",
+            "size": 3
+          }
+        ]
+      },
+      "contents": {
+        "title": "Email",
+        "kind": "login",
+        "username": "me@example.test",
+        "password": "pä$$wörd 🔑",
+        "url": "https://mail.example.test",
+        "notes": "line one\nline two \"quoted\" \\ backslash",
+        "favorite": true,
+        "type": "Login",
+        "urls": [
+          {
+            "label": "Admin",
+            "url": "https://admin.example.test"
+          },
+          {
+            "label": "",
+            "url": "https://alt.example.test/login?a=1&b=2"
+          }
+        ],
+        "totp": "otpauth://totp/Example:me?secret=GEZDGNBVGY3TQOJQ&issuer=Example",
+        "tags": [
+          "work",
+          "żółw"
+        ],
+        "sections": [
+          {
+            "title": "Card",
+            "fields": [
+              {
+                "label": "Number",
+                "value": "4111 1111 1111 1111",
+                "concealed": false
+              },
+              {
+                "label": "CVV",
+                "value": "123",
+                "concealed": true
+              }
+            ]
+          },
+          {
+            "title": "",
+            "fields": []
+          }
+        ],
+        "color": "teal",
+        "attachments": [
+          {
+            "id": "a1",
+            "size": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "unknown-type-label",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "191f8df9-e6f1-4c0e-90a6-20b51e118fb7",
+        "keyVersion": 1,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "40mDnsinwL6ojI3Jsy15AsrA_ZvnVFe2",
+        "data": "ZFePoZzTsjS4ukn62wBKGc6gprGgiLsdT9pf_5dtf9mM3qeOPoCVDX-Qi_ltfhT_bP6t07SoISn61IlCt1QgHqYrWO9uwYp2gXv_qndqTL_HZPUA7ioCyMV66FKpzQX12BKv45oEO0F3SMRQFAhBPnH9TPC8PRDoBUPYXIIIhL0jeKWmKfiHs9eyjmUdVUl3kA_ICRT3iB3G9WYwQZrNYKpulVCV72-I1amEmvNBOv1PDTS3S1bAv6vrFw"
+      },
+      "payload": {
+        "title": "Boarding pass",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Boarding Pass",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "Boarding pass",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "favorite": false,
+        "type": "Boarding Pass",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    },
+    {
+      "name": "unknown-kind",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "fcbf331f-7308-4f4d-9b37-23d119ff4446",
+        "keyVersion": 2,
+        "revision": 2
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "AmgDmWXzhQjDiraqxG-ergyuoLPhF4i1",
+        "data": "QPkYUiTVeOf2_seAOn8sWfOTiekoPMlNLKxppCHQM0uNF3qZSebcsvedTz3JGoR53jqRzyeWnPfFukR_fDcWzU2mh6VmTSqFAV1MNHbUsgzzG2C-yvv_Km0_EKkaBQtWvn4WkPDPKfzUwjkNN9EkAtBDw2rm9KZwc1kO6wsryEQ-1-S7OdT0fec7uKayUTlucHQNaF3u"
+      },
+      "payload": {
+        "title": "Email",
+        "kind": "card",
+        "username": "me@example.test",
+        "password": "pä$$wörd 🔑",
+        "url": "https://mail.example.test",
+        "notes": ""
+      },
+      "contents": null
+    },
+    {
+      "name": "invalid-field-shape",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "556739cf-c2c7-4966-b7b2-b7cb531eac81",
+        "keyVersion": 1,
+        "revision": 3
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "fwk4PYcySW-zEVLrvf2gQS98Wh0FQ6XP",
+        "data": "awLBq8oiZgTc2vwQB4AW1WNwLTnviDKMPgl0huC9wcX9LctbmxlnichcGOKoH37Dt8ASYAZh9vauQjc8RZqZLHOPFVN4LmQtaNe7gXM9IoAoaJiULhoXDkHRzwxu-AwrLV6jScHwDf608FLKE5MM5bWuly-wwczzGlmU_TwNi_FEbACWPrc2IQdVUZiMEAmSStU2LbuHQpJ4OURAVpNoLSPwNvJ4hDbHRVEAh5qKvaaK898MOKOzH3V3Ouz_c5-Y681ACbJduhZ9xETR7_HVwNZkscuvi7s"
+      },
+      "payload": {
+        "title": "Email",
+        "kind": "login",
+        "username": "me@example.test",
+        "password": "pä$$wörd 🔑",
+        "url": "https://mail.example.test",
+        "notes": "",
+        "sections": [
+          {
+            "title": "x",
+            "fields": [
+              {
+                "label": "a",
+                "value": "b"
+              }
+            ]
+          }
+        ]
+      },
+      "contents": null
+    },
+    {
+      "name": "max-size",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "3500d391-b451-44fa-92ea-63660325b689",
+        "keyVersion": 2,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "xdkLA8V4agNXyhbjAFR6gxP5osWEJ2vT",
+        "data": "yFo494WcMz8VfLdG-2uHNlPoi38toSJIZzOC2Alw5MpNEurKdmzh-xdxZ9GPxGcSeIOmawufs6MAAvlPP6Php8Eo4Sv8nRYwgRI7zU7hzwUuHJcduIAh8nZ9Qqzs_HpbbG2ff0Q61K2eF4swjThA8VhtVFvf67yFgUNtNHoPLk6MYbmfjtfLgYzY_8hThKeUCJdlTnIrYRPH5rIa-TpDZ0Ucqg4sm80nJZtgayfbZwxcSgmRAtk1hkhwP5g3tJ_JPTXnbr7PC2m6fFRhmFOZ6kDgvKbgiXSOUK9I-lBjGoayIdAx4yn5Bb8xGUA0Aw4cX4O5mRsrzbMewkVorlMJR-kYGPW2aJulM2oCgb6hTc9ocBzanTUH65J7TNlYfWyG1t4Jjbw-J50SrSodQVUqhr5aT2ir649VsCEp5W35Go5XN71J1GAhMX2NF4bFcV-3LJMWP6BgUgUtafPqvZuT-vJ6uKlRayZN23oZaPQSg6tbbd1Gr5DKtlEKsWgLKZSDE44t3Qq1clNF6welBH_qNCSubLFG-yzigVwbxDWo611T2851DtEHqTCcEeg-xqoHwWrV4smI4oer5OwA1OeVPDSR0z3woflrESbAuNxYsUAyh0ftlQzN836YTHGZ2lF81qjgFNerZN2gh2bf4w3SEhJBkqjXAv2fk9qRC5_RZTNbSWVlusrPxQduPjdagmx73MJ5po2_GQUFgWvA4yKbyG3-qkEKV8KCq3ZrGFi_UXYVXMDLbasVLpt2k5IoUIp0kV9ulvTqmNXmBiXO5OvMf2XDTPyh4eMG3auc1fx2dvaDu71YWMyUNFU6KffQgcZEdvaALhzHr7X_JCkzO2-RLd36dBvFr54X2IWi7BC3c7tWVh203wt_t_3ECfVUqhVyt-auMfRs1K9T6oZLHl6jB5a4Un65NGAWNvCWwGvZmotrhPgWMLuatqK3FKRI_XNPijaLskTvzy20ggNaNkF9CZzoT26TpiSZYFxJ6-m1xg0y96YWz3C_tpHbdsItw_30qVW2085iTKs3H0rzNn4FtnceRCWxV6s-dtCDOh7j6e8E7pcqPV86GyRBFXonHtIcYCagh0kux0uoWC57myHHV1yJs_eoXP6xIbCl_-3EiHBwAniQuq5TOSQoRcLnPya0AauGE2lACAUXZyqm_8iWYVlt8IWsXQGdqY6gipnjBi1xKjbWJdGapSctbWxoW6f6ert2em0SiF75YAHg9p516ZVBFLFiSE3wa5KLCjb4pm8v2c7gJwlkIwFpzU8cahecD3So508vd5T9jIScKDJdtr_C35LNb5GoDSBvuhTv1BYGE_low58dI9CAPVhtCkFq70GluMu3H-Do1xIQrXUe47VQJ6LDjxDNqdzQDAvyXGzl1EJDzHGog8Rm3JK3M5KXSBbHGZTjhimgSa4AZRI6zwpB9ZtFduXKV7J27_jUkLoxXEYVropHUxqma8j8RbJTcKBIpOq4Kkz2zN84MSCmZZSucPQkR_0Hatm5RxR1TixEI7McOUqDKnyooruOsbfhEIi441CbuEvhemSDQViWuN0yskPbMEFpO_ViVAf8gDG6Cg7p40P0kG4oPZ1txVgZ50LzZFVExhAUcKJpniujyus0--Up-39RjL7pi3KG344N01utM9ILk_X3Oq9Y1wfQh_NkkgpT2BXZX8ZxvdQsNIrfzSyGKLpmnxKYBhwXo7D4XHeaiVRqPY83cgd0n089oPQAX3B6Ckwca4YZB3hgbom5bNg_vWNE9vMSc4cfSCMwCaWEmSR0EzbIFWDPs0hGrjxIX_vBGRlvPw57SGPX-yk35i3ijwbX_DQuA8twP6Yd7MP3iBF0DgLBtZZUw3i6AsLXad1yCdqdMFM-2btPOjxRk8uAYSCD4PVUx68MBf8zqWYiu2cKVsJxe1VqAtjwJ5ufO53BzXfG4gaFd8zD6JU8bq9JcFIglQc3Aii5Q6brN5mjsB-5Z1wY4RVJK0F5kONL2t0kgG2JLX-OnsYcGwhCx5FQe8CfIozeoFQWrX243tZz_CrR121_9WTOlo0ZpErNwl94V29i87uVZUqbioGENs3JFMzQ7Sgsx8iofB8Jqk3tKUdS-bLALdvLOlOzFEqW9tS6cjYlhXkgePav7BcXHHSjZFoXjNubJlMpPKWSK3A8jROspM5P1BbFxhgdSg5-I0-FyRi8z2RpBHlSlTFXCzSk3cSkBYyrU4SlWvSn23Ix-dnvSYJrZisequjzFJ0GHJbVnqvuvKs1YDqZjroQdFNpVzDbdnvgCziJqmtvhbBpaCNSoL30iDJf_UYRJLt1QoO8ss_qJjLqWqa3VQNkT6Jk7oNfL7l8hwtHhm5dzb00FMTyFs3jrL2ycKOSf-YHLnDS5-VJcjcvF0Dyq-DYryhRu_F2zNIcn8V1u2OaDyu5yA9ch0P6CjW2TTNn3TrmgVkDrljxv5GNamqVwRbgqyAHp09nrYHjETWWWRRQhtqKE4yNA2dulnHXS3pWqp1X8OFP1Mtr0LMe_NWkE2FnJ43hAdYw6Pc7fJA-oBs5_0QFhheqFC4Cqy1nL1nm_5aNyquuvxOme22jG1x7KpuGAjcp0cvrV2QsikAadh1N5BAwOb7EEpIUmD_D7UhR1ZXFFeahzn8asBV9x8y6GIgcMaWDzXXKk8kCw2WHPh_cgcV4p3rglXpoxKfBiFNqeYOZHvT5khGZeXkPMZUbDOQXdVnEkuE-6fNAfAjV9sHxgR0aN94S31bWhGDig3IrGq-tCy2AajjwjjSm8FGSCj8iSBNuC4CXPthH4UgLwWDqU1atVTMEBbeExJVKYUajUvVzIMsxkQ2IVAWvBAyQxxRRvmH6w547FUPMKRWCmgIhxewDazljzjHG_1blZ5dsv558LW65vbokha9a5DCRRoEMyX86-FsfDTDQ_6xCY5tfyvestg3V7XlBpRHOn7BUE12SmcutBDrsYwhCyehk9_OmNebFcM0zSfz-b6P3167HYo6MRXiLhKf04bQqCgMJA7UgWAEMfoAAKsq7usVlu2qaGpMs2J2FPpAU3fLhJNuozN2ke_maTXqs4AXsOzh-X9jggRPpju04ermBoN-fkwROYY6uJP5tkUq_HS6o-WNaiNH95Zgt6fqThFI8EUNYSvH-7-hwpEb6bfllZS0hYE23yXHZ9WtTH9ePVfWnhgJJq4NUlRESKtBezd65c_5r0GQEFV3ELeyvnI9JmV3qtH9jW7GKaqVT1NDKVZgZ4UxefTWdYthy74lNtKWa9ds4Cpjqylji-5tDpUwKu66P-w9SK3KJpHZVpYq09H1O3in2kKiAf2pVHpT6EKC-1Eu-xJ55S8PRoH8j5rdAKCFSLQSiW764mrZtWxdfHKhGlSpwe1n2VxH9bi0yBAz1sfNqy1Vhl8NdJ9Lzulk_IT8675DTzlQYmeh6UNKcUbrWMZ7Jmnh6FvUibu66BcDu0iOE9lCW0oRfUtwzcrrZY-PtcgQk5WA6RQbbstAXuRka1XrHy8aFMGCzdXQSCwyjnkIf43_eo27r74sv5pyRcqYls821FklEPKrcjDLH_tEG_NOiVr5NktCInto7RmntJACmDYdgGEjDWZKFPp4tAeyO4AX_ZxjTSLlU-r7tqenC8nS7KldMymDJdmO9tizwPAflqJlxjneKvqb3U0oKDgqWY0sn50CSC6w0oGt4JlFZAMn0TwOuyNfuTLg02DnaJVtcw_gLQ7mhmFx41bPMz-D7N0lCDUHbynbU5T1HpOtb8kbz_S7gqVzIEaVLFn-X8Tf3xuBxEbFVMIJCrCd3IzjCkwJ7uq7GfjBUdoN1YaPUXoQyoDh7Vw4qW3d8eM2srvE5TCcm65dy-sO0rvSAWf7NWOjUfxz6V3lN0Ljlg-J92iZ_iU0Z7rSvcLAQFpOTjoJFT7OczE2UdvM_GtVh5GwNPpd9Bdt_yhEWb1pPGW4Q9eOr1Jjhke8zoiddvKZyhkvGGcMcScO0MihYysTVqDWOrPJ3KQEvy7F6tJRA0ipS4GWCTnusi-bvECk_unE1Z-t2q1PMtl4QHNDROOSC-yTXoRYgFq-Vbn75rKyY2UP0Qz7_tdxQxbBEJpOI4F0HjzT0pYntiJKpHv6Y0PNgm7R1xcfscE8ptFynB0cK1uZ_SHnCfLYsC2dUEDweEJjc4itryScvHOkr2sskt-e8aNCadG1mlslMsju0S6AjQa_hmXL1Qe8SU5rG6NwsCDb1vOQl-U8dwYkI2s5nor6NGb-UylgV2DQF1iJUsyn8MHtBuFo2zXF0DQWY360545CqagGPQmAPueD35wwTWlx8kssv6dPNWFuvO1tzHCI5y9KhZzbFQB7EF4n83AQwz5f0iLwKEZ5UlvEt4nLvWCT3WamEQ74_rf4dwscWVi9KSgL7JeNeQEOtU8JA-sxABnRWg9cWIcHxqTyyC77La0SCjDN05TWg-fPuBUNmDzihTHNCNB0STUALwMX8uF9quWNmFuzfpygtKjggLNKcc7zo2Nt2gKPCIMwX56gTEc47coNvEk5TtaJK6qUcdZsB_UdMt1dwfj-tANjqf4pW_2RuGbe9OEjsrxy3ap0Hkejf83D0qH2GlEnQKhEO4EJvqdCeerwu-t9VXpXhl533cp5UkqLL_cWSY-fhWbyPiT3U0SbnTekF-dyWf6k4AfPW_XQfkaox9MgbLtpz3yeKgeiL8B2PrDS8LvU0AaB5yIMg01SL3ddlrOtrAIWwu8diBY7lOZpUUQxjEoykkEU761LuiQKtY7Y1EyVPbS38YhcYoOjHQq4Ub03_7WpmRYztronM-HSefoyFhlCXqANV22KcFbfy_nHaLOVQ4nuQuU_HU83vCtvXMr5d57SWhhNXgSkI059_l1Ive7BiZFsE4a2TBQTSXOeHA5zS1zL_Ymewi44Rv69jgV5zQ3xeXtxx1Cc6hpld31v5KQyBtbZcURb-gHaZKffImWoYGfWjCn5VCm6JKCKixj1LT4Bc44gY-NN9xWUvpJ68WwgZvtNUiPOEWrEQBKj1bmt2ngNuOGoyBkDAkR0cdmTyHC6-ww_1zfmIi3YFNm3HObHncshkFqIIL10hcyhhdeNj02t5pjYpAR5o7S1VBA_-AXoTbNEvgA-nQS6x16CI0cqkB7ehWpSpJKFLTXRtGqOE-skApgrAnQAu4ogVtigmLJO4I3XWP7-NhBch0K-yFymQ8JG3VKkJHucknus6jmNfDlqf4pDfqrcYJoqrB0oyX1Ul4ebUDrGtWLDxgjNsJ4Z_aSTH5LoIXrNtFSrhijn3Y_4GOJmQmBu6LaSBjr37iJlpuzBnMupRxi6MGazvWD7CV2xpayzfmrDHyCCOtcHKvEZo7ZJCh4XP82OOYvls81Ls2t3ehf2Eqr5qJR6d5asC-rQI5e5ucukdxrMnwTaMIvBgY86rYh5ux2_ggkRLFDBp0l36F3tAP4xU6SQyjpd33lTFdNcGvVJqbeF9mZ96RGcnHOV9GuD_LFxo7w_KzYjZCcz9spwzaRdSmyMXDlVvm5St3RoLcyRzbAxZwEW-DufiPO3ykcVmXNyjB6ZDE6yA1Nu0fNMWE3mxUKRIhnOF-wlUTtP6FKWIzJvBgYOUisBGChkAkRNnqjT5hV8nVi8F3aIeQywA_1EBgmcPrBOTX9Y4yI4AqwDsxsawv3Mq5RrKoUHNOxk1xO1F7fY_G1yw_i6PyLeN-lKH_Z3f7bo5SqsyHGpuIXyixGztqUp9n4lrQIlvY7cS80vJD7KPPQ9mFBuA3bcDSm59fFwk2WYkA1V12ojZvOo0svhSv2ZMZP04m83-t4u3L1BesnvubQ8hly01YAfQ63FnT4ClkJYqZUDBSyVd-2mI7Cs9omSU8dka1hRrgZu8VJ52_T_S4qVZ43tHEyl2EDyQ_w79kdXVtL6k-ZcvbE5bBlYLG-0UHckDOULsa-n8c2hmS-dAxWTsIP4St6RakvAAnuX62Ty8aH1HOSBmFH_U3Q0DoRsS74qNgkiJhfIlRWRxv7vQpWDshUlvH2rNJG4QHbUTmAFr1bLPbDNoMuvkQJvS6HalF6bRQqQH82FirSsNpXrDz2nnav-toHHTNUPSr1wHjqPZArbUszwu3NYxQOU66_h_6muqibmc0CaXQzJoRnNU-rf0uKI9g4O_u4tFFztSV68cVmDx506VVaLRJf2yFLIkBJJPUjABetDorp_vioWAA9lNGRxTFYYFlz-EFeqjYawspw-nWzHDZhd3zIk0inwArsU73C7Cvp8JieVqxOh_MWONt_-jGRUx9JKUst7_7WHwHw-cu58nnaRwo8mwH8E7ipiiJdkwoSIZVA7Lbs4QXVZkvo3OCs-QW95J1W5USKqA1R6XYB4TquZUFfmVZWl-5j78EYb3R8RhqlvVkBVD6WNRv4E3zBe5SR-p0hNJu-T0qGas6p4RHI-iCCexwgYoYZqECg6S7Ip942UcXZgwwHEfMzyDBV1_cPg8RKs3tzD7aYXzPXoqw_npimgPKmTrCtlpH8Xc8YHtfy-IGxbuTInC9zMO_ds_jZFlM49sjE8jsXns_jUZB-bAo5UcMI9ZQeOQJb5WLJBzTjQ78FYDOvrKy1tEM1CX-DuNWLkiQK1eeLh0aAHjpIcafhZpdn8nFk-B8B52ZjFWIXUj0Cx-l4dL6U_OmW5FVvyVN7kNinGLZrD6mB0e5VVpn3BbrPyj5oVNbYzodn-ByAgmXyoF7Kv7ShvmEaRZdoZpEWTFMlaxUxTzqezhQ8dikJRhL6fv-gr0tXz1U10t51gOTUaUF1WGT0lCZ3Y32jJU_kG-Pwl-ICW6fx4xh4ilfY1Ne-6SsMzoE5krbe50FvNJPUud0Pk5uWeHlV7bXzselAuXUk856DXP1nDXwXdOgmc-VAAr2wKo_NIwTb_twvrM_6Im-isOTQOOFa0Opuqvl3CUf0-rBMnyuzFUmlQt806PuPZrayg-MsCrLuLQvk-_4m4oEWUqrlyebxoeOYKj3bwo6sscVSRgSWo1sScPJD0kB5Mz6SgFEC6Bfhc3AgC2qAOAd9jxgOyMhcLjllhh9V72g1CbBlvW2rdmo0TzeE874R7Sa430ss_4ct56wvJ963B3642AtWnBkfBvMvGIetj4k_iqdMXxEghHrn19SWPGtjtI5X5Cs__3r_ia0zcvWYPqwpl12udFXLEviO1xZel-ynGgEiPJ61gbUukzhEr7XhhCnkYg4g4fG3PmAkEmO9FReOQT1k1I4KtaXz3treZEI_2kopRGjo0bqesKKMnsWNCQEMde2oZ3DUd0x3NK9KhHHb-vV0ZtTMh-iQAwgYQ6965H17VD2pbD6j985f2u-BIUuajyCwyqI56HEHzdPLBCksQS7sm1zRNsaTOICBJCR2hKpSAcOXteifVnHDQLVbFqAQvH0Du63td9gFflsGFdIouRaA_RytsYT411eQ7o5X30PcYqr_L7vO0XXNvEtdqohnGsxQfgb8SZWzwgOTRlj3P3oytW8e481hHRbsSNz93GPNdNBWRzoVelG8oiJFqevfH3ltdxRtcCLCVaTUWoY09tZqFBbAZXgJxPKhnNjZOMY5WrsG1lNpitbViL4ev0rYjasIFA1Tz0zkIVflhULTgwmCv2NdXvRmVtAYb-IjqMqvv61v4ZH8cQKfe5KYKX33BAi8NUNb1cGyPziA363jg9wjY9-6Nz2k4HSUwPNHZmf0YdbWiczHqJV3pANia1uMQKSNR3Gi4o7n6cCrSx3P0fYat_R88HYRrg0IxHWa7h2NoBY63KmNWz0DEA5uwn818V7srM_3NbjysHYzbNEjjRnjZhsP1Hb_bSNPtW1ul-dDNTqqKlD_emqq5b8Xq0D0NXen56zYOBjgeSoPeLvBvc4rIJuIWA3p82qRoQwrI1UloMaWTHBlfVAxhxvEt1BD_M2Pon3W_rvfOajwqwkN7mPdEKzIpjoLWDgij5Y4t8uxk3jirQLGvpzeuFFhlxQqffn7q1s5zJtjaCAVYVbpRr8Px-GyU3z2mnQ6rpOGd6QFqQMkW4XVOe8AcD65i7wz3vLO7XNoG6BTDZltVC-rlSR6YZLRziA5pU-q7ieTQQh1VoWefbJIi-C16LIocnLBkEjKfwT5_-3JB_Es7uVzmdeGFtw0lXaFagvxsqRngGBRbfs9HMpVO4y26ezUXR-ZPmr0UX63n3npKCyVm85LV9pm2eVr6a4WRVzw37SG6gaBFTlwOZf2Mv0fG_cjSQvmAzNNycZqmG3TOUHfkyLat3zXGDxIoVFrL5DCepyVDMC5IALFC8mYx8ujV2ICzCqO4ISFM7xadsWeBzCX-IRROH7t9W_4qT5QgoL55GxsM37PAjPAYeDJHOgJz3kbRxZ6vgVp6jxm_T26HdfwGK7Spl1bn_XYWFKqC_JeuPxhbOtNiZUf8HP-4cph0wI3CQDjg0ykukLWW_wlIgI5DWNbPj1xPjqIYDpTRq18J5CRzKrnBy_jt6PD2C88dtKuXxDLtCJyZKmpHlOcWe7rnmP83jDqKfNG6njKvXn2y90uy-taXd-PQV7ZDTb2kw8LOjmkf3pACTeCWzXgEZvLtxNp70JzkQlD5j37cKVwO6PVtjXo9bk_X_qjgfdfrI4BWIYPknlB8FCOBOPscyysf7oEs7RhTNadfqfi8ykP7fghKHkuhdzeOF_wy8-4OYHRQZvWmABCygP6p3HjsHkPjK2W9e6Q2HdU_42GzSvKrCcitvaON0HdHczTG1Ru07CWTL66LLY7pIAseAF1isN4cnUzvZR_OVJs2l94S17ZZ25Ub80s7mkpi0GAPBEag5PyUfVmlcAoPcbeU3fT-Aqhoxl0mGMxr5uPocynYBVdFwrXmBXQ-P0eKg4f0xH4tQY4ZhcDc637-G2TYreAEJ5CJxetd3tTIUK2BxFU_sbevBnd_vC1Do-1mlO6zdPtjdinJ4n2OLHnyJ1DT4-h9AiOcxp46ROeZPSesl1xAw1H24BH5uc1to2JaiJWxaDDLt7By6zBftUpnUGFlg7F9cF_I_qhEOXw-ZJN_DMqlS6grFoXUHGcXkNoL-8dTYyvCU2ePu2jIFBUiKr3XzvwiwVxwSGV0420E4okuOfJpPiVT9NP3ntwapKFLuhmf0AzqTZwqCN1kJHRdJNBufb6XO0UY65XC8f9d-6qOJyipOisr6wHTrvo9hqg1v5IThCGTIl97PF-qtVX3QthtBkljiWRr5i5lEFm3iQvIiOj-e4X_3TMW460gUpHDFLq-bmx3WEsqMdQjgOia32EoJSSKRfLprsB7GerOVU5ci0TqfYFqS6JPoWK9Hc99IKf0wimWK8lBuZnDcGh-vGQgl_2CvMvIGgqQ9kGYAk8DGF-z26T_yQ4S7aebGrgd67dS_Iv27_qHSF_PokrRLbeYH5d5n6CqnhP9Ccco49T-LQW2Iqm7ahaZ8opE1jD9auxjqtF8V5nE8KSkc0nLR5p3OBn4lDfunoHCKY_0yhFCvCQh6T0KT3XHGCVHRf18M5rsTIrblC1y4Yoa2Ur7yCMIiHBHg_2A4Qkx5zdVkZeVuXkMxfwYeDvkzuVEWJfEfhHTijN7vCEc9AIaFxtpvV7LffT4"
+      },
+      "payload": {
+        "title": "Largest item",
+        "kind": "login",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "żżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "favorite": false,
+        "type": "",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      },
+      "contents": {
+        "title": "Largest item",
+        "kind": "login",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "żżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "favorite": false,
+        "type": "",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    }
+  ],
+  "oversized": [
+    {
+      "name": "one-byte-over",
+      "bytes": 7169,
+      "payload": {
+        "title": "Largest item",
+        "kind": "login",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "żżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżżxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "favorite": false,
+        "type": "",
+        "urls": [],
+        "totp": "",
+        "tags": [],
+        "sections": []
+      }
+    }
+  ],
+  "names": [
+    {
+      "name": "label-with-avatar-v1",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "keyId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+      "keyVersion": 1,
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "name",
+        "keyVersion": 1,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "x5y1iXnB_KnO4t5o6Fs0iCp7EjgQFL9z",
+        "data": "odV43Z5DU3ZCSBxppKa0FZHvT8hdyCnvA1MTjlv1kH5omqY_naoXCGAU-UzE7EbYd744hcCUWiU3dyKi-Gl7Zg4QfewtfyxPflkqHOsYIQAZlND0"
+      },
+      "payload": {
+        "name": "Engineering 🛠",
+        "avatar": {
+          "color": "amber",
+          "icon": "code"
+        }
+      },
+      "label": {
+        "name": "Engineering 🛠",
+        "avatar": {
+          "color": "amber",
+          "icon": "code"
+        }
+      }
+    },
+    {
+      "name": "legacy-string-name-v1",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "keyId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+      "keyVersion": 1,
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "name",
+        "keyVersion": 1,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "9jVWPUSnNqSKioX7JRDlZQ0wJ3Sl68SG",
+        "data": "5LK4zVfacjRcBASUh-o998jJmTFcjtt3MN8"
+      },
+      "payload": "Personal",
+      "label": {
+        "name": "Personal",
+        "avatar": {
+          "color": "indigo",
+          "icon": "building"
+        }
+      }
+    },
+    {
+      "name": "avatar-outside-set-v1",
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "keyId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+      "keyVersion": 1,
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "name",
+        "keyVersion": 1,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "-ES0XTOvtCMCuKslj6W5u43GCAy8aLzL",
+        "data": "ax9DowVbCyqt-UadwbHXWtI6JOf6Zs2ing6k60nmFBjpiAJn5YLoXglnVv6ww3QmBvTsON9HDsNbL_efr4CBSX9ohg2G"
+      },
+      "payload": {
+        "name": "x",
+        "avatar": {
+          "color": "#f00",
+          "icon": "globe"
+        }
+      },
+      "label": null
+    },
+    {
+      "name": "label-with-avatar-v2",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "keyId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+      "keyVersion": 2,
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "name",
+        "keyVersion": 2,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "pjOnS72pQ8i5xB8NS4q3vcRHFZvgbu5h",
+        "data": "yF1_3FMWLUZciqsIrZNn81Kj1F18PsvgAp8fFvVv_neKxwWaMGnBBQ25qXU-R3eaaIZOjvijrZt9mX4Lx15hAV3FaG6P8U1urlu65X-oyB6GQ9jn"
+      },
+      "payload": {
+        "name": "Engineering 🛠",
+        "avatar": {
+          "color": "amber",
+          "icon": "code"
+        }
+      },
+      "label": {
+        "name": "Engineering 🛠",
+        "avatar": {
+          "color": "amber",
+          "icon": "code"
+        }
+      }
+    },
+    {
+      "name": "legacy-string-name-v2",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "keyId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+      "keyVersion": 2,
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "name",
+        "keyVersion": 2,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "VQ-0c25Ytlji3fYP9BGA2M9A-GvrlLfz",
+        "data": "F8Uzu2iNyOASGSUTaTQ-e7Q-vEh4-K1QU5w"
+      },
+      "payload": "Personal",
+      "label": {
+        "name": "Personal",
+        "avatar": {
+          "color": "indigo",
+          "icon": "building"
+        }
+      }
+    },
+    {
+      "name": "avatar-outside-set-v2",
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "keyId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+      "keyVersion": 2,
+      "context": {
+        "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+        "itemId": "name",
+        "keyVersion": 2,
+        "revision": 1
+      },
+      "envelope": {
+        "format": "xchacha20poly1305-v1",
+        "nonce": "k6A0x6LzgTWWrwgbcknbBSiWcbNAg2gN",
+        "data": "p2rZjDGbryENaW0AbeX0TryodloOWd57bO4SNuA98K86ImF87kA4hlrK7T6Oz-nLYBCEH8AXFjdTKW5ojRrKUmdcPflP"
+      },
+      "payload": {
+        "name": "x",
+        "avatar": {
+          "color": "#f00",
+          "icon": "globe"
+        }
+      },
+      "label": null
+    }
+  ],
+  "derivedIds": [
+    {
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+      "keyVersion": 1,
+      "label": "1password:abc123",
+      "id": "2cfd5d15-11b0-4742-a6d4-0032d732865d"
+    },
+    {
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+      "keyVersion": 1,
+      "label": "żółw\u0000label",
+      "id": "71728ebc-2628-4fed-90f7-3f138c8d69b2"
+    },
+    {
+      "vaultKey": "NigV5HQ6gEHHCk22A8NnX6w9sHKtlWd1TQ9-1-SyxzU",
+      "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+      "keyVersion": 1,
+      "label": "",
+      "id": "9d0fa801-2f64-4304-aeec-a050302865e2"
+    },
+    {
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+      "keyVersion": 2,
+      "label": "1password:abc123",
+      "id": "48c2ae4a-23c7-47bc-ab23-b65a06d896db"
+    },
+    {
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+      "keyVersion": 2,
+      "label": "żółw\u0000label",
+      "id": "ef171079-c7c3-4bce-96f6-70c9abdff172"
+    },
+    {
+      "vaultKey": "WYM0EnPnjlUE9-uC4nAqBiucJN2O2Bw6Ebib6ap2L8s",
+      "vaultId": "b320da30-cbc7-4aa4-823a-3c774016f147",
+      "keyVersion": 2,
+      "label": "",
+      "id": "ce92232b-f29e-4872-8732-964fa384a173"
+    }
+  ],
+  "fingerprints": [
+    {
+      "publicKey": "EUBjC0EQQ2kMUeR0l-tvCQZ2WPQFLYYJmwYOAJQPk2g",
+      "fingerprint": "65f3b1e93a07463acba04df83dd1a5bf681ad09bcd513c6da8302c30a9933268"
+    },
+    {
+      "publicKey": "OjTuz6p5UKJwsiWIrqRDcGrUqQ4Fy4Lx1oCWi1GNKwE",
+      "fingerprint": "0c9d8fabe30b453109e9b7e5e2d0f98dc018b9d92037c123bc8a43f82600f3b1"
+    }
+  ]
+}
