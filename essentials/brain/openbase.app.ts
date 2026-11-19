@@ -132,6 +132,20 @@ export const assets = defineCollection({
   },
 })
 
+/** What people say about a page; whoever reads the page reads them, and only the author changes one. */
+export const comments = defineCollection({
+  label: 'Comments',
+  classification: 'internal',
+  access: { owner: 'author', read: ['owner'], write: ['owner'], inherit: ['page'] },
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    author: f.person({ label: 'Written by' }),
+    text: f.text({ required: true, maxLength: 4_000, label: 'Text', description: 'Markdown; mentions are written as @[Name](person:id).' }),
+    mentions: f.people({ label: 'Mentioned' }),
+    edited: f.boolean({ label: 'Edited' }),
+  },
+})
+
 export const MODEL = 'anthropic/claude-sonnet-5'
 
 export default defineApp({
@@ -141,7 +155,7 @@ export default defineApp({
   icon: 'layers',
   color: 'purple',
   category: 'knowledge',
-  collections: { pages, revisions, contributions, links, attachments, assets },
+  collections: { pages, revisions, contributions, links, attachments, assets, comments },
   services: ['ai'],
   models: [MODEL],
   formats: {

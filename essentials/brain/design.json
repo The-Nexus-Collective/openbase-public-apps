@@ -505,6 +505,50 @@
           "description": "A picture or file placed on the page."
         }
       }
+    },
+    "comments": {
+      "label": "Comments",
+      "access": {
+        "owner": "author",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ],
+        "inherit": [
+          "page"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "author": {
+          "type": "person",
+          "label": "Written by"
+        },
+        "text": {
+          "type": "text",
+          "required": true,
+          "maxLength": 4000,
+          "label": "Text",
+          "description": "Markdown; mentions are written as @[Name](person:id)."
+        },
+        "mentions": {
+          "type": "people",
+          "label": "Mentioned"
+        },
+        "edited": {
+          "type": "boolean",
+          "label": "Edited"
+        }
+      }
     }
   },
   "actions": {
@@ -623,6 +667,26 @@
     "search": {
       "effect": "read",
       "description": "Finds pages by what they say, as far as the person may read them, with the passage that matched and the pages above each, optionally inside one page."
+    },
+    "comments": {
+      "effect": "read",
+      "description": "The comments on a page, oldest first, with who wrote each and whether the person may remove it."
+    },
+    "addComment": {
+      "effect": "write",
+      "description": "Comments on a page the person may read; people mentioned are told if they may read the page."
+    },
+    "editComment": {
+      "effect": "write",
+      "description": "Changes the text of a comment; only its author does."
+    },
+    "removeComment": {
+      "effect": "write",
+      "description": "Removes a comment: its author, or someone who may change the page, does."
+    },
+    "importPage": {
+      "effect": "write",
+      "description": "Brings a file from Files in as a new page inside a place the person may change, with the file attached."
     }
   },
   "rules": [
@@ -963,6 +1027,28 @@
         "search",
         "readPage",
         "pages.access"
+      ]
+    },
+    {
+      "id": "R38",
+      "text": "Whoever may read a page comments on it and reads its comments, nobody else does; only the author changes a comment, the author or someone who may change the page removes it, and a deleted page takes no new comments. People mentioned are told only if they may read the page.",
+      "enforcedBy": [
+        "comments.access",
+        "comments.page",
+        "comments.author",
+        "addComment",
+        "editComment",
+        "removeComment",
+        "comments"
+      ]
+    },
+    {
+      "id": "R39",
+      "text": "A file becomes a page only from someone who may read the file, inside a place they may change; the page keeps the file attached.",
+      "enforcedBy": [
+        "importPage",
+        "pages.access",
+        "attachments.page"
       ]
     }
   ],
@@ -1860,6 +1946,56 @@
       "given": "an employee's private page, and another page of their private space shared with a colleague to view",
       "when": "the colleague searches for what the private page says, searches inside the private space or that page, and finds and reads the shared page",
       "then": "the private page is never a hit, searching inside what the colleague may not read is refused as not found, and the shared page names no place above it"
+    },
+    {
+      "id": "S81",
+      "rule": "R38",
+      "covers": [
+        "addComment",
+        "editComment",
+        "removeComment",
+        "comments"
+      ],
+      "expect": "allowed",
+      "given": "a private page shared with a colleague to view",
+      "when": "the colleague comments mentioning the owner and edits the comment, the owner answers, and the owner removes the colleague's comment",
+      "then": "both read the comments with who wrote them, the mention is kept, the edit is marked, and the removed comment is gone for both"
+    },
+    {
+      "id": "S82",
+      "rule": "R38",
+      "covers": [
+        "addComment",
+        "editComment",
+        "removeComment",
+        "comments"
+      ],
+      "expect": "refused",
+      "given": "the same page with the owner's comment, and a member it is not shared with",
+      "when": "the member comments or lists the comments, the colleague edits or removes the owner's comment or writes it directly, the owner edits the colleague's comment, someone comments with nothing, and the colleague comments after the page was deleted",
+      "then": "each is refused and the owner's comment stays as it was"
+    },
+    {
+      "id": "S83",
+      "rule": "R39",
+      "covers": [
+        "importPage"
+      ],
+      "expect": "allowed",
+      "given": "a markdown file in an employee's own files",
+      "when": "the employee brings it in inside the space for new knowledge",
+      "then": "a page named after the file says what the file says, sits in that space for everyone who reads it, and keeps the file attached"
+    },
+    {
+      "id": "S84",
+      "rule": "R39",
+      "covers": [
+        "importPage"
+      ],
+      "expect": "refused",
+      "given": "an employee's file, the employee's private space, and a space everyone may only view",
+      "when": "a colleague brings in the employee's file, brings it into the employee's private space, or brings in their own file into the view-only space",
+      "then": "each is refused and no page is made"
     }
   ],
   "answers": {},

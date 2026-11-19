@@ -7,6 +7,7 @@ import {
   Breadcrumbs,
   Button,
   Canvas,
+  Conversation,
   Dialog,
   Disclosure,
   EmptyState,
@@ -16,9 +17,11 @@ import {
   ListItem,
   Menu,
   notify,
+  openFileDialog,
   Page,
   PeopleField,
   RichText,
+  saveFileDialog,
   Section,
   Select,
   Stack,
@@ -29,13 +32,15 @@ import {
   useShellContext,
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { ConsolidateActionResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
+import type { CommentsResult, ConsolidateActionResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
 import type { EditorMessage, EditorProps } from '../canvas/editor'
 import { useDate, useStrings } from '../i18n'
 import { errorText, readableMarkdown, useConfirm } from '../shared'
 
 const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets'] as const
 const VERSIONS_SHOWN = 50
+const COMMENTS_HEIGHT = 360
+const MARKDOWN = 'text/markdown'
 const RESTORE_WAIT_MS = 20_000
 
 type Everyone = 'none' | 'view' | 'edit'
@@ -58,6 +63,13 @@ export function PageView({ params }: { params: Record<string, string> }) {
   const rename = useAction(app, 'renamePage')
   const restore = useAction(app, 'restorePage')
   const createPage = useAction<{ id: string }>(app, 'createPage')
+  const importPage = useAction<{ id: string }>(app, 'importPage')
+  const readPage = useAction<{ markdown: string }>(app, 'readPage')
+  const comments = useReadAction<CommentsResult>(app, 'comments', id ? { page: id } : null, { collections: ['comments'] })
+  const addComment = useAction(app, 'addComment')
+  const editComment = useAction(app, 'editComment')
+  const removeComment = useAction(app, 'removeComment')
+  const [editingComment, setEditingComment] = useState<string | undefined>(undefined)
   const { dialog, confirm } = useConfirm(t)
   const [draft, setDraft] = useState<{ title: string; summary: string; body: string } | null>(null)
   const [shown, setShown] = useState<RevisionResult | null>(null)
@@ -115,6 +127,7 @@ export function PageView({ params }: { params: Record<string, string> }) {
     setRestoring(null)
     setWritable(false)
     setLarge(false)
+    setEditingComment(undefined)
   }, [id])
 
   useEffect(() => {
@@ -214,6 +227,30 @@ export function PageView({ params }: { params: Record<string, string> }) {
     }
   }
 
+  const bringIn = async () => {
+    const [file] = (await openFileDialog({ title: t.importPick, accept: ['.md', '.markdown', '.txt', '.docx', '.pdf'] })) ?? []
+    if (!file) return
+    try {
+      const made = await importPage.run({ parent: page.id, file: file.id })
+      void notify(t.imported)
+      navigate(`/pages/${made.id}`)
+    } catch (err) {
+      void notify(errorText(err, t))
+    }
+  }
+
+  const exportPage = async () => {
+    try {
+      const { markdown } = await readPage.run({ page: page.id })
+      const target = await saveFileDialog({ name: `${page.title.replace(/[\\/:*?"<>|]/g, '-').slice(0, 120)}.md`, title: t.exportTitle })
+      if (!target) return
+      await client.files.save(new Blob([markdown], { type: MARKDOWN }), target)
+      void notify(t.exported)
+    } catch (err) {
+      void notify(errorText(err, t))
+    }
+  }
+
   const saveName = async () => {
     if (!renaming?.trim()) return
     await run(() => rename.run({ id: page.id, title: renaming }), t.renamed)
@@ -222,6 +259,8 @@ export function PageView({ params }: { params: Record<string, string> }) {
 
   const more = (id: string) => {
     if (id === 'inside') setInside('')
+    if (id === 'import') void bringIn()
+    if (id === 'export') void exportPage()
     if (id === 'tidy') void tidy()
     if (id === 'summary') void run(() => regenerate.run({ id: page.id }), t.summaryRewritten)
     if (id === 'share') setSharing({ viewers: data.sharing.viewers, viewerTeams: data.sharing.viewerTeams, editors: data.sharing.editors, editorTeams: data.sharing.editorTeams, everyone: data.sharing.everyone })
@@ -235,8 +274,44 @@ export function PageView({ params }: { params: Record<string, string> }) {
     </Section>
   ) : null
 
+  const commentsSection = space ? null : (
+    <Section title={t.comments}>
+      <Conversation
+        label={t.comments}
+        height={COMMENTS_HEIGHT}
+        messages={(comments.data?.comments ?? []).map((c) => ({
+          id: c.id,
+          at: c.at,
+          author: c.author ? { person: c.author } : { name: t.someone },
+          text: c.text,
+          mine: c.mine,
+          edited: c.edited,
+          menu: [
+            ...(c.mine && active ? [{ id: 'edit', label: t.edit, icon: 'edit' as const }] : []),
+            ...(c.removable ? [{ id: 'delete', label: t.removeComment, icon: 'trash' as const, tone: 'danger' as const }] : []),
+          ],
+        }))}
+        placeholder={t.commentPlaceholder}
+        mentions
+        composer={active}
+        editing={editingComment}
+        onSend={({ value }) => void run(() => addComment.run({ page: page.id, text: value }).then(() => comments.refresh()))}
+        onMessageMenu={({ messageId, actionId }) => {
+          if (actionId === 'edit') setEditingComment(messageId)
+          if (actionId === 'delete') confirm({ text: t.removeCommentConfirm, confirm: t.removeComment, danger: true, run: () => run(() => removeComment.run({ id: messageId }).then(() => comments.refresh())) })
+        }}
+        onEdit={({ messageId, value }) => {
+          setEditingComment(undefined)
+          void run(() => editComment.run({ id: messageId, text: value }).then(() => comments.refresh()))
+        }}
+        onEditCancel={() => setEditingComment(undefined)}
+      />
+    </Section>
+  )
+
   const about = (
     <>
+      {commentsSection}
       {space || data.children.length ? (
         <Section title={t.inside}>
           {data.children.length ? (
@@ -346,11 +421,14 @@ export function PageView({ params }: { params: Record<string, string> }) {
       onRefresh={view.refresh}
       actions={
         !mayChange ? (
-          editing ? (
-            <Button icon="list" onPress={() => setDetails(true)}>
-              {t.details}
-            </Button>
-          ) : undefined
+          <>
+            {editing ? (
+              <Button icon="list" onPress={() => setDetails(true)}>
+                {t.details}
+              </Button>
+            ) : null}
+            {space ? null : <Menu items={[{ id: 'export', label: t.exportMarkdown, icon: 'download' }]} onSelect={more} />}
+          </>
         ) : active ? (
           <>
             {space ? (
@@ -369,6 +447,8 @@ export function PageView({ params }: { params: Record<string, string> }) {
             <Menu
               items={[
                 ...(space ? [] : [{ id: 'inside', label: t.newPage, icon: 'add' }]),
+                { id: 'import', label: t.importFile, icon: 'upload' },
+                ...(space ? [] : [{ id: 'export', label: t.exportMarkdown, icon: 'download' }]),
                 { id: 'share', label: t.share, icon: 'share' },
                 ...(own ? [] : [{ id: 'rename', label: t.rename, icon: 'edit' }]),
                 ...(space

@@ -1014,14 +1014,15 @@ export type DigestResult =
   | { status: 'queued'; file: string; fileName: string; summary: string | null; digestReason?: 'llm_failed' | 'no_pages'; contributions: string[] }
   | { status: 'digest_skipped'; file: string; fileName: string; reason: 'too_short' | 'empty' | 'llm_failed' | 'no_pages'; contributions: [] }
 
-async function readDriveText(ctx: Ctx, file: string): Promise<{ name: string; text: string }> {
+export async function readDriveText(ctx: Ctx, file: string): Promise<{ name: string; text: string }> {
   let part = await ctx.drive.readText(file, { maxChars: DIGEST_MAX_INPUT_CHARS })
   const name = part.file.name
   if (part.status !== 'ready') throw refused(`text_${part.status}`, `The text of ${name} cannot be read yet (${part.status})`)
   let text = part.text
   while (part.status === 'ready' && part.next !== undefined && text.length <= DIGEST_MAX_INPUT_CHARS) {
     part = await ctx.drive.readText(file, { from: part.next, maxChars: DIGEST_MAX_INPUT_CHARS - text.length + 1 })
-    if (part.status === 'ready') text += part.text
+    if (part.status !== 'ready') throw refused(`text_${part.status}`, `The rest of the text of ${name} cannot be read yet (${part.status})`)
+    text += part.text
   }
   return { name, text }
 }

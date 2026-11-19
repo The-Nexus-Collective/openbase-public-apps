@@ -2,5 +2,5 @@
   "name": "Brain",
   "subtitle": "Det arbeidsområdet vet, som sider",
   "description": "Brain tar vare på kunnskapen i arbeidsområdet ditt som sider. Notater, dokumenter, rettelser og det assistenten lærer i samtaler leses, sorteres inn på siden for emnet og beholdes med kilden. Hver endring tar vare på versjonen før, så sider kan gjenopprettes og bidrag trekkes tilbake. Assistenten leser og utvider sidene for alle.",
-  "releaseNotes": "Assistenten og andre apper kan søke i sidene etter hva de sier, så langt personen kan lese dem: hvert treff kommer med avsnittet som passet og hvor siden ligger, og et søk kan holde seg inne i én side. Når en side leses, nevnes nå også sidene over og inni den."
+  "releaseNotes": "Kommenter sider og nevn personer, som får beskjed hvis de kan lese siden. Hent inn en fil fra Filer som en side, og lagre en side som Markdown."
 }

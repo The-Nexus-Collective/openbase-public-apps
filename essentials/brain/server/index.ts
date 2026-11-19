@@ -33,8 +33,9 @@ import {
   type PageState,
   type SourceKind,
 } from './engine'
+import { addComment, editComment, listComments, removeComment } from './comments'
 import { searchPages } from './search'
-import { enter, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, sweep, tree } from './tree'
+import { enter, importFile, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, sweep, tree } from './tree'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
 
@@ -423,6 +424,65 @@ const createPageAction = defineAction(
   },
 )
 
+const importPageAction = defineAction(
+  app,
+  {
+    description:
+      'Brings a file from Files in as a new page inside a space or another page: the file\'s text, read as markdown, becomes what the page says, the file name its title, and the file stays attached. The person needs to be allowed to change the place.',
+    effect: 'write',
+    input: {
+      parent: f.ref('pages', { required: true }),
+      file: f.string({ required: true, maxLength: 200, description: 'Id of the file in Files' }),
+    },
+  },
+  async (input, ctx) => {
+    if (!input.file.trim()) throw invalid('Pick a file', ['file'])
+    const page = await importFile(ctx, { parent: input.parent, file: input.file.trim() })
+    return { id: page.id, slug: page.slug, title: page.title }
+  },
+)
+
+const commentsAction = defineAction(
+  app,
+  {
+    description: 'The comments on a page, oldest first, with who wrote each and whether the person may remove it.',
+    effect: 'read',
+    input: { page: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => listComments(ctx, input.page),
+)
+
+const addCommentAction = defineAction(
+  app,
+  {
+    description:
+      'Comments on a page the person may read. Mention someone as @[Name](person:<id>) and they are told, if they may read the page. A deleted page takes no comments.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), text: f.text({ required: true, maxLength: 4_000 }) },
+  },
+  async (input, ctx) => addComment(ctx, { page: input.page, text: input.text }),
+)
+
+const editCommentAction = defineAction(
+  app,
+  {
+    description: 'Changes the text of a comment; only the person who wrote it does. Someone newly mentioned is told.',
+    effect: 'write',
+    input: { id: f.ref('comments', { required: true }), text: f.text({ required: true, maxLength: 4_000 }) },
+  },
+  async (input, ctx) => editComment(ctx, { id: input.id, text: input.text }),
+)
+
+const removeCommentAction = defineAction(
+  app,
+  {
+    description: 'Removes a comment: the person who wrote it, or someone who may change the page, does.',
+    effect: 'write',
+    input: { id: f.ref('comments', { required: true }) },
+  },
+  async (input, ctx) => removeComment(ctx, input.id),
+)
+
 const createSpaceAction = defineAction(
   app,
   {
@@ -626,6 +686,7 @@ export type JobsResult = Awaited<ReturnType<typeof jobs>>
 export type UpdatesResult = Awaited<ReturnType<typeof updates>>
 export type TreeResult = Awaited<ReturnType<typeof treeAction>>
 export type EnterResult = Awaited<ReturnType<typeof enterAction>>
+export type CommentsResult = Awaited<ReturnType<typeof commentsAction>>
 
 export default createWorker(app, {
   actions: {
@@ -647,6 +708,11 @@ export default createWorker(app, {
     enter: enterAction,
     tree: treeAction,
     createPage: createPageAction,
+    importPage: importPageAction,
+    comments: commentsAction,
+    addComment: addCommentAction,
+    editComment: editCommentAction,
+    removeComment: removeCommentAction,
     createSpace: createSpaceAction,
     setSpaceAccess: setSpaceAccessAction,
     movePage: movePageAction,

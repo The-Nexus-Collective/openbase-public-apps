@@ -139,6 +139,17 @@ const en = {
   unsavedHint: 'The page changed meanwhile, so your changes could not be stored. The page shows its current state again; copy what you want to keep from the text below.',
   unsavedText: 'Your text',
   close: 'Close',
+  comments: 'Comments',
+  commentPlaceholder: 'Comment, or @mention someone',
+  someone: 'Someone',
+  removeComment: 'Remove comment',
+  removeCommentConfirm: 'Remove this comment for everyone?',
+  importFile: 'Bring in a file',
+  importPick: 'Choose a file to bring in as a page',
+  imported: 'The file is now a page',
+  exportMarkdown: 'Save as Markdown',
+  exportTitle: 'Save the page as Markdown',
+  exported: 'Saved to Files',
 }
 
 export type Strings = typeof en
@@ -282,6 +293,17 @@ const de: Strings = {
   unsavedHint: 'Die Seite hat sich inzwischen geändert, daher ließen sich deine Änderungen nicht speichern. Die Seite zeigt wieder ihren aktuellen Stand; kopiere aus dem Text unten, was du behalten willst.',
   unsavedText: 'Dein Text',
   close: 'Schließen',
+  comments: 'Kommentare',
+  commentPlaceholder: 'Kommentieren oder jemanden mit @ erwähnen',
+  someone: 'Jemand',
+  removeComment: 'Kommentar entfernen',
+  removeCommentConfirm: 'Diesen Kommentar für alle entfernen?',
+  importFile: 'Datei übernehmen',
+  importPick: 'Datei wählen, die eine Seite werden soll',
+  imported: 'Die Datei ist jetzt eine Seite',
+  exportMarkdown: 'Als Markdown speichern',
+  exportTitle: 'Seite als Markdown speichern',
+  exported: 'In Dateien gespeichert',
 }
 
 const nb: Strings = {
@@ -423,6 +445,17 @@ const nb: Strings = {
   unsavedHint: 'Siden ble endret i mellomtiden, så endringene dine kunne ikke lagres. Siden viser nå gjeldende tilstand igjen; kopier det du vil beholde fra teksten nedenfor.',
   unsavedText: 'Teksten din',
   close: 'Lukk',
+  comments: 'Kommentarer',
+  commentPlaceholder: 'Kommenter, eller @nevn noen',
+  someone: 'Noen',
+  removeComment: 'Fjern kommentar',
+  removeCommentConfirm: 'Fjerne denne kommentaren for alle?',
+  importFile: 'Hent inn en fil',
+  importPick: 'Velg en fil som skal bli en side',
+  imported: 'Filen er nå en side',
+  exportMarkdown: 'Lagre som Markdown',
+  exportTitle: 'Lagre siden som Markdown',
+  exported: 'Lagret i Filer',
 }
 
 const pl: Strings = {
@@ -564,6 +597,17 @@ const pl: Strings = {
   unsavedHint: 'Strona zmieniła się w międzyczasie, więc nie udało się zapisać twoich zmian. Strona znów pokazuje bieżący stan; skopiuj z tekstu poniżej to, co chcesz zachować.',
   unsavedText: 'Twój tekst',
   close: 'Zamknij',
+  comments: 'Komentarze',
+  commentPlaceholder: 'Skomentuj albo oznacz kogoś przez @',
+  someone: 'Ktoś',
+  removeComment: 'Usuń komentarz',
+  removeCommentConfirm: 'Usunąć ten komentarz dla wszystkich?',
+  importFile: 'Wczytaj plik',
+  importPick: 'Wybierz plik, który ma stać się stroną',
+  imported: 'Plik jest teraz stroną',
+  exportMarkdown: 'Zapisz jako Markdown',
+  exportTitle: 'Zapisz stronę jako Markdown',
+  exported: 'Zapisano w Plikach',
 }
 
 const LOCALES: Record<string, Strings> = { en, de, nb, pl }

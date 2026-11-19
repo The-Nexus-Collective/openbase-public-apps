@@ -37,7 +37,7 @@ describe('full pages', () => {
     await client.action('editPage', { id: page.id, body: long })
 
     await script([ingestAnswer([{ action: 'insert', targetPageSlug: 'ferry-timetable', sectionHeading: 'Route 3', markdown: `Night boats leave at midnight. ${'Extra detail. '.repeat(200)}` }])])
-    const c = await contribute({ title: 'Night ferry', content: fact('Night ferries to the island leave at midnight.') })
+    const c = await contribute({ title: 'Ferry Timetable', content: fact('Night ferries to the island leave at midnight.') })
     await settle()
 
     const full = await pageBySlug('ferry-timetable')

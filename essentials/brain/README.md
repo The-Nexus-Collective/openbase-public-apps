@@ -145,6 +145,11 @@ Every action is a described contract, so the assistant can do what the screens d
 | `enter` | write | Makes the person's private space on first use and starts moving earlier pages into the space for new knowledge. |
 | `tree` | read | The spaces and pages the person may read, each with the place it sits in. |
 | `createPage` | write | An empty page inside a space or page the person may change. |
+| `importPage` | write | A drive file as a new page inside a place the person may change: its text read as markdown, the file name as title, the file attached. |
+| `comments` | read | A page's comments, oldest first, with whether the person may remove each. |
+| `addComment` | write | A comment on a page the person may read; `@[Name](person:<id>)` mentions are told if they may read the page. |
+| `editComment` | write | Changes a comment; its author only. |
+| `removeComment` | write | Removes a comment; its author or someone who may change the page. |
 | `createSpace` | write | A space, with what everyone may do in it. Admins only. |
 | `setSpaceAccess` | write | What everyone may do in a shared space: `none`, `view` or `edit`. Admins only. |
 | `movePage` | write | Moves a page with everything inside it; needs the right to change the page and the new place. |

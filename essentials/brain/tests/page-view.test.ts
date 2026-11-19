@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   formFactor: 'desktop',
   writable: true,
   calls: [] as { name: string; input: any }[],
+  conversation: null as any,
 }))
 
 vi.mock('@openbase/app-sdk/react', async () => {
@@ -84,6 +85,10 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     Banner: box('banner'),
     Breadcrumbs: () => null,
     Button: ({ children, onPress }: any) => e('button', { onClick: onPress }, children),
+    Conversation: (props: any) => {
+      h.conversation = props
+      return e('div', { 'data-el': 'conversation' })
+    },
     Canvas: (props: any) => {
       h.canvas.push(props)
       React.useEffect(() => {
@@ -103,6 +108,8 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     notify: async (text: string) => {
       h.notes.push(text)
     },
+    openFileDialog: async () => null,
+    saveFileDialog: async () => null,
     Page: ({ children, actions }: any) => e('div', { 'data-el': 'page' }, actions, children),
     PeopleField: () => null,
     RichText: ({ value }: any) => e('div', { 'data-rich': '1' }, value),
@@ -213,6 +220,15 @@ describe('the page screen with the editor', () => {
       tree: async () => ({ nodes: Object.values(server.pages).map((p) => ({ id: p.id, slug: p.id.toLowerCase(), title: p.title, parent: null, kind: 'page', private: false })) }),
       versions: async ({ id }) => server.versions[id]!.map((v) => ({ ...file(v.id), createdAt: '2026-11-18T10:00:00Z', current: v.current })),
       openPage: async () => ({ content: null }),
+      comments: async () => ({
+        comments: [
+          { id: 'c1', author: 'p1', text: 'Mine', at: '2026-11-18T10:00:00Z', edited: false, mine: true, removable: true },
+          { id: 'c2', author: 'p2', text: 'Theirs', at: '2026-11-18T10:01:00Z', edited: true, mine: false, removable: true },
+          { id: 'c3', author: 'p3', text: 'Kept', at: '2026-11-18T10:02:00Z', edited: false, mine: false, removable: false },
+        ],
+        truncated: false,
+      }),
+      addComment: async () => ({ id: 'c4' }),
       consolidatePage: async ({ id }) => {
         await tick(LAG)
         server.pages[id]!.content = file('a2-tidied')
@@ -301,6 +317,29 @@ describe('the page screen with the editor', () => {
     await until(() => expect(h.canvas.at(-1).document.record).toBe('A'))
     expect(h.canvas.at(-1).props.restore).toBeNull()
     unmount()
+  })
+
+  it('comments through the page on screen, offers edit only on one\'s own and remove where allowed, and takes none on a deleted page', async () => {
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    await pressText(el, 'Details')
+    await until(() => expect(h.conversation?.messages).toHaveLength(3))
+    expect(h.conversation.messages.map((m: any) => [m.id, m.menu.map((i: any) => i.id)])).toEqual([
+      ['c1', ['edit', 'delete']],
+      ['c2', ['delete']],
+      ['c3', []],
+    ])
+    expect(h.conversation.composer).toBe(true)
+    h.conversation.onSend({ value: 'Looks good @[Ana](person:p2)' })
+    await until(() => expect(h.calls.find((c) => c.name === 'addComment')?.input).toEqual({ page: 'A', text: 'Looks good @[Ana](person:p2)' }))
+    unmount()
+
+    server.pages.A!.status = 'archived'
+    h.conversation = null
+    const gone = await mount('A')
+    await until(() => expect(h.conversation?.composer).toBe(false))
+    expect(h.conversation.messages[0].menu.map((i: any) => i.id)).toEqual(['delete'])
+    gone.unmount()
   })
 
   it('offers no version to restore while the editor may not save', async () => {

@@ -3,7 +3,9 @@ import type { pages, SPACE_ACCESS } from '../openbase.app'
 import {
   blankPage,
   canWrite,
+  archivePage,
   companySpace,
+  editPage,
   forbidden,
   isConflict,
   levelsBelow,
@@ -11,6 +13,7 @@ import {
   pageById,
   pageState,
   privateSpace,
+  readDriveText,
   refused,
   requireChange,
   rootOf,
@@ -19,7 +22,7 @@ import {
   type Ctx,
   type PageState,
 } from './engine'
-import { slugify } from './wiki'
+import { bodyFits, slugify } from './wiki'
 
 export type SpaceAccess = (typeof SPACE_ACCESS)[number]
 type PageRecord = RecordOf<typeof pages>
@@ -94,6 +97,24 @@ async function insertNew(ctx: Ctx, title: string, placement: Placement): Promise
 export async function newPage(ctx: Ctx, input: { parent: string; title: string }): Promise<PageState> {
   const parent = await writableParent(ctx, input.parent)
   return insertNew(ctx, input.title, { parent: parent.id, kind: 'page' })
+}
+
+export async function importFile(ctx: Ctx, input: { parent: string; file: string }): Promise<PageState> {
+  const { name, text } = await readDriveText(ctx, input.file)
+  const body = text.trim()
+  if (!body) throw refused('empty_file', `${name} has no text to bring in`)
+  if (!bodyFits(body)) throw refused('page_too_long', `${name} is too long for one page`)
+  const title = (name.replace(/\.[a-z0-9]{1,8}$/i, '').trim() || name).slice(0, 300)
+  const blank = await newPage(ctx, { parent: input.parent, title })
+  try {
+    const page = await editPage(ctx, blank, { body })
+    await ctx.db.collection('attachments').insert({ page: page.id, file: input.file, name: name.slice(0, 300) })
+    return page
+  } catch (err) {
+    const left = await pageById(ctx, blank.id)
+    if (left?.status === 'active') await archivePage(ctx, left).catch(() => null)
+    throw err
+  }
 }
 
 export async function newSpace(ctx: Ctx, input: { title: string; access: SpaceAccess }): Promise<PageState> {

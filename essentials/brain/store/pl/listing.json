@@ -2,5 +2,5 @@
   "name": "Brain",
   "subtitle": "Wiedza przestrzeni roboczej jako strony",
   "description": "Brain przechowuje wiedzę Twojej przestrzeni roboczej w postaci stron. Notatki, dokumenty, korekty i to, czego asystent dowiaduje się w rozmowach, są odczytywane, przypisywane do strony tematu i zachowywane wraz ze źródłem. Każda zmiana zachowuje poprzednią wersję, więc strony można przywrócić, a wkłady wycofać. Asystent czyta i uzupełnia strony dla wszystkich.",
-  "releaseNotes": "Asystent i inne aplikacje mogą przeszukiwać strony po treści, na ile dana osoba może je czytać: każde trafienie ma pasujący fragment i miejsce strony, a wyszukiwanie może ograniczyć się do jednej strony. Czytanie strony podaje teraz także strony nad nią i w niej."
+  "releaseNotes": "Komentuj strony i oznaczaj osoby, które dostaną powiadomienie, jeśli mogą czytać stronę. Wczytaj plik z Plików jako stronę i zapisz stronę jako Markdown."
 }
