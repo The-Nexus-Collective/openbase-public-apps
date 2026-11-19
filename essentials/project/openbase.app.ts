@@ -113,6 +113,19 @@ export const attachments = defineCollection({
   },
 })
 
+export const views = defineCollection({
+  label: 'Last filters',
+  classification: 'personal',
+  writes: 'direct',
+  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  unique: [['person', 'view']],
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    view: f.string({ required: true, maxLength: 80, label: 'Which view, e.g. space:<id>' }),
+    filters: f.json({ label: 'Tab, filters and sort last used in the view' }),
+  },
+})
+
 export default defineApp({
   name: 'Project',
   description: 'Tasks and issues in spaces with their own stages: boards, lists, keys such as DESK-12, labels, subtasks and comments',
@@ -121,5 +134,5 @@ export default defineApp({
   color: 'blue',
   category: 'projects',
   roles: {},
-  collections: { spaces, members, stages, labels, tasks, aliases, comments, attachments },
+  collections: { spaces, members, stages, labels, tasks, aliases, comments, attachments, views },
 })

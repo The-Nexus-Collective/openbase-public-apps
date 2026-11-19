@@ -3,6 +3,8 @@ import { useShellContext } from '@openbase/app-sdk/ui'
 const en = {
   board: 'Board',
   moveTo: 'Move to',
+  assignToMe: 'Assign to me',
+  setPriority: 'Set priority: {p}',
   showAll: 'Show all in the list',
   myTasks: 'My tasks',
   spaces: 'Spaces',
@@ -115,6 +117,8 @@ type Key = keyof typeof en
 const de: Record<Key, string> = {
   board: 'Board',
   moveTo: 'Verschieben nach',
+  assignToMe: 'Mir zuweisen',
+  setPriority: 'Priorität: {p}',
   showAll: 'Alle in der Liste zeigen',
   myTasks: 'Meine Aufgaben',
   spaces: 'Bereiche',
@@ -225,6 +229,8 @@ const de: Record<Key, string> = {
 const nb: Record<Key, string> = {
   board: 'Tavle',
   moveTo: 'Flytt til',
+  assignToMe: 'Tildel meg',
+  setPriority: 'Prioritet: {p}',
   showAll: 'Vis alle i listen',
   myTasks: 'Mine oppgaver',
   spaces: 'Områder',
@@ -335,6 +341,8 @@ const nb: Record<Key, string> = {
 const pl: Record<Key, string> = {
   board: 'Tablica',
   moveTo: 'Przenieś do',
+  assignToMe: 'Przypisz do mnie',
+  setPriority: 'Priorytet: {p}',
   showAll: 'Pokaż wszystkie na liście',
   myTasks: 'Moje zadania',
   spaces: 'Przestrzenie',

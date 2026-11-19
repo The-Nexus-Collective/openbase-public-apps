@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Banner, Button, Conversation, EmptyState, FileLink, List, ListItem, Menu, Page, Properties, Property, RichText, RichTextField, Section, Stack, Text, UploadButton, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Badge, Banner, Button, Command, Conversation, EmptyState, FileLink, List, ListItem, Menu, Page, Properties, Property, RichText, RichTextField, Section, Stack, Text, UploadButton, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { CLOSED, type FileRef, type Label, type Space, type Stage, type TaskDetail } from '../../shared/project'
+import { CLOSED, PRIORITIES, type FileRef, type Label, type Space, type Stage, type TaskDetail } from '../../shared/project'
 import { useT } from '../i18n'
 import { attempt, CATEGORY_KEYS, CATEGORY_TONES, priorityOptions, stageOptions } from '../project'
 
@@ -60,6 +60,17 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
   return (
     <Stack gap="lg">
       {locked ? <Banner tone="warning">{t('spaceArchived')}</Banner> : null}
+      {locked ? null : (
+        <>
+          <Command label={t('assignToMe')} shortcut="i" icon="person" group={detail.key} disabled={!me || task.assignee === me} onRun={() => me && set({ assignee: me })} />
+          {PRIORITIES.map((p, i) => (
+            <Command key={p} label={t('setPriority', { p: t(p) })} shortcut={String(i)} group={detail.key} disabled={task.priority === i} onRun={() => set({ priority: i })} />
+          ))}
+          {stages.map((s) => (
+            <Command key={s.id} label={`${t('moveTo')} ${s.name}`} group={detail.key} disabled={s.id === stage.id} onRun={() => void attempt(move.run({ id: task.id, stage: s.id }), t)} />
+          ))}
+        </>
+      )}
       <Properties>
         <Property label={t('title')} value={task.title} readOnly={locked} onChange={(v) => String(v).trim() && set({ title: v })} />
         <Property label={t('stage')} type="select" value={stage.id} options={stageOptions(stages)} readOnly={locked} onChange={(v) => void attempt(move.run({ id: task.id, stage: v }), t)} />

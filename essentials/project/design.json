@@ -411,6 +411,43 @@
           "maxSizeMb": 1024
         }
       }
+    },
+    "views": {
+      "label": "Last filters",
+      "classification": "personal",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "direct",
+      "unique": [
+        [
+          "person",
+          "view"
+        ]
+      ],
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "view": {
+          "type": "string",
+          "required": true,
+          "label": "Which view, e.g. space:<id>",
+          "maxLength": 80
+        },
+        "filters": {
+          "type": "json",
+          "label": "Tab, filters and sort last used in the view"
+        }
+      }
     }
   },
   "actions": {
@@ -711,6 +748,14 @@
         "moveTask",
         "moveToSpace",
         "emptyStage"
+      ]
+    },
+    {
+      "id": "R20",
+      "text": "Each person's last tab, filters and sort are kept per view for them alone.",
+      "enforcedBy": [
+        "views.access",
+        "views.unique"
       ]
     }
   ],
@@ -1035,6 +1080,15 @@
       "given": "a space",
       "when": "twelve tasks are created in one stage at the same moment and four are moved after the same task at the same moment",
       "then": "each of the twelve tasks has a different place in the stage"
+    },
+    {
+      "id": "S28",
+      "rule": "R20",
+      "covers": [],
+      "expect": "refused",
+      "given": "a person's last filters for a space",
+      "when": "they save a second record for the same view, and a colleague reads or changes the first",
+      "then": "the second is refused as a conflict, and the colleague neither sees nor changes it"
     }
   ],
   "answers": {},

@@ -1,14 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Board, Button, Command, Dialog, EmptyState, Filter, FilterBar, Form, Menu, Page, Select, Table, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { TASK_GROUPS, type Board as BoardData, type Label, type Stage, type TaskGroup, type TaskList } from '../../shared/project'
 import { useT } from '../i18n'
-import { attempt, CATEGORY_TONES, priorityLevels, priorityOptions, stageOptions, stageTones } from '../project'
+import { attempt, CATEGORY_TONES, priorityLevels, priorityOptions, stageOptions, stageTones, useLastView } from '../project'
 import { TaskBody, TaskHeader, TaskMenu, useTask } from './task'
 
 const PAGE_SIZE = 50
 const ORDER: Record<string, 'priority' | 'due' | 'updatedAt'> = { priority: 'priority', due: 'due', updatedAt: 'updatedAt' }
+
+type View = TaskGroup | 'archived' | 'board'
+type Filters = { group: View; stage: string; assignee: string; priority: string; label: string; sort: { key: string; direction: 'asc' | 'desc' } | null }
 
 export function SpacePage({ params }: { params: Record<string, string> }) {
   const { t } = useT()
@@ -26,6 +29,27 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const [creating, setCreating] = useState(false)
   const [title, setTitle] = useState('')
   const [newStage, setNewStage] = useState('')
+  const last = useLastView<Filters>(`space:${id}`)
+  const [applied, setApplied] = useState('')
+  useEffect(() => {
+    if (!last.ready || applied === id) return
+    const f = last.saved
+    setGroup(f?.group ?? 'board')
+    setStage(f?.stage ?? '')
+    setAssignee(f?.assignee ?? '')
+    setPriority(f?.priority ?? '')
+    setLabel(f?.label ?? '')
+    setSort(f?.sort ?? undefined)
+    setPage(1)
+    setApplied(id)
+  }, [last.ready, last.saved, id, applied])
+  useEffect(() => {
+    if (applied !== id) return
+    const now: Filters = { group, stage, assignee, priority, label, sort: sort ?? null }
+    const was = last.saved
+    const same = (was?.group ?? 'board') === group && (was?.stage ?? '') === stage && (was?.assignee ?? '') === assignee && (was?.priority ?? '') === priority && (was?.label ?? '') === label && was?.sort?.key === sort?.key && was?.sort?.direction === sort?.direction
+    if (!same) last.save(now)
+  }, [applied, id, group, stage, assignee, priority, label, sort])
   const stages = useCollection(app, 'stages', { where: { space: id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
   const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
   const list = useReadAction<TaskList>(

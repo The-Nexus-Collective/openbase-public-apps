@@ -430,6 +430,17 @@ describe('comments and subscribers', () => {
     expect((await employee().collection('tasks').get(t.id))?.labels).toEqual([])
   })
 
+  it('[S28] each person keeps their own last filters per view, which nobody else sees', async () => {
+    const view = `space:${newKey()}`
+    const filters = { group: 'active', stage: '', assignee: EMPLOYEE, priority: '3', label: '', sort: null }
+    const saved = await employee().collection('views').insert({ person: EMPLOYEE, view, filters })
+    expect(await failure(employee().collection('views').insert({ person: EMPLOYEE, view, filters }))).toMatchObject({ code: 'conflict' })
+    await colleague().collection('views').insert({ person: COLLEAGUE, view, filters: { ...filters, group: 'board' } })
+    expect((await employee().collection('views').list({ where: { view } })).map((v) => v.filters)).toEqual([filters])
+    expect(await colleague().collection('views').get(saved.id)).toBeNull()
+    expect(await failure(colleague().collection('views').update(saved.id, { filters: {} }))).toMatchObject({ code: expect.stringMatching(/not_found|forbidden/) })
+  })
+
   it('[S25] what an agent creates for a person is marked as made through an agent', async () => {
     const s = await space(employee())
     const viaAgent = createTestClient(app, { as: 'employee', agent: 'agent' })

@@ -1,4 +1,7 @@
+import { useCallback } from 'react'
+import { useCollection, useMe } from '@openbase/app-sdk/react'
 import { notify, type SelectOption, type TableColumn, type Tone } from '@openbase/app-sdk/ui'
+import app from '../openbase.app'
 import { PRIORITIES, type Category, type Stage } from '../shared/project'
 import type { Key, T } from './i18n'
 
@@ -40,4 +43,18 @@ export function stageOptions(stages: Stage[]): SelectOption[] {
 
 export function stageTones(stages: Stage[]): Record<string, Tone> {
   return Object.fromEntries(stages.map((s) => [s.name, CATEGORY_TONES[s.category]]))
+}
+
+export function useLastView<F extends Record<string, unknown>>(view: string) {
+  const me = useMe(app).user?.id
+  const c = useCollection(app, 'views', me ? { where: { person: me, view }, limit: 1 } : { where: { view }, limit: 1 })
+  const record = c.items[0] as { id: string; filters?: F | null } | undefined
+  const save = useCallback(
+    (filters: F) => {
+      if (!me || !view) return
+      void (record ? c.update(record.id, { filters }) : c.insert({ person: me, view, filters })).catch(() => undefined)
+    },
+    [me, view, record, c],
+  )
+  return { saved: record?.filters ?? null, ready: !!me && !!view && !c.loading, save }
 }
