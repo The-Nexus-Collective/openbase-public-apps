@@ -15,8 +15,8 @@ export const prefs = defineCollection({
     weekends: f.boolean({ label: 'Show weekends' }),
     declined: f.boolean({ label: 'Show declined events' }),
     reminder: f.number({ integer: true, min: -1, max: 10080, label: 'Default reminder in minutes before (-1: none)' }),
-    language: f.enum(['en', 'de', 'pl', 'nb'] as const, { label: 'Language of notifications' }),
   },
+  removed: ['language'],
 })
 
 export const calendarPrefs = defineCollection({

@@ -1,5 +1,5 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
-import { f, type AppDefinition } from '@openbase/app-sdk'
+import { f, type AppDefinition, type Language } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import {
   MAX_REMINDER_MINUTES,
@@ -226,7 +226,7 @@ const event = defineAction(
 
 async function createCall(ctx: Ctx, data: { title: string; calendar: string; uid: string; start: string; end: string }): Promise<{ url: string; id: string }> {
   const existing = (await ctx.db.collection('calls').list({ where: { uid: data.uid }, limit: 1 }))[0]
-  const untitled = TEXT[await languageOfPerson(ctx)].event
+  const untitled = TEXT[(await ctx.people.get(ctx.user.id).catch(() => null))?.locale ?? 'en'].event
   const record = existing ?? (await ctx.db.collection('calls').insert({ title: data.title || untitled, calendar: data.calendar, uid: data.uid, start: data.start, end: data.end, organizer: ctx.user.id }))
   if (!existing) await ctx.meetings.configure({ collection: 'calls', record: record.id, moderators: [ctx.user.id], guests: true, lobby: false })
   const end = Math.max(new Date(data.end).getTime() + DAY, Date.now() + DAY)
@@ -271,18 +271,11 @@ async function scheduleReminders(ctx: Ctx, calendar: string, uid: string, ics: s
   }
 }
 
-type Language = 'en' | 'de' | 'pl' | 'nb'
-
 const TEXT: Record<Language, { event: string; now: string; minutes: string; tomorrow: string; days: string; hour: string; hours: string; at: string }> = {
   en: { event: 'Event', now: 'Now', minutes: 'In {n} minutes', tomorrow: 'Tomorrow', days: 'In {n} days', hour: 'In an hour', hours: 'In {n} hours', at: 'At {time} UTC' },
   de: { event: 'Termin', now: 'Jetzt', minutes: 'In {n} Minuten', tomorrow: 'Morgen', days: 'In {n} Tagen', hour: 'In einer Stunde', hours: 'In {n} Stunden', at: 'Um {time} UTC' },
   pl: { event: 'Wydarzenie', now: 'Teraz', minutes: 'Za {n} min', tomorrow: 'Jutro', days: 'Za {n} dni', hour: 'Za godzinę', hours: 'Za {n} godz.', at: 'O {time} UTC' },
   nb: { event: 'Avtale', now: 'Nå', minutes: 'Om {n} minutter', tomorrow: 'I morgen', days: 'Om {n} dager', hour: 'Om en time', hours: 'Om {n} timer', at: 'Kl. {time} UTC' },
-}
-
-async function languageOfPerson(ctx: Ctx): Promise<Language> {
-  const found = (await ctx.db.collection('prefs').list({ where: { person: ctx.user.id }, limit: 1 }).catch(() => []))[0]
-  return found?.language ?? 'en'
 }
 
 function reminderBody(minutes: number, start: string, language: Language): string {
@@ -310,12 +303,13 @@ const reminder = defineTrigger(app, { on: { timer: true }, as: 'actor', descript
   const due = nextStart(s.ics, new Date(new Date(data.start).getTime() - 1000))
   if (due && due.start === data.start) {
     const prefs = await prefsRecord(ctx as unknown as Ctx)
-    const language = prefs.language ?? 'en'
+    const minutes = data.minutes
+    const text = (language: Language) => ({ title: due.title || TEXT[language].event, body: reminderBody(minutes, due.start, language) })
     await ctx.notify({
       to: [ctx.user.id],
       record: { collection: 'prefs', id: prefs.id },
-      title: due.title || TEXT[language].event,
-      body: reminderBody(data.minutes, due.start, language),
+      ...text('en'),
+      translations: { de: text('de'), pl: text('pl'), nb: text('nb') },
       path: `/e/${encodeURIComponent(data.calendar)}/${encodeURIComponent(data.uid)}/${encodeURIComponent(due.start)}`,
       key: `${data.calendar}:${data.uid}:${due.start}:${data.minutes}`.slice(0, 200),
       group: 'reminders',

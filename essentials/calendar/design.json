@@ -67,16 +67,6 @@
           "min": -1,
           "max": 10080,
           "label": "Default reminder in minutes before (-1: none)"
-        },
-        "language": {
-          "type": "enum",
-          "values": [
-            "en",
-            "de",
-            "pl",
-            "nb"
-          ],
-          "label": "Language of notifications"
         }
       },
       "access": {
@@ -316,6 +306,13 @@
         "calls.access",
         "join"
       ]
+    },
+    {
+      "id": "R12",
+      "text": "A reminder reaches each person in the language they chose in Openbase.one (English, German, Polish or Norwegian), English when they chose none; an untitled event's video meeting is named in its organizer's language.",
+      "enforcedBy": [
+        "save"
+      ]
     }
   ],
   "scenarios": [
@@ -445,6 +442,17 @@
       "given": "a meeting the colleague is not invited to",
       "when": "the colleague lists meetings or asks to join one through a calendar that is not theirs",
       "then": "they see none and are refused"
+    },
+    {
+      "id": "S12",
+      "rule": "R12",
+      "given": "people who read German, Polish, Norwegian or no chosen language, each with their own calendar",
+      "when": "each saves an event with a video meeting and a 10-minute reminder, with or without a title, and the reminder is due",
+      "then": "the meeting and the reminder carry the event's title or the word for event in their language, and the reminder says in their language when it starts",
+      "covers": [
+        "save",
+        "remove"
+      ]
     }
   ],
   "answers": {},

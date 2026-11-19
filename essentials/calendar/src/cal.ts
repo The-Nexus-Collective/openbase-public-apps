@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { usePageOnTop, useShellContext } from '@openbase/app-sdk/ui'
+import { usePageOnTop } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import { occurrenceKey, PALETTE, type CalendarSummary, type EventsPage, type Occurrence, type Repeat } from '../shared/calendar'
 import { addDays, dayString, parseDay } from './canvas/grid-model'
-import { languageOf, type Language } from './i18n'
 
 export { addDays, dayString, parseDay }
 
@@ -46,21 +45,14 @@ export function usePrefs() {
     declined: record?.declined ?? DEFAULT_PREFS.declined,
     reminder: record?.reminder ?? DEFAULT_PREFS.reminder,
   }
-  const language = languageOf(useShellContext().locale)
   const save = useCallback(
-    async (patch: Partial<Prefs> & { language?: Language }) => {
+    async (patch: Partial<Prefs>) => {
       if (record) await c.update(record.id, patch)
-      else if (user) await c.insert({ person: user.id, language, ...patch })
+      else if (user) await c.insert({ person: user.id, ...patch })
     },
-    [record, user, c, language],
+    [record, user, c],
   )
   const ready = Boolean(user) && !c.loading
-  const synced = useRef<Language | null>(null)
-  useEffect(() => {
-    if (!ready || !record || record.language === language || synced.current === language) return
-    synced.current = language
-    void save({ language }).catch(() => undefined)
-  }, [ready, record?.language, language, save])
   return { prefs, save, loading: c.loading, ready }
 }
 

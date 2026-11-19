@@ -168,4 +168,30 @@ describe('calendar', () => {
     expect(f.status).toBeLessThan(500)
     expect((await failure(colleague.action('call', { id: 'someone-elses-meeting' }))).status).toBe(404)
   })
+
+  it('[S12] an event with a video meeting reminds each person in their own language', async () => {
+    const rows = [
+      ['manager', '', 'Termin', 'In 10 Minuten'],
+      ['employee', '', 'Wydarzenie', 'Za 10 min'],
+      ['colleague', '', 'Avtale', 'Om 10 minutter'],
+      ['admin', '', 'Event', 'In 10 minutes'],
+      ['manager', 'Planning', 'Planning', 'In 10 Minuten'],
+    ] as const
+    for (const [persona, eventTitle, title, body] of rows) {
+      const person = createTestClient(app, { as: persona })
+      const { calendars } = await person.action<{ calendars: { id: string; own: boolean }[] }>('overview', {})
+      const mine = calendars.find((c) => c.own)
+      if (!mine) continue
+      const start = new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000 + 2 * 86_400_000)
+      const end = new Date(start.getTime() + 30 * 60_000)
+      const created = await person.action<{ uid: string }>('save', { calendar: mine.id, timeZone: ZONE, event: { ...(eventTitle ? { title: eventTitle } : {}), start: start.toISOString(), end: end.toISOString(), reminders: [10], video: true } })
+      const calls = await person.collection('calls').list({ where: { uid: created.uid } })
+      expect(calls.map((c) => c.title)).toEqual([title])
+      await person.triggers.fire('reminder', `r:${mine.id}:${created.uid}:10`)
+      const path = `/e/${encodeURIComponent(mine.id)}/${encodeURIComponent(created.uid)}/${encodeURIComponent(start.toISOString())}`
+      const notes = await person.notifications.list({ limit: 100 })
+      expect(notes.items.filter((n) => n.path === path).map((n) => ({ title: n.title, body: n.body }))).toEqual([{ title, body }])
+      await person.action('remove', { calendar: mine.id, uid: created.uid })
+    }
+  })
 })

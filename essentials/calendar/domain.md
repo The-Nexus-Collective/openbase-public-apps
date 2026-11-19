@@ -28,6 +28,8 @@ The calendar of every person in the workspace: see their own calendars and those
   - Enforced by: source, restore
 - **R11** The video meeting of an event is seen only by its organizer and the invited colleagues who hold the invitation in their calendar.
   - Enforced by: calls.access, join
+- **R12** A reminder reaches each person in the language they chose in Openbase.one (English, German, Polish or Norwegian), English when they chose none; an untitled event's video meeting is named in its organizer's language.
+  - Enforced by: save
 
 ## Scenarios
 
@@ -108,3 +110,10 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When the colleague lists meetings or asks to join one through a calendar that is not theirs
 - Then they see none and are refused
 - Covers: join, call
+
+### S12 (R12)
+
+- Given people who read German, Polish, Norwegian or no chosen language, each with their own calendar
+- When each saves an event with a video meeting and a 10-minute reminder, with or without a title, and the reminder is due
+- Then the meeting and the reminder carry the event's title or the word for event in their language, and the reminder says in their language when it starts
+- Covers: save, remove
