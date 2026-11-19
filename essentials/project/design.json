@@ -214,6 +214,7 @@
           "rank"
         ]
       ],
+      "imports": true,
       "fields": {
         "space": {
           "type": "ref",
@@ -453,6 +454,127 @@
           "label": "Tab, filters and sort last used in the view"
         }
       }
+    },
+    "jiraSites": {
+      "label": "Jira connection",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "admin",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "site": {
+          "type": "string",
+          "required": true,
+          "label": "Jira site, e.g. https://example.atlassian.net",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "required": true,
+          "label": "E-mail address of the Jira account the import reads as",
+          "maxLength": 200
+        },
+        "token": {
+          "type": "string",
+          "required": true,
+          "label": "API token of that Jira account",
+          "maxLength": 400,
+          "sensitive": "personal"
+        }
+      }
+    },
+    "jiraImports": {
+      "label": "Jira imports",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "admin",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "project": {
+          "type": "string",
+          "required": true,
+          "label": "Key of the Jira project, e.g. MR",
+          "maxLength": 20
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Name of the Jira project",
+          "maxLength": 200
+        },
+        "space": {
+          "type": "ref",
+          "label": "The space it is imported into",
+          "collection": "spaces",
+          "onDelete": "nullify"
+        },
+        "cursor": {
+          "type": "string",
+          "label": "Where the next batch starts in Jira",
+          "maxLength": 2000
+        },
+        "done": {
+          "type": "boolean",
+          "label": "Every issue has been read"
+        },
+        "customFields": {
+          "type": "json",
+          "label": "Ids of the Jira fields for sprint and story points"
+        }
+      }
+    },
+    "jiraPeople": {
+      "label": "Jira people",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "admin",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "unique": [
+        [
+          "accountId"
+        ]
+      ],
+      "fields": {
+        "accountId": {
+          "type": "string",
+          "required": true,
+          "label": "Jira account id",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "label": "Name in Jira",
+          "maxLength": 200
+        },
+        "person": {
+          "type": "person",
+          "label": "The person here; empty until matched"
+        }
+      }
     }
   },
   "actions": {
@@ -575,6 +697,34 @@
     "updateTask": {
       "effect": "write",
       "description": "Changes the title, description, assignee, priority, labels or due date of a task. Name a field in clear to empty it (assignee, due, description). The new assignee is told"
+    },
+    "jiraConnect": {
+      "effect": "write",
+      "description": "Connects the Jira Cloud site the workspace imports from, with the e-mail address and API token of a Jira account; asks a workspace admin to approve calls to it. For workspace admins"
+    },
+    "jiraOverview": {
+      "effect": "read",
+      "description": "The connected Jira site, whether calls to it are approved, the imports and the Jira people not yet matched to anyone here. For workspace admins"
+    },
+    "jiraProjects": {
+      "effect": "read",
+      "description": "The projects of the connected Jira site, by key and name. For workspace admins"
+    },
+    "jiraStart": {
+      "effect": "write",
+      "description": "Starts importing a Jira project into a new space. The space takes the project key when it is 2 to 6 capital letters, otherwise the key given. Run jiraStep until it says done. For workspace admins"
+    },
+    "jiraStep": {
+      "effect": "write",
+      "description": "Imports the next batch of up to 50 issues of a Jira import, keeping their numbers, authors and times; returns how many and whether the import is done. For workspace admins"
+    },
+    "jiraRerun": {
+      "effect": "write",
+      "description": "Reads a Jira import again from its first issue; issues already imported are skipped. For workspace admins"
+    },
+    "jiraMatch": {
+      "effect": "write",
+      "description": "Matches a Jira account to a person of the workspace, for issues imported after it. For workspace admins"
     }
   },
   "rules": [
@@ -772,6 +922,33 @@
       "text": "Only admins of a space attach it to an Openbase project or detach it; the project shows its tasks only to people who may read the space.",
       "enforcedBy": [
         "attachSpace"
+      ]
+    },
+    {
+      "id": "R22",
+      "text": "Only workspace admins connect a Jira site, see the connection and import from it; the API token is never shown back.",
+      "enforcedBy": [
+        "jiraConnect",
+        "jiraOverview",
+        "jiraStep"
+      ]
+    },
+    {
+      "id": "R23",
+      "text": "An imported Jira issue keeps its number, author and times; its status becomes a stage, people are matched by e-mail or by hand, issue type and epic become labels; running the import again skips what is already here.",
+      "enforcedBy": [
+        "jiraProjects",
+        "jiraStart",
+        "jiraStep",
+        "jiraRerun",
+        "jiraMatch"
+      ]
+    },
+    {
+      "id": "R24",
+      "text": "A Jira project whose key is not 2 to 6 capital letters is imported under a space key of its own.",
+      "enforcedBy": [
+        "jiraStart"
       ]
     }
   ],
@@ -1116,6 +1293,54 @@
       "given": "a private space and an Openbase project",
       "when": "a member who is not an admin attaches it, then its admin attaches it, and a person outside the space lists the spaces of the project",
       "then": "the member is refused, the space is attached, and the outsider does not see it; detaching empties the project again"
+    },
+    {
+      "id": "S30",
+      "rule": "R23",
+      "covers": [],
+      "expect": "allowed",
+      "given": "Jira sites, statuses, priorities, keys and rich text",
+      "when": "they are read for an import",
+      "then": "the site is a Jira Cloud address, statuses fall into the five categories, priorities into the five levels, the number comes from the key and rich text becomes Markdown with mentions"
+    },
+    {
+      "id": "S31",
+      "rule": "R22",
+      "covers": [
+        "jiraConnect",
+        "jiraOverview"
+      ],
+      "expect": "refused",
+      "given": "a workspace",
+      "when": "an employee connects Jira, an admin connects an address that is not Jira Cloud, then a Jira site, and both read the overview",
+      "then": "the employee and the address are refused, the admin sees the site and the two origins waiting, and the token is never in the answer"
+    },
+    {
+      "id": "S32",
+      "rule": "R23",
+      "covers": [
+        "jiraProjects",
+        "jiraStart",
+        "jiraStep",
+        "jiraRerun",
+        "jiraMatch",
+        "jiraOverview"
+      ],
+      "expect": "allowed",
+      "given": "a connected, approved Jira site with a project of three issues",
+      "when": "an admin lists the projects, imports one, matches an unknown Jira person and runs the import again",
+      "then": "the space holds the three issues under their numbers with stages, people, labels, subtask and times, the next task counts on after them, the person is matched, and the second run skips all three"
+    },
+    {
+      "id": "S33",
+      "rule": "R24",
+      "covers": [
+        "jiraStart"
+      ],
+      "expect": "refused",
+      "given": "a Jira project with the key MOVEREP",
+      "when": "an admin imports it without a space key, then with one",
+      "then": "the first is refused and the second makes the space under the key given"
     }
   ],
   "answers": {},

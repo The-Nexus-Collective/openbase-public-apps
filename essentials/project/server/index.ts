@@ -1,6 +1,7 @@
 import { createWorker, defineAction, OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import { f, type AppDefinition } from '@openbase/app-sdk'
 import app from '../openbase.app'
+import { jiraActions } from './jira'
 import {
   BOARD_DAYS,
   CATEGORIES,
@@ -766,6 +767,7 @@ const taskDetail = defineAction(
 
 export default createWorker(app, {
   actions: {
+    ...jiraActions,
     createSpace,
     updateSpace,
     attachSpace,

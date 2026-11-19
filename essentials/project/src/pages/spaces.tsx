@@ -43,6 +43,7 @@ function PrivateSpaces() {
 export function SpacesPage() {
   const { t } = useT()
   const navigate = useNavigate()
+  const admin = useMe(app).access?.isAdmin === true
   const spaces = useCollection(app, 'spaces', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 })
   const create = useAction<{ id: string }>(app, 'createSpace')
   const [creating, setCreating] = useState(false)
@@ -66,7 +67,16 @@ export function SpacesPage() {
       (err: unknown) => setProblem(errorText(err, t)),
     )
   return (
-    <Page title={t('spaces')} onRefresh={spaces.refresh} actions={<Button variant="primary" icon="add" onPress={() => setCreating(true)}>{t('newSpace')}</Button>}>
+    <Page
+      title={t('spaces')}
+      onRefresh={spaces.refresh}
+      actions={
+        <>
+          {admin ? <Button variant="ghost" icon="upload" onPress={() => navigate('/import')}>{t('jiraImport')}</Button> : null}
+          <Button variant="primary" icon="add" onPress={() => setCreating(true)}>{t('newSpace')}</Button>
+        </>
+      }
+    >
       {!spaces.loading && !items.length ? <EmptyState icon="folder" title={t('noSpaces')} description={t('noSpacesText')} /> : null}
       <List>
         {items.map((s) => (

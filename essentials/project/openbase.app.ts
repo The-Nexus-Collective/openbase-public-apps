@@ -60,6 +60,7 @@ export const tasks = defineCollection({
   access: { read: ['app'], write: ['app'], inherit: ['space'] },
   opens: '/tasks/:id',
   unique: [['stage', 'rank']],
+  imports: true,
   fields: {
     space: f.ref('spaces', { required: true, label: 'Space' }),
     number: f.sequence({ per: 'space', pad: 1, label: 'Number in the space; with the space key it is the task key, e.g. DESK-12' }),
@@ -127,6 +128,43 @@ export const views = defineCollection({
   },
 })
 
+export const jiraSites = defineCollection({
+  label: 'Jira connection',
+  classification: 'personal',
+  access: { read: ['admin', 'app'], write: ['admin', 'app'] },
+  fields: {
+    site: f.string({ required: true, maxLength: 120, label: 'Jira site, e.g. https://example.atlassian.net' }),
+    email: f.string({ required: true, maxLength: 200, label: 'E-mail address of the Jira account the import reads as' }),
+    token: f.string({ required: true, maxLength: 400, sensitive: 'personal', label: 'API token of that Jira account' }),
+  },
+})
+
+export const jiraImports = defineCollection({
+  label: 'Jira imports',
+  classification: 'internal',
+  access: { read: ['admin', 'app'], write: ['admin', 'app'] },
+  fields: {
+    project: f.string({ required: true, maxLength: 20, label: 'Key of the Jira project, e.g. MR' }),
+    name: f.string({ required: true, maxLength: 200, label: 'Name of the Jira project' }),
+    space: f.ref('spaces', { onDelete: 'nullify', label: 'The space it is imported into' }),
+    cursor: f.string({ maxLength: 2000, label: 'Where the next batch starts in Jira' }),
+    done: f.boolean({ label: 'Every issue has been read' }),
+    customFields: f.json({ label: 'Ids of the Jira fields for sprint and story points' }),
+  },
+})
+
+export const jiraPeople = defineCollection({
+  label: 'Jira people',
+  classification: 'personal',
+  access: { read: ['admin', 'app'], write: ['admin', 'app'] },
+  unique: [['accountId']],
+  fields: {
+    accountId: f.string({ required: true, maxLength: 128, label: 'Jira account id' }),
+    name: f.string({ maxLength: 200, label: 'Name in Jira' }),
+    person: f.person({ label: 'The person here; empty until matched' }),
+  },
+})
+
 export default defineApp({
   name: 'OpenProject',
   description: 'Tasks and issues in spaces with their own stages: boards, lists, keys such as DESK-12, labels, subtasks and comments',
@@ -136,6 +174,7 @@ export default defineApp({
   category: 'projects',
   desktop: { name: 'OpenProject' },
   surfaces: { 'project.panel': { title: 'Tasks' } },
+  services: ['http'],
   roles: {},
-  collections: { spaces, members, stages, labels, tasks, aliases, comments, attachments, views },
+  collections: { spaces, members, stages, labels, tasks, aliases, comments, attachments, views, jiraSites, jiraImports, jiraPeople },
 })
