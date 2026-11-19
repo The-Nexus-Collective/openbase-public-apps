@@ -249,6 +249,17 @@ describe('tasks', () => {
     expect(await failure(employee().action('moveTask', { id: a.id, stage: progress.id, before: c.id }))).toMatchObject({ code: 'invalid' })
   })
 
+  it('[S27] tasks created and moved at the same moment each keep a place of their own in the stage', async () => {
+    const s = await space(employee())
+    const todo = stageNamed(s, 'To do')
+    const made = await Promise.all(Array.from({ length: 12 }, (_, i) => task(employee(), { space: s.id, title: `T${i}` })))
+    const anchor = made[0]!
+    await Promise.all(made.slice(1, 5).map((t) => employee().action('moveTask', { id: t.id, stage: todo.id, after: anchor.id })))
+    const rows = (await employee().collection('tasks').list({ where: { stage: todo.id }, limit: 50 })) as unknown as Task[]
+    expect(rows).toHaveLength(12)
+    expect(new Set(rows.map((t) => t.rank)).size).toBe(12)
+  })
+
   it('[S15] moving a task to a done stage closes it and tells its subscribers, not the person who moved it', async () => {
     const s = await space(employee())
     const t = await task(employee(), { space: s.id, title: 'Ship it', assignee: COLLEAGUE })

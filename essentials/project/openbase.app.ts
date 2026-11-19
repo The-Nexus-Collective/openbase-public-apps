@@ -58,6 +58,7 @@ export const tasks = defineCollection({
   classification: 'personal',
   access: { read: ['app'], write: ['app'], inherit: ['space'] },
   opens: '/tasks/:id',
+  unique: [['stage', 'rank']],
   fields: {
     space: f.ref('spaces', { required: true, label: 'Space' }),
     number: f.sequence({ per: 'space', pad: 1, label: 'Number in the space; with the space key it is the task key, e.g. DESK-12' }),

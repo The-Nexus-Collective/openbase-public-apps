@@ -13,6 +13,7 @@ import {
   TASK_GROUPS,
   TASK_KEY,
   mentionsIn,
+  rankAfter,
   rankBetween,
   taskKey,
   type Board,
@@ -86,6 +87,19 @@ async function taskOf(ctx: Ctx, id: string): Promise<Task> {
 async function lastRank(ctx: Ctx, stage: string): Promise<string | null> {
   const last = (await ctx.db.collection('tasks').list({ where: { stage }, orderBy: { field: 'rank', direction: 'desc' }, limit: 1 }))[0] as unknown as Task | undefined
   return last?.rank ?? null
+}
+
+const RANK_TRIES = 8
+
+async function ranked<T>(write: (retry: boolean) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await write(attempt > 1)
+    } catch (err) {
+      const clash = err instanceof OpenBaseError && err.code === 'conflict' && (err.issues ?? []).includes('unique: stage, rank')
+      if (!clash || attempt >= RANK_TRIES) throw err
+    }
+  }
 }
 
 function closing(from: Category | null, to: Category): { closedAt?: string | null } {
@@ -332,8 +346,10 @@ const emptyStage = defineAction(
     const batch = (await ctx.db.collection('tasks').list({ where: { stage: stage.id }, orderBy: { field: 'rank', direction: 'asc' }, limit: 100 })) as unknown as Task[]
     let rank = await lastRank(ctx, to.id)
     for (const t of batch) {
-      rank = rankBetween(rank, null)
-      await ctx.db.collection('tasks').update(t.id, { stage: to.id, state: to.category, rank, ...closing(t.state, to.category) })
+      await ranked(async (retry) => {
+        rank = rankAfter(retry ? await lastRank(ctx, to.id) : rank)
+        await ctx.db.collection('tasks').update(t.id, { stage: to.id, state: to.category, rank, ...closing(t.state, to.category) })
+      })
     }
     return { moved: batch.length, left: await ctx.db.collection('tasks').count({ stage: stage.id }) }
   },
@@ -385,13 +401,13 @@ const createTask = defineAction(
       if (parent.parent) throw conflict('A subtask cannot have subtasks of its own')
     }
     const me = ctx.user.id
-    const task = (await ctx.db.collection('tasks').insert({
+    const task = (await ranked(async () => ctx.db.collection('tasks').insert({
       space: space.id,
       title: trimmed(input.title, 'title'),
       stage: stage.id,
       state: stage.category,
       priority: input.priority ?? 0,
-      rank: rankBetween(await lastRank(ctx, stage.id), null),
+      rank: rankAfter(await lastRank(ctx, stage.id)),
       subscribers: [...new Set([me, ...(input.assignee ? [input.assignee] : [])])],
       ...(input.description ? { description: input.description } : {}),
       ...(input.assignee ? { assignee: input.assignee } : {}),
@@ -400,7 +416,7 @@ const createTask = defineAction(
       ...(input.labels != null ? { labels: idList(input.labels, 'labels', 100) } : {}),
       ...closing(null, stage.category),
       ...(ctx.user.agent ? { viaAgent: true } : {}),
-    })) as unknown as Task
+    }))) as unknown as Task
     const key = taskKey(space.key, task.number)
     await tell(ctx, task, key, [task.assignee], 'A task was assigned to you', 'assigned')
     return { id: task.id, key, task }
@@ -467,25 +483,24 @@ const moveTask = defineAction(
       if (t.stage !== stage.id || t.id === task.id) throw invalid('before and after name other tasks of the target stage')
       return t
     }
-    const before = await neighbour(input.before)
-    const after = await neighbour(input.after)
-    let lower: string | null
-    let upper: string | null
-    if (before) {
-      upper = before.rank
-      const prev = (await ctx.db.collection('tasks').list({ where: { stage: stage.id, rank: { lt: before.rank } }, orderBy: { field: 'rank', direction: 'desc' }, limit: 2 })) as unknown as Task[]
-      lower = prev.find((t) => t.id !== task.id)?.rank ?? null
-    } else if (after) {
-      lower = after.rank
-      const next = (await ctx.db.collection('tasks').list({ where: { stage: stage.id, rank: { gt: after.rank } }, orderBy: { field: 'rank', direction: 'asc' }, limit: 2 })) as unknown as Task[]
-      upper = next.find((t) => t.id !== task.id)?.rank ?? null
-    } else {
-      const last = await lastRank(ctx, stage.id)
-      lower = last === task.rank && task.stage === stage.id ? null : last
-      upper = null
-      if (lower === null && last !== null) return task
-    }
-    const moved = (await ctx.db.collection('tasks').update(task.id, { stage: stage.id, state: stage.category, rank: rankBetween(lower, upper), ...closing(task.state, stage.category) }, { expectedVersion: task.version })) as unknown as Task
+    const moved = await ranked(async (): Promise<Task | null> => {
+      const before = await neighbour(input.before)
+      const after = await neighbour(input.after)
+      let rank: string
+      if (before) {
+        const prev = (await ctx.db.collection('tasks').list({ where: { stage: stage.id, rank: { lt: before.rank } }, orderBy: { field: 'rank', direction: 'desc' }, limit: 2 })) as unknown as Task[]
+        rank = rankBetween(prev.find((t) => t.id !== task.id)?.rank ?? null, before.rank)
+      } else if (after) {
+        const next = (await ctx.db.collection('tasks').list({ where: { stage: stage.id, rank: { gt: after.rank } }, orderBy: { field: 'rank', direction: 'asc' }, limit: 2 })) as unknown as Task[]
+        rank = rankBetween(after.rank, next.find((t) => t.id !== task.id)?.rank ?? null)
+      } else {
+        const last = await lastRank(ctx, stage.id)
+        if (last !== null && last === task.rank && task.stage === stage.id) return null
+        rank = rankAfter(last)
+      }
+      return (await ctx.db.collection('tasks').update(task.id, { stage: stage.id, state: stage.category, rank, ...closing(task.state, stage.category) }, { expectedVersion: task.version })) as unknown as Task
+    })
+    if (!moved) return task
     if (CLOSED.includes(stage.category) && !CLOSED.includes(task.state)) {
       await tell(ctx, moved, taskKey(space.key, moved.number), moved.subscribers ?? [], stage.category === 'done' ? 'A task is done' : 'A task was cancelled', 'closed')
     }
@@ -510,13 +525,12 @@ const moveToSpace = defineAction(
     const stage = stages.find((s) => s.category === task.state) ?? stages.find((s) => s.category === 'todo') ?? stages[0]
     if (!stage) throw conflict('The space has no stages')
     const oldKey = taskKey(from.key, task.number)
-    const rank = rankBetween(await lastRank(ctx, stage.id), null)
-    const out = await ctx.db.atomic({
+    const out = await ranked(async () => ctx.db.atomic({
       operations: [
         { op: 'insert', collection: 'aliases', data: { task: task.id, key: oldKey } },
-        { op: 'update', collection: 'tasks', id: task.id, expectedVersion: task.version, patch: { space: to.id, stage: stage.id, state: stage.category, rank, ...closing(task.state, stage.category) } },
+        { op: 'update', collection: 'tasks', id: task.id, expectedVersion: task.version, patch: { space: to.id, stage: stage.id, state: stage.category, rank: rankAfter(await lastRank(ctx, stage.id)), ...closing(task.state, stage.category) } },
       ],
-    })
+    }))
     return { id: task.id, key: taskKey(to.key, (out.results[1] as unknown as Task).number) }
   },
 )

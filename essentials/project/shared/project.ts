@@ -68,6 +68,11 @@ export function rankBetween(before: string | null, after: string | null): string
   return before.slice(0, WIDTH) + fractionBetween(before.slice(WIDTH), hi === lo ? after.slice(WIDTH) : null)
 }
 
+export function rankAfter(before: string | null): string {
+  if (!before) return rankBetween(null, null)
+  return fromHead(head(before) + 1 + Math.floor(Math.random() * DIGITS.length ** 3))
+}
+
 export function taskKey(spaceKey: string, number: string | null | undefined): string {
   return number ? `${spaceKey}-${number}` : spaceKey
 }

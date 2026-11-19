@@ -203,6 +203,12 @@
         ]
       },
       "writes": "actions",
+      "unique": [
+        [
+          "stage",
+          "rank"
+        ]
+      ],
       "fields": {
         "space": {
           "type": "ref",
@@ -696,6 +702,16 @@
         "createTask",
         "addComment"
       ]
+    },
+    {
+      "id": "R19",
+      "text": "Every task has a place of its own in its stage, also when several are created or moved there at the same moment.",
+      "enforcedBy": [
+        "createTask",
+        "moveTask",
+        "moveToSpace",
+        "emptyStage"
+      ]
     }
   ],
   "scenarios": [
@@ -1007,6 +1023,18 @@
       "given": "a person's agent",
       "when": "it creates a task and comments for them",
       "then": "both are recorded as the person and marked as made through an agent"
+    },
+    {
+      "id": "S27",
+      "rule": "R19",
+      "covers": [
+        "createTask",
+        "moveTask"
+      ],
+      "expect": "allowed",
+      "given": "a space",
+      "when": "twelve tasks are created in one stage at the same moment and four are moved after the same task at the same moment",
+      "then": "each of the twelve tasks has a different place in the stage"
     }
   ],
   "answers": {},
