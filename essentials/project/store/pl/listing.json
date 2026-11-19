@@ -1,0 +1,6 @@
+{
+  "name": "Project",
+  "subtitle": "Zadania i zgłoszenia dla twoich zespołów",
+  "description": "Praca każdego zespołu ma swoją przestrzeń z własnymi etapami. Zadania mają klucz, np. DESK-12, osobę odpowiedzialną, priorytet, etykiety, termin, podzadania, komentarze i pliki. Przesuwaj karty na tablicy przestrzeni, filtruj jej listę, zobacz swoje zadania ze wszystkich przestrzeni i pozwól asystentowi tworzyć, przenosić i komentować zadania za ciebie.",
+  "releaseNotes": "Project jako aplikacja eksperymentalna: przestrzenie z własnymi etapami, listy zadań z filtrami, moje zadania, podzadania, etykiety, komentarze ze wzmiankami, pliki i powiadomienia."
+}

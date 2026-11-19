@@ -1,0 +1,1014 @@
+{
+  "summary": "Project: the workspace's task and issue tracker. Work is kept in spaces. A space has a key of 2 to 6 capital letters, is open to everyone in the workspace or private to its members, and has its own stages, each in one of five fixed categories (backlog, to do, in progress, done, cancelled). Tasks have a key such as DESK-12, one assignee, a priority, labels shared by the whole workspace, a due date, one level of subtasks, comments with mentions and attached files, and an order people set by hand within a stage. People see a board per space, a list per space with filters, and their own open tasks across all spaces. Subscribers are told about assignments, comments, mentions and closed tasks. Admins of a space manage its stages and members; workspace admins manage members of any space but read a private space only after joining it. A task can move to another space, gets a new key there and is still found by its old one. Every action is open to each person's assistant and to connected agents, acting as that person.",
+  "collections": {
+    "spaces": {
+      "label": "Spaces",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "field:owners",
+          "members:open",
+          "rel:members.person",
+          "app"
+        ],
+        "write": [
+          "field:owners",
+          "members:open",
+          "rel:members.person",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Name, e.g. Desktop app",
+          "maxLength": 80,
+          "search": true
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "label": "Key, 2 to 6 capital letters; task keys start with it, e.g. DESK-12",
+          "maxLength": 6
+        },
+        "description": {
+          "type": "text",
+          "label": "What the space is for",
+          "maxLength": 2000
+        },
+        "open": {
+          "type": "boolean",
+          "label": "Everyone in the workspace sees and edits its tasks; otherwise only its members"
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived: kept to read, no changes"
+        },
+        "owners": {
+          "type": "people",
+          "required": true,
+          "label": "The owner: one admin of the space who cannot be removed"
+        }
+      },
+      "unique": [
+        [
+          "key"
+        ]
+      ],
+      "opens": "/spaces/:id"
+    },
+    "members": {
+      "label": "Members of spaces",
+      "classification": "personal",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ],
+        "inherit": [
+          "space"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "space": {
+          "type": "ref",
+          "required": true,
+          "label": "Space",
+          "collection": "spaces"
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Member"
+        },
+        "role": {
+          "type": "enum",
+          "required": true,
+          "label": "Admins manage stages and members; members edit tasks",
+          "values": [
+            "admin",
+            "member"
+          ]
+        }
+      },
+      "unique": [
+        [
+          "space",
+          "person"
+        ]
+      ]
+    },
+    "stages": {
+      "label": "Stages",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "space"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "space": {
+          "type": "ref",
+          "required": true,
+          "label": "Space",
+          "collection": "spaces"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Name of the column, e.g. In review",
+          "maxLength": 40
+        },
+        "category": {
+          "type": "enum",
+          "required": true,
+          "label": "What the stage means: backlog, to do, in progress, done or cancelled",
+          "values": [
+            "backlog",
+            "todo",
+            "started",
+            "done",
+            "cancelled"
+          ]
+        },
+        "position": {
+          "type": "number",
+          "required": true,
+          "label": "Order of the stages in the space, lowest first"
+        }
+      },
+      "unique": [
+        [
+          "space",
+          "name"
+        ]
+      ]
+    },
+    "labels": {
+      "label": "Labels",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "members",
+          "app"
+        ]
+      },
+      "writes": "direct",
+      "fields": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Name, e.g. bug",
+          "maxLength": 40
+        }
+      },
+      "unique": [
+        [
+          "name"
+        ]
+      ]
+    },
+    "tasks": {
+      "label": "Tasks",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "space"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "space": {
+          "type": "ref",
+          "required": true,
+          "label": "Space",
+          "collection": "spaces"
+        },
+        "number": {
+          "type": "sequence",
+          "label": "Number in the space; with the space key it is the task key, e.g. DESK-12",
+          "pad": 1,
+          "per": "space"
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "label": "Title",
+          "maxLength": 300,
+          "search": true
+        },
+        "description": {
+          "type": "text",
+          "label": "Description in Markdown",
+          "maxLength": 50000,
+          "search": true
+        },
+        "stage": {
+          "type": "ref",
+          "required": true,
+          "label": "Stage",
+          "collection": "stages"
+        },
+        "state": {
+          "type": "enum",
+          "required": true,
+          "label": "Where the work stands: backlog, to do, in progress, done or cancelled",
+          "values": [
+            "backlog",
+            "todo",
+            "started",
+            "done",
+            "cancelled"
+          ]
+        },
+        "assignee": {
+          "type": "person",
+          "label": "Who does it"
+        },
+        "priority": {
+          "type": "number",
+          "required": true,
+          "label": "Priority: 0 none, 1 low, 2 medium, 3 high, 4 urgent",
+          "min": 0,
+          "max": 4,
+          "integer": true
+        },
+        "labels": {
+          "type": "refs",
+          "label": "Labels",
+          "collection": "labels",
+          "onDelete": "remove"
+        },
+        "due": {
+          "type": "date",
+          "label": "Due date"
+        },
+        "parent": {
+          "type": "ref",
+          "label": "The task this one is a subtask of",
+          "collection": "tasks"
+        },
+        "rank": {
+          "type": "string",
+          "required": true,
+          "label": "Order within the stage, lowest first",
+          "maxLength": 120
+        },
+        "closedAt": {
+          "type": "datetime",
+          "label": "When it became done or cancelled"
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived: off the board and the lists, still found by search"
+        },
+        "subscribers": {
+          "type": "people",
+          "label": "Who is told about changes"
+        },
+        "viaAgent": {
+          "type": "boolean",
+          "label": "Created through an agent acting for the person"
+        }
+      },
+      "opens": "/tasks/:id"
+    },
+    "aliases": {
+      "label": "Earlier task keys",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "task"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "task": {
+          "type": "ref",
+          "required": true,
+          "label": "Task",
+          "collection": "tasks"
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "label": "The key the task had in another space, e.g. WEB-7",
+          "maxLength": 20
+        }
+      }
+    },
+    "comments": {
+      "label": "Comments",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "task"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "task": {
+          "type": "ref",
+          "required": true,
+          "label": "Task",
+          "collection": "tasks"
+        },
+        "author": {
+          "type": "person",
+          "required": true,
+          "label": "Written by"
+        },
+        "text": {
+          "type": "text",
+          "required": true,
+          "label": "Text in Markdown; mentions as @[Name](person:id)",
+          "maxLength": 20000,
+          "search": true
+        },
+        "mentions": {
+          "type": "people",
+          "label": "People mentioned"
+        },
+        "edited": {
+          "type": "boolean",
+          "label": "Changed after posting"
+        },
+        "viaAgent": {
+          "type": "boolean",
+          "label": "Written through an agent acting for the person"
+        }
+      }
+    },
+    "attachments": {
+      "label": "Attachments",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "task"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "task": {
+          "type": "ref",
+          "required": true,
+          "label": "Task",
+          "collection": "tasks"
+        },
+        "file": {
+          "type": "file",
+          "label": "File",
+          "maxSizeMb": 1024
+        }
+      }
+    }
+  },
+  "actions": {
+    "addComment": {
+      "effect": "write",
+      "description": "Comments on a task. Subscribers and people mentioned as @[Name](person:id) are told, and the author and those mentioned become subscribers"
+    },
+    "addMembers": {
+      "effect": "write",
+      "description": "Adds several people to a space as members, up to 50 at once; for admins of the space and for workspace admins"
+    },
+    "addStage": {
+      "effect": "write",
+      "description": "Adds a stage (a column of the board) to a space, in one of the five categories; for admins of the space"
+    },
+    "archiveSpace": {
+      "effect": "write",
+      "description": "Archives a space, so nothing in it changes any more, or brings it back; for admins of the space"
+    },
+    "archiveTask": {
+      "effect": "write",
+      "description": "Archives a task, taking it off the board and the lists while search still finds it, or brings it back"
+    },
+    "attachFile": {
+      "effect": "write",
+      "description": "Attaches uploaded files to a task, up to 20 at once"
+    },
+    "board": {
+      "effect": "read",
+      "description": "The board of a space: its stages in order, each with its first 100 tasks in order, their keys and how many it has. Backlog stages and archived tasks are left out, and done or cancelled tasks leave it 14 days after they closed"
+    },
+    "createSpace": {
+      "effect": "write",
+      "description": "Creates a space for tasks with its key and the usual stages (Backlog, To do, In progress, In review, Done, Cancelled); the person becomes its owner and admin"
+    },
+    "createTask": {
+      "effect": "write",
+      "description": "Creates a task in a space and returns its key, e.g. DESK-12. Without a stage it goes to the first to-do stage. With a parent it becomes a subtask of that task"
+    },
+    "deleteComment": {
+      "effect": "write",
+      "description": "Deletes a comment; its author and the admins of the space may"
+    },
+    "editComment": {
+      "effect": "write",
+      "description": "Changes the text of the person's own comment"
+    },
+    "emptyStage": {
+      "effect": "write",
+      "description": "Moves the tasks of one stage to the end of another stage of the same space, up to 100 per call; says how many are left. For admins of the space, before a stage is removed"
+    },
+    "findTask": {
+      "effect": "read",
+      "description": "Finds a task by its key, e.g. DESK-12, also by a key it had before it moved to another space"
+    },
+    "listTasks": {
+      "effect": "read",
+      "description": "Tasks of a space for its list, 200 per page. group narrows to active (to do and in progress), backlog, closed (done and cancelled) or all; further filters are stage, state, assignee, priority, label, text in the title and a due date up to a day. Ordered by rank, priority (then due date), due date or last change. Archived tasks are left out unless asked for"
+    },
+    "moveStage": {
+      "effect": "write",
+      "description": "Moves a stage to another place in the order of its space: before the stage named, or to the end; for admins of the space"
+    },
+    "moveTask": {
+      "effect": "write",
+      "description": "Moves a task to a stage of its space and to a place in it: before or after the task named, or to the end. Moving it to a done or cancelled stage closes it and tells its subscribers"
+    },
+    "moveToSpace": {
+      "effect": "write",
+      "description": "Moves a task to another space. It gets a new key there and its old key keeps finding it. A subtask or a task with subtasks stays where it is"
+    },
+    "myTasks": {
+      "effect": "read",
+      "description": "The open tasks assigned to the person across all spaces, with their keys: in progress first, then to do, then backlog; within each the highest priority first, then the earliest due date"
+    },
+    "privateSpaces": {
+      "effect": "read",
+      "description": "For workspace admins: the private spaces they are not a member of, by their members, so a space whose admins have left can be taken over"
+    },
+    "removeAttachment": {
+      "effect": "write",
+      "description": "Removes an attachment from a task"
+    },
+    "removeMember": {
+      "effect": "write",
+      "description": "Removes a person from a space; admins of the space and workspace admins remove anyone but the owner, and everyone may leave"
+    },
+    "removeStage": {
+      "effect": "write",
+      "description": "Removes an empty stage from a space; every category keeps at least one stage. For admins of the space"
+    },
+    "renameStage": {
+      "effect": "write",
+      "description": "Renames a stage of a space; for admins of the space"
+    },
+    "setMember": {
+      "effect": "write",
+      "description": "Adds a person to a space or changes their role there (admin or member); for admins of the space and for workspace admins"
+    },
+    "subscribe": {
+      "effect": "write",
+      "description": "Subscribes the person to a task, so they are told about comments and when it closes, or unsubscribes them"
+    },
+    "taskDetail": {
+      "effect": "read",
+      "description": "A task with its key, space, stage, parent, subtasks, comments in order and attachments"
+    },
+    "transferSpace": {
+      "effect": "write",
+      "description": "Hands a space to another of its admins, who becomes its owner; for admins of the space"
+    },
+    "updateSpace": {
+      "effect": "write",
+      "description": "Changes the name, the description or who sees a space (everyone in the workspace or only its members); for admins of the space"
+    },
+    "updateTask": {
+      "effect": "write",
+      "description": "Changes the title, description, assignee, priority, labels or due date of a task. Name a field in clear to empty it (assignee, due, description). The new assignee is told"
+    }
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "text": "A space has a key of 2 to 6 capital letters that no other space of the workspace has.",
+      "enforcedBy": [
+        "createSpace",
+        "spaces.unique(key)"
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A new space starts with the stages Backlog, To do, In progress, In review, Done and Cancelled, and the person who created it is its owner and an admin.",
+      "enforcedBy": [
+        "createSpace"
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Everyone in the workspace sees and edits the tasks of an open space; a private space and everything in it is closed to people who are not its members.",
+      "enforcedBy": [
+        "spaces.access",
+        "tasks.access",
+        "comments.access",
+        "members.access"
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "Only admins of a space change its name, description, visibility, stages and archive state. Admins of the space and workspace admins add, change and remove its members; everyone may leave.",
+      "enforcedBy": [
+        "updateSpace",
+        "archiveSpace",
+        "setMember",
+        "addMembers",
+        "removeMember",
+        "addStage",
+        "renameStage",
+        "moveStage",
+        "removeStage"
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "The owner of a space stays an admin and cannot be removed. The space is handed over to another of its admins first.",
+      "enforcedBy": [
+        "setMember",
+        "removeMember",
+        "transferSpace"
+      ]
+    },
+    {
+      "id": "R6",
+      "text": "A workspace admin who is not a member sees a private space only as its list of members, and reads its tasks only after joining it.",
+      "enforcedBy": [
+        "privateSpaces",
+        "spaces.access",
+        "members.access"
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Nothing changes in an archived space until an admin of the space brings it back.",
+      "enforcedBy": [
+        "createTask",
+        "updateTask",
+        "moveTask",
+        "moveToSpace",
+        "archiveTask",
+        "addComment",
+        "attachFile",
+        "updateSpace",
+        "addStage",
+        "emptyStage"
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Every stage is in one of five categories: backlog, to do, in progress, done, cancelled. Stage names are unique in a space, every category keeps at least one stage, and only an empty stage is removed.",
+      "enforcedBy": [
+        "addStage",
+        "removeStage",
+        "emptyStage",
+        "stages.category",
+        "stages.unique(space,name)"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "A task key is the key of its space and a number counted per space, such as DESK-12. A new task goes to the first to-do stage unless a stage of the same space is named.",
+      "enforcedBy": [
+        "createTask",
+        "tasks.number"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "The state of a task follows the category of its stage. Entering a done or cancelled stage closes the task and records when; leaving it reopens the task.",
+      "enforcedBy": [
+        "createTask",
+        "moveTask",
+        "emptyStage",
+        "moveToSpace"
+      ]
+    },
+    {
+      "id": "R11",
+      "text": "Tasks keep the order people give them within a stage.",
+      "enforcedBy": [
+        "moveTask",
+        "tasks.rank"
+      ]
+    },
+    {
+      "id": "R12",
+      "text": "A subtask is in the space of its parent and has no subtasks of its own. A subtask or a task with subtasks does not move to another space.",
+      "enforcedBy": [
+        "createTask",
+        "moveToSpace"
+      ]
+    },
+    {
+      "id": "R13",
+      "text": "A task moved to another space gets the next key there, and its old key keeps finding it.",
+      "enforcedBy": [
+        "moveToSpace",
+        "findTask"
+      ]
+    },
+    {
+      "id": "R14",
+      "text": "The creator, the assignee, people who comment and people who are mentioned subscribe to a task; anyone may subscribe or unsubscribe. Subscribers are told when the task is assigned to them, closed or commented on, and people mentioned are told, never about what they did themselves.",
+      "enforcedBy": [
+        "createTask",
+        "updateTask",
+        "moveTask",
+        "addComment",
+        "subscribe"
+      ]
+    },
+    {
+      "id": "R15",
+      "text": "Only its author changes a comment. Its author and the admins of the space delete it.",
+      "enforcedBy": [
+        "editComment",
+        "deleteComment"
+      ]
+    },
+    {
+      "id": "R16",
+      "text": "The board shows the stages of a space except backlog stages, without archived tasks, and without tasks closed more than 14 days ago. Lists and search still find them.",
+      "enforcedBy": [
+        "board",
+        "listTasks",
+        "archiveTask"
+      ]
+    },
+    {
+      "id": "R17",
+      "text": "Labels are one set for the whole workspace with unique names, which every member edits. Deleting a label takes it off every task.",
+      "enforcedBy": [
+        "labels.unique(name)",
+        "tasks.labels"
+      ]
+    },
+    {
+      "id": "R18",
+      "text": "What an agent creates for a person is recorded as that person and marked as made through an agent.",
+      "enforcedBy": [
+        "createTask",
+        "addComment"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "rule": "R11",
+      "covers": [],
+      "expect": "allowed",
+      "given": "two ranks in order",
+      "when": "a rank between them is asked for again and again at the same place",
+      "then": "each new rank sorts between its neighbours and stays short enough to store"
+    },
+    {
+      "id": "S2",
+      "rule": "R2",
+      "covers": [
+        "createSpace"
+      ],
+      "expect": "allowed",
+      "given": "a member of the workspace",
+      "when": "they create a space with a key",
+      "then": "the space has the six usual stages in order, is open, and they are its owner and only admin"
+    },
+    {
+      "id": "S3",
+      "rule": "R1",
+      "covers": [
+        "createSpace"
+      ],
+      "expect": "refused",
+      "given": "a space with a key",
+      "when": "someone creates a space with a malformed key, with the same key, or two people create the same key at once",
+      "then": "the malformed key is refused as invalid, the second space as a conflict, and of the two at once exactly one is created"
+    },
+    {
+      "id": "S4",
+      "rule": "R3",
+      "covers": [
+        "createTask",
+        "board",
+        "setMember"
+      ],
+      "expect": "refused",
+      "given": "an open space and a private space of the same person",
+      "when": "a colleague who is not a member works in both",
+      "then": "they create a task in the open space, see nothing of the private one and cannot create tasks or read its board there, until they are added as a member"
+    },
+    {
+      "id": "S5",
+      "rule": "R4",
+      "covers": [
+        "updateSpace",
+        "archiveSpace"
+      ],
+      "expect": "refused",
+      "given": "an open space",
+      "when": "someone who is not an admin of it renames or archives it, and then its admin renames it and makes it private",
+      "then": "the first is refused; the admin's change holds and the space disappears for people who are not members"
+    },
+    {
+      "id": "S6",
+      "rule": "R4",
+      "covers": [
+        "setMember",
+        "addMembers",
+        "removeMember"
+      ],
+      "expect": "refused",
+      "given": "a private space with an admin and a member",
+      "when": "the member adds or removes people, the admin makes them an admin, they add several people at once, and a member leaves",
+      "then": "the member is refused until they are an admin; adding several people skips those already in; whoever leaves no longer sees the space"
+    },
+    {
+      "id": "S7",
+      "rule": "R5",
+      "covers": [
+        "setMember",
+        "removeMember",
+        "transferSpace"
+      ],
+      "expect": "refused",
+      "given": "a space with its owner and a second admin",
+      "when": "the second admin removes or demotes the owner, the owner hands the space to someone who is not an admin, and then to the second admin",
+      "then": "removing and demoting the owner and the hand-over to a non-admin are refused; after the hand-over to the second admin the former owner can leave"
+    },
+    {
+      "id": "S8",
+      "rule": "R6",
+      "covers": [
+        "privateSpaces",
+        "setMember"
+      ],
+      "expect": "refused",
+      "given": "a private space with a task, and a workspace admin who is not a member",
+      "when": "the admin opens the space or its task, lists private spaces, and then adds themselves",
+      "then": "the space and task are not found; the list shows the space only by its members; after joining the admin reads the task and the space leaves that list. Someone who is not a workspace admin is refused the list"
+    },
+    {
+      "id": "S9",
+      "rule": "R7",
+      "covers": [
+        "archiveSpace",
+        "createTask",
+        "updateTask",
+        "addComment",
+        "addStage"
+      ],
+      "expect": "refused",
+      "given": "an archived space with a task",
+      "when": "its admin creates a task, changes one, comments or adds a stage",
+      "then": "each is refused as a conflict until the admin brings the space back"
+    },
+    {
+      "id": "S10",
+      "rule": "R8",
+      "covers": [
+        "addStage",
+        "renameStage",
+        "moveStage"
+      ],
+      "expect": "allowed",
+      "given": "a space with the usual stages",
+      "when": "its admin adds a stage in the in-progress category, renames it and moves it; a member tries the same; the admin adds a stage with a name that exists",
+      "then": "the new stage lands after the last in-progress stage and follows the moves; the member is refused; the duplicate name is refused as a conflict"
+    },
+    {
+      "id": "S11",
+      "rule": "R8",
+      "covers": [
+        "emptyStage",
+        "removeStage"
+      ],
+      "expect": "refused",
+      "given": "a stage with two tasks",
+      "when": "the admin removes it, empties it into another stage and removes it again, and then removes the only backlog stage",
+      "then": "removing it with tasks is refused; after emptying, the tasks are in the other stage with its state and the stage is removed; the last stage of a category stays"
+    },
+    {
+      "id": "S12",
+      "rule": "R9",
+      "covers": [
+        "createTask"
+      ],
+      "expect": "allowed",
+      "given": "two spaces",
+      "when": "tasks are created in both",
+      "then": "each space counts its own keys from 1, a task without a stage is in the first to-do stage with its creator subscribed, and a stage of another space is refused"
+    },
+    {
+      "id": "S13",
+      "rule": "R14",
+      "covers": [
+        "updateTask"
+      ],
+      "expect": "allowed",
+      "given": "a task with a description and a due date, and a label",
+      "when": "its title, assignee, priority and labels change, the due date and description are emptied, and the label is deleted later",
+      "then": "the task has the new values, the new assignee is subscribed and told once and the person who changed it is not, and the deleted label is off the task"
+    },
+    {
+      "id": "S14",
+      "rule": "R11",
+      "covers": [
+        "moveTask",
+        "board"
+      ],
+      "expect": "allowed",
+      "given": "three tasks in a stage",
+      "when": "one is moved before another, then after it, and tasks are moved to another stage before a task there",
+      "then": "the board shows each stage in the order given, the moved tasks have the state of their stage, and a neighbour from another stage is refused"
+    },
+    {
+      "id": "S15",
+      "rule": "R10",
+      "covers": [
+        "moveTask"
+      ],
+      "expect": "allowed",
+      "given": "a task created by one person and assigned to another",
+      "when": "the assignee moves it to Done and the creator moves it back to To do",
+      "then": "it is done with the time it closed and the creator is told but not the assignee; moved back it is open again without a closing time"
+    },
+    {
+      "id": "S16",
+      "rule": "R16",
+      "covers": [
+        "board",
+        "listTasks",
+        "archiveTask"
+      ],
+      "expect": "allowed",
+      "given": "a space with a backlog task, an archived task, done tasks and an open task",
+      "when": "the board and the list are read, and the archived task is brought back",
+      "then": "the board has no backlog column and no archived task; the list has everything but the archived task, which shows when archived tasks are asked for and returns to the board when brought back"
+    },
+    {
+      "id": "S17",
+      "rule": "R16",
+      "covers": [
+        "listTasks"
+      ],
+      "expect": "allowed",
+      "given": "tasks with different priorities, an assignee, a label and one in the backlog",
+      "when": "the list is filtered by state, assignee, no assignee, priority and label, and ordered by priority",
+      "then": "each filter returns only the matching tasks and the highest priority comes first"
+    },
+    {
+      "id": "S18",
+      "rule": "R3",
+      "covers": [
+        "myTasks"
+      ],
+      "expect": "allowed",
+      "given": "tasks assigned to a person in two spaces, one of them done, and a task assigned to someone else",
+      "when": "the person asks for their tasks",
+      "then": "they get their open tasks with their keys, in progress before to do, without the done one and without other people's"
+    },
+    {
+      "id": "S19",
+      "rule": "R12",
+      "covers": [
+        "createTask",
+        "taskDetail",
+        "moveToSpace"
+      ],
+      "expect": "refused",
+      "given": "a task with a subtask",
+      "when": "someone adds a subtask to the subtask, a subtask in another space, or moves either task to another space",
+      "then": "all four are refused; the parent shows its subtask and the subtask its parent, and the subtask has its own key"
+    },
+    {
+      "id": "S20",
+      "rule": "R13",
+      "covers": [
+        "moveToSpace",
+        "findTask"
+      ],
+      "expect": "allowed",
+      "given": "a task in progress in one space and another space with one task",
+      "when": "the task is moved to the other space",
+      "then": "it has the second key of that space and a stage of the same category there; its old and new keys both find it, in any letter case; the old space goes on with its next number; an unknown key is not found"
+    },
+    {
+      "id": "S21",
+      "rule": "R14",
+      "covers": [
+        "addComment",
+        "taskDetail"
+      ],
+      "expect": "allowed",
+      "given": "a task created by one person",
+      "when": "a colleague comments and mentions a third person",
+      "then": "the creator is told about the comment, the mentioned person about the mention, the author about nothing, and all three are subscribers"
+    },
+    {
+      "id": "S22",
+      "rule": "R14",
+      "covers": [
+        "subscribe",
+        "addComment"
+      ],
+      "expect": "allowed",
+      "given": "a task whose creator unsubscribed",
+      "when": "someone comments, the creator subscribes again and someone comments again",
+      "then": "the creator is told only about the second comment"
+    },
+    {
+      "id": "S23",
+      "rule": "R15",
+      "covers": [
+        "editComment",
+        "deleteComment"
+      ],
+      "expect": "refused",
+      "given": "a comment by a colleague in a space with an admin",
+      "when": "another member and the admin change it, the author changes it, another member deletes it, and the admin deletes it",
+      "then": "only the author's change holds and marks the comment as edited; the other member cannot delete it; the admin and the author can"
+    },
+    {
+      "id": "S24",
+      "rule": "R7",
+      "covers": [
+        "attachFile",
+        "removeAttachment",
+        "taskDetail"
+      ],
+      "expect": "allowed",
+      "given": "a task and an uploaded file",
+      "when": "the file is attached and later removed",
+      "then": "the task shows the file by its name and then no attachment"
+    },
+    {
+      "id": "S26",
+      "rule": "R17",
+      "covers": [],
+      "expect": "refused",
+      "given": "a label on a task",
+      "when": "someone creates a second label with the same name, two people create the same new name at once, and the first label is deleted",
+      "then": "the second label is refused as a conflict, of the two at once exactly one is created, and the deleted label is off the task"
+    },
+    {
+      "id": "S25",
+      "rule": "R18",
+      "covers": [
+        "createTask",
+        "addComment"
+      ],
+      "expect": "allowed",
+      "given": "a person's agent",
+      "when": "it creates a task and comments for them",
+      "then": "both are recorded as the person and marked as made through an agent"
+    }
+  ],
+  "answers": {},
+  "confirmed": true
+}

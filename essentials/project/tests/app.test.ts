@@ -1,0 +1,430 @@
+import { describe, expect, it } from 'vitest'
+import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
+import app from '../openbase.app'
+import { rankBetween, type Board, type Member, type PrivateSpace, type Stage, type Task, type TaskDetail, type TaskList } from '../shared/project'
+
+type Failure = { status?: number; code?: string; message?: string }
+
+async function failure(call: Promise<unknown>): Promise<Failure> {
+  try {
+    await call
+  } catch (err) {
+    return err as Failure
+  }
+  throw new Error('expected the call to be refused')
+}
+
+const admin = () => createTestClient(app, { as: 'admin' })
+const employee = () => createTestClient(app, { as: 'employee' })
+const colleague = () => createTestClient(app, { as: 'colleague' })
+const member = () => createTestClient(app, { as: 'member' })
+const EMPLOYEE = TEST_PEOPLE.employee.id
+const COLLEAGUE = TEST_PEOPLE.colleague.id
+const MEMBER = TEST_PEOPLE.member.id
+const ADMIN = TEST_PEOPLE.admin.id
+
+let n = 0
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+const newKey = () => {
+  n += 1
+  return `T${LETTERS[Math.floor(n / 26) % 26]}${LETTERS[n % 26]}${LETTERS[Math.floor(Math.random() * 26)]}${LETTERS[Math.floor(Math.random() * 26)]}`
+}
+
+type Client = ReturnType<typeof employee>
+type Made = { id: string; key: string }
+
+async function space(as: Client, opts: { private?: boolean } = {}): Promise<Made & { stages: Stage[] }> {
+  const key = newKey()
+  const made = (await as.action('createSpace', { name: `Space ${key}`, key, ...opts })) as Made
+  const stages = (await as.collection('stages').list({ where: { space: made.id }, orderBy: { field: 'position', direction: 'asc' } })) as unknown as Stage[]
+  return { ...made, stages }
+}
+
+const stageNamed = (s: { stages: Stage[] }, name: string) => s.stages.find((x) => x.name === name)!
+const task = async (as: Client, input: Record<string, unknown>) => (await as.action('createTask', input)) as Made & { task: Task }
+const titles = (b: Board, name: string) => b.columns.find((c) => c.stage.name === name)!.tasks.map((t) => t.task.title)
+const notices = async (as: Client, title: string, taskId: string) => (await as.notifications.list({ limit: 100 })).items.filter((i) => i.title === title && i.path === `/tasks/${taskId}`).length
+
+describe('the order of tasks', () => {
+  it('[S1] a rank between two others sorts between them, also after many moves to the same place', () => {
+    const first = rankBetween(null, null)
+    const last = rankBetween(first, null)
+    expect(first < last).toBe(true)
+    expect(rankBetween(null, first) < first).toBe(true)
+    let low = first
+    let high = last
+    for (let i = 0; i < 200; i++) {
+      const mid = rankBetween(low, high)
+      expect(low < mid && mid < high).toBe(true)
+      if (i % 2) low = mid
+      else high = mid
+    }
+    expect(high.length).toBeLessThan(120)
+    const tied = rankBetween(first, first)
+    expect(first < tied).toBe(true)
+  })
+})
+
+describe('spaces', () => {
+  it('[S2] a new space has its key, the six usual stages and its creator as owner and admin', async () => {
+    const s = await space(employee())
+    expect(s.stages.map((x) => [x.name, x.category])).toEqual([
+      ['Backlog', 'backlog'],
+      ['To do', 'todo'],
+      ['In progress', 'started'],
+      ['In review', 'started'],
+      ['Done', 'done'],
+      ['Cancelled', 'cancelled'],
+    ])
+    const record = await employee().collection('spaces').get(s.id)
+    expect(record).toMatchObject({ key: s.key, open: true, owners: [EMPLOYEE] })
+    const rows = (await employee().collection('members').list({ where: { space: s.id } })) as unknown as Member[]
+    expect(rows.map((r) => [r.person, r.role])).toEqual([[EMPLOYEE, 'admin']])
+  })
+
+  it('[S3] a key that is not 2 to 6 letters is refused, and so is a key another space has', async () => {
+    expect(await failure(employee().action('createSpace', { name: 'Bad', key: 'A1' }))).toMatchObject({ code: 'invalid' })
+    expect(await failure(employee().action('createSpace', { name: 'Long', key: 'TOOLONG' }))).toMatchObject({ status: 400 })
+    const s = await space(employee())
+    expect(await failure(colleague().action('createSpace', { name: 'Twice', key: s.key.toLowerCase() }))).toMatchObject({ code: 'conflict' })
+    const key = newKey()
+    const both = await Promise.allSettled([employee().action('createSpace', { name: 'A', key }), colleague().action('createSpace', { name: 'B', key })])
+    expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected'])
+  })
+
+  it('[S4] everyone works in an open space; a private one is closed to people who are not members', async () => {
+    const open = await space(employee())
+    const made = await task(colleague(), { space: open.id, title: 'From a colleague' })
+    expect(made.key).toBe(`${open.key}-1`)
+    const closed = await space(employee(), { private: true })
+    const secret = await task(employee(), { space: closed.id, title: 'Secret' })
+    expect(await colleague().collection('spaces').get(closed.id)).toBeNull()
+    expect(await colleague().collection('tasks').get(secret.id)).toBeNull()
+    expect(await failure(colleague().action('createTask', { space: closed.id, title: 'No' }))).toMatchObject({ code: 'not_found' })
+    expect(await failure(colleague().action('board', { space: closed.id }))).toMatchObject({ code: 'not_found' })
+    await employee().action('setMember', { space: closed.id, person: COLLEAGUE, role: 'member' })
+    expect((await colleague().collection('tasks').get(secret.id))?.title).toBe('Secret')
+    await task(colleague(), { space: closed.id, title: 'Now a member' })
+  })
+
+  it('[S5] only admins of a space change its settings, and making it private closes it to the others', async () => {
+    const s = await space(employee())
+    expect(await failure(colleague().action('updateSpace', { id: s.id, name: 'Mine now' }))).toMatchObject({ code: 'forbidden' })
+    expect(await failure(colleague().action('archiveSpace', { id: s.id, archived: true }))).toMatchObject({ code: 'forbidden' })
+    await employee().action('updateSpace', { id: s.id, name: 'Renamed', description: 'What it is for', private: true })
+    expect(await employee().collection('spaces').get(s.id)).toMatchObject({ name: 'Renamed', description: 'What it is for', open: false })
+    expect(await colleague().collection('spaces').get(s.id)).toBeNull()
+  })
+
+  it('[S6] admins add people and change roles; a member cannot, and anyone may leave', async () => {
+    const s = await space(employee(), { private: true })
+    await employee().action('setMember', { space: s.id, person: COLLEAGUE, role: 'member' })
+    expect(await failure(colleague().action('setMember', { space: s.id, person: MEMBER, role: 'member' }))).toMatchObject({ code: 'forbidden' })
+    expect(await failure(colleague().action('removeMember', { space: s.id, person: EMPLOYEE }))).toMatchObject({ code: 'forbidden' })
+    await employee().action('setMember', { space: s.id, person: COLLEAGUE, role: 'admin' })
+    expect(await failure(member().action('addMembers', { space: s.id, people: [MEMBER] }))).toMatchObject({ code: 'not_found' })
+    expect(await colleague().action('addMembers', { space: s.id, people: [MEMBER, EMPLOYEE] })).toEqual({ added: [MEMBER] })
+    expect(await member().action('removeMember', { space: s.id, person: MEMBER })).toEqual({ removed: true })
+    expect(await member().collection('spaces').get(s.id)).toBeNull()
+  })
+
+  it('[S7] the owner stays an admin and cannot be removed until the space is handed to another admin', async () => {
+    const s = await space(employee())
+    await employee().action('setMember', { space: s.id, person: COLLEAGUE, role: 'admin' })
+    expect(await failure(colleague().action('removeMember', { space: s.id, person: EMPLOYEE }))).toMatchObject({ code: 'conflict' })
+    expect(await failure(colleague().action('setMember', { space: s.id, person: EMPLOYEE, role: 'member' }))).toMatchObject({ code: 'conflict' })
+    expect(await failure(employee().action('transferSpace', { space: s.id, person: MEMBER }))).toMatchObject({ code: 'conflict' })
+    await employee().action('transferSpace', { space: s.id, person: COLLEAGUE })
+    expect((await colleague().collection('spaces').get(s.id))?.owners).toEqual([COLLEAGUE])
+    expect(await employee().action('removeMember', { space: s.id, person: EMPLOYEE })).toEqual({ removed: true })
+  })
+
+  it('[S8] a workspace admin sees a private space only by its members, joins it and then reads it', async () => {
+    const s = await space(employee(), { private: true })
+    const hidden = await task(employee(), { space: s.id, title: 'Hidden from admins' })
+    expect(await admin().collection('spaces').get(s.id)).toBeNull()
+    expect(await admin().collection('tasks').get(hidden.id)).toBeNull()
+    expect(await failure(employee().action('privateSpaces', {}))).toMatchObject({ code: 'forbidden' })
+    const listed = ((await admin().action('privateSpaces', {})) as { spaces: PrivateSpace[] }).spaces.find((p) => p.space === s.id)
+    expect(listed?.members).toEqual([{ person: EMPLOYEE, role: 'admin' }])
+    expect(await failure(admin().action('removeMember', { space: s.id, person: EMPLOYEE }))).toMatchObject({ code: 'conflict' })
+    expect(await failure(admin().action('setMember', { space: s.id, person: EMPLOYEE, role: 'member' }))).toMatchObject({ code: 'conflict' })
+    await admin().action('setMember', { space: s.id, person: ADMIN, role: 'admin' })
+    expect((await admin().collection('tasks').get(hidden.id))?.title).toBe('Hidden from admins')
+    expect(((await admin().action('privateSpaces', {})) as { spaces: PrivateSpace[] }).spaces.some((p) => p.space === s.id)).toBe(false)
+  })
+
+  it('[S9] nothing changes in an archived space until an admin brings it back', async () => {
+    const s = await space(employee())
+    const t = await task(employee(), { space: s.id, title: 'Before' })
+    await employee().action('archiveSpace', { id: s.id, archived: true })
+    expect(await failure(employee().action('createTask', { space: s.id, title: 'After' }))).toMatchObject({ code: 'conflict' })
+    expect(await failure(employee().action('updateTask', { id: t.id, title: 'Changed' }))).toMatchObject({ code: 'conflict' })
+    expect(await failure(employee().action('addComment', { task: t.id, text: 'Hello' }))).toMatchObject({ code: 'conflict' })
+    expect(await failure(employee().action('addStage', { space: s.id, name: 'QA', category: 'started' }))).toMatchObject({ code: 'conflict' })
+    await employee().action('archiveSpace', { id: s.id, archived: false })
+    await employee().action('updateTask', { id: t.id, title: 'Changed' })
+  })
+})
+
+describe('stages', () => {
+  it('[S10] an admin adds a stage in its category, renames it and moves it; a member cannot', async () => {
+    const s = await space(employee())
+    expect(await failure(colleague().action('addStage', { space: s.id, name: 'QA', category: 'started' }))).toMatchObject({ code: 'forbidden' })
+    const qa = (await employee().action('addStage', { space: s.id, name: 'QA', category: 'started' })) as unknown as Stage
+    const names = async () => ((await employee().collection('stages').list({ where: { space: s.id }, orderBy: { field: 'position', direction: 'asc' } })) as unknown as Stage[]).map((x) => x.name)
+    expect(await names()).toEqual(['Backlog', 'To do', 'In progress', 'In review', 'QA', 'Done', 'Cancelled'])
+    await employee().action('renameStage', { id: qa.id, name: 'Testing' })
+    await employee().action('moveStage', { id: qa.id, before: stageNamed(s, 'In review').id })
+    expect(await names()).toEqual(['Backlog', 'To do', 'In progress', 'Testing', 'In review', 'Done', 'Cancelled'])
+    await employee().action('moveStage', { id: qa.id })
+    expect((await names()).at(-1)).toBe('Testing')
+    expect(await failure(colleague().action('renameStage', { id: qa.id, name: 'No' }))).toMatchObject({ code: 'forbidden' })
+    expect(await failure(employee().action('addStage', { space: s.id, name: 'Testing', category: 'todo' }))).toMatchObject({ code: 'conflict' })
+  })
+
+  it('[S11] a stage is emptied into another and then removed; the last stage of a category stays', async () => {
+    const s = await space(employee())
+    const review = stageNamed(s, 'In review')
+    const progress = stageNamed(s, 'In progress')
+    const a = await task(employee(), { space: s.id, title: 'A', stage: review.id })
+    await task(employee(), { space: s.id, title: 'B', stage: review.id })
+    expect(await failure(employee().action('removeStage', { id: review.id }))).toMatchObject({ code: 'conflict' })
+    expect(await failure(colleague().action('emptyStage', { from: review.id, to: progress.id }))).toMatchObject({ code: 'forbidden' })
+    expect(await employee().action('emptyStage', { from: review.id, to: progress.id })).toEqual({ moved: 2, left: 0 })
+    expect(await employee().collection('tasks').get(a.id)).toMatchObject({ stage: progress.id, state: 'started' })
+    expect(await employee().action('removeStage', { id: review.id })).toEqual({ removed: true })
+    expect(await failure(employee().action('removeStage', { id: stageNamed(s, 'Backlog').id }))).toMatchObject({ code: 'conflict' })
+  })
+})
+
+describe('tasks', () => {
+  it('[S12] tasks are numbered per space and start in the first to-do stage', async () => {
+    const one = await space(employee())
+    const two = await space(employee())
+    expect((await task(employee(), { space: one.id, title: 'First' })).key).toBe(`${one.key}-1`)
+    const second = await task(employee(), { space: one.id, title: 'Second', priority: 3, due: '2027-01-15' })
+    expect(second.key).toBe(`${one.key}-2`)
+    expect(second.task).toMatchObject({ stage: stageNamed(one, 'To do').id, state: 'todo', priority: 3, due: '2027-01-15', subscribers: [EMPLOYEE] })
+    expect((await task(employee(), { space: two.id, title: 'Elsewhere' })).key).toBe(`${two.key}-1`)
+    expect(await failure(employee().action('createTask', { space: one.id, title: 'Wrong stage', stage: stageNamed(two, 'To do').id }))).toMatchObject({ code: 'invalid' })
+  })
+
+  it('[S13] a task is edited, its fields are emptied on request and the new assignee is told once', async () => {
+    const s = await space(employee())
+    const label = await employee().collection('labels').insert({ name: `bug-${newKey()}` })
+    const t = await task(employee(), { space: s.id, title: 'Draft', description: 'Text', due: '2027-02-01' })
+    const next = (await employee().action('updateTask', { id: t.id, title: 'Final', assignee: COLLEAGUE, priority: 4, labels: [label.id], clear: ['due', 'description'] })) as unknown as Task
+    expect(next).toMatchObject({ title: 'Final', assignee: COLLEAGUE, priority: 4, labels: [label.id], subscribers: [EMPLOYEE, COLLEAGUE] })
+    expect(next.due ?? null).toBeNull()
+    expect(next.description ?? null).toBeNull()
+    expect(await notices(colleague(), 'A task was assigned to you', t.id)).toBe(1)
+    expect(await notices(employee(), 'A task was assigned to you', t.id)).toBe(0)
+    const cleared = (await employee().action('updateTask', { id: t.id, clear: ['assignee'] })) as unknown as Task
+    expect(cleared.assignee ?? null).toBeNull()
+    expect(await failure(employee().action('updateTask', { id: t.id, clear: ['title'] }))).toMatchObject({ code: 'invalid' })
+    await employee().collection('labels').delete(label.id)
+    expect((await employee().collection('tasks').get(t.id))?.labels).toEqual([])
+  })
+
+  it('[S14] a task moves between stages and keeps the place it was given', async () => {
+    const s = await space(employee())
+    const todo = stageNamed(s, 'To do')
+    const progress = stageNamed(s, 'In progress')
+    const a = await task(employee(), { space: s.id, title: 'A' })
+    const b = await task(employee(), { space: s.id, title: 'B' })
+    const c = await task(employee(), { space: s.id, title: 'C' })
+    const board = async () => (await employee().action('board', { space: s.id })) as Board
+    expect(titles(await board(), 'To do')).toEqual(['A', 'B', 'C'])
+    await employee().action('moveTask', { id: c.id, stage: todo.id, before: a.id })
+    expect(titles(await board(), 'To do')).toEqual(['C', 'A', 'B'])
+    await employee().action('moveTask', { id: c.id, stage: todo.id, after: a.id })
+    expect(titles(await board(), 'To do')).toEqual(['A', 'C', 'B'])
+    await employee().action('moveTask', { id: a.id, stage: progress.id })
+    await employee().action('moveTask', { id: b.id, stage: progress.id, before: a.id })
+    const now = await board()
+    expect(titles(now, 'In progress')).toEqual(['B', 'A'])
+    expect(titles(now, 'To do')).toEqual(['C'])
+    expect(await employee().collection('tasks').get(a.id)).toMatchObject({ stage: progress.id, state: 'started' })
+    expect(await failure(employee().action('moveTask', { id: a.id, stage: progress.id, before: c.id }))).toMatchObject({ code: 'invalid' })
+  })
+
+  it('[S15] moving a task to a done stage closes it and tells its subscribers, not the person who moved it', async () => {
+    const s = await space(employee())
+    const t = await task(employee(), { space: s.id, title: 'Ship it', assignee: COLLEAGUE })
+    const done = (await colleague().action('moveTask', { id: t.id, stage: stageNamed(s, 'Done').id })) as unknown as Task
+    expect(done.state).toBe('done')
+    expect(done.closedAt).toBeTruthy()
+    expect(await notices(employee(), 'A task is done', t.id)).toBe(1)
+    expect(await notices(colleague(), 'A task is done', t.id)).toBe(0)
+    const reopened = (await employee().action('moveTask', { id: t.id, stage: stageNamed(s, 'To do').id })) as unknown as Task
+    expect(reopened.state).toBe('todo')
+    expect(reopened.closedAt ?? null).toBeNull()
+  })
+
+  it('[S16] the board leaves out the backlog, archived tasks and tasks closed more than 14 days ago', async () => {
+    const s = await space(employee())
+    await task(employee(), { space: s.id, title: 'Later', stage: stageNamed(s, 'Backlog').id })
+    const gone = await task(employee(), { space: s.id, title: 'Archived' })
+    const old = await task(employee(), { space: s.id, title: 'Old', stage: stageNamed(s, 'Done').id })
+    await task(employee(), { space: s.id, title: 'Fresh', stage: stageNamed(s, 'Done').id })
+    await task(employee(), { space: s.id, title: 'Open' })
+    await employee().action('archiveTask', { id: gone.id, archived: true })
+    const b = (await employee().action('board', { space: s.id })) as Board
+    expect(b.columns.map((c) => c.stage.name)).toEqual(['To do', 'In progress', 'In review', 'Done', 'Cancelled'])
+    expect(titles(b, 'To do')).toEqual(['Open'])
+    expect(titles(b, 'Done').sort()).toEqual(['Fresh', 'Old'])
+    expect(b.columns.map((c) => c.total)).toEqual([1, 0, 0, 2, 0])
+    expect(b.columns[0]!.tasks[0]!.key).toMatch(new RegExp(`^${s.key}-\\d+$`))
+    const listed = (await employee().action('listTasks', { space: s.id })) as TaskList
+    expect(listed.tasks.map((x) => x.task.title).sort()).toEqual(['Fresh', 'Later', 'Old', 'Open'])
+    expect(((await employee().action('listTasks', { space: s.id, archived: true })) as TaskList).tasks.map((x) => x.task.title)).toEqual(['Archived'])
+    await employee().action('archiveTask', { id: gone.id, archived: false })
+    expect(titles((await employee().action('board', { space: s.id })) as Board, 'To do').sort()).toEqual(['Archived', 'Open'])
+    expect(old.task.closedAt).toBeTruthy()
+  })
+
+  it('[S17] the list filters by state, assignee, priority and label and orders by priority', async () => {
+    const s = await space(employee())
+    const label = await employee().collection('labels').insert({ name: `ui-${newKey()}` })
+    await task(employee(), { space: s.id, title: 'Low', priority: 1, assignee: COLLEAGUE })
+    await task(employee(), { space: s.id, title: 'Urgent', priority: 4, labels: [label.id] })
+    await task(employee(), { space: s.id, title: 'Backlog', stage: stageNamed(s, 'Backlog').id, priority: 2 })
+    const list = async (filter: Record<string, unknown>) => ((await employee().action('listTasks', { space: s.id, ...filter })) as TaskList).tasks.map((x) => x.task.title)
+    expect(await list({ orderBy: 'priority' })).toEqual(['Urgent', 'Backlog', 'Low'])
+    expect(await list({ state: 'backlog' })).toEqual(['Backlog'])
+    expect(await list({ assignee: COLLEAGUE })).toEqual(['Low'])
+    expect((await list({ unassigned: true })).sort()).toEqual(['Backlog', 'Urgent'])
+    expect(await list({ priority: 4 })).toEqual(['Urgent'])
+    expect(await list({ label: label.id })).toEqual(['Urgent'])
+    expect((await list({ group: 'active' })).sort()).toEqual(['Low', 'Urgent'])
+    expect(await list({ group: 'backlog' })).toEqual(['Backlog'])
+    expect(await list({ group: 'closed' })).toEqual([])
+    expect(await list({ title: 'URG' })).toEqual(['Urgent'])
+    await task(employee(), { space: s.id, title: 'Due soon', priority: 4, due: '2027-01-05' })
+    await task(employee(), { space: s.id, title: 'Due later', priority: 4, due: '2027-03-01' })
+    expect(await list({ dueBy: '2027-01-31' })).toEqual(['Due soon'])
+    expect(await list({ orderBy: 'priority', group: 'active' })).toEqual(['Due soon', 'Due later', 'Urgent', 'Low'])
+    const direct = (await employee().collection('tasks').list({ where: { space: s.id, priority: { gte: 2 } }, orderBy: [{ field: 'priority', direction: 'desc' }, { field: 'title', direction: 'asc' }] })) as unknown as Task[]
+    expect(direct.map((x) => x.title)).toEqual(['Due later', 'Due soon', 'Urgent', 'Backlog'])
+  })
+
+  it('[S18] my tasks are the open ones assigned to me in every space, in progress first', async () => {
+    const one = await space(employee())
+    const two = await space(employee())
+    const a = await task(employee(), { space: one.id, title: 'Mine, to do', assignee: MEMBER })
+    const b = await task(employee(), { space: two.id, title: 'Mine, started', assignee: MEMBER, stage: stageNamed(two, 'In progress').id })
+    const c = await task(employee(), { space: two.id, title: 'Mine, done', assignee: MEMBER, stage: stageNamed(two, 'Done').id })
+    await task(employee(), { space: one.id, title: 'Not mine', assignee: COLLEAGUE })
+    const mine = ((await member().action('myTasks', {})) as TaskList).tasks.filter((x) => [a.id, b.id, c.id].includes(x.task.id))
+    expect(mine.map((x) => [x.task.title, x.key])).toEqual([
+      ['Mine, started', b.key],
+      ['Mine, to do', a.key],
+    ])
+  })
+
+  it('[S19] a subtask lives in the space of its parent, has no subtasks itself and shows under the parent', async () => {
+    const s = await space(employee())
+    const other = await space(employee())
+    const parent = await task(employee(), { space: s.id, title: 'Parent' })
+    const child = await task(employee(), { space: s.id, title: 'Child', parent: parent.id })
+    expect(child.key).toBe(`${s.key}-2`)
+    expect(await failure(employee().action('createTask', { space: s.id, title: 'Grandchild', parent: child.id }))).toMatchObject({ code: 'conflict' })
+    expect(await failure(employee().action('createTask', { space: other.id, title: 'Elsewhere', parent: parent.id }))).toMatchObject({ code: 'invalid' })
+    const detail = (await employee().action('taskDetail', { id: parent.id })) as TaskDetail
+    expect(detail.subtasks.map((t) => t.title)).toEqual(['Child'])
+    expect(detail.key).toBe(parent.key)
+    expect(((await employee().action('taskDetail', { id: child.id })) as TaskDetail).parent?.id).toBe(parent.id)
+    expect(await failure(employee().action('moveToSpace', { id: parent.id, space: other.id }))).toMatchObject({ code: 'conflict' })
+    expect(await failure(employee().action('moveToSpace', { id: child.id, space: other.id }))).toMatchObject({ code: 'conflict' })
+  })
+
+  it('[S20] a task moved to another space gets a new key there and its old key still finds it', async () => {
+    const from = await space(employee())
+    const to = await space(employee())
+    await task(employee(), { space: to.id, title: 'Already there' })
+    const t = await task(employee(), { space: from.id, title: 'Moving', stage: stageNamed(from, 'In progress').id })
+    const moved = (await employee().action('moveToSpace', { id: t.id, space: to.id })) as Made
+    expect(moved.key).toBe(`${to.key}-2`)
+    expect(await employee().collection('tasks').get(t.id)).toMatchObject({ space: to.id, stage: stageNamed(to, 'In progress').id, state: 'started' })
+    expect(((await employee().action('findTask', { key: t.key })) as Made).id).toBe(t.id)
+    expect(((await employee().action('findTask', { key: moved.key.toLowerCase() })) as Made).key).toBe(moved.key)
+    expect((await task(employee(), { space: from.id, title: 'Next' })).key).toBe(`${from.key}-2`)
+    expect(await failure(employee().action('findTask', { key: `${from.key}-99` }))).toMatchObject({ code: 'not_found' })
+    expect(await failure(employee().action('findTask', { key: 'nonsense' }))).toMatchObject({ code: 'invalid' })
+  })
+})
+
+describe('comments and subscribers', () => {
+  it('[S21] a comment tells the subscribers and the people mentioned, who become subscribers', async () => {
+    const s = await space(employee())
+    const t = await task(employee(), { space: s.id, title: 'Discuss' })
+    await colleague().action('addComment', { task: t.id, text: `What do you think, @[Member](person:${MEMBER})?` })
+    expect(await notices(employee(), 'New comment on a task', t.id)).toBe(1)
+    expect(await notices(member(), 'You were mentioned in a comment', t.id)).toBe(1)
+    expect(await notices(colleague(), 'New comment on a task', t.id)).toBe(0)
+    expect((await employee().collection('tasks').get(t.id))?.subscribers).toEqual([EMPLOYEE, COLLEAGUE, MEMBER])
+    const detail = (await employee().action('taskDetail', { id: t.id })) as TaskDetail
+    expect(detail.comments.map((c) => [c.author, c.mentions])).toEqual([[COLLEAGUE, [MEMBER]]])
+  })
+
+  it('[S22] someone who unsubscribes is no longer told, and can subscribe again', async () => {
+    const s = await space(employee())
+    const t = await task(employee(), { space: s.id, title: 'Quiet' })
+    await employee().action('subscribe', { id: t.id, on: false })
+    await colleague().action('addComment', { task: t.id, text: 'Anyone?' })
+    expect(await notices(employee(), 'New comment on a task', t.id)).toBe(0)
+    expect(await notices(member(), 'You were mentioned in a comment', t.id)).toBe(0)
+    expect((await colleague().collection('tasks').get(t.id))?.subscribers).toEqual([COLLEAGUE])
+    await employee().action('subscribe', { id: t.id, on: true })
+    await colleague().action('addComment', { task: t.id, text: 'Again' })
+    expect(await notices(employee(), 'New comment on a task', t.id)).toBe(1)
+  })
+
+  it('[S23] only the author changes a comment; the author and admins of the space delete it', async () => {
+    const s = await space(employee())
+    const t = await task(employee(), { space: s.id, title: 'Talk' })
+    const mine = (await colleague().action('addComment', { task: t.id, text: 'First' })) as { id: string }
+    expect(await failure(member().action('editComment', { id: mine.id, text: 'Hijacked' }))).toMatchObject({ code: 'forbidden' })
+    expect(await failure(employee().action('editComment', { id: mine.id, text: 'Hijacked' }))).toMatchObject({ code: 'forbidden' })
+    expect(await colleague().action('editComment', { id: mine.id, text: 'First, edited' })).toMatchObject({ text: 'First, edited', edited: true })
+    expect(await failure(member().action('deleteComment', { id: mine.id }))).toMatchObject({ code: 'forbidden' })
+    expect(await employee().action('deleteComment', { id: mine.id })).toEqual({ deleted: true })
+    const own = (await colleague().action('addComment', { task: t.id, text: 'Second' })) as { id: string }
+    expect(await colleague().action('deleteComment', { id: own.id })).toEqual({ deleted: true })
+  })
+
+  it('[S24] a file is attached to a task and removed again', async () => {
+    const s = await space(employee())
+    const t = await task(employee(), { space: s.id, title: 'With a file' })
+    const file = await employee().files.upload(new Blob(['hello']), { collection: 'attachments', field: 'file', name: 'notes.txt' })
+    expect(await employee().action('attachFile', { task: t.id, files: [file] })).toEqual({ attached: 1 })
+    const attached = ((await employee().action('taskDetail', { id: t.id })) as TaskDetail).attachments
+    expect(attached.map((a) => a.file?.name)).toEqual(['notes.txt'])
+    expect(await failure(employee().action('attachFile', { task: t.id, files: [] }))).toMatchObject({ code: 'invalid' })
+    expect(await employee().action('removeAttachment', { id: attached[0]!.id })).toEqual({ removed: true })
+    expect(((await employee().action('taskDetail', { id: t.id })) as TaskDetail).attachments).toEqual([])
+  })
+
+  it('[S26] label names are unique, and a deleted label is off its tasks', async () => {
+    const s = await space(employee())
+    const name = `dup-${newKey()}`
+    const first = await employee().collection('labels').insert({ name })
+    expect(await failure(colleague().collection('labels').insert({ name }))).toMatchObject({ code: 'conflict' })
+    const other = `race-${newKey()}`
+    const both = await Promise.allSettled([employee().collection('labels').insert({ name: other }), colleague().collection('labels').insert({ name: other })])
+    expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected'])
+    const t = await task(employee(), { space: s.id, title: 'Labelled', labels: [first.id] })
+    await colleague().collection('labels').delete(first.id)
+    expect((await employee().collection('tasks').get(t.id))?.labels).toEqual([])
+  })
+
+  it('[S25] what an agent creates for a person is marked as made through an agent', async () => {
+    const s = await space(employee())
+    const viaAgent = createTestClient(app, { as: 'employee', agent: 'agent' })
+    const t = (await viaAgent.action('createTask', { space: s.id, title: 'From the assistant' })) as Made & { task: Task }
+    expect(await employee().collection('tasks').get(t.id)).toMatchObject({ viaAgent: true, createdBy: EMPLOYEE })
+    const c = (await viaAgent.action('addComment', { task: t.id, text: 'Done by the assistant' })) as { id: string }
+    expect(await employee().collection('comments').get(c.id)).toMatchObject({ viaAgent: true, author: EMPLOYEE })
+  })
+})
