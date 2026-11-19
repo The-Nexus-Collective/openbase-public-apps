@@ -139,6 +139,20 @@ describe('spaces', () => {
     expect(await employee().action('removeMember', { space: s.id, person: EMPLOYEE })).toEqual({ removed: true })
   })
 
+  it('[S29] only admins of a space attach it to an Openbase project, which shows it to people who may read the space', async () => {
+    const project = `project-${newKey()}`
+    const s = await space(employee(), { private: true })
+    await employee().action('setMember', { space: s.id, person: COLLEAGUE, role: 'member' })
+    expect(await failure(colleague().action('attachSpace', { space: s.id, project }))).toMatchObject({ code: 'forbidden' })
+    await employee().action('attachSpace', { space: s.id, project })
+    const of = async (as: Client) => (await as.collection('spaces').list({ where: { project } })).map((x) => x.id)
+    expect(await of(employee())).toEqual([s.id])
+    expect(await of(colleague())).toEqual([s.id])
+    expect(await of(member())).toEqual([])
+    await employee().action('attachSpace', { space: s.id })
+    expect(await of(employee())).toEqual([])
+  })
+
   it('[S8] a workspace admin sees a private space only by its members, joins it and then reads it', async () => {
     const s = await space(employee(), { private: true })
     const hidden = await task(employee(), { space: s.id, title: 'Hidden from admins' })

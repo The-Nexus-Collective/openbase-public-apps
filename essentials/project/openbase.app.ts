@@ -14,6 +14,7 @@ export const spaces = defineCollection({
     open: f.boolean({ label: 'Everyone in the workspace sees and edits its tasks; otherwise only its members' }),
     archived: f.boolean({ label: 'Archived: kept to read, no changes' }),
     owners: f.people({ required: true, label: 'The owner: one admin of the space who cannot be removed' }),
+    project: f.string({ maxLength: 64, label: 'The Openbase project the space is attached to; its tasks show there' }),
   },
 })
 
@@ -134,6 +135,7 @@ export default defineApp({
   color: 'blue',
   category: 'projects',
   desktop: { name: 'OpenProject' },
+  surfaces: { 'project.panel': { title: 'Tasks' } },
   roles: {},
   collections: { spaces, members, stages, labels, tasks, aliases, comments, attachments, views },
 })

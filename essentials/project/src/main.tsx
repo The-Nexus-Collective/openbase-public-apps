@@ -5,6 +5,7 @@ import type { Space } from '../shared/project'
 import { useT } from './i18n'
 import { LabelsPage } from './pages/labels'
 import { MyTasksPage } from './pages/my'
+import { ProjectPanel } from './pages/panel'
 import { SpaceSettingsPage } from './pages/settings'
 import { SpacePage } from './pages/space'
 import { SpacesPage } from './pages/spaces'
@@ -35,4 +36,5 @@ mountApp({
     '/tasks/:id': { title: 'Task', titles: { de: 'Aufgabe', pl: 'Zadanie', nb: 'Oppgave' }, component: TaskPage },
   },
   navigation: useNavigation,
+  surfaces: { 'project.panel': ProjectPanel },
 })

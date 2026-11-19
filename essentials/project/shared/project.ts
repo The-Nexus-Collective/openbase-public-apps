@@ -82,7 +82,7 @@ export function mentionsIn(text: string): string[] {
 }
 
 export type FileRef = { id: string; name: string; size: number; contentType: string }
-export type Space = { id: string; version: number; name: string; key: string; description?: string | null; open?: boolean | null; archived?: boolean | null; owners: string[] }
+export type Space = { id: string; version: number; name: string; key: string; description?: string | null; open?: boolean | null; archived?: boolean | null; owners: string[]; project?: string | null }
 export type Member = { id: string; version: number; space: string; person: string; role: 'admin' | 'member' }
 export type Stage = { id: string; version: number; space: string; name: string; category: Category; position: number }
 export type Task = {

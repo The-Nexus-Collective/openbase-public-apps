@@ -50,6 +50,11 @@
           "type": "people",
           "required": true,
           "label": "The owner: one admin of the space who cannot be removed"
+        },
+        "project": {
+          "type": "string",
+          "label": "The Openbase project the space is attached to; its tasks show there",
+          "maxLength": 64
         }
       },
       "unique": [
@@ -563,6 +568,10 @@
       "effect": "write",
       "description": "Changes the name, the description or who sees a space (everyone in the workspace or only its members); for admins of the space"
     },
+    "attachSpace": {
+      "effect": "write",
+      "description": "Attaches a space to an Openbase project, so its open tasks show on that project for everyone who may read the space, or detaches it; for admins of the space"
+    },
     "updateTask": {
       "effect": "write",
       "description": "Changes the title, description, assignee, priority, labels or due date of a task. Name a field in clear to empty it (assignee, due, description). The new assignee is told"
@@ -756,6 +765,13 @@
       "enforcedBy": [
         "views.access",
         "views.unique"
+      ]
+    },
+    {
+      "id": "R21",
+      "text": "Only admins of a space attach it to an Openbase project or detach it; the project shows its tasks only to people who may read the space.",
+      "enforcedBy": [
+        "attachSpace"
       ]
     }
   ],
@@ -1089,6 +1105,17 @@
       "given": "a person's last filters for a space",
       "when": "they save a second record for the same view, and a colleague reads or changes the first",
       "then": "the second is refused as a conflict, and the colleague neither sees nor changes it"
+    },
+    {
+      "id": "S29",
+      "rule": "R21",
+      "covers": [
+        "attachSpace"
+      ],
+      "expect": "refused",
+      "given": "a private space and an Openbase project",
+      "when": "a member who is not an admin attaches it, then its admin attaches it, and a person outside the space lists the spaces of the project",
+      "then": "the member is refused, the space is attached, and the outsider does not see it; detaching empties the project again"
     }
   ],
   "answers": {},

@@ -175,6 +175,21 @@ const updateSpace = defineAction(
   },
 )
 
+const attachSpace = defineAction(
+  app,
+  {
+    description: 'Attaches a space to an Openbase project, so its open tasks show on that project for everyone who may read the space, or detaches it; for admins of the space',
+    effect: 'write',
+    input: { space: f.string({ required: true }), project: f.string({ maxLength: 64, description: 'Id of the Openbase project; empty: detach' }) },
+  },
+  async (input, ctx) => {
+    const space = await spaceOf(ctx, input.space)
+    await requireSpaceAdmin(ctx, space)
+    writable(space)
+    return ctx.db.collection('spaces').update(space.id, { project: input.project || null }, { expectedVersion: space.version })
+  },
+)
+
 const archiveSpace = defineAction(
   app,
   { description: 'Archives a space, so nothing in it changes any more, or brings it back; for admins of the space', effect: 'write', input: { id: f.string({ required: true }), archived: f.boolean({ required: true }) } },
@@ -753,6 +768,7 @@ export default createWorker(app, {
   actions: {
     createSpace,
     updateSpace,
+    attachSpace,
     archiveSpace,
     setMember,
     addMembers,
