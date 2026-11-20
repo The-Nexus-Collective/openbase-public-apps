@@ -2014,6 +2014,7 @@ dependencies = [
  "serde_json",
  "subtle",
  "tempfile",
+ "ureq",
  "x25519-dalek",
  "zeroize",
 ]

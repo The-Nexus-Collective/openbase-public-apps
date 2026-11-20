@@ -91,13 +91,34 @@ pub trait VaultBackend: Send + Sync {
     fn delete_item(&self, vault: &str, expected_version: u64, item: &str, expected_item_version: u64) -> Result<VaultRecord>;
 }
 
-pub struct Server {
-    client: AppClient,
+pub trait Actions: Send + Sync {
+    fn read(&self, name: &str, input: &Value) -> Result<Value>;
+    fn action(&self, name: &str, input: &Value) -> Result<Value>;
+}
+
+impl Actions for AppClient {
+    fn read(&self, name: &str, input: &Value) -> Result<Value> {
+        AppClient::read(self, name, input)
+    }
+
+    fn action(&self, name: &str, input: &Value) -> Result<Value> {
+        AppClient::action(self, name, input, None)
+    }
+}
+
+pub struct Server<A: Actions = AppClient> {
+    client: A,
 }
 
 impl Server {
     pub fn new(desktop: Arc<Desktop>, tenant: &str) -> Server {
         Server { client: AppClient::new(desktop, tenant, SLUG) }
+    }
+}
+
+impl<A: Actions> Server<A> {
+    pub fn with(client: A) -> Server<A> {
+        Server { client }
     }
 }
 
@@ -116,7 +137,7 @@ fn parse<T: DeserializeOwned>(value: Value) -> Result<T> {
     serde_json::from_value(value).map_err(|e| ApiError::Invalid(e.to_string()))
 }
 
-impl VaultBackend for Server {
+impl<A: Actions> VaultBackend for Server<A> {
     fn get_profile(&self) -> Result<Option<LockedProfile>> {
         parse(self.client.read("getProfile", &json!({}))?)
     }
@@ -142,11 +163,11 @@ impl VaultBackend for Server {
 
     fn save_item(&self, save: &SaveItem) -> Result<(VaultRecord, ItemRecord)> {
         let input = serde_json::to_value(save).map_err(|e| ApiError::Invalid(e.to_string()))?;
-        parse::<Results<_>>(self.client.action("saveItem", &input, None)?).map(|out| out.results)
+        parse::<Results<_>>(self.client.action("saveItem", &input)?).map(|out| out.results)
     }
 
     fn delete_item(&self, vault: &str, expected_version: u64, item: &str, expected_item_version: u64) -> Result<VaultRecord> {
         let input = json!({ "vault": vault, "expectedVersion": expected_version, "item": item, "expectedItemVersion": expected_item_version });
-        parse::<Results<(VaultRecord, Value)>>(self.client.action("deleteItem", &input, None)?).map(|out| out.results.0)
+        parse::<Results<(VaultRecord, Value)>>(self.client.action("deleteItem", &input)?).map(|out| out.results.0)
     }
 }

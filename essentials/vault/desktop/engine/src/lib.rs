@@ -6,6 +6,8 @@ mod crypto;
 mod device;
 #[cfg(test)]
 mod fake;
+#[cfg(feature = "e2e")]
+mod http;
 mod item;
 #[cfg(target_os = "macos")]
 mod keychain;
@@ -20,12 +22,14 @@ mod vaults;
 #[cfg(test)]
 mod vaults_tests;
 
-pub use crate::backend::{GrantRecord, ItemRecord, ItemsPage, SaveItem, Server, VaultBackend, VaultGrants, VaultRecord};
+pub use crate::backend::{Actions, GrantRecord, ItemRecord, ItemsPage, SaveItem, Server, VaultBackend, VaultGrants, VaultRecord};
 pub use crate::crypto::{
     CIPHERTEXT_FORMAT, Ciphertext, Error, GRANT_FORMAT, GrantContext, Identity, ItemContext, KeyGrant, LockedProfile, MAX_ITEM_BYTES, PROFILE_FORMAT,
     VaultKey, public_key_fingerprint,
 };
 pub use crate::device::{Access, Device, DeviceStore, Grant, Scope, Slot, VaultAccess};
+#[cfg(feature = "e2e")]
+pub use crate::http::Http;
 pub use crate::item::{Contents, Field, Kind, Link, MAX_ITEM_TEXT, Section, parse_contents, read_contents};
 #[cfg(target_os = "macos")]
 pub use crate::keychain::Keychain;
