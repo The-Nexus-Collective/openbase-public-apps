@@ -16,6 +16,9 @@ struct VaultApp: App {
         .defaultSize(width: 1100, height: 700)
         .commands {
             CommandGroup(replacing: .newItem) {
+                Button("New Item") { model.engine.newItem() }
+                    .keyboardShortcut("n", modifiers: .command)
+                    .disabled(model.screen.state != .unlocked || !model.canAddItem)
                 Button("Lock") { model.engine.lock() }
                     .keyboardShortcut("l", modifiers: .command)
                     .disabled(model.screen.state != .unlocked)

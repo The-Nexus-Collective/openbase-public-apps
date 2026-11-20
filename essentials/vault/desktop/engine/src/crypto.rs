@@ -370,6 +370,22 @@ pub(crate) fn random_uuid() -> Result<String, Error> {
     Ok(uuid(random::<16>()?))
 }
 
+pub fn generate_password(length: usize) -> Result<Zeroizing<String>, Error> {
+    const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%*-_=+";
+    if !(16..=128).contains(&length) {
+        return Err(Error::InvalidPasswordLength);
+    }
+    let limit = 256 - 256 % ALPHABET.len();
+    let mut password = Zeroizing::new(String::with_capacity(length));
+    while password.len() < length {
+        let bytes = Zeroizing::new(random::<128>()?);
+        for &byte in bytes.iter().filter(|&&byte| usize::from(byte) < limit).take(length - password.len()) {
+            password.push(char::from(ALPHABET[usize::from(byte) % ALPHABET.len()]));
+        }
+    }
+    Ok(password)
+}
+
 impl PartialEq for VaultKey {
     fn eq(&self, other: &VaultKey) -> bool {
         self.vault_id == other.vault_id && self.key_version == other.key_version && bool::from(self.key.as_slice().ct_eq(other.key.as_slice()))

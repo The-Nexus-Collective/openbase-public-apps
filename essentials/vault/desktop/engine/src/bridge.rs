@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use zeroize::Zeroizing;
 
 use crate::core::{self, Command, Input, Shared};
+use crate::crypto;
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Config {
@@ -57,6 +58,7 @@ pub struct VaultRow {
     pub id: String,
     pub name: String,
     pub status: VaultStatus,
+    pub editable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -67,14 +69,114 @@ pub struct ItemRow {
     pub detail: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ItemKind {
+    Login,
+    Note,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LinkView {
+    pub label: String,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FieldView {
+    pub index: u32,
+    pub label: String,
+    pub concealed: bool,
+    pub value: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SectionView {
+    pub index: u32,
+    pub title: String,
+    pub fields: Vec<FieldView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct OneTimeCode {
+    pub code: String,
+    pub remaining: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ItemView {
     pub vault: String,
     pub id: String,
     pub title: String,
+    pub supported: bool,
+    pub kind: ItemKind,
+    pub item_type: String,
     pub username: Option<String>,
     pub has_password: bool,
     pub password: Option<String>,
+    pub has_totp: bool,
+    pub one_time: Option<OneTimeCode>,
+    pub links: Vec<LinkView>,
+    pub sections: Vec<SectionView>,
+    pub notes: String,
+    pub tags: Vec<String>,
+    pub favorite: bool,
+    pub editable: bool,
+    pub read_only: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FieldDraft {
+    pub label: String,
+    pub value: String,
+    pub concealed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SectionDraft {
+    pub title: String,
+    pub fields: Vec<FieldDraft>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Draft {
+    pub title: String,
+    pub kind: ItemKind,
+    pub username: String,
+    pub password: String,
+    pub url: String,
+    pub urls: Vec<LinkView>,
+    pub totp: String,
+    pub sections: Vec<SectionDraft>,
+    pub notes: String,
+    pub tags: Vec<String>,
+    pub favorite: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EditorView {
+    pub vault: String,
+    pub item: Option<String>,
+    pub draft: Draft,
+    pub saving: bool,
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct QuickRow {
+    pub workspace: String,
+    pub workspace_name: String,
+    pub vault: String,
+    pub vault_name: String,
+    pub id: String,
+    pub title: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct QuickView {
+    pub query: String,
+    pub items: Vec<QuickRow>,
+    pub locked: Vec<WorkspaceView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -89,12 +191,15 @@ pub struct ScreenView {
     pub query: String,
     pub items: Vec<ItemRow>,
     pub item: Option<ItemView>,
+    pub editor: Option<EditorView>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum Field {
     Username,
     Password,
+    Totp,
+    Concealed { section: u32, field: u32 },
 }
 
 #[uniffi::export(callback_interface)]
@@ -141,6 +246,10 @@ impl Engine {
 
     pub fn screen(&self) -> ScreenView {
         self.shared.views().screen.clone()
+    }
+
+    pub fn quick(&self) -> QuickView {
+        self.shared.views().quick.clone()
     }
 
     pub fn take_notice(&self) -> Option<String> {
@@ -191,15 +300,52 @@ impl Engine {
         self.send(Command::OpenItem(vault, item));
     }
 
-    pub fn reveal(&self, shown: bool) {
-        self.send(Command::Reveal(shown));
+    pub fn reveal(&self, field: Field, shown: bool) {
+        self.send(Command::Reveal(field, shown));
     }
 
     pub fn copy(&self, vault: String, item: String, field: Field) {
-        self.send(Command::Copy(vault, item, field));
+        self.send(Command::Copy(None, vault, item, field));
+    }
+
+    pub fn touch(&self) {
+        self.send(Command::Touch);
+    }
+
+    pub fn new_item(&self) {
+        self.send(Command::Edit(None));
+    }
+
+    pub fn edit_item(&self, vault: String, item: String) {
+        self.send(Command::Edit(Some((vault, item))));
+    }
+
+    pub fn save_item(&self, draft: Draft) {
+        self.send(Command::Save(draft));
+    }
+
+    pub fn cancel_edit(&self) {
+        self.send(Command::CancelEdit);
+    }
+
+    pub fn delete_item(&self, vault: String, item: String) {
+        self.send(Command::Delete(vault, item));
+    }
+
+    pub fn quick_search(&self, query: Option<String>) {
+        self.send(Command::Quick(query));
+    }
+
+    pub fn quick_copy(&self, workspace: String, vault: String, item: String, field: Field) {
+        self.send(Command::Copy(Some(workspace), vault, item, field));
     }
 
     pub fn confirm_owner(&self, vault: String) {
         self.send(Command::Confirm(vault));
     }
+}
+
+#[uniffi::export]
+pub fn generate_password() -> Option<String> {
+    crypto::generate_password(24).ok().map(|p| p.to_string())
 }

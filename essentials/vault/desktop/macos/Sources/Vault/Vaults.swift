@@ -28,12 +28,23 @@ struct VaultsPane: View {
                 ContentUnavailableView("No item selected", systemImage: "key")
             }
         }
+        .sheet(isPresented: Binding(
+            get: { model.screen.editor != nil },
+            set: { shown in if !shown { model.engine.cancelEdit() } }
+        )) {
+            if let editor = model.screen.editor {
+                ItemEditor(editor: editor)
+            }
+        }
         .searchable(text: $query, placement: .toolbar, prompt: "Search all vaults")
         .onChange(of: query) { _, text in model.engine.search(query: text) }
         .onAppear { query = model.screen.query }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if model.screen.syncing { ProgressView().controlSize(.small) }
+                Button { model.engine.newItem() } label: { Label("New item", systemImage: "plus") }
+                    .help("New item (⌘N)")
+                    .disabled(!model.canAddItem)
                 Button { model.engine.lock() } label: { Label("Lock", systemImage: "lock") }
                     .help("Lock (⌘L)")
             }
@@ -118,10 +129,14 @@ struct ItemList: View {
 struct ItemDetail: View {
     @Environment(AppModel.self) private var model
     let item: ItemView
+    @State private var deleting = false
 
     var body: some View {
         Form {
             Section {
+                if !item.itemType.isEmpty {
+                    Text(item.itemType).foregroundStyle(.secondary)
+                }
                 if let username = item.username {
                     LabeledContent("Username") {
                         HStack {
@@ -132,26 +147,122 @@ struct ItemDetail: View {
                     }
                 }
                 if item.hasPassword {
-                    LabeledContent("Password") {
+                    SecretRow(label: "Password", value: item.password, field: .password, item: item)
+                }
+                if let otp = item.oneTime {
+                    LabeledContent("One-time code") {
                         HStack {
-                            Text(item.password ?? "••••••••••••")
-                                .font(.body.monospaced())
-                                .textSelection(.enabled)
-                                .lineLimit(1)
+                            Text("\(otp.code.prefix(3)) \(otp.code.dropFirst(3)) · \(otp.remaining)s")
+                                .font(.body.monospacedDigit())
                             Spacer()
-                            Button(item.password == nil ? "Show" : "Hide") { model.engine.reveal(shown: item.password == nil) }
-                            Button("Copy") { model.engine.copy(vault: item.vault, item: item.id, field: .password) }
+                            Button("Copy") { model.engine.copy(vault: item.vault, item: item.id, field: .totp) }
+                        }
+                    }
+                } else if item.hasTotp {
+                    Text("This one-time password secret is not in a supported format.").foregroundStyle(.secondary)
+                }
+                ForEach(Array(item.links.enumerated()), id: \.offset) { _, link in
+                    LabeledContent(link.label) {
+                        HStack {
+                            Text(link.url).textSelection(.enabled).lineLimit(1)
+                            Spacer()
+                            if let url = URL(string: link.url), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                                Button("Open") { NSWorkspace.shared.open(url) }
+                            }
+                            Button("Copy") { model.copied(link.url) }
                         }
                     }
                 }
-                if item.username == nil && !item.hasPassword {
+                if !item.supported {
                     Text("Open this item in Vault in the browser to see the rest.").foregroundStyle(.secondary)
                 }
             } header: {
                 Text(item.title).font(.title2.weight(.semibold)).textCase(nil)
             }
+            ForEach(item.sections, id: \.index) { section in
+                Section(section.title) {
+                    ForEach(section.fields, id: \.index) { field in
+                        if field.concealed {
+                            SecretRow(label: field.label, value: field.value, field: .concealed(section: section.index, field: field.index), item: item)
+                        } else {
+                            LabeledContent(field.label) {
+                                HStack {
+                                    Text(field.value ?? "").textSelection(.enabled)
+                                    Spacer()
+                                    Button("Copy") { model.copied(field.value ?? "") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if !item.notes.isEmpty {
+                Section {
+                    Text(item.notes).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                } header: {
+                    HStack {
+                        Text("Notes")
+                        Spacer()
+                        Button("Copy") { model.copied(item.notes) }.textCase(nil)
+                    }
+                }
+            }
+            if !item.tags.isEmpty {
+                Section {
+                    LabeledContent("Tags", value: item.tags.joined(separator: ", "))
+                }
+            }
+            if let readOnly = item.readOnly {
+                Section {
+                    Label(readOnly, systemImage: "lock").foregroundStyle(.secondary)
+                }
+            }
         }
         .formStyle(.grouped)
+        .toolbar {
+            if item.editable {
+                ToolbarItemGroup {
+                    Button { model.engine.editItem(vault: item.vault, item: item.id) } label: { Label("Edit", systemImage: "pencil") }
+                        .help("Edit (⌘E)")
+                        .keyboardShortcut("e", modifiers: .command)
+                    Button(role: .destructive) { deleting = true } label: { Label("Delete", systemImage: "trash") }
+                        .help("Delete")
+                }
+            }
+        }
+        .deleteConfirmation(isPresented: $deleting) { model.engine.deleteItem(vault: item.vault, item: item.id) }
+    }
+}
+
+struct SecretRow: View {
+    @Environment(AppModel.self) private var model
+    let label: String
+    let value: String?
+    let field: Field
+    let item: ItemView
+
+    var body: some View {
+        LabeledContent(label) {
+            HStack {
+                Text(value ?? "••••••••••••")
+                    .font(.body.monospaced())
+                    .textSelection(.enabled)
+                    .lineLimit(1)
+                Spacer()
+                Button(value == nil ? "Show" : "Hide") { model.engine.reveal(field: field, shown: value == nil) }
+                Button("Copy") { model.engine.copy(vault: item.vault, item: item.id, field: field) }
+            }
+        }
+    }
+}
+
+extension View {
+    func deleteConfirmation(isPresented: Binding<Bool>, delete: @escaping () -> Void) -> some View {
+        confirmationDialog("Delete this item?", isPresented: isPresented, titleVisibility: .visible) {
+            Button("Delete item", role: .destructive, action: delete)
+        } message: {
+            Text("The item is removed from this vault for everyone. This cannot be undone.")
+        }
     }
 }
 

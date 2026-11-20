@@ -4,6 +4,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::backend::{GrantRecord, ItemRecord, VaultRecord};
+use crate::bridge::{Field, ItemKind};
+use crate::core::{apply, blank, draft, item_view};
 use crate::crypto::{Ciphertext, Error, GrantContext, Identity, ItemContext, VaultKey, random_uuid};
 use crate::device::{Access, Device, DeviceStore, Scope, Slot};
 use crate::fake::Fake;
@@ -336,6 +338,10 @@ fn a_pending_rotation_makes_the_vault_read_only() {
     let mut vaults = world.vaults(Store::memory());
     vaults.load(&mut session, &vault).unwrap();
     assert!(!vaults.items(&mut session, &vault)[0].editable);
+    let access = vaults.vaults(&mut session).pop();
+    let (listed, contents) = vaults.item(&mut session, &vault, &item).unwrap();
+    let view = item_view(listed, contents.as_ref(), &[], access.as_ref());
+    assert!(!view.editable && view.read_only.unwrap().contains("rotation"));
     assert_eq!(vaults.edit(&mut session, &vault, &item, |c| c.title = "x".into()), Err(VaultError::ReadOnly));
     assert_eq!(vaults.create(&mut session, &vault, parse_contents(login("New", "", "")).unwrap()), Err(VaultError::ReadOnly));
     assert_eq!(vaults.delete(&mut session, &vault, &item), Err(VaultError::ReadOnly));
@@ -425,4 +431,91 @@ fn a_vault_from_an_unverified_owner_opens_after_confirming() {
     assert_eq!(vaults.confirm(&mut session, &vault).unwrap(), Access::Opened);
     let items = vaults.items(&mut session, &vault);
     assert_eq!((items[0].title.as_str(), items[0].editable), ("Shared", false));
+}
+
+#[test]
+fn a_draft_edits_known_fields_and_keeps_everything_else() {
+    let world = world();
+    let (vault, key) = world.vault(&world.me, &[], "Personal");
+    let mut known = login("Server", "root", "pw-old");
+    known["custom"] = json!({ "a": 1 });
+    known["urls"] = json!([{ "label": "admin", "url": "https://admin.example", "icon": "x" }]);
+    known["sections"] = json!([{ "title": "", "fields": [
+        { "label": "PIN", "value": "1234", "concealed": true, "kind": "pin" },
+        { "label": "Host", "value": "db.example", "concealed": false },
+        { "label": "Empty", "value": "", "concealed": false }
+    ], "extra": true }]);
+    let item = world.put(&vault, &key, known);
+    let mut session = world.session();
+    let mut vaults = world.vaults(Store::memory());
+    vaults.load(&mut session, &vault).unwrap();
+
+    let (_, contents) = vaults.item(&mut session, &vault, &item).unwrap();
+    let mut edited = draft(&contents.unwrap());
+    edited.title = "  Server 2 ".into();
+    edited.password = "pw-new".into();
+    edited.urls[0].url = "https://admin2.example".into();
+    edited.sections[0].fields[0].value = "9876".into();
+    edited.tags = vec![" ops ".into(), String::new()];
+    vaults.edit(&mut session, &vault, &item, |c| apply(edited, c)).unwrap();
+
+    let saved = world.server_item(&item, &key);
+    assert_eq!((saved["title"].as_str(), saved["password"].as_str()), (Some("Server 2"), Some("pw-new")));
+    assert_eq!(saved["custom"], json!({ "a": 1 }));
+    assert_eq!(saved["urls"][0], json!({ "label": "admin", "url": "https://admin2.example", "icon": "x" }));
+    assert_eq!(saved["sections"][0]["fields"][0], json!({ "label": "PIN", "value": "9876", "concealed": true, "kind": "pin" }));
+    assert_eq!(saved["sections"][0]["extra"], true);
+    assert_eq!(saved["tags"], json!(["ops"]));
+
+    let mut note = blank();
+    let mut fresh = draft(&note);
+    fresh.title = "Wi-Fi".into();
+    fresh.kind = ItemKind::Note;
+    fresh.notes = "guest / hunter2".into();
+    apply(fresh, &mut note);
+    let created = vaults.create(&mut session, &vault, note).unwrap();
+    assert_eq!(
+        world.server_item(&created, &key),
+        json!({
+            "title": "Wi-Fi", "kind": "note", "username": "", "password": "", "url": "", "notes": "guest / hunter2", "favorite": false,
+            "type": "", "urls": [], "totp": "", "tags": [], "sections": []
+        })
+    );
+}
+
+#[test]
+fn the_item_view_holds_concealed_values_back_until_shown() {
+    let world = world();
+    let (vault, key) = world.vault(&world.me, &[], "Personal");
+    let mut known = login("Server", "root", "pw-secret");
+    known["totp"] = json!("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+    known["sections"] = json!([{ "title": "", "fields": [
+        { "label": "PIN", "value": "1234", "concealed": true },
+        { "label": "Empty", "value": "", "concealed": false },
+        { "label": "Host", "value": "db.example", "concealed": false }
+    ] }]);
+    let item = world.put(&vault, &key, known);
+    let card = world.put(&vault, &key, json!({ "title": "Card", "kind": "card", "number": "4111" }));
+    let mut session = world.session();
+    let mut vaults = world.vaults(Store::memory());
+    vaults.load(&mut session, &vault).unwrap();
+    let access = vaults.vaults(&mut session).pop();
+
+    let (listed, contents) = vaults.item(&mut session, &vault, &item).unwrap();
+    let hidden = item_view(listed.clone(), contents.as_ref(), &[], access.as_ref());
+    assert!(!format!("{hidden:?}").contains("pw-secret") && !format!("{hidden:?}").contains("1234") && !format!("{hidden:?}").contains("GEZD"));
+    assert!(hidden.has_password && hidden.has_totp && hidden.editable && hidden.read_only.is_none());
+    assert_eq!(hidden.links[0].url, "https://example.com");
+    assert_eq!(hidden.sections[0].title, "Details");
+    let fields: Vec<_> = hidden.sections[0].fields.iter().map(|f| (f.index, f.value.as_deref())).collect();
+    assert_eq!(fields, [(0, None), (2, Some("db.example"))]);
+    assert_eq!(vaults.copy(&mut session, &vault, &item, Secret::Field { section: 0, field: 0 }).unwrap().as_str(), "1234");
+
+    let shown = item_view(listed, contents.as_ref(), &[Field::Password, Field::Concealed { section: 0, field: 0 }], access.as_ref());
+    assert_eq!(shown.password.as_deref(), Some("pw-secret"));
+    assert_eq!(shown.sections[0].fields[0].value.as_deref(), Some("1234"));
+
+    let (listed, contents) = vaults.item(&mut session, &vault, &card).unwrap();
+    let unknown = item_view(listed, contents.as_ref(), &[], access.as_ref());
+    assert!(!unknown.supported && !unknown.editable && unknown.read_only.is_some());
 }

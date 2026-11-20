@@ -13,7 +13,9 @@ final class AppModel {
 
     var account: AccountView
     var screen: ScreenView
+    var quick: QuickView
     var notice: String?
+    @ObservationIgnored private var quickAccess: QuickAccess?
     private var noticeSerial = 0
 
     init() {
@@ -26,9 +28,11 @@ final class AppModel {
         biometrics = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         account = engine.account()
         screen = engine.screen()
+        quick = engine.quick()
         bridge.model = self
         engine.listen(listener: bridge)
         observe()
+        quickAccess = QuickAccess(model: self)
     }
 
     private static var accessGroup: String? {
@@ -42,11 +46,17 @@ final class AppModel {
         account.workspaces.first { $0.id == account.current }?.name ?? ""
     }
 
+    var canAddItem: Bool {
+        screen.vaults.first { $0.id == screen.selected }?.editable ?? false
+    }
+
     func refresh() {
         let account = engine.account()
         if self.account != account { self.account = account }
         let screen = engine.screen()
         if self.screen != screen { self.screen = screen }
+        let quick = engine.quick()
+        if self.quick != quick { self.quick = quick }
         if let text = engine.takeNotice() { say(text) }
     }
 

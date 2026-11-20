@@ -61,6 +61,7 @@ pub struct VaultView {
     pub id: String,
     pub name: String,
     pub editable: bool,
+    pub rotating: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,6 +77,7 @@ pub struct Listed {
 pub enum Secret {
     Username,
     Password,
+    Totp,
     Field { section: usize, field: usize },
 }
 
@@ -309,7 +311,12 @@ impl<S: DeviceStore> Vaults<S> {
         let me = &self.scope.person;
         self.open
             .iter()
-            .map(|(id, opened)| VaultView { id: id.clone(), name: opened.name.clone(), editable: editable(&opened.held.vault, me) })
+            .map(|(id, opened)| VaultView {
+                id: id.clone(),
+                name: opened.name.clone(),
+                editable: editable(&opened.held.vault, me),
+                rotating: opened.held.vault.rotation_required || opened.held.vault.pending_key_version.is_some(),
+            })
             .collect()
     }
 
@@ -322,6 +329,19 @@ impl<S: DeviceStore> Vaults<S> {
         };
         let can = editable(&opened.held.vault, &self.scope.person);
         opened.entries.iter().map(|(id, entry)| listed(vault, id, entry, can)).collect()
+    }
+
+    pub fn item(&mut self, session: &mut Session, vault: &str, item: &str) -> Option<(Listed, Option<Contents>)> {
+        if !self.unlocked(session) {
+            return None;
+        }
+        let opened = self.open.get(vault)?;
+        let entry = opened.entries.get(item)?;
+        let contents = match entry {
+            Entry::Item(_, contents) => Some(contents.as_ref().clone()),
+            _ => None,
+        };
+        Some((listed(vault, item, entry, editable(&opened.held.vault, &self.scope.person)), contents))
     }
 
     pub fn search(&mut self, session: &mut Session, query: &str) -> Vec<Listed> {
@@ -351,6 +371,7 @@ impl<S: DeviceStore> Vaults<S> {
         let value = match secret {
             Secret::Username => &contents.username,
             Secret::Password => &contents.password,
+            Secret::Totp => &contents.totp,
             Secret::Field { section, field } => &contents.sections.get(section).and_then(|s| s.fields.get(field)).ok_or(VaultError::NotFound)?.value,
         };
         Ok(Zeroizing::new(value.clone()))

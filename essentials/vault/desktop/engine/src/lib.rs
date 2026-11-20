@@ -21,6 +21,9 @@ mod session_tests;
 mod store;
 #[cfg(test)]
 mod tests;
+mod totp;
+#[cfg(test)]
+mod totp_tests;
 mod vaults;
 #[cfg(test)]
 mod vaults_tests;

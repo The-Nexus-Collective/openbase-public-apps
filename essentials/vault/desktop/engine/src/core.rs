@@ -2,22 +2,28 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use openbase_desktop::{ApiError, AppClient, Desktop};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
-use crate::bridge::{AccountView, Config, Field, ItemRow, ItemView, Listener, LockState, Phase, ScreenView, VaultRow, VaultStatus, WorkspaceView};
+use crate::bridge::{
+    AccountView, Config, Draft, EditorView, Field, FieldDraft, FieldView, ItemKind, ItemRow, ItemView, LinkView, Listener, LockState, OneTimeCode,
+    Phase, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, VaultRow, VaultStatus, WorkspaceView,
+};
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
+use crate::item::{Contents, Kind};
 use crate::local::Local;
 use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
 use crate::store::Store;
-use crate::vaults::{Report, Secret, VaultError, Vaults};
+use crate::totp::{self, Totp};
+use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults};
 
 const CANCELLED: i32 = -128;
+const QUICK_ROWS: usize = 100;
 
 pub enum Command {
     Listen(Box<dyn Listener>),
@@ -32,9 +38,15 @@ pub enum Command {
     SelectVault(String),
     Search(String),
     OpenItem(String, String),
-    Reveal(bool),
-    Copy(String, String, Field),
+    Reveal(Field, bool),
+    Copy(Option<String>, String, String, Field),
     Confirm(String),
+    Touch,
+    Edit(Option<(String, String)>),
+    Save(Draft),
+    CancelEdit,
+    Delete(String, String),
+    Quick(Option<String>),
 }
 
 pub enum Input {
@@ -46,6 +58,7 @@ pub enum Input {
 pub struct Views {
     pub account: AccountView,
     pub screen: ScreenView,
+    pub quick: QuickView,
     pub notice: Option<String>,
 }
 
@@ -54,6 +67,7 @@ impl Default for Views {
         Views {
             account: AccountView { phase: Phase::Starting, person: None, workspaces: Vec::new(), current: None },
             screen: screen(LockState::Loading),
+            quick: QuickView::default(),
             notice: None,
         }
     }
@@ -82,7 +96,163 @@ fn screen(state: LockState) -> ScreenView {
         query: String::new(),
         items: Vec::new(),
         item: None,
+        editor: None,
     }
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+fn item_kind(kind: Kind) -> ItemKind {
+    match kind {
+        Kind::Login => ItemKind::Login,
+        Kind::Note => ItemKind::Note,
+    }
+}
+
+pub(crate) fn blank() -> Contents {
+    Contents {
+        title: String::new(),
+        kind: Kind::Login,
+        username: String::new(),
+        password: String::new(),
+        url: String::new(),
+        notes: String::new(),
+        favorite: false,
+        item_type: String::new(),
+        urls: Vec::new(),
+        totp: String::new(),
+        tags: Vec::new(),
+        sections: Vec::new(),
+        extra: Map::new(),
+    }
+}
+
+pub(crate) fn draft(contents: &Contents) -> Draft {
+    Draft {
+        title: contents.title.clone(),
+        kind: item_kind(contents.kind),
+        username: contents.username.clone(),
+        password: contents.password.clone(),
+        url: contents.url.clone(),
+        urls: contents.urls.iter().map(|link| LinkView { label: link.label.clone(), url: link.url.clone() }).collect(),
+        totp: contents.totp.clone(),
+        sections: contents
+            .sections
+            .iter()
+            .map(|section| SectionDraft {
+                title: section.title.clone(),
+                fields: section
+                    .fields
+                    .iter()
+                    .map(|f| FieldDraft { label: f.label.clone(), value: f.value.clone(), concealed: f.concealed })
+                    .collect(),
+            })
+            .collect(),
+        notes: contents.notes.clone(),
+        tags: contents.tags.clone(),
+        favorite: contents.favorite,
+    }
+}
+
+pub(crate) fn apply(draft: Draft, contents: &mut Contents) {
+    contents.title = draft.title.trim().into();
+    contents.kind = match draft.kind {
+        ItemKind::Login => Kind::Login,
+        ItemKind::Note => Kind::Note,
+    };
+    contents.username = draft.username;
+    contents.password = draft.password;
+    contents.url = draft.url;
+    contents.totp = draft.totp;
+    contents.notes = draft.notes;
+    contents.tags = draft.tags.into_iter().map(|tag| tag.trim().to_string()).filter(|tag| !tag.is_empty()).collect();
+    contents.favorite = draft.favorite;
+    for (link, edited) in contents.urls.iter_mut().zip(draft.urls) {
+        link.url = edited.url;
+    }
+    for (section, edited) in contents.sections.iter_mut().zip(draft.sections) {
+        for (field, edited) in section.fields.iter_mut().zip(edited.fields) {
+            field.value = edited.value;
+        }
+    }
+}
+
+fn read_only(supported: bool, vault: Option<&VaultView>) -> Option<String> {
+    match vault {
+        _ if !supported => Some("Vault for Mac can't change this kind of item. Open it in Vault in the browser.".into()),
+        Some(vault) if vault.editable => None,
+        Some(vault) if vault.rotating => Some("Changes are paused until the vault key rotation is finished in Vault in the browser.".into()),
+        _ => Some("You can view this vault but not change it.".into()),
+    }
+}
+
+pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Field], vault: Option<&VaultView>) -> ItemView {
+    let read_only = read_only(contents.is_some(), vault);
+    let mut view = ItemView {
+        vault: listed.vault,
+        id: listed.item,
+        title: listed.title,
+        supported: contents.is_some(),
+        kind: ItemKind::Login,
+        item_type: String::new(),
+        username: None,
+        has_password: false,
+        password: None,
+        has_totp: false,
+        one_time: None,
+        links: Vec::new(),
+        sections: Vec::new(),
+        notes: String::new(),
+        tags: Vec::new(),
+        favorite: false,
+        editable: listed.editable && read_only.is_none(),
+        read_only,
+    };
+    let Some(c) = contents else { return view };
+    view.kind = item_kind(c.kind);
+    view.item_type = c.item_type.clone();
+    view.username = Some(c.username.clone()).filter(|u| !u.is_empty());
+    view.has_password = !c.password.is_empty();
+    view.password = Some(c.password.clone()).filter(|p| !p.is_empty() && shown.contains(&Field::Password));
+    view.has_totp = !c.totp.is_empty();
+    let website = Some(LinkView { label: "Website".into(), url: c.url.clone() });
+    view.links = website
+        .into_iter()
+        .chain(
+            c.urls
+                .iter()
+                .map(|link| LinkView { label: if link.label.is_empty() { "Website".into() } else { link.label.clone() }, url: link.url.clone() }),
+        )
+        .filter(|link| !link.url.is_empty())
+        .collect();
+    view.sections = c
+        .sections
+        .iter()
+        .enumerate()
+        .map(|(s, section)| SectionView {
+            index: s as u32,
+            title: if section.title.is_empty() { "Details".into() } else { section.title.clone() },
+            fields: section
+                .fields
+                .iter()
+                .enumerate()
+                .filter(|(_, field)| !field.value.is_empty())
+                .map(|(f, field)| FieldView {
+                    index: f as u32,
+                    label: field.label.clone(),
+                    concealed: field.concealed,
+                    value: (!field.concealed || shown.contains(&Field::Concealed { section: s as u32, field: f as u32 }))
+                        .then(|| field.value.clone()),
+                })
+                .collect(),
+        })
+        .collect();
+    view.notes = c.notes.clone();
+    view.tags = c.tags.clone();
+    view.favorite = c.favorite;
+    view
 }
 
 pub fn keychain_message(code: i32) -> String {
@@ -147,6 +317,9 @@ struct Space {
     selected: Option<String>,
     query: String,
     item: Option<ItemView>,
+    shown: Vec<Field>,
+    totp: Option<Totp>,
+    editor: Option<EditorView>,
 }
 
 impl Space {
@@ -172,7 +345,7 @@ impl Space {
             Ok(Access::NeedsVerification { owner, .. } | Access::KeyChanged { owner, .. }) => format!("Shared by {}", self.owner(owner)),
             _ => "Vault that could not be opened".into(),
         };
-        VaultRow { id: id.into(), name, status: self.status(outcome) }
+        VaultRow { id: id.into(), name, status: self.status(outcome), editable: false }
     }
 
     fn record(&mut self, report: Report) {
@@ -242,9 +415,7 @@ impl Space {
         let Some(session) = self.session.as_mut() else { return Ok(()) };
         let report = self.vaults.sync(session).map_err(|e| message(&e))?;
         self.record(report);
-        if let Some(item) = self.item.take() {
-            self.open_item(item.vault, item.id, item.password.is_some());
-        }
+        self.reopen();
         Ok(())
     }
 
@@ -254,29 +425,116 @@ impl Space {
         }
     }
 
-    fn open_item(&mut self, vault: String, item: String, reveal: bool) {
+    fn open_item(&mut self, vault: String, item: String) {
         self.item = None;
+        self.totp = None;
         let Some(session) = self.session.as_mut() else { return };
-        let Some(listed) = self.vaults.items(session, &vault).into_iter().find(|listed| listed.item == item) else { return };
-        let username = self.vaults.copy(session, &vault, &item, Secret::Username).ok().filter(|u| !u.is_empty());
-        let password = self.vaults.copy(session, &vault, &item, Secret::Password).ok().filter(|p| !p.is_empty());
-        self.item = Some(ItemView {
-            vault,
-            id: item,
-            title: listed.title,
-            username: username.map(|u| u.to_string()),
-            has_password: password.is_some(),
-            password: password.filter(|_| reveal).map(|p| p.to_string()),
-        });
+        let Some((listed, contents)) = self.vaults.item(session, &vault, &item) else { return };
+        let access = self.vaults.vaults(session).into_iter().find(|v| v.id == vault);
+        self.totp = contents.as_ref().and_then(|c| totp::parse(&c.totp));
+        self.item = Some(item_view(listed, contents.as_ref(), &self.shown, access.as_ref()));
+    }
+
+    fn reopen(&mut self) {
+        if let Some(item) = self.item.take() {
+            self.open_item(item.vault, item.id);
+        }
     }
 
     fn copy(&mut self, vault: &str, item: &str, field: Field) -> Result<Zeroizing<String>, String> {
         let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
-        let secret = match field {
-            Field::Username => Secret::Username,
-            Field::Password => Secret::Password,
+        let (secret, empty) = match field {
+            Field::Username => (Secret::Username, "This item has no username"),
+            Field::Password => (Secret::Password, "This item has no password"),
+            Field::Totp => (Secret::Totp, "This item has no one-time password"),
+            Field::Concealed { section, field } => (Secret::Field { section: section as usize, field: field as usize }, "This field is empty"),
         };
-        self.vaults.copy(session, vault, item, secret).map_err(|e| message(&e))
+        let value = self.vaults.copy(session, vault, item, secret).map_err(|e| message(&e))?;
+        if value.is_empty() {
+            return Err(empty.into());
+        }
+        if field != Field::Totp {
+            return Ok(value);
+        }
+        let code = totp::parse(&value).and_then(|t| t.code(now())).ok_or("This one-time password secret is not in a supported format.")?;
+        Ok(Zeroizing::new(code.0))
+    }
+
+    fn edit(&mut self, target: Option<(String, String)>) {
+        let Some(session) = self.session.as_mut() else { return };
+        let (vault, item, contents) = match target {
+            Some((vault, item)) => match self.vaults.item(session, &vault, &item) {
+                Some((listed, Some(contents))) if listed.editable => (vault, Some(item), contents),
+                _ => return,
+            },
+            None => match self.selected.clone() {
+                Some(vault) if self.vaults.vaults(session).iter().any(|v| v.id == vault && v.editable) => (vault, None, blank()),
+                _ => return,
+            },
+        };
+        self.editor = Some(EditorView { vault, item, draft: draft(&contents), saving: false, problem: None });
+    }
+
+    fn save(&mut self, draft: Draft) {
+        let Some(editor) = self.editor.clone() else { return };
+        let Some(session) = self.session.as_mut() else { return };
+        let result = if draft.title.trim().is_empty() {
+            Err("Give the item a title".to_string())
+        } else {
+            match &editor.item {
+                Some(item) => self.vaults.edit(session, &editor.vault, item, |contents| apply(draft, contents)),
+                None => {
+                    let mut contents = blank();
+                    apply(draft, &mut contents);
+                    self.vaults.create(session, &editor.vault, contents)
+                }
+            }
+            .map_err(|e| message(&e))
+        };
+        match result {
+            Ok(id) => {
+                self.editor = None;
+                self.shown.clear();
+                self.open_item(editor.vault, id);
+            }
+            Err(problem) => {
+                if let Some(editor) = self.editor.as_mut() {
+                    editor.saving = false;
+                    editor.problem = Some(problem);
+                }
+                self.reopen();
+            }
+        }
+    }
+
+    fn delete(&mut self, vault: &str, item: &str) -> Result<(), String> {
+        let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
+        let deleted = self.vaults.delete(session, vault, item).map_err(|e| message(&e));
+        if deleted.is_ok() {
+            self.editor = None;
+            self.item = None;
+            self.totp = None;
+        }
+        self.reopen();
+        deleted
+    }
+
+    fn quick(&mut self, query: &str, workspace: &WorkspaceView) -> Vec<QuickRow> {
+        let Some(session) = self.session.as_mut() else { return Vec::new() };
+        let names: BTreeMap<String, String> = self.vaults.vaults(session).into_iter().map(|v| (v.id, v.name)).collect();
+        self.vaults
+            .search(session, query.trim())
+            .into_iter()
+            .map(|l| QuickRow {
+                workspace: workspace.id.clone(),
+                workspace_name: workspace.name.clone(),
+                vault_name: names.get(&l.vault).cloned().unwrap_or_default(),
+                vault: l.vault,
+                id: l.item,
+                title: l.title,
+                detail: l.detail,
+            })
+            .collect()
     }
 
     fn confirm(&mut self, vault: &str) -> Result<(), String> {
@@ -301,6 +559,9 @@ impl Space {
         self.vaults.lock();
         self.outcomes.clear();
         self.item = None;
+        self.shown.clear();
+        self.totp = None;
+        self.editor = None;
         self.syncing = false;
         if matches!(self.state, LockState::Unlocked | LockState::Unlocking) {
             self.state = LockState::Locked;
@@ -321,8 +582,12 @@ impl Space {
         view.syncing = self.syncing;
         view.query = self.query.clone();
         let Some(session) = self.session.as_mut() else { return view };
-        let mut rows: Vec<VaultRow> =
-            self.vaults.vaults(session).into_iter().map(|v| VaultRow { id: v.id, name: v.name, status: VaultStatus::Open }).collect();
+        let mut rows: Vec<VaultRow> = self
+            .vaults
+            .vaults(session)
+            .into_iter()
+            .map(|v| VaultRow { id: v.id, name: v.name, status: VaultStatus::Open, editable: v.editable })
+            .collect();
         rows.sort_by_key(|row| row.name.to_lowercase());
         if !self.selected.as_ref().is_some_and(|selected| rows.iter().any(|row| &row.id == selected) || self.outcomes.contains_key(selected)) {
             self.selected = rows.first().map(|row| row.id.clone());
@@ -337,7 +602,11 @@ impl Space {
         view.vaults = rows;
         view.selected = self.selected.clone();
         view.items = items.into_iter().map(|l| ItemRow { vault: l.vault, id: l.item, title: l.title, detail: l.detail }).collect();
-        view.item = self.item.clone();
+        view.item = self.item.clone().map(|mut item| {
+            item.one_time = self.totp.as_ref().and_then(|t| t.code(now())).map(|(code, remaining)| OneTimeCode { code, remaining });
+            item
+        });
+        view.editor = self.editor.clone();
         view
     }
 }
@@ -354,6 +623,7 @@ struct Core {
     current: Option<String>,
     unavailable: Option<String>,
     spaces: BTreeMap<String, Space>,
+    quick: Option<String>,
     notify: bool,
 }
 
@@ -399,6 +669,7 @@ impl Core {
             current: None,
             unavailable: None,
             spaces: BTreeMap::new(),
+            quick: None,
             notify: false,
         }
     }
@@ -488,6 +759,9 @@ impl Core {
             selected: None,
             query: String::new(),
             item: None,
+            shown: Vec::new(),
+            totp: None,
+            editor: None,
         })
     }
 
@@ -543,6 +817,8 @@ impl Core {
                     space.touch();
                     space.selected = Some(vault);
                     space.item = None;
+                    space.totp = None;
+                    space.shown.clear();
                 }
             }
             Command::Search(query) => {
@@ -554,18 +830,23 @@ impl Core {
             Command::OpenItem(vault, item) => {
                 if let Some(space) = self.space() {
                     space.touch();
-                    space.open_item(vault, item, false);
+                    if space.item.as_ref().is_none_or(|open| open.vault != vault || open.id != item) {
+                        space.shown.clear();
+                    }
+                    space.open_item(vault, item);
                 }
             }
-            Command::Reveal(shown) => {
-                if let Some(space) = self.space()
-                    && let Some(item) = space.item.take()
-                {
+            Command::Reveal(field, shown) => {
+                if let Some(space) = self.space() {
                     space.touch();
-                    space.open_item(item.vault, item.id, shown);
+                    space.shown.retain(|f| *f != field);
+                    if shown {
+                        space.shown.push(field);
+                    }
+                    space.reopen();
                 }
             }
-            Command::Copy(vault, item, field) => match self.space().map(|space| space.copy(&vault, &item, field)) {
+            Command::Copy(workspace, vault, item, field) => match self.space_for(workspace).map(|space| space.copy(&vault, &item, field)) {
                 Some(Ok(value)) => {
                     if let Some(listener) = &self.listener {
                         listener.clipboard(value.to_string());
@@ -579,7 +860,75 @@ impl Core {
                     self.say(e);
                 }
             }
+            Command::Touch => {
+                if let Some(space) = self.space() {
+                    space.touch();
+                }
+            }
+            Command::Edit(target) => {
+                if let Some(space) = self.space() {
+                    space.edit(target);
+                }
+            }
+            Command::Save(draft) => self.save(draft),
+            Command::CancelEdit => {
+                if let Some(space) = self.space() {
+                    space.editor = None;
+                }
+            }
+            Command::Delete(vault, item) => {
+                if let Some(Err(e)) = self.space().map(|space| space.delete(&vault, &item)) {
+                    self.say(e);
+                }
+            }
+            Command::Quick(query) => {
+                if query.is_some() {
+                    for space in self.spaces.values_mut() {
+                        space.touch();
+                    }
+                }
+                self.quick = query;
+            }
         }
+    }
+
+    fn space_for(&mut self, workspace: Option<String>) -> Option<&mut Space> {
+        match workspace {
+            Some(tenant) => self.spaces.get_mut(&tenant),
+            None => self.space(),
+        }
+    }
+
+    fn save(&mut self, draft: Draft) {
+        let Some(editor) = self.space().and_then(|space| space.editor.as_mut()) else { return };
+        if editor.saving {
+            return;
+        }
+        editor.saving = true;
+        editor.problem = None;
+        editor.draft = draft.clone();
+        self.publish();
+        if let Some(space) = self.space() {
+            space.save(draft);
+        }
+    }
+
+    fn quick_view(&mut self) -> QuickView {
+        let Some(query) = self.quick.clone() else { return QuickView::default() };
+        let mut view = QuickView { query, items: Vec::new(), locked: Vec::new() };
+        if self.phase != Phase::Ready {
+            return view;
+        }
+        for w in self.desktop.workspaces() {
+            let workspace = WorkspaceView { id: w.tenant_id, name: w.name };
+            match self.spaces.get_mut(&workspace.id).filter(|space| space.session.is_some()) {
+                Some(space) => view.items.extend(space.quick(&view.query, &workspace)),
+                None => view.locked.push(workspace),
+            }
+        }
+        view.items.sort_by_key(|row| row.title.to_lowercase());
+        view.items.truncate(QUICK_ROWS);
+        view
     }
 
     fn sign_in(&mut self) {
@@ -702,11 +1051,13 @@ impl Core {
     fn publish(&mut self) {
         let account = self.account();
         let screen = self.screen();
+        let quick = self.quick_view();
         let changed = {
             let mut views = self.shared.views();
-            let changed = views.account != account || views.screen != screen;
+            let changed = views.account != account || views.screen != screen || views.quick != quick;
             views.account = account;
             views.screen = screen;
+            views.quick = quick;
             changed
         };
         if (changed || self.notify)
