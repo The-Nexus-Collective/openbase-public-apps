@@ -158,7 +158,7 @@ function SlackForm({ view }: { view: ViewRow }) {
             {view.view.close?.text || t('close')}
           </Button>
           {view.view.submit && (
-            <Button type="submit" loading={view.status === 'submitting' || submit.loading} onPress={() => void send()}>
+            <Button type="submit" loading={view.status === 'submitting' || submit.loading}>
               {view.view.submit.text || t('send')}
             </Button>
           )}
