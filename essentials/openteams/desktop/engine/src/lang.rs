@@ -58,6 +58,14 @@ pub fn t() -> &'static Texts {
     current().texts()
 }
 
+pub fn plural(lang: Lang, n: u32) -> &'static str {
+    if n == 1 {
+        return "one";
+    }
+    let (ones, tens) = (n % 10, n % 100);
+    if lang == Lang::Pl && (2..=4).contains(&ones) && !(12..=14).contains(&tens) { "few" } else { "other" }
+}
+
 /// A text with its `{name}` places filled.
 pub fn fill(template: &str, values: &[(&str, &str)]) -> String {
     values.iter().fold(template.to_string(), |text, (name, value)| text.replace(&format!("{{{name}}}"), value))
@@ -437,6 +445,15 @@ mod tests {
             for (en, other) in texts(Lang::En).into_iter().zip(texts(lang)) {
                 assert_eq!(places(en), places(other), "{lang:?}: {other}");
             }
+        }
+    }
+
+    #[test]
+    fn only_polish_has_a_few_form() {
+        let forms = |lang| [1, 2, 4, 5, 12, 14, 22, 25, 112, 0].map(|n| plural(lang, n));
+        assert_eq!(forms(Lang::Pl), ["one", "few", "few", "other", "other", "other", "few", "other", "other", "other"]);
+        for lang in [Lang::En, Lang::De, Lang::Nb] {
+            assert_eq!(forms(lang), ["one", "other", "other", "other", "other", "other", "other", "other", "other", "other"]);
         }
     }
 

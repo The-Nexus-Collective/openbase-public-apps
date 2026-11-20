@@ -1,6 +1,6 @@
 # OpenTeams for iPhone and iPad: SwiftUI for the shell, UIKit for the message list and the
-# composer, on the same Rust engine as the desktop apps (../engine). `../build.sh ios` and
-# `../build.sh ios-simulator` build the engine, generate its Swift bindings into Engine/, set the
+# composer, on the same Rust engine as the desktop apps (../desktop/engine). `build.sh ios` and
+# `build.sh ios-simulator` build the engine, generate its Swift bindings into Engine/, set the
 # variables below and generate the Xcode project with XcodeGen.
 #
 #   OPENTEAMS_IOS_BUNDLE          bundle identifier (the share extension appends .share)

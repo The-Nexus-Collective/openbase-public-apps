@@ -309,7 +309,7 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
     }
 
     private func editLast() {
-        guard let conv, let last = conv.messages.last(where: { $0.mine && !$0.deleted && !$0.notice && !$0.pending }) else { return }
+        guard let conv, let id = conv.lastMine, let last = conv.messages.last(where: { $0.id == id }) else { return }
         composer.beginEditing(last)
     }
 

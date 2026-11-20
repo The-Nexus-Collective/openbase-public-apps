@@ -11,15 +11,8 @@ func L(_ key: String, _ values: String...) -> String {
 /// A word that changes with a count, as `key|one`, `key|few` and `key|other`, with the count
 /// in the place `%@`. Only Polish uses `few`; the others keep it equal to `other`.
 func L(count: Int, _ key: String) -> String {
-    L("\(key)|\(pluralForm(count))", String(count))
+    L("\(key)|\(pluralForm(count: UInt32(clamping: count)))", String(count))
 }
 
 /// The language the app speaks, as the engine is told to speak it too.
 var appLanguage: String { Bundle.main.preferredLocalizations.first ?? "en" }
-
-private func pluralForm(_ n: Int) -> String {
-    if n == 1 { return "one" }
-    guard appLanguage.hasPrefix("pl") else { return "other" }
-    let (ones, tens) = (n % 10, n % 100)
-    return (2...4).contains(ones) && !(12...14).contains(tens) ? "few" : "other"
-}

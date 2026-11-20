@@ -456,7 +456,7 @@ internal sealed class Composer : UserControl
                     return;
             }
         }
-        if (e.Key == VirtualKey.Up && box.Text.Length == 0 && Model.Current is { } m && (thread ? m.Thread : m.Conversation)?.LastMine() is string last)
+        if (e.Key == VirtualKey.Up && box.Text.Length == 0 && Model.Current is { } m && (thread ? m.Thread : m.Conversation)?.LastMine is string last)
         {
             m.Edit(last);
             e.Handled = true;

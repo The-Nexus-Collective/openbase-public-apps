@@ -41,7 +41,7 @@ use serde_json::{Value, json};
 use crate::assistant::Ask;
 use crate::core::{Command, Input, Shared};
 pub use crate::transfer::{Header, NewFile, UploadJob};
-use crate::view::{AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, SearchView, SidebarView};
+use crate::view::{AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, SearchView, SidebarView, Span};
 
 uniffi::setup_scaffolding!();
 
@@ -533,6 +533,16 @@ impl Engine {
 #[uniffi::export]
 pub fn set_language(tag: String) {
     lang::set(&tag);
+}
+
+#[uniffi::export]
+pub fn plural_form(count: u32) -> String {
+    lang::plural(lang::current(), count).into()
+}
+
+#[uniffi::export]
+pub fn markup(spans: Vec<Span>) -> String {
+    view::markup(&spans)
 }
 
 #[uniffi::export]

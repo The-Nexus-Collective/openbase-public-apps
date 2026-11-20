@@ -53,15 +53,7 @@ internal static partial class Words
 
     /// A word that changes with a count, as `key|one`, `key|few` and `key|other`, with the count
     /// in the place `%@`. Only Polish uses `few`; the others keep it equal to `other`.
-    public static string L(int count, string key) => L($"{key}|{PluralForm(count)}", count.ToString());
-
-    private static string PluralForm(int n)
-    {
-        if (n == 1) return "one";
-        if (Language != "pl") return "other";
-        var (ones, tens) = (n % 10, n % 100);
-        return ones is >= 2 and <= 4 && tens is not (>= 12 and <= 14) ? "few" : "other";
-    }
+    public static string L(int count, string key) => L($"{key}|{uniffi.openteams_engine.OpenteamsEngineMethods.PluralForm((uint)Math.Max(count, 0))}", count.ToString());
 
     [GeneratedRegex(@"%(?:(\d+)\$)?@")]
     private static partial Regex Place();

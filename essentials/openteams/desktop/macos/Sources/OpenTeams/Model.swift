@@ -203,34 +203,9 @@ extension Color {
     }
 }
 
-extension Span {
-    /// The span as the composer holds it (mentions and links in the app's markup), for editing.
-    var raw: String {
-        switch kind {
-        case .text, .everyone, .match: return text
-        case .bold: return "**\(text)**"
-        case .italic: return "_\(text)_"
-        case .strike: return "~~\(text)~~"
-        case .code: return "`\(text)`"
-        case .codeBlock: return "```\n\(text)\n```"
-        case .quote: return "> "
-        case .bullet: return "- "
-        case .mention, .mentionMe: return "@[\(text.hasPrefix("@") ? String(text.dropFirst()) : text)](person:\(target))"
-        case .link: return text == target ? target : "[\(text)](\(target))"
-        case .break: return "\n"
-        }
-    }
-}
-
 extension MessageView {
-    var raw: String { spans.map(\.raw).joined() }
-
     var pending: Bool {
         if case .delivered = delivery { return false }
         return true
     }
-}
-
-extension ConversationView {
-    var lastMine: String? { messages.last { $0.mine && !$0.deleted && !$0.notice && !$0.pending }?.id }
 }

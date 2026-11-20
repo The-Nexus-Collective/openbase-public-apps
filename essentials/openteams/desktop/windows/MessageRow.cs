@@ -286,7 +286,7 @@ internal sealed class MessageRow : UserControl
     {
         editing = true;
         toolbar?.Show(false);
-        var box = new TextBox { Text = m.Raw(), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 240 };
+        var box = new TextBox { Text = OpenteamsEngineMethods.Markup(m.Spans), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 240 };
         var save = new Button { Content = L("Save"), Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
         var cancel = new Button { Content = L("Cancel") };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };

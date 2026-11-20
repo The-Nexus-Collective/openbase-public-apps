@@ -77,6 +77,7 @@ fn a_busy_channel_pages_and_a_sent_message_comes_back() {
             .filter(|m| m.mine && m.delivery == Delivery::Delivered && m.spans.iter().any(|s| s.text == "alle"))
     });
     assert_eq!(sent.key, pending.key, "the row stays the same row once delivered");
+    assert_eq!(engine.conversation().and_then(|c| c.last_mine), Some(sent.id.clone()), "the sent message is the one Up edits");
     engine.react(sent.id.clone(), "🎉".into());
     until(&engine, &rx, "the reaction", |e| {
         e.conversation()

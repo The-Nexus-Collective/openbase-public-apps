@@ -163,24 +163,7 @@ internal static class Views
 {
     public static bool Pending(this MessageView m) => m.Delivery is not Delivery.Delivered;
 
-    /// The text as the composer holds it (mentions and links in the app's markup), for editing.
-    public static string Raw(this MessageView m) => string.Concat(m.Spans.Select(s => s.Kind switch
-    {
-        SpanKind.Bold => $"**{s.Text}**",
-        SpanKind.Italic => $"_{s.Text}_",
-        SpanKind.Strike => $"~~{s.Text}~~",
-        SpanKind.Code => $"`{s.Text}`",
-        SpanKind.CodeBlock => $"```\n{s.Text}\n```",
-        SpanKind.Quote => "> ",
-        SpanKind.Bullet => "- ",
-        SpanKind.Mention or SpanKind.MentionMe => $"@[{s.Text.TrimStart('@')}](person:{s.Target})",
-        SpanKind.Link => s.Text == s.Target ? s.Target : $"[{s.Text}]({s.Target})",
-        SpanKind.Break => "\n",
-        _ => s.Text,
-    }));
-
     /// What a message row draws, as one string: rows whose signature did not change are kept.
-    public static string? LastMine(this ConversationView c) => c.Messages.LastOrDefault(m => m.Mine && !m.Deleted && !m.Notice && !m.Pending())?.Id;
 
     public static string Signature(this MessageView m) => string.Join('\u0001',
         m.Id, m.Author.Name, m.Bot, m.Time, m.Day, m.UnreadAbove, m.Compact, m.Edited, m.Deleted, m.Pinned, m.Marked,

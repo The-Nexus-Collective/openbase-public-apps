@@ -554,8 +554,8 @@ struct MessageRow: View, Equatable {
 
     @ViewBuilder private var content: some View {
         if editing {
-            EditBox(text: message.raw, save: { new in
-                if new != message.raw { model.engine.edit(message: message.id, text: new) }
+            EditBox(text: markup(spans: message.spans), save: { new in
+                if new != markup(spans: message.spans) { model.engine.edit(message: message.id, text: new) }
                 model.editing = nil
             }, cancel: { model.editing = nil })
         } else if message.deleted {

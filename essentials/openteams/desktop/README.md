@@ -11,7 +11,7 @@ so scrolling, text, menus, focus, accessibility and transitions are the system's
 - **macOS**: SwiftUI and AppKit (`macos/`), macOS 14 or later.
 - **Windows**: WinUI 3 with Mica (`windows/`), Windows 10 1809 or later.
 - **iPhone and iPad**: SwiftUI for the shell, UIKit for the message list and the composer
-  (`ios/`), iOS 17 or later. Built with Xcode and uploaded to App Store Connect directly (no Expo).
+  (`../ios/`), iOS 17 or later. Built with Xcode and uploaded to App Store Connect directly (no Expo).
 
 The apps only draw what the engine hands them and tell it what the person did. The engine
 (`engine/`, exposed through [UniFFI](https://mozilla.github.io/uniffi-rs/)) runs on its own thread,
@@ -91,9 +91,9 @@ from start to first frame and the late frames while it scrolls through the open 
 The apps speak English, German, Polish and Norwegian (Bokmål), whichever the system asks for first,
 and English otherwise. Each app keeps its words in tables keyed by the English text and looks them
 up with `L("…")`, or `L(count: n, "…")` for words that change with a count (`|one`, `|few` for
-Polish, `|other`):
+Polish, `|other`, the form picked by the engine's `plural_form`):
 
-- iOS: `ios/Shared/<lang>.lproj/Localizable.strings` (app and share extension)
+- iOS: `../ios/Shared/<lang>.lproj/Localizable.strings` (app and share extension)
 - macOS: `macos/Resources/<lang>.lproj/Localizable.strings`
 - Windows: `windows/Strings.resx` (English) and `windows/Strings.<lang>.resx`; `OPENTEAMS_LANGUAGE`
   sets the language for a run
@@ -110,7 +110,7 @@ workspace and its tour stay in German, and so do its screenshots.
 | `engine/` | The `openteams-engine` crate: `lib.rs` (the UniFFI surface), `core.rs` (the engine thread, accounts), `space.rs` (one workspace), `conv.rs` (the message window), `view.rs` (what the apps draw), `store.rs` (SQLite), `outbox.rs`, `backend.rs` (the app's routes), `demo.rs` (a sample workspace). |
 | `macos/` | The macOS app (Swift package). `build.sh` generates `Sources/OpenTeams/Engine/` and the FFI header. |
 | `windows/` | The Windows app (`OpenTeams.csproj`). `build.sh` generates `Engine/` with uniffi-bindgen-cs. |
-| `ios/` | The iPhone and iPad app and its share extension (`project.yml` for XcodeGen). `build.sh` generates `Engine/` (the engine as an XCFramework, its Swift bindings) and the Xcode project. |
+| `../ios/` | The iPhone and iPad app and its share extension (`project.yml` for XcodeGen). Its own `build.sh` generates `Engine/` (the engine as an XCFramework, its Swift bindings) and the Xcode project. |
 | `brand/` | Icons (`render.sh` draws them from the store icon). |
 | `packaging/` | macOS `Info.plist`, Windows installer (WiX v5). |
 | `sdk.sh` | Puts the desktop SDK's `openbase-desktop` crate (sign-in, workspaces, the app's routes, updates) beside the engine. |
@@ -135,9 +135,9 @@ OPENTEAMS_ENGINE_LIB=$PWD/engine/target/universal swift run --package-path macos
 dotnet run --project windows -- --demo
 ```
 
-The iPhone app: `build.sh ios-simulator out` builds it for the simulator (and leaves
-`ios/OpenTeams.xcodeproj` to open in Xcode, where the scheme's `--demo` argument can be switched
-on). `build.sh ios out` archives the App Store build for `OPENTEAMS_IOS_TEAM`; the workflow
+The iPhone app: `../ios/build.sh ios-simulator out` builds it for the simulator (and leaves
+`../ios/OpenTeams.xcodeproj` to open in Xcode, where the scheme's `--demo` argument can be switched
+on). `../ios/build.sh ios out` archives the App Store build for `OPENTEAMS_IOS_TEAM`; the workflow
 `openteams-ios.yml` does that on a hosted Mac and uploads it to TestFlight. The App Group
 (`group.<bundle>`), the keychain group (`one.openbase.shared`) and push need to be enabled for
 the bundle identifier in the Apple developer account, and the team needs at least one registered

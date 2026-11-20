@@ -267,7 +267,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
                 text += "@\(name)"
                 mentions[name] = PersonView(id: span.target, name: name, initials: "", color: 0, online: false, image: nil)
             default:
-                text += span.raw
+                text += markup(spans: [span])
             }
         }
         input.text = text
@@ -478,7 +478,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         }
         let text = marked(trimmed)
         if let editing {
-            if !text.isEmpty && text != editing.raw { model.engine.edit(message: editing.id, text: text) }
+            if !text.isEmpty && text != markup(spans: editing.spans) { model.engine.edit(message: editing.id, text: text) }
             stopEditing()
             return
         }

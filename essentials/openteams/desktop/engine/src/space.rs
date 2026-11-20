@@ -1921,6 +1921,7 @@ impl Space {
             let to = if matches!(kind, view::RowKind::Direct | view::RowKind::Group) { name.clone() } else { format!("#{name}") };
             (name, row.map(|r| r.topic.clone()).unwrap_or_default(), lang::fill(lang::t().message_to, &[("name", &to)]))
         };
+        let views = view::messages(&ctx, &parts);
         Some(ConversationView {
             channel: c.key.channel.clone(),
             thread: c.key.thread.clone(),
@@ -1931,7 +1932,8 @@ impl Space {
             people: if thread { Vec::new() } else { people_of(&ctx, detail) },
             member: detail.is_none_or(|d| d.member),
             root: c.root.as_ref().map(|r| view::message(&ctx, r, &c.extras, today)),
-            messages: view::messages(&ctx, &parts),
+            last_mine: view::last_mine(&views),
+            messages: views,
             has_older: c.has_before,
             has_newer: c.has_after,
             loading_older: c.loading_older,

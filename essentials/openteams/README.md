@@ -117,9 +117,10 @@ answers with `say`, answers a command with `respond` and opens a form with `view
 
 ## Desktop
 
-`desktop/` holds the native program for Mac and Windows, written in Rust with egui like the
-other Openbase programs: workspace rail, conversations, threads, the composer and the person's
-assistant with tools for the window. See `desktop/README.md`.
+`desktop/` holds the native program for Mac and Windows, one Rust engine drawn in SwiftUI and
+AppKit on the Mac and WinUI 3 on Windows: workspace rail, conversations, threads, the composer and
+the person's assistant with tools for the window. `ios/` holds the iPhone and iPad app on the same
+engine, built with its own `ios/build.sh`. See `desktop/README.md`.
 
 ## Test
 

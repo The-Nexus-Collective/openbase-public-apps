@@ -49,8 +49,8 @@ def resx_file(path):
 
 APPS = {
     "iOS": (
-        lambda: [*HERE.glob("ios/OpenTeams/*.swift"), *HERE.glob("ios/Share/*.swift"), *HERE.glob("ios/Shared/*.swift")],
-        lambda lang: strings_file(HERE / f"ios/Shared/{lang}.lproj/Localizable.strings"),
+        lambda: [*HERE.glob("../ios/OpenTeams/*.swift"), *HERE.glob("../ios/Share/*.swift"), *HERE.glob("../ios/Shared/*.swift")],
+        lambda lang: strings_file(HERE / f"../ios/Shared/{lang}.lproj/Localizable.strings"),
     ),
     "macOS": (
         lambda: list(HERE.glob("macos/Sources/OpenTeams/*.swift")),

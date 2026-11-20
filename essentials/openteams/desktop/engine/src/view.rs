@@ -279,6 +279,7 @@ pub struct ConversationView {
     pub member: bool,
     pub root: Option<MessageView>,
     pub messages: Vec<MessageView>,
+    pub last_mine: Option<String>,
     pub has_older: bool,
     pub has_newer: bool,
     pub loading_older: bool,
@@ -581,6 +582,30 @@ impl Ctx<'_> {
 
 fn span(kind: SpanKind, text: String, target: &str) -> Span {
     Span { kind, text, target: target.to_string() }
+}
+
+pub fn markup(spans: &[Span]) -> String {
+    spans
+        .iter()
+        .map(|s| match s.kind {
+            SpanKind::Text | SpanKind::Everyone | SpanKind::Match => s.text.clone(),
+            SpanKind::Bold => format!("**{}**", s.text),
+            SpanKind::Italic => format!("_{}_", s.text),
+            SpanKind::Strike => format!("~~{}~~", s.text),
+            SpanKind::Code => format!("`{}`", s.text),
+            SpanKind::CodeBlock => format!("```\n{}\n```", s.text),
+            SpanKind::Quote => "> ".into(),
+            SpanKind::Bullet => "- ".into(),
+            SpanKind::Mention | SpanKind::MentionMe => format!("@[{}](person:{})", s.text.strip_prefix('@').unwrap_or(&s.text), s.target),
+            SpanKind::Link if s.text == s.target => s.target.clone(),
+            SpanKind::Link => format!("[{}]({})", s.text, s.target),
+            SpanKind::Break => "\n".into(),
+        })
+        .collect()
+}
+
+pub fn last_mine(messages: &[MessageView]) -> Option<String> {
+    messages.iter().rev().find(|m| m.mine && !m.deleted && !m.notice && m.delivery == Delivery::Delivered).map(|m| m.id.clone())
 }
 
 pub fn kind_of(row: Option<&ChannelRow>) -> RowKind {
@@ -887,6 +912,36 @@ mod tests {
         let parts = ConvParts { unread_after: Some(&last), ..parts };
         let views = messages(&ctx, &parts);
         assert!(views[1].unread_above && !views[1].compact);
+    }
+
+    #[test]
+    fn markup_gives_back_what_the_composer_wrote() {
+        let people = people();
+        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new() };
+        let text = "Hi @[Ben Okafor](person:b) @[Anna Becker](person:a) @channel, **fett** _schräg_ ~~weg~~ `code` [Seite](https://x.y) https://x.y\n> zitiert\n- Punkt\n```\nlet a = 1;\n```";
+        assert_eq!(markup(&ctx.spans(text)), text);
+        assert_eq!(markup(&ctx.spans("@[Alter Name](person:b)")), "@[Ben Okafor](person:b)");
+    }
+
+    #[test]
+    fn the_last_own_message_to_edit_is_delivered_written_and_not_deleted() {
+        let people = people();
+        let ctx = Ctx { me: "a", people: &people, sidebar: None, previews: &HashMap::new(), faces: &HashMap::new() };
+        let today = jiff::civil::date(2026, 11, 20);
+        let view = |id: &str, author: &str| message(&ctx, &msg(id, author, "2026-11-20T09:00:00Z"), &Extras::default(), today);
+        let mut deleted = view("3", "a");
+        deleted.deleted = true;
+        let mut notice = view("4", "a");
+        notice.notice = true;
+        let mut sending = view("5", "a");
+        sending.delivery = Delivery::Sending;
+        let mut waiting = view("6", "a");
+        waiting.delivery = Delivery::Waiting;
+        let mut failed = view("7", "a");
+        failed.delivery = Delivery::Failed { reason: "offline".into() };
+        let list = vec![view("1", "a"), view("2", "b"), deleted, notice, sending, waiting, failed];
+        assert_eq!(last_mine(&list).as_deref(), Some("1"));
+        assert_eq!(last_mine(&list[1..]), None);
     }
 
     #[test]
