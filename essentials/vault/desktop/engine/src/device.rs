@@ -126,6 +126,10 @@ impl<S: DeviceStore> Device<S> {
         Session::unseal(profile, &unlock_key, &sealed, &identity_context(scope, &stamp, binding)?, idle, clock)
     }
 
+    pub fn quick_unlock_enabled(&self, scope: &Scope) -> Result<bool, Error> {
+        Ok(self.trust(scope)?.profile.is_some())
+    }
+
     pub fn check_sign_in(&self, scope: &Scope, binding: Option<&str>) -> Result<(), Error> {
         let trust = self.trust(scope)?;
         if binding.is_none() || trust.binding.as_deref() != binding {

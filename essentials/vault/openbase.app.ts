@@ -76,4 +76,4 @@ export const items = defineCollection({
   },
 })
 
-export default defineApp({ name: 'Vault', description: 'Personal and shared encrypted vaults', icon: 'lock', color: 'blue', collections: { profiles, publicKeys, vaults, keyGrants, items } })
+export default defineApp({ name: 'Vault', description: 'Personal and shared encrypted vaults', icon: 'lock', color: 'blue', collections: { profiles, publicKeys, vaults, keyGrants, items }, desktop: { name: 'Vault', program: true, targets: ['macos-universal'] } })

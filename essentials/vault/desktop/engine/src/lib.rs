@@ -2,6 +2,8 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod backend;
+mod bridge;
+mod core;
 mod crypto;
 mod device;
 #[cfg(test)]
@@ -11,6 +13,7 @@ mod http;
 mod item;
 #[cfg(target_os = "macos")]
 mod keychain;
+mod local;
 mod sealing;
 mod session;
 #[cfg(test)]
@@ -21,6 +24,8 @@ mod tests;
 mod vaults;
 #[cfg(test)]
 mod vaults_tests;
+
+uniffi::setup_scaffolding!();
 
 pub use crate::backend::{Actions, GrantRecord, ItemRecord, ItemsPage, SaveItem, Server, VaultBackend, VaultGrants, VaultRecord};
 pub use crate::crypto::{

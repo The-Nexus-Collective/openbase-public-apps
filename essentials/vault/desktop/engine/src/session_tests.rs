@@ -180,7 +180,9 @@ fn quick_unlock_opens_the_sealed_identity() {
     let clock = Arc::new(ManualClock::default());
     let me = person("me");
     assert_eq!(device.quick_unlock(&scope("w"), &me.profile, BINDING, DEFAULT_IDLE, clock.clone()).err(), Some(Error::NeedsPassword));
+    assert!(!device.quick_unlock_enabled(&scope("w")).unwrap());
     device.enable_quick_unlock(&scope("w"), &mut session(&me, &clock), &me.profile, BINDING).unwrap();
+    assert!(device.quick_unlock_enabled(&scope("w")).unwrap());
     let mut unlocked = device.quick_unlock(&scope("w"), &me.profile, BINDING, DEFAULT_IDLE, clock.clone()).unwrap();
     assert_eq!(unlocked.identity().unwrap().public_key(), me.identity.public_key());
     let other = scope("other");

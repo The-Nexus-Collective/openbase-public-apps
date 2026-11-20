@@ -1,0 +1,3 @@
+.build/
+Sources/vault_engineFFI/vault_engineFFI.h
+Sources/Vault/Engine/

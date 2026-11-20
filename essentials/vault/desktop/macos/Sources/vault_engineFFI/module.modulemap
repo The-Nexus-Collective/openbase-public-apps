@@ -1,0 +1,5 @@
+module vault_engineFFI {
+    header "vault_engineFFI.h"
+    link "vault_engine"
+    export *
+}

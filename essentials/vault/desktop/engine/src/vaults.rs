@@ -97,7 +97,7 @@ pub struct Vaults<S: DeviceStore> {
     scope: Scope,
     backend: Arc<dyn VaultBackend>,
     pub(crate) store: Store,
-    device: Device<S>,
+    pub(crate) device: Device<S>,
     open: BTreeMap<String, Opened>,
 }
 

@@ -16,7 +16,13 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 
 [lib]
+crate-type = ["lib", "staticlib", "cdylib"]
 name = "vault_engine"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
 
 [dependencies]
 argon2 = { version = "0.5", default-features = false, features = ["alloc", "zeroize"] }
@@ -29,11 +35,13 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 subtle = "2"
+uniffi = "0.32"
 ureq = { version = "2", default-features = false, features = ["json"], optional = true }
 x25519-dalek = "2"
 zeroize = "1"
 
 [features]
+bindgen = ["uniffi/cli"]
 e2e = ["dep:ureq"]
 
 [[test]]
@@ -60,3 +68,10 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[profile.release.build-override]
+strip = false
