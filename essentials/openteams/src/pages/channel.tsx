@@ -60,6 +60,12 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
       notify({ message: errorText(err, t), tone: 'danger' })
     }
   }
+  const plannedMeeting = () =>
+    void startMeeting({
+      ...(plan.title ? { title: plan.title } : {}),
+      start: new Date(`${plan.day}T${plan.from}`).toISOString(),
+      ...(plan.to ? { end: new Date(`${plan.day}T${plan.to}`).toISOString() } : {}),
+    })
 
   const items: MenuEntry[] = [
     { id: 'details', label: t('details'), icon: 'users' },
@@ -141,21 +147,13 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
         actions={
           <>
             <Button onPress={() => setDialog(null)}>{t('cancel')}</Button>
-            <Button variant="primary" type="submit" loading={meeting.loading} disabled={!plan.day || !plan.from}>
+            <Button variant="primary" loading={meeting.loading} disabled={!plan.day || !plan.from} onPress={plannedMeeting}>
               {t('create')}
             </Button>
           </>
         }
       >
-        <Form
-          onSubmit={() =>
-            void startMeeting({
-              ...(plan.title ? { title: plan.title } : {}),
-              start: new Date(`${plan.day}T${plan.from}`).toISOString(),
-              ...(plan.to ? { end: new Date(`${plan.day}T${plan.to}`).toISOString() } : {}),
-            })
-          }
-        >
+        <Form onSubmit={plannedMeeting}>
           <TextField label={t('title')} value={plan.title} placeholder={name} onChange={(v) => setPlan({ ...plan, title: v })} />
           <TextField label={t('day')} type="date" value={plan.day} onChange={(v) => setPlan({ ...plan, day: v })} />
           <Stack direction="horizontal">

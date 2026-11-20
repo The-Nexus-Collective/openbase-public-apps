@@ -149,7 +149,7 @@ export function DirectPage({ params }: { params: Record<string, string> }) {
         actions={
           <>
             <Button onPress={() => navigate('/')}>{t('cancel')}</Button>
-            <Button variant="primary" type="submit" disabled={!people.length} loading={open.loading}>{t('open')}</Button>
+            <Button variant="primary" disabled={!people.length} loading={open.loading} onPress={() => void go(people)}>{t('open')}</Button>
           </>
         }
       >
