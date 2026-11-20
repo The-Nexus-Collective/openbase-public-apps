@@ -37,7 +37,7 @@ function SpaceTasks({ space }: { space: Space }) {
             key={task.id}
             title={task.title}
             subtitle={key}
-            person={task.assignee ?? undefined}
+            people={task.assignees ?? undefined}
             meta={task.due ?? undefined}
             marker={task.priority >= 3 ? 'chevron-up' : undefined}
             markerLabel={task.priority >= 3 ? t(task.priority === 4 ? 'urgent' : 'high') : undefined}

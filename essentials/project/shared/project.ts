@@ -6,8 +6,14 @@ export const KEY = /^[A-Z]{2,6}$/
 export const TASK_KEY = /^([A-Z]{2,6})-(\d{1,9})$/
 export const BOARD_DAYS = 14
 export const MAX_STAGES = 20
+export const MAX_ASSIGNEES = 20
 export const OPEN: readonly Category[] = ['started', 'todo', 'backlog']
 export const TASK_GROUPS = ['active', 'backlog', 'closed', 'all'] as const
+export const GROUP_BYS = ['stage', 'priority', 'assignee', 'label', 'cycle', 'module', 'estimate', 'none'] as const
+export type GroupBy = (typeof GROUP_BYS)[number]
+export const ORDER_KEYS = ['rank', 'priority', 'createdAt', 'updatedAt', 'start', 'due'] as const
+export type OrderKey = (typeof ORDER_KEYS)[number]
+export const NONE = '-'
 export type TaskGroup = (typeof TASK_GROUPS)[number]
 export const GROUP_STATES: Record<TaskGroup, readonly Category[]> = { active: ['todo', 'started'], backlog: ['backlog'], closed: ['done', 'cancelled'], all: CATEGORIES }
 
@@ -18,6 +24,22 @@ export const ESTIMATE_PRESETS: Record<EstimateKind, Record<string, string[]>> = 
   points: { linear: ['1', '2', '3', '4', '5', '6'], fibonacci: ['1', '2', '3', '5', '8', '13'], squares: ['1', '4', '9', '16', '25', '36'] },
   categories: { tshirt: ['XS', 'S', 'M', 'L', 'XL', 'XXL'], difficulty: ['Easy', 'Medium', 'Hard', 'Very hard'] },
 }
+
+export const RELATION_KINDS = ['blocks', 'relates', 'duplicates'] as const
+export type RelationKind = (typeof RELATION_KINDS)[number]
+export const RELATION_VIEWS = ['blocks', 'blockedBy', 'relates', 'duplicates', 'duplicatedBy'] as const
+export type RelationView = (typeof RELATION_VIEWS)[number]
+export const MAX_RELATIONS = 100
+export const MAX_LINKS = 100
+
+export const INTAKE_STATUSES = ['pending', 'snoozed', 'declined', 'duplicate'] as const
+export type IntakeStatus = (typeof INTAKE_STATUSES)[number]
+export const AUTOMATION_BATCH = 200
+export const MONTH_DAYS = 30
+
+export const MODULE_STATUSES = ['backlog', 'planned', 'started', 'paused', 'completed', 'cancelled'] as const
+export type ModuleStatus = (typeof MODULE_STATUSES)[number]
+export const MAX_MODULES = 50
 
 export const CYCLE_STATUSES = ['active', 'upcoming', 'completed'] as const
 export type CycleStatus = 'draft' | (typeof CYCLE_STATUSES)[number]
@@ -105,8 +127,11 @@ export function mentionsIn(text: string): string[] {
 }
 
 export type FileRef = { id: string; name: string; size: number; contentType: string }
-export type Space = { id: string; version: number; name: string; key: string; description?: string | null; open?: boolean | null; archived?: boolean | null; owners: string[]; project?: string | null; estimates?: EstimateKind | null; cycles?: boolean | null }
+export type Space = { id: string; version: number; name: string; key: string; description?: string | null; open?: boolean | null; archived?: boolean | null; owners: string[]; project?: string | null; estimates?: EstimateKind | null; cycles?: boolean | null; modules?: boolean | null; intake?: boolean | null; autoArchive?: number | null; autoClose?: number | null }
 export type Cycle = { id: string; version: number; createdBy?: string | null; space: string; name: string; description?: string | null; start?: string | null; end?: string | null; completedAt?: string | null; archived?: boolean | null; transferred?: boolean | null }
+export type Module = { id: string; version: number; createdBy?: string | null; space: string; name: string; description?: string | null; status: ModuleStatus; lead?: string | null; members?: string[] | null; start?: string | null; target?: string | null; archived?: boolean | null }
+export type ModuleSummary = { module: Module; progress: Progress }
+export type ModuleDetail = ModuleSummary & { space: Space; tasks: KeyedTask[] }
 export type Progress = { total: number; done: number; points: number; donePoints: number }
 export type CycleSummary = { cycle: Cycle; status: CycleStatus; progress: Progress }
 export type CycleList = { space: Space; cycles: CycleSummary[] }
@@ -126,23 +151,41 @@ export type Task = {
   description?: string | null
   stage: string
   state: Category
-  assignee?: string | null
+  assignees?: string[] | null
   priority: number
   labels?: string[] | null
   estimate?: string | null
   cycle?: string | null
+  modules?: string[] | null
+  start?: string | null
   due?: string | null
   parent?: string | null
   rank: string
   closedAt?: string | null
   archived?: boolean | null
   subscribers?: string[] | null
+  author?: string | null
+  intake?: IntakeStatus | null
+  snoozedUntil?: string | null
+  duplicateOf?: string | null
 }
+export type Relation = { id: string; version: number; task: string; other: string; kind: RelationKind }
+export type Related = { id: string; kind: RelationView; task: Task; key: string }
+export type Link = { id: string; version: number; createdAt: string; createdBy?: string | null; task: string; url: string; title?: string | null }
+export const ACTIVITY_FIELDS = ['created', 'title', 'description', 'stage', 'assignees', 'priority', 'labels', 'estimate', 'cycle', 'modules', 'start', 'due', 'parent', 'archived', 'space'] as const
+export type ActivityField = (typeof ACTIVITY_FIELDS)[number]
+export type Activity = { at: string; actor: string | null; viaAgent: boolean; field: ActivityField; from: string | null; to: string | null }
+export const MINE = ['assigned', 'created', 'subscribed'] as const
+export type Mine = (typeof MINE)[number]
+export type SavedView = { id: string; version: number; owner: string; space?: string | null; name: string; description?: string | null; state: Record<string, unknown>; shared?: boolean | null; favorites?: string[] | null }
 export type Comment = { id: string; version: number; createdAt: string; task: string; author?: string | null; externalAuthor?: string | null; text: string; mentions?: string[] | null; edited?: boolean | null; viaAgent?: boolean | null }
-export type Label = { id: string; version: number; name: string }
+export type Label = { id: string; version: number; name: string; color?: string | null; parent?: string | null }
 export type KeyedTask = { task: Task; key: string }
 export type TaskList = { space: Space; tasks: KeyedTask[]; total: number }
-export type BoardColumn = { stage: Stage; tasks: KeyedTask[]; total: number }
-export type Board = { space: Space; columns: BoardColumn[] }
-export type TaskDetail = { task: Task; key: string; space: Space; stage: Stage; parent: Task | null; subtasks: Task[]; comments: Comment[]; attachments: Array<{ id: string; file?: FileRef | null }> }
+export type BoardColumn = { id: string; name: string; stage?: Stage; color?: string | null; tasks: KeyedTask[]; total: number }
+export type BoardLane = { id: string; name: string; columns: BoardColumn[] }
+export type Board = { space: Space; by: GroupBy; columns: BoardColumn[]; lanes?: BoardLane[] }
+export type ReactionSum = { comment: string | null; emoji: string; count: number; mine: boolean; people: string[] }
+export type TaskDetail = { task: Task; key: string; space: Space; stage: Stage; parent: Task | null; subtasks: Task[]; comments: Comment[]; attachments: Array<{ id: string; file?: FileRef | null }>; relations: Related[]; links: Link[]; reactions: ReactionSum[] }
+export type DescriptionVersion = { at: string; actor: string | null; text: string | null }
 export type PrivateSpace = { space: string; members: Array<{ person: string; role: 'admin' | 'member' }> }

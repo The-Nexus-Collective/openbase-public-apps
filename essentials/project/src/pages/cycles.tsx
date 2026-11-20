@@ -189,11 +189,13 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
   const byStage = new Map<string, { done: number; total: number }>()
   for (const { task } of data.tasks) {
     if (task.state === 'cancelled') continue
-    for (const [map, k] of [[byPerson, task.assignee ?? ''], [byStage, task.stage]] as const) {
-      const row = map.get(k) ?? { done: 0, total: 0 }
-      row.total += 1
-      if (task.state === 'done') row.done += 1
-      map.set(k, row)
+    for (const [map, keys] of [[byPerson, task.assignees?.length ? task.assignees : ['']], [byStage, [task.stage]]] as const) {
+      for (const k of keys) {
+        const row = map.get(k) ?? { done: 0, total: 0 }
+        row.total += 1
+        if (task.state === 'done') row.done += 1
+        map.set(k, row)
+      }
     }
   }
   const menu = [
@@ -268,7 +270,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
             { key: 'key', label: t('key'), width: 'sm' },
             { key: 'title', label: t('title') },
             { key: 'stage', label: t('stage'), type: 'badge', tones: stageTones(stages) },
-            { key: 'assignee', label: t('assignee'), type: 'person' },
+            { key: 'assignees', label: t('assignees'), type: 'people' },
             ...(space.estimates ? [{ key: 'estimate', label: t('estimate') }] : []),
           ]}
           rows={data.tasks.map(({ task, key }) => ({
@@ -276,7 +278,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
             key,
             title: task.title,
             stage: stageById.get(task.stage)?.name ?? '',
-            assignee: task.assignee ?? null,
+            assignees: task.assignees ?? null,
             estimate: estimateText(estimates.find((e) => e.id === task.estimate), t) ?? '',
           }))}
           onRowPress={(rowId) => navigate(`/tasks/${rowId}`)}

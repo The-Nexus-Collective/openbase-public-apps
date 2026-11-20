@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { rankBetween, type Board, type Cycle, type CycleDetail, type CycleList, type Estimate, type Member, type PrivateSpace, type Stage, type Task, type TaskDetail, type TaskList } from '../shared/project'
+import { rankBetween, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type Estimate, type Member, type PrivateSpace, type Stage, type Task, type TaskDetail, type TaskList } from '../shared/project'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -42,7 +42,7 @@ async function space(as: Client, opts: { private?: boolean } = {}): Promise<Made
 
 const stageNamed = (s: { stages: Stage[] }, name: string) => s.stages.find((x) => x.name === name)!
 const task = async (as: Client, input: Record<string, unknown>) => (await as.action('createTask', input)) as Made & { task: Task }
-const titles = (b: Board, name: string) => b.columns.find((c) => c.stage.name === name)!.tasks.map((t) => t.task.title)
+const titles = (b: Board, name: string) => b.columns.find((c) => c.name === name)!.tasks.map((t) => t.task.title)
 const notices = async (as: Client, title: string, taskId: string) => (await as.notifications.list({ limit: 100 })).items.filter((i) => i.title === title && i.path === `/tasks/${taskId}`).length
 
 describe('the order of tasks', () => {
@@ -224,18 +224,18 @@ describe('tasks', () => {
     expect(await failure(employee().action('createTask', { space: one.id, title: 'Wrong stage', stage: stageNamed(two, 'To do').id }))).toMatchObject({ code: 'invalid' })
   })
 
-  it('[S13] a task is edited, its fields are emptied on request and the new assignee is told once', async () => {
+  it('[S13] a task is edited, its fields are emptied on request and new assignees are told once', async () => {
     const s = await space(employee())
     const label = await employee().collection('labels').insert({ name: `bug-${newKey()}` })
     const t = await task(employee(), { space: s.id, title: 'Draft', description: 'Text', due: '2027-02-01' })
-    const next = (await employee().action('updateTask', { id: t.id, title: 'Final', assignee: COLLEAGUE, priority: 4, labels: [label.id], clear: ['due', 'description'] })) as unknown as Task
-    expect(next).toMatchObject({ title: 'Final', assignee: COLLEAGUE, priority: 4, labels: [label.id], subscribers: [EMPLOYEE, COLLEAGUE] })
+    const next = (await employee().action('updateTask', { id: t.id, title: 'Final', assignees: [COLLEAGUE], priority: 4, labels: [label.id], clear: ['due', 'description'] })) as unknown as Task
+    expect(next).toMatchObject({ title: 'Final', assignees: [COLLEAGUE], priority: 4, labels: [label.id], subscribers: [EMPLOYEE, COLLEAGUE] })
     expect(next.due ?? null).toBeNull()
     expect(next.description ?? null).toBeNull()
     expect(await notices(colleague(), 'A task was assigned to you', t.id)).toBe(1)
     expect(await notices(employee(), 'A task was assigned to you', t.id)).toBe(0)
-    const cleared = (await employee().action('updateTask', { id: t.id, clear: ['assignee'] })) as unknown as Task
-    expect(cleared.assignee ?? null).toBeNull()
+    const cleared = (await employee().action('updateTask', { id: t.id, clear: ['assignees'] })) as unknown as Task
+    expect(cleared.assignees ?? null).toBeNull()
     expect(await failure(employee().action('updateTask', { id: t.id, clear: ['title'] }))).toMatchObject({ code: 'invalid' })
     await employee().collection('labels').delete(label.id)
     expect((await employee().collection('tasks').get(t.id))?.labels).toEqual([])
@@ -276,7 +276,7 @@ describe('tasks', () => {
 
   it('[S15] moving a task to a done stage closes it and tells its subscribers, not the person who moved it', async () => {
     const s = await space(employee())
-    const t = await task(employee(), { space: s.id, title: 'Ship it', assignee: COLLEAGUE })
+    const t = await task(employee(), { space: s.id, title: 'Ship it', assignees: [COLLEAGUE] })
     const done = (await colleague().action('moveTask', { id: t.id, stage: stageNamed(s, 'Done').id })) as unknown as Task
     expect(done.state).toBe('done')
     expect(done.closedAt).toBeTruthy()
@@ -296,7 +296,7 @@ describe('tasks', () => {
     await task(employee(), { space: s.id, title: 'Open' })
     await employee().action('archiveTask', { id: gone.id, archived: true })
     const b = (await employee().action('board', { space: s.id })) as Board
-    expect(b.columns.map((c) => c.stage.name)).toEqual(['To do', 'In progress', 'In review', 'Done', 'Cancelled'])
+    expect(b.columns.map((c) => c.name)).toEqual(['To do', 'In progress', 'In review', 'Done', 'Cancelled'])
     expect(titles(b, 'To do')).toEqual(['Open'])
     expect(titles(b, 'Done').sort()).toEqual(['Fresh', 'Old'])
     expect(b.columns.map((c) => c.total)).toEqual([1, 0, 0, 2, 0])
@@ -312,7 +312,7 @@ describe('tasks', () => {
   it('[S17] the list filters by state, assignee, priority and label and orders by priority', async () => {
     const s = await space(employee())
     const label = await employee().collection('labels').insert({ name: `ui-${newKey()}` })
-    await task(employee(), { space: s.id, title: 'Low', priority: 1, assignee: COLLEAGUE })
+    await task(employee(), { space: s.id, title: 'Low', priority: 1, assignees: [COLLEAGUE] })
     await task(employee(), { space: s.id, title: 'Urgent', priority: 4, labels: [label.id] })
     await task(employee(), { space: s.id, title: 'Backlog', stage: stageNamed(s, 'Backlog').id, priority: 2 })
     const list = async (filter: Record<string, unknown>) => ((await employee().action('listTasks', { space: s.id, ...filter })) as TaskList).tasks.map((x) => x.task.title)
@@ -337,10 +337,10 @@ describe('tasks', () => {
   it('[S18] my tasks are the open ones assigned to me in every space, in progress first', async () => {
     const one = await space(employee())
     const two = await space(employee())
-    const a = await task(employee(), { space: one.id, title: 'Mine, to do', assignee: MEMBER })
-    const b = await task(employee(), { space: two.id, title: 'Mine, started', assignee: MEMBER, stage: stageNamed(two, 'In progress').id })
-    const c = await task(employee(), { space: two.id, title: 'Mine, done', assignee: MEMBER, stage: stageNamed(two, 'Done').id })
-    await task(employee(), { space: one.id, title: 'Not mine', assignee: COLLEAGUE })
+    const a = await task(employee(), { space: one.id, title: 'Mine, to do', assignees: [MEMBER] })
+    const b = await task(employee(), { space: two.id, title: 'Mine, started', assignees: [MEMBER], stage: stageNamed(two, 'In progress').id })
+    const c = await task(employee(), { space: two.id, title: 'Mine, done', assignees: [MEMBER], stage: stageNamed(two, 'Done').id })
+    await task(employee(), { space: one.id, title: 'Not mine', assignees: [COLLEAGUE] })
     const mine = ((await member().action('myTasks', {})) as TaskList).tasks.filter((x) => [a.id, b.id, c.id].includes(x.task.id))
     expect(mine.map((x) => [x.task.title, x.key])).toEqual([
       ['Mine, started', b.key],
@@ -631,5 +631,214 @@ describe('cycles', () => {
     expect(detail.burndown!.days).toEqual([-2, -1, 0, 1, 2, 3, 4].map(day))
     expect(detail.burndown!.tasks).toEqual([3, 3, 2, null, null, null, null])
     expect(detail.burndown!.points).toEqual([9, 9, 6, null, null, null, null])
+  })
+
+  it('[S45] a task has several assignees who are each told, a start date on or before its due date, and labels have a colour and a group', async () => {
+    const s = await space(employee())
+    const made = await task(employee(), { space: s.id, title: 'Pair on it', assignees: [COLLEAGUE, MEMBER], start: '2027-01-04', due: '2027-01-08' })
+    expect(made.task).toMatchObject({ assignees: [COLLEAGUE, MEMBER], start: '2027-01-04', due: '2027-01-08', subscribers: [EMPLOYEE, COLLEAGUE, MEMBER] })
+    expect(await notices(colleague(), 'A task was assigned to you', made.id)).toBe(1)
+    expect(await notices(member(), 'A task was assigned to you', made.id)).toBe(1)
+    const list = async (filter: Record<string, unknown>) => ((await employee().action('listTasks', { space: s.id, ...filter })) as TaskList).tasks.map((x) => x.task.title)
+    expect(await list({ assignee: MEMBER })).toEqual(['Pair on it'])
+    expect(await list({ assignee: COLLEAGUE })).toEqual(['Pair on it'])
+    expect(((await member().action('myTasks', {})) as TaskList).tasks.some((x) => x.task.id === made.id)).toBe(true)
+    const next = (await employee().action('updateTask', { id: made.id, assignees: [MEMBER, EMPLOYEE] })) as unknown as Task
+    expect(next.assignees).toEqual([MEMBER, EMPLOYEE])
+    expect(await notices(member(), 'A task was assigned to you', made.id)).toBe(1)
+    expect(await notices(employee(), 'A task was assigned to you', made.id)).toBe(0)
+    expect(await list({ assignee: COLLEAGUE })).toEqual([])
+    expect(await failure(employee().action('updateTask', { id: made.id, start: '2027-02-01' }))).toMatchObject({ code: 'invalid' })
+    expect(await failure(employee().action('createTask', { space: s.id, title: 'Backwards', start: '2027-02-01', due: '2027-01-01' }))).toMatchObject({ code: 'invalid' })
+    expect(await failure(employee().action('createTask', { space: s.id, title: 'Stranger', assignees: ['00000000-0000-4000-8000-000000000000'] }))).toMatchObject({ code: 'invalid' })
+    const cleared = (await employee().action('updateTask', { id: made.id, clear: ['start', 'assignees'] })) as unknown as Task
+    expect([cleared.start ?? null, cleared.assignees ?? null]).toEqual([null, null])
+    expect(await list({ unassigned: true })).toEqual(['Pair on it'])
+    const group = await employee().collection('labels').insert({ name: `platform-${newKey()}`, color: '#1d4ed8' })
+    const ios = await employee().collection('labels').insert({ name: `ios-${newKey()}`, color: '#16a34a', parent: group.id })
+    expect(ios).toMatchObject({ color: '#16a34a', parent: group.id })
+    await employee().collection('labels').delete(group.id)
+    expect((await employee().collection('labels').get(ios.id))?.parent ?? null).toBeNull()
+  })
+
+  it('[S46] tasks block, relate to and duplicate each other, seen from both sides, one relation per pair, and carry web links', async () => {
+    const s = await space(employee())
+    const a = await task(employee(), { space: s.id, title: 'API' })
+    const b = await task(employee(), { space: s.id, title: 'Screen' })
+    const c = await task(employee(), { space: s.id, title: 'Same screen' })
+    await employee().action('relate', { task: b.id, other: a.key, kind: 'blockedBy' })
+    await employee().action('relate', { task: c.id, other: b.id, kind: 'duplicates' })
+    const kinds = async (id: string) => ((await employee().action('taskDetail', { id })) as TaskDetail).relations.map((r) => [r.kind, r.task.title])
+    expect(await kinds(a.id)).toEqual([['blocks', 'Screen']])
+    expect(await kinds(b.id)).toEqual([['blockedBy', 'API'], ['duplicatedBy', 'Same screen']])
+    await employee().action('relate', { task: a.id, other: b.id, kind: 'relates' })
+    expect(await kinds(b.id)).toEqual([['relates', 'API'], ['duplicatedBy', 'Same screen']])
+    expect(await failure(employee().action('relate', { task: a.id, other: a.id, kind: 'relates' }))).toMatchObject({ code: 'invalid' })
+    expect(await failure(employee().action('relate', { task: a.id, other: 'NOPE-1', kind: 'relates' }))).toMatchObject({ status: 404 })
+    const rel = ((await employee().action('taskDetail', { id: c.id })) as TaskDetail).relations[0]!
+    await employee().action('unrelate', { id: rel.id })
+    expect(await kinds(c.id)).toEqual([])
+    const link = (await employee().action('addLink', { task: a.id, url: 'https://github.com/org/repo/pull/12', title: 'Pull request' })) as { id: string }
+    expect(await failure(employee().action('addLink', { task: a.id, url: 'javascript:alert(1)' }))).toMatchObject({ code: 'invalid' })
+    await employee().action('editLink', { id: link.id, title: '' })
+    expect(((await employee().action('taskDetail', { id: a.id })) as TaskDetail).links.map((l) => [l.url, l.title ?? null])).toEqual([['https://github.com/org/repo/pull/12', null]])
+    await employee().action('removeLink', { id: link.id })
+    expect(((await employee().action('taskDetail', { id: a.id })) as TaskDetail).links).toEqual([])
+  })
+
+  it('[S47] the activity of a task names who created it and each change of its fields, with values by name', async () => {
+    const s = await space(employee())
+    const t = await task(employee(), { space: s.id, title: 'Draft', priority: 1 })
+    await colleague().action('updateTask', { id: t.id, title: 'Final', priority: 4, assignees: [MEMBER] })
+    await employee().action('moveTask', { id: t.id, stage: stageNamed(s, 'In progress').id })
+    await employee().action('updateTask', { id: t.id, description: 'Why', clear: ['assignees'] })
+    await employee().action('archiveTask', { id: t.id, archived: true })
+    const { entries } = (await employee().action('taskActivity', { id: t.id })) as { entries: Activity[] }
+    expect(entries.map((e) => [e.actor, e.field, e.from, e.to])).toEqual([
+      [EMPLOYEE, 'created', null, null],
+      [COLLEAGUE, 'title', 'Draft', 'Final'],
+      [COLLEAGUE, 'assignees', null, TEST_PEOPLE.member.name],
+      [COLLEAGUE, 'priority', '1', '4'],
+      [EMPLOYEE, 'stage', 'To do', 'In progress'],
+      [EMPLOYEE, 'description', null, null],
+      [EMPLOYEE, 'assignees', TEST_PEOPLE.member.name, null],
+      [EMPLOYEE, 'archived', null, 'true'],
+    ])
+  })
+
+  it('[S48] the board groups tasks by priority, assignee or label with lanes, hides empty groups on request, and lists filter by due dates, dated and top-level tasks', async () => {
+    const s = await space(employee())
+    const label = await employee().collection('labels').insert({ name: `ux-${newKey()}`, color: '#2563eb' })
+    const a = await task(employee(), { space: s.id, title: 'Urgent pair', priority: 4, assignees: [COLLEAGUE, MEMBER], labels: [label.id], due: '2027-03-10' })
+    await task(employee(), { space: s.id, title: 'Low alone', priority: 1, assignees: [COLLEAGUE], start: '2027-03-01' })
+    await task(employee(), { space: s.id, title: 'Nobody', priority: 1 })
+    await task(employee(), { space: s.id, title: 'Sub', parent: a.id })
+    await task(employee(), { space: s.id, title: 'Later', stage: stageNamed(s, 'Backlog').id, priority: 4 })
+    const grouped = async (input: Record<string, unknown>) => (await employee().action('board', { space: s.id, ...input })) as Board
+    const byPriority = await grouped({ by: 'priority' })
+    expect(byPriority.columns.map((c) => [c.id, c.tasks.map((x) => x.task.title)])).toEqual([['4', ['Urgent pair']], ['1', ['Low alone', 'Nobody']], ['0', ['Sub']]])
+    expect((await grouped({ by: 'priority', empty: true })).columns.map((c) => c.id)).toEqual(['4', '3', '2', '1', '0'])
+    const byPerson = await grouped({ by: 'assignee', topLevel: true })
+    const names = (b: Board) => Object.fromEntries(b.columns.map((c) => [c.name || c.id, c.tasks.map((x) => x.task.title).sort()]))
+    expect(names(byPerson)).toMatchObject({ [TEST_PEOPLE.colleague.name]: ['Low alone', 'Urgent pair'], [TEST_PEOPLE.member.name]: ['Urgent pair'], '-': ['Nobody'] })
+    const lanes = await grouped({ by: 'priority', sub: 'label', topLevel: true })
+    expect(lanes.lanes!.map((l) => [l.name || l.id, l.columns.map((c) => c.id)])).toEqual([[label.name, ['4']], ['-', ['1']]])
+    expect((await grouped({ by: 'stage', group: 'backlog' })).columns.map((c) => c.name)).toEqual(['Backlog'])
+    const list = async (input: Record<string, unknown>) => ((await employee().action('listTasks', { space: s.id, ...input })) as TaskList).tasks.map((x) => x.task.title)
+    expect(await list({ dueFrom: '2027-03-05', dueBy: '2027-03-31' })).toEqual(['Urgent pair'])
+    expect((await list({ dated: true, orderBy: 'start' })).sort()).toEqual(['Low alone', 'Urgent pair'])
+    expect(await list({ topLevel: true, title: 'Sub' })).toEqual([])
+    expect((await list({ unassigned: true, group: 'active' })).sort()).toEqual(['Nobody', 'Sub'])
+  })
+
+  it('[S49] views are saved private or shared, starred into the navigation, changed only by who saved them or an admin, and workspace views find my tasks across spaces', async () => {
+    const s = await space(employee())
+    await employee().action('setMember', { space: s.id, person: COLLEAGUE, role: 'member' })
+    const state = { display: { layout: 'list', by: 'priority' }, filters: { priority: '4' } }
+    const mine = (await employee().action('saveView', { space: s.id, name: 'Mine only', state })) as unknown as SavedView
+    const team = (await employee().action('saveView', { space: s.id, name: 'Team', state, shared: true })) as unknown as SavedView
+    const seen = async (as: Client) => ((await as.action('listViews', { space: s.id })) as { views: SavedView[] }).views.map((v) => v.name)
+    expect(await seen(employee())).toEqual(['Mine only', 'Team'])
+    expect(await seen(colleague())).toEqual(['Team'])
+    expect(await failure(colleague().action('saveView', { id: team.id, name: 'Mine now', state }))).toMatchObject({ code: 'forbidden' })
+    expect(await failure(colleague().action('deleteView', { id: mine.id }))).toMatchObject({ status: 404 })
+    await colleague().action('favoriteView', { id: team.id, on: true })
+    expect(((await colleague().action('listViews', { favorites: true })) as { views: SavedView[] }).views.map((v) => v.id)).toEqual([team.id])
+    expect(((await employee().action('listViews', { favorites: true })) as { views: SavedView[] }).views).toEqual([])
+    expect(await failure(employee().action('saveView', { space: s.id, name: 'Broken', state: 'nope' }))).toMatchObject({ code: 'invalid' })
+    await employee().action('deleteView', { id: team.id })
+    expect(await seen(colleague())).toEqual([])
+    const other = await space(colleague())
+    const tag = newKey()
+    const a = await task(employee(), { space: s.id, title: `Assigned ${tag}`, assignees: [COLLEAGUE] })
+    const b = await task(colleague(), { space: other.id, title: `Made ${tag}` })
+    await task(employee(), { space: s.id, title: `Other ${tag}` })
+    const find = async (input: Record<string, unknown>) => ((await colleague().action('findTasks', { ...input, title: tag })) as { tasks: KeyedTask[] }).tasks.map((x) => x.key)
+    expect(await find({ mine: 'assigned' })).toEqual([a.key])
+    expect(await find({ mine: 'created' })).toEqual([b.key])
+    expect((await find({ mine: 'subscribed' })).sort()).toEqual([a.key, b.key].sort())
+  })
+
+  it('[S50] modules group tasks of their space across cycles with a status, lead and dates, count progress, and leave tasks when deleted', async () => {
+    const s = await space(employee())
+    expect(await failure(employee().action('createModule', { space: s.id, name: 'Off' }))).toMatchObject({ status: 409 })
+    await employee().action('updateSpace', { id: s.id, modules: true })
+    const checkout = (await employee().action('createModule', { space: s.id, name: 'Checkout', lead: COLLEAGUE, members: [MEMBER], start: '2027-01-01', target: '2027-02-01' })) as unknown as Module
+    const search = (await employee().action('createModule', { space: s.id, name: 'Search', status: 'planned' })) as unknown as Module
+    expect(checkout).toMatchObject({ status: 'backlog', lead: COLLEAGUE, members: [MEMBER] })
+    const a = await task(employee(), { space: s.id, title: 'Pay', modules: [checkout.id, search.id] })
+    await task(employee(), { space: s.id, title: 'Ship', modules: [checkout.id], stage: stageNamed(s, 'Done').id })
+    await task(employee(), { space: s.id, title: 'Drop', modules: [checkout.id], stage: stageNamed(s, 'Cancelled').id })
+    const other = await space(employee())
+    expect(await failure(employee().action('createTask', { space: other.id, title: 'Wrong', modules: [checkout.id] }))).toMatchObject({ status: 409 })
+    const listed = ((await employee().action('listModules', { space: s.id })) as { modules: ModuleSummary[] }).modules
+    expect(listed.map((m) => [m.module.name, m.progress.total, m.progress.done])).toEqual([['Checkout', 2, 1], ['Search', 1, 0]])
+    const detail = (await employee().action('moduleDetail', { id: checkout.id })) as ModuleDetail
+    expect(detail.tasks.map((x) => x.task.title).sort()).toEqual(['Drop', 'Pay', 'Ship'])
+    expect(await failure(employee().action('updateModule', { id: checkout.id, start: '2027-03-01' }))).toMatchObject({ code: 'invalid' })
+    await employee().action('updateModule', { id: checkout.id, status: 'started', clear: ['lead'] })
+    const grouped = (await employee().action('board', { space: s.id, by: 'module' })) as Board
+    expect(grouped.columns.map((c) => [c.name, c.tasks.map((x) => x.task.title).sort()])).toEqual([['Checkout', ['Drop', 'Pay', 'Ship']], ['Search', ['Pay']]])
+    expect(((await employee().action('listTasks', { space: s.id, module: search.id })) as TaskList).tasks.map((x) => x.task.title)).toEqual(['Pay'])
+    await employee().action('archiveModule', { id: search.id, archived: true })
+    expect(((await employee().action('listModules', { space: s.id, archived: true })) as { modules: ModuleSummary[] }).modules.map((m) => m.module.name)).toEqual(['Search'])
+    await employee().action('archiveModule', { id: search.id, archived: false })
+    expect(await failure(colleague().action('deleteModule', { id: search.id }))).toMatchObject({ code: 'forbidden' })
+    await employee().action('deleteModule', { id: search.id })
+    expect((await employee().collection('tasks').get(a.id))?.modules).toEqual([checkout.id])
+  })
+
+  it('[S51] requests wait in the intake of a space until a member accepts, declines, snoozes or marks them as duplicates, and stay off the board and lists meanwhile', async () => {
+    const s = await space(employee())
+    expect(await failure(colleague().action('submitRequest', { space: s.id, title: 'Too early' }))).toMatchObject({ status: 409 })
+    await employee().action('updateSpace', { id: s.id, intake: true })
+    const ask = async (title: string) => (await colleague().action('submitRequest', { space: s.id, title, description: 'Please' })) as { id: string; key: string }
+    const a = await ask('Dark mode')
+    const b = await ask('Export to PDF')
+    const c = await ask('Night theme')
+    const d = await ask('Later maybe')
+    const pending = async () => ((await employee().action('listRequests', { space: s.id })) as { tasks: KeyedTask[] }).tasks.map((x) => x.task.title).sort()
+    expect(await pending()).toEqual(['Dark mode', 'Export to PDF', 'Later maybe', 'Night theme'])
+    expect(((await employee().action('listTasks', { space: s.id, group: 'all' })) as TaskList).tasks).toEqual([])
+    const accepted = (await employee().action('triageRequest', { id: a.id, decision: 'accept' })) as unknown as Task
+    expect(accepted).toMatchObject({ state: 'todo' })
+    expect(accepted.intake ?? null).toBeNull()
+    expect(await notices(colleague(), 'Your request was accepted', a.id)).toBe(1)
+    await employee().action('triageRequest', { id: b.id, decision: 'decline' })
+    await employee().action('triageRequest', { id: c.id, decision: 'duplicate', of: a.key })
+    expect(await failure(employee().action('triageRequest', { id: d.id, decision: 'snooze', until: '2020-01-01' }))).toMatchObject({ code: 'invalid' })
+    await employee().action('triageRequest', { id: d.id, decision: 'snooze', until: '2099-01-01' })
+    expect(await pending()).toEqual([])
+    const by = async (status: string) => ((await employee().action('listRequests', { space: s.id, status })) as { tasks: KeyedTask[] }).tasks.map((x) => x.task.title)
+    expect([await by('declined'), await by('duplicate'), await by('snoozed')]).toEqual([['Export to PDF'], ['Night theme'], ['Later maybe']])
+    expect(((await employee().action('taskDetail', { id: c.id })) as TaskDetail).relations.map((r) => [r.kind, r.task.title])).toEqual([['duplicates', 'Dark mode']])
+    expect(((await employee().action('listTasks', { space: s.id, group: 'all' })) as TaskList).tasks.map((x) => x.task.title)).toEqual(['Dark mode'])
+    expect(await failure(employee().action('triageRequest', { id: a.id, decision: 'decline' }))).toMatchObject({ status: 409 })
+  })
+
+  it('[S53] people react to tasks and comments, tasks are copied, earlier descriptions come back, and tasks export as CSV or JSON', async () => {
+    const s = await space(employee())
+    const t = await task(employee(), { space: s.id, title: 'Ship, "fast"', description: 'First', priority: 3, assignees: [COLLEAGUE] })
+    const said = (await employee().action('addComment', { task: t.id, text: 'Looks good' })) as { id: string }
+    await employee().action('react', { task: t.id, emoji: '👍' })
+    await colleague().action('react', { task: t.id, emoji: '👍' })
+    await colleague().action('react', { task: t.id, comment: said.id, emoji: '🎉' })
+    const sums = async () => ((await employee().action('taskDetail', { id: t.id })) as TaskDetail).reactions.map((r) => [r.comment, r.emoji, r.count, r.mine])
+    expect(await sums()).toEqual([[null, '👍', 2, true], [said.id, '🎉', 1, false]])
+    await employee().action('react', { task: t.id, emoji: '👍' })
+    expect(await sums()).toEqual([[null, '👍', 1, false], [said.id, '🎉', 1, false]])
+    const copy = (await employee().action('copyTask', { id: t.id })) as { id: string; key: string; task: Task }
+    expect(copy.task).toMatchObject({ title: 'Ship, "fast"', priority: 3, assignees: [COLLEAGUE], description: 'First', stage: t.task.stage })
+    expect(copy.key).not.toBe(t.key)
+    await employee().action('updateTask', { id: t.id, description: 'Second' })
+    const versions = ((await employee().action('descriptionHistory', { id: t.id })) as { versions: Array<{ text: string | null }> }).versions.map((v) => v.text)
+    expect(versions).toEqual(['Second', 'First'])
+    const csv = (await employee().action('exportTasks', { space: s.id, format: 'csv' })) as { name: string; content: string; count: number }
+    expect(csv.count).toBe(2)
+    expect(csv.name).toMatch(new RegExp(`^${s.key}-\\d{4}-\\d{2}-\\d{2}\\.csv$`))
+    expect(csv.content.split('\r\n')[0]).toBe('key,title,stage,state,priority,assignees,labels,estimate,cycle,modules,start,due,created,closed,description')
+    expect(csv.content).toContain(`${t.key},"Ship, ""fast""",To do,todo,high,${TEST_PEOPLE.colleague.name}`)
+    const json = JSON.parse(((await employee().action('exportTasks', { space: s.id, format: 'json' })) as { content: string }).content) as Array<{ key: string }>
+    expect(json.map((r) => r.key).sort()).toEqual([t.key, copy.key].sort())
   })
 })

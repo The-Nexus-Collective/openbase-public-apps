@@ -67,6 +67,28 @@
         "cycles": {
           "type": "boolean",
           "label": "The space plans its work in cycles"
+        },
+        "modules": {
+          "type": "boolean",
+          "label": "The space groups its work in modules"
+        },
+        "intake": {
+          "type": "boolean",
+          "label": "People send requests to the space, which its members accept or decline"
+        },
+        "autoArchive": {
+          "type": "number",
+          "label": "Months after which closed tasks are archived; empty: never",
+          "min": 1,
+          "max": 12,
+          "integer": true
+        },
+        "autoClose": {
+          "type": "number",
+          "label": "Months without changes after which open tasks are cancelled; empty: never",
+          "min": 1,
+          "max": 12,
+          "integer": true
         }
       },
       "unique": [
@@ -192,8 +214,6 @@
         ]
       },
       "writes": "actions",
-      "imports": true,
-      "opens": "/cycles/:id",
       "fields": {
         "space": {
           "type": "ref",
@@ -233,7 +253,79 @@
           "type": "boolean",
           "label": "Its unfinished tasks went to another cycle"
         }
-      }
+      },
+      "imports": true,
+      "opens": "/cycles/:id"
+    },
+    "modules": {
+      "label": "Modules",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "space"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "space": {
+          "type": "ref",
+          "required": true,
+          "label": "Space",
+          "collection": "spaces"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Name, e.g. Checkout redesign",
+          "maxLength": 80,
+          "search": true
+        },
+        "description": {
+          "type": "text",
+          "label": "What the module delivers",
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "enum",
+          "required": true,
+          "label": "Where it stands: backlog, planned, in progress, paused, completed or cancelled",
+          "values": [
+            "backlog",
+            "planned",
+            "started",
+            "paused",
+            "completed",
+            "cancelled"
+          ]
+        },
+        "lead": {
+          "type": "person",
+          "label": "Who leads it"
+        },
+        "members": {
+          "type": "people",
+          "label": "Who works on it"
+        },
+        "start": {
+          "type": "date",
+          "label": "Start date"
+        },
+        "target": {
+          "type": "date",
+          "label": "Target date"
+        },
+        "archived": {
+          "type": "boolean",
+          "label": "Archived: off the list of modules"
+        }
+      },
+      "opens": "/modules/:id"
     },
     "estimates": {
       "label": "Estimate values",
@@ -302,6 +394,17 @@
           "required": true,
           "label": "Name, e.g. bug",
           "maxLength": 40
+        },
+        "color": {
+          "type": "string",
+          "label": "Colour as a hex value, e.g. #1d4ed8",
+          "maxLength": 7
+        },
+        "parent": {
+          "type": "ref",
+          "label": "The label group it belongs to, e.g. Platform for iOS",
+          "collection": "labels",
+          "onDelete": "nullify"
         }
       },
       "unique": [
@@ -325,13 +428,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "stage",
-          "rank"
-        ]
-      ],
-      "imports": true,
       "fields": {
         "space": {
           "type": "ref",
@@ -376,8 +472,8 @@
             "cancelled"
           ]
         },
-        "assignee": {
-          "type": "person",
+        "assignees": {
+          "type": "people",
           "label": "Who does it"
         },
         "priority": {
@@ -406,6 +502,16 @@
           "collection": "cycles",
           "onDelete": "nullify"
         },
+        "modules": {
+          "type": "refs",
+          "label": "The modules of its space the task belongs to",
+          "collection": "modules",
+          "onDelete": "remove"
+        },
+        "start": {
+          "type": "date",
+          "label": "Start date"
+        },
         "due": {
           "type": "date",
           "label": "Due date"
@@ -433,11 +539,42 @@
           "type": "people",
           "label": "Who is told about changes"
         },
+        "author": {
+          "type": "person",
+          "label": "Who created the task"
+        },
+        "intake": {
+          "type": "enum",
+          "label": "A request in intake: pending, snoozed, declined or duplicate; empty: a task",
+          "values": [
+            "pending",
+            "snoozed",
+            "declined",
+            "duplicate"
+          ]
+        },
+        "snoozedUntil": {
+          "type": "date",
+          "label": "The day a snoozed request comes back"
+        },
+        "duplicateOf": {
+          "type": "ref",
+          "label": "The task a request repeats",
+          "collection": "tasks",
+          "onDelete": "nullify"
+        },
         "viaAgent": {
           "type": "boolean",
           "label": "Created through an agent acting for the person"
         }
       },
+      "unique": [
+        [
+          "stage",
+          "rank"
+        ]
+      ],
+      "imports": true,
       "opens": "/tasks/:id"
     },
     "aliases": {
@@ -470,6 +607,128 @@
         }
       }
     },
+    "relations": {
+      "label": "Relations between tasks",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "task"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "task": {
+          "type": "ref",
+          "required": true,
+          "label": "The task the relation starts from",
+          "collection": "tasks"
+        },
+        "other": {
+          "type": "ref",
+          "required": true,
+          "label": "The task it points to",
+          "collection": "tasks"
+        },
+        "kind": {
+          "type": "enum",
+          "required": true,
+          "label": "blocks: the other waits for it; relates; duplicates: it repeats the other",
+          "values": [
+            "blocks",
+            "relates",
+            "duplicates"
+          ]
+        }
+      },
+      "unique": [
+        [
+          "task",
+          "other"
+        ]
+      ]
+    },
+    "links": {
+      "label": "Links of tasks",
+      "classification": "internal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "task"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "task": {
+          "type": "ref",
+          "required": true,
+          "label": "Task",
+          "collection": "tasks"
+        },
+        "url": {
+          "type": "string",
+          "required": true,
+          "label": "Web address, e.g. https://github.com/org/repo/pull/12",
+          "maxLength": 2000
+        },
+        "title": {
+          "type": "string",
+          "label": "What it is, e.g. Pull request",
+          "maxLength": 200
+        }
+      }
+    },
+    "reactions": {
+      "label": "Reactions",
+      "classification": "personal",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "task"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "task": {
+          "type": "ref",
+          "required": true,
+          "label": "Task",
+          "collection": "tasks"
+        },
+        "comment": {
+          "type": "ref",
+          "label": "The comment reacted to; empty: the task itself",
+          "collection": "comments",
+          "onDelete": "nullify"
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Who reacted"
+        },
+        "emoji": {
+          "type": "string",
+          "required": true,
+          "label": "The emoji, e.g. 👍",
+          "maxLength": 24
+        }
+      }
+    },
     "comments": {
       "label": "Comments",
       "classification": "personal",
@@ -485,7 +744,6 @@
         ]
       },
       "writes": "actions",
-      "imports": true,
       "fields": {
         "task": {
           "type": "ref",
@@ -521,7 +779,8 @@
           "type": "boolean",
           "label": "Written through an agent acting for the person"
         }
-      }
+      },
+      "imports": true
     },
     "attachments": {
       "label": "Attachments",
@@ -538,11 +797,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "source"
-        ]
-      ],
       "fields": {
         "task": {
           "type": "ref",
@@ -560,7 +814,12 @@
           "label": "Where it came from, e.g. the Jira attachment it was copied from",
           "maxLength": 80
         }
-      }
+      },
+      "unique": [
+        [
+          "source"
+        ]
+      ]
     },
     "views": {
       "label": "Last filters",
@@ -575,12 +834,6 @@
         ]
       },
       "writes": "direct",
-      "unique": [
-        [
-          "person",
-          "view"
-        ]
-      ],
       "fields": {
         "person": {
           "type": "person",
@@ -596,6 +849,67 @@
         "filters": {
           "type": "json",
           "label": "Tab, filters and sort last used in the view"
+        }
+      },
+      "unique": [
+        [
+          "person",
+          "view"
+        ]
+      ]
+    },
+    "savedViews": {
+      "label": "Saved views",
+      "classification": "internal",
+      "access": {
+        "owner": "owner",
+        "read": [
+          "owner",
+          "members:shared",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "members:shared",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "fields": {
+        "owner": {
+          "type": "person",
+          "required": true,
+          "label": "Who saved it"
+        },
+        "space": {
+          "type": "ref",
+          "label": "The space it shows; empty: tasks of every space",
+          "collection": "spaces"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "label": "Name, e.g. My open bugs",
+          "maxLength": 80,
+          "search": true
+        },
+        "description": {
+          "type": "text",
+          "label": "What the view is for",
+          "maxLength": 500
+        },
+        "state": {
+          "type": "json",
+          "required": true,
+          "label": "Layout, grouping, order, properties and filters of the view"
+        },
+        "shared": {
+          "type": "boolean",
+          "label": "Everyone who reads the space sees it; otherwise only who saved it"
+        },
+        "favorites": {
+          "type": "people",
+          "label": "Who keeps it in their navigation"
         }
       }
     },
@@ -630,8 +944,8 @@
           "type": "string",
           "required": true,
           "label": "API token of that Jira account",
-          "maxLength": 400,
-          "sensitive": "personal"
+          "sensitive": "personal",
+          "maxLength": 400
         }
       }
     },
@@ -697,11 +1011,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "accountId"
-        ]
-      ],
       "fields": {
         "accountId": {
           "type": "string",
@@ -718,7 +1027,12 @@
           "type": "person",
           "label": "The person here; empty until matched"
         }
-      }
+      },
+      "unique": [
+        [
+          "accountId"
+        ]
+      ]
     },
     "jiraFiles": {
       "label": "Jira attachments to copy",
@@ -734,11 +1048,6 @@
         ]
       },
       "writes": "actions",
-      "unique": [
-        [
-          "source"
-        ]
-      ],
       "fields": {
         "import": {
           "type": "ref",
@@ -771,13 +1080,22 @@
           "label": "File name",
           "maxLength": 255
         }
-      }
+      },
+      "unique": [
+        [
+          "source"
+        ]
+      ]
     }
   },
   "actions": {
     "addComment": {
       "effect": "write",
       "description": "Comments on a task. Subscribers and people mentioned as @[Name](person:id) are told, and the author and those mentioned become subscribers"
+    },
+    "addLink": {
+      "effect": "write",
+      "description": "Adds a web link to a task, e.g. a pull request or a design, with an optional title; up to 100 per task"
     },
     "addMembers": {
       "effect": "write",
@@ -786,6 +1104,14 @@
     "addStage": {
       "effect": "write",
       "description": "Adds a stage (a column of the board) to a space, in one of the five categories; for admins of the space"
+    },
+    "archiveCycle": {
+      "effect": "write",
+      "description": "Archives a completed cycle, taking it off the list of cycles, or brings it back"
+    },
+    "archiveModule": {
+      "effect": "write",
+      "description": "Archives a module, taking it off the list of modules while its tasks keep it, or brings it back"
     },
     "archiveSpace": {
       "effect": "write",
@@ -799,9 +1125,29 @@
       "effect": "write",
       "description": "Attaches uploaded files to a task, up to 20 at once"
     },
+    "attachSpace": {
+      "effect": "write",
+      "description": "Attaches a space to an Openbase project, so its open tasks show on that project for everyone who may read the space, or detaches it; for admins of the space"
+    },
     "board": {
       "effect": "read",
-      "description": "The board of a space: its stages in order, each with its first 100 tasks in order, their keys and how many it has. Backlog stages and archived tasks are left out, and done or cancelled tasks leave it 14 days after they closed"
+      "description": "Tasks of a space in groups: by stage (the default), priority, assignee, label, cycle, estimate or none, each with its first tasks (100 unless limit says fewer) and how many it has, optionally split into lanes by a second field. Takes the filters of listTasks. Without group it leaves out backlog stages and tasks closed more than 14 days ago; archived tasks are left out unless asked for"
+    },
+    "completeCycle": {
+      "effect": "write",
+      "description": "Completes the active cycle of a space today, before its end date. Its unfinished tasks stay in it and keep their stages; transferCycle moves them to another cycle"
+    },
+    "copyTask": {
+      "effect": "write",
+      "description": "Makes a copy of a task in its space and stage with its title, description, priority, labels, assignees, estimate, cycle, modules, dates and parent; comments and history stay with the original"
+    },
+    "createCycle": {
+      "effect": "write",
+      "description": "Plans a cycle in a space: a name and a start and end date that overlap no other cycle of the space that is not completed. Without dates it is a draft. The space plans in cycles"
+    },
+    "createModule": {
+      "effect": "write",
+      "description": "Adds a module to a space: a named piece of work with a status, a lead, members and start and target dates; tasks of the space join it. Up to 50 open modules per space; the space groups work in modules"
     },
     "createSpace": {
       "effect": "write",
@@ -809,27 +1155,111 @@
     },
     "createTask": {
       "effect": "write",
-      "description": "Creates a task in a space and returns its key, e.g. DESK-12. Without a stage it goes to the first to-do stage. With a parent it becomes a subtask of that task"
+      "description": "Creates a task in a space and returns its key, e.g. DESK-12. Without a stage it goes to the first to-do stage. With a parent it becomes a subtask of that task. The assignees are told"
+    },
+    "cycleDetail": {
+      "effect": "read",
+      "description": "A cycle with its status, progress, its tasks with their keys (up to 500), how many are unfinished, and per day from start to end the tasks and points not yet done"
     },
     "deleteComment": {
       "effect": "write",
       "description": "Deletes a comment; its author and the admins of the space may"
     },
+    "deleteCycle": {
+      "effect": "write",
+      "description": "Deletes a cycle that is not completed; its tasks stay in the space without a cycle. For admins of the space and the person who planned it"
+    },
+    "deleteModule": {
+      "effect": "write",
+      "description": "Deletes a module; its tasks stay in the space without it. For admins of the space and the person who added it"
+    },
+    "deleteView": {
+      "effect": "write",
+      "description": "Deletes a saved view; who saved it and the admins of its space may"
+    },
+    "descriptionHistory": {
+      "effect": "read",
+      "description": "Earlier versions of the description of a task, newest first, with who wrote each and when; up to the last 50"
+    },
     "editComment": {
       "effect": "write",
       "description": "Changes the text of the person's own comment"
+    },
+    "editLink": {
+      "effect": "write",
+      "description": "Changes the address or the title of a link of a task"
     },
     "emptyStage": {
       "effect": "write",
       "description": "Moves the tasks of one stage to the end of another stage of the same space, up to 100 per call; says how many are left. For admins of the space, before a stage is removed"
     },
+    "exportTasks": {
+      "effect": "read",
+      "description": "The tasks of a space as CSV or JSON, with the filters of listTasks, up to 5000: key, title, stage, state, priority, assignees, labels, estimate, cycle, modules, dates and description, with names instead of ids"
+    },
+    "favoriteView": {
+      "effect": "write",
+      "description": "Keeps a saved view in the person's navigation, or takes it out"
+    },
     "findTask": {
       "effect": "read",
       "description": "Finds a task by its key, e.g. DESK-12, also by a key it had before it moved to another space"
     },
+    "findTasks": {
+      "effect": "read",
+      "description": "Tasks across every space the person reads, 200 per page, with the filters and order of listTasks; mine narrows to tasks assigned to the person, created by them or that they subscribe to"
+    },
+    "jiraConnect": {
+      "effect": "write",
+      "description": "Connects the Jira Cloud site the workspace imports from, with the e-mail address and API token of a Jira account; asks a workspace admin to approve calls to it. For workspace admins"
+    },
+    "jiraMatch": {
+      "effect": "write",
+      "description": "Matches a Jira account to a person of the workspace, for issues imported after it. For workspace admins"
+    },
+    "jiraOverview": {
+      "effect": "read",
+      "description": "The connected Jira site, whether calls to it are approved, the imports and the Jira people not yet matched to anyone here. For workspace admins"
+    },
+    "jiraProjects": {
+      "effect": "read",
+      "description": "The projects of the connected Jira site, by key and name. For workspace admins"
+    },
+    "jiraRerun": {
+      "effect": "write",
+      "description": "Reads a Jira import again from its first issue; issues already imported are skipped. For workspace admins"
+    },
+    "jiraStart": {
+      "effect": "write",
+      "description": "Starts importing a Jira project into a new space. The space takes the project key when it is 2 to 6 capital letters, otherwise the key given. Run jiraStep until it says done. For workspace admins"
+    },
+    "jiraStep": {
+      "effect": "write",
+      "description": "Imports the next batch of a Jira import: up to 50 issues with their comments, keeping their numbers, authors and times, their sprints as cycles and story points as estimates, and updating issues that changed in Jira; once every issue is read, copies the attachments a few at a time. Returns what it did and whether the import is done. For workspace admins"
+    },
+    "listCycles": {
+      "effect": "read",
+      "description": "The cycles of a space with their status (draft, upcoming, active, completed) and progress: tasks and points done out of all but cancelled ones. Archived cycles only when asked for"
+    },
+    "listModules": {
+      "effect": "read",
+      "description": "The modules of a space with their progress: tasks and points done out of all but cancelled ones. Archived modules only when asked for"
+    },
+    "listRequests": {
+      "effect": "read",
+      "description": "The requests in the intake of a space, newest first: pending ones (snoozed ones come back on their day), or snoozed, declined or duplicate ones"
+    },
     "listTasks": {
       "effect": "read",
-      "description": "Tasks of a space for its list, 200 per page. group narrows to active (to do and in progress), backlog, closed (done and cancelled) or all; further filters are stage, state, assignee, priority, label, cycle, text in the title and a due date up to a day. Ordered by rank, priority (then due date), due date or last change. Archived tasks are left out unless asked for"
+      "description": "Tasks of a space for its list, 200 per page. group narrows to active (to do and in progress), backlog, closed (done and cancelled) or all; further filters are stage, state, assignee, priority, label, cycle, text in the title, due dates from and up to a day, only dated tasks and only top-level tasks. Ordered by rank, priority (then due date), creation, last change, start date or due date. Archived tasks are left out unless asked for"
+    },
+    "listViews": {
+      "effect": "read",
+      "description": "The saved views the person sees: of one space, of every space (workspace views), or only their favourites"
+    },
+    "moduleDetail": {
+      "effect": "read",
+      "description": "A module with its progress and its tasks with their keys, up to 500"
     },
     "moveStage": {
       "effect": "write",
@@ -851,9 +1281,21 @@
       "effect": "read",
       "description": "For workspace admins: the private spaces they are not a member of, by their members, so a space whose admins have left can be taken over"
     },
+    "react": {
+      "effect": "write",
+      "description": "Adds the person's emoji reaction to a task or to one of its comments, or takes it back when they had it already"
+    },
+    "relate": {
+      "effect": "write",
+      "description": "Relates a task to another task, named by its id or key, e.g. DESK-12: it blocks the other, is blocked by it, relates to it or duplicates it. Two tasks have one relation; a new one replaces it. Up to 100 per task"
+    },
     "removeAttachment": {
       "effect": "write",
       "description": "Removes an attachment from a task"
+    },
+    "removeLink": {
+      "effect": "write",
+      "description": "Removes a link from a task"
     },
     "removeMember": {
       "effect": "write",
@@ -867,101 +1309,73 @@
       "effect": "write",
       "description": "Renames a stage of a space; for admins of the space"
     },
-    "setMember": {
+    "runAutomation": {
       "effect": "write",
-      "description": "Adds a person to a space or changes their role there (admin or member); for admins of the space and for workspace admins"
+      "description": "Runs the automation of a space now, as every night: archives closed tasks and cancels untouched open ones as its settings say, up to 200 of each; tasks of an active cycle stay open. For admins of the space"
     },
-    "subscribe": {
+    "saveView": {
       "effect": "write",
-      "description": "Subscribes the person to a task, so they are told about comments and when it closes, or unsubscribes them"
-    },
-    "taskDetail": {
-      "effect": "read",
-      "description": "A task with its key, space, stage, parent, subtasks, comments in order and attachments"
-    },
-    "transferSpace": {
-      "effect": "write",
-      "description": "Hands a space to another of its admins, who becomes its owner; for admins of the space"
-    },
-    "updateSpace": {
-      "effect": "write",
-      "description": "Changes the name, the description, who sees a space (everyone in the workspace or only its members) or whether it plans in cycles; for admins of the space"
-    },
-    "attachSpace": {
-      "effect": "write",
-      "description": "Attaches a space to an Openbase project, so its open tasks show on that project for everyone who may read the space, or detaches it; for admins of the space"
-    },
-    "updateTask": {
-      "effect": "write",
-      "description": "Changes the title, description, assignee, priority, labels, estimate, cycle or due date of a task. Name a field in clear to empty it (assignee, due, description, estimate, cycle). The new assignee is told"
-    },
-    "jiraConnect": {
-      "effect": "write",
-      "description": "Connects the Jira Cloud site the workspace imports from, with the e-mail address and API token of a Jira account; asks a workspace admin to approve calls to it. For workspace admins"
-    },
-    "jiraOverview": {
-      "effect": "read",
-      "description": "The connected Jira site, whether calls to it are approved, the imports and the Jira people not yet matched to anyone here. For workspace admins"
-    },
-    "jiraProjects": {
-      "effect": "read",
-      "description": "The projects of the connected Jira site, by key and name. For workspace admins"
-    },
-    "jiraStart": {
-      "effect": "write",
-      "description": "Starts importing a Jira project into a new space. The space takes the project key when it is 2 to 6 capital letters, otherwise the key given. Run jiraStep until it says done. For workspace admins"
-    },
-    "jiraStep": {
-      "effect": "write",
-      "description": "Imports the next batch of a Jira import: up to 50 issues with their comments, keeping their numbers, authors and times, their sprints as cycles and story points as estimates, and updating issues that changed in Jira; once every issue is read, copies the attachments a few at a time. Returns what it did and whether the import is done. For workspace admins"
-    },
-    "jiraRerun": {
-      "effect": "write",
-      "description": "Reads a Jira import again from its first issue; issues already imported are skipped. For workspace admins"
-    },
-    "jiraMatch": {
-      "effect": "write",
-      "description": "Matches a Jira account to a person of the workspace, for issues imported after it. For workspace admins"
+      "description": "Saves a view of tasks: its layout, grouping, order, properties and filters, for one space or for tasks of every space. A shared view of a space is seen by everyone who reads the space, a shared workspace view by everyone; only who saved it or an admin of its space changes it. Without id it saves a new view"
     },
     "setEstimates": {
       "effect": "write",
       "description": "Sets how the tasks of a space are sized: points (numbers such as 1, 2, 3, 5, 8) or categories (names such as S, M, L), with up to 20 values, or turns estimates off. Values left out are removed from the tasks that had them; turning off keeps them for later. For admins of the space"
     },
-    "createCycle": {
+    "setMember": {
       "effect": "write",
-      "description": "Plans a cycle in a space: a name and a start and end date that overlap no other cycle of the space that is not completed. Without dates it is a draft. The space plans in cycles"
-    },
-    "updateCycle": {
-      "effect": "write",
-      "description": "Changes the name, description or dates of a cycle that is not completed; clear names dates or description to empty them. The dates overlap no other cycle of the space that is not completed"
+      "description": "Adds a person to a space or changes their role there (admin or member); for admins of the space and for workspace admins"
     },
     "startCycle": {
       "effect": "write",
       "description": "Starts the next upcoming cycle of a space today, before its start date; only while no other cycle is active"
     },
-    "completeCycle": {
+    "submitRequest": {
       "effect": "write",
-      "description": "Completes the active cycle of a space today, before its end date. Its unfinished tasks stay in it and keep their stages; transferCycle moves them to another cycle"
+      "description": "Sends a request to the intake of a space: a title and a description that its members accept as a task, decline, snooze or mark as a duplicate. The space takes requests in intake"
+    },
+    "subscribe": {
+      "effect": "write",
+      "description": "Subscribes the person to a task, so they are told about comments and when it closes, or unsubscribes them"
+    },
+    "taskActivity": {
+      "effect": "read",
+      "description": "What happened to a task, oldest first, up to the last 300 changes: who created it and who changed its title, description, stage, assignees, priority, labels, estimate, cycle, dates, parent, space or archive state, with the value before and after by name"
+    },
+    "taskDetail": {
+      "effect": "read",
+      "description": "A task with its key, space, stage, parent, subtasks, comments in order, attachments, relations to other tasks and links"
     },
     "transferCycle": {
       "effect": "write",
       "description": "Moves the unfinished tasks (backlog, to do, in progress) of a completed cycle to an active, upcoming or draft cycle of the same space, 200 per call; says how many are left. Done once per cycle"
     },
-    "deleteCycle": {
+    "transferSpace": {
       "effect": "write",
-      "description": "Deletes a cycle that is not completed; its tasks stay in the space without a cycle. For admins of the space and the person who planned it"
+      "description": "Hands a space to another of its admins, who becomes its owner; for admins of the space"
     },
-    "archiveCycle": {
+    "triageRequest": {
       "effect": "write",
-      "description": "Archives a completed cycle, taking it off the list of cycles, or brings it back"
+      "description": "Decides on a request in intake: accept makes it a task in the stage named (the first to-do stage without one), decline keeps it declined, snooze hides it until a day, duplicate marks it as repeating another task. Who sent it is told"
     },
-    "listCycles": {
-      "effect": "read",
-      "description": "The cycles of a space with their status (draft, upcoming, active, completed) and progress: tasks and points done out of all but cancelled ones. Archived cycles only when asked for"
+    "unrelate": {
+      "effect": "write",
+      "description": "Removes the relation between two tasks"
     },
-    "cycleDetail": {
-      "effect": "read",
-      "description": "A cycle with its status, progress, its tasks with their keys (up to 500), how many are unfinished, and per day from start to end the tasks and points not yet done"
+    "updateCycle": {
+      "effect": "write",
+      "description": "Changes the name, description or dates of a cycle that is not completed; clear names dates or description to empty them. The dates overlap no other cycle of the space that is not completed"
+    },
+    "updateModule": {
+      "effect": "write",
+      "description": "Changes the name, description, status, lead, members or dates of a module; clear names lead, members, start, target or description to empty them"
+    },
+    "updateSpace": {
+      "effect": "write",
+      "description": "Changes the name, the description, who sees a space (everyone in the workspace or only its members), whether it plans in cycles, groups work in modules, takes requests in intake, and after how many months closed tasks are archived and untouched open ones cancelled; for admins of the space"
+    },
+    "updateTask": {
+      "effect": "write",
+      "description": "Changes the title, description, assignees, priority, labels, estimate, cycle, modules, start or due date of a task. Name a field in clear to empty it (assignees, start, due, description, estimate, cycle). New assignees are told"
     }
   },
   "rules": [
@@ -1094,7 +1508,7 @@
     },
     {
       "id": "R14",
-      "text": "The creator, the assignee, people who comment and people who are mentioned subscribe to a task; anyone may subscribe or unsubscribe. Subscribers are told when the task is assigned to them, closed or commented on, and people mentioned are told, never about what they did themselves.",
+      "text": "The creator, the assignees, people who comment and people who are mentioned subscribe to a task; anyone may subscribe or unsubscribe. Subscribers are told when the task is assigned to them, closed or commented on, and people mentioned are told, never about what they did themselves.",
       "enforcedBy": [
         "createTask",
         "updateTask",
@@ -1250,6 +1664,97 @@
       "enforcedBy": [
         "jiraStep",
         "jiraRerun"
+      ]
+    },
+    {
+      "id": "R32",
+      "text": "A task has up to 20 assignees, all members of the workspace, and each one newly assigned is told. A task starts on or before its due date. A label may have a colour and belong to a label group; deleting the group keeps its labels without one.",
+      "enforcedBy": [
+        "createTask",
+        "updateTask",
+        "labels.parent"
+      ]
+    },
+    {
+      "id": "R33",
+      "text": "Two tasks have at most one relation: one blocks the other, they relate, or one duplicates the other; each task shows it from its own side (blocks or blocked by, duplicates or duplicated by), and a new relation between the same two replaces the old one. A task is not related to itself. Links of a task are http or https addresses with an optional title.",
+      "enforcedBy": [
+        "relate",
+        "unrelate",
+        "taskDetail",
+        "addLink",
+        "editLink",
+        "removeLink"
+      ]
+    },
+    {
+      "id": "R34",
+      "text": "Everyone who reads a task reads its activity: who created it and who changed its title, description, stage, assignees, priority, labels, estimate, cycle, dates, parent, space or archive state, from the platform's history of the record, with stages, labels, estimates, cycles, spaces, tasks and people by name.",
+      "enforcedBy": [
+        "taskActivity"
+      ]
+    },
+    {
+      "id": "R35",
+      "text": "The tasks of a space are shown by stage, priority, assignee, label, cycle, estimate or in one group, optionally in lanes by a second of these, with the filters of the list; a task with several assignees or labels is in each of their groups. Groups without tasks are hidden unless asked for, stages always show. Lists also filter by due dates, tasks with dates and top-level tasks.",
+      "enforcedBy": [
+        "board",
+        "listTasks"
+      ]
+    },
+    {
+      "id": "R36",
+      "text": "A saved view keeps the layout, grouping, order, properties and filters of a space's tasks or of tasks across spaces. It is private to who saved it unless shared; a shared view of a space is seen by those who read the space. Only who saved it or an admin of its space (a workspace admin for workspace views) changes or deletes it; anyone who sees it may keep it in their navigation. Workspace views find the tasks assigned to, created by or subscribed to by the person across every space they read.",
+      "enforcedBy": [
+        "saveView",
+        "deleteView",
+        "favoriteView",
+        "listViews",
+        "findTasks"
+      ]
+    },
+    {
+      "id": "R37",
+      "text": "A space that groups work in modules has up to 50 modules that are not archived, each with a status (backlog, planned, in progress, paused, completed, cancelled), an optional lead, members and start and target dates, the start on or before the target. A task of the space is in any number of its modules and no module of another space. Progress counts tasks and points done out of all but cancelled ones. Who added a module or an admin of the space deletes it; its tasks stay without it.",
+      "enforcedBy": [
+        "createModule",
+        "updateModule",
+        "archiveModule",
+        "deleteModule",
+        "listModules",
+        "moduleDetail",
+        "createTask",
+        "updateTask"
+      ]
+    },
+    {
+      "id": "R38",
+      "text": "A space that takes requests keeps them in intake, off the board, lists and searches of tasks, until one of its members accepts one as a task in a stage, declines it, snoozes it until a later day (it comes back as pending on that day) or marks it as repeating another task, which also relates the two. Who sent it is told when it is accepted, declined or marked as a duplicate.",
+      "enforcedBy": [
+        "submitRequest",
+        "listRequests",
+        "triageRequest",
+        "listTasks",
+        "board"
+      ]
+    },
+    {
+      "id": "R39",
+      "text": "Every night, and when an admin of the space runs it, a space that asks for it archives tasks closed more than its number of months ago and cancels open tasks without changes for more than its number of months, except tasks of an active cycle, up to 200 of each per run.",
+      "enforcedBy": [
+        "runAutomation",
+        "updateSpace"
+      ]
+    },
+    {
+      "id": "R40",
+      "text": "Each person reacts to a task or one of its comments with any emoji once and takes it back by reacting again. A copy of a task keeps its fields but not its comments or history. Earlier descriptions of a task come back from its history. A space's tasks export with names instead of ids as CSV or JSON.",
+      "enforcedBy": [
+        "react",
+        "copyTask",
+        "descriptionHistory",
+        "exportTasks",
+        "taskDetail"
       ]
     }
   ],
@@ -1787,6 +2292,129 @@
       "given": "Jira issues in a closed and an active sprint, in a future sprint without dates, and in no sprint, with story points 5, 8 and 0.5",
       "when": "they are imported, then the active sprint closes in Jira and the issue moves on to the future sprint and is imported again",
       "then": "the cycles are completed, active and a draft, the space plans in cycles sized by points 0.5, 5 and 8, each task is in its open sprint, and after the second run the sprint is completed and the task is in the next one"
+    },
+    {
+      "id": "S45",
+      "rule": "R32",
+      "covers": [
+        "createTask",
+        "updateTask",
+        "listTasks",
+        "myTasks"
+      ],
+      "expect": "allowed",
+      "given": "a space and three members of the workspace",
+      "when": "a task is created for two of them with a start and a due date, reassigned, given a start after its due date, a stranger as assignee, and labels are grouped and the group deleted",
+      "then": "both assignees are told once and find it in their tasks and the list, the newly assigned person only is told, the wrong dates and the stranger are refused, emptied fields are empty, and the label keeps its colour without its deleted group"
+    },
+    {
+      "id": "S46",
+      "rule": "R33",
+      "covers": [
+        "relate",
+        "unrelate",
+        "addLink",
+        "editLink",
+        "removeLink",
+        "taskDetail"
+      ],
+      "expect": "allowed",
+      "given": "three tasks of a space",
+      "when": "one is blocked by another named by its key, a third duplicates it, the first pair is related again, a task is related to itself or to an unknown key, a relation is removed, and a link is added, a script address tried, the title emptied and the link removed",
+      "then": "each task shows its relations from its own side, the new relation replaces the old, the self-relation and the script address are refused, the unknown key is not found, and the link keeps its address without a title until it is removed"
+    },
+    {
+      "id": "S47",
+      "rule": "R34",
+      "covers": [
+        "taskActivity"
+      ],
+      "expect": "allowed",
+      "given": "a task created by one person",
+      "when": "a colleague renames it, raises its priority and assigns it, and the creator moves it, writes a description, unassigns it and archives it",
+      "then": "the activity lists the creation and each change in order with who made it and the values before and after by name"
+    },
+    {
+      "id": "S48",
+      "rule": "R35",
+      "covers": [
+        "board",
+        "listTasks"
+      ],
+      "expect": "allowed",
+      "given": "a space with tasks of different priorities, assignees, labels and dates, a subtask and a backlog task",
+      "when": "the board is grouped by priority with and without empty groups, by assignee, by priority in lanes by label, by stage for the backlog, and the list is filtered by due dates, dates, top level and no assignee",
+      "then": "each group holds its tasks, a task with two assignees is in both, empty groups show only when asked, lanes split by label, and each list filter keeps only its tasks"
+    },
+    {
+      "id": "S49",
+      "rule": "R36",
+      "covers": [
+        "saveView",
+        "deleteView",
+        "favoriteView",
+        "listViews",
+        "findTasks"
+      ],
+      "expect": "refused",
+      "given": "a space with its admin and a member, and a second space of the member",
+      "when": "the admin saves a private and a shared view, the member renames the shared one, deletes the private one, stars the shared one, an invalid state is saved, the admin deletes the shared view, and the member looks for tasks assigned to, created by and subscribed to by them",
+      "then": "the member sees only the shared view, renaming is forbidden and the private view is not found, the star shows only in the member's favourites, the invalid state is refused, the deleted view is gone, and each workspace view finds exactly the member's tasks"
+    },
+    {
+      "id": "S50",
+      "rule": "R37",
+      "covers": [
+        "createModule",
+        "updateModule",
+        "archiveModule",
+        "deleteModule",
+        "listModules",
+        "moduleDetail",
+        "updateSpace"
+      ],
+      "expect": "refused",
+      "given": "a space with modules turned off, then on",
+      "when": "a module is added before and after modules are turned on, tasks join one or two modules, a task of another space names one, progress is read, the start is moved after the target, the lead is cleared, the board is grouped by module, a colleague deletes a module and then its creator does",
+      "then": "the first module is refused, progress counts done out of all but cancelled tasks, the foreign task and the backward dates are refused, a task in two modules shows in both groups, the colleague may not delete and after the creator does the task keeps only its other module"
+    },
+    {
+      "id": "S51",
+      "rule": "R38",
+      "covers": [
+        "submitRequest",
+        "listRequests",
+        "triageRequest"
+      ],
+      "expect": "refused",
+      "given": "a space that takes no requests, then does",
+      "when": "a colleague sends a request before and four after intake is on, and a member accepts, declines, marks one as a duplicate by key, snoozes one to a past day and to a later one, and declines the accepted one",
+      "then": "the early request is refused, requests stay off the lists until accepted, the sender is told, each request shows under its status, the duplicate is related, the past day and declining accepted work are refused"
+    },
+    {
+      "id": "S52",
+      "rule": "R39",
+      "covers": [
+        "runAutomation"
+      ],
+      "expect": "refused",
+      "given": "tasks imported from Jira, closed and last changed in 2025",
+      "when": "the automation runs before and after the space asks for archiving after a month and cancelling after three, and someone who is not an admin runs it",
+      "then": "nothing changes first, then the closed tasks are archived and the open one is cancelled, and the other person is refused"
+    },
+    {
+      "id": "S53",
+      "rule": "R40",
+      "covers": [
+        "react",
+        "copyTask",
+        "descriptionHistory",
+        "exportTasks"
+      ],
+      "expect": "allowed",
+      "given": "a task with a comment",
+      "when": "two people react to the task, one to the comment, one takes theirs back, the task is copied, its description changed and the space exported as CSV and JSON",
+      "then": "reactions count per emoji and target with the person's own marked, the copy has the fields and a new key, the history lists both descriptions newest first, and the exports list both tasks with quoted values and names"
     }
   ],
   "answers": {},

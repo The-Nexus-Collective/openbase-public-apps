@@ -222,6 +222,10 @@ export function SpaceSettingsPage({ params }: { params: Record<string, string> }
           </Form>
           <Switch label={t('privateSpace')} description={t('privateHelp')} checked={!space.open} disabled={!!space.archived} onChange={(secret) => void attempt(update.run({ id: space.id, private: secret }), t)} />
           <Switch label={t('planInCycles')} description={t('planInCyclesText')} checked={!!space.cycles} disabled={!!space.archived} onChange={(on) => void attempt(update.run({ id: space.id, cycles: on }), t)} />
+          <Switch label={t('useModules')} description={t('useModulesText')} checked={!!space.modules} disabled={!!space.archived} onChange={(on) => void attempt(update.run({ id: space.id, modules: on }), t)} />
+          <Switch label={t('useIntake')} description={t('useIntakeText')} checked={!!space.intake} disabled={!!space.archived} onChange={(on) => void attempt(update.run({ id: space.id, intake: on }), t)} />
+          <Select label={t('autoArchive')} value={String(space.autoArchive ?? 0)} disabled={!!space.archived} options={[0, 1, 3, 6, 9, 12].map((n) => ({ value: String(n), label: n ? t('afterMonths', { n }) : t('never') }))} onChange={(v) => void attempt(update.run({ id: space.id, autoArchive: Number(v) }), t)} />
+          <Select label={t('autoClose')} value={String(space.autoClose ?? 0)} disabled={!!space.archived} options={[0, 1, 3, 6, 9, 12].map((n) => ({ value: String(n), label: n ? t('afterMonths', { n }) : t('never') }))} onChange={(v) => void attempt(update.run({ id: space.id, autoClose: Number(v) }), t)} />
           <Button variant={space.archived ? 'secondary' : 'danger'} icon="archive" loading={archive.loading} onPress={() => void attempt(archive.run({ id: space.id, archived: !space.archived }), t)}>
             {t(space.archived ? 'unarchiveSpace' : 'archiveSpace')}
           </Button>

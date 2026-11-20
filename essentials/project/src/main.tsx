@@ -1,23 +1,31 @@
-import { useCollection } from '@openbase/app-sdk/react'
+import { useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { mountApp, type AppNavigation } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
-import type { Space } from '../shared/project'
+import type { SavedView, Space } from '../shared/project'
 import { useT } from './i18n'
 import { CyclePage, CyclesPage } from './pages/cycles'
+import { IntakePage } from './pages/intake'
 import { JiraPage } from './pages/jira'
 import { LabelsPage } from './pages/labels'
+import { ModulePage, ModulesPage } from './pages/modules'
 import { MyTasksPage } from './pages/my'
 import { ProjectPanel } from './pages/panel'
 import { SpaceSettingsPage } from './pages/settings'
 import { SpacePage } from './pages/space'
 import { SpacesPage } from './pages/spaces'
 import { TaskPage } from './pages/task'
+import { WorkspaceViewsPage } from './pages/views'
 
 function useNavigation(): AppNavigation {
   const { t } = useT()
   const spaces = useCollection(app, 'spaces', { where: { archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 200 }).items as unknown as Space[]
+  const me = useMe(app).user?.id
+  const favorites = (useReadAction<{ views: SavedView[] }>(app, 'listViews', me ? { favorites: true } : null, { collections: ['savedViews'] }).data?.views ?? [])
   return {
     sections: [
+      ...(favorites.length
+        ? [{ id: 'views', title: t('views'), collapsible: true, items: favorites.map((v) => ({ title: v.name, path: v.space ? `/spaces/${v.space}/views/${v.id}` : `/views/${v.id}`, icon: 'star', page: v.space ? '/spaces' : '/views' })) }]
+        : []),
       {
         id: 'spaces',
         title: t('spaces'),
@@ -34,7 +42,13 @@ mountApp({
     '/spaces': { title: 'Spaces', titles: { de: 'Bereiche', pl: 'Przestrzenie', nb: 'Områder' }, icon: 'folder', component: SpacesPage },
     '/labels': { title: 'Labels', titles: { de: 'Labels', pl: 'Etykiety', nb: 'Etiketter' }, icon: 'tag', component: LabelsPage },
     '/spaces/:id': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
+    '/spaces/:id/views/:view': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
+    '/views': { title: 'Views', titles: { de: 'Ansichten', pl: 'Widoki', nb: 'Visninger' }, icon: 'eye', component: WorkspaceViewsPage },
+    '/views/:view': { title: 'View', titles: { de: 'Ansicht', pl: 'Widok', nb: 'Visning' }, component: WorkspaceViewsPage },
     '/spaces/:id/cycles': { title: 'Cycles', titles: { de: 'Zyklen', pl: 'Cykle', nb: 'Sykluser' }, component: CyclesPage },
+    '/spaces/:id/modules': { title: 'Modules', titles: { de: 'Module', pl: 'Moduły', nb: 'Moduler' }, component: ModulesPage },
+    '/spaces/:id/intake': { title: 'Intake', titles: { de: 'Eingang', pl: 'Zgłoszenia', nb: 'Innboks' }, component: IntakePage },
+    '/modules/:id': { title: 'Module', titles: { de: 'Modul', pl: 'Moduł', nb: 'Modul' }, component: ModulePage },
     '/cycles/:id': { title: 'Cycle', titles: { de: 'Zyklus', pl: 'Cykl', nb: 'Syklus' }, component: CyclePage },
     '/spaces/:id/settings': { title: 'Settings', titles: { de: 'Einstellungen', pl: 'Ustawienia', nb: 'Innstillinger' }, component: SpaceSettingsPage },
     '/import': { title: 'Import from Jira', titles: { de: 'Aus Jira importieren', pl: 'Import z Jiry', nb: 'Importer fra Jira' }, icon: 'upload', component: JiraPage, nav: false, mobile: false },

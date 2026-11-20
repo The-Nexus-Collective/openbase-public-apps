@@ -2,12 +2,15 @@ import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Banner, Button, Command, Conversation, EmptyState, FileLink, List, ListItem, Menu, Page, Properties, Property, RichText, RichTextField, Section, Stack, Text, UploadButton, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { CLOSED, cycleStatus, PRIORITIES, type Cycle, type FileRef, type Label, type Space, type Stage, type TaskDetail } from '../../shared/project'
+import { CLOSED, cycleStatus, PRIORITIES, type Cycle, type FileRef, type Label, type Module, type Space, type Stage, type TaskDetail } from '../../shared/project'
 import { useT } from '../i18n'
+import { ActivitySection } from './activity'
+import { DescriptionHistory, TaskReactions } from './extras'
+import { LinksSection, RelationsSection } from './relations'
 import { attempt, CATEGORY_KEYS, CATEGORY_TONES, estimateText, priorityOptions, stageOptions, useEstimates } from '../project'
 
 export function useTask(id: string | null) {
-  return useReadAction<TaskDetail>(app, 'taskDetail', id ? { id } : null, { collections: ['tasks', 'comments', 'attachments', 'stages', 'spaces'] })
+  return useReadAction<TaskDetail>(app, 'taskDetail', id ? { id } : null, { collections: ['tasks', 'comments', 'attachments', 'stages', 'spaces', 'relations', 'links', 'reactions'] })
 }
 
 export function TaskMenu({ detail, onGone }: { detail: TaskDetail; onGone?: () => void }) {
@@ -17,6 +20,9 @@ export function TaskMenu({ detail, onGone }: { detail: TaskDetail; onGone?: () =
   const subscribe = useAction(app, 'subscribe')
   const archive = useAction(app, 'archiveTask')
   const move = useAction(app, 'moveToSpace')
+  const copy = useAction(app, 'copyTask')
+  const navigate = useNavigate()
+  const [history, setHistory] = useState(false)
   const { task, key } = detail
   const subscribed = !!me && (task.subscribers ?? []).includes(me)
   const others = (spaces.items as unknown as Space[]).filter((s) => s.id !== task.space)
@@ -25,6 +31,8 @@ export function TaskMenu({ detail, onGone }: { detail: TaskDetail; onGone?: () =
     { id: 'copy', label: t('copyKey'), icon: 'copy', copy: key },
     { id: 'share', label: t('share'), icon: 'share', share: { path: `/tasks/${task.id}`, title: `${key} ${task.title}` } },
     { type: 'separator' },
+    { id: 'duplicate', label: t('makeCopy'), icon: 'copy' },
+    { id: 'history', label: t('descriptionHistory'), icon: 'history' },
     ...(others.length && !task.parent && !detail.subtasks.length ? [{ id: 'move', label: t('moveToSpace'), icon: 'folder', items: others.map((s) => ({ id: `space:${s.id}`, label: s.name })) }] : []),
     { id: 'archive', label: t(task.archived ? 'unarchive' : 'archive'), icon: 'archive' },
   ]
@@ -32,8 +40,15 @@ export function TaskMenu({ detail, onGone }: { detail: TaskDetail; onGone?: () =
     if (id === 'subscribe') void attempt(subscribe.run({ id: task.id, on: !subscribed }), t)
     else if (id === 'archive') void attempt(archive.run({ id: task.id, archived: !task.archived }), t).then((ok) => ok && !task.archived && onGone?.())
     else if (id.startsWith('space:')) void attempt(move.run({ id: task.id, space: id.slice(6) }), t)
+    else if (id === 'history') setHistory(true)
+    else if (id === 'duplicate') void copy.run({ id: task.id }).then((made) => navigate(`/tasks/${(made as { id: string }).id}`), (err: unknown) => void attempt(Promise.reject(err), t))
   }
-  return <Menu icon="more" label={t('task')} variant="ghost" items={items} onSelect={select} />
+  return (
+    <>
+      <Menu icon="more" label={t('task')} variant="ghost" items={items} onSelect={select} />
+      <DescriptionHistory detail={detail} open={history} onClose={() => setHistory(false)} />
+    </>
+  )
 }
 
 export function TaskBody({ detail }: { detail: TaskDetail }) {
@@ -45,6 +60,7 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
   const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
   const estimates = useEstimates(space)
   const cycles = (useCollection(app, 'cycles', { where: { space: space.cycles ? space.id : '' }, orderBy: { field: 'start', direction: 'desc' }, limit: 100 }).items as unknown as Cycle[]).filter((c) => c.id === task.cycle || (!c.archived && cycleStatus(c) !== 'completed'))
+  const modules = useCollection(app, 'modules', { where: { space: space.modules ? space.id : '', archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 100 }).items as unknown as Module[]
   const update = useAction(app, 'updateTask')
   const move = useAction(app, 'moveTask')
   const create = useAction(app, 'createTask')
@@ -53,6 +69,7 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
   const comment = useAction(app, 'addComment')
   const editComment = useAction(app, 'editComment')
   const deleteComment = useAction(app, 'deleteComment')
+  const react = useAction(app, 'react')
   const [description, setDescription] = useState<string | null>(null)
   const [editing, setEditing] = useState<string>()
   const locked = !!space.archived
@@ -64,7 +81,7 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
       {locked ? <Banner tone="warning">{t('spaceArchived')}</Banner> : null}
       {locked ? null : (
         <>
-          <Command label={t('assignToMe')} shortcut="i" icon="user" group={detail.key} disabled={!me || task.assignee === me} onRun={() => me && set({ assignee: me })} />
+          <Command label={t('assignToMe')} shortcut="i" icon="user" group={detail.key} disabled={!me || (task.assignees ?? []).includes(me)} onRun={() => me && set({ assignees: [...(task.assignees ?? []), me] })} />
           {PRIORITIES.map((p, i) => (
             <Command key={p} label={t('setPriority', { p: t(p) })} shortcut={String(i)} group={detail.key} disabled={task.priority === i} onRun={() => set({ priority: i })} />
           ))}
@@ -73,10 +90,11 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
           ))}
         </>
       )}
+      <TaskReactions detail={detail} locked={locked} />
       <Properties>
         <Property label={t('title')} value={task.title} readOnly={locked} onChange={(v) => String(v).trim() && set({ title: v })} />
         <Property label={t('stage')} type="select" value={stage.id} options={stageOptions(stages)} readOnly={locked} onChange={(v) => void attempt(move.run({ id: task.id, stage: v }), t)} />
-        <Property label={t('assignee')} type="person" value={task.assignee ?? ''} readOnly={locked} onChange={(v) => set(v ? { assignee: v } : { clear: ['assignee'] })} />
+        <Property label={t('assignees')} type="people" value={task.assignees ?? []} readOnly={locked} onChange={(v) => set(Array.isArray(v) && v.length ? { assignees: v } : { clear: ['assignees'] })} />
         <Property label={t('priority')} type="select" value={String(task.priority)} options={priorityOptions(t)} readOnly={locked} onChange={(v) => set({ priority: Number(v) })} />
         <Property label={t('labels')} type="multi-select" value={task.labels ?? []} options={labels.map((l) => ({ value: l.id, label: l.name }))} readOnly={locked} onChange={(v) => set({ labels: v })} />
         {space.estimates ? (
@@ -85,6 +103,10 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
         {space.cycles ? (
           <Property label={t('cycle')} type="select" value={task.cycle ?? ''} options={[{ value: '', label: t('noCycle') }, ...cycles.map((c) => ({ value: c.id, label: c.name }))]} readOnly={locked} onChange={(v) => set(v ? { cycle: v } : { clear: ['cycle'] })} />
         ) : null}
+        {space.modules ? (
+          <Property label={t('modules')} type="multi-select" value={task.modules ?? []} options={modules.map((m) => ({ value: m.id, label: m.name }))} readOnly={locked} onChange={(v) => set({ modules: v })} />
+        ) : null}
+        <Property label={t('start')} type="date" value={task.start ?? ''} readOnly={locked} onChange={(v) => set(v ? { start: v } : { clear: ['start'] })} />
         <Property label={t('due')} type="date" value={task.due ?? ''} readOnly={locked} onChange={(v) => set(v ? { due: v } : { clear: ['due'] })} />
         <Property label={t('space')} type="link" value={space.name} onPress={() => navigate(`/spaces/${space.id}`)} />
         {detail.parent ? <Property label={t('parent')} type="link" value={detail.parent.title} onPress={() => navigate(`/tasks/${detail.parent!.id}`)} /> : null}
@@ -123,7 +145,7 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
               <ListItem
                 key={s.id}
                 title={s.title}
-                person={s.assignee ?? undefined}
+                people={s.assignees ?? undefined}
                 done={CLOSED.includes(s.state)}
                 onDoneChange={locked ? undefined : (done) => void attempt(move.run({ id: s.id, stage: (done ? doneStage : todoStage)?.id }), t)}
                 onPress={() => navigate(`/tasks/${s.id}`)}
@@ -132,6 +154,8 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
           </List>
         </Section>
       ) : null}
+      <RelationsSection detail={detail} locked={locked} />
+      <LinksSection detail={detail} locked={locked} />
       <Section title={t('attachments')} actions={locked ? null : <UploadButton size="sm" variant="ghost" icon="paperclip" label={t('attach')} collection="attachments" field="file" multiple onUpload={(files: FileRef[]) => void attempt(attach.run({ task: task.id, files }), t)} />}>
         <List>
           {detail.attachments.map((a) =>
@@ -141,7 +165,9 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
           )}
         </List>
       </Section>
-      <Section title={t('comments')}>
+      <ActivitySection
+        detail={detail}
+        comments={
         <Conversation
           messages={detail.comments.map((c) => ({
             id: c.id,
@@ -151,12 +177,15 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
             mine: c.author === me,
             edited: !!c.edited,
             badges: c.viaAgent ? [{ icon: 'sparkles', label: t('viaAgent') }] : undefined,
+            reactions: detail.reactions.filter((r) => r.comment === c.id).map((r) => ({ emoji: r.emoji, count: r.count, mine: r.mine, people: r.people })),
             menu: c.author === me && !locked ? [{ id: 'edit', label: t('edit'), icon: 'edit' }, { id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' }] : [],
           }))}
           scrollKey={`task:${task.id}`}
           composer={!locked}
           placeholder={t('writeComment')}
           mentions
+          reactions={!locked}
+          onReact={({ messageId, emoji }) => void attempt(react.run({ task: task.id, comment: messageId, emoji }), t)}
           editing={editing}
           onSend={({ value }) => void attempt(comment.run({ task: task.id, text: value }), t)}
           onMessageMenu={({ messageId, actionId }) => (actionId === 'edit' ? setEditing(messageId) : void attempt(deleteComment.run({ id: messageId }), t))}
@@ -166,7 +195,8 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
           }}
           onEditCancel={() => setEditing(undefined)}
         />
-      </Section>
+        }
+      />
     </Stack>
   )
 }

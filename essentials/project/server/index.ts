@@ -1,19 +1,34 @@
-import { createWorker, defineAction, OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
-import { f, type AppDefinition } from '@openbase/app-sdk'
+import { createWorker, defineAction, defineTrigger, OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
+import { f, type AppDefinition, type Where } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { jiraActions } from './jira'
 import {
+  ACTIVITY_FIELDS,
+  AUTOMATION_BATCH,
+  MONTH_DAYS,
   BOARD_DAYS,
   CATEGORIES,
   CLOSED,
   cycleStatus,
   DEFAULT_STAGES,
   ESTIMATE_KINDS,
+  GROUP_BYS,
   GROUP_STATES,
+  INTAKE_STATUSES,
   KEY,
+  MAX_ASSIGNEES,
   MAX_ESTIMATES,
+  MAX_LINKS,
+  MAX_RELATIONS,
+  MAX_MODULES,
   MAX_STAGES,
+  MODULE_STATUSES,
+  MINE,
+  NONE,
   OPEN,
+  ORDER_KEYS,
+  PRIORITIES,
+  RELATION_VIEWS,
   TASK_GROUPS,
   TASK_KEY,
   mentionsIn,
@@ -22,29 +37,48 @@ import {
   taskKey,
   today,
   TRANSFER_BATCH,
+  type Activity,
+  type ActivityField,
   type Board,
+  type BoardColumn,
   type Burndown,
   type Cycle,
   type CycleDetail,
   type CycleList,
   type Category,
   type Comment,
+  type DescriptionVersion,
+  type ReactionSum,
   type Estimate,
   type FileRef,
+  type GroupBy,
   type KeyedTask,
+  type Label,
+  type Link,
   type Member,
+  type Module,
+  type ModuleDetail,
+  type ModuleSummary,
+  type OrderKey,
   type PrivateSpace,
   type Progress,
+  type Related,
+  type Relation,
+  type SavedView,
+  type RelationView,
   type Space,
   type Stage,
   type Task,
   type TaskDetail,
+  type TaskGroup,
   type TaskList,
 } from '../shared/project'
 
 type Ctx = ActionContext<typeof app extends AppDefinition<infer C> ? C : never>
 
 const COLUMN = 100
+const GROUPS = 50
+const LANES = 20
 const CYCLE_TASKS = 500
 const MAX_CHART_DAYS = 400
 const PAGE = 200
@@ -136,6 +170,18 @@ function idList(value: unknown, name: string, max: number): string[] {
   return [...new Set(value as string[])]
 }
 
+async function peopleIn(ctx: Ctx, value: unknown): Promise<string[]> {
+  const people = idList(value, 'assignees', MAX_ASSIGNEES)
+  if (!people.length) return people
+  const known = new Set((await ctx.people.list({ ids: people, limit: MAX_ASSIGNEES })).map((p) => p.id))
+  if (people.some((p) => !known.has(p))) throw invalid('assignees names members of the workspace')
+  return people
+}
+
+function span(start: string | null | undefined, due: string | null | undefined): void {
+  if (start && due && start > due) throw invalid('A task starts on or before its due date')
+}
+
 function trimmed(value: string | null | undefined, name: string): string {
   const out = (value ?? '').trim()
   if (!out) throw invalid(`${name} cannot be empty`)
@@ -172,9 +218,9 @@ const createSpace = defineAction(
 const updateSpace = defineAction(
   app,
   {
-    description: 'Changes the name, the description, who sees a space (everyone in the workspace or only its members) or whether it plans in cycles; for admins of the space',
+    description: 'Changes the name, the description, who sees a space (everyone in the workspace or only its members), whether it plans in cycles, groups work in modules, takes requests in intake, and after how many months closed tasks are archived and untouched open ones cancelled; for admins of the space',
     effect: 'write',
-    input: { id: f.string({ required: true }), name: f.string({ maxLength: 80 }), description: f.text({ maxLength: 2000 }), private: f.boolean(), cycles: f.boolean() },
+    input: { id: f.string({ required: true }), name: f.string({ maxLength: 80 }), description: f.text({ maxLength: 2000 }), private: f.boolean(), cycles: f.boolean(), modules: f.boolean(), intake: f.boolean(), autoArchive: f.number({ integer: true, min: 0, max: 12, description: 'Months; 0: never' }), autoClose: f.number({ integer: true, min: 0, max: 12, description: 'Months; 0: never' }) },
   },
   async (input, ctx) => {
     const space = await spaceOf(ctx, input.id)
@@ -185,6 +231,10 @@ const updateSpace = defineAction(
       ...(input.description != null ? { description: input.description || null } : {}),
       ...(input.private != null ? { open: !input.private } : {}),
       ...(input.cycles != null ? { cycles: input.cycles || null } : {}),
+      ...(input.modules != null ? { modules: input.modules || null } : {}),
+      ...(input.intake != null ? { intake: input.intake || null } : {}),
+      ...(input.autoArchive != null ? { autoArchive: input.autoArchive || null } : {}),
+      ...(input.autoClose != null ? { autoClose: input.autoClose || null } : {}),
     }
     return ctx.db.collection('spaces').update(space.id, patch, { expectedVersion: space.version })
   },
@@ -448,18 +498,20 @@ async function editable(ctx: Ctx, spaceId: string): Promise<Space> {
 const createTask = defineAction(
   app,
   {
-    description: 'Creates a task in a space and returns its key, e.g. DESK-12. Without a stage it goes to the first to-do stage. With a parent it becomes a subtask of that task',
+    description: 'Creates a task in a space and returns its key, e.g. DESK-12. Without a stage it goes to the first to-do stage. With a parent it becomes a subtask of that task. The assignees are told',
     effect: 'write',
     input: {
       space: f.string({ required: true }),
       title: f.string({ required: true, maxLength: 300 }),
       description: f.text({ maxLength: 50000, description: 'Markdown' }),
       stage: f.string({ description: 'Id of a stage of the space' }),
-      assignee: f.person(),
+      assignees: f.json({ description: `Person ids of up to ${MAX_ASSIGNEES} people who do it, e.g. ["…"]` }),
       priority: f.number({ integer: true, min: 0, max: 4, description: '0 none, 1 low, 2 medium, 3 high, 4 urgent' }),
       labels: f.json({ description: 'Ids of labels, e.g. ["…"]' }),
       estimate: f.string({ description: 'Id of an estimate value of the space' }),
       cycle: f.string({ description: 'Id of a cycle of the space that is not completed' }),
+      modules: f.json({ description: 'Ids of modules of the space, e.g. ["…"]' }),
+      start: f.date(),
       due: f.date(),
       parent: f.string({ description: 'Id of the task this one is a subtask of' }),
     },
@@ -468,6 +520,9 @@ const createTask = defineAction(
     const space = await editable(ctx, input.space)
     const estimate = input.estimate ? await estimateIn(ctx, space, input.estimate) : null
     const cycle = input.cycle ? await cycleIn(ctx, space, input.cycle) : null
+    const assignees = await peopleIn(ctx, input.assignees)
+    const modules = input.modules != null ? await modulesIn(ctx, space, input.modules) : []
+    span(input.start, input.due)
     const stages = await stagesOf(ctx, space.id)
     const stage = input.stage ? stages.find((s) => s.id === input.stage) : (stages.find((s) => s.category === 'todo') ?? stages[0])
     if (!stage) throw invalid('stage names a stage of the space')
@@ -484,19 +539,22 @@ const createTask = defineAction(
       state: stage.category,
       priority: input.priority ?? 0,
       rank: rankAfter(await lastRank(ctx, stage.id)),
-      subscribers: [...new Set([me, ...(input.assignee ? [input.assignee] : [])])],
+      subscribers: [...new Set([me, ...assignees])],
+      author: me,
       ...(input.description ? { description: input.description } : {}),
-      ...(input.assignee ? { assignee: input.assignee } : {}),
+      ...(assignees.length ? { assignees } : {}),
+      ...(input.start ? { start: input.start } : {}),
       ...(input.due ? { due: input.due } : {}),
       ...(input.parent ? { parent: input.parent } : {}),
       ...(input.labels != null ? { labels: idList(input.labels, 'labels', 100) } : {}),
       ...(estimate ? { estimate } : {}),
       ...(cycle ? { cycle } : {}),
+      ...(modules.length ? { modules } : {}),
       ...closing(null, stage.category),
       ...(ctx.user.agent ? { viaAgent: true } : {}),
     }))) as unknown as Task
     const key = taskKey(space.key, task.number)
-    await tell(ctx, task, key, [task.assignee], 'A task was assigned to you', 'assigned')
+    await tell(ctx, task, key, assignees, 'A task was assigned to you', 'assigned')
     return { id: task.id, key, task }
   },
 )
@@ -504,42 +562,51 @@ const createTask = defineAction(
 const updateTask = defineAction(
   app,
   {
-    description: 'Changes the title, description, assignee, priority, labels, estimate, cycle or due date of a task. Name a field in clear to empty it (assignee, due, description, estimate, cycle). The new assignee is told',
+    description: 'Changes the title, description, assignees, priority, labels, estimate, cycle, modules, start or due date of a task. Name a field in clear to empty it (assignees, start, due, description, estimate, cycle). New assignees are told',
     effect: 'write',
     input: {
       id: f.string({ required: true }),
       title: f.string({ maxLength: 300 }),
       description: f.text({ maxLength: 50000 }),
-      assignee: f.person(),
+      assignees: f.json({ description: 'Person ids of all who do it afterwards' }),
       priority: f.number({ integer: true, min: 0, max: 4 }),
       labels: f.json({ description: 'Ids of all labels the task has afterwards' }),
       estimate: f.string({ description: 'Id of an estimate value of the space' }),
       cycle: f.string({ description: 'Id of a cycle of the space that is not completed' }),
+      modules: f.json({ description: 'Ids of all modules the task is in afterwards' }),
+      start: f.date(),
       due: f.date(),
-      clear: f.json({ description: 'Fields to empty, e.g. ["assignee", "due"]' }),
+      clear: f.json({ description: 'Fields to empty, e.g. ["assignees", "due"]' }),
     },
   },
   async (input, ctx) => {
     const task = await taskOf(ctx, input.id)
     const space = await editable(ctx, task.space)
     const clear = Array.isArray(input.clear) ? (input.clear as unknown[]) : []
-    if (clear.some((c) => c !== 'assignee' && c !== 'due' && c !== 'description' && c !== 'estimate' && c !== 'cycle')) throw invalid('clear names assignee, due, description, estimate or cycle')
+    const clearable = ['assignees', 'start', 'due', 'description', 'estimate', 'cycle']
+    if (clear.some((c) => typeof c !== 'string' || !clearable.includes(c))) throw invalid(`clear names ${clearable.join(', ')}`)
     const estimate = clear.includes('estimate') ? null : input.estimate ? await estimateIn(ctx, space, input.estimate) : undefined
     const cycle = clear.includes('cycle') ? null : input.cycle && input.cycle !== task.cycle ? await cycleIn(ctx, space, input.cycle) : undefined
-    const assignee = clear.includes('assignee') ? null : input.assignee
+    const assignees = clear.includes('assignees') ? null : input.assignees != null ? await peopleIn(ctx, input.assignees) : undefined
+    const added = (assignees ?? []).filter((p) => !(task.assignees ?? []).includes(p))
+    const start = clear.includes('start') ? null : (input.start ?? undefined)
+    const due = clear.includes('due') ? null : (input.due ?? undefined)
+    span(start === undefined ? task.start : start, due === undefined ? task.due : due)
     const patch = {
       ...(input.title != null ? { title: trimmed(input.title, 'title') } : {}),
       ...(clear.includes('description') ? { description: null } : input.description != null ? { description: input.description } : {}),
-      ...(assignee !== undefined ? { assignee } : {}),
-      ...(assignee && !(task.subscribers ?? []).includes(assignee) ? { subscribers: [...(task.subscribers ?? []), assignee] } : {}),
+      ...(assignees !== undefined ? { assignees: assignees?.length ? assignees : null } : {}),
+      ...(added.some((p) => !(task.subscribers ?? []).includes(p)) ? { subscribers: [...new Set([...(task.subscribers ?? []), ...added])] } : {}),
       ...(input.priority != null ? { priority: input.priority } : {}),
       ...(input.labels != null ? { labels: idList(input.labels, 'labels', 100) } : {}),
       ...(estimate !== undefined ? { estimate } : {}),
       ...(cycle !== undefined ? { cycle } : {}),
-      ...(clear.includes('due') ? { due: null } : input.due != null ? { due: input.due } : {}),
+      ...(input.modules != null ? { modules: await modulesIn(ctx, space, input.modules) } : {}),
+      ...(start !== undefined ? { start } : {}),
+      ...(due !== undefined ? { due } : {}),
     }
     const next = (await ctx.db.collection('tasks').update(task.id, patch, { expectedVersion: task.version })) as unknown as Task
-    if (assignee && assignee !== task.assignee) await tell(ctx, next, taskKey(space.key, next.number), [assignee], 'A task was assigned to you', 'assigned')
+    if (added.length) await tell(ctx, next, taskKey(space.key, next.number), added, 'A task was assigned to you', 'assigned')
     return next
   },
 )
@@ -612,7 +679,7 @@ const moveToSpace = defineAction(
     const out = await ranked(async () => ctx.db.atomic({
       operations: [
         { op: 'insert', collection: 'aliases', data: { task: task.id, key: oldKey } },
-        { op: 'update', collection: 'tasks', id: task.id, expectedVersion: task.version, patch: { space: to.id, stage: stage.id, state: stage.category, rank: rankAfter(await lastRank(ctx, stage.id)), estimate: null, cycle: null, ...closing(task.state, stage.category) } },
+        { op: 'update', collection: 'tasks', id: task.id, expectedVersion: task.version, patch: { space: to.id, stage: stage.id, state: stage.category, rank: rankAfter(await lastRank(ctx, stage.id)), estimate: null, cycle: null, modules: null, ...closing(task.state, stage.category) } },
       ],
     }))
     return { id: task.id, key: taskKey(to.key, (out.results[1] as unknown as Task).number) }
@@ -755,6 +822,146 @@ async function progressOf(ctx: Ctx, space: Space, cycles: string[]): Promise<Map
   }
   return new Map([...sums].map(([id, [total, done, points, donePoints]]) => [id, { total, done, points, donePoints }]))
 }
+
+async function modulesIn(ctx: Ctx, space: Space, value: unknown): Promise<string[]> {
+  const ids = idList(value, 'modules', MAX_MODULES)
+  if (!ids.length) return ids
+  if (!space.modules) throw conflict('The space does not group work in modules; an admin of the space turns them on in its settings')
+  const found = (await Promise.all(ids.map((id) => ctx.db.collection('modules').get(id).catch(() => null)))) as unknown as Array<Module | null>
+  if (found.some((m) => !m || m.space !== space.id)) throw invalid('modules names modules of the task\'s space')
+  return ids
+}
+
+async function moduleOf(ctx: Ctx, id: string): Promise<{ module: Module; space: Space }> {
+  const module = (await ctx.db.collection('modules').get(id)) as unknown as Module | null
+  if (!module) throw notFound('module')
+  const space = await editable(ctx, module.space)
+  return { module, space }
+}
+
+const MODULE_INPUT = {
+  description: f.text({ maxLength: 2000 }),
+  status: f.enum(MODULE_STATUSES),
+  lead: f.person(),
+  members: f.json({ description: 'Person ids of who works on it' }),
+  start: f.date(),
+  target: f.date(),
+}
+
+const createModule = defineAction(
+  app,
+  { description: `Adds a module to a space: a named piece of work with a status, a lead, members and start and target dates; tasks of the space join it. Up to ${MAX_MODULES} open modules per space; the space groups work in modules`, effect: 'write', input: { space: f.string({ required: true }), name: f.string({ required: true, maxLength: 80 }), ...MODULE_INPUT } },
+  async (input, ctx) => {
+    const space = await editable(ctx, input.space)
+    if (!space.modules) throw conflict('The space does not group work in modules; an admin of the space turns them on in its settings')
+    if ((await ctx.db.collection('modules').count({ space: space.id, archived: null })) >= MAX_MODULES) throw conflict(`A space has at most ${MAX_MODULES} modules that are not archived`)
+    if (input.start && input.target && input.start > input.target) throw invalid('A module starts on or before its target date')
+    const members = await peopleIn(ctx, input.members)
+    return ctx.db.collection('modules').insert({
+      space: space.id,
+      name: trimmed(input.name, 'name'),
+      status: input.status ?? 'backlog',
+      ...(input.description ? { description: input.description } : {}),
+      ...(input.lead ? { lead: input.lead } : {}),
+      ...(members.length ? { members } : {}),
+      ...(input.start ? { start: input.start } : {}),
+      ...(input.target ? { target: input.target } : {}),
+    })
+  },
+)
+
+const updateModule = defineAction(
+  app,
+  { description: 'Changes the name, description, status, lead, members or dates of a module; clear names lead, members, start, target or description to empty them', effect: 'write', input: { id: f.string({ required: true }), name: f.string({ maxLength: 80 }), ...MODULE_INPUT, clear: f.json({ description: 'Fields to empty, e.g. ["lead"]' }) } },
+  async (input, ctx) => {
+    const { module } = await moduleOf(ctx, input.id)
+    const clear = Array.isArray(input.clear) ? (input.clear as unknown[]) : []
+    const clearable = ['lead', 'members', 'start', 'target', 'description']
+    if (clear.some((c) => typeof c !== 'string' || !clearable.includes(c))) throw invalid(`clear names ${clearable.join(', ')}`)
+    const start = clear.includes('start') ? null : (input.start ?? module.start ?? null)
+    const target = clear.includes('target') ? null : (input.target ?? module.target ?? null)
+    if (start && target && start > target) throw invalid('A module starts on or before its target date')
+    const members = clear.includes('members') ? null : input.members != null ? await peopleIn(ctx, input.members) : undefined
+    return ctx.db.collection('modules').update(
+      module.id,
+      {
+        ...(input.name != null ? { name: trimmed(input.name, 'name') } : {}),
+        ...(clear.includes('description') ? { description: null } : input.description != null ? { description: input.description } : {}),
+        ...(input.status ? { status: input.status } : {}),
+        ...(clear.includes('lead') ? { lead: null } : input.lead ? { lead: input.lead } : {}),
+        ...(members !== undefined ? { members: members?.length ? members : null } : {}),
+        start,
+        target,
+      },
+      { expectedVersion: module.version },
+    )
+  },
+)
+
+const archiveModule = defineAction(
+  app,
+  { description: 'Archives a module, taking it off the list of modules while its tasks keep it, or brings it back', effect: 'write', input: { id: f.string({ required: true }), archived: f.boolean({ required: true }) } },
+  async (input, ctx) => {
+    const { module } = await moduleOf(ctx, input.id)
+    return ctx.db.collection('modules').update(module.id, { archived: input.archived ? true : null }, { expectedVersion: module.version })
+  },
+)
+
+const deleteModule = defineAction(
+  app,
+  { description: 'Deletes a module; its tasks stay in the space without it. For admins of the space and the person who added it', effect: 'write', input: { id: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const { module, space } = await moduleOf(ctx, input.id)
+    if (module.createdBy !== ctx.user.id) await requireSpaceAdmin(ctx, space)
+    await ctx.db.collection('modules').delete(module.id)
+    return { deleted: true }
+  },
+)
+
+async function moduleProgress(ctx: Ctx, space: Space, module: string, points: Map<string, number>): Promise<Progress> {
+  const rows = await ctx.db.collection('tasks').balance({ sum: ['priority'], groupBy: ['state', 'estimate'], where: { modules: module, archived: null } })
+  const sums: [number, number, number, number] = [0, 0, 0, 0]
+  for (const row of rows) {
+    if (row.group.state === 'cancelled') continue
+    const weight = (space.estimates === 'points' && row.group.estimate ? (points.get(String(row.group.estimate)) ?? 0) : 0) * row.count
+    const done = row.group.state === 'done' ? 1 : 0
+    sums[0] += row.count
+    sums[1] += done * row.count
+    sums[2] += weight
+    sums[3] += done * weight
+  }
+  return { total: sums[0], done: sums[1], points: sums[2], donePoints: sums[3] }
+}
+
+async function pointsOf(ctx: Ctx, space: Space): Promise<Map<string, number>> {
+  return new Map(((await ctx.db.collection('estimates').list({ where: { space: space.id }, limit: MAX_ESTIMATES * 2 })) as unknown as Estimate[]).map((e) => [e.id, e.points ?? 0]))
+}
+
+const listModules = defineAction(
+  app,
+  { description: 'The modules of a space with their progress: tasks and points done out of all but cancelled ones. Archived modules only when asked for', effect: 'read', input: { space: f.string({ required: true }), archived: f.boolean() } },
+  async (input, ctx): Promise<{ space: Space; modules: ModuleSummary[] }> => {
+    const space = await spaceOf(ctx, input.space)
+    const rows = (await ctx.db.collection('modules').list({ where: { space: space.id, archived: input.archived ? true : null }, orderBy: { field: 'name', direction: 'asc' }, limit: 200 })) as unknown as Module[]
+    const points = await pointsOf(ctx, space)
+    return { space, modules: await Promise.all(rows.map(async (module) => ({ module, progress: await moduleProgress(ctx, space, module.id, points) }))) }
+  },
+)
+
+const moduleDetail = defineAction(
+  app,
+  { description: `A module with its progress and its tasks with their keys, up to ${CYCLE_TASKS}`, effect: 'read', input: { id: f.string({ required: true }) } },
+  async (input, ctx): Promise<ModuleDetail> => {
+    const module = (await ctx.db.collection('modules').get(input.id)) as unknown as Module | null
+    if (!module) throw notFound('module')
+    const space = await spaceOf(ctx, module.space)
+    const [rows, progress] = await Promise.all([
+      ctx.db.collection('tasks').list({ where: { modules: module.id, archived: null }, orderBy: { field: 'rank', direction: 'asc' }, limit: CYCLE_TASKS }),
+      pointsOf(ctx, space).then((points) => moduleProgress(ctx, space, module.id, points)),
+    ])
+    return { module, progress, space, tasks: (rows as unknown as Task[]).map((task) => ({ task, key: taskKey(space.key, task.number) })) }
+  },
+)
 
 const createCycle = defineAction(
   app,
@@ -946,30 +1153,133 @@ const cycleDetail = defineAction(
   },
 )
 
+const FILTERS = {
+  group: f.enum(TASK_GROUPS),
+  stage: f.string(),
+  state: f.enum(CATEGORIES),
+  title: f.string({ maxLength: 100, description: 'Text the title contains' }),
+  dueFrom: f.date({ description: 'Only tasks due on or after this day' }),
+  dueBy: f.date({ description: 'Only tasks due on or before this day' }),
+  dated: f.boolean({ description: 'Only tasks with a start or due date' }),
+  assignee: f.person(),
+  unassigned: f.boolean(),
+  priority: f.number({ integer: true, min: 0, max: 4 }),
+  label: f.string(),
+  cycle: f.string(),
+  module: f.string(),
+  topLevel: f.boolean({ description: 'Leave subtasks out' }),
+  archived: f.boolean(),
+  orderBy: f.enum(ORDER_KEYS),
+}
+
+type FilterInput = { group?: TaskGroup | null; stage?: string | null; state?: Category | null; title?: string | null; dueFrom?: string | null; dueBy?: string | null; dated?: boolean | null; assignee?: string | null; unassigned?: boolean | null; priority?: number | null; label?: string | null; cycle?: string | null; module?: string | null; topLevel?: boolean | null; archived?: boolean | null }
+
+function taskWhere(space: Space | null, input: FilterInput): Where {
+  const due = { ...(input.dueFrom ? { gte: input.dueFrom } : {}), ...(input.dueBy ? { lte: input.dueBy } : {}) }
+  return {
+    ...(space ? { space: space.id } : {}),
+    archived: input.archived ? true : null,
+    intake: null,
+    ...(input.stage ? { stage: input.stage } : {}),
+    ...(input.state ? { state: input.state } : input.group && input.group !== 'all' ? { state: { in: [...GROUP_STATES[input.group]] } } : {}),
+    ...(input.title ? { title: { contains: input.title } } : {}),
+    ...(Object.keys(due).length ? { due } : {}),
+    ...(input.dated ? { or: [{ start: { empty: false } }, { due: { empty: false } }] } : {}),
+    ...(input.unassigned ? { assignees: { empty: true } } : input.assignee ? { assignees: input.assignee } : {}),
+    ...(input.priority != null ? { priority: input.priority } : {}),
+    ...(input.label ? { labels: input.label } : {}),
+    ...(input.cycle ? { cycle: input.cycle } : {}),
+    ...(input.module ? { modules: input.module } : {}),
+    ...(input.topLevel ? { parent: null } : {}),
+  }
+}
+
+function taskOrder(order: OrderKey): Array<{ field: string; direction: 'asc' | 'desc' }> {
+  if (order === 'priority') return [{ field: 'priority', direction: 'desc' }, { field: 'due', direction: 'asc' }, { field: 'rank', direction: 'asc' }]
+  if (order === 'createdAt' || order === 'updatedAt') return [{ field: order, direction: 'desc' }]
+  if (order === 'start' || order === 'due') return [{ field: order, direction: 'asc' }, { field: 'rank', direction: 'asc' }]
+  return [{ field: 'rank', direction: 'asc' }]
+}
+
+type Group = { id: string; name: string; where: Where; stage?: Stage; color?: string | null }
+
+async function groupsOf(ctx: Ctx, space: Space, by: GroupBy, where: Where, states: readonly Category[]): Promise<Group[]> {
+  const none = (name: string, w: Where): Group => ({ id: NONE, name, where: w })
+  if (by === 'none') return [{ id: NONE, name: '', where: {} }]
+  if (by === 'stage') return (await stagesOf(ctx, space.id)).filter((st) => states.includes(st.category)).map((stage) => ({ id: stage.id, name: stage.name, stage, where: { stage: stage.id } }))
+  if (by === 'priority') return [4, 3, 2, 1, 0].map((n) => ({ id: String(n), name: PRIORITIES[n]!, where: { priority: n } }))
+  if (by === 'estimate') {
+    const values = space.estimates ? ((await ctx.db.collection('estimates').list({ where: { space: space.id }, orderBy: { field: 'position', direction: 'asc' }, limit: MAX_ESTIMATES * 2 })) as unknown as Estimate[]) : []
+    return [...values.map((e) => ({ id: e.id, name: e.name, where: { estimate: e.id } })), none('', { estimate: null })]
+  }
+  if (by === 'cycle') {
+    const cycles = space.cycles ? ((await ctx.db.collection('cycles').list({ where: { space: space.id, archived: null }, orderBy: { field: 'start', direction: 'asc' }, limit: 200 })) as unknown as Cycle[]).filter((c) => cycleStatus(c) !== 'completed') : []
+    return [...cycles.map((c) => ({ id: c.id, name: c.name, where: { cycle: c.id } })), none('', { cycle: null })]
+  }
+  if (by === 'module') {
+    const modules = space.modules ? ((await ctx.db.collection('modules').list({ where: { space: space.id, archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: MAX_MODULES })) as unknown as Module[]) : []
+    return [...modules.map((m) => ({ id: m.id, name: m.name, where: { modules: m.id } })), none('', { modules: { empty: true } })]
+  }
+  const sample = (await ctx.db.collection('tasks').list({ where, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 500 })) as unknown as Task[]
+  if (by === 'assignee') {
+    const members = ((await ctx.db.collection('members').list({ where: { space: space.id }, limit: 200 })) as unknown as Member[]).map((m) => m.person)
+    const ids = [...new Set([...members, ...sample.flatMap((t) => t.assignees ?? [])])].slice(0, GROUPS)
+    const people = new Map<string, string>()
+    for (let i = 0; i < ids.length; i += 50) for (const p of await ctx.people.list({ ids: ids.slice(i, i + 50), limit: 50 })) people.set(p.id, p.name)
+    return [...ids.filter((id) => people.has(id)).sort((a, b) => people.get(a)!.localeCompare(people.get(b)!)).map((id) => ({ id, name: people.get(id)!, where: { assignees: id } })), none('', { assignees: { empty: true } })]
+  }
+  const used = new Set(sample.flatMap((t) => t.labels ?? []))
+  const labels = ((await ctx.db.collection('labels').list({ orderBy: { field: 'name', direction: 'asc' }, limit: 500 })) as unknown as Label[]).filter((l) => used.has(l.id)).slice(0, GROUPS)
+  return [...labels.map((l) => ({ id: l.id, name: l.name, color: l.color ?? null, where: { labels: l.id } })), none('', { labels: { empty: true } })]
+}
+
 const board = defineAction(
   app,
   {
-    description: `The board of a space: its stages in order, each with its first ${COLUMN} tasks in order, their keys and how many it has. Backlog stages and archived tasks are left out, and done or cancelled tasks leave it ${BOARD_DAYS} days after they closed`,
+    description: `Tasks of a space in groups: by stage (the default), priority, assignee, label, cycle, estimate or none, each with its first tasks (${COLUMN} unless limit says fewer) and how many it has, optionally split into lanes by a second field. Takes the filters of listTasks. Without group it leaves out backlog stages and tasks closed more than ${BOARD_DAYS} days ago; archived tasks are left out unless asked for`,
     effect: 'read',
-    input: { space: f.string({ required: true }) },
+    input: {
+      space: f.string({ required: true }),
+      by: f.enum(GROUP_BYS),
+      sub: f.enum(GROUP_BYS, { description: 'Second grouping into lanes; none or empty: no lanes' }),
+      empty: f.boolean({ description: 'Keep groups without tasks; stages are always kept' }),
+      limit: f.number({ integer: true, min: 1, max: COLUMN }),
+      ...FILTERS,
+    },
   },
   async (input, ctx): Promise<Board> => {
     const space = await spaceOf(ctx, input.space)
+    const by = input.by ?? 'stage'
+    const sub = input.sub && input.sub !== 'none' && input.sub !== by ? input.sub : null
     const since = new Date(Date.now() - BOARD_DAYS * 86_400_000).toISOString()
-    const columns = await Promise.all(
-      (await stagesOf(ctx, space.id))
-        .filter((s) => s.category !== 'backlog')
-        .map(async (stage) => {
-          const closed = CLOSED.includes(stage.category)
-          const where = { stage: stage.id, archived: null, ...(closed ? { closedAt: { gte: since } } : {}) }
-          const [rows, total] = await Promise.all([
-            ctx.db.collection('tasks').list({ where, orderBy: closed ? { field: 'closedAt', direction: 'desc' } : { field: 'rank', direction: 'asc' }, limit: COLUMN }),
-            ctx.db.collection('tasks').count(where),
-          ])
-          return { stage, tasks: (rows as unknown as Task[]).map((task) => ({ task, key: taskKey(space.key, task.number) })), total }
-        }),
-    )
-    return { space, columns }
+    const scoped = !input.group && !input.state && !input.archived
+    const base: Where = {
+      ...taskWhere(space, input),
+      ...(scoped ? { state: { in: ['todo', 'started', 'done', 'cancelled'] }, ...(input.dated ? {} : { or: [{ closedAt: null }, { closedAt: { gte: since } }] }) } : {}),
+    }
+    const states = scoped ? (['todo', 'started', 'done', 'cancelled'] as Category[]) : input.state ? [input.state] : input.group ? GROUP_STATES[input.group] : CATEGORIES
+    const order = taskOrder(input.orderBy ?? 'rank')
+    const limit = input.limit ?? COLUMN
+    const keep = (c: BoardColumn) => c.total > 0 || input.empty || by === 'stage'
+    const columnsFor = async (groups: Group[], extra: Where): Promise<BoardColumn[]> =>
+      (
+        await Promise.all(
+          groups.map(async (g) => {
+            const where: Where = { ...base, ...extra, ...g.where }
+            const closedOrder = by === 'stage' && g.stage && CLOSED.includes(g.stage.category) && (input.orderBy ?? 'rank') === 'rank'
+            const [rows, total] = await Promise.all([
+              ctx.db.collection('tasks').list({ where, orderBy: closedOrder ? { field: 'closedAt', direction: 'desc' } : order, limit }),
+              ctx.db.collection('tasks').count(where),
+            ])
+            return { id: g.id, name: g.name, ...(g.stage ? { stage: g.stage } : {}), ...(g.color ? { color: g.color } : {}), total, tasks: (rows as unknown as Task[]).map((task) => ({ task, key: taskKey(space.key, task.number) })) }
+          }),
+        )
+      ).filter(keep)
+    const groups = await groupsOf(ctx, space, by, base, states)
+    if (!sub) return { space, by, columns: await columnsFor(groups, {}) }
+    const lanes = await groupsOf(ctx, space, sub, base, states)
+    const filled = await Promise.all(lanes.slice(0, LANES).map(async (lane) => ({ id: lane.id, name: lane.name, columns: await columnsFor(groups, lane.where) })))
+    return { space, by, columns: [], lanes: filled.filter((l) => input.empty || l.columns.some((c) => c.total > 0)) }
   },
 )
 
@@ -979,7 +1289,7 @@ const myTasks = defineAction(
   async (_input, ctx): Promise<{ tasks: KeyedTask[] }> => {
     const spaces = new Map(((await ctx.db.collection('spaces').list({ limit: 500 })) as unknown as Space[]).map((s) => [s.id, s]))
     const rows = (await ctx.db.collection('tasks').list({
-      where: { assignee: ctx.user.id, state: { in: [...OPEN] }, archived: null },
+      where: { assignees: ctx.user.id, state: { in: [...OPEN] }, archived: null, intake: null },
       orderBy: [{ field: 'priority', direction: 'desc' }, { field: 'due', direction: 'asc' }],
       limit: 500,
     })) as unknown as Task[]
@@ -991,82 +1301,560 @@ const listTasks = defineAction(
   app,
   {
     description:
-      'Tasks of a space for its list, 200 per page. group narrows to active (to do and in progress), backlog, closed (done and cancelled) or all; further filters are stage, state, assignee, priority, label, cycle, text in the title and a due date up to a day. Ordered by rank, priority (then due date), due date or last change. Archived tasks are left out unless asked for',
+      'Tasks of a space for its list, 200 per page. group narrows to active (to do and in progress), backlog, closed (done and cancelled) or all; further filters are stage, state, assignee, priority, label, cycle, text in the title, due dates from and up to a day, only dated tasks and only top-level tasks. Ordered by rank, priority (then due date), creation, last change, start date or due date. Archived tasks are left out unless asked for',
     effect: 'read',
     input: {
       space: f.string({ required: true }),
-      group: f.enum(TASK_GROUPS),
-      stage: f.string(),
-      state: f.enum(CATEGORIES),
-      title: f.string({ maxLength: 100, description: 'Text the title contains' }),
-      dueBy: f.date({ description: 'Only tasks due on or before this day' }),
-      assignee: f.person(),
-      unassigned: f.boolean(),
-      priority: f.number({ integer: true, min: 0, max: 4 }),
-      label: f.string(),
-      cycle: f.string(),
-      archived: f.boolean(),
-      orderBy: f.enum(['rank', 'priority', 'due', 'updatedAt'] as const),
+      ...FILTERS,
       offset: f.number({ integer: true, min: 0 }),
       limit: f.number({ integer: true, min: 1, max: 200 }),
     },
   },
   async (input, ctx): Promise<TaskList> => {
     const space = await spaceOf(ctx, input.space)
-    const where = {
-      space: space.id,
-      archived: input.archived ? true : null,
-      ...(input.stage ? { stage: input.stage } : {}),
-      ...(input.state ? { state: input.state } : input.group && input.group !== 'all' ? { state: { in: [...GROUP_STATES[input.group]] } } : {}),
-      ...(input.title ? { title: { contains: input.title } } : {}),
-      ...(input.dueBy ? { due: { lte: input.dueBy } } : {}),
-      ...(input.unassigned ? { assignee: null } : input.assignee ? { assignee: input.assignee } : {}),
-      ...(input.priority != null ? { priority: input.priority } : {}),
-      ...(input.label ? { labels: input.label } : {}),
-      ...(input.cycle ? { cycle: input.cycle } : {}),
-    }
-    const order = input.orderBy ?? 'rank'
-    const rows = (await ctx.db.collection('tasks').list({
-      where,
-      orderBy: order === 'priority' ? [{ field: 'priority', direction: 'desc' }, { field: 'due', direction: 'asc' }, { field: 'rank', direction: 'asc' }] : { field: order, direction: order === 'updatedAt' ? 'desc' : 'asc' },
-      limit: input.limit ?? PAGE,
-      offset: input.offset ?? 0,
-    })) as unknown as Task[]
+    const where = taskWhere(space, input)
+    const rows = (await ctx.db.collection('tasks').list({ where, orderBy: taskOrder(input.orderBy ?? 'rank'), limit: input.limit ?? PAGE, offset: input.offset ?? 0 })) as unknown as Task[]
     return { space, tasks: rows.map((task) => ({ task, key: taskKey(space.key, task.number) })), total: await ctx.db.collection('tasks').count(where) }
   },
 )
 
-const findTask = defineAction(
+const MAX_VIEWS = 200
+
+const findTasks = defineAction(
   app,
-  { description: 'Finds a task by its key, e.g. DESK-12, also by a key it had before it moved to another space', effect: 'read', input: { key: f.string({ required: true, maxLength: 20 }) } },
-  async (input, ctx) => {
-    const key = input.key.trim().toUpperCase()
-    const m = TASK_KEY.exec(key)
-    if (!m) throw invalid('A task key looks like DESK-12')
-    const space = (await ctx.db.collection('spaces').list({ where: { key: m[1]! }, limit: 1 }))[0] as unknown as Space | undefined
-    const direct = space ? ((await ctx.db.collection('tasks').list({ where: { space: space.id, number: m[2]! }, limit: 1 }))[0] as unknown as Task | undefined) : undefined
-    if (direct && space) return { id: direct.id, key: taskKey(space.key, direct.number), task: direct }
-    const alias = (await ctx.db.collection('aliases').list({ where: { key }, limit: 1 }))[0] as unknown as { task: string } | undefined
-    if (!alias) throw notFound('task')
-    const task = await taskOf(ctx, alias.task)
-    return { id: task.id, key: taskKey((await spaceOf(ctx, task.space)).key, task.number), task }
+  {
+    description: 'Tasks across every space the person reads, 200 per page, with the filters and order of listTasks; mine narrows to tasks assigned to the person, created by them or that they subscribe to',
+    effect: 'read',
+    input: { ...FILTERS, mine: f.enum(MINE), offset: f.number({ integer: true, min: 0 }), limit: f.number({ integer: true, min: 1, max: 200 }) },
+  },
+  async (input, ctx): Promise<{ tasks: KeyedTask[]; total: number }> => {
+    const me = ctx.user.id
+    const where: Where = {
+      ...taskWhere(null, input),
+      ...(input.mine === 'assigned' ? { assignees: me } : input.mine === 'created' ? { author: me } : input.mine === 'subscribed' ? { subscribers: me } : {}),
+    }
+    const [rows, total, spaces] = await Promise.all([
+      ctx.db.collection('tasks').list({ where, orderBy: taskOrder(input.orderBy ?? 'updatedAt'), limit: input.limit ?? PAGE, offset: input.offset ?? 0 }),
+      ctx.db.collection('tasks').count(where),
+      ctx.db.collection('spaces').list({ limit: 500 }),
+    ])
+    const keys = new Map((spaces as unknown as Space[]).map((sp) => [sp.id, sp.key]))
+    return { tasks: (rows as unknown as Task[]).map((task) => ({ task, key: taskKey(keys.get(task.space) ?? '', task.number) })), total }
   },
 )
 
+async function viewOf(ctx: Ctx, id: string): Promise<SavedView> {
+  const view = (await ctx.db.collection('savedViews').get(id)) as unknown as SavedView | null
+  if (!view || (!view.shared && view.owner !== ctx.user.id)) throw notFound('view')
+  if (view.space) await spaceOf(ctx, view.space)
+  return view
+}
+
+const saveView = defineAction(
+  app,
+  {
+    description: 'Saves a view of tasks: its layout, grouping, order, properties and filters, for one space or for tasks of every space. A shared view of a space is seen by everyone who reads the space, a shared workspace view by everyone; only who saved it or an admin of its space changes it. Without id it saves a new view',
+    effect: 'write',
+    input: {
+      id: f.string({ description: 'Id of the view to change' }),
+      space: f.string({ description: 'Id of the space; empty: tasks of every space' }),
+      name: f.string({ required: true, maxLength: 80 }),
+      description: f.text({ maxLength: 500 }),
+      state: f.json({ required: true, description: 'What the view shows, as the app stores it' }),
+      shared: f.boolean(),
+    },
+  },
+  async (input, ctx) => {
+    if (!input.state || typeof input.state !== 'object' || Array.isArray(input.state) || JSON.stringify(input.state).length > 10_000) throw invalid('state is an object of up to 10000 characters')
+    const data = { name: trimmed(input.name, 'name'), description: input.description || null, state: input.state, shared: input.shared ? true : null }
+    if (input.id) {
+      const view = await viewOf(ctx, input.id)
+      await mayChangeView(ctx, view)
+      return ctx.db.collection('savedViews').update(view.id, data, { expectedVersion: view.version })
+    }
+    if (input.space) await spaceOf(ctx, input.space)
+    if ((await ctx.db.collection('savedViews').count({ space: input.space || null })) >= MAX_VIEWS) throw conflict(`A space has at most ${MAX_VIEWS} saved views`)
+    return ctx.db.collection('savedViews').insert({ ...data, owner: ctx.user.id, ...(input.space ? { space: input.space } : {}) })
+  },
+)
+
+async function mayChangeView(ctx: Ctx, view: SavedView): Promise<void> {
+  if (view.owner === ctx.user.id) return
+  if (view.space && (await spaceAdmin(ctx, await spaceOf(ctx, view.space)))) return
+  if (!view.space && (await workspaceAdmin(ctx))) return
+  throw forbidden('Only who saved the view or an admin changes it')
+}
+
+const deleteView = defineAction(
+  app,
+  { description: 'Deletes a saved view; who saved it and the admins of its space may', effect: 'write', input: { id: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const view = await viewOf(ctx, input.id)
+    await mayChangeView(ctx, view)
+    await ctx.db.collection('savedViews').delete(view.id)
+    return { deleted: true }
+  },
+)
+
+const favoriteView = defineAction(
+  app,
+  { description: 'Keeps a saved view in the person\'s navigation, or takes it out', effect: 'write', input: { id: f.string({ required: true }), on: f.boolean({ required: true }) } },
+  async (input, ctx) => {
+    const view = await viewOf(ctx, input.id)
+    const rest = (view.favorites ?? []).filter((p) => p !== ctx.user.id)
+    return ctx.db.collection('savedViews').update(view.id, { favorites: input.on ? [...rest, ctx.user.id] : rest.length ? rest : null })
+  },
+)
+
+const listViews = defineAction(
+  app,
+  { description: 'The saved views the person sees: of one space, of every space (workspace views), or only their favourites', effect: 'read', input: { space: f.string(), workspace: f.boolean({ description: 'Views of tasks of every space' }), favorites: f.boolean() } },
+  async (input, ctx): Promise<{ views: SavedView[] }> => {
+    if (input.space) await spaceOf(ctx, input.space)
+    const where: Where = { ...(input.space ? { space: input.space } : input.workspace ? { space: null } : {}), ...(input.favorites ? { favorites: ctx.user.id } : {}) }
+    const rows = (await ctx.db.collection('savedViews').list({ where, orderBy: { field: 'name', direction: 'asc' }, limit: MAX_VIEWS })) as unknown as SavedView[]
+    const mine = rows.filter((v) => v.shared || v.owner === ctx.user.id)
+    const spaces = new Set(((await ctx.db.collection('spaces').list({ limit: 500 })) as unknown as Space[]).map((sp) => sp.id))
+    return { views: mine.filter((v) => !v.space || spaces.has(v.space)) }
+  },
+)
+
+async function reactionsOf(ctx: Ctx, task: string): Promise<ReactionSum[]> {
+  const rows = (await ctx.db.collection('reactions').list({ where: { task }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 1000 })) as unknown as Array<{ comment?: string | null; person: string; emoji: string }>
+  const sums = new Map<string, ReactionSum>()
+  for (const r of rows) {
+    const key = `${r.comment ?? ''}:${r.emoji}`
+    const sum = sums.get(key) ?? { comment: r.comment ?? null, emoji: r.emoji, count: 0, mine: false, people: [] }
+    sum.people.push(r.person)
+    sums.set(key, { ...sum, count: sum.people.length, mine: sum.mine || r.person === ctx.user.id })
+  }
+  return [...sums.values()]
+}
+
+const react = defineAction(
+  app,
+  { description: 'Adds the person\'s emoji reaction to a task or to one of its comments, or takes it back when they had it already', effect: 'write', input: { task: f.string({ required: true }), comment: f.string({ description: 'Id of a comment of the task; empty: the task itself' }), emoji: f.string({ required: true, maxLength: 24 }) } },
+  async (input, ctx) => {
+    const task = await taskOf(ctx, input.task)
+    await editable(ctx, task.space)
+    const emoji = trimmed(input.emoji, 'emoji')
+    if (input.comment && ((await ctx.db.collection('comments').get(input.comment)) as unknown as Comment | null)?.task !== task.id) throw invalid('comment names a comment of the task')
+    const mine = (await ctx.db.collection('reactions').list({ where: { task: task.id, comment: input.comment || null, person: ctx.user.id, emoji }, limit: 1 }))[0]
+    if (mine) {
+      await ctx.db.collection('reactions').delete(mine.id as string)
+      return { on: false }
+    }
+    await ctx.db.collection('reactions').insert({ task: task.id, person: ctx.user.id, emoji, ...(input.comment ? { comment: input.comment } : {}) })
+    return { on: true }
+  },
+)
+
+const COPIED = ['description', 'labels', 'assignees', 'estimate', 'cycle', 'modules', 'start', 'due', 'parent'] as const
+
+const copyTask = defineAction(
+  app,
+  { description: 'Makes a copy of a task in its space and stage with its title, description, priority, labels, assignees, estimate, cycle, modules, dates and parent; comments and history stay with the original', effect: 'write', input: { id: f.string({ required: true }), title: f.string({ maxLength: 300, description: 'Title of the copy; default: the same' }) } },
+  async (input, ctx) => {
+    const task = await taskOf(ctx, input.id)
+    const space = await editable(ctx, task.space)
+    const fields = Object.fromEntries(COPIED.flatMap((k) => (task[k] == null || (Array.isArray(task[k]) && !(task[k] as unknown[]).length) ? [] : [[k, task[k]]])))
+    const copy = (await ranked(async () => ctx.db.collection('tasks').insert({
+      ...fields,
+      space: space.id,
+      title: input.title?.trim() || task.title,
+      priority: task.priority,
+      stage: task.stage,
+      state: task.state,
+      rank: rankAfter(await lastRank(ctx, task.stage)),
+      subscribers: [...new Set([ctx.user.id, ...(task.assignees ?? [])])],
+      author: ctx.user.id,
+      ...closing(null, task.state),
+      ...(ctx.user.agent ? { viaAgent: true } : {}),
+    }))) as unknown as Task
+    return { id: copy.id, key: taskKey(space.key, copy.number), task: copy }
+  },
+)
+
+const descriptionHistory = defineAction(
+  app,
+  { description: 'Earlier versions of the description of a task, newest first, with who wrote each and when; up to the last 50', effect: 'read', input: { id: f.string({ required: true }) } },
+  async (input, ctx): Promise<{ versions: DescriptionVersion[] }> => {
+    const task = await taskOf(ctx, input.id)
+    const history = await ctx.db.collection('tasks').history(task.id)
+    const versions = history.flatMap((h) => {
+      const after = h.changes.after ?? {}
+      if (!('description' in after)) return []
+      return [{ at: h.at, actor: h.actor, text: typeof after.description === 'string' ? after.description : null }]
+    })
+    return { versions: versions.reverse().slice(0, 50) }
+  },
+)
+
+const EXPORT_MAX = 5000
+
+function csvCell(v: unknown): string {
+  const text = v === null || v === undefined ? '' : Array.isArray(v) ? v.join(', ') : String(v)
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+const exportTasks = defineAction(
+  app,
+  { description: `The tasks of a space as CSV or JSON, with the filters of listTasks, up to ${EXPORT_MAX}: key, title, stage, state, priority, assignees, labels, estimate, cycle, modules, dates and description, with names instead of ids`, effect: 'read', input: { space: f.string({ required: true }), format: f.enum(['csv', 'json'] as const), ...FILTERS } },
+  async (input, ctx): Promise<{ name: string; type: string; content: string; count: number }> => {
+    const space = await spaceOf(ctx, input.space)
+    const where = taskWhere(space, input)
+    const tasks: Task[] = []
+    while (tasks.length < EXPORT_MAX) {
+      const rows = (await ctx.db.collection('tasks').list({ where, orderBy: taskOrder(input.orderBy ?? 'rank'), limit: PAGE, offset: tasks.length })) as unknown as Task[]
+      tasks.push(...rows)
+      if (rows.length < PAGE) break
+    }
+    const [stages, labels, estimates, cycles, modules] = await Promise.all([
+      stagesOf(ctx, space.id),
+      ctx.db.collection('labels').list({ limit: 500 }),
+      ctx.db.collection('estimates').list({ where: { space: space.id }, limit: MAX_ESTIMATES * 2 }),
+      ctx.db.collection('cycles').list({ where: { space: space.id }, limit: 500 }),
+      ctx.db.collection('modules').list({ where: { space: space.id }, limit: 500 }),
+    ])
+    const names = new Map<string, string>([...stages, ...(labels as unknown as Label[]), ...(estimates as unknown as Estimate[]), ...(cycles as unknown as Cycle[]), ...(modules as unknown as Module[])].map((r) => [r.id, r.name]))
+    const ids = [...new Set(tasks.flatMap((t) => t.assignees ?? []))]
+    for (let i = 0; i < ids.length; i += 50) for (const p of await ctx.people.list({ ids: ids.slice(i, i + 50), limit: 50 })) names.set(p.id, p.name)
+    const name = (id: string | null | undefined) => (id ? (names.get(id) ?? '') : '')
+    const rows = tasks.map((t) => ({
+      key: taskKey(space.key, t.number),
+      title: t.title,
+      stage: name(t.stage),
+      state: t.state,
+      priority: PRIORITIES[t.priority] ?? '',
+      assignees: (t.assignees ?? []).map(name),
+      labels: (t.labels ?? []).map(name),
+      estimate: name(t.estimate),
+      cycle: name(t.cycle),
+      modules: (t.modules ?? []).map(name),
+      start: t.start ?? '',
+      due: t.due ?? '',
+      created: t.createdAt,
+      closed: t.closedAt ?? '',
+      description: t.description ?? '',
+    }))
+    const stamp = today()
+    if (input.format === 'json') return { name: `${space.key}-${stamp}.json`, type: 'application/json', content: JSON.stringify(rows, null, 2), count: rows.length }
+    const head = Object.keys(rows[0] ?? { key: '' })
+    return { name: `${space.key}-${stamp}.csv`, type: 'text/csv', content: [head.join(','), ...rows.map((r) => head.map((h) => csvCell(r[h as keyof typeof r])).join(','))].join('\r\n'), count: rows.length }
+  },
+)
+
+async function intakeOf(ctx: Ctx, id: string): Promise<{ task: Task; space: Space }> {
+  const task = await taskOf(ctx, id)
+  if (!task.intake) throw conflict('The task is not a request in intake')
+  return { task, space: await editable(ctx, task.space) }
+}
+
+const submitRequest = defineAction(
+  app,
+  { description: 'Sends a request to the intake of a space: a title and a description that its members accept as a task, decline, snooze or mark as a duplicate. The space takes requests in intake', effect: 'write', input: { space: f.string({ required: true }), title: f.string({ required: true, maxLength: 300 }), description: f.text({ maxLength: 50000 }) } },
+  async (input, ctx) => {
+    const space = await editable(ctx, input.space)
+    if (!space.intake) throw conflict('The space takes no requests; an admin of the space turns intake on in its settings')
+    const stages = await stagesOf(ctx, space.id)
+    const stage = stages.find((s) => s.category === 'backlog') ?? stages[0]
+    if (!stage) throw conflict('The space has no stages')
+    const task = (await ranked(async () => ctx.db.collection('tasks').insert({
+      space: space.id,
+      title: trimmed(input.title, 'title'),
+      stage: stage.id,
+      state: stage.category,
+      priority: 0,
+      rank: rankAfter(await lastRank(ctx, stage.id)),
+      intake: 'pending',
+      author: ctx.user.id,
+      subscribers: [ctx.user.id],
+      ...(input.description ? { description: input.description } : {}),
+      ...(ctx.user.agent ? { viaAgent: true } : {}),
+    }))) as unknown as Task
+    return { id: task.id, key: taskKey(space.key, task.number) }
+  },
+)
+
+const listRequests = defineAction(
+  app,
+  { description: 'The requests in the intake of a space, newest first: pending ones (snoozed ones come back on their day), or snoozed, declined or duplicate ones', effect: 'read', input: { space: f.string({ required: true }), status: f.enum(INTAKE_STATUSES) } },
+  async (input, ctx): Promise<{ space: Space; tasks: KeyedTask[] }> => {
+    const space = await spaceOf(ctx, input.space)
+    const status = input.status ?? 'pending'
+    const day = today()
+    const where: Where = status === 'pending' ? { space: space.id, or: [{ intake: 'pending' }, { intake: 'snoozed', snoozedUntil: { lte: day } }] } : status === 'snoozed' ? { space: space.id, intake: 'snoozed', snoozedUntil: { gt: day } } : { space: space.id, intake: status }
+    const rows = (await ctx.db.collection('tasks').list({ where, orderBy: { field: 'createdAt', direction: 'desc' }, limit: PAGE })) as unknown as Task[]
+    return { space, tasks: rows.map((task) => ({ task, key: taskKey(space.key, task.number) })) }
+  },
+)
+
+const triageRequest = defineAction(
+  app,
+  {
+    description: 'Decides on a request in intake: accept makes it a task in the stage named (the first to-do stage without one), decline keeps it declined, snooze hides it until a day, duplicate marks it as repeating another task. Who sent it is told',
+    effect: 'write',
+    input: { id: f.string({ required: true }), decision: f.enum(['accept', 'decline', 'snooze', 'duplicate'] as const, { required: true }), stage: f.string(), until: f.date({ description: 'With snooze: the day it comes back' }), of: f.string({ maxLength: 40, description: 'With duplicate: id or key of the task it repeats' }) },
+  },
+  async (input, ctx) => {
+    const { task, space } = await intakeOf(ctx, input.id)
+    const key = taskKey(space.key, task.number)
+    const told = (title: string, what: string, next: Task) => tell(ctx, next, key, [task.author], title, what)
+    if (input.decision === 'accept') {
+      const stages = await stagesOf(ctx, space.id)
+      const stage = input.stage ? stages.find((s) => s.id === input.stage) : (stages.find((s) => s.category === 'todo') ?? stages[0])
+      if (!stage) throw invalid('stage names a stage of the space')
+      const next = (await ranked(async () => ctx.db.collection('tasks').update(task.id, { intake: null, snoozedUntil: null, stage: stage.id, state: stage.category, rank: rankAfter(await lastRank(ctx, stage.id)), ...closing(task.state, stage.category) }, { expectedVersion: task.version }))) as unknown as Task
+      await told('Your request was accepted', 'accepted', next)
+      return next
+    }
+    if (input.decision === 'snooze') {
+      if (!input.until || input.until <= today()) throw invalid('until is a day after today')
+      return ctx.db.collection('tasks').update(task.id, { intake: 'snoozed', snoozedUntil: input.until }, { expectedVersion: task.version })
+    }
+    if (input.decision === 'duplicate') {
+      if (!input.of) throw invalid('of names the task the request repeats')
+      const other = UUID.test(input.of) ? await taskOf(ctx, input.of) : (await byKey(ctx, input.of)).task
+      if (other.id === task.id) throw invalid('A request does not repeat itself')
+      const next = (await ctx.db.collection('tasks').update(task.id, { intake: 'duplicate', duplicateOf: other.id, snoozedUntil: null }, { expectedVersion: task.version })) as unknown as Task
+      await ctx.db.collection('relations').insert({ task: task.id, other: other.id, kind: 'duplicates' }).catch(() => undefined)
+      await told('Your request repeats another task', 'duplicate', next)
+      return next
+    }
+    const next = (await ctx.db.collection('tasks').update(task.id, { intake: 'declined', snoozedUntil: null }, { expectedVersion: task.version })) as unknown as Task
+    await told('Your request was declined', 'declined', next)
+    return next
+  },
+)
+
+async function automate(ctx: Ctx, space: Space): Promise<{ archived: number; closed: number }> {
+  const out = { archived: 0, closed: 0 }
+  if (space.archived) return out
+  const before = (months: number) => new Date(Date.now() - months * MONTH_DAYS * 86_400_000).toISOString()
+  if (space.autoArchive) {
+    const old = (await ctx.db.collection('tasks').list({ where: { space: space.id, archived: null, intake: null, state: { in: [...CLOSED] }, closedAt: { lt: before(space.autoArchive) } }, limit: AUTOMATION_BATCH })) as unknown as Task[]
+    for (const t of old) await ctx.db.collection('tasks').update(t.id, { archived: true })
+    out.archived = old.length
+  }
+  if (space.autoClose) {
+    const stages = await stagesOf(ctx, space.id)
+    const cancelled = stages.find((s) => s.category === 'cancelled')
+    const active = new Set((space.cycles ? ((await ctx.db.collection('cycles').list({ where: { space: space.id, archived: null }, limit: 200 })) as unknown as Cycle[]) : []).filter((c) => cycleStatus(c) === 'active').map((c) => c.id))
+    const stale = cancelled ? ((await ctx.db.collection('tasks').list({ where: { space: space.id, archived: null, intake: null, state: { in: [...OPEN] }, updatedAt: { lt: before(space.autoClose) } }, limit: AUTOMATION_BATCH })) as unknown as Task[]) : []
+    let rank = await lastRank(ctx, cancelled?.id ?? '')
+    for (const t of stale.filter((x) => !x.cycle || !active.has(x.cycle))) {
+      await ranked(async (retry) => {
+        rank = rankAfter(retry ? await lastRank(ctx, cancelled!.id) : rank)
+        await ctx.db.collection('tasks').update(t.id, { stage: cancelled!.id, state: 'cancelled', rank, ...closing(t.state, 'cancelled') })
+      })
+      out.closed++
+    }
+  }
+  return out
+}
+
+const runAutomation = defineAction(
+  app,
+  { description: `Runs the automation of a space now, as every night: archives closed tasks and cancels untouched open ones as its settings say, up to ${AUTOMATION_BATCH} of each; tasks of an active cycle stay open. For admins of the space`, effect: 'write', input: { space: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const space = await spaceOf(ctx, input.space)
+    await requireSpaceAdmin(ctx, space)
+    return automate(ctx, space)
+  },
+)
+
+const nightly = defineTrigger(
+  app,
+  { on: { schedule: 'daily', at: '03:00' }, as: 'app', description: 'Archives closed tasks and cancels untouched open ones in spaces that ask for it' },
+  async (_event, ctx) => {
+    const spaces = (await ctx.db.collection('spaces').list({ where: { archived: null }, limit: 500 })) as unknown as Space[]
+    for (const space of spaces) if (space.autoArchive || space.autoClose) await automate(ctx as unknown as Ctx, space)
+  },
+)
+
+async function byKey(ctx: Ctx, raw: string): Promise<{ id: string; key: string; task: Task }> {
+  const key = raw.trim().toUpperCase()
+  const m = TASK_KEY.exec(key)
+  if (!m) throw invalid('A task key looks like DESK-12')
+  const space = (await ctx.db.collection('spaces').list({ where: { key: m[1]! }, limit: 1 }))[0] as unknown as Space | undefined
+  const direct = space ? ((await ctx.db.collection('tasks').list({ where: { space: space.id, number: m[2]! }, limit: 1 }))[0] as unknown as Task | undefined) : undefined
+  if (direct && space) return { id: direct.id, key: taskKey(space.key, direct.number), task: direct }
+  const alias = (await ctx.db.collection('aliases').list({ where: { key }, limit: 1 }))[0] as unknown as { task: string } | undefined
+  if (!alias) throw notFound('task')
+  const task = await taskOf(ctx, alias.task)
+  return { id: task.id, key: taskKey((await spaceOf(ctx, task.space)).key, task.number), task }
+}
+
+const findTask = defineAction(
+  app,
+  { description: 'Finds a task by its key, e.g. DESK-12, also by a key it had before it moved to another space', effect: 'read', input: { key: f.string({ required: true, maxLength: 20 }) } },
+  async (input, ctx) => byKey(ctx, input.key),
+)
+
+const relate = defineAction(
+  app,
+  {
+    description: `Relates a task to another task, named by its id or key, e.g. DESK-12: it blocks the other, is blocked by it, relates to it or duplicates it. Two tasks have one relation; a new one replaces it. Up to ${MAX_RELATIONS} per task`,
+    effect: 'write',
+    input: { task: f.string({ required: true }), other: f.string({ required: true, maxLength: 40, description: 'Id or key of the other task' }), kind: f.enum(['blocks', 'blockedBy', 'relates', 'duplicates'] as const, { required: true }) },
+  },
+  async (input, ctx) => {
+    const task = await taskOf(ctx, input.task)
+    await editable(ctx, task.space)
+    const other = UUID.test(input.other) ? await taskOf(ctx, input.other) : (await byKey(ctx, input.other)).task
+    if (other.id === task.id) throw invalid('A task is not related to itself')
+    const [from, to] = input.kind === 'blockedBy' ? [other, task] : [task, other]
+    const kind = input.kind === 'blockedBy' ? 'blocks' : input.kind
+    const existing = (await ctx.db.collection('relations').list({ where: { or: [{ task: task.id, other: other.id }, { task: other.id, other: task.id }] }, limit: 2 })) as unknown as Relation[]
+    for (const r of existing) await ctx.db.collection('relations').delete(r.id)
+    if ((await ctx.db.collection('relations').count({ task: from.id })) >= MAX_RELATIONS) throw conflict(`A task has at most ${MAX_RELATIONS} relations`)
+    return ctx.db.collection('relations').insert({ task: from.id, other: to.id, kind })
+  },
+)
+
+const unrelate = defineAction(
+  app,
+  { description: 'Removes the relation between two tasks', effect: 'write', input: { id: f.string({ required: true, description: 'Id of the relation' }) } },
+  async (input, ctx) => {
+    const row = (await ctx.db.collection('relations').get(input.id)) as unknown as Relation | null
+    if (!row) throw notFound('relation')
+    await editable(ctx, (await taskOf(ctx, row.task)).space)
+    await ctx.db.collection('relations').delete(row.id)
+    return { removed: true }
+  },
+)
+
+function webAddress(raw: string): string {
+  const url = raw.trim()
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw invalid('url is a web address, e.g. https://example.com/page')
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw invalid('url starts with https:// or http://')
+  return url
+}
+
+const addLink = defineAction(
+  app,
+  { description: `Adds a web link to a task, e.g. a pull request or a design, with an optional title; up to ${MAX_LINKS} per task`, effect: 'write', input: { task: f.string({ required: true }), url: f.string({ required: true, maxLength: 2000 }), title: f.string({ maxLength: 200 }) } },
+  async (input, ctx) => {
+    const task = await taskOf(ctx, input.task)
+    await editable(ctx, task.space)
+    if ((await ctx.db.collection('links').count({ task: task.id })) >= MAX_LINKS) throw conflict(`A task has at most ${MAX_LINKS} links`)
+    return ctx.db.collection('links').insert({ task: task.id, url: webAddress(input.url), ...(input.title?.trim() ? { title: input.title.trim() } : {}) })
+  },
+)
+
+async function linkOf(ctx: Ctx, id: string): Promise<Link> {
+  const row = (await ctx.db.collection('links').get(id)) as unknown as Link | null
+  if (!row) throw notFound('link')
+  await editable(ctx, (await taskOf(ctx, row.task)).space)
+  return row
+}
+
+const editLink = defineAction(
+  app,
+  { description: 'Changes the address or the title of a link of a task', effect: 'write', input: { id: f.string({ required: true }), url: f.string({ maxLength: 2000 }), title: f.string({ maxLength: 200 }) } },
+  async (input, ctx) => {
+    const row = await linkOf(ctx, input.id)
+    return ctx.db.collection('links').update(row.id, { ...(input.url != null ? { url: webAddress(input.url) } : {}), ...(input.title != null ? { title: input.title.trim() || null } : {}) }, { expectedVersion: row.version })
+  },
+)
+
+const removeLink = defineAction(
+  app,
+  { description: 'Removes a link from a task', effect: 'write', input: { id: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const row = await linkOf(ctx, input.id)
+    await ctx.db.collection('links').delete(row.id)
+    return { removed: true }
+  },
+)
+
+const ACTIVITY = 300
+
+const taskActivity = defineAction(
+  app,
+  {
+    description: `What happened to a task, oldest first, up to the last ${ACTIVITY} changes: who created it and who changed its title, description, stage, assignees, priority, labels, estimate, cycle, dates, parent, space or archive state, with the value before and after by name`,
+    effect: 'read',
+    input: { id: f.string({ required: true }) },
+  },
+  async (input, ctx): Promise<{ entries: Activity[] }> => {
+    const task = await taskOf(ctx, input.id)
+    const history = (await ctx.db.collection('tasks').history(task.id)).slice(-ACTIVITY)
+    const ids = { modules: new Set<string>(), stages: new Set<string>(), labels: new Set<string>(), estimates: new Set<string>(), cycles: new Set<string>(), tasks: new Set<string>(), spaces: new Set<string>(), people: new Set<string>() }
+    const each = (v: unknown, add: (id: string) => void) => (Array.isArray(v) ? v : [v]).forEach((x) => typeof x === 'string' && x && add(x))
+    const sets: Partial<Record<ActivityField, Set<string>>> = { stage: ids.stages, modules: ids.modules, labels: ids.labels, estimate: ids.estimates, cycle: ids.cycles, parent: ids.tasks, space: ids.spaces, assignees: ids.people }
+    for (const h of history) for (const side of [h.changes.before, h.changes.after]) for (const [field, set] of Object.entries(sets)) if (side && field in side) each(side[field], (id) => set!.add(id))
+    const names = new Map<string, string>()
+    const load = async (collection: 'stages' | 'labels' | 'estimates' | 'cycles' | 'spaces' | 'modules', set: Set<string>) => {
+      for (const row of await Promise.all([...set].map((id) => ctx.db.collection(collection).get(id).catch(() => null)))) if (row) names.set(row.id as string, String(row.name))
+    }
+    await Promise.all([load('stages', ids.stages), load('labels', ids.labels), load('estimates', ids.estimates), load('cycles', ids.cycles), load('spaces', ids.spaces), load('modules', ids.modules)])
+    for (const t of await Promise.all([...ids.tasks].map((id) => ctx.db.collection('tasks').get(id).catch(() => null)))) if (t) names.set(t.id as string, String(t.title))
+    const people = [...ids.people]
+    for (let i = 0; i < people.length; i += 50) for (const p of await ctx.people.list({ ids: people.slice(i, i + 50), limit: 50 })) names.set(p.id, p.name)
+    const show = (field: ActivityField, v: unknown): string | null => {
+      if (v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return null
+      if (field === 'description') return null
+      if (sets[field]) return (Array.isArray(v) ? v : [v]).map((x) => names.get(String(x)) ?? '?').join(', ')
+      return String(v)
+    }
+    const entries: Activity[] = []
+    for (const h of history) {
+      const base = { at: h.at, actor: h.actor, viaAgent: !!h.via }
+      if (h.op === 'insert' || h.op === 'move-in') {
+        entries.push({ ...base, field: 'created', from: null, to: null })
+        continue
+      }
+      if (h.op !== 'update') continue
+      const before = h.changes.before ?? {}
+      const after = h.changes.after ?? {}
+      for (const field of ACTIVITY_FIELDS) {
+        if (field === 'created' || !(field in before || field in after)) continue
+        entries.push({ ...base, field, from: show(field, before[field]), to: show(field, after[field]) })
+      }
+    }
+    return { entries }
+  },
+)
+
+async function relatedTo(ctx: Ctx, task: Task): Promise<Related[]> {
+  const rows = (await ctx.db.collection('relations').list({ where: { or: [{ task: task.id }, { other: task.id }] }, limit: MAX_RELATIONS * 2 })) as unknown as Relation[]
+  const ids = [...new Set(rows.map((r) => (r.task === task.id ? r.other : r.task)))]
+  const tasks = new Map<string, Task>()
+  for (const t of await Promise.all(ids.map((id) => ctx.db.collection('tasks').get(id).catch(() => null)))) if (t) tasks.set(t.id as string, t as unknown as Task)
+  const keys = new Map<string, string>()
+  for (const t of tasks.values()) if (!keys.has(t.space)) keys.set(t.space, (await ctx.db.collection('spaces').get(t.space))?.key as string ?? '')
+  return rows.flatMap((r) => {
+    const outgoing = r.task === task.id
+    const other = tasks.get(outgoing ? r.other : r.task)
+    if (!other) return []
+    const kind: RelationView = r.kind === 'relates' ? 'relates' : r.kind === 'blocks' ? (outgoing ? 'blocks' : 'blockedBy') : outgoing ? 'duplicates' : 'duplicatedBy'
+    return [{ id: r.id, kind, task: other, key: taskKey(keys.get(other.space) ?? '', other.number) }]
+  }).sort((a, b) => RELATION_VIEWS.indexOf(a.kind) - RELATION_VIEWS.indexOf(b.kind))
+}
+
 const taskDetail = defineAction(
   app,
-  { description: 'A task with its key, space, stage, parent, subtasks, comments in order and attachments', effect: 'read', input: { id: f.string({ required: true }) } },
+  { description: 'A task with its key, space, stage, parent, subtasks, comments in order, attachments, relations to other tasks and links', effect: 'read', input: { id: f.string({ required: true }) } },
   async (input, ctx): Promise<TaskDetail> => {
     const task = await taskOf(ctx, input.id)
-    const [space, stage, parent, subtasks, comments, attachments] = await Promise.all([
+    const [space, stage, parent, subtasks, comments, attachments, relations, links, reactions] = await Promise.all([
       spaceOf(ctx, task.space),
       stageOf(ctx, task.stage),
       task.parent ? taskOf(ctx, task.parent) : null,
       ctx.db.collection('tasks').list({ where: { parent: task.id }, orderBy: { field: 'rank', direction: 'asc' }, limit: PAGE }),
       ctx.db.collection('comments').list({ where: { task: task.id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 500 }),
       ctx.db.collection('attachments').list({ where: { task: task.id }, limit: 100 }),
+      relatedTo(ctx, task),
+      ctx.db.collection('links').list({ where: { task: task.id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: MAX_LINKS }),
+      reactionsOf(ctx, task.id),
     ])
-    return { task, key: taskKey(space.key, task.number), space, stage, parent, subtasks: subtasks as unknown as Task[], comments: comments as unknown as Comment[], attachments: attachments as unknown as TaskDetail['attachments'] }
+    return { task, key: taskKey(space.key, task.number), space, stage, parent, subtasks: subtasks as unknown as Task[], comments: comments as unknown as Comment[], attachments: attachments as unknown as TaskDetail['attachments'], relations, links: links as unknown as Link[], reactions }
   },
 )
 
@@ -1097,6 +1885,12 @@ export default createWorker(app, {
     archiveCycle,
     listCycles,
     cycleDetail,
+    createModule,
+    updateModule,
+    archiveModule,
+    deleteModule,
+    listModules,
+    moduleDetail,
     createTask,
     updateTask,
     moveTask,
@@ -1112,6 +1906,26 @@ export default createWorker(app, {
     myTasks,
     listTasks,
     findTask,
+    react,
+    copyTask,
+    descriptionHistory,
+    exportTasks,
+    submitRequest,
+    listRequests,
+    triageRequest,
+    runAutomation,
+    findTasks,
+    saveView,
+    deleteView,
+    favoriteView,
+    listViews,
+    taskActivity,
+    relate,
+    unrelate,
+    addLink,
+    editLink,
+    removeLink,
     taskDetail,
   },
+  triggers: { nightly },
 })

@@ -46,7 +46,7 @@ async function fill(total: number, word: string) {
           title: `Task ${i} ${i % 50 === 0 ? word : ''}`,
           stage: stages[i % stages.length]!.id,
           priority: i % 5,
-          ...(i % 3 === 0 ? { assignee: COLLEAGUE } : {}),
+          ...(i % 3 === 0 ? { assignees: [COLLEAGUE] } : {}),
           ...(i % 4 === 0 ? { due: `2027-0${(i % 9) + 1}-15` } : {}),
         }),
       )

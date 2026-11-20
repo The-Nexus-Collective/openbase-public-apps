@@ -2,10 +2,11 @@ import { useCallback } from 'react'
 import { useCollection, useMe } from '@openbase/app-sdk/react'
 import { notify, type SelectOption, type TableColumn, type Tone } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
-import { MAX_ESTIMATES, PRIORITIES, type Category, type Estimate, type Space, type Stage } from '../shared/project'
+import { MAX_ESTIMATES, NONE, PRIORITIES, type Category, type Estimate, type GroupBy, type OrderKey, type Space, type Stage, type TaskGroup } from '../shared/project'
 import type { Key, T } from './i18n'
 
 export const CATEGORY_KEYS: Record<Category, Key> = { backlog: 'backlog', todo: 'todo', started: 'inProgress', done: 'done', cancelled: 'cancelled' }
+export const LABEL_COLORS = ['#64748b', '#dc2626', '#ea580c', '#ca8a04', '#16a34a', '#0891b2', '#2563eb', '#7c3aed', '#db2777'] as const
 export const CATEGORY_TONES: Record<Category, Tone> = { backlog: 'neutral', todo: 'neutral', started: 'info', done: 'success', cancelled: 'warning' }
 
 export function errorText(err: unknown, t: T): string {
@@ -68,4 +69,38 @@ export function useLastView<F extends Record<string, unknown>>(view: string) {
     [me, view, record, c],
   )
   return { saved: record?.filters ?? null, ready: !!me && !!view && !c.loading, save }
+}
+
+export const LAYOUTS = ['board', 'list', 'calendar', 'timeline'] as const
+export type Layout = (typeof LAYOUTS)[number]
+export const PROPS = ['key', 'stage', 'assignees', 'priority', 'labels', 'estimate', 'cycle', 'modules', 'start', 'due', 'created', 'updated'] as const
+export type Prop = (typeof PROPS)[number]
+export type Scope = TaskGroup | 'archived' | ''
+export type Display = { layout: Layout; by: GroupBy; sub: GroupBy; order: OrderKey; empty: boolean; subtasks: boolean; props: Prop[]; scope: Scope }
+export type Filters = { search: string; stage: string; assignee: string; priority: string; label: string; cycle: string; module: string }
+export type ViewState = { display: Display; filters: Filters }
+
+export const DEFAULT_DISPLAY: Display = { layout: 'board', by: 'stage', sub: 'none', order: 'rank', empty: true, subtasks: true, props: ['key', 'stage', 'assignees', 'priority', 'labels', 'estimate', 'due', 'updated'], scope: '' }
+export const NO_FILTERS: Filters = { search: '', stage: '', assignee: '', priority: '', label: '', cycle: '', module: '' }
+
+export function viewState(saved: Partial<ViewState> | null | undefined): ViewState {
+  const display = { ...DEFAULT_DISPLAY, ...saved?.display }
+  return { display: { ...display, layout: LAYOUTS.includes(display.layout) ? display.layout : 'board' }, filters: { ...NO_FILTERS, ...saved?.filters } }
+}
+
+export function taskQuery(space: string, v: ViewState): Record<string, unknown> {
+  const { display: d, filters: f } = v
+  return {
+    space,
+    ...(d.scope === 'archived' ? { archived: true, group: 'all' } : d.scope ? { group: d.scope } : {}),
+    ...(f.search.trim() ? { title: f.search.trim() } : {}),
+    ...(f.stage ? { stage: f.stage } : {}),
+    ...(f.assignee === NONE ? { unassigned: true } : f.assignee ? { assignee: f.assignee } : {}),
+    ...(f.priority ? { priority: Number(f.priority) } : {}),
+    ...(f.label ? { label: f.label } : {}),
+    ...(f.cycle ? { cycle: f.cycle } : {}),
+    ...(f.module ? { module: f.module } : {}),
+    ...(d.subtasks ? {} : { topLevel: true }),
+    ...(d.order !== 'rank' ? { orderBy: d.order } : {}),
+  }
 }

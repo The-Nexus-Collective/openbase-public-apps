@@ -1,0 +1,296 @@
+import { useState } from 'react'
+import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { Board, Button, Calendar, Section, Stack, Table, Timeline, type BoardCard, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import { NONE, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type Label, type Module, type Space, type Stage, type Task, type TaskList } from '../../shared/project'
+import { useT, type T } from '../i18n'
+import { attempt, CATEGORY_TONES, estimateText, priorityLevels, stageTones, type Display, type Prop } from '../project'
+
+export type Context = {
+  space: Space
+  stages: Stage[]
+  labels: Label[]
+  cycles: Cycle[]
+  modules: Module[]
+  estimates: Estimate[]
+  display: Display
+  query: Record<string, unknown>
+  openId: string | null
+  onOpen: (id: string) => void
+  onShowGroup: (by: GroupBy, id: string) => void
+  onCreateOn: (due: string) => void
+}
+
+const shows = (d: Display, p: Prop) => d.props.includes(p)
+
+function groupTitle(by: GroupBy, c: { id: string; name: string }, t: T): string {
+  if (c.id === NONE) return by === 'assignee' ? t('noAssignee') : by === 'label' ? t('noLabel') : by === 'cycle' ? t('noCycle') : by === 'module' ? t('noModule') : by === 'estimate' ? t('noEstimate') : t('allTasks')
+  if (by === 'priority') return t(PRIORITIES[Number(c.id)] ?? 'none')
+  return c.name
+}
+
+function groupPatch(by: GroupBy, id: string): Record<string, unknown> {
+  if (by === 'stage') return { stage: id }
+  if (by === 'priority') return { priority: Number(id) }
+  if (id === NONE) return {}
+  if (by === 'assignee') return { assignees: [id] }
+  if (by === 'label') return { labels: [id] }
+  if (by === 'module') return { modules: [id] }
+  if (by === 'cycle') return { cycle: id }
+  if (by === 'estimate') return { estimate: id }
+  return {}
+}
+
+function movePatch(by: GroupBy, task: Task, from: string, to: string): Record<string, unknown> | null {
+  if (by === 'priority') return { priority: Number(to) }
+  if (by === 'cycle' || by === 'estimate') return to === NONE ? { clear: [by] } : { [by]: to }
+  if (by === 'assignee') {
+    const next = [...new Set([...(task.assignees ?? []).filter((p) => p !== from), ...(to === NONE ? [] : [to])])]
+    return next.length ? { assignees: next } : { clear: ['assignees'] }
+  }
+  if (by === 'label') return { labels: [...new Set([...(task.labels ?? []).filter((l) => l !== from), ...(to === NONE ? [] : [to])])] }
+  if (by === 'module') return { modules: [...new Set([...(task.modules ?? []).filter((m) => m !== from), ...(to === NONE ? [] : [to])])] }
+  return null
+}
+
+function useCards(ctx: Context) {
+  const { t } = useT()
+  const levels = priorityLevels(t)
+  return ({ task, key }: KeyedTask): BoardCard => ({
+    id: task.id,
+    title: task.title,
+    caption: shows(ctx.display, 'key') ? key : undefined,
+    people: shows(ctx.display, 'assignees') ? (task.assignees ?? undefined) : undefined,
+    date: shows(ctx.display, 'due') ? (task.due ?? undefined) : undefined,
+    level: shows(ctx.display, 'priority') && task.priority >= 2 ? levels[String(task.priority)] : undefined,
+    tags: [
+      ...(shows(ctx.display, 'estimate') ? [estimateText(ctx.estimates.find((e) => e.id === task.estimate), t) ?? []].flat() : []),
+      ...(shows(ctx.display, 'modules') ? (task.modules ?? []).flatMap((m) => ctx.modules.find((x) => x.id === m)?.name ?? []) : []),
+      ...(shows(ctx.display, 'cycle') && task.cycle ? [ctx.cycles.find((c) => c.id === task.cycle)?.name ?? []].flat() : []),
+      ...(shows(ctx.display, 'labels') ? (task.labels ?? []).flatMap((l) => ctx.labels.find((x) => x.id === l) ?? []).map((l) => ({ label: l.name, color: l.color ?? undefined })) : []),
+    ],
+  })
+}
+
+export function BoardLayout({ ctx }: { ctx: Context }) {
+  const { t } = useT()
+  const { display: d, space } = ctx
+  const data = useReadAction<BoardData>(app, 'board', { ...ctx.query, by: d.by, ...(d.sub !== 'none' ? { sub: d.sub } : {}), empty: d.empty }, { collections: ['tasks', 'stages'], touches: (change) => !change.record || change.record.space === space.id })
+  const move = useAction(app, 'moveTask')
+  const update = useAction(app, 'updateTask')
+  const create = useAction(app, 'createTask')
+  const archive = useAction(app, 'archiveTask')
+  const card = useCards(ctx)
+  const board = (columns: BoardColumn[], lane: { by: GroupBy; id: string } | null) => (
+    <Board
+      label={space.name}
+      disabled={!!space.archived}
+      moveLabel={t('moveTo')}
+      moreLabel={t('showAll')}
+      addLabel={t('addTask')}
+      activeCard={ctx.openId ?? undefined}
+      columns={columns.map((c) => ({ id: c.id, title: groupTitle(d.by, c, t), tone: c.stage ? CATEGORY_TONES[c.stage.category] : undefined, count: c.total, hasMore: c.total > c.tasks.length, cards: c.tasks.map(card) }))}
+      cardMenu={space.archived ? [] : [{ id: 'archive', label: t('archive'), icon: 'archive' }]}
+      onMove={({ cardId, from, to, before, after }) => {
+        const task = columns.flatMap((c) => c.tasks).find((x) => x.task.id === cardId)?.task
+        if (d.by === 'stage') return void attempt(move.run({ id: cardId, stage: to, ...(before ? { before } : after ? { after } : {}) }), t).then((ok) => void (ok || data.refresh()))
+        const patch = task && from !== to ? movePatch(d.by, task, from, to) : null
+        if (patch) void attempt(update.run({ id: cardId, ...patch }), t).then((ok) => void (ok || data.refresh()))
+        else void data.refresh()
+      }}
+      onAdd={space.archived ? undefined : ({ columnId, title }) => void attempt(create.run({ space: space.id, title, ...groupPatch(d.by, columnId), ...(lane ? groupPatch(lane.by, lane.id) : {}) }), t)}
+      onCardPress={ctx.onOpen}
+      onCardAction={({ cardId }) => void attempt(archive.run({ id: cardId, archived: true }), t)}
+      onLoadMore={(columnId) => ctx.onShowGroup(d.by, columnId)}
+    />
+  )
+  if (!data.data) return null
+  if (!data.data.lanes) return board(data.data.columns, null)
+  return (
+    <Stack gap="lg">
+      {data.data.lanes.map((lane) => (
+        <Section key={lane.id} title={`${groupTitle(d.sub, lane, t)} · ${lane.columns.reduce((n, c) => n + c.total, 0)}`}>
+          {board(lane.columns, { by: d.sub, id: lane.id })}
+        </Section>
+      ))}
+    </Stack>
+  )
+}
+
+function useRows(ctx: Context) {
+  const { t } = useT()
+  const stageById = new Map(ctx.stages.map((s) => [s.id, s]))
+  const columns: TableColumn[] = [
+    { key: 'key', label: t('key'), width: 'sm', hidden: !shows(ctx.display, 'key') },
+    { key: 'title', label: t('title') },
+    { key: 'stage', label: t('stage'), type: 'badge', tones: stageTones(ctx.stages), hidden: !shows(ctx.display, 'stage') },
+    { key: 'priority', label: t('priority'), type: 'level', levels: priorityLevels(t), sortable: true, hidden: !shows(ctx.display, 'priority') },
+    { key: 'assignees', label: t('assignees'), type: 'people', hidden: !shows(ctx.display, 'assignees') },
+    { key: 'labels', label: t('labels'), type: 'tag', colors: Object.fromEntries(ctx.labels.flatMap((l) => (l.color ? [[l.name, l.color]] : []))), hidden: !shows(ctx.display, 'labels') },
+    ...(ctx.space.estimates ? [{ key: 'estimate', label: t('estimate'), type: 'tag' as const, hidden: !shows(ctx.display, 'estimate') }] : []),
+    ...(ctx.space.cycles ? [{ key: 'cycle', label: t('cycle'), hidden: !shows(ctx.display, 'cycle') }] : []),
+    ...(ctx.space.modules ? [{ key: 'modules', label: t('modules'), type: 'tag' as const, hidden: !shows(ctx.display, 'modules') }] : []),
+    { key: 'start', label: t('start'), type: 'date', sortable: true, hidden: !shows(ctx.display, 'start') },
+    { key: 'due', label: t('due'), type: 'date', sortable: true, hidden: !shows(ctx.display, 'due') },
+    { key: 'createdAt', label: t('created'), type: 'relative', sortable: true, hidden: !shows(ctx.display, 'created') },
+    { key: 'updatedAt', label: t('updated'), type: 'relative', sortable: true, hidden: !shows(ctx.display, 'updated') },
+  ]
+  const row = ({ task, key }: KeyedTask): TableRow => ({
+    id: task.id,
+    key,
+    title: task.title,
+    stage: stageById.get(task.stage)?.name ?? '',
+    priority: String(task.priority),
+    assignees: task.assignees ?? null,
+    labels: (task.labels ?? []).flatMap((l) => ctx.labels.find((x) => x.id === l)?.name ?? []),
+    estimate: estimateText(ctx.estimates.find((e) => e.id === task.estimate), t) ?? null,
+    cycle: ctx.cycles.find((c) => c.id === task.cycle)?.name ?? null,
+    modules: (task.modules ?? []).flatMap((m) => ctx.modules.find((x) => x.id === m)?.name ?? []),
+    start: task.start ?? null,
+    due: task.due ?? null,
+    createdAt: task.createdAt,
+    updatedAt: (task as { updatedAt?: string }).updatedAt ?? task.createdAt,
+  })
+  return { columns, row }
+}
+
+function useRowEdits(ctx: Context) {
+  const { t } = useT()
+  const update = useAction(app, 'updateTask')
+  const move = useAction(app, 'moveTask')
+  const archive = useAction(app, 'archiveTask')
+  const open = ctx.cycles.filter((c) => !c.completedAt)
+  const menu: MenuEntry[] = ctx.space.archived
+    ? []
+    : [
+        { id: 'stage', label: t('stage'), icon: 'layout', items: ctx.stages.map((s) => ({ id: `stage:${s.id}`, label: s.name })) },
+        { id: 'priority', label: t('priority'), icon: 'chevron-up', items: PRIORITIES.map((p, i) => ({ id: `priority:${i}`, label: t(p) })).reverse() },
+        { id: 'me', label: t('assignToMe'), icon: 'user' },
+        ...(ctx.space.estimates ? [{ id: 'estimate', label: t('estimate'), items: [...ctx.estimates.map((e) => ({ id: `estimate:${e.id}`, label: estimateText(e, t)! })), { id: 'estimate:', label: t('none') }] }] : []),
+        ...(ctx.space.cycles ? [{ id: 'cycle', label: t('cycle'), icon: 'calendar' as const, items: [...open.map((c) => ({ id: `cycle:${c.id}`, label: c.name })), { id: 'cycle:', label: t('noCycle') }] }] : []),
+        { type: 'separator' as const },
+        { id: 'archive', label: t('archive'), icon: 'archive' },
+      ]
+  const run = (rowId: string, actionId: string, task: Task | undefined, me: string | undefined) => {
+    const [what, value] = actionId.split(':') as [string, string | undefined]
+    if (what === 'stage') return void attempt(move.run({ id: rowId, stage: value }), t)
+    if (what === 'archive') return void attempt(archive.run({ id: rowId, archived: true }), t)
+    if (what === 'me') return me && task && void attempt(update.run({ id: rowId, assignees: [...new Set([...(task.assignees ?? []), me])] }), t)
+    if (what === 'priority') return void attempt(update.run({ id: rowId, priority: Number(value) }), t)
+    if (what === 'estimate' || what === 'cycle') return void attempt(update.run({ id: rowId, ...(value ? { [what]: value } : { clear: [what] }) }), t)
+  }
+  return { menu, run }
+}
+
+export function ListLayout({ ctx, me, onColumns, onSort }: { ctx: Context; me?: string; onColumns: (hidden: string[]) => void; onSort: (key: string) => void }) {
+  const { t } = useT()
+  const [page, setPage] = useState(1)
+  const d = ctx.display
+  const grouped = d.by !== 'none'
+  const { columns, row } = useRows(ctx)
+  const edits = useRowEdits(ctx)
+  const touches = (change: { record?: Record<string, unknown> }) => !change.record || change.record.space === ctx.space.id
+  const list = useReadAction<TaskList>(app, 'listTasks', grouped ? null : { ...ctx.query, limit: PAGE, offset: (page - 1) * PAGE }, { collections: ['tasks'], touches })
+  const groups = useReadAction<BoardData>(app, 'board', grouped ? { ...ctx.query, by: d.by, empty: d.empty, limit: GROUP_ROWS } : null, { collections: ['tasks', 'stages'], touches })
+  const sort = ['priority', 'createdAt', 'updatedAt', 'start', 'due'].includes(d.order) ? { key: d.order, direction: d.order === 'start' || d.order === 'due' ? ('asc' as const) : ('desc' as const) } : undefined
+  const table = (tasks: KeyedTask[], extra: Record<string, unknown>) => (
+    <Table
+      columns={columns}
+      rows={tasks.map(row)}
+      emptyText={t('noTasks')}
+      columnsEditable
+      onColumnsChange={onColumns}
+      sort={sort}
+      onSortChange={(next) => onSort(next.key)}
+      rowMenu={edits.menu}
+      onRowAction={({ rowId, actionId }) => edits.run(rowId, actionId, tasks.find((x) => x.task.id === rowId)?.task, me)}
+      activeRow={ctx.openId ?? undefined}
+      onRowPress={ctx.onOpen}
+      {...extra}
+    />
+  )
+  if (!grouped) return list.data ? table(list.data.tasks, { caption: t('tasks', { n: list.data.total }), page, pageSize: PAGE, pageSizes: [PAGE], total: list.data.total, onPageChange: (p: { page: number }) => setPage(p.page) }) : null
+  return (
+    <Stack gap="lg">
+      {(groups.data?.columns ?? []).map((c) => (
+        <Section key={c.id} title={`${groupTitle(d.by, c, t)} · ${c.total}`} actions={c.total > c.tasks.length ? <Button size="sm" variant="ghost" onPress={() => ctx.onShowGroup(d.by, c.id)}>{t('showAll')}</Button> : null}>
+          {table(c.tasks, {})}
+        </Section>
+      ))}
+    </Stack>
+  )
+}
+
+const PAGE = 50
+const GROUP_ROWS = 25
+const SPAN = 200
+
+function monthAround(day: string): { from: string; to: string } {
+  const d = new Date(`${day}T00:00:00Z`)
+  const from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 7 * 86_400_000)
+  const to = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0) + 7 * 86_400_000)
+  return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) }
+}
+
+function shift(day: string, days: number): string {
+  return new Date(new Date(`${day}T00:00:00Z`).getTime() + days * 86_400_000).toISOString().slice(0, 10)
+}
+
+const daysBetween = (a: string, b: string) => Math.round((new Date(`${b}T00:00:00Z`).getTime() - new Date(`${a}T00:00:00Z`).getTime()) / 86_400_000)
+
+export function CalendarLayout({ ctx }: { ctx: Context }) {
+  const { t } = useT()
+  const [range, setRange] = useState(() => monthAround(new Date().toISOString().slice(0, 10)))
+  const update = useAction(app, 'updateTask')
+  const list = useReadAction<TaskList>(app, 'listTasks', { ...ctx.query, dueFrom: range.from, dueBy: range.to, limit: SPAN, orderBy: 'due' }, { collections: ['tasks'], touches: (change) => !change.record || change.record.space === ctx.space.id })
+  const tasks = list.data?.tasks ?? []
+  return (
+    <Calendar
+      view="month"
+      label={ctx.space.name}
+      fill
+      editable={!ctx.space.archived}
+      events={tasks.map(({ task, key }) => ({ id: task.id, title: `${key} ${task.title}`, start: task.start ?? task.due!, end: task.due!, allDay: true, tone: CATEGORY_TONES[task.state] }))}
+      onSelect={ctx.onOpen}
+      onNavigate={({ from, to }) => setRange({ from: from.slice(0, 10), to: to.slice(0, 10) })}
+      onCreate={({ start }) => ctx.onCreateOn(start.slice(0, 10))}
+      onMove={({ id, start }) => {
+        const task = tasks.find((x) => x.task.id === id)?.task
+        if (!task?.due) return
+        const by = daysBetween(task.start ?? task.due, start.slice(0, 10))
+        if (by) void attempt(update.run({ id, due: shift(task.due, by), ...(task.start ? { start: shift(task.start, by) } : {}) }), t)
+      }}
+    />
+  )
+}
+
+export function TimelineLayout({ ctx }: { ctx: Context }) {
+  const { t } = useT()
+  const update = useAction(app, 'updateTask')
+  const [scale, setScale] = useState<'week' | 'month' | 'quarter'>('month')
+  const list = useReadAction<TaskList>(app, 'listTasks', { ...ctx.query, dated: true, limit: SPAN, orderBy: 'start' }, { collections: ['tasks'], touches: (change) => !change.record || change.record.space === ctx.space.id })
+  const stageById = new Map(ctx.stages.map((s) => [s.id, s]))
+  const group = (task: Task): string | undefined => {
+    const by = ctx.display.by
+    if (by === 'stage') return stageById.get(task.stage)?.name
+    if (by === 'priority') return t(PRIORITIES[task.priority] ?? 'none')
+    if (by === 'cycle') return ctx.cycles.find((c) => c.id === task.cycle)?.name ?? t('noCycle')
+    if (by === 'estimate') return estimateText(ctx.estimates.find((e) => e.id === task.estimate), t) ?? t('noEstimate')
+    if (by === 'label') return ctx.labels.find((l) => l.id === task.labels?.[0])?.name ?? t('noLabel')
+    if (by === 'module') return ctx.modules.find((m) => m.id === task.modules?.[0])?.name ?? t('noModule')
+    return undefined
+  }
+  return (
+    <Timeline
+      label={ctx.space.name}
+      fill
+      scale={scale}
+      onScaleChange={setScale}
+      editable={!ctx.space.archived}
+      activeRow={ctx.openId ?? undefined}
+      rows={(list.data?.tasks ?? []).map(({ task, key }) => ({ id: task.id, title: task.title, caption: key, start: task.start ?? undefined, end: task.due ?? undefined, tone: CATEGORY_TONES[task.state], person: task.assignees?.[0], group: group(task) }))}
+      onRowPress={ctx.onOpen}
+      onMove={({ id, start, end }) => void attempt(update.run({ id, start, due: end }), t)}
+    />
+  )
+}

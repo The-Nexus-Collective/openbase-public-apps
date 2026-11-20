@@ -1,5 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
-import { CATEGORIES, ESTIMATE_KINDS } from './shared/project'
+import { CATEGORIES, ESTIMATE_KINDS, INTAKE_STATUSES, MODULE_STATUSES, RELATION_KINDS } from './shared/project'
 
 export const spaces = defineCollection({
   label: 'Spaces',
@@ -17,6 +17,10 @@ export const spaces = defineCollection({
     project: f.string({ maxLength: 64, label: 'The Openbase project the space is attached to; its tasks show there' }),
     estimates: f.enum(ESTIMATE_KINDS, { label: 'How tasks are sized: points or categories; empty: no estimates' }),
     cycles: f.boolean({ label: 'The space plans its work in cycles' }),
+    modules: f.boolean({ label: 'The space groups its work in modules' }),
+    intake: f.boolean({ label: 'People send requests to the space, which its members accept or decline' }),
+    autoArchive: f.number({ integer: true, min: 1, max: 12, label: 'Months after which closed tasks are archived; empty: never' }),
+    autoClose: f.number({ integer: true, min: 1, max: 12, label: 'Months without changes after which open tasks are cancelled; empty: never' }),
   },
 })
 
@@ -35,6 +39,24 @@ export const cycles = defineCollection({
     completedAt: f.datetime({ label: 'When it was completed before its last day' }),
     archived: f.boolean({ label: 'Archived: a completed cycle off the list' }),
     transferred: f.boolean({ label: 'Its unfinished tasks went to another cycle' }),
+  },
+})
+
+export const modules = defineCollection({
+  label: 'Modules',
+  classification: 'internal',
+  access: { read: ['app'], write: ['app'], inherit: ['space'] },
+  opens: '/modules/:id',
+  fields: {
+    space: f.ref('spaces', { required: true, label: 'Space' }),
+    name: f.string({ required: true, maxLength: 80, search: true, label: 'Name, e.g. Checkout redesign' }),
+    description: f.text({ maxLength: 2000, label: 'What the module delivers' }),
+    status: f.enum(MODULE_STATUSES, { required: true, label: 'Where it stands: backlog, planned, in progress, paused, completed or cancelled' }),
+    lead: f.person({ label: 'Who leads it' }),
+    members: f.people({ label: 'Who works on it' }),
+    start: f.date({ label: 'Start date' }),
+    target: f.date({ label: 'Target date' }),
+    archived: f.boolean({ label: 'Archived: off the list of modules' }),
   },
 })
 
@@ -84,6 +106,8 @@ export const labels = defineCollection({
   unique: [['name']],
   fields: {
     name: f.string({ required: true, maxLength: 40, label: 'Name, e.g. bug' }),
+    color: f.string({ maxLength: 7, label: 'Colour as a hex value, e.g. #1d4ed8' }),
+    parent: f.ref('labels', { onDelete: 'nullify', label: 'The label group it belongs to, e.g. Platform for iOS' }),
   },
 })
 
@@ -101,17 +125,23 @@ export const tasks = defineCollection({
     description: f.text({ maxLength: 50000, search: true, label: 'Description in Markdown' }),
     stage: f.ref('stages', { required: true, label: 'Stage' }),
     state: f.enum(CATEGORIES, { required: true, label: 'Where the work stands: backlog, to do, in progress, done or cancelled' }),
-    assignee: f.person({ label: 'Who does it' }),
+    assignees: f.people({ label: 'Who does it' }),
     priority: f.number({ required: true, integer: true, min: 0, max: 4, label: 'Priority: 0 none, 1 low, 2 medium, 3 high, 4 urgent' }),
     labels: f.refs('labels', { onDelete: 'remove', label: 'Labels' }),
     estimate: f.ref('estimates', { onDelete: 'nullify', label: 'Size of the work, one of the estimate values of the space' }),
     cycle: f.ref('cycles', { onDelete: 'nullify', label: 'The cycle of its space the task is planned in' }),
+    modules: f.refs('modules', { onDelete: 'remove', label: 'The modules of its space the task belongs to' }),
+    start: f.date({ label: 'Start date' }),
     due: f.date({ label: 'Due date' }),
     parent: f.ref('tasks', { label: 'The task this one is a subtask of' }),
     rank: f.string({ required: true, maxLength: 120, label: 'Order within the stage, lowest first' }),
     closedAt: f.datetime({ label: 'When it became done or cancelled' }),
     archived: f.boolean({ label: 'Archived: off the board and the lists, still found by search' }),
     subscribers: f.people({ label: 'Who is told about changes' }),
+    author: f.person({ label: 'Who created the task' }),
+    intake: f.enum(INTAKE_STATUSES, { label: 'A request in intake: pending, snoozed, declined or duplicate; empty: a task' }),
+    snoozedUntil: f.date({ label: 'The day a snoozed request comes back' }),
+    duplicateOf: f.ref('tasks', { onDelete: 'nullify', label: 'The task a request repeats' }),
     viaAgent: f.boolean({ label: 'Created through an agent acting for the person' }),
   },
 })
@@ -123,6 +153,41 @@ export const aliases = defineCollection({
   fields: {
     task: f.ref('tasks', { required: true, label: 'Task' }),
     key: f.string({ required: true, maxLength: 20, label: 'The key the task had in another space, e.g. WEB-7' }),
+  },
+})
+
+export const relations = defineCollection({
+  label: 'Relations between tasks',
+  classification: 'internal',
+  access: { read: ['app'], write: ['app'], inherit: ['task'] },
+  unique: [['task', 'other']],
+  fields: {
+    task: f.ref('tasks', { required: true, label: 'The task the relation starts from' }),
+    other: f.ref('tasks', { required: true, label: 'The task it points to' }),
+    kind: f.enum(RELATION_KINDS, { required: true, label: 'blocks: the other waits for it; relates; duplicates: it repeats the other' }),
+  },
+})
+
+export const reactions = defineCollection({
+  label: 'Reactions',
+  classification: 'personal',
+  access: { read: ['app'], write: ['app'], inherit: ['task'] },
+  fields: {
+    task: f.ref('tasks', { required: true, label: 'Task' }),
+    comment: f.ref('comments', { onDelete: 'nullify', label: 'The comment reacted to; empty: the task itself' }),
+    person: f.person({ required: true, label: 'Who reacted' }),
+    emoji: f.string({ required: true, maxLength: 24, label: 'The emoji, e.g. 👍' }),
+  },
+})
+
+export const links = defineCollection({
+  label: 'Links of tasks',
+  classification: 'internal',
+  access: { read: ['app'], write: ['app'], inherit: ['task'] },
+  fields: {
+    task: f.ref('tasks', { required: true, label: 'Task' }),
+    url: f.string({ required: true, maxLength: 2000, label: 'Web address, e.g. https://github.com/org/repo/pull/12' }),
+    title: f.string({ maxLength: 200, label: 'What it is, e.g. Pull request' }),
   },
 })
 
@@ -164,6 +229,21 @@ export const views = defineCollection({
     person: f.person({ required: true, label: 'Person' }),
     view: f.string({ required: true, maxLength: 80, label: 'Which view, e.g. space:<id>' }),
     filters: f.json({ label: 'Tab, filters and sort last used in the view' }),
+  },
+})
+
+export const savedViews = defineCollection({
+  label: 'Saved views',
+  classification: 'internal',
+  access: { owner: 'owner', read: ['owner', 'members:shared', 'app'], write: ['owner', 'members:shared', 'app'] },
+  fields: {
+    owner: f.person({ required: true, label: 'Who saved it' }),
+    space: f.ref('spaces', { label: 'The space it shows; empty: tasks of every space' }),
+    name: f.string({ required: true, maxLength: 80, search: true, label: 'Name, e.g. My open bugs' }),
+    description: f.text({ maxLength: 500, label: 'What the view is for' }),
+    state: f.json({ required: true, label: 'Layout, grouping, order, properties and filters of the view' }),
+    shared: f.boolean({ label: 'Everyone who reads the space sees it; otherwise only who saved it' }),
+    favorites: f.people({ label: 'Who keeps it in their navigation' }),
   },
 })
 
@@ -229,5 +309,5 @@ export default defineApp({
   surfaces: { 'project.panel': { title: 'Tasks' } },
   services: ['http'],
   roles: {},
-  collections: { spaces, members, stages, cycles, estimates, labels, tasks, aliases, comments, attachments, views, jiraSites, jiraImports, jiraPeople, jiraFiles },
+  collections: { spaces, members, stages, cycles, modules, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, jiraSites, jiraImports, jiraPeople, jiraFiles },
 })

@@ -1,252 +1,190 @@
 import { useEffect, useState } from 'react'
-import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Board, Button, Command, Dialog, EmptyState, Filter, FilterBar, Form, List, ListItem, Menu, Page, Select, Table, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
+import { useAction, useClient, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
+import { Banner, Button, Command, Dialog, EmptyState, Filter, FilterBar, Form, Menu, Page, saveFileDialog, Select, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { TASK_GROUPS, type Board as BoardData, type Cycle, type Label, type Stage, type TaskGroup, type TaskList } from '../../shared/project'
-import { useT } from '../i18n'
-import { attempt, CATEGORY_TONES, estimateText, priorityLevels, priorityOptions, stageOptions, stageTones, useEstimates, useLastView } from '../project'
+import { GROUP_BYS, NONE, ORDER_KEYS, TASK_GROUPS, type Cycle, type GroupBy, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList } from '../../shared/project'
+import { useT, type Key } from '../i18n'
+import { attempt, LAYOUTS, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, viewState, type Display, type Filters, type Layout, type Prop, type Scope, type ViewState } from '../project'
+import { BoardLayout, CalendarLayout, ListLayout, TimelineLayout, type Context } from './layouts'
 import { TaskBody, TaskHeader, TaskMenu, useTask } from './task'
+import { useSavedViews, ViewsMenu } from './views'
 
-const PAGE_SIZE = 50
-const PHONE_MAX = 200
-const ORDER: Record<string, 'priority' | 'due' | 'updatedAt'> = { priority: 'priority', due: 'due', updatedAt: 'updatedAt' }
-
-type View = TaskGroup | 'archived' | 'board'
-type Filters = { group: View; stage: string; assignee: string; priority: string; label: string; cycle?: string; sort: { key: string; direction: 'asc' | 'desc' } | null }
+const LAYOUT_KEYS: Record<Layout, Key> = { board: 'board', list: 'layoutList', calendar: 'layoutCalendar', timeline: 'layoutTimeline' }
+const GROUP_KEYS: Record<GroupBy, Key> = { stage: 'stage', priority: 'priority', assignee: 'assignees', label: 'labels', cycle: 'cycle', module: 'modules', estimate: 'estimate', none: 'none' }
+const ORDER_LABELS: Record<OrderKey, Key> = { rank: 'orderManual', priority: 'priority', createdAt: 'created', updatedAt: 'updated', start: 'start', due: 'due' }
+const PROP_KEYS: Record<Prop, Key> = { key: 'key', stage: 'stage', assignees: 'assignees', priority: 'priority', labels: 'labels', estimate: 'estimate', cycle: 'cycle', modules: 'modules', start: 'start', due: 'due', created: 'created', updated: 'updated' }
+const SCOPE_KEYS: Record<Exclude<Scope, ''>, Key> = { active: 'active', backlog: 'backlog', closed: 'closed', all: 'all', archived: 'archivedTasks' }
 
 export function SpacePage({ params }: { params: Record<string, string> }) {
   const { t } = useT()
   const navigate = useNavigate()
-  const phone = useShellContext().formFactor === 'phone'
+  const me = useMe(app).user?.id
   const id = params.id ?? ''
-  const [group, setGroup] = useState<TaskGroup | 'archived' | 'board'>('board')
-  const [search, setSearch] = useState('')
-  const [stage, setStage] = useState('')
-  const [assignee, setAssignee] = useState('')
-  const [priority, setPriority] = useState('')
-  const [label, setLabel] = useState('')
-  const [cycle, setCycle] = useState('')
-  const [sort, setSort] = useState<{ key: string; direction: 'asc' | 'desc' } | undefined>()
-  const [page, setPage] = useState(1)
+  const [view, setView] = useState<ViewState>(() => viewState(null))
   const [openId, setOpenId] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
-  const [title, setTitle] = useState('')
-  const [newStage, setNewStage] = useState('')
-  const last = useLastView<Filters>(`space:${id}`)
+  const [creating, setCreating] = useState<{ title: string; stage: string; due: string } | null>(null)
+  const last = useLastView<ViewState>(`space:${id}`)
   const [applied, setApplied] = useState('')
+  const [active, setActive] = useState<string | null>(null)
+  const saved = useSavedViews(id || null).data?.views
   useEffect(() => {
-    if (!last.ready || applied === id) return
-    const f = last.saved
-    setGroup(f?.group ?? 'board')
-    setStage(f?.stage ?? '')
-    setAssignee(f?.assignee ?? '')
-    setPriority(f?.priority ?? '')
-    setLabel(f?.label ?? '')
-    setCycle(f?.cycle ?? '')
-    setSort(f?.sort ?? undefined)
-    setPage(1)
+    if (!last.ready || applied === id || (params.view && !saved)) return
+    const chosen = params.view ? saved?.find((v) => v.id === params.view) : undefined
+    setView(viewState(chosen ? (chosen.state as Partial<ViewState>) : last.saved))
+    setActive(chosen?.id ?? null)
     setApplied(id)
-  }, [last.ready, last.saved, id, applied])
+  }, [last.ready, last.saved, id, applied, params.view, saved])
   useEffect(() => {
-    if (applied !== id) return
-    const now: Filters = { group, stage, assignee, priority, label, cycle, sort: sort ?? null }
-    const was = last.saved
-    const same = (was?.group ?? 'board') === group && (was?.stage ?? '') === stage && (was?.assignee ?? '') === assignee && (was?.priority ?? '') === priority && (was?.label ?? '') === label && (was?.cycle ?? '') === cycle && was?.sort?.key === sort?.key && was?.sort?.direction === sort?.direction
-    if (!same) last.save(now)
-  }, [applied, id, group, stage, assignee, priority, label, cycle, sort])
+    if (applied === id && JSON.stringify(viewState(last.saved)) !== JSON.stringify(view)) last.save(view)
+  }, [applied, id, view])
+  const spaceRead = useReadAction<TaskList>(app, 'listTasks', id ? { space: id, limit: 1 } : null, { collections: ['spaces'] })
+  const space = spaceRead.data?.space as Space | undefined
   const stages = useCollection(app, 'stages', { where: { space: id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
   const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
   const cycles = useCollection(app, 'cycles', { where: { space: id, archived: null }, orderBy: { field: 'start', direction: 'desc' }, limit: 100 }).items as unknown as Cycle[]
-  const list = useReadAction<TaskList>(
-    app,
-    'listTasks',
-    id
-      ? {
-          space: id,
-          ...(group === 'archived' ? { archived: true, group: 'all' } : group === 'board' ? { limit: 1 } : { group }),
-          ...(search.trim() ? { title: search.trim() } : {}),
-          ...(stage ? { stage } : {}),
-          ...(assignee ? { assignee } : {}),
-          ...(priority ? { priority: Number(priority) } : {}),
-          ...(label ? { label } : {}),
-          ...(cycle ? { cycle } : {}),
-          ...(sort && ORDER[sort.key] ? { orderBy: ORDER[sort.key] } : {}),
-          ...(group === 'board' ? {} : phone ? { limit: Math.min(PAGE_SIZE * page, PHONE_MAX) } : { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
-        }
-      : null,
-    { collections: ['tasks', 'spaces'], touches: (change) => !change.record || change.collection === 'spaces' || change.record.space === id },
-  )
-  const board = useReadAction<BoardData>(app, 'board', id && group === 'board' ? { space: id } : null, { collections: ['tasks', 'stages'], touches: (change) => !change.record || change.record.space === id })
+  const modules = useCollection(app, 'modules', { where: { space: id, archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 100 }).items as unknown as Module[]
+  const estimates = useEstimates(space)
   const open = useTask(openId)
   const create = useAction(app, 'createTask')
-  const move = useAction(app, 'moveTask')
-  const archive = useAction(app, 'archiveTask')
-  const filter = <V,>(set: (v: V) => void) => (v: V) => {
-    set(v)
-    setPage(1)
+  const exportTasks = useAction(app, 'exportTasks')
+  const client = useClient(app)
+  if (!space) return <Page title={t('space')}>{spaceRead.loading ? null : <EmptyState icon="search" title={t('notFound')} description={t('notFoundText')} />}</Page>
+  const d = view.display
+  const f = view.filters
+  const setDisplay = (patch: Partial<Display>) => setView((v) => ({ ...v, display: { ...v.display, ...patch } }))
+  const setFilters = (patch: Partial<Filters>) => setView((v) => ({ ...v, filters: { ...v.filters, ...patch } }))
+  const groupable = GROUP_BYS.filter((g) => (g !== 'cycle' || space.cycles) && (g !== 'module' || space.modules) && (g !== 'estimate' || space.estimates))
+  const pick = (prefix: string, values: readonly string[], current: string, label: (v: string) => string): MenuEntry[] => values.map((v) => ({ id: `${prefix}:${v}`, label: label(v), checked: v === current }))
+  const displayMenu: MenuEntry[] = [
+    ...(d.layout === 'calendar' ? [] : [{ id: 'by', label: t('groupBy'), items: pick('by', groupable, d.by, (g) => t(GROUP_KEYS[g as GroupBy])) }]),
+    ...(d.layout === 'board' ? [{ id: 'sub', label: t('subGroupBy'), items: pick('sub', groupable.filter((g) => g !== d.by), d.sub, (g) => t(GROUP_KEYS[g as GroupBy])) }] : []),
+    ...(d.layout === 'board' || d.layout === 'list' ? [{ id: 'order', label: t('orderBy'), items: pick('order', ORDER_KEYS, d.order, (o) => t(ORDER_LABELS[o as OrderKey])) }] : []),
+    { id: 'props', label: t('properties'), items: PROPS.filter((p) => (p !== 'estimate' || space.estimates) && (p !== 'cycle' || space.cycles) && (p !== 'modules' || space.modules)).map((p) => ({ id: `prop:${p}`, label: t(PROP_KEYS[p]), checked: d.props.includes(p) })) },
+    { type: 'separator' },
+    { id: 'empty', label: t('showEmpty'), checked: d.empty },
+    { id: 'subtasks', label: t('showSubtasks'), checked: d.subtasks },
+  ]
+  const onDisplay = (entry: string) => {
+    const [what, value] = entry.split(':') as [string, string]
+    if (what === 'by') setDisplay({ by: value as GroupBy, ...(d.sub === value ? { sub: 'none' as const } : {}) })
+    else if (what === 'sub') setDisplay({ sub: value as GroupBy })
+    else if (what === 'order') setDisplay({ order: value as OrderKey })
+    else if (what === 'prop') setDisplay({ props: d.props.includes(value as Prop) ? d.props.filter((p) => p !== value) : [...d.props, value as Prop] })
+    else if (what === 'empty') setDisplay({ empty: !d.empty })
+    else if (what === 'subtasks') setDisplay({ subtasks: !d.subtasks })
   }
-  const space = list.data?.space
-  const estimates = useEstimates(space)
-  if (!space) {
-    return <Page title={t('space')}>{list.loading ? null : <EmptyState icon="search" title={t('notFound')} description={t('notFoundText')} />}</Page>
+  const ctx: Context = {
+    space,
+    stages,
+    labels,
+    cycles,
+    modules,
+    estimates,
+    display: d,
+    query: taskQuery(space.id, view),
+    openId,
+    onOpen: setOpenId,
+    onCreateOn: (due) => setCreating({ title: '', stage: '', due }),
+    onShowGroup: (by, value) =>
+      setView((v) => ({
+        display: { ...v.display, layout: 'list', by: 'none', scope: v.display.scope || 'all' },
+        filters: {
+          ...v.filters,
+          ...(by === 'stage' ? { stage: value } : by === 'priority' ? { priority: value } : by === 'assignee' ? { assignee: value } : by === 'label' && value !== NONE ? { label: value } : by === 'cycle' && value !== NONE ? { cycle: value } : by === 'module' && value !== NONE ? { module: value } : {}),
+        },
+      })),
   }
-  const stageById = new Map(stages.map((s) => [s.id, s]))
+  const exportAs = async (format: 'csv' | 'json') => {
+    const out = await exportTasks.run({ ...taskQuery(space.id, view), format }).catch((err: unknown) => void attempt(Promise.reject(err), t))
+    if (!out) return
+    const file = out as { name: string; type: string; content: string }
+    const target = await saveFileDialog({ name: file.name })
+    if (target) await attempt(client.files.save(new Blob([file.content], { type: file.type }), target), t)
+  }
   const submit = () =>
-    void attempt(create.run({ space: space.id, title, ...(newStage ? { stage: newStage } : {}) }), t).then((ok) => {
-      if (!ok) return
-      setCreating(false)
-      setTitle('')
-    })
+    creating?.title.trim() &&
+    void attempt(create.run({ space: space.id, title: creating.title, ...(creating.stage ? { stage: creating.stage } : {}), ...(creating.due ? { due: creating.due } : {}) }), t).then((ok) => ok && setCreating(null))
   return (
     <Page
       title={space.name}
       subtitle={space.key}
       width="wide"
       icon="folder"
-      onRefresh={list.refresh}
-      views={[{ value: 'board', label: t('board') }, ...TASK_GROUPS.map((g) => ({ value: g as string, label: t(g) })), { value: 'archived', label: t('archivedTasks') }]}
-      view={group}
-      onViewChange={(v) => filter(setGroup)(v as TaskGroup | 'archived' | 'board')}
+      views={LAYOUTS.map((l) => ({ value: l, label: t(LAYOUT_KEYS[l]) }))}
+      view={d.layout}
+      onViewChange={(v) => setDisplay({ layout: v as Layout })}
       actions={
         <>
-          <Button variant="primary" icon="add" disabled={!!space.archived} onPress={() => setCreating(true)}>
+          <ViewsMenu space={space.id} state={view} active={active} onApply={(v) => {
+            setActive(v?.id ?? null)
+            if (v) setView(viewState(v.state as Partial<ViewState>))
+          }} />
+          <Menu icon="layout" label={t('display')} variant="ghost" items={displayMenu} onSelect={onDisplay} />
+          <Button variant="primary" icon="add" disabled={!!space.archived} onPress={() => setCreating({ title: '', stage: '', due: '' })}>
             {t('newTask')}
           </Button>
-          <Menu icon="more" label={t('space')} variant="ghost" items={[...(space.cycles ? [{ id: 'cycles', label: t('cycles'), icon: 'calendar' as const }] : []), { id: 'settings', label: t('settings'), icon: 'settings' }, { id: 'share', label: t('share'), icon: 'share', share: { path: `/spaces/${space.id}`, title: space.name } }]} onSelect={(a) => (a === 'settings' || a === 'cycles') && navigate(`/spaces/${space.id}/${a}`)} />
+          <Menu
+            icon="more"
+            label={t('space')}
+            variant="ghost"
+            items={[
+              ...(space.cycles ? [{ id: 'cycles', label: t('cycles'), icon: 'calendar' as const }] : []),
+              ...(space.modules ? [{ id: 'modules', label: t('modules'), icon: 'layout' as const }] : []),
+              ...(space.intake ? [{ id: 'intake', label: t('intake'), icon: 'inbox' as const }] : []),
+              { id: 'export', label: t('exportTasks'), icon: 'download', items: [{ id: 'export:csv', label: 'CSV' }, { id: 'export:json', label: 'JSON' }] },
+              { id: 'settings', label: t('settings'), icon: 'settings' },
+              { id: 'share', label: t('share'), icon: 'share', share: { path: `/spaces/${space.id}`, title: space.name } },
+            ]}
+            onSelect={(a) => {
+              if (a.startsWith('export:')) void exportAs(a.slice(7) as 'csv' | 'json')
+              else if (a !== 'share') navigate(`/spaces/${space.id}/${a}`)
+            }}
+          />
         </>
       }
     >
-      <Command label={t('newTask')} shortcut="c" icon="add" disabled={!!space.archived} onRun={() => setCreating(true)} />
+      <Command label={t('newTask')} shortcut="c" icon="add" disabled={!!space.archived} onRun={() => setCreating({ title: '', stage: '', due: '' })} />
       {space.archived ? <Banner tone="warning">{t('spaceArchived')}</Banner> : null}
-      {group === 'board' ? (
-        <Board
-          label={space.name}
-          disabled={!!space.archived}
-          moveLabel={t('moveTo')}
-          moreLabel={t('showAll')}
-          activeCard={openId ?? undefined}
-          columns={(board.data?.columns ?? []).map((c) => ({
-            id: c.stage.id,
-            title: c.stage.name,
-            tone: CATEGORY_TONES[c.stage.category],
-            count: c.total,
-            hasMore: c.total > c.tasks.length,
-            cards: c.tasks.map(({ task, key }) => ({
-              id: task.id,
-              title: task.title,
-              caption: key,
-              person: task.assignee ?? undefined,
-              date: task.due ?? undefined,
-              level: task.priority >= 2 ? priorityLevels(t)[String(task.priority)] : undefined,
-              tags: [estimateText(estimates.find((e) => e.id === task.estimate), t) ?? [], ...(task.labels ?? []).map((l) => labels.find((x) => x.id === l)?.name ?? [])].flat(),
-            })),
-          }))}
-          cardMenu={space.archived ? [] : [{ id: 'archive', label: t('archive'), icon: 'archive' }]}
-          onMove={({ cardId, to, before, after }) => void attempt(move.run({ id: cardId, stage: to, ...(before ? { before } : after ? { after } : {}) }), t).then((ok) => {
-            if (!ok) void board.refresh()
-          })}
-          onCardPress={setOpenId}
-          onCardAction={({ cardId }) => void attempt(archive.run({ id: cardId, archived: true }), t)}
-          onLoadMore={(columnId) => {
-            setStage(columnId)
-            filter(setGroup)('all')
-          }}
+      <FilterBar search={f.search} searchPlaceholder={t('searchTasks')} onSearchChange={(search) => setFilters({ search })} onClear={() => setView((v) => ({ display: { ...v.display, scope: '' }, filters: { ...viewState(null).filters, search: v.filters.search } }))}>
+        <Filter id="scope" label={t('show')} value={d.scope} options={[...TASK_GROUPS, 'archived' as const].map((g) => ({ value: g, label: t(SCOPE_KEYS[g]) }))} onChange={(v) => setDisplay({ scope: String(v ?? '') as Scope })} />
+        <Filter id="stage" label={t('stage')} value={f.stage} options={stageOptions(stages)} onChange={(v) => setFilters({ stage: String(v ?? '') })} />
+        <Filter id="assignee" label={t('assignees')} kind="person" value={f.assignee === NONE ? '' : f.assignee} onChange={(v) => setFilters({ assignee: String(v ?? '') })} />
+        <Filter id="priority" label={t('priority')} value={f.priority} options={priorityOptions(t)} onChange={(v) => setFilters({ priority: String(v ?? '') })} />
+        <Filter id="label" label={t('labels')} value={f.label} searchable options={labels.map((l) => ({ value: l.id, label: l.name }))} onChange={(v) => setFilters({ label: String(v ?? '') })} />
+        {space.modules ? <Filter id="module" label={t('modules')} value={f.module} options={modules.map((m) => ({ value: m.id, label: m.name }))} onChange={(v) => setFilters({ module: String(v ?? '') })} /> : null}
+        {space.cycles ? <Filter id="cycle" label={t('cycle')} value={f.cycle} options={cycles.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => setFilters({ cycle: String(v ?? '') })} /> : null}
+      </FilterBar>
+      {d.layout === 'board' ? <BoardLayout ctx={ctx} /> : null}
+      {d.layout === 'list' ? (
+        <ListLayout
+          ctx={ctx}
+          me={me}
+          onColumns={(hidden) => setDisplay({ props: PROPS.filter((p) => !hidden.includes(p === 'created' ? 'createdAt' : p === 'updated' ? 'updatedAt' : p)) })}
+          onSort={(key) => setDisplay({ order: d.order === key ? 'rank' : (key as OrderKey) })}
         />
-      ) : (
-        <>
-        <FilterBar
-          search={search}
-          searchPlaceholder={t('searchTasks')}
-          onSearchChange={filter(setSearch)}
-          onClear={() => {
-            setStage('')
-            setAssignee('')
-            setPriority('')
-            setLabel('')
-            setCycle('')
-            setPage(1)
-          }}
-        >
-          <Filter id="stage" label={t('stage')} value={stage} options={stageOptions(stages)} onChange={(v) => filter(setStage)(String(v ?? ''))} />
-          <Filter id="assignee" label={t('assignee')} kind="person" value={assignee} onChange={(v) => filter(setAssignee)(String(v ?? ''))} />
-          <Filter id="priority" label={t('priority')} value={priority} options={priorityOptions(t)} onChange={(v) => filter(setPriority)(String(v ?? ''))} />
-          <Filter id="label" label={t('labels')} value={label} searchable options={labels.map((l) => ({ value: l.id, label: l.name }))} onChange={(v) => filter(setLabel)(String(v ?? ''))} />
-          {space.cycles ? <Filter id="cycle" label={t('cycle')} value={cycle} options={cycles.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => filter(setCycle)(String(v ?? ''))} /> : null}
-        </FilterBar>
-        {phone ? (
-          <>
-            <List>
-              {(list.data?.tasks ?? []).map(({ task, key }) => (
-                <ListItem
-                  key={task.id}
-                  title={task.title}
-                  subtitle={`${key} · ${stageById.get(task.stage)?.name ?? ''}`}
-                  person={task.assignee ?? undefined}
-                  meta={task.due ?? undefined}
-                  marker={task.priority >= 3 ? 'chevron-up' : undefined}
-                  markerLabel={task.priority >= 3 ? t(task.priority === 4 ? 'urgent' : 'high') : undefined}
-                  onPress={() => navigate(`/tasks/${task.id}`)}
-                />
-              ))}
-            </List>
-            {!list.loading && !list.data?.tasks.length ? <EmptyState icon="check" title={t('noTasks')} /> : null}
-            {(list.data?.total ?? 0) > (list.data?.tasks.length ?? 0) && PAGE_SIZE * page < PHONE_MAX ? <Button variant="ghost" onPress={() => setPage(page + 1)}>{t('showMore')}</Button> : null}
-          </>
-        ) : (
-        <Table
-          caption={t('tasks', { n: list.data?.total ?? 0 })}
-          emptyText={t('noTasks')}
-          columns={[
-            { key: 'key', label: t('key'), width: 'sm' },
-            { key: 'title', label: t('title') },
-            { key: 'stage', label: t('stage'), type: 'badge', tones: stageTones(stages) },
-            { key: 'priority', label: t('priority'), type: 'level', levels: priorityLevels(t), sortable: true },
-            { key: 'assignee', label: t('assignee'), type: 'person' },
-            { key: 'due', label: t('due'), type: 'date', sortable: true },
-            { key: 'updatedAt', label: t('updated'), type: 'relative', sortable: true },
-          ]}
-          rows={(list.data?.tasks ?? []).map(({ task, key }) => ({
-            id: task.id,
-            key,
-            title: task.title,
-            stage: stageById.get(task.stage)?.name ?? '',
-            priority: String(task.priority),
-            assignee: task.assignee ?? null,
-            due: task.due ?? null,
-            updatedAt: (task as { updatedAt?: string }).updatedAt ?? task.createdAt,
-          }))}
-          sort={sort}
-          onSortChange={(next) => filter(setSort)(sort?.key === next.key ? undefined : { key: next.key, direction: next.key === 'due' ? 'asc' : 'desc' })}
-          page={page}
-          pageSize={PAGE_SIZE}
-          pageSizes={[PAGE_SIZE]}
-          total={list.data?.total ?? 0}
-          onPageChange={(p) => setPage(p.page)}
-          activeRow={openId ?? undefined}
-          onRowPress={setOpenId}
-        />
-        )}
-        </>
-      )}
+      ) : null}
+      {d.layout === 'calendar' ? <CalendarLayout ctx={ctx} /> : null}
+      {d.layout === 'timeline' ? <TimelineLayout ctx={ctx} /> : null}
       <Dialog open={openId !== null} side="right" size="lg" modal={false} title={open.data?.task.title ?? ''} header={open.data ? <><TaskHeader detail={open.data} /><TaskMenu detail={open.data} onGone={() => setOpenId(null)} /></> : null} onClose={() => setOpenId(null)}>
         {open.data ? <TaskBody detail={open.data} /> : null}
       </Dialog>
       <Dialog
-        open={creating}
+        open={creating !== null}
         title={t('newTask')}
-        onClose={() => setCreating(false)}
+        onClose={() => setCreating(null)}
         actions={
           <>
-            <Button onPress={() => setCreating(false)}>{t('cancel')}</Button>
-            <Button variant="primary" loading={create.loading} disabled={!title.trim()} onPress={submit}>
+            <Button onPress={() => setCreating(null)}>{t('cancel')}</Button>
+            <Button variant="primary" loading={create.loading} disabled={!creating?.title.trim()} onPress={submit}>
               {t('create')}
             </Button>
           </>
         }
       >
         <Form onSubmit={submit}>
-          <TextField label={t('title')} value={title} onChange={setTitle} autoFocus required />
-          <Select label={t('stage')} value={newStage} options={stageOptions(stages)} placeholder={stages.find((s) => s.category === 'todo')?.name} onChange={setNewStage} />
+          <TextField label={t('title')} value={creating?.title ?? ''} onChange={(title) => creating && setCreating({ ...creating, title })} autoFocus required />
+          <Select label={t('stage')} value={creating?.stage ?? ''} options={stageOptions(stages)} placeholder={stages.find((s) => s.category === 'todo')?.name} onChange={(stage) => creating && setCreating({ ...creating, stage })} />
+          {creating?.due ? <TextField label={t('due')} value={creating.due} onChange={(due) => setCreating({ ...creating, due })} /> : null}
         </Form>
       </Dialog>
     </Page>

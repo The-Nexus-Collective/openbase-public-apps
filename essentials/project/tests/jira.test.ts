@@ -76,9 +76,10 @@ function issues(project: string) {
   ]
 }
 
-async function connect(project: string) {
+async function connect(project: string, host = 'mr.atlassian.net') {
+  const SITE = `https://${host}`
   const a = admin()
-  await a.action('jiraConnect', { site: 'mr.atlassian.net', email: 'importer@mr.example', token: 'secret-token' })
+  await a.action('jiraConnect', { site: host, email: 'importer@mr.example', token: 'secret-token' })
   await a.http.decide(SITE, 'approved')
   await a.http.script(
     [
@@ -131,7 +132,7 @@ describe('jira import', () => {
     const stages = (await a.collection('stages').list({ where: { space: started.space }, limit: 50 })) as unknown as Stage[]
     const stageName = (id: string) => stages.find((s) => s.id === id)?.name
     const bug = byNumber['1']!
-    expect(bug).toMatchObject({ title: 'Checkout fails on Safari', state: 'started', priority: 3, assignee: TEST_PEOPLE.employee.id, createdBy: TEST_PEOPLE.colleague.id, createdAt: '2025-02-03T10:00:00.000Z' })
+    expect(bug).toMatchObject({ title: 'Checkout fails on Safari', state: 'started', priority: 3, assignees: [TEST_PEOPLE.employee.id], createdBy: TEST_PEOPLE.colleague.id, createdAt: '2025-02-03T10:00:00.000Z' })
     expect(stageName(bug.stage)).toBe('In progress')
     expect(bug.description).toContain(`@[Test Colleague](person:${TEST_PEOPLE.colleague.id})`)
     expect(bug.description).toContain(`From Jira ${project}-1`)
@@ -141,7 +142,7 @@ describe('jira import', () => {
     const labelNames = (await a.collection('labels').list({ limit: 500 })).filter((l) => (bug.labels ?? []).includes(l.id)).map((l) => l.name).sort()
     expect(labelNames).toEqual(['Bug', 'Epic: Payments', 'backend'])
     expect(byNumber['5']).toMatchObject({ parent: bug.id, state: 'done', closedAt: '2025-02-05T09:00:00.000Z' })
-    expect(byNumber['5']!.assignee ?? null).toBeNull()
+    expect(byNumber['5']!.assignees ?? null).toBeNull()
     expect(byNumber['7']).toMatchObject({ state: 'cancelled', priority: 1, createdBy: null })
     expect(stageName(byNumber['7']!.stage)).toBe("Won't Do")
     const next = (await employee().action('createTask', { space: started.space, title: 'After the import' })) as { key: string }
@@ -246,5 +247,21 @@ describe('jira import', () => {
     expect(cycleStatus((await a.collection('cycles').get(cycles['Sprint 8']!.id)) as unknown as Cycle)).toBe('completed')
     expect(((await a.collection('tasks').get(tasks['1']!.id)) as unknown as Task).cycle).toBe(cycles['Sprint 9']!.id)
     expect(((await a.collection('spaces').get(started.space)) as unknown as Space).cycles).toBe(true)
+  })
+
+  it('[S52] the automation of a space archives tasks closed months ago and cancels open ones untouched as long, only when the space asks for it', async () => {
+    const project = newKey()
+    const a = await connect(project, 'automation.atlassian.net')
+    const started = (await a.action('jiraStart', { project, name: 'Move Republic app' })) as { import: string; space: string }
+    await a.action('jiraStep', { import: started.import })
+    expect(await a.action('runAutomation', { space: started.space })).toEqual({ archived: 0, closed: 0 })
+    await a.action('updateSpace', { id: started.space, autoArchive: 1, autoClose: 3 })
+    expect(await a.action('runAutomation', { space: started.space })).toEqual({ archived: 2, closed: 1 })
+    const tasks = (await a.collection('tasks').list({ where: { space: started.space }, limit: 10 })) as unknown as Task[]
+    const byNumber = Object.fromEntries(tasks.map((t) => [t.number, t]))
+    expect([byNumber['5']!.archived, byNumber['7']!.archived]).toEqual([true, true])
+    expect(byNumber['1']).toMatchObject({ state: 'cancelled' })
+    expect(byNumber['1']!.archived ?? null).toBeNull()
+    expect(await failure(createTestClient(app, { as: 'colleague' }).action('runAutomation', { space: started.space }))).toMatchObject({ status: 403 })
   })
 })
