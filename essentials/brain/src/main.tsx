@@ -9,11 +9,11 @@ import { titles } from './i18n'
 
 mountApp({
   pages: {
-    '/': { title: 'Knowledge', titles: titles('knowledge'), icon: 'layers', component: KnowledgePage },
+    '/': { title: 'Knowledge', titles: titles('knowledge'), icon: 'layers', component: KnowledgePage, visitors: false },
     '/pages/:id': { title: 'Page', titles: titles('page'), icon: 'document', component: PageView },
-    '/upload': { title: 'Add knowledge', titles: titles('upload'), icon: 'upload', component: UploadPage },
-    '/contributions': { title: 'Contributions', titles: titles('contributions'), icon: 'list', component: ContributionsPage },
-    '/jobs': { title: 'Status', titles: titles('jobs'), icon: 'clock', component: JobsPage },
-    '/about': { title: 'About', titles: titles('about'), icon: 'text', component: AboutPage },
+    '/upload': { title: 'Add knowledge', titles: titles('upload'), icon: 'upload', component: UploadPage, visitors: false },
+    '/contributions': { title: 'Contributions', titles: titles('contributions'), icon: 'list', component: ContributionsPage, visitors: false },
+    '/jobs': { title: 'Status', titles: titles('jobs'), icon: 'clock', component: JobsPage, visitors: false },
+    '/about': { title: 'About', titles: titles('about'), icon: 'text', component: AboutPage, visitors: false },
   },
 })

@@ -12,6 +12,7 @@ export const pages = defineCollection({
   label: 'Pages',
   classification: 'internal',
   opens: '/pages/:id',
+  links: { where: { status: 'active' } },
   access: {
     read: ['field:viewers', 'field:viewerTeams', 'field:editors', 'field:editorTeams', 'field:privateOf', 'members:membersView', 'members:membersEdit', 'admin:adminManaged', 'app'],
     write: ['field:editors', 'field:editorTeams', 'field:privateOf', 'members:membersEdit', 'admin:adminManaged', 'app'],

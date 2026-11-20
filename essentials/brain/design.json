@@ -176,7 +176,12 @@
           "defaultSpace"
         ]
       ],
-      "opens": "/pages/:id"
+      "opens": "/pages/:id",
+      "links": {
+        "where": {
+          "status": "active"
+        }
+      }
     },
     "revisions": {
       "label": "Revisions",
@@ -687,6 +692,18 @@
     "importPage": {
       "effect": "write",
       "description": "Brings a file from Files in as a new page inside a place the person may change, with the file attached."
+    },
+    "shareLinks": {
+      "effect": "read",
+      "description": "The share links of a page, for someone who may change it."
+    },
+    "createShareLink": {
+      "effect": "write",
+      "description": "Shares a page and the pages inside it with anyone holding the link, to read; only someone who may change the page."
+    },
+    "revokeShareLink": {
+      "effect": "write",
+      "description": "Ends a share link at once; only someone who may change the page it opens."
     }
   },
   "rules": [
@@ -1049,6 +1066,16 @@
         "importPage",
         "pages.access",
         "attachments.page"
+      ]
+    },
+    {
+      "id": "R40",
+      "text": "Someone who may change a page shares it by link: whoever holds the link reads that page and the pages inside it without signing in, never who the people are, the comments, the history or anything above it, until the link is ended or expires. Only someone who may change the page makes, lists or ends its links. A deleted page is not shared, and once a page is deleted no link reads it or the pages inside it.",
+      "enforcedBy": [
+        "pages.access",
+        "createShareLink",
+        "revokeShareLink",
+        "shareLinks"
       ]
     }
   ],
@@ -1996,6 +2023,31 @@
       "given": "an employee's file, the employee's private space, and a space everyone may only view",
       "when": "a colleague brings in the employee's file, brings it into the employee's private space, or brings in their own file into the view-only space",
       "then": "each is refused and no page is made"
+    },
+    {
+      "id": "S85",
+      "rule": "R40",
+      "covers": [
+        "createShareLink",
+        "shareLinks"
+      ],
+      "expect": "allowed",
+      "given": "an employee's private page with a page inside it, shared with a colleague and commented on, and another private page",
+      "when": "the employee makes a share link and someone outside the workspace opens it",
+      "then": "they read the page and the page inside it, and not who the people are, the comments, the history, the other page or the private space"
+    },
+    {
+      "id": "S86",
+      "rule": "R40",
+      "covers": [
+        "createShareLink",
+        "revokeShareLink",
+        "shareLinks"
+      ],
+      "expect": "refused",
+      "given": "the shared page and its link",
+      "when": "the colleague who may only view it, or a member it is not shared with, makes, lists or ends a link; a visitor reads without a link; the employee deletes the page inside it, and later the shared page itself; the employee ends the link and it is opened again; the employee shares a deleted page",
+      "then": "each is refused or reads nothing"
     }
   ],
   "answers": {},

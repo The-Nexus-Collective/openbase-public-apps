@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   writable: true,
   calls: [] as { name: string; input: any }[],
   conversation: null as any,
+  visitor: false,
 }))
 
 vi.mock('@openbase/app-sdk/react', async () => {
@@ -21,6 +22,12 @@ vi.mock('@openbase/app-sdk/react', async () => {
     h.calls.push({ name, input })
     return h.handlers[name]!(input)
   }
+  const pagesApi = {
+    get: (id: string) => call('get', id),
+    path: (id: string) => call('path', id),
+    list: (q: unknown) => call('list', q),
+  }
+  const client = { files: { versions: (q: unknown) => call('versions', q) }, collection: () => pagesApi }
   return {
     useAction: (_app: unknown, name: string) => {
       const [loading, setLoading] = React.useState(false)
@@ -69,7 +76,8 @@ vi.mock('@openbase/app-sdk/react', async () => {
       }, [refresh])
       return { data, loading: false, refreshing: false, error, refresh }
     },
-    useClient: () => ({ files: { versions: (q: unknown) => call('versions', q) } }),
+    useClient: () => client,
+    useMe: () => (h.visitor ? { user: { id: 'visitor', role: 'visitor' }, env: 'live', access: null } : { user: { id: 'p1', role: 'member' }, env: 'live', access: null }),
   }
 })
 
@@ -98,7 +106,7 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     },
     Dialog: ({ open, children, actions }: any) => (open ? e('div', { 'data-el': 'dialog' }, children, actions) : null),
     Disclosure: box('disclosure'),
-    EmptyState: () => null,
+    EmptyState: ({ title }: any) => e('div', { 'data-el': 'empty' }, title),
     FileLink: () => null,
     Form: box('form'),
     List: box('list'),
@@ -110,7 +118,7 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     },
     openFileDialog: async () => null,
     saveFileDialog: async () => null,
-    Page: ({ children, actions }: any) => e('div', { 'data-el': 'page' }, actions, children),
+    Page: ({ title, children, actions }: any) => e('div', { 'data-el': 'page' }, e('h1', null, title), actions, children),
     PeopleField: () => null,
     RichText: ({ value }: any) => e('div', { 'data-rich': '1' }, value),
     Section: box('section'),
@@ -209,6 +217,7 @@ describe('the page screen with the editor', () => {
     h.refreshers.clear()
     h.formFactor = 'desktop'
     h.writable = true
+    h.visitor = false
     server.pages = {
       A: { id: 'A', title: 'Alpha', status: 'active', content: file('a1'), write: true },
       B: { id: 'B', title: 'Beta', status: 'active', content: file('b1'), write: true },
@@ -342,6 +351,23 @@ describe('the page screen with the editor', () => {
     await until(() => expect(h.conversation?.composer).toBe(false))
     expect(h.conversation.messages[0].menu.map((i: any) => i.id)).toEqual(['delete'])
     gone.unmount()
+  })
+
+  it('shows a visitor holding a link the page as text, with where it sits and the pages inside it, and calls no action', async () => {
+    h.visitor = true
+    const record = (id: string, title: string, extra = {}) => ({ id, title, status: 'active', kind: 'page', summary: '', body: '', ...extra })
+    h.handlers.get = async (id: string) => (id === 'A' ? record('A', 'Alpha', { body: 'Hello <!-- contrib:x --> [[beta|Beta]]' }) : null)
+    h.handlers.path = async () => [record('P', 'Parent')]
+    h.handlers.list = async () => [record('C', 'Child')]
+    const { el, go, unmount } = await mount('A')
+    await until(() => expect(el.textContent).toContain('Alpha'))
+    expect(el.querySelector('[data-rich]')?.textContent).toBe('Hello  **Beta**')
+    expect(el.querySelector('[data-item="Child"]')).not.toBeNull()
+    expect(el.querySelector('[data-canvas]')).toBeNull()
+    expect(h.calls.map((c) => c.name).sort()).toEqual(['get', 'list', 'path'])
+    go('B')
+    await until(() => expect(el.textContent).toContain('Nothing to read here'))
+    unmount()
   })
 
   it('offers no version to restore while the editor may not save', async () => {

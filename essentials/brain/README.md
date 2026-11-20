@@ -146,6 +146,9 @@ Every action is a described contract, so the assistant can do what the screens d
 | `tree` | read | The spaces and pages the person may read, each with the place it sits in. |
 | `createPage` | write | An empty page inside a space or page the person may change. |
 | `importPage` | write | A drive file as a new page inside a place the person may change: its text read as markdown, the file name as title, the file attached. |
+| `shareLinks` | read | A page's share links, revoked ones included; for someone who may change the page. |
+| `createShareLink` | write | A link anyone can read the page and the pages inside it with, without signing in; `expiresAt` ends it. Answers the address once. |
+| `revokeShareLink` | write | Ends a share link at once. |
 | `comments` | read | A page's comments, oldest first, with whether the person may remove each. |
 | `addComment` | write | A comment on a page the person may read; `@[Name](person:<id>)` mentions are told if they may read the page. |
 | `editComment` | write | Changes a comment; its author only. |

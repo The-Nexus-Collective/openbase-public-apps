@@ -442,6 +442,44 @@ const importPageAction = defineAction(
   },
 )
 
+const shareLinksAction = defineAction(
+  app,
+  {
+    description: 'The share links of a page, newest first, revoked ones included; only someone who may change the page sees them.',
+    effect: 'read',
+    input: { page: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.page)
+    return { links: await ctx.links.list({ collection: 'pages', id: page.id }) }
+  },
+)
+
+const createShareLinkAction = defineAction(
+  app,
+  {
+    description:
+      'Shares a page and every page inside it with anyone holding the link, without signing in, to read only; who the people are, comments and the history stay hidden. Only someone who may change the page makes one. `expiresAt` ends it at that time. Answers the address once.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), expiresAt: f.datetime() },
+  },
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.page)
+    if (page.status !== 'active') throw new OpenBaseError(409, 'conflict', 'A deleted page is not shared', ['page_archived'])
+    return ctx.links.create({ collection: 'pages', id: page.id, ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}) })
+  },
+)
+
+const revokeShareLinkAction = defineAction(
+  app,
+  {
+    description: 'Ends a share link at once; only someone who may change the page it opens does.',
+    effect: 'write',
+    input: { id: f.string({ required: true, maxLength: 40 }) },
+  },
+  async (input, ctx) => ctx.links.revoke(input.id),
+)
+
 const commentsAction = defineAction(
   app,
   {
@@ -710,6 +748,9 @@ export default createWorker(app, {
     createPage: createPageAction,
     importPage: importPageAction,
     comments: commentsAction,
+    shareLinks: shareLinksAction,
+    createShareLink: createShareLinkAction,
+    revokeShareLink: revokeShareLinkAction,
     addComment: addCommentAction,
     editComment: editCommentAction,
     removeComment: removeCommentAction,

@@ -2,5 +2,5 @@
   "name": "Brain",
   "subtitle": "What your workspace knows, as pages",
   "description": "Brain keeps the knowledge of your workspace as pages. Notes, documents, corrections and what the assistant learns in conversations are read, sorted onto the page of their subject and kept with their source. Every change keeps the version before it, so pages can be restored and contributions taken back. The assistant reads and extends the pages for everyone.",
-  "releaseNotes": "Comment on pages and mention people, who are told if they may read the page. Bring a file from Files in as a page, and save a page as Markdown."
+  "releaseNotes": "Share a page by link: anyone holding it reads the page and the pages inside it without signing in, never who the people are, the comments or the history. End a link at any time."
 }

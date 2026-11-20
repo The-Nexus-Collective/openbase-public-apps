@@ -150,6 +150,19 @@ const en = {
   exportMarkdown: 'Save as Markdown',
   exportTitle: 'Save the page as Markdown',
   exported: 'Saved to Files',
+  readerMissing: 'Nothing to read here',
+  readerMissingHint: 'This page was not shared with you, or the link that shared it has ended.',
+  readerShared: 'Shared with you through a link, to read.',
+  shareLinks: 'Links',
+  shareLinksHint: 'Anyone holding a link reads this page and every page inside it, without signing in. Who the people are, comments and the history stay hidden.',
+  createLink: 'Create link',
+  newLink: 'New link, shown only now',
+  copyLink: 'Copy link',
+  revokeLink: 'End link',
+  revokeLinkConfirm: 'End this link? Whoever holds it can no longer read the page.',
+  linkRevoked: 'Ended',
+  linkExpires: 'Ends',
+  linkNoExpiry: 'Open until ended',
 }
 
 export type Strings = typeof en
@@ -304,6 +317,19 @@ const de: Strings = {
   exportMarkdown: 'Als Markdown speichern',
   exportTitle: 'Seite als Markdown speichern',
   exported: 'In Dateien gespeichert',
+  readerMissing: 'Hier gibt es nichts zu lesen',
+  readerMissingHint: 'Diese Seite wurde nicht mit dir geteilt, oder der Link, der sie geteilt hat, ist beendet.',
+  readerShared: 'Über einen Link mit dir geteilt, zum Lesen.',
+  shareLinks: 'Links',
+  shareLinksHint: 'Wer einen Link hat, liest diese Seite und alle Seiten darin, ohne sich anzumelden. Wer die Personen sind, Kommentare und der Verlauf bleiben verborgen.',
+  createLink: 'Link erstellen',
+  newLink: 'Neuer Link, nur jetzt sichtbar',
+  copyLink: 'Link kopieren',
+  revokeLink: 'Link beenden',
+  revokeLinkConfirm: 'Diesen Link beenden? Wer ihn hat, kann die Seite nicht mehr lesen.',
+  linkRevoked: 'Beendet',
+  linkExpires: 'Endet',
+  linkNoExpiry: 'Offen bis beendet',
 }
 
 const nb: Strings = {
@@ -456,6 +482,19 @@ const nb: Strings = {
   exportMarkdown: 'Lagre som Markdown',
   exportTitle: 'Lagre siden som Markdown',
   exported: 'Lagret i Filer',
+  readerMissing: 'Ingenting å lese her',
+  readerMissingHint: 'Denne siden er ikke delt med deg, eller lenken som delte den er avsluttet.',
+  readerShared: 'Delt med deg via en lenke, for lesing.',
+  shareLinks: 'Lenker',
+  shareLinksHint: 'Alle som har en lenke leser denne siden og alle sider i den, uten å logge inn. Hvem personene er, kommentarer og historikken forblir skjult.',
+  createLink: 'Lag lenke',
+  newLink: 'Ny lenke, vises bare nå',
+  copyLink: 'Kopier lenke',
+  revokeLink: 'Avslutt lenke',
+  revokeLinkConfirm: 'Avslutte denne lenken? Den som har den kan ikke lenger lese siden.',
+  linkRevoked: 'Avsluttet',
+  linkExpires: 'Slutter',
+  linkNoExpiry: 'Åpen til den avsluttes',
 }
 
 const pl: Strings = {
@@ -608,6 +647,19 @@ const pl: Strings = {
   exportMarkdown: 'Zapisz jako Markdown',
   exportTitle: 'Zapisz stronę jako Markdown',
   exported: 'Zapisano w Plikach',
+  readerMissing: 'Nie ma tu nic do czytania',
+  readerMissingHint: 'Ta strona nie została ci udostępniona albo link, który ją udostępniał, wygasł.',
+  readerShared: 'Udostępnione ci przez link, do czytania.',
+  shareLinks: 'Linki',
+  shareLinksHint: 'Każdy, kto ma link, czyta tę stronę i wszystkie strony w niej, bez logowania. Kim są osoby, komentarze i historia pozostają ukryte.',
+  createLink: 'Utwórz link',
+  newLink: 'Nowy link, widoczny tylko teraz',
+  copyLink: 'Kopiuj link',
+  revokeLink: 'Zakończ link',
+  revokeLinkConfirm: 'Zakończyć ten link? Kto go ma, nie przeczyta już strony.',
+  linkRevoked: 'Zakończony',
+  linkExpires: 'Kończy się',
+  linkNoExpiry: 'Otwarty do zakończenia',
 }
 
 const LOCALES: Record<string, Strings> = { en, de, nb, pl }

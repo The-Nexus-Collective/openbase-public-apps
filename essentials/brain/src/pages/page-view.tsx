@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FileRef, FileVersion } from '@openbase/app-sdk'
-import { useAction, useClient, useReadAction } from '@openbase/app-sdk/react'
+import { useAction, useClient, useMe, useReadAction } from '@openbase/app-sdk/react'
 import {
   Badge,
   Banner,
@@ -36,8 +36,11 @@ import type { CommentsResult, ConsolidateActionResult, PageViewResult, RevisionR
 import type { EditorMessage, EditorProps } from '../canvas/editor'
 import { useDate, useStrings } from '../i18n'
 import { errorText, readableMarkdown, useConfirm } from '../shared'
+import { PageReader } from './page-reader'
 
 const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets'] as const
+type ShareLinkRow = { id: string; prefix: string; createdAt: string; expiresAt: string | null; revokedAt: string | null }
+
 const VERSIONS_SHOWN = 50
 const COMMENTS_HEIGHT = 360
 const MARKDOWN = 'text/markdown'
@@ -47,6 +50,14 @@ type Everyone = 'none' | 'view' | 'edit'
 type ShareDraft = { viewers: string[]; viewerTeams: string[]; editors: string[]; editorTeams: string[]; everyone: Everyone }
 
 export function PageView({ params }: { params: Record<string, string> }) {
+  const t = useStrings()
+  const me = useMe(app)
+  if (!me.user) return <Page title={t.page} />
+  if (me.user.role === 'visitor') return <PageReader id={params.id ?? ''} />
+  return <MemberPageView params={params} />
+}
+
+function MemberPageView({ params }: { params: Record<string, string> }) {
   const t = useStrings()
   const date = useDate()
   const navigate = useNavigate()
@@ -70,6 +81,11 @@ export function PageView({ params }: { params: Record<string, string> }) {
   const editComment = useAction(app, 'editComment')
   const removeComment = useAction(app, 'removeComment')
   const [editingComment, setEditingComment] = useState<string | undefined>(undefined)
+  const [madeLink, setMadeLink] = useState<string | null>(null)
+  const linksOf = useAction<{ links: ShareLinkRow[] }>(app, 'shareLinks')
+  const createLink = useAction<{ url: string }>(app, 'createShareLink')
+  const revokeLink = useAction(app, 'revokeShareLink')
+  const [links, setLinks] = useState<ShareLinkRow[] | null>(null)
   const { dialog, confirm } = useConfirm(t)
   const [draft, setDraft] = useState<{ title: string; summary: string; body: string } | null>(null)
   const [shown, setShown] = useState<RevisionResult | null>(null)
@@ -129,6 +145,15 @@ export function PageView({ params }: { params: Record<string, string> }) {
     setLarge(false)
     setEditingComment(undefined)
   }, [id])
+
+  const sharingOpen = sharing !== null
+  const linksAllowed = view.data?.access.write === true && view.data.page.status === 'active'
+  const loadLinks = () => linksOf.run({ page: id }).then((res) => setLinks(res.links), () => setLinks([]))
+  useEffect(() => {
+    setMadeLink(null)
+    setLinks(null)
+    if (sharingOpen && linksAllowed) void loadLinks()
+  }, [sharingOpen, linksAllowed, id])
 
   useEffect(() => {
     if (!restoring) return
@@ -250,6 +275,31 @@ export function PageView({ params }: { params: Record<string, string> }) {
       void notify(errorText(err, t))
     }
   }
+
+  const makeLink = async () => {
+    try {
+      const made = await createLink.run({ page: page.id })
+      setMadeLink(made.url)
+      await loadLinks()
+    } catch (err) {
+      void notify(errorText(err, t))
+    }
+  }
+
+  const endLink = (linkId: string) =>
+    confirm({
+      text: t.revokeLinkConfirm,
+      confirm: t.revokeLink,
+      danger: true,
+      run: async () => {
+        try {
+          await revokeLink.run({ id: linkId })
+          await loadLinks()
+        } catch (err) {
+          void notify(errorText(err, t))
+        }
+      },
+    })
 
   const saveName = async () => {
     if (!renaming?.trim()) return
@@ -599,6 +649,38 @@ export function PageView({ params }: { params: Record<string, string> }) {
             <PeopleField label={t.viewers} value={sharing.viewers} onChange={(viewers) => setSharing({ ...sharing, viewers })} />
             <TeamField label={t.viewerTeams} value={sharing.viewerTeams} onChange={(viewerTeams) => setSharing({ ...sharing, viewerTeams })} />
           </Form>
+        ) : null}
+        {sharing && linksAllowed ? (
+          <Section title={t.shareLinks}>
+            <Text tone="muted">{t.shareLinksHint}</Text>
+            {madeLink ? (
+              <Stack>
+                <TextField label={t.newLink} value={madeLink} onChange={() => {}} />
+                <Button icon="copy" copy={madeLink}>
+                  {t.copyLink}
+                </Button>
+              </Stack>
+            ) : null}
+            {links?.length ? (
+              <List>
+                {links.map((l) => (
+                  <ListItem
+                    key={l.id}
+                    icon="link"
+                    title={`${l.prefix}…`}
+                    subtitle={l.revokedAt ? t.linkRevoked : l.expiresAt ? `${t.linkExpires} ${date(l.expiresAt)}` : t.linkNoExpiry}
+                    meta={date(l.createdAt)}
+                    quiet={Boolean(l.revokedAt)}
+                    menu={l.revokedAt ? [] : [{ id: 'revoke', label: t.revokeLink, icon: 'trash', tone: 'danger' }]}
+                    onMenuSelect={() => endLink(l.id)}
+                  />
+                ))}
+              </List>
+            ) : null}
+            <Button icon="link" loading={createLink.loading} onPress={() => void makeLink()}>
+              {t.createLink}
+            </Button>
+          </Section>
         ) : null}
       </Dialog>
 
