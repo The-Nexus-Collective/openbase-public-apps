@@ -86,20 +86,13 @@ final class QuickAccess: NSObject, NSWindowDelegate {
         if model.account.current != row.workspace { model.engine.selectWorkspace(id: row.workspace) }
         model.engine.selectVault(id: row.vault)
         model.engine.openItem(vault: row.vault, item: row.id)
-        showMain()
+        model.showMain()
     }
 
     func unlock(_ workspace: WorkspaceView) {
         hide()
         model.engine.selectWorkspace(id: workspace.id)
-        showMain()
-    }
-
-    private func showMain() {
-        NSApp.activate(ignoringOtherApps: true)
-        guard let window = NSApp.windows.first(where: { !($0 is NSPanel) && $0.canBecomeMain }) else { return }
-        if window.isMiniaturized { window.deminiaturize(nil) }
-        window.makeKeyAndOrderFront(nil)
+        model.showMain()
     }
 
     private func key(_ event: NSEvent) -> Bool {

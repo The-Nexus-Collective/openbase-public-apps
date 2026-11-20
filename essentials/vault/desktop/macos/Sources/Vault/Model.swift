@@ -16,6 +16,7 @@ final class AppModel {
     var quick: QuickView
     var notice: String?
     @ObservationIgnored private var quickAccess: QuickAccess?
+    @ObservationIgnored var openMain: OpenWindowAction?
     private var noticeSerial = 0
 
     init() {
@@ -40,6 +41,21 @@ final class AppModel {
               let groups = SecTaskCopyValueForEntitlement(task, "keychain-access-groups" as CFString, nil) as? [String]
         else { return nil }
         return groups.first
+    }
+
+    func toggleQuickAccess() {
+        quickAccess?.toggle()
+    }
+
+    func showMain() {
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = NSApp.windows.first(where: { !($0 is NSPanel) && $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }) {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            openMain?(id: "main")
+        }
     }
 
     var workspaceName: String {

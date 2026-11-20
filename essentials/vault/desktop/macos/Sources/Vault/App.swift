@@ -29,6 +29,29 @@ struct VaultApp: App {
                 }
             }
         }
+        MenuBarExtra("Vault", systemImage: "lock.shield") {
+            MenuBarMenu().environment(model)
+        }
+    }
+}
+
+struct MenuBarMenu: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Quick Access") { model.toggleQuickAccess() }
+            .keyboardShortcut(.space, modifiers: [.option, .shift])
+        Button("Open Vault") {
+            model.openMain = openWindow
+            model.showMain()
+        }
+        if model.screen.state == .unlocked {
+            Button("Lock") { model.engine.lock() }
+        }
+        Divider()
+        Button("Quit Vault") { NSApp.terminate(nil) }
+            .keyboardShortcut("q")
     }
 }
 
@@ -38,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationWillTerminate(_ notification: Notification) {
         MainActor.assumeIsolated { Clipboard.clear() }
@@ -47,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -65,6 +89,11 @@ struct RootView: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: model.account.phase)
+        .onAppear {
+            model.openMain = openWindow
+            NSApp.setActivationPolicy(.regular)
+        }
+        .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }
 }
 
