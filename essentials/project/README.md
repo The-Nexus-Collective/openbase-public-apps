@@ -7,4 +7,4 @@ Store, marked experimental there. `design.json` holds its collections,
 actions, rules and scenarios; the design behind it is in
 [`docs/project.md`](../../docs/project.md).
 
-Each space opens on its board (the `Board` component, [ADR 0007](../../docs/adr/0007-board-component.md)); the list views sit beside it.
+Each space opens on its board (the `Board` component); the list views sit beside it.
