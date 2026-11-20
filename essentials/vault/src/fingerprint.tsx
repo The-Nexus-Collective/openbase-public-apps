@@ -1,4 +1,5 @@
 import { Checkbox, Stack, Text } from '@openbase/app-sdk/ui'
+import { useT } from './i18n'
 
 export const formatFingerprint = (value: string | null) => value?.match(/.{1,4}/g)?.join(' ') ?? ''
 
@@ -7,9 +8,10 @@ export function Fingerprint({ value }: { value: string | null }) {
 }
 
 export function FingerprintCheck({ who, fingerprint, checked, onChange }: { who: string; fingerprint: string | null; checked: boolean; onChange: (checked: boolean) => void }) {
+  const { t } = useT()
   return <Stack>
-    <Text tone="muted">Ask {who} to open More, then My fingerprint, and read it to you on a call or in person. It must match exactly.</Text>
+    <Text tone="muted">{t('fingerprintAsk', { who })}</Text>
     <Fingerprint value={fingerprint} />
-    <Checkbox label={`I compared it with ${who} and it matches`} checked={checked} onChange={onChange} />
+    <Checkbox label={t('fingerprintMatches', { who })} checked={checked} onChange={onChange} />
   </Stack>
 }

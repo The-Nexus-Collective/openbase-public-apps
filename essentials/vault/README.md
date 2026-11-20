@@ -10,6 +10,15 @@ An essential app: published from this folder into the App Store by
 `scripts/essentials/publish.ts`, marked experimental until an independent
 security audit is done. Older shells refuse unlocking.
 
+It speaks English, German, Polish and Norwegian, in the language each person
+chose in Openbase.one, English when they chose another language or none.
+Dates follow the person's own locale, British English when they chose none.
+The app is called Vault in every language. The personal vault made at setup
+is stored with the name "Personal" and shown in the person's language; a name
+the person typed is shown as typed. Messages from the encryption code (the
+unlock check compares them) and the 1Password importer's item text, skip
+reasons and errors stay in English.
+
 ## Development
 
 From the repository root, with a migrated disposable database in `DATABASE_URL`:

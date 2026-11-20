@@ -2,36 +2,40 @@ import type { MenuEntry } from '@openbase/app-sdk/ui'
 import type { Contents } from './item'
 import { MIN_MASTER_PASSWORD } from './strength'
 import { VaultCryptoError } from './crypto/vault'
+import type { T } from './i18n'
 
 type Shared = { kind: string; owner: string; editors?: string[] | null; viewers?: string[] | null }
-const people = (count: number) => `${count} ${count === 1 ? 'person' : 'people'}`
 const members = (v: Shared) => (v.editors?.length ?? 0) + (v.viewers?.length ?? 0)
 
 export const canCreate = (password: string, confirmation: string, understood: boolean) =>
   [...password].length >= MIN_MASTER_PASSWORD && confirmation === password && understood
 
-export function vaultAccess(v: Shared, me: string, named: boolean, ownerName: (person: string) => string): string {
-  if (v.kind === 'personal') return 'Only you'
-  if (v.owner !== me) return `From ${ownerName(v.owner)}${named ? '' : ' · verify to open'}`
-  return members(v) ? `Shared with ${people(members(v))}` : 'Not shared yet'
+const sharing = (v: Shared, t: T) => {
+  const n = members(v)
+  return !n ? t('notSharedYet') : n === 1 ? t('sharedWithOne') : t('sharedWithMany', { n })
 }
 
-export function vaultSummary(v: Shared, me: string, ownerName: (person: string) => string): string {
-  if (v.kind === 'personal') return 'Only you'
-  const shared = members(v) ? `Shared with ${people(members(v))}` : 'Not shared yet'
-  return `${shared} · ${v.owner === me ? 'You are the owner' : `Owner: ${ownerName(v.owner)}`}`
+export function vaultAccess(v: Shared, me: string, named: boolean, ownerName: (person: string) => string, t: T): string {
+  if (v.kind === 'personal') return t('onlyYou')
+  if (v.owner !== me) return `${t('fromOwner', { owner: ownerName(v.owner) })}${named ? '' : t('verifyToOpen')}`
+  return sharing(v, t)
+}
+
+export function vaultSummary(v: Shared, me: string, ownerName: (person: string) => string, t: T): string {
+  if (v.kind === 'personal') return t('onlyYou')
+  return `${sharing(v, t)} · ${v.owner === me ? t('youAreOwner') : t('ownerIs', { owner: ownerName(v.owner) })}`
 }
 
 const UNREADABLE = new VaultCryptoError().message
 export const unlockFailure = (existing: boolean, error: unknown): 'wrong' | 'error' =>
   existing && error instanceof VaultCryptoError && error.message === UNREADABLE ? 'wrong' : 'error'
 
-export const itemSubtitle = (content: Pick<Contents, 'username' | 'kind'>) => content.username || (content.kind === 'note' ? 'Secure note' : 'Login')
+export const itemSubtitle = (content: Pick<Contents, 'username' | 'kind'>, t: T) => content.username || (content.kind === 'note' ? t('secureNote') : t('login'))
 
-export function moreEntries(inVault: boolean, canChangePicture: boolean, busy: boolean): MenuEntry[] {
+export function moreEntries(inVault: boolean, canChangePicture: boolean, busy: boolean, t: T): MenuEntry[] {
   return [
-    ...(inVault ? [{ id: 'vault', label: 'New vault', icon: 'add' }] : []),
-    ...(inVault && canChangePicture ? [{ id: 'picture', label: 'Change picture', icon: 'image' }] : []),
-    { id: 'fingerprint', label: 'My fingerprint', icon: 'lock', disabled: busy },
+    ...(inVault ? [{ id: 'vault', label: t('newVault'), icon: 'add' }] : []),
+    ...(inVault && canChangePicture ? [{ id: 'picture', label: t('changePicture'), icon: 'image' }] : []),
+    { id: 'fingerprint', label: t('myFingerprint'), icon: 'lock', disabled: busy },
   ]
 }

@@ -3,4 +3,5 @@ import { HomePage } from './pages/home'
 import { ImportPage } from './pages/import'
 import { useVaultNavigation } from './navigation'
 import { shellChanged } from './session-state'
-mountApp({ pages: { '/': { title: 'Vaults', icon: 'lock', component: HomePage }, '/vaults/:id': { title: 'Vault', icon: 'lock', component: HomePage }, '/import': { title: 'Import', icon: 'upload', component: ImportPage, mobile: false } }, navigation: useVaultNavigation, onContextChange: shellChanged })
+import { titles } from './i18n'
+mountApp({ pages: { '/': { title: 'Vaults', titles: titles('vaults'), icon: 'lock', component: HomePage }, '/vaults/:id': { title: 'Vault', titles: titles('vault'), icon: 'lock', component: HomePage }, '/import': { title: 'Import', titles: titles('importNav'), icon: 'upload', component: ImportPage, mobile: false } }, navigation: useVaultNavigation, onContextChange: shellChanged })

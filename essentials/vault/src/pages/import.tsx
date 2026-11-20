@@ -9,6 +9,8 @@ import { currentSession, rememberVaultName, sessionGeneration, subscribeSession 
 import { parseOnePux, type ParsedVault, type Skipped } from '../import/onepux'
 import { defaultTargets, importVaultItems } from '../import/run'
 import { defaultAvatar, encrypt, nameContext, readLabel, sealLabel } from '../sealing'
+import { useT } from '../i18n'
+import { shownName } from '../navigation'
 
 type Vault = RecordOf<typeof app.collections.vaults>
 type Item = RecordOf<typeof app.collections.items>
@@ -28,6 +30,7 @@ export function ImportPage() {
 
 function ImportScreen({ generation }: { generation: number }) {
   const shell = useShellContext()
+  const { t } = useT()
   const navigate = useNavigate()
   const session = currentSession()
   const vaults = useCollection(app, 'vaults', { limit: 500 })
@@ -43,7 +46,7 @@ function ImportScreen({ generation }: { generation: number }) {
   async function run(task: () => Promise<void>) {
     if (busy) return
     setBusy(true); setError('')
-    try { session?.touch(); await task() } catch (e) { if (alive()) setError(e instanceof Error ? e.message : 'Import failed') }
+    try { session?.touch(); await task() } catch (e) { if (alive()) setError(e instanceof Error ? e.message : t('importFailed')) }
     finally { if (alive()) { setBusy(false); setProgress('') } }
   }
 
@@ -114,14 +117,14 @@ function ImportScreen({ generation }: { generation: number }) {
     const done: Outcome[] = []
     for (const [i, source] of parsed.entries()) {
       if (!source.items.length) { done.push({ name: source.name, imported: 0, alreadyThere: 0, skipped: source.skipped, shared: source.shared }); continue }
-      setProgress(`${source.name}: preparing`)
+      setProgress(t('preparing', { name: source.name }))
       const { vault, keyIds } = choice[i] === 'new' ? { vault: await createTarget(source), keyIds: new Set<string>() } : await existingTarget(choice[i]!)
       if (!alive()) return
       const result = await importVaultItems({
         api, key: () => session.vault(vault.keyId, vault.keyVersion), items: source.items, existing: keyIds,
         vault: { id: vault.id, version: vault.version, keyVersion: vault.keyVersion },
         seal: (key, content, keyId) => encrypt(key, content, { vaultId: vault.keyId, itemId: keyId, keyVersion: vault.keyVersion, revision: 1 }),
-        onProgress: (n, total) => { if (alive()) { session.touch(); setProgress(`${source.name}: ${n} of ${total} items`) } },
+        onProgress: (n, total) => { if (alive()) { session.touch(); setProgress(t('importProgress', { name: source.name, n, total })) } },
       })
       if (!alive()) return
       done.push({ name: source.name, imported: result.imported, alreadyThere: result.alreadyThere, skipped: source.skipped, shared: source.shared })
@@ -130,26 +133,26 @@ function ImportScreen({ generation }: { generation: number }) {
     setParsed(null)
   }
 
-  const title = 'Import from 1Password'
-  if (shell.localFiles !== true) return <Page title={title} icon="upload"><EmptyState icon="monitor" title="Import works in Openbase on a computer" description="Open Vault in Openbase on the web to import a 1Password export. The file is read on your computer and never uploaded." /></Page>
-  if (!session) return <Page title={title} icon="upload"><EmptyState icon="lock" title="Unlock Vault first" description="Items are encrypted with your vault keys before they are saved." /><Button variant="primary" icon="unlock" onPress={() => navigate('/')}>Go to Vault</Button></Page>
-  return <Page title={title} icon="upload" subtitle="Items are encrypted on this device before they are saved">
+  const title = t('importTitle')
+  if (shell.localFiles !== true) return <Page title={title} icon="upload"><EmptyState icon="monitor" title={t('importNeedsComputer')} description={t('importNeedsComputerText')} /></Page>
+  if (!session) return <Page title={title} icon="upload"><EmptyState icon="lock" title={t('unlockFirst')} description={t('unlockFirstText')} /><Button variant="primary" icon="unlock" onPress={() => navigate('/')}>{t('goToVault')}</Button></Page>
+  return <Page title={title} icon="upload" subtitle={t('importSubtitle')}>
     {error && <Banner tone="danger">{error}</Banner>}
     {progress && <Banner tone="info">{progress}</Banner>}
     {!parsed && !outcomes.length && <Card><Stack>
-      <Heading>Choose your 1Password export</Heading>
-      <Text>In 1Password 8 on a computer, choose File, Export, pick the account and the 1PUX format. Vault reads the file here and never uploads it. Delete the file once the import is done.</Text>
-      <Checkbox label="Include archived items" checked={includeArchived} onChange={setIncludeArchived} disabled={busy} />
-      <Button variant="primary" icon="upload" loading={busy} onPress={() => void run(choose)}>Choose 1PUX file</Button>
+      <Heading>{t('chooseExport')}</Heading>
+      <Text>{t('chooseExportText')}</Text>
+      <Checkbox label={t('includeArchived')} checked={includeArchived} onChange={setIncludeArchived} disabled={busy} />
+      <Button variant="primary" icon="upload" loading={busy} onPress={() => void run(choose)}>{t('chooseFile')}</Button>
     </Stack></Card>}
-    {parsed && <Section title="Vaults in this export">
-      {!parsed.length && <EmptyState icon="lock" title="This export has no vaults" description="Export the account again from 1Password and choose the 1PUX format." />}
-      <List>{parsed.map((p, i) => <ListItem key={`${p.name}-${i}`} icon="lock" title={p.name} subtitle={`${p.items.length} items to import${p.skipped.length ? `, ${p.skipped.length} left out` : ''}`} actions={<Select label="Import into" value={choice[i] ?? 'new'} disabled={busy} onChange={(value) => { setPicked(true); setChoice((old) => old.map((c, j) => (j === i ? value : c))) }} options={[{ value: 'new', label: `New vault “${p.name}”` }, ...targets.map((t) => ({ value: t.vault.id, label: t.name }))]} />} />)}</List>
-      <Stack direction="horizontal"><Button variant="primary" loading={busy} disabled={!parsed.some((p) => p.items.length)} onPress={() => void run(runImport)}>Import</Button><Button disabled={busy} onPress={() => setParsed(null)}>Cancel</Button></Stack>
+    {parsed && <Section title={t('exportVaults')}>
+      {!parsed.length && <EmptyState icon="lock" title={t('exportEmpty')} description={t('exportEmptyText')} />}
+      <List>{parsed.map((p, i) => <ListItem key={`${p.name}-${i}`} icon="lock" title={p.name} subtitle={`${t('toImport', { n: p.items.length })}${p.skipped.length ? t('leftOut', { n: p.skipped.length }) : ''}`} actions={<Select label={t('importInto')} value={choice[i] ?? 'new'} disabled={busy} onChange={(value) => { setPicked(true); setChoice((old) => old.map((c, j) => (j === i ? value : c))) }} options={[{ value: 'new', label: t('newVaultNamed', { name: p.name }) }, ...targets.map((target) => ({ value: target.vault.id, label: shownName(target.vault, target.name, t) }))]} />} />)}</List>
+      <Stack direction="horizontal"><Button variant="primary" loading={busy} disabled={!parsed.some((p) => p.items.length)} onPress={() => void run(runImport)}>{t('import')}</Button><Button disabled={busy} onPress={() => setParsed(null)}>{t('cancel')}</Button></Stack>
     </Section>}
-    {outcomes.length > 0 && <Section title="Import report" actions={!parsed && <Stack direction="horizontal"><Button disabled={busy} onPress={() => setOutcomes([])}>Import another file</Button><Button variant="primary" onPress={() => navigate('/')}>Go to vaults</Button></Stack>}>
-      {outcomes.map((o, i) => <Section key={`${o.name}-${i}`} title={o.name} description={`${o.imported} imported${o.alreadyThere ? `, ${o.alreadyThere} already in Vault` : ''}`}>
-        {o.shared && <Text tone="muted">Members are not imported. Invite them again from Manage sharing and compare fingerprints.</Text>}
+    {outcomes.length > 0 && <Section title={t('importReport')} actions={!parsed && <Stack direction="horizontal"><Button disabled={busy} onPress={() => setOutcomes([])}>{t('importAnother')}</Button><Button variant="primary" onPress={() => navigate('/')}>{t('goToVaults')}</Button></Stack>}>
+      {outcomes.map((o, i) => <Section key={`${o.name}-${i}`} title={o.name} description={`${t('imported', { n: o.imported })}${o.alreadyThere ? t('alreadyThere', { n: o.alreadyThere }) : ''}`}>
+        {o.shared && <Text tone="muted">{t('membersNotImported')}</Text>}
         {o.skipped.length > 0 && <List>{o.skipped.map((s, j) => <ListItem key={j} icon="x" title={s.title} subtitle={s.reason} />)}</List>}
       </Section>)}
     </Section>}

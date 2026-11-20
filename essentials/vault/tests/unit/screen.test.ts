@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest'
 import { canCreate, itemSubtitle, moreEntries, unlockFailure, vaultAccess, vaultSummary } from '../../src/screen'
 import { VaultCryptoError } from '../../src/crypto/vault'
+import { textFor } from '../../src/i18n'
 
 const name = (person: string) => ({ ann: 'Ann', bob: 'Bob' })[person] ?? person
 const strong = 'correct horse battery staple'
+const t = textFor('en')
 
 it.each([
   [strong, strong, true, true],
@@ -27,7 +29,7 @@ it.each([
   [{ kind: 'shared', owner: 'bob', viewers: ['ann'] }, true, 'From Bob'],
   [{ kind: 'shared', owner: 'bob', viewers: ['ann'] }, false, 'From Bob · verify to open'],
 ])('describes who can see %j in the vault list (named %j) as %j', (vault, named, text) => {
-  expect(vaultAccess(vault, 'ann', named, name)).toBe(text)
+  expect(vaultAccess(vault, 'ann', named, name, t)).toBe(text)
 })
 
 it.each([
@@ -36,7 +38,7 @@ it.each([
   [{ kind: 'shared', owner: 'ann', viewers: ['bob'] }, 'Shared with 1 person · You are the owner'],
   [{ kind: 'shared', owner: 'bob', editors: ['ann'], viewers: ['cy'] }, 'Shared with 2 people · Owner: Bob'],
 ])('summarises %j under the vault title as %j', (vault, text) => {
-  expect(vaultSummary(vault, 'ann', name)).toBe(text)
+  expect(vaultSummary(vault, 'ann', name, t)).toBe(text)
 })
 
 it.each([
@@ -44,7 +46,7 @@ it.each([
   [{ username: '', kind: 'login' as const }, 'Login'],
   [{ username: '', kind: 'note' as const }, 'Secure note'],
 ])('labels item %j as %j', (content, text) => {
-  expect(itemSubtitle(content)).toBe(text)
+  expect(itemSubtitle(content, t)).toBe(text)
 })
 
 it.each([
@@ -53,11 +55,11 @@ it.each([
   [true, false, ['vault', 'fingerprint']],
   [true, true, ['vault', 'picture', 'fingerprint']],
 ])('offers the right More entries (in a vault %j, may change picture %j)', (inVault, canChangePicture, ids) => {
-  expect(moreEntries(inVault, canChangePicture, false).map((entry) => 'id' in entry && entry.id)).toEqual(ids)
+  expect(moreEntries(inVault, canChangePicture, false, t).map((entry) => 'id' in entry && entry.id)).toEqual(ids)
 })
 
 it.each([true, false])('disables My fingerprint while another operation runs: %j', (busy) => {
-  expect(moreEntries(true, true, busy).filter((entry) => 'disabled' in entry && entry.disabled).map((entry) => 'id' in entry && entry.id)).toEqual(busy ? ['fingerprint'] : [])
+  expect(moreEntries(true, true, busy, t).filter((entry) => 'disabled' in entry && entry.disabled).map((entry) => 'id' in entry && entry.id)).toEqual(busy ? ['fingerprint'] : [])
 })
 
 it.each([
