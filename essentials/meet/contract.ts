@@ -1,6 +1,6 @@
-import { defineContract } from '@openbase/app-sdk'
+import type { ContractDefinition } from '@openbase/app-sdk'
 
-export const meetingContract = defineContract({
+export const meetingContract: ContractDefinition = {
   label: {
     en: 'video meetings',
     de: 'Videobesprechungen',
@@ -149,4 +149,4 @@ export const meetingContract = defineContract({
       target: 'meeting',
     },
   },
-})
+}

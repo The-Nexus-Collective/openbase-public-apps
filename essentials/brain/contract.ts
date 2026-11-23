@@ -1,6 +1,6 @@
-import { defineContract } from '@openbase/app-sdk'
+import type { ContractDefinition } from '@openbase/app-sdk'
 
-export const knowledgeContract = defineContract({
+export const knowledgeContract: ContractDefinition = {
   label: {
     en: 'knowledge pages',
     de: 'Wissensseiten',
@@ -241,4 +241,4 @@ export const knowledgeContract = defineContract({
       },
     },
   },
-})
+}
