@@ -19,6 +19,8 @@ final class AppModel {
     var watch: WatchFilter?
     var manage: ManageView?
     var creatingVault = false
+    var importing: ImportView?
+    var importShown = false
     var notice: String?
     var shortcut: Shortcut
     var shortcutProblem: String?
@@ -46,6 +48,7 @@ final class AppModel {
         breachCheck = Self.loadBreachCheck()
         engine.setBreachCheck(enabled: breachCheck)
         manage = engine.manage()
+        importing = engine.importing()
         bridge.model = self
         engine.listen(listener: bridge)
         observe()
@@ -139,6 +142,8 @@ final class AppModel {
         if self.watchtower != watchtower { self.watchtower = watchtower }
         let manage = engine.manage()
         if self.manage != manage { self.manage = manage }
+        let importing = engine.importing()
+        if self.importing != importing { self.importing = importing }
         if let text = engine.takeNotice() { say(text) }
         prefillPending()
     }

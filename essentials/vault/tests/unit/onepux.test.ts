@@ -1,4 +1,7 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
+import { base64urlnopad } from '@scure/base'
 import { strToU8, zipSync } from 'fflate'
 import { parseOnePux } from '../../src/import/onepux'
 import { EMPTY, parseContents } from '../../src/item'
@@ -115,4 +118,49 @@ it('refuses an export whose data claims to unpack to more than 256 MB, before un
   expect(patched).toBe(1)
   expect(() => parseOnePux(bytes, { includeArchived: false })).toThrow(/too large/)
   expect(bytes.every((b) => b === 0)).toBe(true)
+})
+
+const vectorPath = fileURLToPath(new URL('../../desktop/vectors/onepux.json', import.meta.url))
+type OnePuxVectors = { format: string; archive: string; cases: Array<{ includeArchived: boolean; vaults: unknown }> }
+function sampleExport(): Uint8Array {
+  const fixed = (n: number) => `0000000${n}`.slice(-8)
+  let serial = 0
+  const at = (categoryUuid: string, overview: Raw, details: Raw = {}, extra: Raw = {}) => ({ uuid: `uuid-${fixed(++serial)}`, favIndex: 0, state: 'active', categoryUuid, overview, details, ...extra })
+  const items = [
+    at('001', { title: 'Mail 📬', url: 'https://mail', urls: [{ label: '', url: 'https://mail' }, { label: 'Admin', url: 'https://admin' }, { label: 'x', url: '' }, 'junk'], tags: ['work', 3, 'żółw'] }, {
+      loginFields: [{ designation: 'username', value: 'me@x' }, { designation: 'password', value: 'pä$$', fieldType: 'P' }, { name: 'pin', value: '1234', fieldType: 'P' }, { id: 'by-id', value: 'v', fieldType: 'T' }, { value: 'anon' }, { name: 'empty', value: '' }],
+      notesPlain: 'line one\nline "two"',
+      sections: [{ title: 'Security', fields: [field('one-time password', { totp: 'otpauth://totp/x?secret=GEZDGNBV' }), field('second otp', { totp: 'JBSWY3DPEHPK3PXP' }), field('empty otp', { totp: '' }), field('recovery', { concealed: 'r-code' }), field('n', { concealed: 7 }), field('blank', { string: '' })] }],
+    }, { favIndex: 1 }),
+    at('005', { title: 'Router' }, { password: 'secret' }, { favIndex: '2' }),
+    at('002', { title: 'Visa' }, { sections: [{ title: '', fields: [field('number', { creditCardNumber: '4111111111111111' }), field('expiry', { monthYear: 202712 }), field('old expiry', { monthYear: 199901 }), field('type', { creditCardType: 'visa' }), field('phone', { phone: '+48 1' }), field('menu', { menu: 'a' }), field('ref', { reference: 'r' }), field('url', { url: 'https://bank' }), field('gender', { gender: 'x' })] }] }),
+    at('004', { title: '' }, { sections: [{ title: 'Identity', fields: [field('birth date', { date: 946684800 }), field('moon', { date: -14182940 }), field('far', { date: 253402300800 }), field('address', { address: { street: '1 Main', city: 'Town', zip: '00-001', country: 'pl', state: '' } }), field('no address', { address: {} }), field('email', { email: { email_address: 'me@x', provider: null } }), field('no email', { email: {} }), { title: '', id: '', value: { string: 'unnamed' } }, { id: 'only-id', value: { string: 'id label' } }, field('empty', {}), field('weird', { someNewKind: 1 })] }, { title: 'Nothing', fields: [] }] }),
+    at('114', { title: 'Server key' }, { sections: [{ title: 'Key', fields: [field('private key', { sshKey: { privateKey: '-----BEGIN KEY-----', metadata: { publicKey: 'ssh-ed25519 AAA' } } }), field('public only', { sshKey: { metadata: { publicKey: 'ssh-rsa B' } } })] }] }),
+    at('003', { title: 'Has file' }, { notesPlain: 'y', sections: [{ title: '', fields: [field('copy', { file: { fileName: 'a.pdf' } }), field('passkey', { passkey: { rpId: 'x' } })] }] }),
+    at('003', { title: 'Old' }, { notesPlain: 'x' }, { state: 'archived' }),
+    at('003', { title: 'Gone' }, {}, { state: 'deleted' }),
+    at('006', { title: 'Passport scan' }, { documentAttributes: { fileName: 'scan.pdf' } }),
+    at('003', { title: 'Huge' }, { notesPlain: 'ż'.repeat(3600) }),
+    at('999', { title: 'Odd category', url: '', urls: [{ label: 'only', url: 'https://only' }] }, { notesPlain: 'n' }, { favIndex: 'nope' }),
+    { categoryUuid: '003', overview: { title: 'No uuid' }, details: { notesPlain: 'z' } },
+  ]
+  return zipSync({
+    'export.attributes': strToU8(JSON.stringify({ version: 3 })),
+    'export.data': strToU8(JSON.stringify({ accounts: [
+      { attrs: { accountName: 'Me' }, vaults: [{ attrs: { name: 'Work', type: 'U' }, items }, { attrs: { name: 'Private', type: 'P' }, items: [at('001', { title: 'Mine' }, { loginFields: [{ designation: 'password', value: 'p' }] })] }, { attrs: { name: '', type: 'E' }, items: [] }] },
+      { attrs: {}, vaults: [{ attrs: { name: 'Team', type: 'E' }, items: [at('003', { title: 'Team note' }, { notesPlain: 't' })] }, { attrs: { name: 'Other' } }] },
+    ] })),
+  }, { mtime: new Date('2024-01-01T00:00:00Z') })
+}
+
+it('writes and reproduces the shared 1PUX vectors that Vault for Mac parses too', () => {
+  const vectors = (archive: Uint8Array): OnePuxVectors => ({
+    format: 'vault-onepux-vectors-v1',
+    archive: base64urlnopad.encode(archive),
+    cases: [false, true].map((includeArchived) => ({ includeArchived, vaults: JSON.parse(JSON.stringify(parseOnePux(archive.slice(), { includeArchived }).vaults)) })),
+  })
+  if (process.env.VAULT_WRITE_VECTORS === '1') writeFileSync(vectorPath, `${JSON.stringify(vectors(sampleExport()), null, 2)}\n`)
+  const stored = JSON.parse(readFileSync(vectorPath, 'utf8')) as OnePuxVectors
+  expect(stored).toEqual(vectors(base64urlnopad.decode(stored.archive)))
+  expect(vectors(sampleExport()).cases).toEqual(stored.cases)
 })

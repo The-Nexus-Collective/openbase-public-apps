@@ -44,6 +44,7 @@ struct VaultsPane: View {
             }
         }
         .vaultManagement()
+        .vaultImport()
         .searchable(text: $query, placement: .toolbar, prompt: "Search all vaults")
         .onChange(of: query) { _, text in model.engine.search(query: text) }
         .onAppear { query = model.screen.query }

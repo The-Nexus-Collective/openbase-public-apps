@@ -6,8 +6,8 @@ use openbase_desktop::ApiError;
 use serde_json::Value;
 
 use crate::backend::{
-    CreateVault, GrantAccess, GrantRecord, ItemRecord, ItemsPage, NextGrant, Result, RotateItem, SaveItem, VaultBackend, VaultGrants, VaultRecord,
-    Written,
+    CreateVault, GrantAccess, GrantRecord, ImportRow, ItemRecord, ItemsPage, NextGrant, Result, RotateItem, SaveItem, VaultBackend, VaultGrants,
+    VaultRecord, Written,
 };
 use crate::crypto::{CIPHERTEXT_FORMAT, GRANT_FORMAT, LockedProfile};
 use crate::sealing::{MAX_BATCH, MAX_BATCH_CHARS};
@@ -433,5 +433,48 @@ impl VaultBackend for Fake {
         vault.pending_key_version = None;
         state.touch(&vault);
         Ok(())
+    }
+
+    fn import_items(&self, vault: &str, expected_version: u64, key_version: u64, items: &[ImportRow]) -> Result<Vec<Written>> {
+        let mut state = self.state();
+        state.calls.push(format!("importItems {}", items.len()));
+        let vault = state.vault_for(vault, Some(expected_version))?;
+        state.editor(&vault)?;
+        if key_version != vault.key_version {
+            return Err(conflict());
+        }
+        let mut keys: Vec<&str> = items.iter().map(|i| i.key_id.as_str()).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        if items.is_empty() || items.len() > MAX_BATCH || keys.len() != items.len() {
+            return Err(invalid(&format!("Send 1 to {MAX_BATCH} items per batch")));
+        }
+        let mut chars = 0;
+        for row in items {
+            item_envelope(&row.payload)?;
+            chars += row.payload.encode_utf16().count();
+        }
+        if chars > MAX_BATCH_CHARS {
+            return Err(invalid("This batch is too large"));
+        }
+        if state.items.values().any(|i| i.vault == vault.id && keys.contains(&i.key_id.as_str())) {
+            return Err(conflict());
+        }
+        let touched = state.touch(&vault);
+        let mut written = vec![Written { id: touched.id.clone(), version: touched.version }];
+        for row in items {
+            let id = state.id("item");
+            let item = ItemRecord {
+                id: id.clone(),
+                version: 1,
+                vault: touched.id.clone(),
+                key_id: row.key_id.clone(),
+                key_version,
+                payload: row.payload.clone(),
+            };
+            state.items.insert(id.clone(), item);
+            written.push(Written { id, version: 1 });
+        }
+        Ok(written)
     }
 }

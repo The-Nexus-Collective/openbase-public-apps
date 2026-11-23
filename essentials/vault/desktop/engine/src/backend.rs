@@ -119,6 +119,13 @@ pub struct RotateItem {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ImportRow {
+    pub key_id: String,
+    pub payload: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Written {
     pub id: String,
     pub version: u64,
@@ -139,6 +146,7 @@ pub trait VaultBackend: Send + Sync {
     fn rotate_items(&self, vault: &str, key_version: u64, items: &[RotateItem]) -> Result<Vec<Written>>;
     fn finish_rotation(&self, vault: &str, expected_version: u64, key_version: u64, encrypted_name: &str) -> Result<()>;
     fn abort_rotation(&self, vault: &str, expected_version: u64) -> Result<()>;
+    fn import_items(&self, vault: &str, expected_version: u64, key_version: u64, items: &[ImportRow]) -> Result<Vec<Written>>;
 }
 
 pub trait Actions: Send + Sync {
@@ -260,5 +268,10 @@ impl<A: Actions> VaultBackend for Server<A> {
 
     fn abort_rotation(&self, vault: &str, expected_version: u64) -> Result<()> {
         self.client.action("abortRotation", &json!({ "vault": vault, "expectedVersion": expected_version })).map(drop)
+    }
+
+    fn import_items(&self, vault: &str, expected_version: u64, key_version: u64, items: &[ImportRow]) -> Result<Vec<Written>> {
+        let input = json!({ "vault": vault, "expectedVersion": expected_version, "keyVersion": key_version, "items": items });
+        parse::<Results<_>>(self.client.action("importItems", &input)?).map(|out| out.results)
     }
 }

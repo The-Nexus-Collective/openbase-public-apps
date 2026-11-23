@@ -114,6 +114,17 @@ describe.skipIf(!isOpenBaseTestRun() || !!missing)('Vault for Mac engine against
     expect(Object.keys(made.rotated.items)).toHaveLength(95)
     await opened(owner, theirs, made.granted, 1, mine.publicKey)
     await opened(owner, theirs, made.rotated, 2, mine.publicKey)
+    const imported = JSON.parse(readFileSync(`${out}.import`, 'utf8')) as { id: string; name: string }
+    const expected = (JSON.parse(readFileSync(fileURLToPath(new URL('../desktop/vectors/onepux.json', import.meta.url)), 'utf8')) as { cases: Array<{ includeArchived: boolean; vaults: Array<{ name: string; items: Array<{ content: unknown }> }> }> }).cases.find((c) => !c.includeArchived)!.vaults[0]!
+    let page = await call(() => me.action<Page>('listItems', { vault: imported.id, limit: 50 }))
+    const records = [...page.items]
+    while (page.next) { const after = page.next; page = await call(() => me.action<Page>('listItems', { vault: imported.id, limit: 50, after })); records.push(...page.items) }
+    expect(grantedLabel(mine, page.vault, page.grants, page.senderPublicKey)?.name).toBe(expected.name)
+    const importKey = mine.accept(JSON.parse(page.grants[0]!.wrappedKey) as KeyGrant, mine.publicKey, { vaultId: page.vault.keyId, keyVersion: 1, recipientId: mine.personId })
+    locks.push(importKey)
+    const contents = records.map((r) => readContents(() => importKey.decrypt(JSON.parse(r.payload) as Ciphertext, { vaultId: page.vault.keyId, itemId: r.keyId, keyVersion: 1, revision: r.version })))
+    const byTitle = (a: unknown, b: unknown) => (a as { title: string }).title.localeCompare((b as { title: string }).title)
+    expect(contents.sort(byTitle)).toEqual(expected.items.map((i) => i.content).sort(byTitle))
     const vault = (await call(() => owner.collection('vaults').get(made.rotated.id)))!
     expect({ editors: vault.editors, viewers: vault.viewers, rotationRequired: vault.rotationRequired }).toEqual({ editors: [], viewers: [theirs.personId], rotationRequired: false })
   }, 25 * 60_000)

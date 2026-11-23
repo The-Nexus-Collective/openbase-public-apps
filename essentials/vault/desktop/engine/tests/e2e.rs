@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use vault_engine::{
     Access, Actions, Contents, DEFAULT_IDLE, Device, DeviceStore, Error, Http, Identity, MonotonicClock, Report, Role, Rotation, Scope, Secret,
-    Server, Session, Slot, Store, VaultAvatar, VaultBackend, VaultError, VaultLabel, VaultRecord, Vaults, parse_contents, public_key_fingerprint,
+    Server, Session, Slot, Store, VaultAvatar, VaultBackend, VaultError, VaultLabel, VaultRecord, Vaults, default_targets, parse_contents,
+    parse_onepux, public_key_fingerprint,
 };
 use zeroize::Zeroizing;
 
@@ -264,4 +265,24 @@ fn the_mac_creates_shares_and_rotates_vaults_the_web_opens() {
 
     let out = serde_json::to_vec(&Out { granted, rotated }).unwrap();
     std::fs::write(env("VAULT_E2E_OUT"), out).unwrap();
+}
+
+#[test]
+fn the_mac_imports_a_1password_export_the_web_reads() {
+    use base64::Engine;
+    let world = world();
+    let (mut session, mut vaults) = world.engine();
+    vaults.sync(&mut session).unwrap();
+    let vectors: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../vectors/onepux.json")).unwrap()).unwrap();
+    let archive = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(vectors["archive"].as_str().unwrap()).unwrap();
+    let parsed = parse_onepux(&archive, false).unwrap();
+    assert_eq!(default_targets(&parsed[..1], &vaults.import_targets(&mut session)), [None]);
+    let mut import = vaults.import_into(&mut session, None, &parsed[0]).unwrap();
+    while vaults.import_batch(&mut session, &mut import).unwrap() {}
+    assert_eq!((import.imported, import.already), (parsed[0].items.len(), 0));
+    let again = vaults.import_into(&mut session, Some(&import.vault), &parsed[0]).unwrap();
+    assert_eq!((again.total, again.already), (0, parsed[0].items.len()));
+    let out = json!({ "id": import.vault, "name": parsed[0].name });
+    std::fs::write(format!("{}.import", env("VAULT_E2E_OUT")), out.to_string()).unwrap();
 }

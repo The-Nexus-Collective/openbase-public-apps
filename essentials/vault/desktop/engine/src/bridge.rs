@@ -6,6 +6,7 @@ use zeroize::Zeroizing;
 
 use crate::admin::{self, Act};
 use crate::core::{self, Command, Input, Shared};
+use crate::importer::ImportAct;
 use crate::sealing::{VAULT_COLORS, VAULT_ICONS};
 use crate::watchtower::WatchtowerView;
 use crate::{crypto, totp};
@@ -289,6 +290,46 @@ pub struct ManageView {
     pub problem: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportSourceRow {
+    pub name: String,
+    pub items: u32,
+    pub skipped: u32,
+    pub shared: bool,
+    pub target: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportTargetRow {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SkippedRow {
+    pub title: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportReportRow {
+    pub name: String,
+    pub imported: u32,
+    pub already: u32,
+    pub shared: bool,
+    pub skipped: Vec<SkippedRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportView {
+    pub sources: Vec<ImportSourceRow>,
+    pub targets: Vec<ImportTargetRow>,
+    pub progress: Option<String>,
+    pub reports: Vec<ImportReportRow>,
+    pub running: bool,
+    pub problem: Option<String>,
+}
+
 #[uniffi::export(callback_interface)]
 pub trait Listener: Send + Sync {
     fn changed(&self);
@@ -497,6 +538,26 @@ impl Engine {
 
     pub fn abort_rotation(&self) {
         self.send(Command::Manage(Act::Abort));
+    }
+
+    pub fn importing(&self) -> Option<ImportView> {
+        self.shared.views().importing.clone()
+    }
+
+    pub fn import_file(&self, bytes: Vec<u8>, include_archived: bool) {
+        self.send(Command::Import(ImportAct::File(Zeroizing::new(bytes), include_archived)));
+    }
+
+    pub fn set_import_target(&self, index: u32, target: Option<String>) {
+        self.send(Command::Import(ImportAct::Target(index as usize, target)));
+    }
+
+    pub fn start_import(&self) {
+        self.send(Command::Import(ImportAct::Start));
+    }
+
+    pub fn close_import(&self) {
+        self.send(Command::Import(ImportAct::Close));
     }
 }
 

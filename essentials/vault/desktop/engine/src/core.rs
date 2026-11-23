@@ -11,11 +11,12 @@ use zeroize::Zeroizing;
 use crate::admin::{self, Act, Admin, Context};
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
-    AccountView, Config, Draft, EditorView, Field, FieldDraft, FieldView, ItemKind, ItemRow, ItemView, LinkView, Listener, LockState, ManageView,
-    OneTimeCode, Phase, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, VaultRow, VaultStatus, WorkspaceView,
+    AccountView, Config, Draft, EditorView, Field, FieldDraft, FieldView, ImportView, ItemKind, ItemRow, ItemView, LinkView, Listener, LockState,
+    ManageView, OneTimeCode, Phase, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, VaultRow, VaultStatus, WorkspaceView,
 };
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
+use crate::importer::{ImportAct, Importer};
 use crate::item::{Contents, Kind};
 use crate::local::Local;
 use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
@@ -53,6 +54,7 @@ pub enum Command {
     Idle(Duration),
     Prefill(Box<Draft>),
     Manage(Act),
+    Import(ImportAct),
 }
 
 pub enum Input {
@@ -68,6 +70,7 @@ pub struct Views {
     pub quick: QuickView,
     pub watchtower: WatchtowerView,
     pub manage: Option<ManageView>,
+    pub importing: Option<ImportView>,
     pub notice: Option<String>,
 }
 
@@ -79,6 +82,7 @@ impl Default for Views {
             quick: QuickView::default(),
             watchtower: WatchtowerView::default(),
             manage: None,
+            importing: None,
             notice: None,
         }
     }
@@ -332,6 +336,7 @@ struct Space {
     totp: Option<Totp>,
     editor: Option<EditorView>,
     admin: Admin,
+    importer: Importer,
 }
 
 impl Space {
@@ -602,8 +607,24 @@ impl Space {
         self.admin.view(&mut Context { vaults: &mut self.vaults, session, client: &self.client, names: &mut self.owners })
     }
 
+    fn import(&mut self, act: ImportAct) -> bool {
+        let Some(session) = self.session.as_mut() else {
+            self.importer.stop();
+            return false;
+        };
+        let again = self.importer.run(act, &mut self.vaults, session);
+        self.reopen();
+        again
+    }
+
+    fn import_view(&mut self) -> Option<ImportView> {
+        let session = self.session.as_mut()?;
+        self.importer.with_targets(&mut self.vaults, session)
+    }
+
     fn lock(&mut self) {
         self.admin.stop();
+        self.importer.stop();
         if let Some(mut session) = self.session.take() {
             session.lock();
         }
@@ -824,6 +845,7 @@ impl Core {
             totp: None,
             editor: None,
             admin: Admin::default(),
+            importer: Importer::default(),
         })
     }
 
@@ -962,19 +984,8 @@ impl Core {
                     self.say(e);
                 }
             }
-            Command::Manage(act) => {
-                let step = matches!(act, Act::Step);
-                if step && !self.space().is_some_and(|space| space.admin.running()) {
-                    return;
-                }
-                let Some(outcome) = self.space().map(|space| space.manage(act)) else { return };
-                if outcome.again {
-                    let _ = self.inbox.send(Input::Cmd(Command::Manage(Act::Step)));
-                }
-                if let Some(problem) = outcome.problem {
-                    self.say(problem);
-                }
-            }
+            Command::Manage(act) => self.manage(act),
+            Command::Import(act) => self.import(act),
             Command::Quick(query) => {
                 if query.is_some() {
                     for space in self.spaces.values_mut() {
@@ -1023,6 +1034,28 @@ impl Core {
             space.assess(&self.watch, tenant, &mut assessed);
         }
         self.watchtower = self.watch.view(assessed);
+    }
+
+    fn manage(&mut self, act: Act) {
+        if matches!(act, Act::Step) && !self.space().is_some_and(|space| space.admin.running()) {
+            return;
+        }
+        let Some(outcome) = self.space().map(|space| space.manage(act)) else { return };
+        if outcome.again {
+            let _ = self.inbox.send(Input::Cmd(Command::Manage(Act::Step)));
+        }
+        if let Some(problem) = outcome.problem {
+            self.say(problem);
+        }
+    }
+
+    fn import(&mut self, act: ImportAct) {
+        if matches!(act, ImportAct::Step) && !self.space().is_some_and(|space| space.importer.running()) {
+            return;
+        }
+        if self.space().is_some_and(|space| space.import(act)) {
+            let _ = self.inbox.send(Input::Cmd(Command::Import(ImportAct::Step)));
+        }
     }
 
     fn space_for(&mut self, workspace: Option<String>) -> Option<&mut Space> {
@@ -1193,18 +1226,21 @@ impl Core {
         let screen = self.screen();
         let quick = self.quick_view();
         let manage = self.space().and_then(Space::manage_view);
+        let importing = self.space().and_then(Space::import_view);
         let changed = {
             let mut views = self.shared.views();
             let changed = views.account != account
                 || views.screen != screen
                 || views.quick != quick
                 || views.watchtower != self.watchtower
-                || views.manage != manage;
+                || views.manage != manage
+                || views.importing != importing;
             views.account = account;
             views.screen = screen;
             views.quick = quick;
             views.watchtower = self.watchtower.clone();
             views.manage = manage;
+            views.importing = importing;
             changed
         };
         if (changed || self.notify)

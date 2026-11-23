@@ -11,6 +11,10 @@ mod device;
 mod fake;
 #[cfg(feature = "e2e")]
 mod http;
+mod import;
+#[cfg(test)]
+mod import_tests;
+mod importer;
 mod item;
 #[cfg(target_os = "macos")]
 mod keychain;
@@ -18,6 +22,7 @@ mod local;
 mod manage;
 #[cfg(test)]
 mod manage_tests;
+mod onepux;
 mod sealing;
 mod session;
 #[cfg(test)]
@@ -39,8 +44,8 @@ mod watchtower_tests;
 uniffi::setup_scaffolding!();
 
 pub use crate::backend::{
-    Actions, CreateVault, GrantAccess, GrantRecord, ItemRecord, ItemsPage, NextGrant, RotateItem, SaveItem, Server, VaultBackend, VaultGrants,
-    VaultRecord, Written,
+    Actions, CreateVault, GrantAccess, GrantRecord, ImportRow, ItemRecord, ItemsPage, NextGrant, RotateItem, SaveItem, Server, VaultBackend,
+    VaultGrants, VaultRecord, Written,
 };
 pub use crate::crypto::{
     CIPHERTEXT_FORMAT, Ciphertext, Error, GRANT_FORMAT, GrantContext, Identity, ItemContext, KeyGrant, LockedProfile, MAX_ITEM_BYTES, PROFILE_FORMAT,
@@ -49,10 +54,12 @@ pub use crate::crypto::{
 pub use crate::device::{Access, Device, DeviceStore, Grant, Scope, Slot, VaultAccess};
 #[cfg(feature = "e2e")]
 pub use crate::http::Http;
+pub use crate::import::{Import, Target, default_targets};
 pub use crate::item::{Contents, Field, Kind, Link, MAX_ITEM_TEXT, Section, parse_contents, read_contents};
 #[cfg(target_os = "macos")]
 pub use crate::keychain::Keychain;
 pub use crate::manage::{MAX_MEMBERS, Member, PersonKey, Role, Rotation, Settings};
+pub use crate::onepux::{ImportError, MAX_EXPORT_BYTES, ParsedItem, ParsedVault, Skipped, parse_onepux};
 pub use crate::sealing::{
     MAX_BATCH, MAX_BATCH_CHARS, VAULT_COLORS, VAULT_ICONS, VaultAvatar, VaultLabel, default_avatar, name_context, read_label, seal, seal_label,
 };

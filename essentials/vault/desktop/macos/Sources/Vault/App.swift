@@ -22,6 +22,8 @@ struct VaultApp: App {
                 Button("New Vault …") { model.creatingVault = true }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                     .disabled(model.screen.state != .unlocked)
+                Button("Import from 1Password …") { model.importShown = true }
+                    .disabled(model.screen.state != .unlocked)
                 Button("Lock") { model.engine.lock() }
                     .keyboardShortcut("l", modifiers: .command)
                     .disabled(model.screen.state != .unlocked)

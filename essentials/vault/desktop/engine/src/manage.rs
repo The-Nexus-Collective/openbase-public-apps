@@ -3,7 +3,7 @@ use openbase_desktop::ApiError;
 use crate::backend::{CreateVault, GrantAccess, ItemRecord, NextGrant, RotateItem, VaultRecord, Written};
 use crate::crypto::{Ciphertext, Error, GrantContext, ItemContext, VaultKey, public_key_fingerprint, random_uuid};
 use crate::device::{Access, DeviceStore};
-use crate::sealing::{MAX_BATCH, MAX_BATCH_CHARS, VaultLabel, name_context, seal_label};
+use crate::sealing::{MAX_BATCH, MAX_BATCH_CHARS, VaultAvatar, VaultLabel, default_avatar, name_context, seal_label};
 use crate::session::Session;
 use crate::vaults::{Entry, Opened, VaultError, Vaults};
 
@@ -151,9 +151,18 @@ impl<S: DeviceStore> Vaults<S> {
     }
 
     pub fn create_vault(&mut self, session: &mut Session, wanted: &VaultLabel) -> Result<String, VaultError> {
+        self.create_labelled(session, &wanted.name, Some(&wanted.avatar))
+    }
+
+    pub(crate) fn create_named(&mut self, session: &mut Session, name: &str) -> Result<String, VaultError> {
+        self.create_labelled(session, name, None)
+    }
+
+    fn create_labelled(&mut self, session: &mut Session, name: &str, avatar: Option<&VaultAvatar>) -> Result<String, VaultError> {
         session.touch()?;
-        let label = label(&wanted.name, wanted)?;
         let key_id = random_uuid()?;
+        let avatar = avatar.cloned().unwrap_or_else(|| default_avatar(&key_id));
+        let label = label(name, &VaultLabel { name: name.into(), avatar })?;
         let key = VaultKey::create(&key_id, 1)?;
         let encrypted_name = json(&seal_label(&key, &label, &name_context(&key_id, 1))?)?;
         let identity = session.identity()?;
