@@ -248,7 +248,6 @@ pub struct MessageView {
     pub deleted: bool,
     pub pinned: bool,
     pub mine: bool,
-    pub mentions_me: bool,
     /// A notice of the conversation (joined, topic changed) rather than something written.
     pub notice: bool,
     pub marked: bool,
@@ -775,7 +774,6 @@ pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date
         deleted,
         pinned: m.pinned.unwrap_or(false),
         mine: m.author == ctx.me,
-        mentions_me: m.mentions(ctx.me) && m.author != ctx.me,
         notice: m.kind != "message" && m.kind != "meeting" && !m.kind.is_empty(),
         marked: false,
         delivery: Delivery::Delivered,
@@ -822,7 +820,6 @@ fn pending(ctx: &Ctx, p: &Pending) -> MessageView {
         deleted: false,
         pinned: false,
         mine: true,
-        mentions_me: false,
         notice: false,
         marked: false,
         delivery: match &p.state {

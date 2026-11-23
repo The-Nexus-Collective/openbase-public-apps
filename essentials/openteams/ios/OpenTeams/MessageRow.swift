@@ -52,7 +52,6 @@ struct MessageRow: View {
     @ViewBuilder private var background: some View {
         if failed { Color.red.opacity(0.07) }
         else if message.marked { Color.yellow.opacity(0.2) }
-        else if message.mentionsMe { Color.yellow.opacity(0.09) }
         else { Color.clear }
     }
 

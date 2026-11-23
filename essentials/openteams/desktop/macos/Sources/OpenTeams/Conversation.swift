@@ -538,7 +538,6 @@ struct MessageRow: View, Equatable {
         Group {
             if failed { Color.red.opacity(0.07) }
             else if message.marked { Color.yellow.opacity(0.18) }
-            else if message.mentionsMe { Color.yellow.opacity(0.08) }
             else if hover { Color.primary.opacity(0.04) }
             else { Color.clear }
         }

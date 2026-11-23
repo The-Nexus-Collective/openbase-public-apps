@@ -137,7 +137,6 @@ internal sealed class MessageRow : UserControl
     {
         if (m.Delivery is Delivery.Failed) return new SolidColorBrush(Color.FromArgb(20, 0xE0, 0x1E, 0x1E));
         if (m.Marked) return new SolidColorBrush(Color.FromArgb(48, 250, 204, 21));
-        if (m.MentionsMe) return new SolidColorBrush(Color.FromArgb(22, 250, 204, 21));
         return hover ? Ui.Subtle : new SolidColorBrush(Colors.Transparent);
     }
 
