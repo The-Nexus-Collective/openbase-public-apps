@@ -29,6 +29,7 @@ struct Composer: View {
     @State private var editor = EditorHandle()
     /// A kept draft fades in when its conversation opens again.
     @State private var shown = 1.0
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -74,7 +75,7 @@ struct Composer: View {
                         withAnimation(.snappy(duration: 0.15)) { formatting.toggle() }
                         editor.focus()
                     }
-                    ComposerButton(symbol: "face.smiling", help: L("Emoji")) { picking = true }
+                    ComposerButton(symbol: smileySymbol(scheme), help: L("Emoji")) { picking = true }
                         .popover(isPresented: $picking, arrowEdge: .top) {
                             EmojiPicker { emoji in
                                 picking = false

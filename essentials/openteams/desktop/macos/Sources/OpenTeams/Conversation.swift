@@ -628,15 +628,17 @@ struct Toolbar: View {
     let isRoot: Bool
     let edit: () -> Void
     @Binding var picking: Bool
+    @Environment(\.colorScheme) private var scheme
+    @State private var overMore = false
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(quickReactions().prefix(3), id: \.self) { emoji in
-                ToolButton(help: L("React with %@", emoji)) { Text(emoji).font(.system(size: 14)) } action: {
+                ToolButton(help: L("React with %@", emoji)) { Text(emoji) } action: {
                     model.engine.react(message: message.id, emoji: emoji)
                 }
             }
-            ToolButton(help: L("Add reaction")) { Image(systemName: "face.smiling") } action: { picking = true }
+            ToolButton(help: L("Add reaction")) { Image(systemName: smileySymbol(scheme)) } action: { picking = true }
                 .popover(isPresented: $picking, arrowEdge: .top) {
                     EmojiPicker { emoji in
                         model.engine.react(message: message.id, emoji: emoji)
@@ -663,11 +665,14 @@ struct Toolbar: View {
                     Button(L("Delete"), role: .destructive) { model.engine.delete(message: message.id) }
                 }
             } label: {
-                Image(systemName: "ellipsis").frame(width: 28, height: 26)
+                ToolLabel(hover: overMore) { Image(systemName: "ellipsis") }
             }
-            .menuStyle(.borderlessButton)
+            // A plain button draws the label as it is; the borderless menu drew its own, smaller and bolder dots.
+            .menuStyle(.button)
+            .buttonStyle(.plain)
             .menuIndicator(.hidden)
             .fixedSize()
+            .onHover { overMore = $0 }
         }
         .padding(2)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -683,15 +688,33 @@ struct ToolButton<Label: View>: View {
     @State private var hover = false
 
     var body: some View {
-        Button(action: action) {
-            label()
-                .frame(width: 28, height: 26)
-                .background(hover ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .help(help)
+        Button(action: action) { ToolLabel(hover: hover, label: label) }
+            .buttonStyle(.plain)
+            .onHover { hover = $0 }
+            .help(help)
     }
+}
+
+/// How one action of the message toolbar is drawn: the emoji in colour, every symbol as an outline
+/// of one size and weight, grey until the pointer is over it.
+struct ToolLabel<Label: View>: View {
+    let hover: Bool
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        label()
+            .font(.system(size: 14, weight: .medium))
+            .foregroundStyle(hover ? .primary : .secondary)
+            .frame(width: 28, height: 26)
+            .background(hover ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+    }
+}
+
+/// The smiley as an outline. In the dark the system draws `face.smiling` filled and its inverse as
+/// the outline, so next to the other outlined symbols the name follows the colour scheme.
+func smileySymbol(_ scheme: ColorScheme) -> String {
+    scheme == .dark ? "face.smiling.inverse" : "face.smiling"
 }
 
 struct Reactions: View {
