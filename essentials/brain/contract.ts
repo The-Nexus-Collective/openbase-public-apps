@@ -105,13 +105,16 @@ export const knowledgeContract: ContractDefinition = {
     },
     correct: {
       description:
-        'Corrects what a page says: the correction is handed in like any knowledge and rewrites the page where it contradicts it. Name the page by its ref or its title, not both; the holder refuses either both or neither. `supersedes` quotes the claim it replaces, `sources` are http(s) addresses backing it.',
+        'Corrects what a page says: the correction is handed in like any knowledge and rewrites the page where it contradicts it. Name the page by its ref or its title, not both; the holder refuses either both or neither. `private` true keeps it to pages only the person reads, false to shared pages. `supersedes` quotes the claim it replaces, `sources` are http(s) addresses backing it.',
       input: {
         type: 'object',
         properties: {
           page: {
             type: 'string',
             ref: 'knowledge@1',
+          },
+          private: {
+            type: 'boolean',
           },
           title: {
             type: 'string',

@@ -431,7 +431,9 @@ const ingestContribution = defineTrigger(
   { on: { collection: 'contributions', event: 'created' }, as: 'actor', description: 'Sorts new knowledge onto the pages' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    await ingest(ctx, event.recordId)
+    await ingest(ctx, event.recordId).catch((err: unknown) => {
+      if (!(err instanceof OpenBaseError && err.issues?.includes('page_gone'))) throw err
+    })
   },
 )
 

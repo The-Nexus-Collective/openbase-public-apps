@@ -124,7 +124,7 @@ export async function scopeOf(ctx: Ctx, of: { metadata?: Record<string, unknown>
   const pageId = typeof of.metadata?.pageId === 'string' ? of.metadata.pageId : null
   if (pageId) {
     const target = await pageById(ctx, pageId)
-    if (!target) throw refused('page_gone', 'The page this was aimed at is gone; hand it in again')
+    if (!target) throw refused('page_gone', 'The page this was aimed at no longer exists in this Brain, so it is not sorted in')
     return target.shared ? { kind: 'shared' } : { kind: 'private', person: target.privateOf[0] ?? ctx.user.id }
   }
   return of.metadata?.private === true || of.adminVisible === false ? { kind: 'private', person: ctx.user.id } : { kind: 'shared' }
@@ -763,10 +763,15 @@ export async function findPage(ctx: Ctx, by: { page?: string | null; title?: str
   if (by.page) return side(await pageById(ctx, by.page))
   const title = by.title?.trim()
   if (!title) return null
+  const bySlug = side(await pageBySlug(ctx, cleanSlug(title)))
+  if (bySlug && (!bySlug.shared || by.private === false)) return bySlug
+  const titled = (await ctx.db.collection('topics').list({ where: { title, status: 'active' }, limit: 20 })).map(pageState).map(side)
+  const own = titled.find((p) => p && !p.shared)
+  if (own) return own
+  if (bySlug) return bySlug
   const wanted = normalizeAlias(title)
   const active = (await ctx.db.collection('topics').list({ where: { status: 'active' }, limit: 500 })).map(pageState)
   const named = [
-    side(await pageBySlug(ctx, cleanSlug(title))),
     ...active.filter((p) => normalizeAlias(p.title) === wanted).map(side),
     ...active.filter((p) => p.aliases.some((a) => normalizeAlias(a) === wanted)).map(side),
   ].filter((p): p is PageState => p !== null)
