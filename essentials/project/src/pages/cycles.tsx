@@ -64,6 +64,7 @@ export function CyclesPage({ params }: { params: Record<string, string> }) {
     <Page
       title={t('cycles')}
       subtitle={space.name}
+      breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }]}
       icon="calendar"
       onRefresh={list.refresh}
       views={[...CYCLE_STATUSES.map((s) => ({ value: s as string, label: t(STATUS_KEYS[s]) })), { value: 'archived', label: t('archivedCycles') }]}
@@ -207,6 +208,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
     <Page
       title={cycle.name}
       subtitle={`${space.name} · ${dates(cycle, t)}`}
+      breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }, { label: t('cycles'), path: `/spaces/${space.id}/cycles` }]}
       icon="calendar"
       onRefresh={detail.refresh}
       actions={

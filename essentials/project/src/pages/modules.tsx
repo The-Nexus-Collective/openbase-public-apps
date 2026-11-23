@@ -70,6 +70,7 @@ export function ModulesPage({ params }: { params: Record<string, string> }) {
     <Page
       title={t('modules')}
       subtitle={space?.name}
+      breadcrumbs={space ? [{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }] : undefined}
       views={[{ value: 'open', label: t('active') }, { value: 'archived', label: t('archivedTasks') }]}
       view={archived ? 'archived' : 'open'}
       onViewChange={(v) => setArchived(v === 'archived')}
@@ -110,6 +111,7 @@ export function ModulePage({ params }: { params: Record<string, string> }) {
     <Page
       title={m.name}
       subtitle={d.space.name}
+      breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: d.space.name, path: `/spaces/${d.space.id}` }, { label: t('modules'), path: `/spaces/${d.space.id}/modules` }]}
       onRefresh={data.refresh}
       actions={
         locked ? null : (

@@ -209,7 +209,7 @@ export function SpaceSettingsPage({ params }: { params: Record<string, string> }
   const admin = !!me && (space.owners.includes(me) || mine[0]?.role === 'admin')
   const changed = (name !== null && name !== space.name) || (description !== null && description !== (space.description ?? ''))
   return (
-    <Page title={t('settings')} subtitle={space.name}>
+    <Page title={t('settings')} subtitle={space.name} breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }]}>
       {!admin ? <Banner tone="info">{t('onlyAdmins')}</Banner> : null}
       {admin ? (
         <Section title={t('general')}>

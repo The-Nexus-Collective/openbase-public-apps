@@ -215,7 +215,7 @@ export function TaskPage({ params }: { params: Record<string, string> }) {
     return <Page title={t('task')}>{task.loading ? null : <EmptyState icon="search" title={t('notFound')} description={t('notFoundText')} />}</Page>
   }
   return (
-    <Page title={detail.task.title} subtitle={`${detail.key} · ${detail.stage.name}`} onRefresh={task.refresh} actions={<TaskMenu detail={detail} onGone={() => navigate(`/spaces/${detail.space.id}`)} />}>
+    <Page title={detail.task.title} subtitle={`${detail.key} · ${detail.stage.name}`} breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: detail.space.name, path: `/spaces/${detail.space.id}` }, { label: detail.key }]} onRefresh={task.refresh} actions={<TaskMenu detail={detail} onGone={() => navigate(`/spaces/${detail.space.id}`)} />}>
       <TaskBody detail={detail} />
     </Page>
   )

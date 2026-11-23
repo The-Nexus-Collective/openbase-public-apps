@@ -33,6 +33,7 @@ export function IntakePage({ params }: { params: Record<string, string> }) {
     <Page
       title={t('intake')}
       subtitle={space?.name}
+      breadcrumbs={space ? [{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }] : undefined}
       views={INTAKE_STATUSES.map((s) => ({ value: s, label: t(STATUS_KEYS[s]) }))}
       view={status}
       onViewChange={(v) => setStatus(v as IntakeStatus)}
