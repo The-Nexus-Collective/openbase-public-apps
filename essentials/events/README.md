@@ -89,6 +89,12 @@ renderer and takes desktop and mobile screenshots (needs Chrome).
 Organizer actions are for workspace admins and people with the `organizer`
 role (admins hold it from the start).
 
+`ask`, `addPicture`, `point` and `restore` declare themselves `reversible`:
+they only add a new version, picture or pointer and change nothing guests
+see, so the assistant runs them without asking first, also after reading an
+attached file. Only `goLive` puts a version in front of guests, and the
+assistant asks before it when outside content is in the thread.
+
 ## Seats and the waiting list
 
 A seat is confirmed only together with a change of its ticket, against the

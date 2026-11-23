@@ -192,6 +192,7 @@ const ask = defineAction(
     description:
       "Gives the designer agent of an event's public page a request in plain words (look, wording, sections, questions for guests, which pictures to use or make). It makes a new version of the page in the background, within about two minutes, aimed at the element the organizer points at in the editor.",
     effect: 'write',
+    reversible: true,
     input: {
       event: f.string({ required: true, maxLength: 40, description: 'Id of the event.' }),
       instruction: f.text({ required: true, maxLength: 4_000, description: "The organizer's request, in their words and with everything they said about it." }),
@@ -255,6 +256,7 @@ const addPicture = defineAction(
   {
     description: "Adds a picture to an event, e.g. one the organizer attached or one made for it, so the designer can use it on the page. Say what it shows; the designer reads that.",
     effect: 'write',
+    reversible: true,
     input: {
       event: f.string({ required: true, maxLength: 40, description: 'Id of the event.' }),
       picture: f.document({ required: true, formats: ['image'], label: 'Picture', description: 'The picture, as a stored file.' }),
@@ -280,6 +282,7 @@ const point = defineAction(
   {
     description: "Points at an element of an event's page, as clicking it in the editor's preview does, or stops pointing; the next request to the designer aims at it.",
     effect: 'write',
+    reversible: true,
     input: {
       event: f.string({ required: true, maxLength: 40, description: 'Id of the event.' }),
       focus: f.string({ maxLength: 300, description: 'Path of the element, e.g. 0.2.1; empty to stop pointing.' }),
@@ -305,7 +308,7 @@ const point = defineAction(
 
 const restore = defineAction(
   app,
-  { description: 'Makes an earlier version of the page the newest one again', effect: 'write', input: { event: f.string({ required: true, maxLength: 40 }), version: f.number({ required: true, integer: true, min: 1 }) } },
+  { description: 'Makes an earlier version of the page the newest one again', effect: 'write', reversible: true, input: { event: f.string({ required: true, maxLength: 40 }), version: f.number({ required: true, integer: true, min: 1 }) } },
   async (input, ctx) => {
     await requireOrganizer(ctx)
     const [old] = await ctx.db.collection('designs').list({ where: { event: input.event, number: input.version }, limit: 1 })
