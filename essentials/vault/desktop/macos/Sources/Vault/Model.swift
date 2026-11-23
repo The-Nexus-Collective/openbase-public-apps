@@ -14,6 +14,9 @@ final class AppModel {
     var account: AccountView
     var screen: ScreenView
     var quick: QuickView
+    var watchtower: WatchtowerView
+    var breachCheck: Bool
+    var watch: WatchFilter?
     var notice: String?
     @ObservationIgnored private var quickAccess: QuickAccess?
     @ObservationIgnored var openMain: OpenWindowAction?
@@ -30,6 +33,9 @@ final class AppModel {
         account = engine.account()
         screen = engine.screen()
         quick = engine.quick()
+        watchtower = engine.watchtower()
+        breachCheck = Self.loadBreachCheck()
+        engine.setBreachCheck(enabled: breachCheck)
         bridge.model = self
         engine.listen(listener: bridge)
         observe()
@@ -73,6 +79,8 @@ final class AppModel {
         if self.screen != screen { self.screen = screen }
         let quick = engine.quick()
         if self.quick != quick { self.quick = quick }
+        let watchtower = engine.watchtower()
+        if self.watchtower != watchtower { self.watchtower = watchtower }
         if let text = engine.takeNotice() { say(text) }
     }
 

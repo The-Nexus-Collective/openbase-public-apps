@@ -6,11 +6,16 @@ struct VaultsPane: View {
 
     var body: some View {
         let selection = Binding<String?>(
-            get: { model.screen.selected },
-            set: { id in if let id, id != model.screen.selected { model.engine.selectVault(id: id) } }
+            get: { model.watch?.tag ?? model.screen.selected },
+            set: { id in
+                guard let id else { return }
+                model.watch = WatchFilter(tag: id)
+                if model.watch == nil, id != model.screen.selected { model.engine.selectVault(id: id) }
+            }
         )
         NavigationSplitView {
             List(selection: selection) {
+                WatchtowerSidebar()
                 Section("Vaults") {
                     ForEach(model.screen.vaults, id: \.id) { row in
                         VaultLabel(row: row).tag(row.id)
@@ -80,7 +85,9 @@ struct VaultContent: View {
     }
 
     var body: some View {
-        if !searching, let selected {
+        if !searching, let watch = model.watch {
+            WatchtowerList(filter: watch)
+        } else if !searching, let selected {
             switch selected.status {
             case .open:
                 ItemList(searching: false)
@@ -177,7 +184,10 @@ struct ItemDetail: View {
                     Text("Open this item in Vault in the browser to see the rest.").foregroundStyle(.secondary)
                 }
             } header: {
-                Text(item.title).font(.title2.weight(.semibold)).textCase(nil)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.title).font(.title2.weight(.semibold)).textCase(nil)
+                    WatchtowerBadges(item: item)
+                }
             }
             ForEach(item.sections, id: \.index) { section in
                 Section(section.title) {

@@ -60,3 +60,11 @@ Regenerate the TS files with `VAULT_WRITE_VECTORS=1 npx vitest run tests/unit/ve
 - **fingerprints**: the fingerprint is the unkeyed BLAKE2b-256 hex digest of the public key.
 
 Associated data for items and names is `JSON.stringify(["vault-item-v1", vaultId, itemId, keyVersion, revision])`. For grants it is `JSON.stringify(["vault-grant-v1", vaultId, keyVersion, recipientId, senderPublicKey, recipientPublicKey])`, and it is appended to the 32-byte key inside the `crypto_box` plaintext.
+
+## `strength.json`
+
+```
+{ "format": "vault-strength-v1", "cases": [{ password, score, label }] }
+```
+
+The password strength table both clients must agree on. TS checks `passwordStrength` against it in `tests/unit/strength-vectors.test.ts`; Rust checks `strength::score` in `engine/src/watchtower_tests.rs`. Vault for Mac's Watchtower calls a login password weak when its score is below 2 (`Too short` or `Weak`).

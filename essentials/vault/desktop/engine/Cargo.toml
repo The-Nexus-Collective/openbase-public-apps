@@ -40,13 +40,13 @@ sha2 = "0.10"
 subtle = "2"
 uniffi = "0.32"
 url = "2"
-ureq = { version = "2", default-features = false, features = ["json"], optional = true }
+ureq = { version = "2", default-features = false, features = ["json"] }
 x25519-dalek = "2"
 zeroize = "1"
 
 [features]
 bindgen = ["uniffi/cli"]
-e2e = ["dep:ureq"]
+e2e = []
 
 [[test]]
 name = "e2e"

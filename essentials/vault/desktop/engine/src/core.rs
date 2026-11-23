@@ -21,6 +21,7 @@ use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
 use crate::store::Store;
 use crate::totp::{self, Totp};
 use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults};
+use crate::watchtower::{Assessed, Pwned, WatchRow, Watchtower, WatchtowerView};
 
 const CANCELLED: i32 = -128;
 const QUICK_ROWS: usize = 100;
@@ -47,11 +48,13 @@ pub enum Command {
     CancelEdit,
     Delete(String, String),
     Quick(Option<String>),
+    BreachCheck(bool),
 }
 
 pub enum Input {
     Cmd(Command),
     SignedIn(Result<(), String>),
+    Range(String, Option<String>),
     Quit,
 }
 
@@ -59,6 +62,7 @@ pub struct Views {
     pub account: AccountView,
     pub screen: ScreenView,
     pub quick: QuickView,
+    pub watchtower: WatchtowerView,
     pub notice: Option<String>,
 }
 
@@ -68,6 +72,7 @@ impl Default for Views {
             account: AccountView { phase: Phase::Starting, person: None, workspaces: Vec::new(), current: None },
             screen: screen(LockState::Loading),
             quick: QuickView::default(),
+            watchtower: WatchtowerView::default(),
             notice: None,
         }
     }
@@ -537,6 +542,24 @@ impl Space {
             .collect()
     }
 
+    fn assess(&mut self, watch: &Watchtower, tenant: &str, out: &mut Vec<Assessed>) {
+        let Some(session) = self.session.as_mut() else { return };
+        let names: BTreeMap<String, String> = self.vaults.vaults(session).into_iter().map(|v| (v.id, v.name)).collect();
+        out.extend(self.vaults.logins(session).into_iter().filter_map(|(listed, contents)| {
+            let row = WatchRow {
+                workspace: tenant.into(),
+                vault_name: names.get(&listed.vault).cloned().unwrap_or_default(),
+                vault: listed.vault,
+                id: listed.item,
+                title: listed.title,
+                detail: listed.detail,
+                count: 0,
+                group: 0,
+            };
+            watch.assess(row, contents)
+        }));
+    }
+
     fn confirm(&mut self, vault: &str) -> Result<(), String> {
         let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
         match self.vaults.confirm(session, vault) {
@@ -625,6 +648,8 @@ struct Core {
     spaces: BTreeMap<String, Space>,
     quick: Option<String>,
     notify: bool,
+    watch: Watchtower,
+    watchtower: WatchtowerView,
 }
 
 pub fn spawn(config: Config, inbox: Sender<Input>, rx: Receiver<Input>, shared: Arc<Shared>) {
@@ -657,6 +682,10 @@ impl Core {
     fn new(config: Config, inbox: Sender<Input>, shared: Arc<Shared>) -> Core {
         let desktop = config.origin.as_deref().map_or_else(Desktop::load, Desktop::for_origin);
         let store = store_path(&config.data_dir, desktop.api().origin());
+        let ranges = inbox.clone();
+        let done = Arc::new(move |prefix, body| {
+            let _ = ranges.send(Input::Range(prefix, body));
+        });
         Core {
             shared,
             inbox,
@@ -671,6 +700,8 @@ impl Core {
             spaces: BTreeMap::new(),
             quick: None,
             notify: false,
+            watch: Watchtower::new(Arc::new(Pwned::new()), done),
+            watchtower: WatchtowerView::default(),
         }
     }
 
@@ -771,7 +802,26 @@ impl Core {
 
     fn handle(&mut self, input: Input) {
         match input {
-            Input::Cmd(command) => self.command(command),
+            Input::Cmd(command) => {
+                let recheck = matches!(
+                    command,
+                    Command::Lock
+                        | Command::Save(_)
+                        | Command::Delete(..)
+                        | Command::Confirm(_)
+                        | Command::SignOut
+                        | Command::Wake
+                        | Command::BreachCheck(_)
+                );
+                self.command(command);
+                if recheck {
+                    self.recheck(true);
+                }
+            }
+            Input::Range(prefix, body) => {
+                self.watch.received(prefix, body);
+                self.recheck(false);
+            }
             Input::SignedIn(Ok(())) => self.signed_in(),
             Input::SignedIn(Err(e)) => {
                 self.phase = Phase::SignedOut;
@@ -889,7 +939,22 @@ impl Core {
                 }
                 self.quick = query;
             }
+            Command::BreachCheck(enabled) => self.watch.enabled = enabled,
         }
+    }
+
+    fn recheck(&mut self, retry: bool) {
+        if !self.spaces.values().any(|space| space.session.is_some()) {
+            self.watch.clear();
+        }
+        if retry {
+            self.watch.retry();
+        }
+        let mut assessed = Vec::new();
+        for (tenant, space) in &mut self.spaces {
+            space.assess(&self.watch, tenant, &mut assessed);
+        }
+        self.watchtower = self.watch.view(assessed);
     }
 
     fn space_for(&mut self, workspace: Option<String>) -> Option<&mut Space> {
@@ -1006,20 +1071,27 @@ impl Core {
         space.state = LockState::Unlocked;
         space.cached();
         space.syncing = true;
+        self.recheck(true);
         self.publish();
         let Some(space) = self.spaces.get_mut(tenant) else { return };
         let synced = space.sync();
         space.syncing = false;
+        self.recheck(false);
         if let Err(e) = synced {
             self.say(format!("{e} Showing the copy on this Mac."));
         }
     }
 
     fn tick(&mut self) {
+        let mut locked = false;
         for space in self.spaces.values_mut() {
             if space.session.as_mut().is_some_and(Session::locked) {
                 space.lock();
+                locked = true;
             }
+        }
+        if locked {
+            self.recheck(false);
         }
     }
 
@@ -1054,10 +1126,11 @@ impl Core {
         let quick = self.quick_view();
         let changed = {
             let mut views = self.shared.views();
-            let changed = views.account != account || views.screen != screen || views.quick != quick;
+            let changed = views.account != account || views.screen != screen || views.quick != quick || views.watchtower != self.watchtower;
             views.account = account;
             views.screen = screen;
             views.quick = quick;
+            views.watchtower = self.watchtower.clone();
             changed
         };
         if (changed || self.notify)

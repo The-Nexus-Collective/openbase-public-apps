@@ -19,6 +19,7 @@ mod session;
 #[cfg(test)]
 mod session_tests;
 mod store;
+mod strength;
 #[cfg(test)]
 mod tests;
 mod totp;
@@ -27,6 +28,9 @@ mod totp_tests;
 mod vaults;
 #[cfg(test)]
 mod vaults_tests;
+mod watchtower;
+#[cfg(test)]
+mod watchtower_tests;
 
 uniffi::setup_scaffolding!();
 

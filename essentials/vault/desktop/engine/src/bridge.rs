@@ -5,6 +5,7 @@ use zeroize::Zeroizing;
 
 use crate::core::{self, Command, Input, Shared};
 use crate::crypto;
+use crate::watchtower::WatchtowerView;
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Config {
@@ -250,6 +251,14 @@ impl Engine {
 
     pub fn quick(&self) -> QuickView {
         self.shared.views().quick.clone()
+    }
+
+    pub fn watchtower(&self) -> WatchtowerView {
+        self.shared.views().watchtower.clone()
+    }
+
+    pub fn set_breach_check(&self, enabled: bool) {
+        self.send(Command::BreachCheck(enabled));
     }
 
     pub fn take_notice(&self) -> Option<String> {
