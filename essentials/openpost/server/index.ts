@@ -152,10 +152,14 @@ const NOTICES = {
   },
 } as const
 
+export function noticeText(template: string, values: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/g, (slot, name: string) => (Object.hasOwn(values, name) ? String(values[name]) : slot))
+}
+
 async function tell(ctx: Ctx, to: string[], kind: keyof typeof NOTICES, post: Post, key: string, vars: Record<string, string> = {}): Promise<void> {
   const people = [...new Set(to)].filter((p) => p && p !== ctx.user.id)
   if (!people.length) return
-  const fill = (s: string) => Object.entries({ text: (post.text ?? '').slice(0, 160), ...vars }).reduce((out, [k, v]) => out.replace(`{${k}}`, v), s)
+  const fill = (s: string) => noticeText(s, { text: (post.text ?? '').slice(0, 160), ...vars })
   const n = NOTICES[kind]
   const translations = Object.fromEntries((['de', 'nb', 'pl'] as const).map((l) => [l, { title: fill(n[l].title), body: fill(n[l].body) }])) as Partial<Record<Language, { title: string; body?: string }>>
   await ctx.notify({ to: people.slice(0, 500), record: { collection: 'posts', id: post.id }, title: fill(n.en.title), body: fill(n.en.body), path: `/posts/${post.id}`, key, group: `post:${post.id}`, translations })

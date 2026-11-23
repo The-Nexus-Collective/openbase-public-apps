@@ -24,10 +24,10 @@ export function useSaveAs(folder?: string | null): (message: SaveAs) => void {
         const target = folder !== undefined ? { folder, name: message.name } : await saveFileDialog({ name: message.name, title: t.saveAsTitle })
         if (!target) return
         const saved = await client.files.save(blobOf(message.data), target)
-        void notify(t.saved.replace('{name}', saved.name))
+        void notify(t.saved.replace('{name}', () => saved.name))
         if (folder !== undefined && opensAgain(saved.name)) navigate(`/edit/${saved.id}`, { replace: true })
       } catch (err) {
-        void notify(t.notSaved.replace('{error}', errorText(err, t)))
+        void notify(t.notSaved.replace('{error}', () => errorText(err, t)))
       }
     })()
   }

@@ -60,7 +60,7 @@ export function Editor({ document: doc, context, emit }: CanvasComponentProps<un
       <canvas ref={canvas} style={{ display: 'block', width: '100%', height: '100%', outline: 'none' }} />
       {(!ready || error) && (
         <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', padding: 24, textAlign: 'center', color: 'var(--ob-muted-foreground)' }}>
-          {error ? t.failed.replace('{error}', error) : t.loading}
+          {error ? t.failed.replace('{error}', () => error) : t.loading}
         </div>
       )}
     </div>

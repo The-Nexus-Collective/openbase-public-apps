@@ -218,5 +218,5 @@ export function whenText(iso: string, locale: string, now = new Date()): string 
 }
 
 export function errorText(err: unknown, t: Strings): string {
-  return t.error.replace('{error}', err instanceof Error ? err.message : String(err))
+  return t.error.replace('{error}', () => (err instanceof Error ? err.message : String(err)))
 }

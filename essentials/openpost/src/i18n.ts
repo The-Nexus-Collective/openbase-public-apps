@@ -492,15 +492,17 @@ const pl: Record<Key, string> = {
 
 const dictionaries: Record<string, Record<Key, string>> = { en, de, nb, pl }
 
+export function textFor(locale: string | null | undefined) {
+  const dict = dictionaries[(locale || 'en').slice(0, 2).toLowerCase()] ?? en
+  return (key: Key, vars?: Record<string, string | number>) => {
+    const s = dict[key] ?? en[key]
+    return vars ? s.replace(/\{(\w+)\}/g, (slot, name: string) => (Object.hasOwn(vars, name) ? String(vars[name]) : slot)) : s
+  }
+}
+
 export function useT() {
   const { locale } = useShellContext()
-  const dict = dictionaries[(locale || 'en').slice(0, 2).toLowerCase()] ?? en
-  const t = (key: Key, vars?: Record<string, string | number>) => {
-    let s = dict[key] ?? en[key]
-    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v))
-    return s
-  }
-  return { t, locale: locale || 'en-GB' }
+  return { t: textFor(locale), locale: locale || 'en-GB' }
 }
 
 export type T = ReturnType<typeof useT>['t']

@@ -142,10 +142,10 @@ function Attachments({ m, i18n }: { m: Message; i18n: T }) {
   )
 }
 
-function recipientsLine(m: Message, account: Account | undefined, t: T['t']) {
+export function recipientsLine(m: Message, account: Account | undefined, t: T['t']) {
   const mine = new Set((account?.addresses ?? []).map((a) => a.toLowerCase()))
   const names = [...m.to, ...m.cc].map((p) => (mine.has(p.address.toLowerCase()) ? t('toMe') : personName(p).split(/[\s@]/)[0] || p.address))
-  return t('toWho').replace('{who}', [...new Set(names)].join(', ') || '—')
+  return t('toWho').replace('{who}', () => [...new Set(names)].join(', ') || '—')
 }
 
 function MessageView({ target, account, i18n }: { target: Target; account: Account | undefined; i18n: T }) {
