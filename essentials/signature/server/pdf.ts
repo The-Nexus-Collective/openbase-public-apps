@@ -1,5 +1,10 @@
-import { LineCapStyle, PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import fontkit from '@pdf-lib/fontkit'
+import { LineCapStyle, PDFDocument, degrees, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import { fromBase64 } from '../shared/bytes'
 import type { Drawing, FieldType, FieldValue } from '../shared/types'
+import dancingScript from './fonts/dancing-script'
+import notoSans from './fonts/noto-sans'
+import notoSansBold from './fonts/noto-sans-bold'
 
 export class PdfError extends Error {}
 
@@ -43,17 +48,36 @@ function place(page: PDFPage, box: Box) {
   return { x: box.x * vw, y: box.y * vh, w: box.w * vw, h: box.h * vh, map, rotate: degrees(rotation) }
 }
 
-const CHARMAP: Record<string, string> = { ł: 'l', Ł: 'L', đ: 'd', Đ: 'D', ı: 'i', ß: 'ss', '’': "'", '‘': "'", '„': '"', '“': '"', '”': '"', '–': '-', '—': '-' }
+const FONT_FILES = { sans: notoSans, bold: notoSansBold, script: dancingScript }
+type Fonts = Record<keyof typeof FONT_FILES, PDFFont>
+const fontBytes: Partial<Record<keyof typeof FONT_FILES, Uint8Array>> = {}
 
-/** Text the standard PDF fonts can write: what they lack is spelled without accents, the rest replaced. */
+/** Noto Sans (Latin, Greek, Cyrillic) and Dancing Script, embedded as subsets of what the PDF uses. */
+async function embedFonts(pdf: PDFDocument): Promise<Fonts> {
+  pdf.registerFontkit(fontkit)
+  const out = {} as Fonts
+  for (const name of Object.keys(FONT_FILES) as Array<keyof typeof FONT_FILES>) {
+    const bytes = (fontBytes[name] ??= fromBase64(FONT_FILES[name]))
+    out[name] = await pdf.embedFont(bytes, { subset: true })
+  }
+  return out
+}
+
+/** The handwriting font where it has every character, Noto Sans otherwise. */
+function signatureFont(fonts: Fonts, text: string): PDFFont {
+  const supported = new Set(fonts.script.getCharacterSet())
+  return [...text.normalize('NFC')].every((ch) => ch === ' ' || supported.has(ch.codePointAt(0)!)) ? fonts.script : fonts.sans
+}
+
+/** Text a font can write: what it lacks is spelled without accents where that helps, the rest replaced. */
 export function printable(font: PDFFont, text: string): string {
   const supported = new Set(font.getCharacterSet())
   let out = ''
   for (const ch of text.normalize('NFC')) {
     if (supported.has(ch.codePointAt(0)!)) out += ch
     else {
-      const base = (CHARMAP[ch] ?? ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')).split('')
-      out += base.every((c) => supported.has(c.codePointAt(0)!)) ? base.join('') : '?'
+      const base = ch.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').split('')
+      out += base.length && base.every((c) => supported.has(c.codePointAt(0)!)) ? base.join('') : '?'
     }
   }
   return out.replace(/[\r\n\t]+/g, ' ')
@@ -91,12 +115,11 @@ function drawCheck(page: PDFPage, box: Box) {
 
 export type Embed = { type: FieldType; page: number; x: number; y: number; w: number; h: number; value: FieldValue }
 
-/** Writes what signers entered onto the pages: drawings as vector paths, text with the standard fonts. */
+/** Writes what signers entered onto the pages: drawings as vector paths, text with the embedded fonts. */
 export async function embed(bytes: Uint8Array, items: Embed[], options: { flatten?: boolean } = {}): Promise<Uint8Array> {
   const pdf = await loadPdf(bytes)
   const pages = pdf.getPages()
-  const sans = await pdf.embedFont(StandardFonts.Helvetica)
-  const script = await pdf.embedFont(StandardFonts.TimesRomanItalic)
+  const fonts = items.some((i) => i.value.text && !i.value.drawing) ? await embedFonts(pdf) : null
   for (const item of items) {
     const page = pages[item.page - 1]
     if (!page) throw new PdfError(`The PDF has no page ${item.page}`)
@@ -105,9 +128,9 @@ export async function embed(bytes: Uint8Array, items: Embed[], options: { flatte
     if (v.drawing) drawPath(page, box, v.drawing)
     else if (item.type === 'checkbox') {
       if (v.checked) drawCheck(page, box)
-    } else if (v.text) {
+    } else if (v.text && fonts) {
       const signature = item.type === 'signature' || item.type === 'initials'
-      drawText(page, signature ? script : sans, box, v.text, { max: signature ? 40 : 14, color: signature ? INK : TEXT })
+      drawText(page, signature ? signatureFont(fonts, v.text) : fonts.sans, box, v.text, { max: signature ? 40 : 14, color: signature ? INK : TEXT })
     }
   }
   if (options.flatten) {
@@ -137,9 +160,8 @@ export async function certificatePdf(input: CertificateInput): Promise<Uint8Arra
   pdf.setTitle(input.labels.title)
   pdf.setProducer('OpenSignature')
   pdf.setCreator('OpenSignature')
-  const sans = await pdf.embedFont(StandardFonts.Helvetica)
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
-  const script = await pdf.embedFont(StandardFonts.TimesRomanItalic)
+  const fonts = await embedFonts(pdf)
+  const { sans, bold } = fonts
   const W = 595.28
   const H = 841.89
   const M = 48
@@ -205,7 +227,8 @@ export async function certificatePdf(input: CertificateInput): Promise<Uint8Arra
         const at = { left: box.x + (box.w - s.drawing.w * scale) / 2, top: box.y + box.h - (box.h - s.drawing.h * scale) / 2 }
         page.drawSvgPath(s.drawing.d, { x: at.left, y: at.top, scale, borderColor: INK, borderWidth: 1.2 / scale, borderLineCap: LineCapStyle.Round })
       } else if (s.typed) {
-        page.drawText(printable(script, s.typed), { x: M + 8, y: y - 36, size: 20, font: script, color: INK })
+        const font = signatureFont(fonts, s.typed)
+        page.drawText(printable(font, s.typed), { x: M + 8, y: y - 36, size: 20, font, color: INK })
       }
       y -= 60
     }

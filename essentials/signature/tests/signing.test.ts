@@ -216,4 +216,14 @@ describe('guests sign by mail link', () => {
     await expect(visitor.action('signing', { token: 'nonsense' })).rejects.toMatchObject({ status: 404 })
     await expect(visitor.action('markViewed', { token: forged })).rejects.toMatchObject({ status: 404 })
   })
+
+  it('[S12] links never end like a file name, which the app host would not serve the app for, and older dotted links still open', async () => {
+    const { id, signers } = await draft([{ name: 'Ada', address: email() }])
+    await send(id)
+    const token = await tokenOf(id, signers[0]!.id)
+    expect(token).not.toMatch(/\.[a-z0-9]+$/i)
+    expect(token).toMatch(/^[0-9a-f-]{36}_[A-Za-z0-9_-]{32}$/)
+    const dotted = `${token.slice(0, 36)}.${token.slice(37)}`
+    expect((await visitor.action<Guest>('signing', { token: dotted })).signer.name).toBe('Ada')
+  })
 })

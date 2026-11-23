@@ -74,10 +74,11 @@ async function mac(linkKey: string, signer: string, nonce: string): Promise<stri
 /** The secret part of a signer's link: the signer's id and a MAC over it and the link version, keyed by the document. */
 export async function signerToken(doc: Pick<DocumentRecord, 'linkKey'>, signer: Pick<SignerRecord, 'id' | 'nonce'>): Promise<string | null> {
   if (!doc.linkKey || !signer.nonce) return null
-  return `${signer.id}.${await mac(doc.linkKey, signer.id, signer.nonce)}`
+  return `${signer.id}_${await mac(doc.linkKey, signer.id, signer.nonce)}`
 }
 
-export const TOKEN = /^([0-9a-f-]{36})\.([A-Za-z0-9_-]{32})$/
+/** The app host serves a path ending in `.<letters>` as a file rather than the app, so new links join with `_`; links sent with `.` still open. */
+export const TOKEN = /^([0-9a-f-]{36})[_.]([A-Za-z0-9_-]{32})$/
 
 function same(a: string, b: string): boolean {
   if (a.length !== b.length) return false

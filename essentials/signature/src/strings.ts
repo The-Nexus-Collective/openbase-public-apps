@@ -20,7 +20,7 @@ const en = {
     templatesEmpty: 'No templates yet',
     templatesText: 'Create a template, or save a document as one, to send the same PDF again and again.',
   },
-  create: { title: 'New document', titleTemplate: 'New template', file: 'PDF', fromDrive: 'Choose from my files', name: 'Title', selfSign: 'Only I sign it', submit: 'Create', needFile: 'Choose a PDF first.' },
+  create: { title: 'New document', titleTemplate: 'New template', file: 'PDF', fromDrive: 'Choose from my files', name: 'Title', selfSign: 'Only I sign it', submit: 'Create', needFile: 'Choose a PDF first.', next: 'Next', back: 'Back', signers: 'Who signs?', signersHint: 'Fields are placed per signer in the next step.', rolesHint: 'Name the roles that sign, e.g. Customer. Fields are placed per role in the next step.', needSigners: 'Add at least one signer with a name and mail address.', needRoles: 'Give every role a name.' },
   doc: {
     prepare: 'Place fields',
     send: 'Send',
@@ -182,7 +182,7 @@ const de: UiStrings = {
     templatesEmpty: 'Noch keine Vorlagen',
     templatesText: 'Erstellen Sie eine Vorlage oder speichern Sie ein Dokument als Vorlage, um dasselbe PDF immer wieder zu senden.',
   },
-  create: { title: 'Neues Dokument', titleTemplate: 'Neue Vorlage', file: 'PDF', fromDrive: 'Aus meinen Dateien wählen', name: 'Titel', selfSign: 'Nur ich unterschreibe', submit: 'Erstellen', needFile: 'Wählen Sie zuerst ein PDF.' },
+  create: { title: 'Neues Dokument', titleTemplate: 'Neue Vorlage', file: 'PDF', fromDrive: 'Aus meinen Dateien wählen', name: 'Titel', selfSign: 'Nur ich unterschreibe', submit: 'Erstellen', needFile: 'Wählen Sie zuerst ein PDF.', next: 'Weiter', back: 'Zurück', signers: 'Wer unterschreibt?', signersHint: 'Im nächsten Schritt legen Sie die Felder je Unterzeichner fest.', rolesHint: 'Benennen Sie die Rollen, die unterschreiben, z. B. Kunde. Im nächsten Schritt legen Sie die Felder je Rolle fest.', needSigners: 'Fügen Sie mindestens einen Unterzeichner mit Namen und Mailadresse hinzu.', needRoles: 'Geben Sie jeder Rolle einen Namen.' },
   doc: {
     prepare: 'Felder platzieren',
     send: 'Senden',
@@ -342,7 +342,7 @@ const pl: UiStrings = {
     templatesEmpty: 'Brak szablonów',
     templatesText: 'Utwórz szablon lub zapisz dokument jako szablon, aby wysyłać ten sam PDF wiele razy.',
   },
-  create: { title: 'Nowy dokument', titleTemplate: 'Nowy szablon', file: 'PDF', fromDrive: 'Wybierz z moich plików', name: 'Tytuł', selfSign: 'Podpisuję tylko ja', submit: 'Utwórz', needFile: 'Najpierw wybierz PDF.' },
+  create: { title: 'Nowy dokument', titleTemplate: 'Nowy szablon', file: 'PDF', fromDrive: 'Wybierz z moich plików', name: 'Tytuł', selfSign: 'Podpisuję tylko ja', submit: 'Utwórz', needFile: 'Najpierw wybierz PDF.', next: 'Dalej', back: 'Wstecz', signers: 'Kto podpisuje?', signersHint: 'W następnym kroku umieścisz pola dla każdego podpisującego.', rolesHint: 'Nazwij role, które podpisują, np. Klient. W następnym kroku umieścisz pola dla każdej roli.', needSigners: 'Dodaj co najmniej jednego podpisującego z imieniem i adresem e-mail.', needRoles: 'Nadaj nazwę każdej roli.' },
   doc: {
     prepare: 'Rozmieść pola',
     send: 'Wyślij',
@@ -502,7 +502,7 @@ const nb: UiStrings = {
     templatesEmpty: 'Ingen maler ennå',
     templatesText: 'Lag en mal, eller lagre et dokument som mal, for å sende samme PDF igjen og igjen.',
   },
-  create: { title: 'Nytt dokument', titleTemplate: 'Ny mal', file: 'PDF', fromDrive: 'Velg fra filene mine', name: 'Tittel', selfSign: 'Bare jeg signerer', submit: 'Opprett', needFile: 'Velg en PDF først.' },
+  create: { title: 'Nytt dokument', titleTemplate: 'Ny mal', file: 'PDF', fromDrive: 'Velg fra filene mine', name: 'Tittel', selfSign: 'Bare jeg signerer', submit: 'Opprett', needFile: 'Velg en PDF først.', next: 'Neste', back: 'Tilbake', signers: 'Hvem signerer?', signersHint: 'I neste steg plasserer du feltene for hver signatar.', rolesHint: 'Gi rollene som signerer et navn, f.eks. Kunde. I neste steg plasserer du feltene for hver rolle.', needSigners: 'Legg til minst én signatar med navn og e-postadresse.', needRoles: 'Gi hver rolle et navn.' },
   doc: {
     prepare: 'Plasser felt',
     send: 'Send',

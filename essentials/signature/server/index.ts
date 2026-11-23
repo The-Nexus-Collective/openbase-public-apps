@@ -207,7 +207,7 @@ const forwarded = defineTrigger(
     const files = await finishedFiles(ctx, doc)
     const mail = compose('forward', doc.language, { name: null, sender: (await personName(ctx, a.actor ?? doc.owner)) ?? 'OpenSignature', title: doc.title, tooLarge: files.tooLarge })
     const state = await deliver(ctx, a.address, mail, `forward:${a.id}`, files.attachments)
-    if (state !== 'sent' && state !== 'suppressed') await log(ctx, { document: doc.id, kind: 'mail_failed', detail: `${a.address}: ${state}` })
+    if (state !== 'sent' && state !== 'suppressed' && state !== 'busy') await log(ctx, { document: doc.id, kind: 'mail_failed', detail: `${a.address}: ${state}` })
   },
 )
 

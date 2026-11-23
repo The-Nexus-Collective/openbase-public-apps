@@ -1,9 +1,45 @@
+import * as asn1js from 'asn1js'
+import * as pkijs from 'pkijs'
 import { fromBase64, hex, sha256, toBase64 } from '../shared/bytes'
-import { OID, bits, bool, children, content, ctx, int, nul, octets, oid, read, readOid, readTime, seq, set, setOf, time, utf8, whole, type Node } from './der'
 
 const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' } as const
-const algorithm = () => seq(oid(OID.sha256WithRSA), nul())
-const own = (b: Uint8Array) => b as Uint8Array<ArrayBuffer>
+const OID = {
+  commonName: '2.5.4.3',
+  organization: '2.5.4.10',
+  data: '1.2.840.113549.1.7.1',
+  signedData: '1.2.840.113549.1.7.2',
+  contentType: '1.2.840.113549.1.9.3',
+  messageDigest: '1.2.840.113549.1.9.4',
+  signingTime: '1.2.840.113549.1.9.5',
+  signingCertificateV2: '1.2.840.113549.1.9.16.2.47',
+  sha256: '2.16.840.1.101.3.4.2.1',
+  basicConstraints: '2.5.29.19',
+  keyUsage: '2.5.29.15',
+  subjectKeyIdentifier: '2.5.29.14',
+}
+
+const own = (b: Uint8Array) => (b.byteOffset === 0 && b.byteLength === b.buffer.byteLength ? b.buffer : b.slice().buffer) as ArrayBuffer
+
+let engine: pkijs.ICryptoEngine | null = null
+function crypto(): pkijs.ICryptoEngine {
+  return (engine ??= new pkijs.CryptoEngine({ name: 'webcrypto', crypto: globalThis.crypto }))
+}
+
+function parse<T>(der: Uint8Array, make: (schema: asn1js.AsnType) => T): T {
+  const asn = asn1js.fromBER(own(der))
+  if (asn.offset === -1) throw new Error('Not DER')
+  return make(asn.result)
+}
+
+const readCertificate = (der: Uint8Array) => parse(der, (schema) => new pkijs.Certificate({ schema }))
+
+/** CN and O as two relative names; pkijs would put every attribute into one multi-valued name. */
+function distinguishedName(subject: { name: string; organization: string }): pkijs.RelativeDistinguishedNames {
+  const rdn = (type: string, value: string) =>
+    new asn1js.Set({ value: [new pkijs.AttributeTypeAndValue({ type, value: new asn1js.Utf8String({ value }) }).toSchema()] })
+  const der = new asn1js.Sequence({ value: [rdn(OID.commonName, subject.name), rdn(OID.organization, subject.organization)] }).toBER(false)
+  return parse(new Uint8Array(der), (schema) => new pkijs.RelativeDistinguishedNames({ schema }))
+}
 
 export type Certificate = { privateKey: string; certificate: string; fingerprint: string; validUntil: string }
 
@@ -13,78 +49,78 @@ export type Certificate = { privateKey: string; certificate: string; fingerprint
  * both base64.
  */
 export async function createCertificate(subject: { name: string; organization: string }, now: Date, years = 10): Promise<Certificate> {
-  const pair = (await crypto.subtle.generateKey({ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign', 'verify'])) as CryptoKeyPair
-  const spki = new Uint8Array(await crypto.subtle.exportKey('spki', pair.publicKey))
-  const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))
-  const serial = crypto.getRandomValues(new Uint8Array(16))
-  serial[0] = (serial[0]! & 0x7f) | 0x01
-  const name = seq(set(seq(oid(OID.commonName), utf8(subject.name))), set(seq(oid(OID.organization), utf8(subject.organization))))
+  const subtle = globalThis.crypto.subtle
+  const pair = (await subtle.generateKey({ ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, true, ['sign', 'verify'])) as CryptoKeyPair
   const until = new Date(now.getTime())
   until.setUTCFullYear(until.getUTCFullYear() + years)
-  const keyId = new Uint8Array(await crypto.subtle.digest('SHA-1', own(spki))).subarray(0, 20)
-  const extensions = ctx(
-    3,
-    seq(
-      seq(oid(OID.basicConstraints), bool(true), octets(seq())),
-      seq(oid(OID.keyUsage), bool(true), octets(bits(new Uint8Array([0xc0]), 6))),
-      seq(oid(OID.subjectKeyIdentifier), octets(octets(keyId))),
-    ),
-  )
-  const tbs = seq(ctx(0, int(2)), int(serial), algorithm(), name, seq(time(now), time(until)), name, spki, extensions)
-  const signature = new Uint8Array(await crypto.subtle.sign(RSA, pair.privateKey, own(tbs)))
-  const der = seq(tbs, algorithm(), bits(signature))
+  const serial = globalThis.crypto.getRandomValues(new Uint8Array(16))
+  serial[0] = (serial[0]! & 0x7f) | 0x01
+
+  const cert = new pkijs.Certificate()
+  cert.version = 2
+  cert.serialNumber = new asn1js.Integer({ valueHex: own(serial) })
+  cert.subject = distinguishedName(subject)
+  cert.issuer = distinguishedName(subject)
+  cert.notBefore.value = now
+  cert.notAfter.value = until
+  await cert.subjectPublicKeyInfo.importKey(pair.publicKey, crypto())
+  const spki = new Uint8Array(await subtle.exportKey('spki', pair.publicKey))
+  const keyId = new Uint8Array(await subtle.digest('SHA-1', own(spki))).subarray(0, 20)
+  cert.extensions = [
+    new pkijs.Extension({ extnID: OID.basicConstraints, critical: true, extnValue: new pkijs.BasicConstraints({ cA: false }).toSchema().toBER(false) }),
+    // digitalSignature and nonRepudiation
+    new pkijs.Extension({ extnID: OID.keyUsage, critical: true, extnValue: new asn1js.BitString({ valueHex: own(new Uint8Array([0xc0])), unusedBits: 6 }).toBER(false) }),
+    new pkijs.Extension({ extnID: OID.subjectKeyIdentifier, extnValue: new asn1js.OctetString({ valueHex: own(keyId) }).toBER(false) }),
+  ]
+  await cert.sign(pair.privateKey, 'SHA-256', crypto())
+  const der = new Uint8Array(cert.toSchema(true).toBER(false))
+  const pkcs8 = new Uint8Array(await subtle.exportKey('pkcs8', pair.privateKey))
   return { privateKey: toBase64(pkcs8), certificate: toBase64(der), fingerprint: hex(await sha256(der)), validUntil: until.toISOString() }
 }
 
-/** The parts of a certificate the signature and its check need. */
-function certificateParts(cert: Uint8Array): { issuer: Uint8Array; serial: Uint8Array; spki: Uint8Array; subject: Node; notAfter: Date | null } {
-  const tbs = children(cert, read(cert))[0]!
-  const kids = children(cert, tbs)
-  const off = kids[0]?.tag === 0xa0 ? 1 : 0
-  const validity = children(cert, kids[off + 3]!)
-  return {
-    serial: whole(cert, kids[off]!),
-    issuer: whole(cert, kids[off + 2]!),
-    subject: kids[off + 4]!,
-    spki: whole(cert, kids[off + 5]!),
-    notAfter: validity[1] ? readTime(cert, validity[1]) : null,
-  }
-}
-
-export function commonName(cert: Uint8Array): string | null {
-  const { subject } = certificateParts(cert)
-  for (const rdn of children(cert, subject)) {
-    for (const atv of children(cert, rdn)) {
-      const [type, value] = children(cert, atv)
-      if (type && value && readOid(cert, type) === OID.commonName) return new TextDecoder().decode(content(cert, value))
-    }
-  }
-  return null
+export function commonName(der: Uint8Array): string | null {
+  const cert = readCertificate(der)
+  const cn = cert.subject.typesAndValues.find((t) => t.type === OID.commonName)
+  return cn ? String(cn.value.valueBlock.value) : null
 }
 
 /**
  * A detached CMS SignedData (PKCS#7) over `data`, as PDF signatures with
- * SubFilter adbe.pkcs7.detached hold it: SHA-256, RSA, signing time and the
- * signing certificate as signed attributes, the certificate included.
+ * SubFilter adbe.pkcs7.detached hold it: SHA-256, RSA, content type, signing
+ * time, message digest and the signing certificate (ESS v2) as signed
+ * attributes, the certificate included.
  */
 export async function signDetached(data: Uint8Array, key: { privateKey: string; certificate: string }, at: Date): Promise<Uint8Array> {
-  const cert = fromBase64(key.certificate)
+  const certDer = fromBase64(key.certificate)
+  const cert = readCertificate(certDer)
+  const privateKey = await globalThis.crypto.subtle.importKey('pkcs8', own(fromBase64(key.privateKey)), RSA, false, ['sign'])
   const digest = await sha256(data)
-  const attributes = setOf([
-    seq(oid(OID.contentType), set(oid(OID.data))),
-    seq(oid(OID.signingTime), set(time(at))),
-    seq(oid(OID.messageDigest), set(octets(digest))),
-    seq(oid(OID.signingCertificateV2), set(seq(seq(seq(octets(await sha256(cert))))))),
-  ])
-  const privateKey = await crypto.subtle.importKey('pkcs8', own(fromBase64(key.privateKey)), RSA, false, ['sign'])
-  const signature = new Uint8Array(await crypto.subtle.sign(RSA, privateKey, own(attributes)))
-  const signedAttributes = attributes.slice()
-  signedAttributes[0] = 0xa0
-  const { issuer, serial } = certificateParts(cert)
-  const sha = seq(oid(OID.sha256), nul())
-  const signerInfo = seq(int(1), seq(issuer, serial), sha, signedAttributes, seq(oid(OID.rsaEncryption), nul()), octets(signature))
-  const signedData = seq(int(1), set(sha), seq(oid(OID.data)), ctx(0, cert), set(signerInfo))
-  return seq(oid(OID.signedData), ctx(0, signedData))
+  const essCertIdV2 = new asn1js.Sequence({
+    value: [new asn1js.Sequence({ value: [new asn1js.Sequence({ value: [new asn1js.OctetString({ valueHex: own(await sha256(certDer)) })] })] })],
+  })
+  const signedData = new pkijs.SignedData({
+    version: 1,
+    encapContentInfo: new pkijs.EncapsulatedContentInfo({ eContentType: OID.data }),
+    signerInfos: [
+      new pkijs.SignerInfo({
+        version: 1,
+        sid: new pkijs.IssuerAndSerialNumber({ issuer: cert.issuer, serialNumber: cert.serialNumber }),
+        signedAttrs: new pkijs.SignedAndUnsignedAttributes({
+          type: 0,
+          attributes: [
+            new pkijs.Attribute({ type: OID.contentType, values: [new asn1js.ObjectIdentifier({ value: OID.data })] }),
+            new pkijs.Attribute({ type: OID.signingTime, values: [new asn1js.UTCTime({ valueDate: at })] }),
+            new pkijs.Attribute({ type: OID.messageDigest, values: [new asn1js.OctetString({ valueHex: own(digest) })] }),
+            new pkijs.Attribute({ type: OID.signingCertificateV2, values: [essCertIdV2] }),
+          ],
+        }),
+      }),
+    ],
+    certificates: [cert],
+  })
+  await signedData.sign(privateKey, 0, 'SHA-256', undefined, crypto())
+  const content = new pkijs.ContentInfo({ contentType: OID.signedData, content: signedData.toSchema(true) })
+  return new Uint8Array(content.toSchema().toBER(false))
 }
 
 export type Verified = {
@@ -99,53 +135,40 @@ export type Verified = {
   validUntil: string | null
 }
 
-/** Checks a detached CMS signature over `data`. Only RSA with SHA-256, as this app signs. */
+const NONE: Verified = { valid: false, digestMatches: false, signatureMatches: false, signedAt: null, signer: null, fingerprint: null, validUntil: null }
+
+/** Checks a detached CMS signature over `data` against the certificate it carries; trust in that certificate is the caller's to judge. */
 export async function verifyDetached(cms: Uint8Array, data: Uint8Array): Promise<Verified> {
-  const none: Verified = { valid: false, digestMatches: false, signatureMatches: false, signedAt: null, signer: null, fingerprint: null, validUntil: null }
-  const info = children(cms, read(cms))
-  if (!info[0] || readOid(cms, info[0]) !== OID.signedData || !info[1]) return none
-  const signed = children(cms, children(cms, info[1])[0]!)
-  const certs = signed.find((n) => n.tag === 0xa0)
-  const infos = signed[signed.length - 1]
-  if (!certs || !infos || infos.tag !== 0x31) return none
-  const certNode = children(cms, certs)[0]
-  const signerInfo = children(cms, infos)[0]
-  if (!certNode || !signerInfo) return none
-  const cert = whole(cms, certNode).slice()
-  const parts = certificateParts(cert)
-  const fields = children(cms, signerInfo)
-  const attrs = fields.find((n) => n.tag === 0xa0)
-  const signature = fields[fields.length - 1]
-  if (!attrs || !signature || signature.tag !== 0x04) return none
-  let messageDigest: Uint8Array | null = null
-  let signedAt: Date | null = null
-  for (const attr of children(cms, attrs)) {
-    const [type, values] = children(cms, attr)
-    if (!type || !values) continue
-    const value = children(cms, values)[0]
-    if (!value) continue
-    const name = readOid(cms, type)
-    if (name === OID.messageDigest) messageDigest = content(cms, value)
-    if (name === OID.signingTime) signedAt = readTime(cms, value)
+  let signedData: pkijs.SignedData
+  try {
+    const info = parse(cms, (schema) => new pkijs.ContentInfo({ schema }))
+    if (info.contentType !== OID.signedData) return NONE
+    signedData = new pkijs.SignedData({ schema: info.content })
+  } catch {
+    return NONE
   }
-  const digest = await sha256(data)
-  const digestMatches = !!messageDigest && hex(messageDigest) === hex(digest)
-  const signedBytes = whole(cms, attrs).slice()
-  signedBytes[0] = 0x31
+  const signerInfo = signedData.signerInfos[0]
+  const cert = signedData.certificates?.find((c): c is pkijs.Certificate => c instanceof pkijs.Certificate)
+  if (!signerInfo || !cert) return NONE
+  const attribute = (type: string) => signerInfo.signedAttrs?.attributes.find((a) => a.type === type)?.values[0]
+  const messageDigest = attribute(OID.messageDigest)
+  const time = attribute(OID.signingTime)
+  const digestMatches = messageDigest instanceof asn1js.OctetString && hex(new Uint8Array(messageDigest.valueBlock.valueHexView)) === hex(await sha256(data))
   let signatureMatches = false
   try {
-    const key = await crypto.subtle.importKey('spki', own(parts.spki.slice()), RSA, false, ['verify'])
-    signatureMatches = await crypto.subtle.verify(RSA, key, own(content(cms, signature).slice()), own(signedBytes))
+    const result = await signedData.verify({ signer: 0, data: own(data), checkChain: false, extendedMode: true }, crypto())
+    signatureMatches = !!result.signatureVerified
   } catch {
     signatureMatches = false
   }
+  const certDer = new Uint8Array(cert.toSchema(true).toBER(false))
   return {
     valid: digestMatches && signatureMatches,
     digestMatches,
     signatureMatches,
-    signedAt: signedAt?.toISOString() ?? null,
-    signer: commonName(cert),
-    fingerprint: hex(await sha256(cert)),
-    validUntil: parts.notAfter?.toISOString() ?? null,
+    signedAt: time instanceof asn1js.UTCTime || time instanceof asn1js.GeneralizedTime ? time.toDate().toISOString() : null,
+    signer: commonName(certDer),
+    fingerprint: hex(await sha256(certDer)),
+    validUntil: cert.notAfter.value.toISOString(),
   }
 }

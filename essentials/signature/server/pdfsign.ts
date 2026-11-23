@@ -1,5 +1,5 @@
+import * as asn1js from 'asn1js'
 import { PDFArray, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFString } from 'pdf-lib'
-import { concat, read } from './der'
 import { signDetached, verifyDetached, type Verified } from './pkcs7'
 
 /** Room for the CMS signature in the PDF: the certificate, the signed attributes and an RSA-2048 signature fit with plenty to spare. */
@@ -84,6 +84,16 @@ export async function signPdf(
 
 export type PdfSignature = Verified & { coversWholeFile: boolean }
 
+function concat(parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
+  let at = 0
+  for (const p of parts) {
+    out.set(p, at)
+    at += p.length
+  }
+  return out
+}
+
 /**
  * Every signature of a PDF with its check: the signed byte ranges unchanged,
  * the CMS signature valid, and whether it covers the file up to its end.
@@ -95,19 +105,17 @@ export async function verifyPdf(bytes: Uint8Array): Promise<PdfSignature[]> {
   for (let m = range.exec(text); m; m = range.exec(text)) {
     const [a, b, c, d] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])]
     if (a !== 0 || b <= 0 || c <= b || c + d > bytes.length) continue
-    const hexed = text.slice(b, c)
-    const hm = /^<([0-9a-fA-F\s]*)>$/.exec(hexed)
+    const hm = /^<([0-9a-fA-F\s]*)>$/.exec(text.slice(b, c))
     if (!hm) continue
     const digits = hm[1]!.replace(/\s/g, '')
     const raw = new Uint8Array(Math.floor(digits.length / 2))
     for (let i = 0; i < raw.length; i++) raw[i] = parseInt(digits.slice(i * 2, i * 2 + 2), 16)
-    let checked: Verified
-    try {
-      const cms = raw.subarray(0, read(raw).end)
-      checked = await verifyDetached(cms, concat([bytes.subarray(0, b), bytes.subarray(c, c + d)]))
-    } catch {
-      checked = { valid: false, digestMatches: false, signatureMatches: false, signedAt: null, signer: null, fingerprint: null, validUntil: null }
-    }
+    // The placeholder is padded with zeros after the DER.
+    const end = asn1js.fromBER(raw.slice().buffer).offset
+    const checked =
+      end > 0
+        ? await verifyDetached(raw.subarray(0, end), concat([bytes.subarray(0, b), bytes.subarray(c, c + d)]))
+        : { valid: false, digestMatches: false, signatureMatches: false, signedAt: null, signer: null, fingerprint: null, validUntil: null }
     out.push({ ...checked, coversWholeFile: c + d === bytes.length })
   }
   return out

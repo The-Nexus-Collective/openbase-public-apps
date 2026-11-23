@@ -5,22 +5,33 @@ import { Button, Dialog, FileField, Stack, Switch, Text, TextField, notify, open
 import app from '../../openbase.app'
 import { useStrings } from '../i18n'
 import { problem } from '../model'
+import { SignerList, blankSigner, signerReady, toInput, type SignerDraft } from './signers'
 
-/** A new document or template from a PDF: uploaded here or chosen from the person's files. */
+/**
+ * A new document or template from a PDF, uploaded here or chosen from the person's files, and then
+ * who signs it: fields belong to a signer, so the editor that follows needs them.
+ */
 export function CreateDialog({ kind, onClose }: { kind: 'document' | 'template' | null; onClose: () => void }) {
   const t = useStrings()
   const navigate = useNavigate()
   const create = useAction<{ id: string }>(app, 'createDocument')
+  const [step, setStep] = useState<'file' | 'signers'>('file')
   const [upload, setUpload] = useState<FileRef | null>(null)
   const [drive, setDrive] = useState<{ id: string; name: string } | null>(null)
   const [title, setTitle] = useState('')
   const [selfSign, setSelfSign] = useState(false)
+  const [signers, setSigners] = useState<SignerDraft[]>(() => [blankSigner()])
+  const template = kind === 'template'
+  const askSigners = !(kind === 'document' && selfSign)
+  const ready = signers.length > 0 && signers.every((s) => signerReady(s, template))
 
   const close = () => {
+    setStep('file')
     setUpload(null)
     setDrive(null)
     setTitle('')
     setSelfSign(false)
+    setSigners([blankSigner()])
     onClose()
   }
 
@@ -34,8 +45,14 @@ export function CreateDialog({ kind, onClose }: { kind: 'document' | 'template' 
 
   const submit = async () => {
     if (!upload && !drive) return void notify(t.create.needFile)
+    if (askSigners && !ready) return void notify(template ? t.create.needRoles : t.create.needSigners)
     try {
-      const { id } = await create.run({ ...(upload ? { upload } : { drive: drive!.id }), title: title.trim() || undefined, kind: kind ?? 'document', selfSign: kind === 'document' && selfSign })
+      const { id } = await create.run({
+        ...(upload ? { upload } : { drive: drive!.id }),
+        title: title.trim() || undefined,
+        kind: kind ?? 'document',
+        ...(askSigners ? { signers: signers.map((s) => toInput(s, template)) } : { selfSign: true }),
+      })
       close()
       navigate(`/documents/${id}/prepare`)
     } catch (err) {
@@ -43,46 +60,72 @@ export function CreateDialog({ kind, onClose }: { kind: 'document' | 'template' 
     }
   }
 
-  return (
-    <Dialog
-      open={kind !== null}
-      title={kind === 'template' ? t.create.titleTemplate : t.create.title}
-      onClose={close}
-      actions={
-        <>
-          <Button variant="secondary" onPress={close}>
-            {t.common.cancel}
+  const actions =
+    step === 'file' ? (
+      <>
+        <Button variant="secondary" onPress={close}>
+          {t.common.cancel}
+        </Button>
+        {askSigners ? (
+          <Button variant="primary" disabled={!upload && !drive} onPress={() => setStep('signers')}>
+            {t.create.next}
           </Button>
+        ) : (
           <Button variant="primary" loading={create.loading} disabled={!upload && !drive} onPress={() => void submit()}>
             {t.create.submit}
           </Button>
-        </>
-      }
+        )}
+      </>
+    ) : (
+      <>
+        <Button variant="secondary" onPress={() => setStep('file')}>
+          {t.create.back}
+        </Button>
+        <Button variant="primary" loading={create.loading} disabled={!ready} onPress={() => void submit()}>
+          {t.create.submit}
+        </Button>
+      </>
+    )
+
+  return (
+    <Dialog
+      open={kind !== null}
+      title={step === 'signers' ? t.create.signers : template ? t.create.titleTemplate : t.create.title}
+      size={step === 'signers' ? 'lg' : undefined}
+      onClose={close}
+      actions={actions}
     >
-      <Stack gap="md">
-        <FileField
-          label={t.create.file}
-          collection="documents"
-          field="file"
-          accept={['application/pdf']}
-          value={upload}
-          onChange={(f) => {
-            setUpload(f)
-            if (f) {
-              setDrive(null)
-              if (!title) setTitle(f.name.replace(/\.pdf$/i, ''))
-            }
-          }}
-        />
-        <Stack direction="horizontal" gap="sm" align="center" wrap>
-          <Button variant="secondary" size="sm" icon="folder" onPress={() => void pick()}>
-            {t.create.fromDrive}
-          </Button>
-          {drive ? <Text tone="muted">{drive.name}</Text> : null}
+      {step === 'file' ? (
+        <Stack gap="md">
+          <FileField
+            label={t.create.file}
+            collection="documents"
+            field="file"
+            accept={['application/pdf']}
+            value={upload}
+            onChange={(f) => {
+              setUpload(f)
+              if (f) {
+                setDrive(null)
+                if (!title) setTitle(f.name.replace(/\.pdf$/i, ''))
+              }
+            }}
+          />
+          <Stack direction="horizontal" gap="sm" align="center" wrap>
+            <Button variant="secondary" size="sm" icon="folder" onPress={() => void pick()}>
+              {t.create.fromDrive}
+            </Button>
+            {drive ? <Text tone="muted">{drive.name}</Text> : null}
+          </Stack>
+          <TextField label={t.create.name} value={title} onChange={setTitle} />
+          {kind === 'document' ? <Switch label={t.create.selfSign} checked={selfSign} onChange={setSelfSign} /> : null}
         </Stack>
-        <TextField label={t.create.name} value={title} onChange={setTitle} />
-        {kind === 'document' ? <Switch label={t.create.selfSign} checked={selfSign} onChange={setSelfSign} /> : null}
-      </Stack>
+      ) : (
+        <Stack gap="md">
+          <Text tone="muted">{template ? t.create.rolesHint : t.create.signersHint}</Text>
+          <SignerList rows={signers} onChange={setSigners} template={template} />
+        </Stack>
+      )}
     </Dialog>
   )
 }

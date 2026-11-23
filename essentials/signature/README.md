@@ -61,8 +61,18 @@ this workspace and whether it was changed after signing. PDF readers show the
 signature as valid but the signer as unknown, since the certificate is not
 issued by a public authority.
 
-Typed signatures and text values are drawn with the PDF standard fonts, so
-characters outside WinAnsi are transliterated.
+The certificate, the CMS structure and its check use
+[PKI.js](https://github.com/PeculiarVentures/PKI.js) on WebCrypto
+(`server/pkcs7.ts`); `server/pdfsign.ts` only reserves the signature's place
+in the PDF and fills in the byte range.
+
+Text values are written in Noto Sans (Latin, Greek and Cyrillic, subset
+without hinting), typed signatures in Dancing Script, or Noto Sans when a name
+has characters Dancing Script lacks. Only what the PDF uses is embedded. The
+fonts sit base64-encoded in `server/fonts/` under the SIL Open Font License
+(`shared/font-license.ts`); Dancing Script is unmodified, as its reserved font
+name requires. Characters outside these scripts (Chinese, Arabic, …) become
+`?`.
 
 ## Data
 

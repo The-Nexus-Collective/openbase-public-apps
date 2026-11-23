@@ -61,8 +61,11 @@ ${showLink ? `<p style="margin:0 0 8px"><a href="${esc(c.link!)}" style="display
   return { subject, text, html }
 }
 
-/** Sends one mail from the app's shared mailbox: what came of it, never an error. */
-export async function deliver(ctx: Ctx, to: string, mail: { subject: string; text: string; html: string }, idempotencyKey: string, attachments: Attachment[] = []): Promise<Sent> {
+/**
+ * Sends one mail from the app's shared mailbox: what came of it, never an error. `busy` when
+ * another run is sending the same mail (same idempotency key) right now; that run records it.
+ */
+export async function deliver(ctx: Ctx, to: string, mail: { subject: string; text: string; html: string }, idempotencyKey: string, attachments: Attachment[] = []): Promise<Sent | 'busy'> {
   try {
     const account = await senderAccount(ctx)
     if (!account) return 'not_set_up'
@@ -70,6 +73,7 @@ export async function deliver(ctx: Ctx, to: string, mail: { subject: string; tex
     return out.suppressed.length ? 'suppressed' : 'sent'
   } catch (err) {
     if (err instanceof OpenBaseError) {
+      if (err.code === 'conflict') return 'busy'
       if (err.code === 'limit' || err.status === 429) return 'limit'
       if (err.code === 'not_found' || err.code === 'forbidden' || err.code === 'unavailable') return 'not_set_up'
     }
@@ -136,7 +140,7 @@ export async function syncMail(ctx: Ctx, documentId: string): Promise<void> {
     const o = owed(doc, s, current.has(s.id))
     if (!o || s.mailedKey === o.key) continue
     sender ??= (await personName(ctx, doc.owner)) ?? 'OpenSignature'
-    let state: Sent
+    let state: Sent | 'busy'
     if (s.person) state = await notifyMember(ctx, doc, s, o, sender)
     else {
       if (o.kind === 'completed') files ??= await finishedFiles(ctx, doc)
@@ -151,7 +155,10 @@ export async function syncMail(ctx: Ctx, documentId: string): Promise<void> {
       })
       state = await deliver(ctx, s.address!, mail, `${s.id}:${o.key}`, o.kind === 'completed' ? (files?.attachments ?? []) : [])
     }
+    if (state === 'busy') continue
     if (state === 'sent' || state === 'suppressed' || state === 'notified') {
+      // Triggers can run side by side; the send is idempotent, so the run that records it first logs it.
+      if ((await ctx.db.collection('signers').get(s.id))?.mailedKey === o.key) continue
       await ctx.db.collection('signers').update(s.id, { mailedKey: o.key, mailState: state })
       if (o.kind === 'invite' || o.kind === 'reminder') await log(ctx, { document: doc.id, kind: o.kind === 'invite' ? 'invited' : 'reminded', signer: s })
     } else if (s.mailState !== state) {

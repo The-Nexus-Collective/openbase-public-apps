@@ -38,23 +38,19 @@ export function SignerFields({ value, onChange, template, roleLabel }: { value: 
   )
 }
 
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** Whether a row names someone who can sign: a member, someone outside with name and address, or a role. */
+export const signerReady = (s: SignerDraft, template: boolean) => (template ? s.role.trim().length > 0 : !!s.person || (s.name.trim().length > 0 && EMAIL.test(s.address.trim())))
+
 /** Who signs a draft and in which order. */
 export function SignersDialog({ open, document, template, signers, onClose }: { open: boolean; document: string; template: boolean; signers: SignerRow[]; onClose: () => void }) {
   const t = useStrings()
   const save = useAction(app, 'setSigners')
   const [rows, setRows] = useState<SignerDraft[]>([])
   useEffect(() => {
-    if (open) setRows(signers.map((s) => ({ key: s.id, id: s.id, person: s.person, name: s.person ? '' : s.name, address: s.address ?? '', role: s.role ?? '' })))
+    if (open) setRows(signers.length ? signers.map((s) => ({ key: s.id, id: s.id, person: s.person, name: s.person ? '' : s.name, address: s.address ?? '', role: s.role ?? '' })) : [blankSigner()])
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const set = (i: number, v: SignerDraft) => setRows((r) => r.map((x, j) => (j === i ? v : x)))
-  const swap = (i: number, j: number) =>
-    setRows((r) => {
-      if (j < 0 || j >= r.length) return r
-      const out = [...r]
-      ;[out[i], out[j]] = [out[j]!, out[i]!]
-      return out
-    })
 
   const submit = async () => {
     try {
@@ -76,40 +72,52 @@ export function SignersDialog({ open, document, template, signers, onClose }: { 
           <Button variant="secondary" onPress={onClose}>
             {t.common.cancel}
           </Button>
-          <Button variant="primary" loading={save.loading} onPress={() => void submit()}>
+          <Button variant="primary" loading={save.loading} disabled={!rows.every((s) => signerReady(s, template))} onPress={() => void submit()}>
             {t.common.save}
           </Button>
         </>
       }
     >
-      <Stack gap="md">
-        {rows.map((s, i) => (
-          <Card key={s.key} padding="md">
-            <Stack gap="sm">
-              <Stack direction="horizontal" justify="between" align="center">
-                <Text weight="semibold">{i + 1}.</Text>
-                <Stack direction="horizontal" gap="xs">
-                  <Button size="sm" variant="ghost" icon="chevron-up" label={t.doc.earlier} disabled={i === 0} onPress={() => swap(i, i - 1)} />
-                  <Button size="sm" variant="ghost" icon="chevron-down" label={t.doc.later} disabled={i === rows.length - 1} onPress={() => swap(i, i + 1)} />
-                  <Button size="sm" variant="ghost" icon="trash" label={t.doc.remove} onPress={() => setRows((r) => r.filter((_, j) => j !== i))} />
-                </Stack>
-              </Stack>
-              <SignerFields value={s} template={template} onChange={(v) => set(i, v)} />
-            </Stack>
-          </Card>
-        ))}
-        <Stack direction="horizontal" gap="sm" wrap>
-          {template ? (
-            <Button variant="secondary" icon="add" onPress={() => setRows((r) => [...r, blankSigner()])}>
-              {t.doc.addRole}
-            </Button>
-          ) : (
-            <Button variant="secondary" icon="add" onPress={() => setRows((r) => [...r, blankSigner()])}>
-              {t.doc.addGuest}
-            </Button>
-          )}
-        </Stack>
-      </Stack>
+      <SignerList rows={rows} onChange={setRows} template={template} />
     </Dialog>
+  )
+}
+
+/** The signers being edited, in signing order. */
+export function SignerList({ rows, onChange, template }: { rows: SignerDraft[]; onChange: (rows: SignerDraft[]) => void; template: boolean }) {
+  const t = useStrings()
+  const setRows = (f: (r: SignerDraft[]) => SignerDraft[]) => onChange(f(rows))
+  const set = (i: number, v: SignerDraft) => setRows((r) => r.map((x, j) => (j === i ? v : x)))
+  const swap = (i: number, j: number) =>
+    setRows((r) => {
+      if (j < 0 || j >= r.length) return r
+      const out = [...r]
+      ;[out[i], out[j]] = [out[j]!, out[i]!]
+      return out
+    })
+
+  return (
+    <Stack gap="md">
+      {rows.map((s, i) => (
+        <Card key={s.key} padding="md">
+          <Stack gap="sm">
+            <Stack direction="horizontal" justify="between" align="center">
+              <Text weight="semibold">{i + 1}.</Text>
+              <Stack direction="horizontal" gap="xs">
+                <Button size="sm" variant="ghost" icon="chevron-up" label={t.doc.earlier} disabled={i === 0} onPress={() => swap(i, i - 1)} />
+                <Button size="sm" variant="ghost" icon="chevron-down" label={t.doc.later} disabled={i === rows.length - 1} onPress={() => swap(i, i + 1)} />
+                <Button size="sm" variant="ghost" icon="trash" label={t.doc.remove} onPress={() => setRows((r) => r.filter((_, j) => j !== i))} />
+              </Stack>
+            </Stack>
+            <SignerFields value={s} template={template} onChange={(v) => set(i, v)} />
+          </Stack>
+        </Card>
+      ))}
+      <Stack direction="horizontal" gap="sm" wrap>
+        <Button variant="secondary" icon="add" onPress={() => setRows((r) => [...r, blankSigner()])}>
+          {template ? t.doc.addRole : t.doc.addGuest}
+        </Button>
+      </Stack>
+    </Stack>
   )
 }

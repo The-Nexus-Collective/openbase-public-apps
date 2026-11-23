@@ -1,7 +1,10 @@
-import { PDFDocument, StandardFonts } from 'pdf-lib'
+import fontkit from '@pdf-lib/fontkit'
+import { PDFDocument } from 'pdf-lib'
 import { describe, expect, it } from 'vitest'
 import { appendPdf, certificatePdf, embed, printable } from '../server/pdf'
 import { signPdf, verifyPdf } from '../server/pdfsign'
+import notoSans from '../server/fonts/noto-sans'
+import notoSansBold from '../server/fonts/noto-sans-bold'
 import { commonName, createCertificate } from '../server/pkcs7'
 import { fromBase64 } from '../shared/bytes'
 import { samplePdf, signature } from './helpers'
@@ -13,8 +16,9 @@ describe('the PDF a document becomes', () => {
     const key = await createCertificate({ name: 'OpenSignature', organization: 'Acme' }, at)
     expect(commonName(fromBase64(key.certificate))).toBe('OpenSignature')
     const signed = await signPdf(await samplePdf(), key, { name: 'OpenSignature', reason: 'Signed by all parties', at })
+    expect(new TextDecoder('latin1').decode(signed)).toContain('/SubFilter /adbe.pkcs7.detached')
     const [ok] = await verifyPdf(signed)
-    expect(ok).toMatchObject({ valid: true, coversWholeFile: true, fingerprint: key.fingerprint })
+    expect(ok).toMatchObject({ valid: true, digestMatches: true, signatureMatches: true, coversWholeFile: true, fingerprint: key.fingerprint, signer: 'OpenSignature' })
 
     const tampered = signed.slice()
     const i = new TextDecoder('latin1').decode(signed).indexOf('Agreement')
@@ -34,6 +38,7 @@ describe('the PDF a document becomes', () => {
     const out = await embed(bytes, [
       { type: 'signature', page: 1, x: 0.1, y: 0.1, w: 0.3, h: 0.1, value: signature },
       { type: 'name', page: 2, x: 0.1, y: 0.5, w: 0.3, h: 0.05, value: { text: 'Zoë Łukasiewicz' } },
+      { type: 'initials', page: 2, x: 0.1, y: 0.6, w: 0.3, h: 0.05, value: { text: 'Юлия Δήμητρα' } },
       { type: 'checkbox', page: 2, x: 0.5, y: 0.5, w: 0.04, h: 0.03, value: { checked: true } },
     ])
     const pdf = await PDFDocument.load(out)
@@ -41,10 +46,19 @@ describe('the PDF a document becomes', () => {
     expect(pdf.getPage(0).getRotation().angle).toBe(90)
   })
 
-  it('writes what the standard fonts lack without accents', async () => {
-    const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica)
-    expect(printable(font, 'Zoë Łukasiewicz – Øre')).toBe('Zoë Lukasiewicz – Øre')
+  it('writes Latin, Greek and Cyrillic as typed and replaces only what the fonts lack', async () => {
+    const pdf = await PDFDocument.create()
+    pdf.registerFontkit(fontkit)
+    const font = await pdf.embedFont(fromBase64(notoSans), { subset: true })
+    expect(printable(font, 'Zoë Łukasiewicz – Øre, Юлия, Δήμητρα')).toBe('Zoë Łukasiewicz – Øre, Юлия, Δήμητρα')
     expect(printable(font, '王')).toBe('?')
+  })
+
+  it('ships Noto with every glyph at an even offset, which the subsetter needs to keep the outlines intact', () => {
+    for (const bytes of [notoSans, notoSansBold]) {
+      const font = fontkit.create(fromBase64(bytes)) as unknown as { loca: { offsets: number[] } }
+      expect(font.loca.offsets.filter((o) => o % 2 !== 0)).toEqual([])
+    }
   })
 
   it('appends the completion certificate as the last pages', async () => {

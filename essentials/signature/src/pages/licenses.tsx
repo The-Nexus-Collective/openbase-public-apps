@@ -1,11 +1,16 @@
+import { FONT_LICENSE } from '../../shared/font-license'
 import { PDFJS_LICENSE } from '../pdfjs-license'
 import { Card, Disclosure, Link, Page, Section, Stack, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { useStrings } from '../i18n'
 import { LICENSE_PARAGRAPHS, THIRD_PARTY_LICENSES } from '../licenses'
 
-/** pdf.js is bundled into the canvas at build time, so the generated list of runtime packages does not hold it. */
-const BUNDLED = [{ name: 'pdfjs-dist', version: '5.4.296', license: 'Apache-2.0', copyright: 'Copyright Mozilla Foundation', url: 'https://github.com/mozilla/pdf.js', text: PDFJS_LICENSE }]
+/** pdf.js (bundled into the canvas) and the fonts written into PDFs are not runtime packages, so the generated list does not hold them. */
+const BUNDLED = [
+  { name: 'pdfjs-dist', version: '5.4.296', license: 'Apache-2.0', copyright: 'Copyright Mozilla Foundation', url: 'https://github.com/mozilla/pdf.js', text: PDFJS_LICENSE },
+  { name: 'Noto Sans', version: '2.015', license: 'OFL-1.1', copyright: 'Copyright 2022 The Noto Project Authors', url: 'https://github.com/notofonts/latin-greek-cyrillic', text: FONT_LICENSE },
+  { name: 'Dancing Script', version: '2.001', license: 'OFL-1.1', copyright: 'Copyright 2016 The Dancing Script Project Authors', url: 'https://github.com/googlefonts/DancingScript', text: FONT_LICENSE },
+]
 
 export function LicensesPage() {
   const t = useStrings()

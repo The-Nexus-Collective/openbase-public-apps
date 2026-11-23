@@ -86,8 +86,9 @@ export function SignaturePad({ kind, name, strings, onApply, onCancel }: { kind:
             style={{ width: '100%', aspectRatio: `${W} / ${H}`, background: '#fff', border: '1px dashed var(--ob-border, #ccc)', borderRadius: 8, touchAction: 'none', cursor: 'crosshair', display: 'block' }}
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture(e.pointerId)
-              drawing.current = [point(e)]
-              setStrokes((s) => [...s, drawing.current!])
+              const stroke = [point(e)]
+              drawing.current = stroke
+              setStrokes((s) => [...s, stroke])
             }}
             onPointerMove={(e) => {
               if (!drawing.current) return
@@ -95,7 +96,8 @@ export function SignaturePad({ kind, name, strings, onApply, onCancel }: { kind:
               const last = drawing.current[drawing.current.length - 1]!
               if (Math.abs(p[0] - last[0]) + Math.abs(p[1] - last[1]) < 1.5) return
               drawing.current.push(p)
-              setStrokes((s) => [...s.slice(0, -1), [...drawing.current!]])
+              const stroke = [...drawing.current]
+              setStrokes((s) => [...s.slice(0, -1), stroke])
             }}
             onPointerUp={() => (drawing.current = null)}
             onPointerCancel={() => (drawing.current = null)}
