@@ -64,7 +64,12 @@ Associated data for items and names is `JSON.stringify(["vault-item-v1", vaultId
 ## `strength.json`
 
 ```
-{ "format": "vault-strength-v1", "cases": [{ password, score, label }] }
+{ "format": "vault-strength-v2", "minLength": 10, "cases": [{ password, score, label }] }
 ```
 
-The password strength table both clients must agree on. TS checks `passwordStrength` against it in `tests/unit/strength-vectors.test.ts`; Rust checks `strength::score` in `engine/src/watchtower_tests.rs`. Vault for Mac's Watchtower calls a login password weak when its score is below 2 (`Too short` or `Weak`).
+The password strength table both clients must agree on. TS checks `passwordStrength` against it in `tests/unit/strength-vectors.test.ts`; Rust checks `strength::score` in `engine/src/watchtower_tests.rs`.
+
+- Under `minLength` characters (code points) a password is `Too short` (score 0).
+- Otherwise the score comes from an estimate in bits. The password is first cut to its shortest repeating unit. Each run of 3 or more characters that repeat or step by one code point (`aaa`, `abc`, `321`) costs `log2(pool) + log2(run length)`. Each common word from the shared list (compared case-insensitively, with `0 1 ! 3 4 @ 5 $ 7` read as `o i i e a a s s t`) costs 10. The longer match wins, and a run wins a tie. Every other character adds `log2(pool)`, but no more than twice the number of distinct characters count. `pool` adds 26, 26, 10 and 33 for lowercase, uppercase, digits and anything else.
+- Under 60 bits is `Weak` (1), under 100 `Fair` (2), otherwise `Strong` (3).
+- Vault for Mac's Watchtower calls a login password weak when its score is below 2. The web's master password meter keeps its own 14-character minimum (`masterStrength`).

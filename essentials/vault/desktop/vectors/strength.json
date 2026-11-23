@@ -1,5 +1,6 @@
 {
-  "format": "vault-strength-v1",
+  "format": "vault-strength-v2",
+  "minLength": 10,
   "cases": [
     {
       "password": "",
@@ -12,22 +13,92 @@
       "label": "Too short"
     },
     {
+      "password": "Ab1!xyz",
+      "score": 0,
+      "label": "Too short"
+    },
+    {
+      "password": "kV7#pQ2",
+      "score": 0,
+      "label": "Too short"
+    },
+    {
       "password": "password",
       "score": 0,
       "label": "Too short"
     },
     {
+      "password": "P@ssw0rd",
+      "score": 0,
+      "label": "Too short"
+    },
+    {
+      "password": "letmein!",
+      "score": 0,
+      "label": "Too short"
+    },
+    {
+      "password": "kV7#pQ2x",
+      "score": 0,
+      "label": "Too short"
+    },
+    {
+      "password": "xK9#mP2$v",
+      "score": 0,
+      "label": "Too short"
+    },
+    {
+      "password": "password1",
+      "score": 0,
+      "label": "Too short"
+    },
+    {
+      "password": "aaaaaaaaa",
+      "score": 0,
+      "label": "Too short"
+    },
+    {
+      "password": "password12",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "1234567890",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "Gh7%tR2!wQ",
+      "score": 2,
+      "label": "Fair"
+    },
+    {
+      "password": "xK9#mP2$vL5",
+      "score": 2,
+      "label": "Fair"
+    },
+    {
+      "password": "Gh7%tR2!wQ8",
+      "score": 2,
+      "label": "Fair"
+    },
+    {
       "password": "thirteen char",
+      "score": 2,
+      "label": "Fair"
+    },
+    {
+      "password": "😀😀😀😀😀😀😀",
       "score": 0,
       "label": "Too short"
     },
     {
       "password": "😀😀😀😀😀😀😀😀😀😀😀😀😀",
-      "score": 0,
-      "label": "Too short"
+      "score": 1,
+      "label": "Weak"
     },
     {
-      "password": "żżżżżżżżżżżżż",
+      "password": "żżżżżżżż",
       "score": 0,
       "label": "Too short"
     },
@@ -63,8 +134,98 @@
     },
     {
       "password": "password123456",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "password123!",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "Password123!",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "P@ssw0rd2024!",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "Summer2024!",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "qwerty123456",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "iloveyou2020",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "Qwertyuiop123456",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "trustno1trustno1",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "abcdefghijklmn",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "zyxwvutsrqponm",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "Abcdefghijklmn1!",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "aB3$aB3$aB3$aB3$",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "password": "xK9#mP2$vL",
       "score": 2,
       "label": "Fair"
+    },
+    {
+      "password": "xK9#mP2$vL5@",
+      "score": 2,
+      "label": "Fair"
+    },
+    {
+      "password": "Gh7%tR2!wQ8z",
+      "score": 2,
+      "label": "Fair"
+    },
+    {
+      "password": "m4Tq!9zR#c2W",
+      "score": 2,
+      "label": "Fair"
+    },
+    {
+      "password": "k7v2p9x4m1q8",
+      "score": 2,
+      "label": "Fair"
+    },
+    {
+      "password": "kvpxmqzrtwhj",
+      "score": 1,
+      "label": "Weak"
     },
     {
       "password": "correct horse battery staple",
@@ -75,36 +236,6 @@
       "password": "Tr0ub4dor&3-xkcd!",
       "score": 3,
       "label": "Strong"
-    },
-    {
-      "password": "abababababababab",
-      "score": 1,
-      "label": "Weak"
-    },
-    {
-      "password": "abcdefghijklmn",
-      "score": 1,
-      "label": "Weak"
-    },
-    {
-      "password": "ABCDEFGHIJKLMNOP",
-      "score": 2,
-      "label": "Fair"
-    },
-    {
-      "password": "Abcdefghijklmn1",
-      "score": 2,
-      "label": "Fair"
-    },
-    {
-      "password": "Abcdefghijklmn1!",
-      "score": 3,
-      "label": "Strong"
-    },
-    {
-      "password": "aB3$aB3$aB3$aB3$",
-      "score": 1,
-      "label": "Weak"
     },
     {
       "password": "zażółć gęślą jaźń 🔐 ✓",
@@ -122,34 +253,9 @@
       "label": "Strong"
     },
     {
-      "password": "xK9#mP2$vL5@qR8&",
-      "score": 3,
-      "label": "Strong"
-    },
-    {
       "password": "kV7pQ2xM9wL4zN8rT3yB6cF1",
       "score": 3,
       "label": "Strong"
-    },
-    {
-      "password": "qwertyuiopasdfgh",
-      "score": 2,
-      "label": "Fair"
-    },
-    {
-      "password": "Qwertyuiop123456",
-      "score": 2,
-      "label": "Fair"
-    },
-    {
-      "password": "aaaaaaaaaaaaaab",
-      "score": 1,
-      "label": "Weak"
-    },
-    {
-      "password": "ababababababababc",
-      "score": 1,
-      "label": "Weak"
     },
     {
       "password": "0123456789012345678901234567890123456789",

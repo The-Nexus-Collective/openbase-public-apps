@@ -9,7 +9,7 @@ use sha1::{Digest, Sha1};
 
 use crate::core::blank;
 use crate::item::{Contents, Kind, Link};
-use crate::strength::score;
+use crate::strength::{MIN_PASSWORD, score};
 use crate::watchtower::{Assessed, Ranges, WORKERS, WatchRow, Watchtower, WatchtowerView};
 
 #[derive(Deserialize)]
@@ -21,13 +21,15 @@ struct Case {
 #[derive(Deserialize)]
 struct Table {
     format: String,
+    #[serde(rename = "minLength")]
+    min_length: usize,
     cases: Vec<Case>,
 }
 
 #[test]
 fn strength_matches_the_shared_table() {
     let table: Table = serde_json::from_str(include_str!("../../vectors/strength.json")).unwrap();
-    assert_eq!(table.format, "vault-strength-v1");
+    assert_eq!((table.format.as_str(), table.min_length), ("vault-strength-v2", MIN_PASSWORD));
     assert_eq!(table.cases.iter().map(|c| c.score).collect::<BTreeSet<_>>(), BTreeSet::from([0, 1, 2, 3]));
     for case in &table.cases {
         assert_eq!(score(&case.password), case.score, "{:?}", case.password);
@@ -191,7 +193,9 @@ fn finds_weak_reused_and_unsecured_logins() {
     linked.urls.push(Link { label: String::new(), url: " HTTP://intranet.example".into(), extra: Default::default() });
     let logins = [
         ("weak", login("password", "")),
-        ("short", login("Ab1!Ab1!xyz", "")),
+        ("short", login("Ab1!xyz", "")),
+        ("common", login("password123!", "")),
+        ("random", login("Gh7%tR2!wQ8z", "")),
         ("first", login("correct horse battery staple", "https://a.example")),
         ("second", login("correct horse battery staple", "")),
         ("third", login("Tr0ub4dor&3-xkcd!", "")),
@@ -202,7 +206,7 @@ fn finds_weak_reused_and_unsecured_logins() {
         ("note", note),
     ];
     let view = check(&mut tower, &logins);
-    assert_eq!(ids(&view.weak), [("short", 0), ("weak", 0)]);
+    assert_eq!(ids(&view.weak), [("common", 0), ("short", 0), ("weak", 0)]);
     assert_eq!(ids(&view.reused), [("first", 2), ("second", 2), ("fourth", 2), ("third", 2), ("linked", 2), ("plain", 2)]);
     assert_eq!(view.reused.iter().map(|r| r.group).collect::<Vec<_>>(), [0, 0, 1, 1, 2, 2]);
     assert_eq!(ids(&view.unsecured), [("linked", 0), ("plain", 0)]);

@@ -5,7 +5,7 @@ import app from '../../openbase.app'
 import { Identity, type LockedProfile } from '../crypto/vault'
 import { VaultSession } from '../crypto/session'
 import { installSession, lockReason, lockSession, sessionGeneration } from '../session-state'
-import { MIN_MASTER_PASSWORD, passwordStrength, type Strength } from '../strength'
+import { MIN_MASTER_PASSWORD, masterStrength, type Strength } from '../strength'
 import { canCreate, unlockFailure } from '../screen'
 import { useT, type Key } from '../i18n'
 
@@ -29,7 +29,7 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
   const [busy, setBusy] = useState(false), [wrong, setWrong] = useState(false), [error, setError] = useState('')
   const alive = () => generation === sessionGeneration()
   const existing = !!profile.data
-  const strength = passwordStrength(password)
+  const strength = masterStrength(password)
   const mismatch = !!confirmation && confirmation !== password
   const ready = existing ? !!password : canCreate(password, confirmation, understood)
   const reason = lockReason()
