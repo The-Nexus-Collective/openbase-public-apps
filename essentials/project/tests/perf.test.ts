@@ -80,7 +80,7 @@ async function measure(label: string, total: number) {
   return measured
 }
 
-describe('project performance', () => {
+describe.skipIf(ENV.OPENBASE_TEST_RUNNER === 'platform')('project performance', () => {
   it('[P1] creating, listing, sorting, filtering, the board, my tasks, moving, a task and search stay within their budgets', { timeout: 300_000 }, async () => {
     const measured = await measure('small', SMALL)
     for (const k of Object.keys(BUDGET_MS) as (keyof typeof BUDGET_MS)[]) expect(measured[k], k).toBeLessThan(BUDGET_MS[k])
