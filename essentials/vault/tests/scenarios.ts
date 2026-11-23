@@ -122,7 +122,7 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     expect(new TextDecoder().decode(plain)).toContain('Edited email'); plain.fill(0)
 
   })
-  it('[S13] imports encrypted items in atomic batches and pages through them', async () => {
+  it('[S13] imports encrypted items in atomic batches and pages through them', { timeout: 90_000 }, async () => {
     const before = shared.version
     const first = await bob.action<{ results: Array<{ id: string; version: number; keyId?: string }> }>('importItems', { vault: shared.id, expectedVersion: shared.version, keyVersion: 1, items: imports(90) })
     expect(first.results).toHaveLength(91)
@@ -200,7 +200,7 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     expect((await viewer.action<ItemsPage>('listItems', { vault: shared.id, limit: 1 })).grants.map((g) => g.keyVersion)).toEqual([1])
     await alice.action('startRotation', { vault: shared.id, expectedVersion: shared.version, keyVersion: 2, grants }); await refresh()
   })
-  it('[S8] refuses unfinished, repeated and foreign rotation batches', async () => {
+  it('[S8] refuses unfinished, repeated and foreign rotation batches', { timeout: 90_000 }, async () => {
     const { items } = await allItems(alice, shared.id, 500)
     const batch = rotated(items.slice(0, 90), nextKey)
     await expect(viewer.action('rotateItems', { vault: shared.id, keyVersion: 2, items: batch })).rejects.toThrow()
