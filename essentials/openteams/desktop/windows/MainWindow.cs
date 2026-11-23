@@ -37,7 +37,7 @@ internal sealed partial class MainWindow : Window
     private readonly Grid threadHeader = new() { Padding = new Thickness(16, 0, 8, 0), BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 0, 0, 1) };
     private readonly Button assistantButton = new() { Padding = new Thickness(10, 4, 10, 4), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock assistantButtonName = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
-    private bool assistantChatsShown = true;
+    private bool assistantChatsShown = false;
     private AssistantPlace shownPlace = AssistantPlace.Hidden;
     private readonly TextBlock threadTopic = new() { FontSize = 12 };
     private readonly AutoSuggestBox search = new() { PlaceholderText = L("Search (Ctrl+F)"), Width = 440, HorizontalAlignment = HorizontalAlignment.Center, QueryIcon = new SymbolIcon(Symbol.Find), UpdateTextOnSelect = false, VerticalAlignment = VerticalAlignment.Center };

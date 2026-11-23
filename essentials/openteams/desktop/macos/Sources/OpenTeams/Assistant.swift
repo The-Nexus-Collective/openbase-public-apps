@@ -50,7 +50,7 @@ struct WaitingBadge: View {
 /// The assistant at the top of the direct messages, its newest chats under it.
 struct AssistantSidebarRows: View {
     @Environment(AppModel.self) private var model
-    @AppStorage("assistantChatsShown") private var shown = true
+    @AppStorage("assistantChatsExpanded") private var shown = false
     static let recent = 4
 
     var body: some View {
