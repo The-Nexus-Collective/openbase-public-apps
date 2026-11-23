@@ -505,7 +505,9 @@ struct MessageRow: View, Equatable {
         .padding(.bottom, 2)
         .background(background)
         .overlay(alignment: .topTrailing) {
-            if hover && !editing && !message.deleted && !message.pending && !message.onlyMe {
+            // The emoji picker hangs from the toolbar: it stays while the picker is open, else the
+            // way of the pointer into the picker leaves the row and takes the picker with it.
+            if (hover || picking) && !editing && !message.deleted && !message.pending && !message.onlyMe {
                 Toolbar(message: message, thread: thread, isRoot: isRoot, edit: { model.editing = message.id }, picking: $picking)
                     .offset(x: -16, y: -14)
                     .transition(Motion.pop(0.96, anchor: .topTrailing))
@@ -770,11 +772,22 @@ enum Previews {
     }
 }
 
-/// One size whether or not the image is here yet, so the row does not jump when it comes.
+/// An image in its own shape, within 360 points each way and never larger than it is; until it is
+/// here a 16:10 frame holds its place. Very long or very wide images are cut to 1:4 or 4:1.
 struct ImagePreview: View {
     let image: NSImage?
     let name: String
     @State private var hover = false
+
+    private static let most: CGFloat = 360
+
+    /// The size it is drawn at, at most; a narrower column shrinks it in the same shape.
+    private var size: CGSize {
+        guard let image, image.size.width > 0, image.size.height > 0 else { return CGSize(width: Self.most, height: 225) }
+        let ratio = min(max(image.size.width / image.size.height, 0.25), 4)
+        let width = min(image.size.width, Self.most, Self.most * ratio)
+        return CGSize(width: width, height: width / ratio)
+    }
 
     var body: some View {
         // The frame decides the size; the image only fills it, so a wide image never widens the row.
@@ -791,8 +804,8 @@ struct ImagePreview: View {
                     ProgressView().controlSize(.small)
                 }
             }
-        .frame(maxWidth: 360)
-        .frame(height: 225)
+        .aspectRatio(size.width / size.height, contentMode: .fit)
+        .frame(maxWidth: size.width, maxHeight: size.height)
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator))
         .brightness(hover ? -0.04 : 0)

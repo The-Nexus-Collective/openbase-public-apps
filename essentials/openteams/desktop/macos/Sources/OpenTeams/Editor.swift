@@ -205,14 +205,16 @@ final class ComposerTextView: NSTextView {
         (placeholder as NSString).draw(at: NSPoint(x: x, y: textContainerInset.height), withAttributes: attributes)
     }
 
-    /// The height of the text, between one line and ten; beyond that the view scrolls.
-    var fittingHeight: CGFloat {
+    /// The height of the text, between one line and ten, rounded up to whole points so the frame
+    /// never cuts the text by a fraction; `capped` when there is more, and the view scrolls.
+    var fitting: (height: CGFloat, capped: Bool) {
         let font = font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        guard let layout = layoutManager, let container = textContainer else { return 20 }
+        guard let layout = layoutManager, let container = textContainer else { return (20, false) }
         layout.ensureLayout(for: container)
         let line = layout.defaultLineHeight(for: font)
         let used = layout.usedRect(for: container).height
-        return min(max(used, line), line * 10) + textContainerInset.height * 2
+        let most = line * 10
+        return (ceil(min(max(used, line), most) + textContainerInset.height * 2), used > most + 0.5)
     }
 }
 
@@ -255,10 +257,13 @@ struct ComposerEditor: NSViewRepresentable {
         view.string = text
         handle.view = view
 
+        // The scroller comes only once the text is longer than the composer grows (`apply`): one
+        // that came and went with each line took width from the text, which wrapped again and
+        // changed the height, and the composer flickered and stalled in between.
         let scroll = NSScrollView()
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
-        scroll.hasVerticalScroller = true
+        scroll.hasVerticalScroller = false
         scroll.autohidesScrollers = true
         scroll.documentView = view
         return scroll
@@ -275,7 +280,9 @@ struct ComposerEditor: NSViewRepresentable {
         view.onFiles = files
         view.onFocus = { focused in DispatchQueue.main.async { self.focused = focused } }
         view.onWidth = { [weak coordinator = context.coordinator] in coordinator?.measure() }
-        if view.string != text {
+        // A letter still being composed (´ then e) is not in `text` yet; replacing the string
+        // then would drop it and put the caret at the end.
+        if view.string != text && !view.hasMarkedText() {
             view.string = text
             view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
             view.needsDisplay = true
@@ -293,15 +300,29 @@ struct ComposerEditor: NSViewRepresentable {
             guard let view = notification.object as? ComposerTextView else { return }
             parent.text = view.string
             view.needsDisplay = true
-            measure()
+            // At once, so the frame and the text never disagree for a moment.
+            apply(view)
         }
 
+        /// From layout and SwiftUI updates, where the height cannot change right away.
         func measure() {
             DispatchQueue.main.async { [weak self] in
                 guard let self, let view = self.parent.handle.view else { return }
-                let height = view.fittingHeight
-                if abs(height - self.parent.height) > 0.5 { self.parent.height = height }
+                self.apply(view)
             }
+        }
+
+        private func apply(_ view: ComposerTextView) {
+            let fit = view.fitting
+            if let scroll = view.enclosingScrollView {
+                if scroll.hasVerticalScroller != fit.capped { scroll.hasVerticalScroller = fit.capped }
+                // Grown back to the whole text: no line may stay scrolled out above.
+                if !fit.capped && scroll.contentView.bounds.origin.y != 0 {
+                    scroll.contentView.scroll(to: .zero)
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                }
+            }
+            if abs(fit.height - parent.height) > 0.5 { parent.height = fit.height }
         }
     }
 }

@@ -545,10 +545,7 @@ struct EmojiPicker: View {
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(34), spacing: 2), count: 8), spacing: 2) {
                     ForEach(filtered, id: \.0) { emoji, _ in
-                        Button { pick(emoji) } label: {
-                            Text(emoji).font(.system(size: 22)).frame(width: 34, height: 34)
-                        }
-                        .buttonStyle(.plain)
+                        EmojiCell(emoji: emoji) { pick(emoji) }
                     }
                 }
             }
@@ -561,5 +558,24 @@ struct EmojiPicker: View {
     private var filtered: [(String, String)] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         return q.isEmpty ? Self.all : Self.all.filter { $0.1.contains(q) }
+    }
+}
+
+/// One emoji of the picker; under the pointer it gets the grey ground of the toolbar's quick ones.
+struct EmojiCell: View {
+    let emoji: String
+    let pick: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: pick) {
+            Text(emoji)
+                .font(.system(size: 22))
+                .frame(width: 34, height: 34)
+                .background(hover ? Color.primary.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
     }
 }
