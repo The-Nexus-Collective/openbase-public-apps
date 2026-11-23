@@ -49,6 +49,8 @@ pub enum Command {
     Delete(String, String),
     Quick(Option<String>),
     BreachCheck(bool),
+    Idle(Duration),
+    Prefill(Box<Draft>),
 }
 
 pub enum Input {
@@ -372,7 +374,7 @@ impl Space {
         }
     }
 
-    fn unlock(&mut self, password: &str, binding: Option<&str>, clock: Arc<dyn Clock>) -> Result<Session, String> {
+    fn unlock(&mut self, password: &str, binding: Option<&str>, idle: Duration, clock: Arc<dyn Clock>) -> Result<Session, String> {
         let profile = profile(self.backend.as_ref())?;
         let identity = Identity::unlock(&profile, &self.scope.person, password.as_bytes()).map_err(|e| match e {
             Error::Crypto => "That master password is not right".to_string(),
@@ -380,13 +382,13 @@ impl Space {
         })?;
         self.vaults.device.check_sign_in(&self.scope, binding).map_err(crypto_message)?;
         self.quick = self.vaults.device.quick_unlock_enabled(&self.scope).unwrap_or(false);
-        Session::new(identity, DEFAULT_IDLE, clock).map_err(crypto_message)
+        Session::new(identity, idle, clock).map_err(crypto_message)
     }
 
-    fn quick_unlock(&mut self, binding: Option<&str>, clock: Arc<dyn Clock>) -> Result<Session, Option<String>> {
+    fn quick_unlock(&mut self, binding: Option<&str>, idle: Duration, clock: Arc<dyn Clock>) -> Result<Session, Option<String>> {
         let binding = binding.ok_or_else(|| Some(ApiError::Unauthorized.to_string()))?;
         let profile = profile(self.backend.as_ref()).map_err(Some)?;
-        let outcome = self.vaults.device.quick_unlock(&self.scope, &profile, binding, DEFAULT_IDLE, clock);
+        let outcome = self.vaults.device.quick_unlock(&self.scope, &profile, binding, idle, clock);
         self.quick = self.vaults.device.quick_unlock_enabled(&self.scope).unwrap_or(false);
         outcome.map_err(|e| match e {
             Error::Keychain(CANCELLED) => None,
@@ -642,6 +644,7 @@ struct Core {
     desktop: Arc<Desktop>,
     store: Option<PathBuf>,
     clock: Arc<dyn Clock>,
+    idle: Duration,
     phase: Phase,
     current: Option<String>,
     unavailable: Option<String>,
@@ -694,6 +697,7 @@ impl Core {
             desktop,
             store,
             clock: Arc::new(MonotonicClock::default()),
+            idle: DEFAULT_IDLE,
             phase: Phase::Starting,
             current: None,
             unavailable: None,
@@ -940,6 +944,30 @@ impl Core {
                 self.quick = query;
             }
             Command::BreachCheck(enabled) => self.watch.enabled = enabled,
+            Command::Idle(idle) => self.set_idle(idle),
+            Command::Prefill(draft) => {
+                if let Some(space) = self.space()
+                    && space.editor.is_none()
+                {
+                    space.edit(None);
+                    if let Some(editor) = space.editor.as_mut() {
+                        editor.draft = *draft;
+                    }
+                }
+            }
+        }
+    }
+
+    fn set_idle(&mut self, idle: Duration) {
+        if let Err(e) = Session::check_idle(idle) {
+            self.say(crypto_message(e));
+            return;
+        }
+        self.idle = idle;
+        for space in self.spaces.values_mut() {
+            if let Some(session) = space.session.as_mut() {
+                let _ = session.set_idle(idle);
+            }
         }
     }
 
@@ -1043,7 +1071,7 @@ impl Core {
         let Some((tenant, binding)) = self.begin() else { return };
         let clock = Arc::clone(&self.clock);
         let Some(space) = self.spaces.get_mut(&tenant) else { return };
-        match space.unlock(password, binding.as_deref(), clock) {
+        match space.unlock(password, binding.as_deref(), self.idle, clock) {
             Ok(session) => self.opened(&tenant, session),
             Err(problem) => {
                 space.state = LockState::Locked;
@@ -1056,7 +1084,7 @@ impl Core {
         let Some((tenant, binding)) = self.begin() else { return };
         let clock = Arc::clone(&self.clock);
         let Some(space) = self.spaces.get_mut(&tenant) else { return };
-        match space.quick_unlock(binding.as_deref(), clock) {
+        match space.quick_unlock(binding.as_deref(), self.idle, clock) {
             Ok(session) => self.opened(&tenant, session),
             Err(problem) => {
                 space.state = LockState::Locked;

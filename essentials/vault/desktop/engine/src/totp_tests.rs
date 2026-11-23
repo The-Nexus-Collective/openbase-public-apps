@@ -1,5 +1,5 @@
 use crate::crypto::generate_password;
-use crate::totp::{Algorithm, parse};
+use crate::totp::{Algorithm, link, parse};
 
 const SHA1: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 const SHA256: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQGEZA";
@@ -60,4 +60,42 @@ fn generated_passwords_use_the_web_alphabet_and_length() {
     assert_ne!(*first, *generate_password(24).unwrap());
     assert!(generate_password(15).is_err());
     assert!(generate_password(129).is_err());
+}
+
+#[test]
+fn reads_issuer_account_and_settings_from_an_otpauth_link() {
+    let link = link(&format!(
+        "otpauth://totp/ACME%20Co:jane%40example.com?secret={}&issuer=ACME%20Co&algorithm=sha256&digits=8&period=60",
+        SHA1.to_lowercase()
+    ))
+    .unwrap();
+    assert_eq!((link.issuer.as_str(), link.account.as_str(), link.secret.as_str()), ("ACME Co", "jane@example.com", SHA1));
+    assert_eq!((link.totp.algorithm, link.totp.digits, link.totp.period), (Algorithm::Sha256, 8, 60));
+}
+
+#[test]
+fn takes_the_issuer_from_the_label_or_leaves_it_empty() {
+    let labelled = link(&format!("otpauth://totp/GitHub:octo?secret={SHA1}")).unwrap();
+    assert_eq!((labelled.issuer.as_str(), labelled.account.as_str()), ("GitHub", "octo"));
+    assert_eq!((labelled.totp.algorithm, labelled.totp.digits, labelled.totp.period), (Algorithm::Sha1, 6, 30));
+    let plain = link(&format!("otpauth://totp/octo?secret={SHA1}")).unwrap();
+    assert_eq!((plain.issuer.as_str(), plain.account.as_str()), ("", "octo"));
+    let override_issuer = link(&format!("otpauth://totp/Old:octo?secret={SHA1}&issuer=New")).unwrap();
+    assert_eq!(override_issuer.issuer, "New");
+}
+
+#[test]
+fn explains_why_an_otpauth_link_cannot_be_used() {
+    for (value, problem) in [
+        ("https://example.com/?secret=X".to_string(), "not a one-time password link"),
+        (format!("otpauth://hotp/x?secret={SHA1}&counter=1"), "HOTP"),
+        ("otpauth://totp/x".into(), "no secret"),
+        ("otpauth://totp/x?secret=not-base32!".into(), "Base32"),
+        (format!("otpauth://totp/x?secret={SHA1}&algorithm=MD5"), "MD5"),
+        (format!("otpauth://totp/x?secret={SHA1}&digits=12"), "6 to 8 digits"),
+        (format!("otpauth://totp/x?secret={SHA1}&period=0"), "1 to 300 seconds"),
+    ] {
+        let error = link(&value).err().unwrap();
+        assert!(error.contains(problem), "{value}: {error}");
+    }
 }

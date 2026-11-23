@@ -32,22 +32,34 @@ struct VaultApp: App {
         MenuBarExtra("Vault", systemImage: "lock.shield") {
             MenuBarMenu().environment(model)
         }
+        Settings {
+            SettingsView().environment(model)
+        }
     }
 }
 
 struct MenuBarMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        Button("Quick Access") { model.toggleQuickAccess() }
-            .keyboardShortcut(.space, modifiers: [.option, .shift])
+        if let key = model.shortcut.equivalent, model.shortcutProblem == nil {
+            Button("Quick Access") { model.toggleQuickAccess() }
+                .keyboardShortcut(key, modifiers: model.shortcut.eventModifiers)
+        } else {
+            Button("Quick Access") { model.toggleQuickAccess() }
+        }
         Button("Open Vault") {
             model.openMain = openWindow
             model.showMain()
         }
         if model.screen.state == .unlocked {
             Button("Lock") { model.engine.lock() }
+        }
+        Button("Settings…") {
+            NSApp.activate(ignoringOtherApps: true)
+            openSettings()
         }
         Divider()
         Button("Quit Vault") { NSApp.terminate(nil) }
@@ -56,6 +68,20 @@ struct MenuBarMenu: View {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        NSAppleEventManager.shared().setEventHandler(
+            self,
+            andSelector: #selector(openURL(_:reply:)),
+            forEventClass: AEEventClass(kInternetEventClass),
+            andEventID: AEEventID(kAEGetURL)
+        )
+    }
+
+    @objc private func openURL(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let text = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue, let url = URL(string: text) else { return }
+        MainActor.assumeIsolated { AppModel.shared?.open(url) }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)

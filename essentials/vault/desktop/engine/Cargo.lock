@@ -2425,6 +2425,7 @@ dependencies = [
  "crypto_box",
  "hmac",
  "openbase-desktop",
+ "percent-encoding",
  "rusqlite",
  "security-framework 3.7.0",
  "security-framework-sys",

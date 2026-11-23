@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct ItemEditor: View {
@@ -6,6 +7,9 @@ struct ItemEditor: View {
     @State private var draft: Draft
     @State private var tags: String
     @State private var deleting = false
+    @State private var scanning = false
+    @State private var scanProblem: String?
+    @State private var scanDenied = false
 
     init(editor: EditorView) {
         self.editor = editor
@@ -49,6 +53,20 @@ struct ItemEditor: View {
                 if draft.kind == .login || !draft.totp.isEmpty {
                     Section("One-time password") {
                         SecureField("One-time password secret", text: $draft.totp)
+                        HStack {
+                            Button("Scan QR Code on Screen") { scan() }
+                                .disabled(scanning)
+                            if scanning { ProgressView().controlSize(.small) }
+                        }
+                        if let scanProblem {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(scanProblem).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                                if scanDenied, let url = ScreenScan.privacySettings {
+                                    Button("Open Screen Recording Settings") { NSWorkspace.shared.open(url) }
+                                        .buttonStyle(.link)
+                                }
+                            }
+                        }
                     }
                 }
                 ForEach(draft.sections.indices, id: \.self) { s in
@@ -105,6 +123,27 @@ struct ItemEditor: View {
         .onChange(of: draft) { model.engine.touch() }
         .deleteConfirmation(isPresented: $deleting) {
             if let item = editor.item { model.engine.deleteItem(vault: editor.vault, item: item) }
+        }
+    }
+
+    private func scan() {
+        scanning = true
+        scanProblem = nil
+        scanDenied = false
+        Task {
+            let outcome = await ScreenScan.oneTimeCode()
+            scanning = false
+            switch outcome {
+            case .found(let url, let link):
+                draft.totp = url
+                if draft.title.trimmingCharacters(in: .whitespaces).isEmpty { draft.title = link.issuer }
+                if draft.username.isEmpty { draft.username = link.account }
+            case .problem(let text):
+                scanProblem = text
+            case .denied:
+                scanDenied = true
+                scanProblem = "Vault needs Screen Recording permission to read a QR code. Allow Vault in System Settings › Privacy & Security › Screen & System Audio Recording, then try again."
+            }
         }
     }
 }

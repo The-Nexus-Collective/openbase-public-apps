@@ -18,17 +18,24 @@ final class AppModel {
     var breachCheck: Bool
     var watch: WatchFilter?
     var notice: String?
+    var shortcut: Shortcut
+    var shortcutProblem: String?
+    static weak var shared: AppModel?
+    @ObservationIgnored private var pendingLink: (url: String, link: OtpAuth)?
     @ObservationIgnored private var quickAccess: QuickAccess?
     @ObservationIgnored var openMain: OpenWindowAction?
     private var noticeSerial = 0
 
     init() {
+        Preferences.register()
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         let dir = support.appendingPathComponent("Vault", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let origin = ProcessInfo.processInfo.environment["OPENBASE_ORIGIN"]
         engine = Engine(config: Config(dataDir: dir.path, accessGroup: Self.accessGroup, origin: origin))
+        engine.setIdle(seconds: UInt64(Preferences.autoLockSeconds))
+        shortcut = Shortcut.saved
         biometrics = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         account = engine.account()
         screen = engine.screen()
@@ -40,6 +47,8 @@ final class AppModel {
         engine.listen(listener: bridge)
         observe()
         quickAccess = QuickAccess(model: self)
+        applyShortcut()
+        Self.shared = self
     }
 
     private static var accessGroup: String? {
@@ -51,6 +60,46 @@ final class AppModel {
 
     func toggleQuickAccess() {
         quickAccess?.toggle()
+    }
+
+    func setShortcut(_ shortcut: Shortcut) {
+        shortcut.save()
+        self.shortcut = shortcut
+        applyShortcut()
+    }
+
+    private func applyShortcut() {
+        shortcutProblem = quickAccess?.register(shortcut) == false
+            ? "macOS refused \(shortcut.display), so Quick Access has no shortcut. Another app may use it; choose a different one."
+            : nil
+    }
+
+    func open(_ url: URL) {
+        guard url.scheme?.lowercased() == "otpauth" else { return }
+        showMain()
+        do {
+            pendingLink = (url.absoluteString, try parseOtpauth(url: url.absoluteString))
+            prefillPending()
+            if pendingLink != nil { say("Unlock Vault to add the one-time code for \(pendingLink?.link.issuer ?? "this account").") }
+        } catch let error as OtpAuthError {
+            say(error.message)
+        } catch {
+            say(error.localizedDescription)
+        }
+    }
+
+    private func prefillPending() {
+        guard let pending = pendingLink, account.phase == .ready, screen.state == .unlocked, screen.editor == nil else { return }
+        pendingLink = nil
+        guard let vault = canAddItem ? screen.selected : screen.vaults.first(where: \.editable)?.id else {
+            say("None of your vaults in \(workspaceName) lets you add items.")
+            return
+        }
+        if vault != screen.selected { engine.selectVault(id: vault) }
+        engine.newItemFrom(draft: Draft(
+            title: pending.link.issuer, kind: .login, username: pending.link.account, password: "", url: "",
+            urls: [], totp: pending.url, sections: [], notes: "", tags: [], favorite: false
+        ))
     }
 
     func showMain() {
@@ -82,11 +131,13 @@ final class AppModel {
         let watchtower = engine.watchtower()
         if self.watchtower != watchtower { self.watchtower = watchtower }
         if let text = engine.takeNotice() { say(text) }
+        prefillPending()
     }
 
     func copied(_ text: String) {
-        Clipboard.write(text)
-        say("Copied. Vault clears the clipboard in 90 seconds.")
+        let seconds = Preferences.clipboardSeconds
+        Clipboard.write(text, clearAfter: seconds)
+        say(seconds > 0 ? "Copied. Vault clears the clipboard in \(Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide)))." : "Copied.")
     }
 
     func say(_ text: String) {
@@ -103,11 +154,15 @@ final class AppModel {
         let lock: @Sendable (Notification) -> Void = { [weak self] _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.engine.lock() } }
         }
-        let workspace = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
-            workspace.addObserver(forName: name, object: nil, queue: .main, using: lock)
+        let sleep: @Sendable (Notification) -> Void = { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { if Preferences.locksOnSleep { self?.engine.lock() } } }
         }
-        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main, using: lock)
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification] {
+            workspace.addObserver(forName: name, object: nil, queue: .main, using: sleep)
+        }
+        workspace.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main, using: lock)
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main, using: sleep)
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.engine.wake() }
         }
@@ -136,16 +191,20 @@ enum Clipboard {
     private static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
     private static var written: Int?
 
-    static func write(_ text: String) {
+    static func write(_ text: String, clearAfter seconds: Int) {
         let board = NSPasteboard.general
         board.declareTypes([.string, concealed, transient], owner: nil)
         board.setString(text, forType: .string)
         board.setData(Data(), forType: concealed)
         board.setData(Data(), forType: transient)
         let count = board.changeCount
+        guard seconds > 0 else {
+            written = nil
+            return
+        }
         written = count
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(90))
+            try? await Task.sleep(for: .seconds(seconds))
             if written == count { clear() }
         }
     }

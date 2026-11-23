@@ -1,11 +1,12 @@
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use zeroize::Zeroizing;
 
 use crate::core::{self, Command, Input, Shared};
-use crate::crypto;
 use crate::watchtower::WatchtowerView;
+use crate::{crypto, totp};
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Config {
@@ -203,6 +204,31 @@ pub enum Field {
     Concealed { section: u32, field: u32 },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct OtpAuth {
+    pub secret: String,
+    pub issuer: String,
+    pub account: String,
+    pub algorithm: String,
+    pub digits: u32,
+    pub period: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
+pub enum OtpAuthError {
+    Invalid { message: String },
+}
+
+impl std::fmt::Display for OtpAuthError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            OtpAuthError::Invalid { message } => f.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for OtpAuthError {}
+
 #[uniffi::export(callback_interface)]
 pub trait Listener: Send + Sync {
     fn changed(&self);
@@ -352,9 +378,35 @@ impl Engine {
     pub fn confirm_owner(&self, vault: String) {
         self.send(Command::Confirm(vault));
     }
+
+    pub fn set_idle(&self, seconds: u64) {
+        self.send(Command::Idle(Duration::from_secs(seconds)));
+    }
+
+    pub fn new_item_from(&self, draft: Draft) {
+        self.send(Command::Prefill(Box::new(draft)));
+    }
 }
 
 #[uniffi::export]
 pub fn generate_password() -> Option<String> {
     crypto::generate_password(24).ok().map(|p| p.to_string())
+}
+
+#[uniffi::export]
+pub fn parse_otpauth(url: String) -> Result<OtpAuth, OtpAuthError> {
+    let link = totp::link(&url).map_err(|message| OtpAuthError::Invalid { message })?;
+    let algorithm = match link.totp.algorithm {
+        totp::Algorithm::Sha1 => "SHA1",
+        totp::Algorithm::Sha256 => "SHA256",
+        totp::Algorithm::Sha512 => "SHA512",
+    };
+    Ok(OtpAuth {
+        secret: link.secret.to_string(),
+        issuer: link.issuer,
+        account: link.account,
+        algorithm: algorithm.into(),
+        digits: link.totp.digits,
+        period: link.totp.period,
+    })
 }

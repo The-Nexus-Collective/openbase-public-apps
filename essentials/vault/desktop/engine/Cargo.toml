@@ -32,6 +32,7 @@ chacha20poly1305 = "0.10"
 crypto_box = "0.9"
 hmac = "0.12"
 openbase-desktop = { path = "sdk/openbase-desktop" }
+percent-encoding = "2"
 rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }

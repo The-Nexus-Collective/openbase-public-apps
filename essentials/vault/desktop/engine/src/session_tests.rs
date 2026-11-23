@@ -103,17 +103,49 @@ fn access(owner: &Person, recipient: &Person, key: &VaultKey) -> VaultAccess {
 }
 
 #[test]
-fn idle_timeout_is_one_to_fifteen_minutes() {
+fn idle_timeout_is_one_minute_to_four_hours() {
     let clock = Arc::new(ManualClock::default());
     let me = person("me");
-    for minutes in [0, 16] {
+    for minutes in [0, 4 * 60 + 1] {
         let identity = Identity::unlock(&me.profile, "me", PASSWORD).unwrap();
         assert!(matches!(Session::new(identity, Duration::from_secs(minutes * 60), clock.clone()), Err(Error::InvalidSession)));
     }
-    for minutes in [1, 15] {
+    for minutes in [1, 15, 4 * 60] {
         let identity = Identity::unlock(&me.profile, "me", PASSWORD).unwrap();
         assert!(Session::new(identity, Duration::from_secs(minutes * 60), clock.clone()).is_ok());
     }
+}
+
+#[test]
+fn a_chosen_idle_time_locks_when_it_passes() {
+    let clock = Arc::new(ManualClock::default());
+    let mut session = session(&person("me"), &clock);
+    clock.advance(Duration::from_secs(4 * 60));
+    session.set_idle(Duration::from_secs(30 * 60)).unwrap();
+    clock.advance(Duration::from_secs(30 * 60 - 1));
+    assert!(!session.locked());
+    clock.advance(Duration::from_secs(1));
+    assert!(session.locked());
+    assert!(session.holds_nothing());
+}
+
+#[test]
+fn a_shorter_idle_time_applies_to_an_open_session() {
+    let clock = Arc::new(ManualClock::default());
+    let mut session = session(&person("me"), &clock);
+    session.set_idle(Duration::from_secs(60)).unwrap();
+    clock.advance(Duration::from_secs(60));
+    assert!(session.locked());
+    assert_eq!(session.set_idle(Duration::from_secs(5 * 60)), Err(Error::Locked));
+}
+
+#[test]
+fn an_idle_time_outside_the_range_is_refused_and_keeps_the_old_one() {
+    let clock = Arc::new(ManualClock::default());
+    let mut session = session(&person("me"), &clock);
+    assert_eq!(session.set_idle(Duration::from_secs(5 * 60 * 60)), Err(Error::InvalidSession));
+    clock.advance(DEFAULT_IDLE);
+    assert!(session.locked());
 }
 
 #[test]

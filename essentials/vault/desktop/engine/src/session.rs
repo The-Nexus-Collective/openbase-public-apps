@@ -8,7 +8,7 @@ use crate::crypto::{self, Ciphertext, Error, Identity, KEY_BYTES, LockedProfile,
 
 pub const DEFAULT_IDLE: Duration = Duration::from_secs(5 * 60);
 const MIN_IDLE: Duration = Duration::from_secs(60);
-const MAX_IDLE: Duration = Duration::from_secs(15 * 60);
+const MAX_IDLE: Duration = Duration::from_secs(4 * 60 * 60);
 
 pub trait Clock: Send + Sync {
     fn now(&self) -> Duration;
@@ -38,10 +38,12 @@ pub struct Session {
 }
 
 impl Session {
+    pub fn check_idle(idle: Duration) -> Result<(), Error> {
+        if (MIN_IDLE..=MAX_IDLE).contains(&idle) { Ok(()) } else { Err(Error::InvalidSession) }
+    }
+
     pub fn new(identity: Identity, idle: Duration, clock: Arc<dyn Clock>) -> Result<Session, Error> {
-        if !(MIN_IDLE..=MAX_IDLE).contains(&idle) {
-            return Err(Error::InvalidSession);
-        }
+        Session::check_idle(idle)?;
         let deadline = clock.now() + idle;
         Ok(Session { identity: Some(identity), keys: HashMap::new(), highest: HashMap::new(), idle, deadline, clock })
     }
@@ -85,6 +87,14 @@ impl Session {
     pub fn touch(&mut self) -> Result<(), Error> {
         self.unlocked()?;
         self.deadline = self.clock.now() + self.idle;
+        Ok(())
+    }
+
+    pub fn set_idle(&mut self, idle: Duration) -> Result<(), Error> {
+        Session::check_idle(idle)?;
+        self.unlocked()?;
+        self.idle = idle;
+        self.deadline = self.clock.now() + idle;
         Ok(())
     }
 

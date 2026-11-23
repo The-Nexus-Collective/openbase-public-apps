@@ -27,10 +27,10 @@ final class QuickAccess: NSObject, NSWindowDelegate {
     init(model: AppModel) {
         self.model = model
         super.init()
-        register()
+        install()
     }
 
-    private func register() {
+    private func install() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, _, data in
             guard let data else { return noErr }
@@ -38,8 +38,13 @@ final class QuickAccess: NSObject, NSWindowDelegate {
             MainActor.assumeIsolated { quick.toggle() }
             return noErr
         }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
+    }
+
+    func register(_ shortcut: Shortcut) -> Bool {
+        if let hotKey { UnregisterEventHotKey(hotKey) }
+        hotKey = nil
         let id = EventHotKeyID(signature: OSType(0x5641_4C54), id: 1)
-        RegisterEventHotKey(UInt32(kVK_Space), UInt32(optionKey | shiftKey), id, GetApplicationEventTarget(), 0, &hotKey)
+        return RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, id, GetApplicationEventTarget(), 0, &hotKey) == noErr
     }
 
     var rows: [QuickRow] { model.quick.items }
