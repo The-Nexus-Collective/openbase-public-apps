@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use zeroize::Zeroizing;
 
+use crate::admin::{self, Act};
 use crate::core::{self, Command, Input, Shared};
+use crate::sealing::{VAULT_COLORS, VAULT_ICONS};
 use crate::watchtower::WatchtowerView;
 use crate::{crypto, totp};
 
@@ -229,6 +231,64 @@ impl std::fmt::Display for OtpAuthError {
 
 impl std::error::Error for OtpAuthError {}
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MemberRole {
+    Owner,
+    Editor,
+    Viewer,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MemberRow {
+    pub id: String,
+    pub name: String,
+    pub role: MemberRole,
+    pub me: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PictureView {
+    pub color: String,
+    pub icon: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum RotationView {
+    Settled,
+    Required,
+    Pending { done: u32, total: u32, running: bool },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PersonRow {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct KeyCheck {
+    pub person: String,
+    pub name: String,
+    pub fingerprint: String,
+    pub verified: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ManageView {
+    pub vault: String,
+    pub name: String,
+    pub picture: PictureView,
+    pub shared: bool,
+    pub owner: bool,
+    pub members: Vec<MemberRow>,
+    pub rotation: RotationView,
+    pub found: Vec<PersonRow>,
+    pub candidate: Option<KeyCheck>,
+    pub rotation_keys: Vec<KeyCheck>,
+    pub busy: bool,
+    pub problem: Option<String>,
+}
+
 #[uniffi::export(callback_interface)]
 pub trait Listener: Send + Sync {
     fn changed(&self);
@@ -386,6 +446,68 @@ impl Engine {
     pub fn new_item_from(&self, draft: Draft) {
         self.send(Command::Prefill(Box::new(draft)));
     }
+
+    pub fn manage(&self) -> Option<ManageView> {
+        self.shared.views().manage.clone()
+    }
+
+    pub fn manage_vault(&self, vault: Option<String>) {
+        self.send(Command::Manage(Act::Open(vault)));
+    }
+
+    pub fn create_vault(&self, name: String, color: String, icon: String) {
+        if let Some(label) = admin::label(name, &color, &icon) {
+            self.send(Command::Manage(Act::Create(label)));
+        }
+    }
+
+    pub fn relabel_vault(&self, name: String, color: String, icon: String) {
+        if let Some(label) = admin::label(name, &color, &icon) {
+            self.send(Command::Manage(Act::Relabel(label)));
+        }
+    }
+
+    pub fn find_people(&self, query: String) {
+        self.send(Command::Manage(Act::Find(query)));
+    }
+
+    pub fn check_person(&self, person: String) {
+        self.send(Command::Manage(Act::Check(person)));
+    }
+
+    pub fn add_member(&self, role: MemberRole) {
+        self.send(Command::Manage(Act::Add(admin::wanted(role))));
+    }
+
+    pub fn remove_member(&self, person: String) {
+        self.send(Command::Manage(Act::Remove(person)));
+    }
+
+    pub fn prepare_rotation(&self) {
+        self.send(Command::Manage(Act::Prepare));
+    }
+
+    pub fn start_rotation(&self) {
+        self.send(Command::Manage(Act::Start));
+    }
+
+    pub fn continue_rotation(&self) {
+        self.send(Command::Manage(Act::Resume));
+    }
+
+    pub fn abort_rotation(&self) {
+        self.send(Command::Manage(Act::Abort));
+    }
+}
+
+#[uniffi::export]
+pub fn vault_colors() -> Vec<String> {
+    VAULT_COLORS.iter().map(|c| (*c).to_string()).collect()
+}
+
+#[uniffi::export]
+pub fn vault_icons() -> Vec<String> {
+    VAULT_ICONS.iter().map(|i| (*i).to_string()).collect()
 }
 
 #[uniffi::export]

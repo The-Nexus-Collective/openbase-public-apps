@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use zeroize::Zeroizing;
 
-use crate::crypto::{self, Ciphertext, Error, Identity, KEY_BYTES, LockedProfile, VaultKey, random};
+use crate::crypto::{self, Ciphertext, Error, GrantContext, Identity, ItemContext, KEY_BYTES, KeyGrant, LockedProfile, VaultKey, random};
 
 pub const DEFAULT_IDLE: Duration = Duration::from_secs(5 * 60);
 const MIN_IDLE: Duration = Duration::from_secs(60);
@@ -129,6 +129,21 @@ impl Session {
     pub fn vault(&mut self, vault_id: &str, key_version: u64) -> Result<&VaultKey, Error> {
         self.unlocked()?;
         self.keys.get(vault_id).and_then(|versions| versions.get(&key_version)).ok_or(Error::Locked)
+    }
+
+    pub fn grant(&mut self, recipient_public_key: &str, context: &GrantContext) -> Result<KeyGrant, Error> {
+        self.unlocked()?;
+        let identity = self.identity.as_ref().ok_or(Error::Locked)?;
+        let key = self.keys.get(&context.vault_id).and_then(|versions| versions.get(&context.key_version)).ok_or(Error::Locked)?;
+        identity.grant(key, recipient_public_key, context)
+    }
+
+    pub fn reseal(&mut self, envelope: &Ciphertext, from: &ItemContext, to: &ItemContext) -> Result<Ciphertext, Error> {
+        self.unlocked()?;
+        let key =
+            |context: &ItemContext| self.keys.get(&context.vault_id).and_then(|versions| versions.get(&context.key_version)).ok_or(Error::Locked);
+        let plain = key(from)?.decrypt(envelope, from)?;
+        key(to)?.encrypt(&plain, to)
     }
 
     pub fn retain(&mut self, vault_id: &str, key_versions: &[u64]) {

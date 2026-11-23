@@ -3,8 +3,14 @@ use std::sync::{Mutex, MutexGuard};
 
 use openbase_desktop::ApiError;
 
-use crate::backend::{GrantRecord, ItemRecord, ItemsPage, Result, SaveItem, VaultBackend, VaultGrants, VaultRecord};
-use crate::crypto::LockedProfile;
+use serde_json::Value;
+
+use crate::backend::{
+    CreateVault, GrantAccess, GrantRecord, ItemRecord, ItemsPage, NextGrant, Result, RotateItem, SaveItem, VaultBackend, VaultGrants, VaultRecord,
+    Written,
+};
+use crate::crypto::{CIPHERTEXT_FORMAT, GRANT_FORMAT, LockedProfile};
+use crate::sealing::{MAX_BATCH, MAX_BATCH_CHARS};
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -31,8 +37,40 @@ fn conflict() -> ApiError {
     ApiError::Status(409, "The vault changed. Refresh and try again.".into())
 }
 
+fn invalid(message: &str) -> ApiError {
+    ApiError::Status(422, message.into())
+}
+
 fn member(vault: &VaultRecord, person: &str) -> bool {
-    vault.owner == person || [&vault.editors, &vault.viewers].into_iter().flatten().flatten().any(|p| p == person)
+    members(vault).iter().any(|p| p == person)
+}
+
+fn members(vault: &VaultRecord) -> Vec<String> {
+    let mut all = vec![vault.owner.clone()];
+    for person in [&vault.editors, &vault.viewers].into_iter().flatten().flatten() {
+        if !all.contains(person) {
+            all.push(person.clone());
+        }
+    }
+    all
+}
+
+fn envelope(value: &str, format: &str, max: usize) -> Result<()> {
+    let parsed: serde_json::Map<String, Value> = serde_json::from_str(value).map_err(|_| invalid("Invalid encrypted payload"))?;
+    let mut keys: Vec<&str> = parsed.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    if value.len() > max || keys != ["data", "format", "nonce"] || parsed["format"] != format {
+        return Err(invalid("Invalid encrypted payload"));
+    }
+    Ok(())
+}
+
+fn item_envelope(value: &str) -> Result<()> {
+    envelope(value, CIPHERTEXT_FORMAT, 10_000)
+}
+
+fn grant_envelope(value: &str) -> Result<()> {
+    envelope(value, GRANT_FORMAT, 4096)
 }
 
 impl Fake {
@@ -57,6 +95,29 @@ impl State {
         if vault.rotation_required {
             return Err(ApiError::Status(409, "Rotate the vault key before making changes".into()));
         }
+        Ok(())
+    }
+
+    fn owner(&self, vault: &VaultRecord) -> Result<()> {
+        if vault.owner != self.me {
+            return Err(ApiError::Forbidden);
+        }
+        Ok(())
+    }
+
+    fn enrolled(&self, person: &str) -> Result<()> {
+        if !self.profiles.contains_key(person) {
+            return Err(invalid("This member must set up Vault before receiving access"));
+        }
+        Ok(())
+    }
+
+    fn grant(&mut self, vault: &str, recipient: &str, wrapped_key: &str, key_version: u64) -> Result<()> {
+        if self.grants.iter().any(|g| g.vault == vault && g.recipient == recipient && g.key_version == key_version) {
+            return Err(conflict());
+        }
+        let sender = self.me.clone();
+        self.grants.push(GrantRecord { vault: vault.into(), recipient: recipient.into(), sender, wrapped_key: wrapped_key.into(), key_version });
         Ok(())
     }
 
@@ -157,5 +218,220 @@ impl VaultBackend for Fake {
         }
         state.items.remove(item);
         Ok(state.touch(&vault))
+    }
+
+    fn create_vault(&self, create: &CreateVault) -> Result<VaultRecord> {
+        let mut state = self.state();
+        state.calls.push("createVault".into());
+        let me = state.me.clone();
+        state.enrolled(&me)?;
+        item_envelope(&create.encrypted_name)?;
+        grant_envelope(&create.wrapped_key)?;
+        if !["personal", "shared"].contains(&create.kind.as_str()) {
+            return Err(invalid("Invalid kind"));
+        }
+        if create.kind == "personal" && state.vaults.values().any(|v| v.owner == me && v.kind == "personal") {
+            return Err(invalid("You already have a personal vault"));
+        }
+        if state.vaults.values().any(|v| v.key_id == create.key_id) {
+            return Err(conflict());
+        }
+        let id = state.id("vault");
+        let vault = VaultRecord {
+            id: id.clone(),
+            version: 1,
+            owner: me.clone(),
+            kind: create.kind.clone(),
+            key_id: create.key_id.clone(),
+            encrypted_name: create.encrypted_name.clone(),
+            key_version: 1,
+            pending_key_version: None,
+            rotation_required: false,
+            editors: Some(Vec::new()),
+            viewers: Some(Vec::new()),
+        };
+        state.vaults.insert(id.clone(), vault.clone());
+        state.grant(&id, &me, &create.wrapped_key, 1)?;
+        Ok(vault)
+    }
+
+    fn relabel_vault(&self, vault: &str, expected_version: u64, encrypted_name: &str) -> Result<()> {
+        let mut state = self.state();
+        state.calls.push("relabelVault".into());
+        let mut vault = state.vault_for(vault, Some(expected_version))?;
+        state.owner(&vault)?;
+        if vault.rotation_required || vault.pending_key_version.is_some() {
+            return Err(invalid("Rotate the vault key before changing the vault"));
+        }
+        item_envelope(encrypted_name)?;
+        vault.encrypted_name = encrypted_name.into();
+        state.touch(&vault);
+        Ok(())
+    }
+
+    fn grant_access(&self, grant: &GrantAccess) -> Result<()> {
+        let mut state = self.state();
+        state.calls.push("grantAccess".into());
+        let mut vault = state.vault_for(&grant.vault, Some(grant.expected_version))?;
+        state.owner(&vault)?;
+        state.editor(&vault)?;
+        if vault.kind != "shared" || grant.recipient == vault.owner {
+            return Err(invalid("Only shared vaults can invite other members"));
+        }
+        if grant.key_version != vault.key_version {
+            return Err(conflict());
+        }
+        state.enrolled(&grant.recipient)?;
+        grant_envelope(&grant.wrapped_key)?;
+        if member(&vault, &grant.recipient) {
+            return Err(invalid("This person already has access; revoke access before inviting again"));
+        }
+        if members(&vault).len() >= 20 {
+            return Err(invalid("This version supports up to 20 people per vault"));
+        }
+        let list = match grant.role.as_str() {
+            "editor" => &mut vault.editors,
+            "viewer" => &mut vault.viewers,
+            _ => return Err(invalid("Invalid role")),
+        };
+        list.get_or_insert_with(Vec::new).push(grant.recipient.clone());
+        state.grant(&vault.id, &grant.recipient, &grant.wrapped_key, vault.key_version)?;
+        state.touch(&vault);
+        Ok(())
+    }
+
+    fn revoke_access(&self, vault: &str, expected_version: u64, recipient: &str) -> Result<()> {
+        let mut state = self.state();
+        state.calls.push("revokeAccess".into());
+        let mut vault = state.vault_for(vault, Some(expected_version))?;
+        state.owner(&vault)?;
+        if vault.pending_key_version.is_some() {
+            return Err(ApiError::Status(409, "Finish the running key rotation before revoking another member".into()));
+        }
+        if vault.kind != "shared" || recipient == vault.owner || !member(&vault, recipient) {
+            return Err(invalid("Invalid member removal"));
+        }
+        if !state.grants.iter().any(|g| g.vault == vault.id && g.recipient == recipient) {
+            return Err(conflict());
+        }
+        state.grants.retain(|g| g.vault != vault.id || g.recipient != recipient);
+        for list in [&mut vault.editors, &mut vault.viewers] {
+            *list = Some(list.take().unwrap_or_default().into_iter().filter(|p| p != recipient).collect());
+        }
+        vault.rotation_required = true;
+        state.touch(&vault);
+        Ok(())
+    }
+
+    fn start_rotation(&self, vault: &str, expected_version: u64, key_version: u64, grants: &[NextGrant]) -> Result<()> {
+        let mut state = self.state();
+        state.calls.push("startRotation".into());
+        let mut vault = state.vault_for(vault, Some(expected_version))?;
+        state.owner(&vault)?;
+        if !vault.rotation_required || vault.pending_key_version.is_some() || key_version != vault.key_version + 1 {
+            return Err(conflict());
+        }
+        if grants.len() > 20 {
+            return Err(invalid("Invalid encrypted payload"));
+        }
+        let all = members(&vault);
+        let mut recipients: Vec<&str> = grants.iter().map(|g| g.recipient.as_str()).collect();
+        recipients.sort_unstable();
+        recipients.dedup();
+        if recipients.len() != grants.len() || grants.len() != all.len() || all.iter().any(|m| !recipients.contains(&m.as_str())) {
+            return Err(invalid("Rotation must include every remaining member exactly once"));
+        }
+        for grant in grants {
+            grant_envelope(&grant.wrapped_key)?;
+            state.enrolled(&grant.recipient)?;
+        }
+        for grant in grants {
+            state.grant(&vault.id, &grant.recipient, &grant.wrapped_key, key_version)?;
+        }
+        vault.pending_key_version = Some(key_version);
+        state.touch(&vault);
+        Ok(())
+    }
+
+    fn rotate_items(&self, vault: &str, key_version: u64, items: &[RotateItem]) -> Result<Vec<Written>> {
+        let mut state = self.state();
+        state.calls.push(format!("rotateItems {}", items.len()));
+        let vault = state.vault_for(vault, None)?;
+        state.owner(&vault)?;
+        if vault.pending_key_version != Some(key_version) {
+            return Err(conflict());
+        }
+        let mut ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        if items.is_empty() || items.len() > MAX_BATCH || ids.len() != items.len() {
+            return Err(invalid(&format!("Send 1 to {MAX_BATCH} items per batch")));
+        }
+        let mut chars = 0;
+        for row in items {
+            item_envelope(&row.payload)?;
+            chars += row.payload.encode_utf16().count();
+            match state.items.get(&row.id) {
+                Some(item) if item.vault == vault.id && item.key_version == vault.key_version && item.version == row.expected_item_version => {}
+                _ => return Err(conflict()),
+            }
+        }
+        if chars > MAX_BATCH_CHARS {
+            return Err(invalid("This batch is too large"));
+        }
+        let touched = state.touch(&vault);
+        let mut written = vec![Written { id: touched.id, version: touched.version }];
+        for row in items {
+            if let Some(item) = state.items.get_mut(&row.id) {
+                item.version += 1;
+                item.key_version = key_version;
+                item.payload = row.payload.clone();
+                written.push(Written { id: item.id.clone(), version: item.version });
+            }
+        }
+        Ok(written)
+    }
+
+    fn finish_rotation(&self, vault: &str, expected_version: u64, key_version: u64, encrypted_name: &str) -> Result<()> {
+        let mut state = self.state();
+        state.calls.push("finishRotation".into());
+        let mut vault = state.vault_for(vault, Some(expected_version))?;
+        state.owner(&vault)?;
+        if vault.pending_key_version != Some(key_version) {
+            return Err(conflict());
+        }
+        item_envelope(encrypted_name)?;
+        if state.items.values().any(|i| i.vault == vault.id && i.key_version != key_version) {
+            return Err(invalid("Re-encrypt every item before finishing the rotation"));
+        }
+        let all = members(&vault);
+        let next: Vec<&GrantRecord> = state.grants.iter().filter(|g| g.vault == vault.id && g.key_version == key_version).collect();
+        if next.len() != all.len() || all.iter().any(|m| !next.iter().any(|g| &g.recipient == m)) {
+            return Err(invalid("Rotation must include every remaining member exactly once"));
+        }
+        let id = vault.id.clone();
+        state.grants.retain(|g| g.vault != id || g.key_version == key_version);
+        vault.encrypted_name = encrypted_name.into();
+        vault.key_version = key_version;
+        vault.pending_key_version = None;
+        vault.rotation_required = false;
+        state.touch(&vault);
+        Ok(())
+    }
+
+    fn abort_rotation(&self, vault: &str, expected_version: u64) -> Result<()> {
+        let mut state = self.state();
+        state.calls.push("abortRotation".into());
+        let mut vault = state.vault_for(vault, Some(expected_version))?;
+        state.owner(&vault)?;
+        let Some(pending) = vault.pending_key_version else { return Err(conflict()) };
+        if state.items.values().any(|i| i.vault == vault.id && i.key_version == pending) {
+            return Err(invalid("Items already use the new key; continue the rotation instead"));
+        }
+        let id = vault.id.clone();
+        state.grants.retain(|g| g.vault != id || g.key_version != pending);
+        vault.pending_key_version = None;
+        state.touch(&vault);
+        Ok(())
     }
 }

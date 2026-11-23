@@ -9,7 +9,7 @@ use crate::backend::{ItemRecord, ItemsPage, SaveItem, VaultBackend, VaultGrants,
 use crate::crypto::{Ciphertext, Error, ItemContext, VaultKey, digest, random_uuid};
 use crate::device::{Access, Device, DeviceStore, Grant, Scope, VaultAccess};
 use crate::item::{Contents, parse_json, read_contents};
-use crate::sealing::{name_context, read_label, seal};
+use crate::sealing::{VaultAvatar, name_context, read_label, seal};
 use crate::session::Session;
 use crate::store::Store;
 
@@ -24,6 +24,7 @@ pub enum VaultError {
     ReadOnly,
     NotFound,
     NoAccess(String),
+    Refused(String),
 }
 
 impl fmt::Display for VaultError {
@@ -38,6 +39,7 @@ impl fmt::Display for VaultError {
             VaultError::ReadOnly => f.write_str("This item can't be changed here"),
             VaultError::NotFound => f.write_str("This item is no longer here"),
             VaultError::NoAccess(vault) => write!(f, "You no longer have access to {vault}"),
+            VaultError::Refused(reason) => f.write_str(reason),
         }
     }
 }
@@ -81,29 +83,30 @@ pub enum Secret {
     Field { section: usize, field: usize },
 }
 
-enum Entry {
+pub(crate) enum Entry {
     Item(ItemRecord, Box<Contents>),
     Unsupported(ItemRecord, String),
     Damaged(ItemRecord),
 }
 
-struct Opened {
-    held: VaultGrants,
-    name: String,
-    entries: BTreeMap<String, Entry>,
+pub(crate) struct Opened {
+    pub(crate) held: VaultGrants,
+    pub(crate) name: String,
+    pub(crate) avatar: VaultAvatar,
+    pub(crate) entries: BTreeMap<String, Entry>,
 }
 
 pub type Report = Vec<(String, Result<Access, VaultError>)>;
 
 pub struct Vaults<S: DeviceStore> {
-    scope: Scope,
-    backend: Arc<dyn VaultBackend>,
+    pub(crate) scope: Scope,
+    pub(crate) backend: Arc<dyn VaultBackend>,
     pub(crate) store: Store,
     pub(crate) device: Device<S>,
-    open: BTreeMap<String, Opened>,
+    pub(crate) open: BTreeMap<String, Opened>,
 }
 
-fn editable(vault: &VaultRecord, me: &str) -> bool {
+pub(crate) fn editable(vault: &VaultRecord, me: &str) -> bool {
     (vault.owner == me || vault.editors.as_ref().is_some_and(|editors| editors.iter().any(|e| e == me)))
         && !vault.rotation_required
         && vault.pending_key_version.is_none()
@@ -229,9 +232,8 @@ impl<S: DeviceStore> Vaults<S> {
         }
         let key = session.vault(&vault.key_id, vault.key_version)?;
         let name_envelope: Ciphertext = serde_json::from_str(&vault.encrypted_name).map_err(|_| Error::Crypto)?;
-        let name = read_label(&key.decrypt(&name_envelope, &name_context(&vault.key_id, vault.key_version))?, &vault.key_id)
-            .ok_or(Error::Inconsistent)?
-            .name;
+        let label =
+            read_label(&key.decrypt(&name_envelope, &name_context(&vault.key_id, vault.key_version))?, &vault.key_id).ok_or(Error::Inconsistent)?;
         let mut entries = BTreeMap::new();
         for record in items {
             if record.key_version != vault.key_version && Some(record.key_version) != vault.pending_key_version {
@@ -240,7 +242,7 @@ impl<S: DeviceStore> Vaults<S> {
             let entry = self.read(session.vault(&vault.key_id, record.key_version)?, vault, record.clone())?;
             entries.insert(record.id.clone(), entry);
         }
-        self.open.insert(vault.id.clone(), Opened { held, name, entries });
+        self.open.insert(vault.id.clone(), Opened { held, name: label.name, avatar: label.avatar, entries });
         Ok(Access::Opened)
     }
 
@@ -263,7 +265,7 @@ impl<S: DeviceStore> Vaults<S> {
         })
     }
 
-    fn remember(&self, vault_key: &str, item_key: &str, revision: u64, envelope: &Ciphertext) -> Result<(), VaultError> {
+    pub(crate) fn remember(&self, vault_key: &str, item_key: &str, revision: u64, envelope: &Ciphertext) -> Result<(), VaultError> {
         let digest = envelope_digest(envelope)?;
         match self.store.revision(&self.scope, vault_key, item_key)? {
             Some((seen, _)) if revision < seen => Err(VaultError::Older),
@@ -469,7 +471,7 @@ impl<S: DeviceStore> Vaults<S> {
         }
     }
 
-    fn refused(&mut self, session: &mut Session, vault: &str, e: ApiError) -> VaultError {
+    pub(crate) fn refused(&mut self, session: &mut Session, vault: &str, e: ApiError) -> VaultError {
         match e {
             ApiError::Status(409, _) => self.load(session, vault).err().unwrap_or(VaultError::Conflict),
             ApiError::Forbidden | ApiError::NotFound => self.load(session, vault).err().unwrap_or(VaultError::Api(e)),

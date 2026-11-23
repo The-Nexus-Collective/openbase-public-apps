@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use vault_engine::{
-    Access, Actions, Contents, DEFAULT_IDLE, Device, DeviceStore, Error, Http, Identity, MonotonicClock, Report, Scope, Secret, Server, Session,
-    Slot, Store, VaultBackend, VaultError, VaultRecord, Vaults, parse_contents, public_key_fingerprint,
+    Access, Actions, Contents, DEFAULT_IDLE, Device, DeviceStore, Error, Http, Identity, MonotonicClock, Report, Role, Rotation, Scope, Secret,
+    Server, Session, Slot, Store, VaultAvatar, VaultBackend, VaultError, VaultLabel, VaultRecord, Vaults, parse_contents, public_key_fingerprint,
 };
 use zeroize::Zeroizing;
 
@@ -36,6 +36,19 @@ struct Seed {
     owner: Person,
     personal: Seeded,
     shared: Seeded,
+}
+
+#[derive(Serialize)]
+struct Made {
+    id: String,
+    name: String,
+    items: BTreeMap<String, (String, String)>,
+}
+
+#[derive(Serialize)]
+struct Out {
+    granted: Made,
+    rotated: Made,
 }
 
 #[derive(Default)]
@@ -191,4 +204,64 @@ fn the_engine_works_against_the_vault_actions() {
     assert_eq!(other.load(&mut other_session, shared), Err(VaultError::NoAccess(seed.shared.name.clone())));
     assert!(other.vaults(&mut other_session).iter().all(|v| v.id != shared));
     assert!(other.cached(&mut other_session).unwrap().iter().all(|(id, _)| id != shared));
+}
+
+fn made(vaults: &mut Vaults<Memory>, session: &mut Session, name: &str, members: &[(&str, Role)], count: usize) -> Made {
+    let label = VaultLabel { name: name.into(), avatar: VaultAvatar { color: "violet".into(), icon: "ship".into() } };
+    let id = vaults.create_vault(session, &label).unwrap();
+    for (person, role) in members {
+        let key = vaults.person_key(session, person).unwrap();
+        vaults.grant(session, &id, &key, *role).unwrap();
+    }
+    let items = (0..count)
+        .map(|n| {
+            let (title, secret) = (format!("{name} {n}"), format!("{name}-secret-{n}"));
+            let item = vaults.create(session, &id, login(&title, "mac", &secret)).unwrap();
+            (item, (title, secret))
+        })
+        .collect();
+    Made { id, name: name.into(), items }
+}
+
+#[test]
+fn the_mac_creates_shares_and_rotates_vaults_the_web_opens() {
+    let world = world();
+    let seed = &world.seed;
+    let (mut session, mut vaults) = world.engine();
+    vaults.sync(&mut session).unwrap();
+    let owner = world.backend.get_public_key(&seed.owner.id).unwrap();
+    let key = vaults.person_key(&mut session, &seed.owner.id).unwrap();
+    assert_eq!((key.public_key.as_str(), key.verified), (owner.as_str(), false));
+
+    let granted = made(&mut vaults, &mut session, "Mac granted", &[(&seed.owner.id, Role::Editor)], 3);
+    let rotated = made(&mut vaults, &mut session, "Mac rotated", &[(&seed.owner.id, Role::Editor)], 95);
+    let members = |vaults: &mut Vaults<Memory>, session: &mut Session| {
+        vaults.settings(session, &rotated.id).unwrap().members.into_iter().map(|m| (m.person, m.role)).collect::<Vec<_>>()
+    };
+    assert_eq!(members(&mut vaults, &mut session), [(seed.me.id.clone(), Role::Owner), (seed.owner.id.clone(), Role::Editor)]);
+
+    vaults.revoke(&mut session, &rotated.id, &seed.owner.id).unwrap();
+    assert!(world.owner.read("listItems", &json!({ "vault": rotated.id })).is_err());
+    assert_eq!(vaults.settings(&mut session, &rotated.id).unwrap().rotation, Rotation::Required);
+    let keys = vaults.rotation_keys(&mut session, &rotated.id).unwrap();
+    assert!(keys.iter().all(|k| k.verified));
+    vaults.start_rotation(&mut session, &rotated.id, &keys).unwrap();
+    assert_eq!(vaults.rotate(&mut session, &rotated.id), Ok(Rotation::Pending { done: 90, total: 95 }));
+
+    let (mut resumed, mut again) = world.engine();
+    again.sync(&mut resumed).unwrap();
+    assert_eq!(again.settings(&mut resumed, &rotated.id).unwrap().rotation, Rotation::Pending { done: 90, total: 95 });
+    while again.rotate(&mut resumed, &rotated.id).unwrap() != Rotation::Settled {}
+    let record = world.backend.list_vaults().unwrap().into_iter().find(|v| v.id == rotated.id).unwrap();
+    assert_eq!((record.key_version, record.pending_key_version, record.rotation_required), (2, None, false));
+    for (item, (_, secret)) in &rotated.items {
+        assert_eq!(again.copy(&mut resumed, &rotated.id, item, Secret::Password).unwrap().as_str(), secret);
+    }
+    let back = again.person_key(&mut resumed, &seed.owner.id).unwrap();
+    assert_eq!((back.public_key.as_str(), back.verified), (owner.as_str(), false));
+    again.grant(&mut resumed, &rotated.id, &back, Role::Viewer).unwrap();
+    assert_eq!(members(&mut again, &mut resumed), [(seed.me.id.clone(), Role::Owner), (seed.owner.id.clone(), Role::Viewer)]);
+
+    let out = serde_json::to_vec(&Out { granted, rotated }).unwrap();
+    std::fs::write(env("VAULT_E2E_OUT"), out).unwrap();
 }

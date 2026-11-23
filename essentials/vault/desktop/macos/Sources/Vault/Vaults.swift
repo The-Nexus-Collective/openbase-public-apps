@@ -19,9 +19,11 @@ struct VaultsPane: View {
                 Section("Vaults") {
                     ForEach(model.screen.vaults, id: \.id) { row in
                         VaultLabel(row: row).tag(row.id)
+                            .contextMenu { VaultMenu(row: row) }
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom) { NewVaultButton() }
             .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } content: {
             VaultContent(searching: !query.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -41,6 +43,7 @@ struct VaultsPane: View {
                 ItemEditor(editor: editor)
             }
         }
+        .vaultManagement()
         .searchable(text: $query, placement: .toolbar, prompt: "Search all vaults")
         .onChange(of: query) { _, text in model.engine.search(query: text) }
         .onAppear { query = model.screen.query }

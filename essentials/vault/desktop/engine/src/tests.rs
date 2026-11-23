@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::{env, fs};
 
 use base64::Engine;
@@ -101,6 +102,19 @@ struct FingerprintVector {
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct RotationVector {
+    name: String,
+    from_key: String,
+    to_key: String,
+    from: ItemContext,
+    to: ItemContext,
+    before: Ciphertext,
+    after: Ciphertext,
+    payload: Value,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Vectors {
     format: String,
     generator: String,
@@ -113,6 +127,7 @@ struct Vectors {
     names: Vec<NameVector>,
     derived_ids: Vec<DerivedIdVector>,
     fingerprints: Vec<FingerprintVector>,
+    rotations: Vec<RotationVector>,
 }
 
 fn path(name: &str) -> PathBuf {
@@ -186,6 +201,32 @@ fn check(v: &Vectors, generator: &str) {
     for f in &v.fingerprints {
         assert_eq!(public_key_fingerprint(&f.public_key).unwrap(), f.fingerprint);
     }
+    check_rotations(&v.rotations);
+}
+
+fn check_rotations(rotations: &[RotationVector]) {
+    assert!(!rotations.is_empty());
+    for r in rotations {
+        assert_eq!(r.to, ItemContext { key_version: r.from.key_version + 1, revision: r.from.revision + 1, ..r.from.clone() }, "{}", r.name);
+        let from = vault_key(&r.from_key, &r.from.vault_id, r.from.key_version);
+        let to = vault_key(&r.to_key, &r.to.vault_id, r.to.key_version);
+        let before = from.decrypt(&r.before, &r.from).unwrap();
+        let after = to.decrypt(&r.after, &r.to).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&before).unwrap(), r.payload, "{}", r.name);
+        assert_eq!(serde_json::from_slice::<Value>(&after).unwrap(), r.payload, "{}", r.name);
+        assert!(from.decrypt(&r.after, &r.to).is_err() && to.decrypt(&r.before, &r.from).is_err(), "{}", r.name);
+        let mut session = rotation_session(r);
+        let again = session.reseal(&r.before, &r.from, &r.to).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&to.decrypt(&again, &r.to).unwrap()).unwrap(), r.payload, "{}", r.name);
+    }
+}
+
+fn rotation_session(r: &RotationVector) -> Session {
+    let identity = Identity::new("person-owner", zeroize::Zeroizing::new(random::<32>().unwrap())).unwrap();
+    let mut session = Session::new(identity, DEFAULT_IDLE, Arc::new(MonotonicClock::default())).unwrap();
+    session.attach(vault_key(&r.from_key, &r.from.vault_id, r.from.key_version)).unwrap();
+    session.attach(vault_key(&r.to_key, &r.to.vault_id, r.to.key_version)).unwrap();
+    session
 }
 
 #[test]
@@ -424,6 +465,28 @@ fn generate() -> Vectors {
         .iter()
         .map(|p| FingerprintVector { public_key: p.public_key.clone(), fingerprint: public_key_fingerprint(&p.public_key).unwrap() })
         .collect();
+    let rotations = payloads()
+        .into_iter()
+        .filter(|(name, _)| ["login-every-field", "unknown-extra-field", "unknown-kind", "max-size"].contains(&name.as_str()))
+        .enumerate()
+        .map(|(i, (name, payload))| {
+            let from = ItemContext { vault_id: vault_id.clone(), item_id: uuid(), key_version: 1, revision: 1 + i as u64 };
+            let to = ItemContext { key_version: 2, revision: from.revision + 1, ..from.clone() };
+            let before = seal(&vault_key(&keys[0].1, &vault_id, 1), &payload, &from).unwrap();
+            let mut r = RotationVector {
+                name,
+                from_key: keys[0].1.clone(),
+                to_key: keys[1].1.clone(),
+                from,
+                to,
+                before: before.clone(),
+                after: before,
+                payload,
+            };
+            r.after = rotation_session(&r).reseal(&r.before, &r.from, &r.to).unwrap();
+            r
+        })
+        .collect();
     Vectors {
         format: FORMAT.into(),
         generator: "rust".into(),
@@ -436,6 +499,7 @@ fn generate() -> Vectors {
         names,
         derived_ids,
         fingerprints,
+        rotations,
     }
 }
 

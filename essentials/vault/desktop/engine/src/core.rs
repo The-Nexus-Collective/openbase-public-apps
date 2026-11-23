@@ -8,10 +8,11 @@ use openbase_desktop::{ApiError, AppClient, Desktop};
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
+use crate::admin::{self, Act, Admin, Context};
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
-    AccountView, Config, Draft, EditorView, Field, FieldDraft, FieldView, ItemKind, ItemRow, ItemView, LinkView, Listener, LockState, OneTimeCode,
-    Phase, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, VaultRow, VaultStatus, WorkspaceView,
+    AccountView, Config, Draft, EditorView, Field, FieldDraft, FieldView, ItemKind, ItemRow, ItemView, LinkView, Listener, LockState, ManageView,
+    OneTimeCode, Phase, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, VaultRow, VaultStatus, WorkspaceView,
 };
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
@@ -51,6 +52,7 @@ pub enum Command {
     BreachCheck(bool),
     Idle(Duration),
     Prefill(Box<Draft>),
+    Manage(Act),
 }
 
 pub enum Input {
@@ -65,6 +67,7 @@ pub struct Views {
     pub screen: ScreenView,
     pub quick: QuickView,
     pub watchtower: WatchtowerView,
+    pub manage: Option<ManageView>,
     pub notice: Option<String>,
 }
 
@@ -75,6 +78,7 @@ impl Default for Views {
             screen: screen(LockState::Loading),
             quick: QuickView::default(),
             watchtower: WatchtowerView::default(),
+            manage: None,
             notice: None,
         }
     }
@@ -190,7 +194,7 @@ fn read_only(supported: bool, vault: Option<&VaultView>) -> Option<String> {
     match vault {
         _ if !supported => Some("Vault for Mac can't change this kind of item. Open it in Vault in the browser.".into()),
         Some(vault) if vault.editable => None,
-        Some(vault) if vault.rotating => Some("Changes are paused until the vault key rotation is finished in Vault in the browser.".into()),
+        Some(vault) if vault.rotating => Some("Changes are paused until the owner finishes this vault's key rotation.".into()),
         _ => Some("You can view this vault but not change it.".into()),
     }
 }
@@ -327,6 +331,7 @@ struct Space {
     shown: Vec<Field>,
     totp: Option<Totp>,
     editor: Option<EditorView>,
+    admin: Admin,
 }
 
 impl Space {
@@ -577,7 +582,28 @@ impl Space {
         }
     }
 
+    fn manage(&mut self, act: Act) -> admin::Outcome {
+        let Some(session) = self.session.as_mut() else {
+            self.admin.stop();
+            return admin::Outcome::default();
+        };
+        let mut cx = Context { vaults: &mut self.vaults, session, client: &self.client, names: &mut self.owners };
+        let outcome = self.admin.run(act, &mut cx);
+        if let Some(created) = &outcome.created {
+            self.selected = Some(created.clone());
+            self.item = None;
+        }
+        self.reopen();
+        outcome
+    }
+
+    fn manage_view(&mut self) -> Option<ManageView> {
+        let session = self.session.as_mut()?;
+        self.admin.view(&mut Context { vaults: &mut self.vaults, session, client: &self.client, names: &mut self.owners })
+    }
+
     fn lock(&mut self) {
+        self.admin.stop();
         if let Some(mut session) = self.session.take() {
             session.lock();
         }
@@ -797,6 +823,7 @@ impl Core {
             shown: Vec::new(),
             totp: None,
             editor: None,
+            admin: Admin::default(),
         })
     }
 
@@ -933,6 +960,19 @@ impl Core {
             Command::Delete(vault, item) => {
                 if let Some(Err(e)) = self.space().map(|space| space.delete(&vault, &item)) {
                     self.say(e);
+                }
+            }
+            Command::Manage(act) => {
+                let step = matches!(act, Act::Step);
+                if step && !self.space().is_some_and(|space| space.admin.running()) {
+                    return;
+                }
+                let Some(outcome) = self.space().map(|space| space.manage(act)) else { return };
+                if outcome.again {
+                    let _ = self.inbox.send(Input::Cmd(Command::Manage(Act::Step)));
+                }
+                if let Some(problem) = outcome.problem {
+                    self.say(problem);
                 }
             }
             Command::Quick(query) => {
@@ -1152,13 +1192,19 @@ impl Core {
         let account = self.account();
         let screen = self.screen();
         let quick = self.quick_view();
+        let manage = self.space().and_then(Space::manage_view);
         let changed = {
             let mut views = self.shared.views();
-            let changed = views.account != account || views.screen != screen || views.quick != quick || views.watchtower != self.watchtower;
+            let changed = views.account != account
+                || views.screen != screen
+                || views.quick != quick
+                || views.watchtower != self.watchtower
+                || views.manage != manage;
             views.account = account;
             views.screen = screen;
             views.quick = quick;
             views.watchtower = self.watchtower.clone();
+            views.manage = manage;
             changed
         };
         if (changed || self.notify)

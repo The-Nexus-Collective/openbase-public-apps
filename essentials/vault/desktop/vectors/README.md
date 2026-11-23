@@ -41,7 +41,8 @@ Regenerate the TS files with `VAULT_WRITE_VECTORS=1 npx vitest run tests/unit/ve
   "oversized":    [{ name, bytes, payload }],
   "names":        [{ name, vaultKey, keyId, keyVersion, context: ItemContext, envelope, payload, label }],
   "derivedIds":   [{ vaultKey, vaultId, keyVersion, label, id }],
-  "fingerprints": [{ publicKey, fingerprint }] }
+  "fingerprints": [{ publicKey, fingerprint }],
+  "rotations":    [{ name, fromKey, toKey, from: ItemContext, to: ItemContext, before, after, payload }] }
 ```
 
 - **identities**: unlock `profile` with `password`. The result has public key `publicKey`.
@@ -58,6 +59,7 @@ Regenerate the TS files with `VAULT_WRITE_VECTORS=1 npx vitest run tests/unit/ve
 - **names**: vault names are sealed with `context = { vaultId: keyId, itemId: "name", keyVersion, revision: 1 }`. `label` is the decoded `{ name, avatar }`. A legacy plain-string name gets the avatar the app derives from `keyId`. `label: null` means the app refuses the name.
 - **derivedIds**: `id` is the import id that the vault key derives for `label` (keyed BLAKE2b).
 - **fingerprints**: the fingerprint is the unkeyed BLAKE2b-256 hex digest of the public key.
+- **rotations**: an item re-encrypted by a key rotation. `before` opens with `fromKey` and `from`; `after` opens with `toKey` and `to`, which is `from` with the next key version and the next revision. Both parse to `payload`. TS writes `after` the way the web rotation does (it seals what `readContents` read); Rust writes it the way Vault for Mac does (it re-seals the decrypted plaintext as it is).
 
 Associated data for items and names is `JSON.stringify(["vault-item-v1", vaultId, itemId, keyVersion, revision])`. For grants it is `JSON.stringify(["vault-grant-v1", vaultId, keyVersion, recipientId, senderPublicKey, recipientPublicKey])`, and it is appended to the 32-byte key inside the `crypto_box` plaintext.
 

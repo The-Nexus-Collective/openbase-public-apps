@@ -17,6 +17,8 @@ final class AppModel {
     var watchtower: WatchtowerView
     var breachCheck: Bool
     var watch: WatchFilter?
+    var manage: ManageView?
+    var creatingVault = false
     var notice: String?
     var shortcut: Shortcut
     var shortcutProblem: String?
@@ -43,6 +45,7 @@ final class AppModel {
         watchtower = engine.watchtower()
         breachCheck = Self.loadBreachCheck()
         engine.setBreachCheck(enabled: breachCheck)
+        manage = engine.manage()
         bridge.model = self
         engine.listen(listener: bridge)
         observe()
@@ -121,6 +124,10 @@ final class AppModel {
         screen.vaults.first { $0.id == screen.selected }?.editable ?? false
     }
 
+    var canManage: Bool {
+        screen.state == .unlocked && screen.vaults.first { $0.id == screen.selected }?.status == .open
+    }
+
     func refresh() {
         let account = engine.account()
         if self.account != account { self.account = account }
@@ -130,6 +137,8 @@ final class AppModel {
         if self.quick != quick { self.quick = quick }
         let watchtower = engine.watchtower()
         if self.watchtower != watchtower { self.watchtower = watchtower }
+        let manage = engine.manage()
+        if self.manage != manage { self.manage = manage }
         if let text = engine.takeNotice() { say(text) }
         prefillPending()
     }

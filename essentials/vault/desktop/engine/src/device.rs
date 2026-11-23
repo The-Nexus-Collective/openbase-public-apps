@@ -167,6 +167,10 @@ impl<S: DeviceStore> Device<S> {
         }
     }
 
+    pub fn pinned(&self, scope: &Scope, person: &str) -> Result<Option<String>, Error> {
+        Ok(self.trust(scope)?.pins.get(person).cloned())
+    }
+
     pub fn open_vault(&self, scope: &Scope, session: &mut Session, access: &VaultAccess) -> Result<Access, Error> {
         let mut trust = self.trust(scope)?;
         let stored = trust.versions.get(&access.key_id).copied().unwrap_or(0);

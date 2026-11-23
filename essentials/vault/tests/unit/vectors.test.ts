@@ -19,6 +19,7 @@ type OversizedVector = { name: string; bytes: number; payload: unknown }
 type NameVector = { name: string; vaultKey: string; keyId: string; keyVersion: number; context: ItemContext; envelope: Ciphertext; payload: unknown; label: VaultLabel | null }
 type DerivedIdVector = { vaultKey: string; vaultId: string; keyVersion: number; label: string; id: string }
 type FingerprintVector = { publicKey: string; fingerprint: string }
+type RotationVector = { name: string; fromKey: string; toKey: string; from: ItemContext; to: ItemContext; before: Ciphertext; after: Ciphertext; payload: unknown }
 type Vectors = {
   format: string
   generator: string
@@ -31,6 +32,7 @@ type Vectors = {
   names: NameVector[]
   derivedIds: DerivedIdVector[]
   fingerprints: FingerprintVector[]
+  rotations: RotationVector[]
 }
 
 const utf8 = (s: string) => new TextEncoder().encode(s)
@@ -135,8 +137,16 @@ async function generate(): Promise<Vectors> {
   }))
   const derivedIds = keys.flatMap((k) => ['1password:abc123', 'żółw\u0000label', ''].map((label) => ({ vaultKey: k.bytes, vaultId, keyVersion: k.keyVersion, label, id: vaultKey(k.bytes, k).deriveId(label) })))
   const fingerprints = await Promise.all(identities.map(async (p) => ({ publicKey: p.publicKey, fingerprint: await publicKeyFingerprint(p.publicKey) })))
+  const rotations = payloads().filter(({ name }) => ['login-every-field', 'unknown-extra-field', 'max-size'].includes(name)).map(({ name, payload }, i) => {
+    const from = { vaultId, itemId: crypto.randomUUID(), keyVersion: 1, revision: 1 + i }
+    const to = { ...from, keyVersion: 2, revision: from.revision + 1 }
+    const before = JSON.parse(encrypt(vaultKey(keys[0]!.bytes, keys[0]!), payload, from)) as Ciphertext
+    const content = readContents(() => vaultKey(keys[0]!.bytes, keys[0]!).decrypt(before, from))!
+    const after = JSON.parse(encrypt(vaultKey(keys[1]!.bytes, keys[1]!), content, to)) as Ciphertext
+    return { name, fromKey: keys[0]!.bytes, toKey: keys[1]!.bytes, from, to, before, after, payload }
+  })
   owner.identity.lock(); member.identity.lock()
-  return { format: FORMAT, generator: 'ts', maxItemText: MAX_ITEM_TEXT, maxItemBytes: MAX_ITEM_BYTES, identities, grants, items, oversized, names, derivedIds, fingerprints }
+  return { format: FORMAT, generator: 'ts', maxItemText: MAX_ITEM_TEXT, maxItemBytes: MAX_ITEM_BYTES, identities, grants, items, oversized, names, derivedIds, fingerprints, rotations }
 }
 
 if (process.env.VAULT_WRITE_VECTORS === '1') {
@@ -199,6 +209,16 @@ describe.each([['ts', paths.ts], ['rust', paths.rust]].filter(([, path]) => exis
       expect(JSON.parse(new TextDecoder().decode(key.decrypt(n.envelope, n.context))), n.name).toEqual(n.payload)
       if (n.label) expect(readLabel(key.decrypt(n.envelope, n.context), n.keyId), n.name).toEqual(n.label)
       else expect(() => readLabel(key.decrypt(n.envelope, n.context), n.keyId), n.name).toThrow(/Invalid vault name/)
+    }
+  })
+  it('open every rotated item under the next key with the next revision', () => {
+    expect(v.rotations.length).toBeGreaterThan(0)
+    for (const r of v.rotations) {
+      expect(r.to, r.name).toEqual({ ...r.from, keyVersion: r.from.keyVersion + 1, revision: r.from.revision + 1 })
+      const from = vaultKey(r.fromKey, r.from), to = vaultKey(r.toKey, r.to)
+      expect(JSON.parse(new TextDecoder().decode(from.decrypt(r.before, r.from))), r.name).toEqual(r.payload)
+      expect(JSON.parse(new TextDecoder().decode(to.decrypt(r.after, r.to))), r.name).toEqual(r.payload)
+      expect(() => to.decrypt(r.before, r.from), r.name).toThrow()
     }
   })
   it('derive every import id and fingerprint', async () => {

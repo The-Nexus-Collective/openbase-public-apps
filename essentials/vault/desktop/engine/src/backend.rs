@@ -82,6 +82,48 @@ pub struct SaveItem {
     pub expected_item_version: Option<u64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateVault {
+    pub kind: String,
+    pub key_id: String,
+    pub encrypted_name: String,
+    pub wrapped_key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GrantAccess {
+    pub vault: String,
+    pub expected_version: u64,
+    pub recipient: String,
+    pub role: String,
+    pub wrapped_key: String,
+    pub key_version: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NextGrant {
+    pub recipient: String,
+    pub wrapped_key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RotateItem {
+    pub id: String,
+    pub expected_item_version: u64,
+    pub payload: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Written {
+    pub id: String,
+    pub version: u64,
+}
+
 pub trait VaultBackend: Send + Sync {
     fn get_profile(&self) -> Result<Option<LockedProfile>>;
     fn get_public_key(&self, person: &str) -> Result<String>;
@@ -89,6 +131,14 @@ pub trait VaultBackend: Send + Sync {
     fn list_items(&self, vault: &str, after: Option<&str>, limit: Option<u32>) -> Result<ItemsPage>;
     fn save_item(&self, save: &SaveItem) -> Result<(VaultRecord, ItemRecord)>;
     fn delete_item(&self, vault: &str, expected_version: u64, item: &str, expected_item_version: u64) -> Result<VaultRecord>;
+    fn create_vault(&self, create: &CreateVault) -> Result<VaultRecord>;
+    fn relabel_vault(&self, vault: &str, expected_version: u64, encrypted_name: &str) -> Result<()>;
+    fn grant_access(&self, grant: &GrantAccess) -> Result<()>;
+    fn revoke_access(&self, vault: &str, expected_version: u64, recipient: &str) -> Result<()>;
+    fn start_rotation(&self, vault: &str, expected_version: u64, key_version: u64, grants: &[NextGrant]) -> Result<()>;
+    fn rotate_items(&self, vault: &str, key_version: u64, items: &[RotateItem]) -> Result<Vec<Written>>;
+    fn finish_rotation(&self, vault: &str, expected_version: u64, key_version: u64, encrypted_name: &str) -> Result<()>;
+    fn abort_rotation(&self, vault: &str, expected_version: u64) -> Result<()>;
 }
 
 pub trait Actions: Send + Sync {
@@ -137,6 +187,10 @@ fn parse<T: DeserializeOwned>(value: Value) -> Result<T> {
     serde_json::from_value(value).map_err(|e| ApiError::Invalid(e.to_string()))
 }
 
+fn input(value: &impl Serialize) -> Result<Value> {
+    serde_json::to_value(value).map_err(|e| ApiError::Invalid(e.to_string()))
+}
+
 impl<A: Actions> VaultBackend for Server<A> {
     fn get_profile(&self) -> Result<Option<LockedProfile>> {
         parse(self.client.read("getProfile", &json!({}))?)
@@ -169,5 +223,42 @@ impl<A: Actions> VaultBackend for Server<A> {
     fn delete_item(&self, vault: &str, expected_version: u64, item: &str, expected_item_version: u64) -> Result<VaultRecord> {
         let input = json!({ "vault": vault, "expectedVersion": expected_version, "item": item, "expectedItemVersion": expected_item_version });
         parse::<Results<(VaultRecord, Value)>>(self.client.action("deleteItem", &input)?).map(|out| out.results.0)
+    }
+
+    fn create_vault(&self, create: &CreateVault) -> Result<VaultRecord> {
+        parse::<Results<(VaultRecord, Value)>>(self.client.action("createVault", &input(create)?)?).map(|out| out.results.0)
+    }
+
+    fn relabel_vault(&self, vault: &str, expected_version: u64, encrypted_name: &str) -> Result<()> {
+        let input = json!({ "vault": vault, "expectedVersion": expected_version, "encryptedName": encrypted_name });
+        self.client.action("relabelVault", &input).map(drop)
+    }
+
+    fn grant_access(&self, grant: &GrantAccess) -> Result<()> {
+        self.client.action("grantAccess", &input(grant)?).map(drop)
+    }
+
+    fn revoke_access(&self, vault: &str, expected_version: u64, recipient: &str) -> Result<()> {
+        let input = json!({ "vault": vault, "expectedVersion": expected_version, "recipient": recipient });
+        self.client.action("revokeAccess", &input).map(drop)
+    }
+
+    fn start_rotation(&self, vault: &str, expected_version: u64, key_version: u64, grants: &[NextGrant]) -> Result<()> {
+        let input = json!({ "vault": vault, "expectedVersion": expected_version, "keyVersion": key_version, "grants": grants });
+        self.client.action("startRotation", &input).map(drop)
+    }
+
+    fn rotate_items(&self, vault: &str, key_version: u64, items: &[RotateItem]) -> Result<Vec<Written>> {
+        let input = json!({ "vault": vault, "keyVersion": key_version, "items": items });
+        parse::<Results<_>>(self.client.action("rotateItems", &input)?).map(|out| out.results)
+    }
+
+    fn finish_rotation(&self, vault: &str, expected_version: u64, key_version: u64, encrypted_name: &str) -> Result<()> {
+        let input = json!({ "vault": vault, "expectedVersion": expected_version, "keyVersion": key_version, "encryptedName": encrypted_name });
+        self.client.action("finishRotation", &input).map(drop)
+    }
+
+    fn abort_rotation(&self, vault: &str, expected_version: u64) -> Result<()> {
+        self.client.action("abortRotation", &json!({ "vault": vault, "expectedVersion": expected_version })).map(drop)
     }
 }

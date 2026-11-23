@@ -1,6 +1,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod admin;
 mod backend;
 mod bridge;
 mod core;
@@ -14,6 +15,9 @@ mod item;
 #[cfg(target_os = "macos")]
 mod keychain;
 mod local;
+mod manage;
+#[cfg(test)]
+mod manage_tests;
 mod sealing;
 mod session;
 #[cfg(test)]
@@ -34,7 +38,10 @@ mod watchtower_tests;
 
 uniffi::setup_scaffolding!();
 
-pub use crate::backend::{Actions, GrantRecord, ItemRecord, ItemsPage, SaveItem, Server, VaultBackend, VaultGrants, VaultRecord};
+pub use crate::backend::{
+    Actions, CreateVault, GrantAccess, GrantRecord, ItemRecord, ItemsPage, NextGrant, RotateItem, SaveItem, Server, VaultBackend, VaultGrants,
+    VaultRecord, Written,
+};
 pub use crate::crypto::{
     CIPHERTEXT_FORMAT, Ciphertext, Error, GRANT_FORMAT, GrantContext, Identity, ItemContext, KeyGrant, LockedProfile, MAX_ITEM_BYTES, PROFILE_FORMAT,
     VaultKey, public_key_fingerprint,
@@ -45,7 +52,10 @@ pub use crate::http::Http;
 pub use crate::item::{Contents, Field, Kind, Link, MAX_ITEM_TEXT, Section, parse_contents, read_contents};
 #[cfg(target_os = "macos")]
 pub use crate::keychain::Keychain;
-pub use crate::sealing::{VAULT_COLORS, VAULT_ICONS, VaultAvatar, VaultLabel, default_avatar, name_context, read_label, seal, seal_label};
+pub use crate::manage::{MAX_MEMBERS, Member, PersonKey, Role, Rotation, Settings};
+pub use crate::sealing::{
+    MAX_BATCH, MAX_BATCH_CHARS, VAULT_COLORS, VAULT_ICONS, VaultAvatar, VaultLabel, default_avatar, name_context, read_label, seal, seal_label,
+};
 pub use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
 pub use crate::store::Store;
 pub use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults};

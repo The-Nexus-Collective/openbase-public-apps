@@ -5,6 +5,8 @@ use zeroize::Zeroizing;
 use crate::crypto::{Ciphertext, Error, ItemContext, VaultKey};
 use crate::item::{MAX_ITEM_TEXT, parse_json};
 
+pub const MAX_BATCH: usize = 90;
+pub const MAX_BATCH_CHARS: usize = 800_000;
 pub const VAULT_COLORS: [&str; 10] = ["gray", "red", "orange", "amber", "green", "teal", "blue", "indigo", "violet", "pink"];
 pub const VAULT_ICONS: [&str; 15] =
     ["lock", "briefcase", "building", "code", "globe", "home", "mail", "monitor", "plane", "star", "chart", "folder", "gift", "ship", "map"];

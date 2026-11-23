@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +9,9 @@ import app from '../openbase.app'
 import { Identity, VaultKey } from '../src/crypto/vault'
 import { EMPTY } from '../src/item'
 import { batches } from '../src/batches'
-import { defaultAvatar, encrypt, nameContext, sealLabel } from '../src/sealing'
+import { defaultAvatar, encrypt, grantedLabel, nameContext, sealLabel } from '../src/sealing'
+import { readContents } from '../src/item'
+import type { Ciphertext, KeyGrant } from '../src/crypto/vault'
 
 const engine = fileURLToPath(new URL('../desktop/engine', import.meta.url))
 const missing = spawnSync('cargo', ['--version']).status !== 0
@@ -20,6 +22,9 @@ if (isOpenBaseTestRun() && missing) console.warn(`[vault] Vault for Mac engine a
 type Persona = 'admin' | 'manager'
 type Api = ReturnType<typeof createTestClient<typeof app.collections>>
 type Login = { title: string; username: string; password: string }
+type Made = { id: string; name: string; items: Record<string, [string, string]> }
+type StoredItem = { id: string; version: number; keyId: string; keyVersion: number; payload: string; vault: string }
+type Page = { vault: { id: string; keyId: string; keyVersion: number; owner: string; encryptedName: string; pendingKeyVersion?: number | null }; items: StoredItem[]; grants: Array<{ wrappedKey: string; keyVersion: number; sender: string }>; senderPublicKey: string; next: string | null }
 
 describe.skipIf(!isOpenBaseTestRun() || !!missing)('Vault for Mac engine against the Vault actions', () => {
   const master = 'mac engine end-to-end master password'
@@ -57,7 +62,27 @@ describe.skipIf(!isOpenBaseTestRun() || !!missing)('Vault for Mac engine against
     return items
   }
 
-  it('unlocks, opens, pages, reads, saves, edits, refuses a stale edit, deletes and loses a revoked vault', async () => {
+  const reused = (e: unknown) => (e as { cause?: { code?: string } })?.cause?.code === 'UND_ERR_SOCKET'
+  const call = <T>(task: () => Promise<T>) => task().catch((e: unknown) => (reused(e) ? task() : Promise.reject(e)))
+  const opened = async (api: Api, identity: Identity, made: Made, keyVersion: number, sender: string) => {
+    let page = await call(() => api.action<Page>('listItems', { vault: made.id, limit: 50 }))
+    const items = [...page.items]
+    while (page.next) { const after = page.next; page = await call(() => api.action<Page>('listItems', { vault: made.id, limit: 50, after })); items.push(...page.items) }
+    expect(page.vault.keyVersion).toBe(keyVersion)
+    expect(page.senderPublicKey).toBe(sender)
+    expect(grantedLabel(identity, { ...page.vault }, page.grants, page.senderPublicKey)).toEqual({ name: made.name, avatar: { color: 'violet', icon: 'ship' } })
+    const grant = page.grants.find((g) => g.keyVersion === keyVersion)!
+    const key = identity.accept(JSON.parse(grant.wrappedKey) as KeyGrant, page.senderPublicKey, { vaultId: page.vault.keyId, keyVersion, recipientId: identity.personId })
+    locks.push(key)
+    const read = Object.fromEntries(items.map((r) => {
+      expect(r.keyVersion).toBe(keyVersion)
+      const content = readContents(() => key.decrypt(JSON.parse(r.payload) as Ciphertext, { vaultId: page.vault.keyId, itemId: r.keyId, keyVersion: r.keyVersion, revision: r.version }))!
+      return [r.id, [content.title, content.password]]
+    }))
+    expect(read).toEqual(made.items)
+  }
+
+  it('unlocks, opens, pages, reads, saves, edits, refuses a stale edit, deletes and loses a revoked vault; creates, shares and rotates vaults the web opens', async () => {
     const me = createTestClient(app, { as: 'admin' }), owner = createTestClient(app, { as: 'manager' })
     const mine = await enroll(me, 'admin'), theirs = await enroll(owner, 'manager')
     const personal = await create(me, mine, 'personal', 'Mac personal')
@@ -71,11 +96,12 @@ describe.skipIf(!isOpenBaseTestRun() || !!missing)('Vault for Mac engine against
       personal: { id: personal.id, name: 'Mac personal', items: await fill(me, personal, 'Personal', 3) },
       shared: { id: shared.id, name: 'Team logins', items: await fill(owner, shared, 'Team', 230) },
     }
-    const file = join(mkdtempSync(join(tmpdir(), 'vault-mac-e2e-')), 'seed.json')
+    const dir = mkdtempSync(join(tmpdir(), 'vault-mac-e2e-'))
+    const file = join(dir, 'seed.json'), out = join(dir, 'out.json')
     writeFileSync(file, JSON.stringify(seed))
-    const run = spawnSync('cargo', ['test', '--locked', '--features', 'e2e', '-p', 'vault-engine', '--test', 'e2e'], {
+    const run = spawnSync('cargo', ['test', '--locked', '--features', 'e2e', '-p', 'vault-engine', '--test', 'e2e', '--', '--test-threads=1'], {
       cwd: engine,
-      env: { ...process.env, VAULT_E2E_SEED: file },
+      env: { ...process.env, VAULT_E2E_SEED: file, VAULT_E2E_OUT: out },
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
       timeout: 20 * 60_000,
@@ -83,5 +109,12 @@ describe.skipIf(!isOpenBaseTestRun() || !!missing)('Vault for Mac engine against
     const output = `${run.stdout ?? ''}${run.stderr ?? ''}${run.error ? String(run.error) : ''}`
     if (run.status !== 0) console.log(output)
     expect(run.status, output).toBe(0)
+
+    const made = JSON.parse(readFileSync(out, 'utf8')) as { granted: Made; rotated: Made }
+    expect(Object.keys(made.rotated.items)).toHaveLength(95)
+    await opened(owner, theirs, made.granted, 1, mine.publicKey)
+    await opened(owner, theirs, made.rotated, 2, mine.publicKey)
+    const vault = (await call(() => owner.collection('vaults').get(made.rotated.id)))!
+    expect({ editors: vault.editors, viewers: vault.viewers, rotationRequired: vault.rotationRequired }).toEqual({ editors: [], viewers: [theirs.personId], rotationRequired: false })
   }, 25 * 60_000)
 })

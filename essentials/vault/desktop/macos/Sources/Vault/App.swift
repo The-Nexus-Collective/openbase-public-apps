@@ -19,6 +19,9 @@ struct VaultApp: App {
                 Button("New Item") { model.engine.newItem() }
                     .keyboardShortcut("n", modifiers: .command)
                     .disabled(model.screen.state != .unlocked || !model.canAddItem)
+                Button("New Vault …") { model.creatingVault = true }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
+                    .disabled(model.screen.state != .unlocked)
                 Button("Lock") { model.engine.lock() }
                     .keyboardShortcut("l", modifiers: .command)
                     .disabled(model.screen.state != .unlocked)
