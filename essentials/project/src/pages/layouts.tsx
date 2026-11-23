@@ -74,6 +74,7 @@ export function BoardLayout({ ctx }: { ctx: Context }) {
   const card = useCards(ctx)
   const board = (columns: BoardColumn[], lane: { by: GroupBy; id: string } | null) => (
     <Board
+      fill={!lane}
       label={space.name}
       disabled={!!space.archived}
       moveLabel={t('moveTo')}
