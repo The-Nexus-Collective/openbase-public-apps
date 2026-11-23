@@ -1,6 +1,6 @@
 {
   "name": "OpenPDF",
   "subtitle": "Pliki PDF z Twojego dysku",
-  "description": "OpenPDF otwiera każdy plik PDF Twojej przestrzeni roboczej na pełnym ekranie: czytaj, przeszukuj, komentuj, porządkuj i obracaj strony, wypełniaj formularze i podpisuj. Każdy zapis to nowa wersja pliku, z uprawnieniami, które masz w aplikacji, do której należy. Na komputerze instalujesz OpenPDF za pomocą launchera Openbase. OpenPDF to wydanie PdfCraft autorów PdfCraft przygotowane przez Openbase (MIT OR Apache-2.0).",
+  "description": "OpenPDF otwiera każdy plik PDF Twojej przestrzeni roboczej na pełnym ekranie: czytaj, przeszukuj, komentuj, porządkuj i obracaj strony, wypełniaj formularze i podpisuj. Każdy zapis to nowa wersja pliku, z uprawnieniami, które masz w aplikacji, do której należy. Na komputerze instalujesz OpenPDF za pomocą launchera OpenBase.one. OpenPDF to wydanie PdfCraft autorów PdfCraft przygotowane przez OpenBase.one (MIT OR Apache-2.0).",
   "releaseNotes": "OpenPDF jako aplikacja: pliki PDF Twojej przestrzeni roboczej, w przeglądarce, na telefonie i na komputerze."
 }

@@ -42,9 +42,9 @@ impl Synced {
             (Status::Locked, Some(who)) => format!("Nur lesen: {who} bearbeitet die Datei gerade"),
             (Status::Locked, None) => "Jemand anderes bearbeitet die Datei gerade; deine Änderungen warten".into(),
             (Status::Stored, Some(who)) if self.writable => format!("{who} bearbeitet die Datei gerade"),
-            (Status::Stored, _) => "In Openbase gespeichert".into(),
-            (Status::Waiting(_) | Status::Storing, _) => "Speichert in Openbase …".into(),
-            (Status::Failed(e, _), _) => format!("Nicht in Openbase gespeichert: {e}"),
+            (Status::Stored, _) => "In OpenBase.one gespeichert".into(),
+            (Status::Waiting(_) | Status::Storing, _) => "Speichert in OpenBase.one …".into(),
+            (Status::Failed(e, _), _) => format!("Nicht in OpenBase.one gespeichert: {e}"),
             (Status::ReadOnly, _) => "Nur lesen: Änderungen bleiben auf diesem Computer".into(),
         };
         let state = self.session.as_ref().and_then(|s| s.state());

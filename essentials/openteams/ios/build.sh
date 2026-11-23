@@ -14,7 +14,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 desktop="$(cd "$here/../desktop" && pwd)"
-sdk="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the Openbase.one desktop SDK}" && pwd)"
+sdk="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the OpenBase.one desktop SDK}" && pwd)"
 export OPENBASE_DESKTOP_SDK="$sdk"
 target="${1:?target}"
 mkdir -p "${2:?out-dir}"

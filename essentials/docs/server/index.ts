@@ -14,7 +14,7 @@ const source = (input: Source): Source => ({ file: input.file, document: input.d
 /** Who a tracked change is by: the person, or the assistant working for them. */
 async function suggestion(ctx: Ctx): Promise<Suggestion> {
   const person = await ctx.people.get(ctx.user.id).catch(() => null)
-  const name = person?.name ?? 'Openbase.one'
+  const name = person?.name ?? 'OpenBase.one'
   return { author: ctx.user.agent ? `${ctx.user.agent.name} (${name})` : name, date: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') }
 }
 

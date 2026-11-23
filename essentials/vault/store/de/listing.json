@@ -1,6 +1,6 @@
 {
   "name": "Vault",
   "subtitle": "Passwörter und sichere Notizen, auf dem Gerät verschlüsselt",
-  "description": "Bewahren Sie Logins, Einmalcodes, Karten, Schlüssel und sichere Notizen Ihres Teams in persönlichen und geteilten Tresoren auf. Alles wird auf Ihrem Gerät verschlüsselt, bevor es gespeichert wird, sodass weder Openbase noch Admins es lesen können. Teilen Sie einen Tresor mit ausgewählten Kollegen, prüfen Sie deren Schlüssel-Fingerabdrücke und übernehmen Sie alles aus 1Password mit einem Import.",
+  "description": "Bewahren Sie Logins, Einmalcodes, Karten, Schlüssel und sichere Notizen Ihres Teams in persönlichen und geteilten Tresoren auf. Alles wird auf Ihrem Gerät verschlüsselt, bevor es gespeichert wird, sodass weder OpenBase.one noch Admins es lesen können. Teilen Sie einen Tresor mit ausgewählten Kollegen, prüfen Sie deren Schlüssel-Fingerabdrücke und übernehmen Sie alles aus 1Password mit einem Import.",
   "releaseNotes": "Nach dem Entsperren erscheinen die Namen und Bilder Ihrer Tresore jetzt gemeinsam statt nacheinander."
 }

@@ -1,6 +1,6 @@
 {
   "name": "OpenDesign",
   "subtitle": "Skład i publikacje",
-  "description": "OpenDesign składa broszury, ulotki, magazyny, raporty i książki Twojej przestrzeni roboczej w przeglądarce: strony wzorcowe, połączone ramki tekstowe, style akapitowe i znakowe, siatki, obrazy i próbki kolorów. Otwiera IDML z InDesign, zapisuje dokument OpenDesign (.designcraft) z Twoim układem i eksportuje gotowe do druku pliki PDF oraz EPUB. Na komputerze działa w programie uruchamiającym Openbase. Oparte na DesignCraft (MIT OR Apache-2.0).",
+  "description": "OpenDesign składa broszury, ulotki, magazyny, raporty i książki Twojej przestrzeni roboczej w przeglądarce: strony wzorcowe, połączone ramki tekstowe, style akapitowe i znakowe, siatki, obrazy i próbki kolorów. Otwiera IDML z InDesign, zapisuje dokument OpenDesign (.designcraft) z Twoim układem i eksportuje gotowe do druku pliki PDF oraz EPUB. Na komputerze działa w programie uruchamiającym OpenBase.one. Oparte na DesignCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenDesign jako aplikacja: broszury, magazyny i książki Twojej przestrzeni roboczej, złożone w przeglądarce."
 }

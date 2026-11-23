@@ -1,6 +1,6 @@
 {
   "name": "OpenSound",
   "subtitle": "Nagrywaj, edytuj i miksuj dźwięk",
-  "description": "OpenSound nagrywa, edytuje i miksuje dźwięk Twojej przestrzeni roboczej w przeglądarce: ścieżki audio i MIDI, piano roll, wbudowane instrumenty i samplery, efekty, automatyka, znaczniki i mikser z wysyłkami. Importuje WAV, MP3, FLAC, OGG, AIFF i MIDI z dysku, zapisuje sesję OpenSound (.scraftz) i eksportuje WAV i MP3 na dysk. Na komputerze działa w programie uruchamiającym Openbase. Oparte na SoundCraft (MIT OR Apache-2.0).",
+  "description": "OpenSound nagrywa, edytuje i miksuje dźwięk Twojej przestrzeni roboczej w przeglądarce: ścieżki audio i MIDI, piano roll, wbudowane instrumenty i samplery, efekty, automatyka, znaczniki i mikser z wysyłkami. Importuje WAV, MP3, FLAC, OGG, AIFF i MIDI z dysku, zapisuje sesję OpenSound (.scraftz) i eksportuje WAV i MP3 na dysk. Na komputerze działa w programie uruchamiającym OpenBase.one. Oparte na SoundCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenSound jako aplikacja: nagrywaj, edytuj i miksuj dźwięk swojej przestrzeni roboczej."
 }

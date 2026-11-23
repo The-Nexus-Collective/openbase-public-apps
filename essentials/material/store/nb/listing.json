@@ -1,6 +1,6 @@
 {
   "name": "OpenMaterial",
   "subtitle": "Prosedyriske materialer",
-  "description": "OpenMaterial bygger prosedyriske PBR-materialer i nettleseren: en nodegraf av støy, mønstre, filtre, blandinger og forvrengninger og en direkte 3D-forhåndsvisning på kule, kube eller ditt eget mesh. Den åpner SBS-pakker og OpenMaterial-pakker (.mcraft) fra disken, lagrer grafen som en ny versjon og eksporterer grunnfarge-, normal-, ruhet-, metall- og høydekart. På datamaskinen kjører den i Openbase-startprogrammet. Bygger på MaterialCraft (MIT OR Apache-2.0).",
+  "description": "OpenMaterial bygger prosedyriske PBR-materialer i nettleseren: en nodegraf av støy, mønstre, filtre, blandinger og forvrengninger og en direkte 3D-forhåndsvisning på kule, kube eller ditt eget mesh. Den åpner SBS-pakker og OpenMaterial-pakker (.mcraft) fra disken, lagrer grafen som en ny versjon og eksporterer grunnfarge-, normal-, ruhet-, metall- og høydekart. På datamaskinen kjører den i OpenBase.one-startprogrammet. Bygger på MaterialCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenMaterial som app: prosedyriske materialer for 3D-arbeidet til teamet ditt."
 }

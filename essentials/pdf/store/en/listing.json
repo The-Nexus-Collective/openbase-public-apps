@@ -1,6 +1,6 @@
 {
   "name": "OpenPDF",
   "subtitle": "PDFs from your drive",
-  "description": "OpenPDF opens every PDF of your workspace full screen: read, search, annotate, arrange and rotate pages, fill in forms and sign. Every save is a new version of the file, with the rights you have in the app that holds it. On your computer, OpenPDF installs with the Openbase launcher. OpenPDF is Openbase's edition of PdfCraft by the PdfCraft authors (MIT OR Apache-2.0).",
+  "description": "OpenPDF opens every PDF of your workspace full screen: read, search, annotate, arrange and rotate pages, fill in forms and sign. Every save is a new version of the file, with the rights you have in the app that holds it. On your computer, OpenPDF installs with the OpenBase.one launcher. OpenPDF is OpenBase.one's edition of PdfCraft by the PdfCraft authors (MIT OR Apache-2.0).",
   "releaseNotes": "OpenPDF as an app: the PDFs of your workspace, in the browser, on the phone and on your computer."
 }

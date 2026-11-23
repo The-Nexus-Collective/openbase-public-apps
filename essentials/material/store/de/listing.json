@@ -1,6 +1,6 @@
 {
   "name": "OpenMaterial",
   "subtitle": "Prozedurale Materialien",
-  "description": "OpenMaterial baut prozedurale PBR-Materialien im Browser: ein Node-Graph aus Rauschen, Mustern, Filtern, Überblendungen und Verzerrungen und eine Live-3D-Vorschau auf Kugel, Würfel oder deinem eigenen Mesh. Es öffnet SBS-Pakete und OpenMaterial-Pakete (.mcraft) aus dem Drive, speichert deinen Graphen als neue Version und exportiert Basisfarbe, Normal-, Roughness-, Metallic- und Höhen-Maps. Auf dem Computer läuft es im Openbase-Launcher. Basiert auf MaterialCraft (MIT OR Apache-2.0).",
+  "description": "OpenMaterial baut prozedurale PBR-Materialien im Browser: ein Node-Graph aus Rauschen, Mustern, Filtern, Überblendungen und Verzerrungen und eine Live-3D-Vorschau auf Kugel, Würfel oder deinem eigenen Mesh. Es öffnet SBS-Pakete und OpenMaterial-Pakete (.mcraft) aus dem Drive, speichert deinen Graphen als neue Version und exportiert Basisfarbe, Normal-, Roughness-, Metallic- und Höhen-Maps. Auf dem Computer läuft es im OpenBase.one-Launcher. Basiert auf MaterialCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenMaterial als App: prozedurale Materialien für die 3D-Arbeit deines Teams."
 }

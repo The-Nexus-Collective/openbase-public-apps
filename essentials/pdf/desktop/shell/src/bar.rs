@@ -1,4 +1,4 @@
-//! The Openbase bar above PdfCraft's own chrome: account, workspace, drive and assistant.
+//! The OpenBase.one bar above PdfCraft's own chrome: account, workspace, drive and assistant.
 
 use egui::{Align, Layout, RichText, Sense};
 use pdfcraft_ui_egui::theme::Tokens;
@@ -30,13 +30,13 @@ pub(crate) fn show(shell: &mut Shell, ui: &mut egui::Ui) {
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!max));
             }
             ui.horizontal_centered(|ui| {
-                let title = shell.tenant().map_or_else(|| "Openbase".to_string(), |w| shell.workspace_name(&w));
+                let title = shell.tenant().map_or_else(|| "OpenBase.one".to_string(), |w| shell.workspace_name(&w));
                 ui.label(RichText::new(title).strong().color(t.text));
                 ui.add_space(6.0);
                 if !shell.account.signed_in() {
                     shell.account.sign_in_button(ui, &p);
                 } else {
-                    if ui.button("Öffnen …").on_hover_text("Eine PDF aus Openbase öffnen").clicked() {
+                    if ui.button("Öffnen …").on_hover_text("Eine PDF aus OpenBase.one öffnen").clicked() {
                         picker::open(shell, Purpose::Open);
                     }
                     document_status(shell, ui, &t);
@@ -55,7 +55,7 @@ pub(crate) fn show(shell: &mut Shell, ui: &mut egui::Ui) {
         });
 }
 
-/// Where the active document lives, and for a file on this computer the way into Openbase.
+/// Where the active document lives, and for a file on this computer the way into OpenBase.one.
 fn document_status(shell: &mut Shell, ui: &mut egui::Ui, t: &Tokens) {
     let Some(doc) = shell.active_doc() else { return };
     ui.separator();
@@ -71,7 +71,7 @@ fn document_status(shell: &mut Shell, ui: &mut egui::Ui, t: &Tokens) {
         }
         None if doc.path.is_some() => {
             if ui
-                .button("In Openbase speichern …")
+                .button("In OpenBase.one speichern …")
                 .on_hover_text("Diese Datei in einem Workspace ablegen; weitere Speicherungen werden dort zu Versionen.")
                 .clicked()
             {

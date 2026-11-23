@@ -1,6 +1,6 @@
 {
   "name": "OpenFig",
   "subtitle": "Interface design and prototypes",
-  "description": "OpenFig designs the apps, websites, wireframes and clickable prototypes of your workspace in the browser: frames, auto layout, constraints, components and variants, colour and text styles, vector editing and prototype links. It opens Figma (.fig) and Sketch files from the drive, saves an OpenFig document (.figcraft) and exports PNG, SVG and PDF. On your computer it runs in the Openbase launcher. Based on FigCraft (MIT OR Apache-2.0).",
+  "description": "OpenFig designs the apps, websites, wireframes and clickable prototypes of your workspace in the browser: frames, auto layout, constraints, components and variants, colour and text styles, vector editing and prototype links. It opens Figma (.fig) and Sketch files from the drive, saves an OpenFig document (.figcraft) and exports PNG, SVG and PDF. On your computer it runs in the OpenBase.one launcher. Based on FigCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenFig as an app: interface design and prototypes for your workspace."
 }

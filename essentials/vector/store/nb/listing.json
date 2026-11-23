@@ -1,6 +1,6 @@
 {
   "name": "OpenVector",
   "subtitle": "Vektorgrafikk for disken din",
-  "description": "OpenVector tegner logoer, ikoner, illustrasjoner og diagrammer for arbeidsområdet ditt i nettleseren: penne- og blyantbaner, former, boolske operasjoner, fargeoverganger, symboler, tekst på baner og flere tegneflater. Den åpner SVG-, AI-, EPS-, PDF-, EMF- og WMF-grafikk fra disken og lagrer SVG og PDF eller et OpenVector-dokument (.vectorcraft) der alt forblir redigerbart. På datamaskinen kjører den i Openbase-startprogrammet. Bygger på VectorCraft (MIT OR Apache-2.0).",
+  "description": "OpenVector tegner logoer, ikoner, illustrasjoner og diagrammer for arbeidsområdet ditt i nettleseren: penne- og blyantbaner, former, boolske operasjoner, fargeoverganger, symboler, tekst på baner og flere tegneflater. Den åpner SVG-, AI-, EPS-, PDF-, EMF- og WMF-grafikk fra disken og lagrer SVG og PDF eller et OpenVector-dokument (.vectorcraft) der alt forblir redigerbart. På datamaskinen kjører den i OpenBase.one-startprogrammet. Bygger på VectorCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenVector som app: logoer, ikoner og illustrasjoner i arbeidsområdet ditt, knivskarpe."
 }

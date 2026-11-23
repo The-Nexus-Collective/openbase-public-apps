@@ -4,14 +4,14 @@
 # PdfCraft's web app from the same synced sources as the desktop app (sync.sh), so it carries
 # OpenPDF's name and no ArtCraft mark, with the licenses beside it.
 #
-#   OPENBASE_DESKTOP_SDK=<Openbase's desktop SDK> desktop/web.sh [out-dir]
+#   OPENBASE_DESKTOP_SDK=<OpenBase.one's desktop SDK> desktop/web.sh [out-dir]
 #
 # Needs: cargo with the wasm32-unknown-unknown target, trunk (cargo install trunk --locked) and
 # python3.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-sdk="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the Openbase desktop SDK}" && pwd)"
+sdk="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the OpenBase.one desktop SDK}" && pwd)"
 export OPENBASE_DESKTOP_SDK="$sdk"
 mkdir -p "${1:-$here/../public/upstream}"
 out="$(cd "${1:-$here/../public/upstream}" && pwd)"

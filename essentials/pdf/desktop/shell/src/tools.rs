@@ -65,10 +65,10 @@ impl Info {
     fn describe(&self) -> String {
         let mut lines = Vec::new();
         if let Some(p) = &self.person {
-            lines.push(format!("Signed in to Openbase as {p}."));
+            lines.push(format!("Signed in to OpenBase.one as {p}."));
         }
         if let Some(w) = &self.workspace {
-            lines.push(format!("Openbase workspace chosen in the window: {w}."));
+            lines.push(format!("OpenBase.one workspace chosen in the window: {w}."));
         }
         match &self.doc {
             None => lines.push("No document is open (PdfCraft's home screen).".into()),
@@ -76,12 +76,12 @@ impl Info {
                 lines.push(format!("Active document: {}.", doc.name));
                 match &doc.drive {
                     Some(d) if d.writable => lines.push(format!(
-                        "It is a file of the Openbase drive of workspace {}; each save in the window stores a new version there ({}).",
+                        "It is a file of the OpenBase.one drive of workspace {}; each save in the window stores a new version there ({}).",
                         d.workspace, d.status
                     )),
-                    Some(d) => lines.push(format!("It is a file of the Openbase drive of workspace {} that the person may only read.", d.workspace)),
+                    Some(d) => lines.push(format!("It is a file of the OpenBase.one drive of workspace {} that the person may only read.", d.workspace)),
                     None if doc.path.is_some() => {
-                        lines.push("It is a file on this computer, not in Openbase; the bar above offers to store it in Openbase.".into())
+                        lines.push("It is a file on this computer, not in OpenBase.one; the bar above offers to store it in OpenBase.one.".into())
                     }
                     None => lines.push("It has not been saved to a file yet.".into()),
                 }
@@ -108,7 +108,7 @@ const SHARE_ROLES: [&str; 4] = ["viewer", "commenter", "editor", "manager"];
 
 impl Window {
     fn drive(&self) -> Result<Drive, String> {
-        self.info().doc.and_then(|d| d.drive).ok_or_else(|| "The active document is not a file of the Openbase drive.".into())
+        self.info().doc.and_then(|d| d.drive).ok_or_else(|| "The active document is not a file of the OpenBase.one drive.".into())
     }
 
     fn info(&self) -> Info {
@@ -193,7 +193,7 @@ impl Window {
             }
             "open_drive" => {
                 self.post(Msg::ShowPicker);
-                Ok("The Openbase file dialog is open; the person picks the file.".into())
+                Ok("The OpenBase.one file dialog is open; the person picks the file.".into())
             }
             "file_versions" => {
                 let d = self.drive()?;
@@ -329,7 +329,7 @@ pub(crate) fn definitions() -> Vec<WindowTool> {
         ),
         WindowTool::new(
             "open_drive",
-            "Open the Openbase file dialog, where the person picks a PDF from the drive of any of their workspaces.",
+            "Open the OpenBase.one file dialog, where the person picks a PDF from the drive of any of their workspaces.",
             object(json!({}), &[]),
         ),
         WindowTool::new(
@@ -552,7 +552,7 @@ mod tests {
                     file_id: "f".into(),
                     name: "Vertrag.pdf".into(),
                     writable: true,
-                    status: "In Openbase gespeichert".into(),
+                    status: "In OpenBase.one gespeichert".into(),
                 }),
             }),
         };

@@ -1,6 +1,6 @@
 {
   "name": "Vault",
   "subtitle": "Passwords and secure notes, encrypted on your device",
-  "description": "Keep your team's logins, one-time codes, cards, keys and secure notes in personal and shared vaults. Everything is encrypted on your device before it is saved, so Openbase and admins cannot read it. Share a vault with chosen colleagues, check their key fingerprints, and move everything over from 1Password in one import.",
+  "description": "Keep your team's logins, one-time codes, cards, keys and secure notes in personal and shared vaults. Everything is encrypted on your device before it is saved, so OpenBase.one and admins cannot read it. Share a vault with chosen colleagues, check their key fingerprints, and move everything over from 1Password in one import.",
   "releaseNotes": "After you unlock, the names and pictures of your vaults now appear together instead of one after another."
 }

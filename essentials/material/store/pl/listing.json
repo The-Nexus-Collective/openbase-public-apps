@@ -1,6 +1,6 @@
 {
   "name": "OpenMaterial",
   "subtitle": "Materiały proceduralne",
-  "description": "OpenMaterial tworzy proceduralne materiały PBR w przeglądarce: graf węzłów z szumami, wzorami, filtrami, mieszaniem i zniekształceniami i podgląd 3D na żywo na kuli, sześcianie lub własnej siatce. Otwiera pakiety SBS i pakiety OpenMaterial (.mcraft) z dysku, zapisuje graf jako nową wersję i eksportuje mapy koloru bazowego, normalnych, chropowatości, metaliczności i wysokości. Na komputerze działa w programie uruchamiającym Openbase. Oparte na MaterialCraft (MIT OR Apache-2.0).",
+  "description": "OpenMaterial tworzy proceduralne materiały PBR w przeglądarce: graf węzłów z szumami, wzorami, filtrami, mieszaniem i zniekształceniami i podgląd 3D na żywo na kuli, sześcianie lub własnej siatce. Otwiera pakiety SBS i pakiety OpenMaterial (.mcraft) z dysku, zapisuje graf jako nową wersję i eksportuje mapy koloru bazowego, normalnych, chropowatości, metaliczności i wysokości. Na komputerze działa w programie uruchamiającym OpenBase.one. Oparte na MaterialCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenMaterial jako aplikacja: materiały proceduralne do pracy 3D Twojego zespołu."
 }

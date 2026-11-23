@@ -1,6 +1,6 @@
 {
   "name": "OpenSheets",
   "subtitle": "Excel-regneark i disken din",
-  "description": "OpenSheets regner og redigerer Excel-regneark der de ligger: i disken din. Åpne hvilken som helst .xlsx i et fullverdig regneark med formler, formatering, diagrammer og flere ark. Hver lagring blir en ny versjon, og delingen i disken styrer hvem som redigerer. Assistenten leser ark som tabeller, lager nye og fyller inn verdier og formler. På datamaskinen får du OpenSheets med Openbase-launcheren. Bygget på åpen kildekode-prosjektet BetterOffice (Apache-2.0).",
+  "description": "OpenSheets regner og redigerer Excel-regneark der de ligger: i disken din. Åpne hvilken som helst .xlsx i et fullverdig regneark med formler, formatering, diagrammer og flere ark. Hver lagring blir en ny versjon, og delingen i disken styrer hvem som redigerer. Assistenten leser ark som tabeller, lager nye og fyller inn verdier og formler. På datamaskinen får du OpenSheets med OpenBase.one-launcheren. Bygget på åpen kildekode-prosjektet BetterOffice (Apache-2.0).",
   "releaseNotes": "OpenSheets som app: Excel-regneark i disken med versjoner og assistenten. Bygget på BetterOffice, med alle lisenser for åpen kildekode i appen."
 }

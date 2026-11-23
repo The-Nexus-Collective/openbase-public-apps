@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # The OpenSound browser sources from the SoundCraft release openbase.app.ts pins (upstream.repo,
 # upstream.tag): SoundCraft with OpenSound's name, no ArtCraft mark and the host bridge to the
-# Openbase canvas (the desktop SDK's craft-web.sh and craft-host/). Each edit below must match exactly
+# OpenBase.one canvas (the desktop SDK's craft-web.sh and craft-host/). Each edit below must match exactly
 # as often as expected, so an upstream change that moves an anchor stops the sync instead of
 # building something half-edited.
 #
-#   OPENBASE_DESKTOP_SDK=<Openbase's desktop SDK> desktop/sync.sh [checkout-dir]   (default: desktop/.upstream)
+#   OPENBASE_DESKTOP_SDK=<OpenBase.one's desktop SDK> desktop/sync.sh [checkout-dir]   (default: desktop/.upstream)
 #
 # To update SoundCraft: set the new tag in openbase.app.ts, run desktop/web.sh, try the app, publish.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 app_dir="$(cd "$here/.." && pwd)"
-desktop="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the Openbase desktop SDK}" && pwd)"
+desktop="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the OpenBase.one desktop SDK}" && pwd)"
 dir="${1:-$here/.upstream}"
 CRAFT=soundcraft CRAFT_NAME=SoundCraft NAME=OpenSound
 # shellcheck source=/dev/null
@@ -34,10 +34,10 @@ edit "$web" 1 's/(\n([ \t]*))(let pending = std::mem::take\(&mut \*self\.inbox\.
 edit "$web" 1 's/(\n([ \t]*)self\.app\.logic\(ctx\);\n)/$1$2openbase_craft_host::dirty(self.app.engine.is_dirty());\n/'
 edit "$web" 1 's/(\nfn download\(name: &str, bytes: &\[u8\]\) -> Result<\(\), String> \{\n)/$1    if let Some(done) = openbase_craft_host::deliver(name, bytes) {\n        return done;\n    }\n/'
 
-# The program (craft-desktop.sh): SoundCraft's desktop app inside the Openbase shell. Files from
+# The program (craft-desktop.sh): SoundCraft's desktop app inside the OpenBase.one shell. Files from
 # the drive open the way files dropped on its window open.
 SLUG=sound
-EXAMPLES='Zum Beispiel: „Öffne die Aufnahme aus Openbase“, „Wer hat sie zuletzt geändert?“ oder „Teile sie mit Mia“.'
+EXAMPLES='Zum Beispiel: „Öffne die Aufnahme aus OpenBase.one“, „Wer hat sie zuletzt geändert?“ oder „Teile sie mit Mia“.'
 # shellcheck source=/dev/null
 source "$desktop/craft-desktop.sh"
 craft_program "$dir"

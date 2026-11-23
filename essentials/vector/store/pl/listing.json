@@ -1,6 +1,6 @@
 {
   "name": "OpenVector",
   "subtitle": "Grafika wektorowa na Twoim dysku",
-  "description": "OpenVector rysuje logo, ikony, ilustracje i diagramy Twojej przestrzeni roboczej w przeglądarce: ścieżki piórem i ołówkiem, kształty, operacje logiczne, gradienty, symbole, tekst na ścieżce i wiele obszarów roboczych. Otwiera grafiki SVG, AI, EPS, PDF, EMF i WMF z dysku i zapisuje SVG i PDF albo dokument OpenVector (.vectorcraft), w którym wszystko pozostaje edytowalne. Na komputerze działa w programie uruchamiającym Openbase. Oparte na VectorCraft (MIT OR Apache-2.0).",
+  "description": "OpenVector rysuje logo, ikony, ilustracje i diagramy Twojej przestrzeni roboczej w przeglądarce: ścieżki piórem i ołówkiem, kształty, operacje logiczne, gradienty, symbole, tekst na ścieżce i wiele obszarów roboczych. Otwiera grafiki SVG, AI, EPS, PDF, EMF i WMF z dysku i zapisuje SVG i PDF albo dokument OpenVector (.vectorcraft), w którym wszystko pozostaje edytowalne. Na komputerze działa w programie uruchamiającym OpenBase.one. Oparte na VectorCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenVector jako aplikacja: logo, ikony i ilustracje Twojej przestrzeni roboczej, ostre jak wektory."
 }

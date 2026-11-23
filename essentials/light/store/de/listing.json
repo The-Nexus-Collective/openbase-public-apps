@@ -1,6 +1,6 @@
 {
   "name": "OpenLight",
   "subtitle": "Fotos entwickeln",
-  "description": "OpenLight entwickelt RAW-Fotos und Bilder im Browser: Weißabgleich, Belichtung, Gradationskurven, Color Grading, lokale Korrekturen, Zuschneiden und Ausrichten, Rauschreduzierung und Vorgaben. Die Bearbeitung bleibt verlustfrei; Exporte landen als neue Datei oder Version in deinem Drive. Es liest DNG und die RAW-Formate gängiger Kameras sowie JPEG, PNG, TIFF und HEIC. Auf dem Computer läuft es im Openbase-Launcher. Basiert auf LightCraft (MIT OR Apache-2.0).",
+  "description": "OpenLight entwickelt RAW-Fotos und Bilder im Browser: Weißabgleich, Belichtung, Gradationskurven, Color Grading, lokale Korrekturen, Zuschneiden und Ausrichten, Rauschreduzierung und Vorgaben. Die Bearbeitung bleibt verlustfrei; Exporte landen als neue Datei oder Version in deinem Drive. Es liest DNG und die RAW-Formate gängiger Kameras sowie JPEG, PNG, TIFF und HEIC. Auf dem Computer läuft es im OpenBase.one-Launcher. Basiert auf LightCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenLight als App: entwickle die Fotos deines Workspaces, RAW-Dateien inklusive."
 }

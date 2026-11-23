@@ -1,6 +1,6 @@
 {
   "name": "OpenEffects",
   "subtitle": "Animacja i efekty wizualne",
-  "description": "OpenEffects animuje napisy, belki, animacje logo i efekty wizualne Twojej przestrzeni roboczej w przeglądarce: oś czasu z klatkami kluczowymi i wygładzaniem, warstwy kształtów i tekstu, maski, maty ścieżek, tryby mieszania i biblioteka efektów. Umieszcza filmy i obrazy z dysku i zapisuje projekt OpenEffects (.ecproj) albo eksportuje MP4, WebM, GIF i Lottie. Na komputerze działa w programie uruchamiającym Openbase. Oparte na EffectCraft (MIT OR Apache-2.0).",
+  "description": "OpenEffects animuje napisy, belki, animacje logo i efekty wizualne Twojej przestrzeni roboczej w przeglądarce: oś czasu z klatkami kluczowymi i wygładzaniem, warstwy kształtów i tekstu, maski, maty ścieżek, tryby mieszania i biblioteka efektów. Umieszcza filmy i obrazy z dysku i zapisuje projekt OpenEffects (.ecproj) albo eksportuje MP4, WebM, GIF i Lottie. Na komputerze działa w programie uruchamiającym OpenBase.one. Oparte na EffectCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenEffects jako aplikacja: animacje i efekty do filmów Twojej przestrzeni roboczej."
 }

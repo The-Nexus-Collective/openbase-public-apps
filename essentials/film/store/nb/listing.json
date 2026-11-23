@@ -1,6 +1,6 @@
 {
   "name": "OpenFilm",
   "subtitle": "Videoredigering for disken din",
-  "description": "OpenFilm klipper videoene i arbeidsområdet ditt i nettleseren: en tidslinje med flere spor, ripple- og roll-trimming, overganger, titler, fargekorrigering, lydnivå og nøkkelbilder. Den spiller av MP4, MOV, WebM og MXF fra disken, importerer EDL, FCPXML, OTIO og AAF fra andre redigeringsprogrammer og lagrer et OpenFilm-prosjekt (.fcproj) eller eksporterer MP4 og WebM til disken. På datamaskinen kjører den i Openbase-startprogrammet. Bygger på FilmCraft (MIT OR Apache-2.0).",
+  "description": "OpenFilm klipper videoene i arbeidsområdet ditt i nettleseren: en tidslinje med flere spor, ripple- og roll-trimming, overganger, titler, fargekorrigering, lydnivå og nøkkelbilder. Den spiller av MP4, MOV, WebM og MXF fra disken, importerer EDL, FCPXML, OTIO og AAF fra andre redigeringsprogrammer og lagrer et OpenFilm-prosjekt (.fcproj) eller eksporterer MP4 og WebM til disken. På datamaskinen kjører den i OpenBase.one-startprogrammet. Bygger på FilmCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenFilm som app: klipp videoene i arbeidsområdet ditt på en ekte tidslinje."
 }

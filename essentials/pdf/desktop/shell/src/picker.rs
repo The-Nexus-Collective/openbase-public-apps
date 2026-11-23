@@ -1,4 +1,4 @@
-//! The Openbase file dialog: the drive of every workspace, with the workspace switcher in it.
+//! The OpenBase.one file dialog: the drive of every workspace, with the workspace switcher in it.
 
 use egui::{Align, Layout, RichText};
 use openbase_desktop::{DriveEntry, DriveListing, Place, WorkingCopy};
@@ -84,7 +84,7 @@ fn store(shell: &mut Shell) {
     let Some(folder) = picker.folder() else { return };
     let Some(doc) = shell.active_doc() else { return };
     let Some(path) = doc.path.clone() else {
-        shell.app.notify("Speichere die Datei zuerst auf diesem Computer, dann kann sie in Openbase.");
+        shell.app.notify("Speichere die Datei zuerst auf diesem Computer, dann kann sie in OpenBase.one.");
         return;
     };
     let name = openbase_desktop::safe_file_name(if picker.name.trim().is_empty() { &doc.name } else { picker.name.trim() });
@@ -109,7 +109,7 @@ pub(crate) fn show(shell: &mut Shell, ctx: &egui::Context) {
     let modal = egui::Modal::new(egui::Id::unique("openbase-drive")).show(ctx, |ui| {
         ui.set_width(620.0);
         ui.horizontal(|ui| {
-            let title = if purpose == Purpose::Open { "Aus Openbase öffnen" } else { "In Openbase speichern" };
+            let title = if purpose == Purpose::Open { "Aus OpenBase.one öffnen" } else { "In OpenBase.one speichern" };
             ui.label(RichText::new(title).strong().size(16.0).color(t.text));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let workspace = shell.tenant().map(|w| shell.workspace_name(&w)).unwrap_or_default();

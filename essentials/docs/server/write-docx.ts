@@ -147,7 +147,7 @@ export function writeDocx(input: { title?: string; blocks: Block[]; created?: Da
     {
       name: 'docProps/app.xml',
       data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Openbase.one Docs</Application></Properties>`,
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>OpenBase.one Docs</Application></Properties>`,
     },
   ])
 }

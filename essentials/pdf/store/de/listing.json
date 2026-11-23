@@ -1,6 +1,6 @@
 {
   "name": "OpenPDF",
   "subtitle": "PDFs aus deiner Ablage",
-  "description": "OpenPDF öffnet jedes PDF deines Workspaces im Vollbild: lesen, durchsuchen, kommentieren, Seiten ordnen und drehen, Formulare ausfüllen und unterschreiben. Jedes Speichern legt eine neue Version der Datei an, mit den Rechten, die du in der App hast, der sie gehört. Auf deinem Computer installierst du OpenPDF mit dem Openbase-Launcher. OpenPDF ist Openbases Ausgabe von PdfCraft der PdfCraft-Autoren (MIT OR Apache-2.0).",
+  "description": "OpenPDF öffnet jedes PDF deines Workspaces im Vollbild: lesen, durchsuchen, kommentieren, Seiten ordnen und drehen, Formulare ausfüllen und unterschreiben. Jedes Speichern legt eine neue Version der Datei an, mit den Rechten, die du in der App hast, der sie gehört. Auf deinem Computer installierst du OpenPDF mit dem OpenBase.one-Launcher. OpenPDF ist die OpenBase.one-Ausgabe von PdfCraft der PdfCraft-Autoren (MIT OR Apache-2.0).",
   "releaseNotes": "OpenPDF als App: die PDFs deines Workspaces, im Browser, auf dem Handy und auf deinem Computer."
 }

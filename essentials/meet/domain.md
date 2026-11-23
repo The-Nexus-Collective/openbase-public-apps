@@ -32,7 +32,7 @@ Video meetings for the workspace, like Google Meet: start one at once, create a 
   - Enforced by: history, end
 - **R13** Other apps of the workspace, such as a chat or a calendar, get a meeting with its links for the person asking; only its hosts change or end it.
   - Enforced by: scheduleMeeting, rescheduleMeeting, cancelMeeting
-- **R14** Notices reach each person in the language they chose in Openbase.one (English, German, Polish or Norwegian), English when they chose none; an untitled meeting, the guest invitation mail and the calendar links are in the language of the person who makes them.
+- **R14** Notices reach each person in the language they chose in OpenBase.one (English, German, Polish or Norwegian), English when they chose none; an untitled meeting, the guest invitation mail and the calendar links are in the language of the person who makes them.
   - Enforced by: invite, create, sendInvites, plan
 
 ## Scenarios

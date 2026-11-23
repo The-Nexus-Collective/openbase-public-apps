@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds OpenTeams for one target and writes its one package into <out-dir>, as Openbase.one's
+# Builds OpenTeams for one target and writes its one package into <out-dir>, as OpenBase.one's
 # desktop build machines call it (openbase_guide("desktop")):
 #
 #   desktop/build.sh <macos-universal|windows-x64> <out-dir>
@@ -9,7 +9,7 @@
 # (../ios/) builds with ../ios/build.sh. On Linux there is no package; the launcher offers the web app
 # there (`cargo test` in engine/ runs the engine).
 #
-# The machine sets OPENBASE_DESKTOP_*; without them (a build by hand in the Openbase repository)
+# The machine sets OPENBASE_DESKTOP_*; without them (a build by hand in the OpenBase.one repository)
 # the names default to OpenTeams' and the version to 0.0.0, which never asks for updates.
 #
 # Needs: cargo and python3 (or $PYTHON). On macOS Xcode 16 (swift, lipo, hdiutil, iconutil) and
@@ -26,7 +26,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-sdk="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the Openbase.one desktop SDK}" && pwd)"
+sdk="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the OpenBase.one desktop SDK}" && pwd)"
 # shellcheck source=/dev/null
 source "$sdk/dmg.sh"
 export OPENBASE_DESKTOP_SDK="$sdk"

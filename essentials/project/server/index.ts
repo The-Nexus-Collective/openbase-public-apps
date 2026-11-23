@@ -243,9 +243,9 @@ const updateSpace = defineAction(
 const attachSpace = defineAction(
   app,
   {
-    description: 'Attaches a space to an Openbase project, so its open tasks show on that project for everyone who may read the space, or detaches it; for admins of the space',
+    description: 'Attaches a space to an OpenBase.one project, so its open tasks show on that project for everyone who may read the space, or detaches it; for admins of the space',
     effect: 'write',
-    input: { space: f.string({ required: true }), project: f.string({ maxLength: 64, description: 'Id of the Openbase project; empty: detach' }) },
+    input: { space: f.string({ required: true }), project: f.string({ maxLength: 64, description: 'Id of the OpenBase.one project; empty: detach' }) },
   },
   async (input, ctx) => {
     const space = await spaceOf(ctx, input.space)

@@ -5,7 +5,7 @@ their files), choose who signs - colleagues or people outside the workspace -
 place fields for each signer on the pages and send it. Signers sign in order
 or all at once. When everyone has signed, the app seals the PDF with a digital
 signature and a completion certificate. OpenSignature is an official
-Openbase.one app that workspaces install from the App Store.
+OpenBase.one app that workspaces install from the App Store.
 
 ## Upstream
 
@@ -37,7 +37,7 @@ turn it is every few days.
 
 ## Mail
 
-Every mail goes through the Openbase mail service (`ctx.mailboxes`), from a
+Every mail goes through the OpenBase.one mail service (`ctx.mailboxes`), from a
 shared mailbox the app is a member of. An admin adds OpenSignature to a shared
 mailbox under Manage; the settings page shows which mailboxes it may send from
 and checks them again (`checkMail`). Without a mailbox, members are still

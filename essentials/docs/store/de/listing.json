@@ -1,6 +1,6 @@
 {
   "name": "OpenDocs",
   "subtitle": "Word-Dokumente in deinem Drive",
-  "description": "OpenDocs schreibt und bearbeitet Word-Dokumente dort, wo sie liegen: in deinem Drive. Öffne jede .docx in einer vollwertigen Textverarbeitung mit Formatvorlagen, Tabellen, Bildern, Kommentaren und Änderungsnachverfolgung. Jedes Speichern wird eine neue Version, die Freigaben im Drive regeln, wer bearbeitet. Der Assistent entwirft Dokumente und schlägt Änderungen vor. Auf dem Computer gibt es OpenDocs über den Openbase-Launcher. Basiert auf dem Open-Source-Projekt BetterOffice (Apache-2.0).",
+  "description": "OpenDocs schreibt und bearbeitet Word-Dokumente dort, wo sie liegen: in deinem Drive. Öffne jede .docx in einer vollwertigen Textverarbeitung mit Formatvorlagen, Tabellen, Bildern, Kommentaren und Änderungsnachverfolgung. Jedes Speichern wird eine neue Version, die Freigaben im Drive regeln, wer bearbeitet. Der Assistent entwirft Dokumente und schlägt Änderungen vor. Auf dem Computer gibt es OpenDocs über den OpenBase.one-Launcher. Basiert auf dem Open-Source-Projekt BetterOffice (Apache-2.0).",
   "releaseNotes": "Dokumente öffnen wieder in jedem Browser: In Chrome brach das Öffnen mancher Word-Dateien mit „Couldn't open this document“ ab."
 }

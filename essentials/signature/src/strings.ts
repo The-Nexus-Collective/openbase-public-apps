@@ -156,7 +156,7 @@ const en = {
     licenses: 'Open-source licenses',
   },
   licenses: {
-    intro: 'OpenSignature is an independent implementation for Openbase.one, modelled on the features of OpenSign. It contains no code of OpenSign. It is built with these open-source libraries:',
+    intro: 'OpenSignature is an independent implementation for OpenBase.one, modelled on the features of OpenSign. It contains no code of OpenSign. It is built with these open-source libraries:',
     upstream: 'Feature reference',
   },
 }
@@ -318,7 +318,7 @@ const de: UiStrings = {
     licenses: 'Open-Source-Lizenzen',
   },
   licenses: {
-    intro: 'OpenSignature ist eine eigenständige Umsetzung für Openbase.one nach dem Funktionsumfang von OpenSign. Sie enthält keinen Code von OpenSign. Sie verwendet diese Open-Source-Bibliotheken:',
+    intro: 'OpenSignature ist eine eigenständige Umsetzung für OpenBase.one nach dem Funktionsumfang von OpenSign. Sie enthält keinen Code von OpenSign. Sie verwendet diese Open-Source-Bibliotheken:',
     upstream: 'Funktionsvorbild',
   },
 }
@@ -478,7 +478,7 @@ const pl: UiStrings = {
     licenses: 'Licencje open source',
   },
   licenses: {
-    intro: 'OpenSignature to niezależna implementacja dla Openbase.one wzorowana na funkcjach OpenSign. Nie zawiera kodu OpenSign. Korzysta z tych bibliotek open source:',
+    intro: 'OpenSignature to niezależna implementacja dla OpenBase.one wzorowana na funkcjach OpenSign. Nie zawiera kodu OpenSign. Korzysta z tych bibliotek open source:',
     upstream: 'Wzorzec funkcji',
   },
 }
@@ -638,7 +638,7 @@ const nb: UiStrings = {
     licenses: 'Åpen kildekode-lisenser',
   },
   licenses: {
-    intro: 'OpenSignature er en selvstendig implementasjon for Openbase.one etter funksjonene i OpenSign. Den inneholder ingen kode fra OpenSign. Den bruker disse åpen kildekode-bibliotekene:',
+    intro: 'OpenSignature er en selvstendig implementasjon for OpenBase.one etter funksjonene i OpenSign. Den inneholder ingen kode fra OpenSign. Den bruker disse åpen kildekode-bibliotekene:',
     upstream: 'Funksjonsforbilde',
   },
 }

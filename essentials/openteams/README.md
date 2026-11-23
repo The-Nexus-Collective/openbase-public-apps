@@ -3,11 +3,11 @@
 Chat for the workspace: public and private channels, direct messages with one or more colleagues,
 threads, mentions, reactions, files and voice or video clips, pinned and saved messages, drafts
 that follow the person across devices, search with filters, an activity view and notifications. OpenTeams is an official
-Openbase.one app that workspaces install from the App Store; it is built against the public SDK
+OpenBase.one app that workspaces install from the App Store; it is built against the public SDK
 like any builder's app.
 
 It speaks English, German, Polish and Norwegian, in the language each person chose in
-Openbase.one, English when they chose another language or none; dates follow the person's own
+OpenBase.one, English when they chose another language or none; dates follow the person's own
 locale, British English when they chose none. Lines about a channel ("Anna changed the topic",
 "Anna added Ben", "The app “X” joined") are kept as what happened (`event`) next to an English
 text, so on the web each reader sees them in their own language; lines written before keep the

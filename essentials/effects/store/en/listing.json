@@ -1,6 +1,6 @@
 {
   "name": "OpenEffects",
   "subtitle": "Motion graphics and effects",
-  "description": "OpenEffects animates the titles, lower thirds, logo reveals and visual effects of your workspace in the browser: a timeline with keyframes and easing, shape and text layers, masks, track mattes, blend modes and a library of effects. It places the videos and images of your drive and saves an OpenEffects project (.ecproj) or exports MP4, WebM, GIF and Lottie. On your computer it runs in the Openbase launcher. Based on EffectCraft (MIT OR Apache-2.0).",
+  "description": "OpenEffects animates the titles, lower thirds, logo reveals and visual effects of your workspace in the browser: a timeline with keyframes and easing, shape and text layers, masks, track mattes, blend modes and a library of effects. It places the videos and images of your drive and saves an OpenEffects project (.ecproj) or exports MP4, WebM, GIF and Lottie. On your computer it runs in the OpenBase.one launcher. Based on EffectCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenEffects as an app: motion graphics and effects for the videos of your workspace."
 }

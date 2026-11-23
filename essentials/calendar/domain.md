@@ -28,7 +28,7 @@ The calendar of every person in the workspace: see their own calendars and those
   - Enforced by: source, restore
 - **R11** The video meeting of an event is seen only by its organizer and the invited colleagues who hold the invitation in their calendar.
   - Enforced by: calls.access, join
-- **R12** A reminder reaches each person in the language they chose in Openbase.one (English, German, Polish or Norwegian), English when they chose none; an untitled event's video meeting is named in its organizer's language.
+- **R12** A reminder reaches each person in the language they chose in OpenBase.one (English, German, Polish or Norwegian), English when they chose none; an untitled event's video meeting is named in its organizer's language.
   - Enforced by: save
 
 ## Scenarios

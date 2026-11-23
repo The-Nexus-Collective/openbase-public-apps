@@ -94,7 +94,7 @@ export function emptyWorkbook(opts: { sheet?: string; title?: string; created?: 
       name: 'docProps/app.xml',
       data:
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-        '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Openbase.one Sheets</Application></Properties>',
+        '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>OpenBase.one Sheets</Application></Properties>',
     },
   ])
 }

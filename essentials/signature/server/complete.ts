@@ -13,7 +13,7 @@ export async function ensureKey(ctx: Ctx, now = new Date()): Promise<KeyRecord &
   for (let attempt = 0; attempt < 3; attempt++) {
     const [current] = await ctx.db.collection('keys').list({ where: { scope: 'site' }, limit: 1 })
     if (current?.privateKey && new Date(current.validUntil).getTime() > now.getTime() + DAY) return current as KeyRecord & { privateKey: string }
-    const made = await createCertificate({ name: 'OpenSignature', organization: 'Openbase.one workspace' }, now)
+    const made = await createCertificate({ name: 'OpenSignature', organization: 'OpenBase.one workspace' }, now)
     try {
       const saved = current ? await ctx.db.collection('keys').update(current.id, made, { expectedVersion: current.version }) : await ctx.db.collection('keys').insert({ scope: 'site', ...made })
       return { ...saved, privateKey: made.privateKey }

@@ -133,7 +133,7 @@ struct SignInPane: View {
                 Button {
                     model.engine.signIn()
                 } label: {
-                    Text("Sign in with Openbase").frame(minWidth: 220)
+                    Text("Sign in with OpenBase.one").frame(minWidth: 220)
                 }
                 .controlSize(.large)
                 .buttonStyle(.borderedProminent)

@@ -309,7 +309,7 @@
     },
     {
       "id": "R12",
-      "text": "A reminder reaches each person in the language they chose in Openbase.one (English, German, Polish or Norwegian), English when they chose none; an untitled event's video meeting is named in its organizer's language.",
+      "text": "A reminder reaches each person in the language they chose in OpenBase.one (English, German, Polish or Norwegian), English when they chose none; an untitled event's video meeting is named in its organizer's language.",
       "enforcedBy": [
         "save"
       ]

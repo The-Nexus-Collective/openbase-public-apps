@@ -9,7 +9,7 @@
     <AssemblyName>openteams</AssemblyName>
     <Product>OpenTeams</Product>
     <NeutralLanguage>en</NeutralLanguage>
-    <Company>Openbase</Company>
+    <Company>OpenBase.one</Company>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\brand\openteams.ico</ApplicationIcon>
     <Platforms>x64</Platforms>

@@ -2,7 +2,7 @@
 # Takes the Word tools of BetterOffice's agent package from the release the app is a fork of into
 # src/canvas/agent/betteroffice/, where Donna uses them on the open document.
 #
-#   OPENBASE_DESKTOP_SDK=<Openbase's desktop/ folder> fork/sync.sh [checkout-dir]
+#   OPENBASE_DESKTOP_SDK=<OpenBase.one's desktop/ folder> fork/sync.sh [checkout-dir]
 #
 # 1. Checks out `upstream.tag` of openbase.app.ts (default checkout: fork/.upstream).
 # 2. Copies packages/agents' DOCX document layer and applies a few anchored edits; each edit must
@@ -17,8 +17,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 app_dir="$(cd "$here/.." && pwd)"
-desktop="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the Openbase desktop SDK}" 2>/dev/null && pwd)" || {
-  echo "OPENBASE_DESKTOP_SDK must name Openbase's desktop/ folder" >&2
+desktop="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the OpenBase.one desktop SDK}" 2>/dev/null && pwd)" || {
+  echo "OPENBASE_DESKTOP_SDK must name OpenBase.one's desktop/ folder" >&2
   exit 1
 }
 dir="${1:-$here/.upstream}"
@@ -38,7 +38,7 @@ mkdir -p "$out"
 files=(types.ts prototype.ts tool-input.ts document.ts docx-edits.ts docx-schema.ts comment-output.ts)
 for f in "${files[@]}"; do cp "$dir/packages/agents/src/$f" "$out/$f"; done
 
-# zod's v4 API under the path both zod 3.25 (Openbase's repository) and zod 4 (the app) serve.
+# zod's v4 API under the path both zod 3.25 (OpenBase.one's repository) and zod 4 (the app) serve.
 rename "s/from 'zod';/from 'zod\/v4';/" "$out/tool-input.ts" "$out/docx-schema.ts"
 # In the browser: no Node file reads.
 edit "$out/prototype.ts" 1 "s/\n  if \(!wasm && typeof process !== 'undefined' && process\.versions\?\.node\) \{\n.*?\n  \}//s"

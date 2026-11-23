@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # The OpenPhoto browser sources from the PhotoCraft release openbase.app.ts pins (upstream.repo,
 # upstream.tag): PhotoCraft with OpenPhoto's name, no ArtCraft mark and the host bridge to the
-# Openbase canvas (the desktop SDK's craft-web.sh and craft-host/). Each edit below must match
+# OpenBase.one canvas (the desktop SDK's craft-web.sh and craft-host/). Each edit below must match
 # exactly as often as expected, so an upstream change that moves an anchor stops the sync instead
 # of building something half-edited.
 #
-#   OPENBASE_DESKTOP_SDK=<Openbase's desktop SDK> desktop/sync.sh [checkout-dir]   (default: desktop/.upstream)
+#   OPENBASE_DESKTOP_SDK=<OpenBase.one's desktop SDK> desktop/sync.sh [checkout-dir]   (default: desktop/.upstream)
 #
 # To update PhotoCraft: set the new tag in openbase.app.ts, run desktop/web.sh, try the app, publish.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 app_dir="$(cd "$here/.." && pwd)"
-desktop="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the Openbase desktop SDK}" && pwd)"
+desktop="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the OpenBase.one desktop SDK}" && pwd)"
 dir="${1:-$here/.upstream}"
 CRAFT=photocraft CRAFT_NAME=PhotoCraft NAME=OpenPhoto
 # shellcheck source=/dev/null
@@ -32,11 +32,11 @@ edit "$web" 1 's/(\n([ \t]*)let inbox: Inbox = Arc::default\(\);\n)/$1$2let wake
 edit "$web" 1 's/(\n([ \t]*)self\.unsaved\.store\(self\.app\.has_unsaved_work\(\) \|\| self\.presets\.unsaved\(\), Ordering::Relaxed\);\n)/$1$2openbase_craft_host::dirty(self.app.has_unsaved_work());\n$2let opened = openbase_craft_host::take();\n$2if !opened.is_empty() {\n$2    self.inbox.lock().unwrap_or_else(PoisonError::into_inner).extend(opened);\n$2    ctx.request_repaint();\n$2}\n/'
 edit "$web" 1 's/(\nfn download\(path: &str, bytes: &\[u8\]\) -> Result<\(\), String> \{\n)/$1    if let Some(done) = openbase_craft_host::deliver(path, bytes) {\n        return done;\n    }\n/'
 
-# The program (craft-desktop.sh): PhotoCraft's desktop app inside the Openbase shell. Files from
+# The program (craft-desktop.sh): PhotoCraft's desktop app inside the OpenBase.one shell. Files from
 # the drive open as tabs, as the command line's do; a link starts its own window, since a running
 # PhotoCraft would only get the files of the command line.
 SLUG=photo
-EXAMPLES='Zum Beispiel: „Öffne das Titelbild aus Openbase“, „Welche Versionen gibt es von diesem Bild?“ oder „Teile es mit Mia“.'
+EXAMPLES='Zum Beispiel: „Öffne das Titelbild aus OpenBase.one“, „Welche Versionen gibt es von diesem Bild?“ oder „Teile es mit Mia“.'
 # shellcheck source=/dev/null
 source "$desktop/craft-desktop.sh"
 craft_program "$dir"

@@ -139,7 +139,7 @@ describe('spaces', () => {
     expect(await employee().action('removeMember', { space: s.id, person: EMPLOYEE })).toEqual({ removed: true })
   })
 
-  it('[S29] only admins of a space attach it to an Openbase project, which shows it to people who may read the space', async () => {
+  it('[S29] only admins of a space attach it to an OpenBase.one project, which shows it to people who may read the space', async () => {
     const project = `project-${newKey()}`
     const s = await space(employee(), { private: true })
     await employee().action('setMember', { space: s.id, person: COLLEAGUE, role: 'member' })

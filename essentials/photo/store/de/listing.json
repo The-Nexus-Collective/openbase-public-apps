@@ -1,6 +1,6 @@
 {
   "name": "OpenPhoto",
   "subtitle": "Bildbearbeitung für deinen Drive",
-  "description": "OpenPhoto bearbeitet die Fotos und Bilder deines Workspaces im Browser: Ebenen und Masken, Einstellungsebenen, Auswahlen, Retusche, Pinsel, Filter und Text. Es öffnet PNG, JPEG, WebP, TIFF, HEIC, PSD, Krita, GIMP und RAW-Dateien aus dem Drive und speichert deine Arbeit als neue Version der Datei oder als OpenPhoto-Projekt (.pcraft) daneben. Auf dem Computer läuft es im Openbase-Launcher. Basiert auf PhotoCraft (MIT OR Apache-2.0).",
+  "description": "OpenPhoto bearbeitet die Fotos und Bilder deines Workspaces im Browser: Ebenen und Masken, Einstellungsebenen, Auswahlen, Retusche, Pinsel, Filter und Text. Es öffnet PNG, JPEG, WebP, TIFF, HEIC, PSD, Krita, GIMP und RAW-Dateien aus dem Drive und speichert deine Arbeit als neue Version der Datei oder als OpenPhoto-Projekt (.pcraft) daneben. Auf dem Computer läuft es im OpenBase.one-Launcher. Basiert auf PhotoCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenPhoto als App: die Bilder deines Workspaces, mit Ebenen, Masken und Pinseln."
 }

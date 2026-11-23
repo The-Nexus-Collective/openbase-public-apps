@@ -53,7 +53,7 @@
         },
         "project": {
           "type": "string",
-          "label": "The Openbase project the space is attached to; its tasks show there",
+          "label": "The OpenBase.one project the space is attached to; its tasks show there",
           "maxLength": 64
         },
         "estimates": {
@@ -1127,7 +1127,7 @@
     },
     "attachSpace": {
       "effect": "write",
-      "description": "Attaches a space to an Openbase project, so its open tasks show on that project for everyone who may read the space, or detaches it; for admins of the space"
+      "description": "Attaches a space to an OpenBase.one project, so its open tasks show on that project for everyone who may read the space, or detaches it; for admins of the space"
     },
     "board": {
       "effect": "read",
@@ -1570,7 +1570,7 @@
     },
     {
       "id": "R21",
-      "text": "Only admins of a space attach it to an Openbase project or detach it; the project shows its tasks only to people who may read the space.",
+      "text": "Only admins of a space attach it to an OpenBase.one project or detach it; the project shows its tasks only to people who may read the space.",
       "enforcedBy": [
         "attachSpace"
       ]
@@ -2096,7 +2096,7 @@
         "attachSpace"
       ],
       "expect": "refused",
-      "given": "a private space and an Openbase project",
+      "given": "a private space and an OpenBase.one project",
       "when": "a member who is not an admin attaches it, then its admin attaches it, and a person outside the space lists the spaces of the project",
       "then": "the member is refused, the space is attached, and the outsider does not see it; detaching empties the project again"
     },

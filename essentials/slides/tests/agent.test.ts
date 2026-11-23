@@ -12,7 +12,7 @@ import { resultText, SlideAgent, type SlideAgentHost } from '../src/canvas/agent
 let bytes: Uint8Array
 
 beforeAll(async () => {
-  // The app's own packages, or Openbase's repository's where they are hoisted.
+  // The app's own packages, or OpenBase.one's repository's where they are hoisted.
   const wasm = ['../node_modules/', '../../../node_modules/']
     .map((at) => new URL(`${at}@betteroffice/pptx/dist/generated/pptx_wasm_bg.wasm`, import.meta.url))
     .find((url) => existsSync(url))

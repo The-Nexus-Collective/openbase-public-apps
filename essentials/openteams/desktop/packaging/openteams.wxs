@@ -6,9 +6,9 @@
      (the program's id). Dual scope like the launcher's: it asks for a per-machine install the first
      time and keeps the scope on updates. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="OpenTeams" Manufacturer="Openbase" Version="$(var.Version)" UpgradeCode="EB745204-EE2F-4064-B03D-10711726857B"
+  <Package Name="OpenTeams" Manufacturer="OpenBase.one" Version="$(var.Version)" UpgradeCode="EB745204-EE2F-4064-B03D-10711726857B"
            Scope="perUserOrMachine" Compressed="yes" Language="1033">
-    <SummaryInformation Description="OpenTeams" Manufacturer="Openbase" />
+    <SummaryInformation Description="OpenTeams" Manufacturer="OpenBase.one" />
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of OpenTeams is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 

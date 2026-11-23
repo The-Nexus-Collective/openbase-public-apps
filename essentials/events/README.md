@@ -1,7 +1,7 @@
 # OpenEvents
 
 Events with a public page, reservations and mail. Organizers create an event
-and design its page by telling their Openbase assistant what they want
+and design its page by telling their OpenBase.one assistant what they want
 ("dark and festive, the date huge, a question about food"); the assistant
 hands it to the app's designer agent, which answers with a new version of the
 landing page and its reservation form. The app has no chat of its own and no
@@ -10,7 +10,7 @@ aims the next request at it, and the assistant shows each new version as a
 live card. Visitors reserve seats per ticket, a full ticket keeps a
 waiting list, guests get their confirmation with QR code and calendar file by
 mail, and organizers check them in at the door. OpenEvents is an official
-Openbase.one app that workspaces install from the App Store.
+OpenBase.one app that workspaces install from the App Store.
 
 ## The page
 

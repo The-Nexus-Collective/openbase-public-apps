@@ -264,7 +264,7 @@ export function writeCard(card: Card, existing?: string): string {
   const version = existing ? (props(existing).find((p) => p.name === 'VERSION')?.value.trim() ?? '3.0') : '3.0'
   const v4 = version.startsWith('4')
   const fn = displayName(card) || card.fn || '(?)'
-  const lines = ['BEGIN:VCARD', `VERSION:${v4 ? '4.0' : '3.0'}`, 'PRODID:-//Openbase.one//Kontakte//DE', `UID:${card.uid}`, `FN:${escape(fn)}`]
+  const lines = ['BEGIN:VCARD', `VERSION:${v4 ? '4.0' : '3.0'}`, 'PRODID:-//OpenBase.one//Kontakte//DE', `UID:${card.uid}`, `FN:${escape(fn)}`]
   lines.push(`N:${[card.family, card.given, card.middle, card.prefix, card.suffix].map((x) => escape(x.trim())).join(';')}`)
   if (card.nickname.trim()) lines.push(`NICKNAME:${escape(card.nickname.trim())}`)
   if (card.org.trim() || card.department.trim()) lines.push(`ORG:${escape(card.org.trim())}${card.department.trim() ? `;${escape(card.department.trim())}` : ''}`)

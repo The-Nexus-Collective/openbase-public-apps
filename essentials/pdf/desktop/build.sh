@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds OpenPDF for one target and writes its one package into <out-dir>, as Openbase's desktop
+# Builds OpenPDF for one target and writes its one package into <out-dir>, as OpenBase.one's desktop
 # build machines call it (openbase_guide("desktop")):
 #
 #   desktop/build.sh <linux-x86_64|macos-universal|windows-x64> <out-dir>
 #
 # The machine sets OPENBASE_DESKTOP_* and OPENBASE_UPSTREAM_*; without them (a build by hand in
-# the Openbase repository) the names default to OpenPDF's and the version to 0.0.0.
+# the OpenBase.one repository) the names default to OpenPDF's and the version to 0.0.0.
 #
 # Needs: cargo, curl and python3 (or $PYTHON); on macOS the Xcode tools (lipo, hdiutil, iconutil) and both Rust targets
 # (aarch64-apple-darwin, x86_64-apple-darwin); on Windows Git Bash and PowerShell, and the WiX
@@ -20,7 +20,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-sdk="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the Openbase desktop SDK}" && pwd)"
+sdk="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the OpenBase.one desktop SDK}" && pwd)"
 # shellcheck source=/dev/null
 source "$sdk/dmg.sh"
 export OPENBASE_DESKTOP_SDK="$sdk"
@@ -45,7 +45,7 @@ trap 'rm -rf "$stage"' EXIT
 
 verify() { printf '%s  %s\n' "$1" "$2" | sha256sum -c - >/dev/null; }
 
-# licenses DIR TRIPLE: PdfCraft's licenses, the NOTICE naming what Openbase changed, and the
+# licenses DIR TRIPLE: PdfCraft's licenses, the NOTICE naming what OpenBase.one changed, and the
 # license of every crate the program ships.
 licenses() {
   mkdir -p "$1"

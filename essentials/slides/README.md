@@ -9,8 +9,8 @@ sharing decides who reads and who edits. Each save is a new version of the file.
 
 | Variant | What runs |
 |---|---|
-| Web and phone | The app in the browser and the Openbase phone app |
-| Desktop | OpenSlides, the same app in its own window with its own Dock, taskbar and Start menu entry, installed with the Openbase launcher (`desktop: { name: 'OpenSlides' }`) |
+| Web and phone | The app in the browser and the OpenBase.one phone app |
+| Desktop | OpenSlides, the same app in its own window with its own Dock, taskbar and Start menu entry, installed with the OpenBase.one launcher (`desktop: { name: 'OpenSlides' }`) |
 
 ## Origin and licenses
 
@@ -64,7 +64,7 @@ Courier New).
 
 ## Development
 
-The app lives in its repository in the Openbase.one workspace (`openbase clone slides`) and goes
+The app lives in its repository in the OpenBase.one workspace (`openbase clone slides`) and goes
 live like every builder's app:
 
 ```bash

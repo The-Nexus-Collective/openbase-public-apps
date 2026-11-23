@@ -1,7 +1,7 @@
 # Vault
 
 An implementation of personal and shared encrypted vaults for
-Openbase.one. Login and secure-note contents are encrypted on the client;
+OpenBase.one. Login and secure-note contents are encrypted on the client;
 master passwords and plaintext keys are never action inputs. The native UI
 supports setup/unlock, vaults, search, favorites, password generation/copy,
 owner/editor/viewer sharing, revocation and complete key rotation.
@@ -11,7 +11,7 @@ An essential app: published from this folder into the App Store by
 security audit is done. Older shells refuse unlocking.
 
 It speaks English, German, Polish and Norwegian, in the language each person
-chose in Openbase.one, English when they chose another language or none.
+chose in OpenBase.one, English when they chose another language or none.
 Dates follow the person's own locale, British English when they chose none.
 The app is called Vault in every language. The personal vault made at setup
 is stored with the name "Personal" and shown in the person's language; a name

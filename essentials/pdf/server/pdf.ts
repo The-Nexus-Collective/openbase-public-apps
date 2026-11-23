@@ -182,7 +182,7 @@ function lines(font: PDFFont, size: number, text: string, width: number): string
 export async function write(title: string, content: string): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
   doc.setTitle(title)
-  doc.setProducer('Openbase PDF')
+  doc.setProducer('OpenBase.one PDF')
   const regular = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
   const [W, H, M] = [595.28, 841.89, 56]

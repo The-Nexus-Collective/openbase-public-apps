@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Renders OpenTeams' desktop icons from the app's icon (../../brand/icon.svg), rounded on its
 # margin as desktops show programs: the PNG sizes Linux and macOS take (hicolor/) and the Windows
-# icon (openteams.ico, PNG entries). Needs the Openbase.one repository (its icon script and
+# icon (openteams.ico, PNG entries). Needs the OpenBase.one repository (its icon script and
 # Chrome) and python3; the outputs are committed, so a build doesn't.
 # build.sh makes the macOS .icns from the PNGs.
 #
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-repo="$(cd "${1:?the Openbase.one repository}" && pwd)"
+repo="$(cd "${1:?the OpenBase.one repository}" && pwd)"
 cd "$here"
 rm -rf hicolor
 for size in 16 32 48 64 128 256 512 1024; do

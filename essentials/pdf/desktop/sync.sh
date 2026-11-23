@@ -5,7 +5,7 @@
 #
 # 1. Checks out `upstream.tag` of openbase.app.ts (a fresh clone, or the existing checkout reset to
 #    it); the build machine passes it as OPENBASE_UPSTREAM_REPO and OPENBASE_UPSTREAM_TAG.
-# 2. Puts Openbase's desktop crates (OPENBASE_DESKTOP_SDK; in the Openbase repository its
+# 2. Puts OpenBase.one's desktop crates (OPENBASE_DESKTOP_SDK; in the OpenBase.one repository its
 #    desktop/ folder) and the OpenPDF shell into its workspace.
 # 3. Generates apps/openbase-pdf from PdfCraft's own app with a few anchored edits; each edit must
 #    match exactly as often as expected, so an upstream change that moves an anchor stops the sync
@@ -19,8 +19,8 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 app_dir="$(cd "$here/.." && pwd)"
-desktop="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the Openbase desktop SDK}" 2>/dev/null && pwd)" || {
-  echo "OPENBASE_DESKTOP_SDK must name Openbase's desktop/ folder" >&2
+desktop="$(cd "${OPENBASE_DESKTOP_SDK:?OPENBASE_DESKTOP_SDK names the OpenBase.one desktop SDK}" 2>/dev/null && pwd)" || {
+  echo "OPENBASE_DESKTOP_SDK must name OpenBase.one's desktop/ folder" >&2
   exit 1
 }
 dir="${1:-$here/.upstream}"
@@ -48,7 +48,7 @@ app="$dir/apps/openbase-pdf"
 rm -rf "$app/tests"
 
 edit "$app/Cargo.toml" 1 's/^name = "pdfcraft"$/name = "openbase-pdf"/m'
-edit "$app/Cargo.toml" 1 's/^description = "PdfCraft desktop app"$/description = "OpenPDF: PdfCraft with the Openbase drive and the person'"'"'s assistant"/m'
+edit "$app/Cargo.toml" 1 's/^description = "PdfCraft desktop app"$/description = "OpenPDF: PdfCraft with the OpenBase.one drive and the person'"'"'s assistant"/m'
 edit "$app/Cargo.toml" 1 's/^(pdfcraft-ui-egui = \{ workspace = true \}\n)/$1openbase-pdf-shell = { path = "..\/..\/crates\/openbase-pdf-shell" }\n/m'
 
 main="$app/src/main.rs"
@@ -77,7 +77,7 @@ edit "$app/build.rs" 1 's/"InternalName", "pdfcraft"/"InternalName", "openbase-p
 # OpenPDF's name and no ArtCraft brand, in the desktop app and the browser build (both draw
 # crates/ui-egui): every interface string, in every language, says OpenPDF where PdfCraft's
 # says PdfCraft; the ArtCraft marks, community card and Discord button go; Help and About name
-# Openbase and keep the origin: PdfCraft, its authors, its repository and its license.
+# OpenBase.one and keep the origin: PdfCraft, its authors, its repository and its license.
 ui="$dir/crates/ui-egui/src"
 edit "$ui/i18n.rs" 1 's/(pub fn tr\(lang: Lang, s: &str\) -> &str \{\n[ \t]*)(lang\.i18n\(\)\.t\(lang\.lang, s\))/$1openbase_name($2)/'
 edit "$ui/i18n.rs" 1 's/(pub fn tr_ctx<.a>\(lang: Lang, context: &str, s: &.a str\) -> &.a str \{\n[ \t]*)(lang\.i18n\(\)\.tc\(lang\.lang, context, s\))/$1openbase_name($2)/'
@@ -102,7 +102,7 @@ fn openbase_name(s: &str) -> &str {
 RS
 edit "$ui/menus.rs" 1 's/pub\(crate\) const APP_NAME: &str = "PdfCraft";/pub(crate) const APP_NAME: &str = "OpenPDF";/'
 edit "$ui/menus.rs" 1 's/"help\.website", "help\.discord", SEP/"help.website", SEP/'
-# Openbase delivers OpenPDF's updates; PdfCraft's own check would offer PdfCraft's releases.
+# OpenBase.one delivers OpenPDF's updates; PdfCraft's own check would offer PdfCraft's releases.
 edit "$main" 1 's/app\.set_startup_update_check\(true\);/app.set_startup_update_check(false);/'
 edit "$ui/menus.rs" 1 's/SEP, "help\.check_updates", SEP, "help\.about"/SEP, "help.about"/'
 edit "$dir/crates/engine/src/commands.rs" 1 's/\n[ \t]*c\("help\.check_updates", [^\n]*//'
@@ -111,7 +111,7 @@ edit "$ui/chrome.rs" 1 's/\n[ \t]*\/\/ One click to the community, from anywhere
 edit "$ui/home.rs" 1 's/if !app\.community_card_closed \{/if false \&\& !app.community_card_closed {/'
 edit "$ui/dialogs.rs" 1 's/\n[ \t]*widgets::artcraft_mark\(ui, 40\.0\);//'
 edit "$ui/dialogs.rs" 1 's/egui::RichText::new\("PdfCraft"\)\.font\(theme::semibold\(20\.0\)\)/egui::RichText::new("OpenPDF").font(theme::semibold(20.0))/'
-edit "$ui/dialogs.rs" 1 's/ui\.horizontal\(\|ui\| \{\n[ \t]*ui\.label\(egui::RichText::new\(tl!\("Part of"\)\)\.color\(t\.text_muted\)\);\n[ \t]*widgets::artcraft_logo\(ui, 16\.0\);\n[ \t]*\}\);\n([ \t]*)ui\.add_space\(6\.0\);\n[ \t]*if let Some\(cmd\) = widgets::community_links\(ui\) \{/ui.label(egui::RichText::new("OpenPDF is Openbase\x27s edition of PdfCraft by the PdfCraft authors (github.com\/storytold\/pdfcraft), MIT OR Apache-2.0.").color(t.text_muted));\n$1ui.add_space(6.0);\n$1if let Some(cmd) = widgets::community_links(ui) {/'
+edit "$ui/dialogs.rs" 1 's/ui\.horizontal\(\|ui\| \{\n[ \t]*ui\.label\(egui::RichText::new\(tl!\("Part of"\)\)\.color\(t\.text_muted\)\);\n[ \t]*widgets::artcraft_logo\(ui, 16\.0\);\n[ \t]*\}\);\n([ \t]*)ui\.add_space\(6\.0\);\n[ \t]*if let Some\(cmd\) = widgets::community_links\(ui\) \{/ui.label(egui::RichText::new("OpenPDF is OpenBase.one\x27s edition of PdfCraft by the PdfCraft authors (github.com\/storytold\/pdfcraft), MIT OR Apache-2.0.").color(t.text_muted));\n$1ui.add_space(6.0);\n$1if let Some(cmd) = widgets::community_links(ui) {/'
 # The ArtCraft marks are not open source (docs/brand/LICENSE-brand.txt): none is left to embed.
 rm -f "$dir"/docs/brand/artcraft-*
 cp "$here/brand/openpdf.svg" "$dir/docs/brand/openpdf.svg"
@@ -119,9 +119,9 @@ edit "$ui/widgets.rs" 1 's/\n(\/\/\/[^\n]*\n)*pub fn artcraft_logo\(.*?\n\}\n//s
 edit "$ui/widgets.rs" 1 's/"bytes:\/\/artcraft-mark\.svg", include_bytes!\("\.\.\/\.\.\/\.\.\/docs\/brand\/artcraft-mark\.svg"\)/"bytes:\/\/openpdf.svg", include_bytes!("..\/..\/..\/docs\/brand\/openpdf.svg")/'
 edit "$ui/widgets.rs" 1 's/\.alt_text\("ArtCraft"\)/.alt_text("OpenPDF")/'
 {
-  printf 'OpenPDF\nCopyright (c) Openbase. OpenPDF is a modified version of PdfCraft (%s, %s): Openbase\n' "$repo" "$tag"
+  printf 'OpenPDF\nCopyright (c) OpenBase.one. OpenPDF is a modified version of PdfCraft (%s, %s): OpenBase.one\n' "$repo" "$tag"
   printf 'changed the files that desktop/sync.sh of the OpenPDF app repository edits, and\n'
-  printf 'added the Openbase crates. Same licenses as PdfCraft: MIT OR Apache-2.0. No ArtCraft mark is\n'
+  printf 'added the OpenBase.one crates. Same licenses as PdfCraft: MIT OR Apache-2.0. No ArtCraft mark is\n'
   printf 'included.\n\n'
   printf 'Interface translations: the craft-i18n catalogs (https://github.com/storytold/craft-i18n, commit\n'
   printf '%s) by the craft-i18n translators, MIT OR Apache-2.0.\n\n' "$(tr -d '[:space:]' <"$dir/craft-i18n.rev")"
@@ -133,9 +133,9 @@ edit "$links" 1 's/pub const WEBSITE: &str = "https:\/\/getartcraft\.com";/pub c
 edit "$links" 1 's/pub const APP_PAGE: &str = "https:\/\/getartcraft\.com\/apps\/pdfcraft";/pub const APP_PAGE: &str = "https:\/\/app.getopenbase.ai\/store";/'
 edit "$links" 1 's/\n[ \t]*Link \{ command: "help\.discord", [^\n]*//'
 edit "$links" 1 's/label: "PdfCraft on GitHub"/label: "Source: github.com\/storytold\/pdfcraft"/'
-edit "$links" 1 's/label: "ArtCraft website"/label: "Openbase website"/'
+edit "$links" 1 's/label: "ArtCraft website"/label: "OpenBase.one website"/'
 edit "$dir/crates/engine/src/commands.rs" 1 's/"PdfCraft on GitHub", HELP/"Source: github.com\/storytold\/pdfcraft", HELP/'
-edit "$dir/crates/engine/src/commands.rs" 1 's/"ArtCraft website", HELP/"Openbase website", HELP/'
+edit "$dir/crates/engine/src/commands.rs" 1 's/"ArtCraft website", HELP/"OpenBase.one website", HELP/'
 edit "$dir/apps/pdfcraft-web/index.html" 1 's/<title>PdfCraft<\/title>/<title>OpenPDF<\/title>/'
 
 # OpenPDF's own icons (brand/, rendered by brand/render.sh) for the window, the .exe and the
@@ -161,7 +161,7 @@ edit "$desktop_file" 1 's/^MimeType=application\/pdf;$/MimeType=application\/pdf
 plist="$pack/macos/Info.plist.in"
 edit "$plist" 5 's/<string>PdfCraft<\/string>/<string>OpenPDF<\/string>/'
 edit "$plist" 1 's/<string>ai\.storyteller\.pdfcraft<\/string>/<string>$ENV{BUNDLE}<\/string>/'
-edit "$plist" 1 's/the PdfCraft authors\. MIT OR Apache-2\.0\./the PdfCraft authors and Openbase. MIT OR Apache-2.0./'
+edit "$plist" 1 's/the PdfCraft authors\. MIT OR Apache-2\.0\./the PdfCraft authors and OpenBase.one. MIT OR Apache-2.0./'
 # openbase-pdf:// links, as the .desktop entry and the Windows installer register them.
 edit "$plist" 1 's/(\n  <key>CFBundleDocumentTypes<\/key>)/\n  <key>CFBundleURLTypes<\/key>\n  <array>\n    <dict>\n      <key>CFBundleURLName<\/key>\n      <string>$ENV{BUNDLE}<\/string>\n      <key>CFBundleURLSchemes<\/key>\n      <array><string>openbase-pdf<\/string><\/array>\n    <\/dict>\n  <\/array>\n$1/'
 

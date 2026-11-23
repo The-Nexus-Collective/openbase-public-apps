@@ -50,7 +50,7 @@ export async function makeEvent(opts: { capacity?: number; published?: boolean; 
     address: 'Kai 1, Hamburg',
     language: 'en',
     capacity: opts.capacity ?? 10,
-    organizer: 'Openbase Events',
+    organizer: 'OpenBase.one Events',
     ...(opts.brief ? { brief: opts.brief } : {}),
   })
   const patch: Record<string, unknown> = {}

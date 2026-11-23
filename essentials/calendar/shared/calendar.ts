@@ -48,7 +48,7 @@ export type Occurrence = {
   response: PartStat | null
   guests: Guest[]
   conferences: Conference[]
-  /** The Openbase video meeting of the event, joined inside the app. */
+  /** The OpenBase.one video meeting of the event, joined inside the app. */
   call: string | null
 }
 

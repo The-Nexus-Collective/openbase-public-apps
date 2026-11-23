@@ -1,6 +1,6 @@
 {
   "name": "OpenCAD",
   "subtitle": "DWG- und DXF-Zeichnungen",
-  "description": "OpenCAD öffnet, vermisst und bearbeitet die DWG- und DXF-Zeichnungen deines Workspaces im Browser: Layer, Blöcke und Attribute, Linien, Bögen, Polylinien und Schraffuren, Bemaßungen und Text, Objektfang, Layouts und Drucken als PDF. Beim Speichern wird die Zeichnung als neue Version ihrer DWG- oder DXF-Datei geschrieben. Auf dem Computer läuft es im Openbase-Launcher. Basiert auf CADCraft (MIT OR Apache-2.0).",
+  "description": "OpenCAD öffnet, vermisst und bearbeitet die DWG- und DXF-Zeichnungen deines Workspaces im Browser: Layer, Blöcke und Attribute, Linien, Bögen, Polylinien und Schraffuren, Bemaßungen und Text, Objektfang, Layouts und Drucken als PDF. Beim Speichern wird die Zeichnung als neue Version ihrer DWG- oder DXF-Datei geschrieben. Auf dem Computer läuft es im OpenBase.one-Launcher. Basiert auf CADCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenCAD als App: die DWG- und DXF-Zeichnungen deines Workspaces, im Browser."
 }

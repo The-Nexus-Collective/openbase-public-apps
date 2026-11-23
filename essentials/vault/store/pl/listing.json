@@ -1,6 +1,6 @@
 {
   "name": "Vault",
   "subtitle": "Hasła i bezpieczne notatki, szyfrowane na Twoim urządzeniu",
-  "description": "Przechowuj loginy, kody jednorazowe, karty, klucze i bezpieczne notatki zespołu w sejfach prywatnych i współdzielonych. Wszystko jest szyfrowane na Twoim urządzeniu, zanim zostanie zapisane, więc ani Openbase, ani administratorzy nie mogą tego odczytać. Udostępnij sejf wybranym osobom, sprawdź odciski ich kluczy i przenieś wszystko z 1Password jednym importem.",
+  "description": "Przechowuj loginy, kody jednorazowe, karty, klucze i bezpieczne notatki zespołu w sejfach prywatnych i współdzielonych. Wszystko jest szyfrowane na Twoim urządzeniu, zanim zostanie zapisane, więc ani OpenBase.one, ani administratorzy nie mogą tego odczytać. Udostępnij sejf wybranym osobom, sprawdź odciski ich kluczy i przenieś wszystko z 1Password jednym importem.",
   "releaseNotes": "Po odblokowaniu nazwy i obrazki sejfów pojawiają się teraz razem, a nie jeden po drugim."
 }

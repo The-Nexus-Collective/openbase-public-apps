@@ -1,6 +1,6 @@
 {
   "name": "OpenTexture",
   "subtitle": "Teksturmaling for 3D-modeller",
-  "description": "OpenTexture maler teksturer rett på 3D-modeller i nettleseren: male- og fyllag, smarte materialer og masker, projeksjon og sjablonger, og baking av normal-, ambient occlusion- og krumningskart. Den åpner GLB-, glTF-, FBX-, OBJ-, STL- og andre modeller fra disken, lagrer et OpenTexture-prosjekt (.tcraft) og eksporterer PBR-teksturer og teksturert GLB til disken. På datamaskinen kjører den i Openbase-startprogrammet. Bygger på TextureCraft (MIT OR Apache-2.0).",
+  "description": "OpenTexture maler teksturer rett på 3D-modeller i nettleseren: male- og fyllag, smarte materialer og masker, projeksjon og sjablonger, og baking av normal-, ambient occlusion- og krumningskart. Den åpner GLB-, glTF-, FBX-, OBJ-, STL- og andre modeller fra disken, lagrer et OpenTexture-prosjekt (.tcraft) og eksporterer PBR-teksturer og teksturert GLB til disken. På datamaskinen kjører den i OpenBase.one-startprogrammet. Bygger på TextureCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenTexture som app: mal teksturer på 3D-modellene i arbeidsområdet ditt."
 }

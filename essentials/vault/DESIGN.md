@@ -1,12 +1,12 @@
 # Vault design guide
 
-Vault looks and behaves like every other Openbase app. It has no visual identity of its own. People trust it because every screen is finished, says plainly what is happening, and is organised the same way each time.
+Vault looks and behaves like every other OpenBase.one app. It has no visual identity of its own. People trust it because every screen is finished, says plainly what is happening, and is organised the same way each time.
 
-This guide covers structure, states and wording. Fonts, colours, corners and spacing belong to the Openbase shell and are not set here. Everything is built from `@openbase/app-sdk/ui`.
+This guide covers structure, states and wording. Fonts, colours, corners and spacing belong to the OpenBase.one shell and are not set here. Everything is built from `@openbase/app-sdk/ui`.
 
 ## Principles
 
-1. **Part of Openbase.** No illustrations, no shield or safe artwork, no colour of Vault's own.
+1. **Part of OpenBase.one.** No illustrations, no shield or safe artwork, no colour of Vault's own.
 2. **Colour only carries meaning.** Danger for destructive or blocked, warning for "rotate the key", success for "verified". Nothing else is toned.
 3. **One main action per screen.** Everything else goes in the page header or a "More" menu.
 4. **Read first, edit second.** Opening something shows it. Changing it is a separate step.
@@ -33,13 +33,13 @@ Two steps in one card.
 - Subtitle of the page: "Locked".
 - One card: heading "Unlock Vault", the "Master password" field with the cursor in it, the "Unlock" button. Enter submits.
 - A wrong password shows under the field: "That password is not right. Try again." The field is cleared and stays enabled, so the cursor stays in it. Any other failure, such as a profile that belongs to another account, shows as a danger banner instead.
-- Muted line under the button: "Locks again after 5 minutes without activity, or when you leave Openbase."
-- When Vault locked itself, an info banner inside the card says so: "Vault locked itself after 5 minutes without activity. Saved items are safe; unsaved changes were not kept." After leaving Openbase it starts "Vault locked itself when you left Openbase." instead. Pressing "Lock" shows no banner.
+- Muted line under the button: "Locks again after 5 minutes without activity, or when you leave OpenBase.one."
+- When Vault locked itself, an info banner inside the card says so: "Vault locked itself after 5 minutes without activity. Saved items are safe; unsaved changes were not kept." After leaving OpenBase.one it starts "Vault locked itself when you left OpenBase.one." instead. Pressing "Lock" shows no banner.
 - While the profile loads, the card shows a progress bar and no fields. A failed load shows a danger banner with the reason.
 
 ### Vaults and items
 
-- The Openbase side panel already lists every vault, so the page does not repeat that list beside the items. The start page lists the vaults; a vault's page lists its items, and the open item sits in a panel on the right.
+- The OpenBase.one side panel already lists every vault, so the page does not repeat that list beside the items. The start page lists the vaults; a vault's page lists its items, and the open item sits in a panel on the right.
 - **Page header:** the vault's name as title, "Shared with N people · You are the owner" as subtitle. Actions: "New item" (primary; "New vault" on the start page), "Share", "More", "Lock". "More" holds "New vault", "Change picture" and "My fingerprint". "Rotate key" lives in the warning banner, because it only exists while rotation is required.
 - **Vault row:** name, then who can see it ("Only you", "Shared with 4 people", "From Marta · verify to open"). "Rotate key" with a marker when rotation is required.
 - **Item row:** title, then username, "Login" or "Secure note". On hover, "Copy username" (`quickActions`). Passwords are not offered on the row: a row action would hand every password in the list to the shell, and today only the open item's password leaves the app.
@@ -76,7 +76,7 @@ A changed key blocks access with an error for the rest of the session. A way to 
 
 | State | What the person sees |
 |---|---|
-| Openbase client too old | Empty state: "Update Openbase to use Vault", with the reason |
+| OpenBase.one client too old | Empty state: "Update OpenBase.one to use Vault", with the reason |
 | Profile loading | Progress bar, no fields |
 | Wrong master password | Message under the field |
 | Locked by itself | Info banner on the unlock card |
@@ -110,16 +110,16 @@ A changed key blocks access with an error for the rest of the session. A way to 
 - **Strength estimate.** `src/strength.ts` scores by length, variety and repeated characters. A password that is one unit repeated is scored as that unit. It knows no dictionary, so a long common phrase can score higher than it deserves. A library such as zxcvbn would fix that at the cost of a dependency.
 - **Kit gaps.** The kit has no monospace text for fingerprints, a list row cannot show a vault's coloured picture, and the password field has no Show and Hide. All three need shell work. Until then the master password cannot be shown while typing; an item's password can, because the read view draws it as text.
 - **Trusting a changed key.** See "Checking a fingerprint".
-- **Not verified on screen.** The screens were built from this guide and pass the type check and tests, but nobody has looked at them in a running Openbase shell yet.
+- **Not verified on screen.** The screens were built from this guide and pass the type check and tests, but nobody has looked at them in a running OpenBase.one shell yet.
 
 ## Decisions
 
 | Date | Decision | Why |
 |---|---|---|
-| 2026-11-18 | Vault has no visual identity of its own | The owner chose "just part of Openbase"; the shell owns fonts and colours |
+| 2026-11-18 | Vault has no visual identity of its own | The owner chose "just part of OpenBase.one"; the shell owns fonts and colours |
 | 2026-11-18 | Master password setup is two steps with an acknowledgement checkbox | The setup screen looked unfinished; other managers state at setup that the password cannot be recovered |
 | 2026-11-18 | Minimum 14 characters, passphrase advice, no composition rules | The encryption code already requires 14; random words are easier to remember than symbol rules |
-| 2026-11-18 | No vault list beside the items | The Openbase side panel already lists the vaults |
+| 2026-11-18 | No vault list beside the items | The OpenBase.one side panel already lists the vaults |
 | 2026-11-18 | No "Copy password" on item rows | It would send every listed password to the shell |
 | 2026-11-18 | Items open read-first in a side panel | Avoids accidental edits; copying is the common task |
 | 2026-11-18 | One fingerprint block reused everywhere | Four places showed it with different wording |

@@ -15,7 +15,7 @@ describe('PdfCraft', () => {
     expect(entryPoints(INDEX.replace('./pdfcraft-web', 'https://evil.example/pdfcraft-web'))).toBeNull()
   })
 
-  it('[S1] opens the PDFs of the workspace on /open/:file, from the PdfCraft release it names, built by Openbase, and is a program on the computer', () => {
+  it('[S1] opens the PDFs of the workspace on /open/:file, from the PdfCraft release it names, built by OpenBase.one, and is a program on the computer', () => {
     const manifest = toManifest(app, [])
     expect(manifest.opens).toEqual({ formats: ['pdf'], path: '/open/:file' })
     expect(manifest.upstream).toEqual({ repo: 'https://github.com/storytold/pdfcraft', tag: 'v0.19.0', license: 'MIT OR Apache-2.0' })

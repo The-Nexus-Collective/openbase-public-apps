@@ -1,13 +1,13 @@
 # OpenPDF
 
 PdfCraft ([storytold/pdfcraft](https://github.com/storytold/pdfcraft), MIT OR Apache-2.0) as an
-Openbase desktop app. PdfCraft stays as upstream releases it; Openbase adds a shell around it:
+OpenBase.one desktop app. PdfCraft stays as upstream releases it; OpenBase.one adds a shell around it:
 
-- **Workspace rail** along the left edge, the same in every Openbase program: the drive, the
+- **Workspace rail** along the left edge, the same in every OpenBase.one program: the drive, the
   assistant and the bar work in the workspace chosen there; a link switches to its file's.
 - **Bar** above PdfCraft's chrome: the workspace's name, sign-in, *Öffnen …* from the drive, where
-  the active document lives and whether its last save is in Openbase, the account, the assistant.
-- **Openbase file dialog** on the drive of the chosen workspace.
+  the active document lives and whether its last save is in OpenBase.one, the account, the assistant.
+- **OpenBase.one file dialog** on the drive of the chosen workspace.
   PdfCraft's own Open/Save dialogs keep working for files on this computer.
 - **Working copies**: a drive PDF opens as a local file (cache folder, per workspace and file).
   Every save in PdfCraft stores a new version of the drive file. Files the person may only read
@@ -31,12 +31,12 @@ manifest names the fork: `upstream` (PdfCraft's repo, tag and licence) and
 
 | Path | What |
 |---|---|
-| `sync.sh` | Checks out `upstream.tag` of `../openbase.app.ts`, adds the Openbase crates, generates `apps/openbase-pdf`; beside it (`.upstream.craft-i18n/`) the interface translations at the commit PdfCraft pins in `craft-i18n.rev`. |
-| `build.sh` | Builds one target into one package, as Openbase's desktop build machines call it (`openbase_guide("desktop")`), with the licenses inside and the translations embedded (the interface follows the system language). |
+| `sync.sh` | Checks out `upstream.tag` of `../openbase.app.ts`, adds the OpenBase.one crates, generates `apps/openbase-pdf`; beside it (`.upstream.craft-i18n/`) the interface translations at the commit PdfCraft pins in `craft-i18n.rev`. |
+| `build.sh` | Builds one target into one package, as OpenBase.one's desktop build machines call it (`openbase_guide("desktop")`), with the licenses inside and the translations embedded (the interface follows the system language). |
 | `web.sh` | Builds the browser version from the same sources, for the app's `public/upstream/`, translations embedded (it follows the browser's languages). |
 | `shell/` | The `openbase-pdf-shell` crate: bar, dialog, sync, window tools. |
 
-From Openbase's desktop SDK (`OPENBASE_DESKTOP_SDK`: the `desktop/` folder of the Openbase platform; the build machines set it):
+From OpenBase.one's desktop SDK (`OPENBASE_DESKTOP_SDK`: the `desktop/` folder of the OpenBase.one platform; the build machines set it):
 
 | Path | What |
 |---|---|
@@ -57,7 +57,7 @@ packs: `linux/<bundle>.desktop` (PDFs and `x-scheme-handler/openbase-pdf`) and
 ## Build
 
 ```bash
-export OPENBASE_DESKTOP_SDK=<Openbase's desktop SDK>
+export OPENBASE_DESKTOP_SDK=<OpenBase.one's desktop SDK>
 desktop/sync.sh                              # checkout in desktop/.upstream (git-ignored)
 cd desktop/.upstream
 cargo build --release -p openbase-pdf        # PdfCraft's toolchain (rust-version in its Cargo.toml)
@@ -93,7 +93,7 @@ fails to compile here, not at run time.
 
 ## The assistant in the window
 
-Each round the window sends its state (Openbase workspace, where the active document lives,
+Each round the window sends its state (OpenBase.one workspace, where the active document lives,
 PdfCraft's `ui.state` without geometry) and these tools; the assistant calls them as
 `window_<name>`, the shell runs them and the turn continues with the results:
 
@@ -105,10 +105,10 @@ PdfCraft's `ui.state` without geometry) and these tools; the assistant calls the
 | `find_controls` | `ui.inspect` | Controls on screen by words. |
 | `point_at` | `ui.inspect` | Rings a control for a few seconds, to show the person where it is. |
 | `click` | `ui.click` | Asks first for controls that delete, redact, sign, print or encrypt. |
-| `open_drive` | shell | Opens the Openbase file dialog. |
-| `file_versions` | Openbase | The versions of the drive file: number, size, when, by whom. |
-| `open_version` | Openbase | Opens an earlier version read-only in a tab of its own; the current file stays as it is. |
-| `share_file` | Openbase | Shares the drive file with a person of the workspace (by name or e-mail) as viewer, commenter, editor or manager. Asks the person first. |
+| `open_drive` | shell | Opens the OpenBase.one file dialog. |
+| `file_versions` | OpenBase.one | The versions of the drive file: number, size, when, by whom. |
+| `open_version` | OpenBase.one | Opens an earlier version read-only in a tab of its own; the current file stays as it is. |
+| `share_file` | OpenBase.one | Shares the drive file with a person of the workspace (by name or e-mail) as viewer, commenter, editor or manager. Asks the person first. |
 | `read_text`, `find_text`, `document_info`, `list_comments`, `list_form_fields`, `list_bookmarks` | automation | Read-only, on the active document as saved. Schemas come from PdfCraft. |
 
 Commands count as needing consent when PdfCraft's automation marks the tool behind them as
@@ -135,5 +135,5 @@ sign, certify, print, discard, revert, clear or replace.
   unsaved PdfCraft document can be offered for recovery in OpenPDF and the other way round.
 - Windows: without the WiX toolset on the build machine the package is the portable ZIP, which
   registers nothing. The MSI (`packaging/openpdf.wxs`) leaves out PdfCraft's OCR models and fonts.
-- Help ▸ Check for updates looks at PdfCraft's releases; OpenPDF updates come from the Openbase
+- Help ▸ Check for updates looks at PdfCraft's releases; OpenPDF updates come from the OpenBase.one
   launcher.

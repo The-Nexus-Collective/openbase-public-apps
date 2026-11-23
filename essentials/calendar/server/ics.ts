@@ -15,7 +15,7 @@ export type Organizer = { address: string; name: string }
 
 type EditInput = EventInput & { conferences?: { url: string; label: string }[] }
 
-const PRODID = '-//Openbase.one//Kalender//DE'
+const PRODID = '-//OpenBase.one//Kalender//DE'
 
 export function parse(text: string): ICAL.Component {
   let root: ICAL.Component

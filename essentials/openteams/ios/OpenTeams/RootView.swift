@@ -159,7 +159,7 @@ struct SignInView: View {
                 Button {
                     model.signIn()
                 } label: {
-                    Text(L("Sign in with Openbase"))
+                    Text(L("Sign in with OpenBase.one"))
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)

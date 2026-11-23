@@ -70,11 +70,11 @@ publish gate would refuse. CI runs it too.
 
 A real publish, per app:
 
-1. Creates the app in the Openbase.one workspace if it is not there and submits its `design.json`; stops unless the platform answers it `confirmed`. Then clones its repository, replaces its contents with the staged files and pushes.
+1. Creates the app in the OpenBase.one workspace if it is not there and submits its `design.json`; stops unless the platform answers it `confirmed`. Then clones its repository, replaces its contents with the staged files and pushes.
 2. Waits for the builder's build and checks.
 3. Starts a test run of that build on the platform and waits for it to pass.
 4. Publishes the build into the App Store.
-5. Marks the listing official (publisher Openbase.one, listed under Essentials). Workspaces install it from the App Store or a bundle when they want it; nothing is preinstalled.
+5. Marks the listing official (publisher OpenBase.one, listed under Essentials). Workspaces install it from the App Store or a bundle when they want it; nothing is preinstalled.
 6. Marks the listing experimental when `experimental.json` names the app, else clears the mark. The store shows an "Experimental" badge on it and never features it.
 
 Then every bundle in `bundles/` is shared from the same workspace and marked
@@ -84,7 +84,7 @@ texts in every language.
 | Variable | What |
 |---|---|
 | `OPENBASE_URL` | The platform (app-platform) base URL |
-| `OPENBASE_ESSENTIALS_KEY` | Optional: a workspace-wide builder key of the Openbase.one workspace, allowed to create, push, test and publish apps. Without it the run makes a key of its own for a day and revokes it at the end. Git reads it from the environment through a credential helper; it never appears in a command line or config file |
+| `OPENBASE_ESSENTIALS_KEY` | Optional: a workspace-wide builder key of the OpenBase.one workspace, allowed to create, push, test and publish apps. Without it the run makes a key of its own for a day and revokes it at the end. Git reads it from the environment through a credential helper; it never appears in a command line or config file |
 | `DATABASE_URL` | The system database, for the operator switch (official) |
 
 An app without screenshots in `store/<locale>/` gets a plain placeholder

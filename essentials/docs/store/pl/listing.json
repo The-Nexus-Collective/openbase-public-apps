@@ -1,6 +1,6 @@
 {
   "name": "OpenDocs",
   "subtitle": "Dokumenty Word na Twoim dysku",
-  "description": "OpenDocs tworzy i edytuje dokumenty Word tam, gdzie są: na Twoim dysku. Otwórz dowolny plik .docx w pełnym edytorze tekstu ze stylami, tabelami, obrazami, komentarzami i śledzeniem zmian. Każdy zapis to nowa wersja, a udostępnianie na dysku decyduje, kto edytuje. Asystent przygotowuje dokumenty i proponuje zmiany do akceptacji. Na komputerze OpenDocs jest dostępny przez launcher Openbase. Oparte na projekcie open source BetterOffice (Apache-2.0).",
+  "description": "OpenDocs tworzy i edytuje dokumenty Word tam, gdzie są: na Twoim dysku. Otwórz dowolny plik .docx w pełnym edytorze tekstu ze stylami, tabelami, obrazami, komentarzami i śledzeniem zmian. Każdy zapis to nowa wersja, a udostępnianie na dysku decyduje, kto edytuje. Asystent przygotowuje dokumenty i proponuje zmiany do akceptacji. Na komputerze OpenDocs jest dostępny przez launcher OpenBase.one. Oparte na projekcie open source BetterOffice (Apache-2.0).",
   "releaseNotes": "Dokumenty znów otwierają się w każdej przeglądarce: w Chrome niektóre pliki Word kończyły się błędem „Couldn't open this document”."
 }

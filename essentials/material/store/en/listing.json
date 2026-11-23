@@ -1,6 +1,6 @@
 {
   "name": "OpenMaterial",
   "subtitle": "Procedural materials",
-  "description": "OpenMaterial builds procedural PBR materials in the browser: a node graph of noises, patterns, filters, blends and warps and a live 3D preview on spheres, cubes or your own mesh. It opens SBS packages and OpenMaterial packages (.mcraft) from the drive, saves your graph as a new version and exports base colour, normal, roughness, metallic and height maps. On your computer it runs in the Openbase launcher. Based on MaterialCraft (MIT OR Apache-2.0).",
+  "description": "OpenMaterial builds procedural PBR materials in the browser: a node graph of noises, patterns, filters, blends and warps and a live 3D preview on spheres, cubes or your own mesh. It opens SBS packages and OpenMaterial packages (.mcraft) from the drive, saves your graph as a new version and exports base colour, normal, roughness, metallic and height maps. On your computer it runs in the OpenBase.one launcher. Based on MaterialCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenMaterial as an app: procedural materials for the 3D work of your team."
 }

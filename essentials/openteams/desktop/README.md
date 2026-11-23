@@ -1,9 +1,9 @@
 # OpenTeams
 
 The native desktop program of the essential `teams` (`../`, the web and phone app): channels,
-direct messages and threads of an Openbase.one workspace. The manifest says
+direct messages and threads of an OpenBase.one workspace. The manifest says
 `desktop: { name: 'OpenTeams', program: true }`; the store builds it for macOS and Windows and the
-Openbase.one Launcher installs and updates it.
+OpenBase.one Launcher installs and updates it.
 
 One Rust engine holds everything that is not drawing; each system draws it with its own toolkit,
 so scrolling, text, menus, focus, accessibility and transitions are the system's own:
@@ -44,7 +44,7 @@ again and redraws the rows whose content changed.
   takes the column), beside the name on Windows, as a sheet on the phone. The engine reads the
   person again when the profile opens (on the Mac also when the card does), so it shows the
   status of now. What an integration or a
-  Slack app posted has no profile, and e-mail addresses are not shown: Openbase.one gives apps
+  Slack app posted has no profile, and e-mail addresses are not shown: OpenBase.one gives apps
   none.
 - **A window, not the whole history**: an open conversation keeps at most 300 messages. Scrolling up
   pages older ones in, scrolling down pages them back, and *Zu den neuesten Nachrichten* jumps to
@@ -87,7 +87,7 @@ The iPhone and iPad app is built for the feel of a native messenger, not of a we
 - **Sign-in** in the system's sign-in sheet (`ASWebAuthenticationSession`, coming back to
   `openbase://openteams/signed-in`); the account stays in the keychain, shared with the share
   extension through a keychain group and readable after the first unlock.
-- **Push straight from Openbase.one to Apple** (APNs, device kind `apns`, scoped to this app): the
+- **Push straight from OpenBase.one to Apple** (APNs, device kind `apns`, scoped to this app): the
   phone hears only OpenTeams' notifications and its badge counts only those. A tap opens the
   conversation or thread at the message. While the app is in front, the live connection shows new
   messages as an in-app banner instead.
@@ -157,5 +157,5 @@ on). `../ios/build.sh ios out` archives the App Store build for `OPENTEAMS_IOS_T
 the bundle identifier in the Apple developer account, and the team needs at least one registered
 device: Xcode signs the archive for development first and only signs for the App Store when it
 exports it, and a development profile needs a device (the workflow's `device` input registers
-one by its UDID). Openbase.one sends pushes with the APNs key
+one by its UDID). OpenBase.one sends pushes with the APNs key
 in `APNS_KEY`, `APNS_KEY_ID` and `APNS_TEAM_ID`.

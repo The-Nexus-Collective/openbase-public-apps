@@ -14,7 +14,7 @@ export const spaces = defineCollection({
     open: f.boolean({ label: 'Everyone in the workspace sees and edits its tasks; otherwise only its members' }),
     archived: f.boolean({ label: 'Archived: kept to read, no changes' }),
     owners: f.people({ required: true, label: 'The owner: one admin of the space who cannot be removed' }),
-    project: f.string({ maxLength: 64, label: 'The Openbase project the space is attached to; its tasks show there' }),
+    project: f.string({ maxLength: 64, label: 'The OpenBase.one project the space is attached to; its tasks show there' }),
     estimates: f.enum(ESTIMATE_KINDS, { label: 'How tasks are sized: points or categories; empty: no estimates' }),
     cycles: f.boolean({ label: 'The space plans its work in cycles' }),
     modules: f.boolean({ label: 'The space groups its work in modules' }),

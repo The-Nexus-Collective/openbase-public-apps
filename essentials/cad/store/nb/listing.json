@@ -1,6 +1,6 @@
 {
   "name": "OpenCAD",
   "subtitle": "DWG- og DXF-tegninger",
-  "description": "OpenCAD åpner, måler og redigerer DWG- og DXF-tegningene i arbeidsområdet ditt i nettleseren: lag, blokker og attributter, linjer, buer, polylinjer og skraveringer, mål og tekst, objektfangst, oppsett og utskrift til PDF. Når du lagrer, skrives tegningen tilbake som en ny versjon av DWG- eller DXF-filen. På datamaskinen kjører den i Openbase-startprogrammet. Bygger på CADCraft (MIT OR Apache-2.0).",
+  "description": "OpenCAD åpner, måler og redigerer DWG- og DXF-tegningene i arbeidsområdet ditt i nettleseren: lag, blokker og attributter, linjer, buer, polylinjer og skraveringer, mål og tekst, objektfangst, oppsett og utskrift til PDF. Når du lagrer, skrives tegningen tilbake som en ny versjon av DWG- eller DXF-filen. På datamaskinen kjører den i OpenBase.one-startprogrammet. Bygger på CADCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenCAD som app: DWG- og DXF-tegningene i arbeidsområdet ditt, i nettleseren."
 }

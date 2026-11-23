@@ -1,5 +1,5 @@
 {
-  "summary": "OpenSignature: people of the workspace upload a PDF (or pick one from their files), choose who signs - members of the workspace or people outside it - and place signature, initials, name, date, text, checkbox and choice fields for each signer on the pages. They send it for signing in order or all at once. Members sign in the app; people outside get a mail with a personal link from a shared mailbox the app is a member of (the Openbase.one mail service) and sign on a page without an account, optionally after confirming a code mailed to them. Anyone may decline with a reason, which ends the document; the owner can withdraw it, remind signers or renew a link; unsigned documents expire. Once everyone signed, the app writes the values into the PDF, appends a completion certificate with the audit trail and signs the whole file digitally (PAdES, PKCS#7) with the workspace's own certificate; everyone gets the signed PDF by mail or notification. Documents can be saved as templates, forwarded, saved to the person's files and checked for changes after signing. A native port of the features of OpenSign (github.com/OpenSignLabs/OpenSign, AGPL-3.0); no code is taken from it.",
+  "summary": "OpenSignature: people of the workspace upload a PDF (or pick one from their files), choose who signs - members of the workspace or people outside it - and place signature, initials, name, date, text, checkbox and choice fields for each signer on the pages. They send it for signing in order or all at once. Members sign in the app; people outside get a mail with a personal link from a shared mailbox the app is a member of (the OpenBase.one mail service) and sign on a page without an account, optionally after confirming a code mailed to them. Anyone may decline with a reason, which ends the document; the owner can withdraw it, remind signers or renew a link; unsigned documents expire. Once everyone signed, the app writes the values into the PDF, appends a completion certificate with the audit trail and signs the whole file digitally (PAdES, PKCS#7) with the workspace's own certificate; everyone gets the signed PDF by mail or notification. Documents can be saved as templates, forwarded, saved to the person's files and checked for changes after signing. A native port of the features of OpenSign (github.com/OpenSignLabs/OpenSign, AGPL-3.0); no code is taken from it.",
   "collections": {
     "settings": {
       "label": "Settings",
@@ -889,7 +889,7 @@
     },
     {
       "id": "R6",
-      "text": "Mails to people outside the workspace go out only from a shared mailbox the app is a member of, through the Openbase.one mail service; members are notified in the app. Reminders go to the signers whose turn it is, by hand or every few days.",
+      "text": "Mails to people outside the workspace go out only from a shared mailbox the app is a member of, through the OpenBase.one mail service; members are notified in the app. Reminders go to the signers whose turn it is, by hand or every few days.",
       "enforcedBy": [
         "sendDocument",
         "remindSigners",

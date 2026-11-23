@@ -1,6 +1,6 @@
 {
   "name": "OpenSound",
   "subtitle": "Ta opp, rediger og miks lyd",
-  "description": "OpenSound tar opp, redigerer og mikser lyden i arbeidsområdet ditt i nettleseren: lyd- og MIDI-spor, pianorull, innebygde instrumenter og samplere, effekter, automasjon, markører og en mikser med sends. Den importerer WAV, MP3, FLAC, OGG, AIFF og MIDI fra disken, lagrer en OpenSound-økt (.scraftz) og eksporterer WAV og MP3 til disken. På datamaskinen kjører den i Openbase-startprogrammet. Bygger på SoundCraft (MIT OR Apache-2.0).",
+  "description": "OpenSound tar opp, redigerer og mikser lyden i arbeidsområdet ditt i nettleseren: lyd- og MIDI-spor, pianorull, innebygde instrumenter og samplere, effekter, automasjon, markører og en mikser med sends. Den importerer WAV, MP3, FLAC, OGG, AIFF og MIDI fra disken, lagrer en OpenSound-økt (.scraftz) og eksporterer WAV og MP3 til disken. På datamaskinen kjører den i OpenBase.one-startprogrammet. Bygger på SoundCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenSound som app: ta opp, rediger og miks lyden i arbeidsområdet ditt."
 }

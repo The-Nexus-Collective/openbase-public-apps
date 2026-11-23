@@ -1,6 +1,6 @@
 {
   "name": "OpenFig",
   "subtitle": "Grensesnittdesign og prototyper",
-  "description": "OpenFig designer apper, nettsteder, wireframes og klikkbare prototyper for arbeidsområdet ditt i nettleseren: rammer, automatisk oppsett, begrensninger, komponenter og varianter, farge- og tekststiler, vektorredigering og prototypelenker. Den åpner Figma- (.fig) og Sketch-filer fra disken, lagrer et OpenFig-dokument (.figcraft) og eksporterer PNG, SVG og PDF. På datamaskinen kjører den i Openbase-startprogrammet. Bygger på FigCraft (MIT OR Apache-2.0).",
+  "description": "OpenFig designer apper, nettsteder, wireframes og klikkbare prototyper for arbeidsområdet ditt i nettleseren: rammer, automatisk oppsett, begrensninger, komponenter og varianter, farge- og tekststiler, vektorredigering og prototypelenker. Den åpner Figma- (.fig) og Sketch-filer fra disken, lagrer et OpenFig-dokument (.figcraft) og eksporterer PNG, SVG og PDF. På datamaskinen kjører den i OpenBase.one-startprogrammet. Bygger på FigCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenFig som app: grensesnittdesign og prototyper for arbeidsområdet ditt."
 }

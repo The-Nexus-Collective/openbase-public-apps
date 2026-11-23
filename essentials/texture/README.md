@@ -1,19 +1,19 @@
 # OpenTexture
 
-OpenTexture is Openbase's edition of TextureCraft ([storytold/texturecraft](https://github.com/storytold/texturecraft),
+OpenTexture is OpenBase.one's edition of TextureCraft ([storytold/texturecraft](https://github.com/storytold/texturecraft),
 by the TextureCraft authors, MIT OR Apache-2.0), a 3D texture painting app with paint layers, smart materials, masks and map baking, for the files of a workspace. It opens
 the model files and its project files (.tcraft) from Files or any app that holds one (`opens` on `/open/:file`), full screen, and
 starts new ones from its home page or from "New" in Files (`/new/:folder`). OpenTexture is an official
-Openbase.one app that workspaces install from the App Store; it keeps no records of its own.
+OpenBase.one app that workspaces install from the App Store; it keeps no records of its own.
 
 ## Variants
 
 | Variant | Where | What runs |
 |---|---|---|
 | Web and phone | `src/`, `canvas.html` | OpenTexture's browser build in the app's canvas (`src/canvas/`) |
-| Desktop | `desktop/`, installed with the Openbase launcher | OpenTexture's own program (`desktop: { program: true }`): TextureCraft's desktop app inside the Openbase shell |
+| Desktop | `desktop/`, installed with the OpenBase.one launcher | OpenTexture's own program (`desktop: { program: true }`): TextureCraft's desktop app inside the OpenBase.one shell |
 
-The browser build is made by Openbase from the release `upstream` in `openbase.app.ts` names:
+The browser build is made by OpenBase.one from the release `upstream` in `openbase.app.ts` names:
 `desktop/sync.sh` checks the release out and makes it OpenTexture, `desktop/web.sh` builds it for the
 browser into `public/upstream/`. CI builds it on publishing (`essentials-web`), so the builder
 compiles no Rust. The canvas loads the module and the wasm the build's `index.html` names from `upstream/`.
@@ -24,10 +24,10 @@ compiles no Rust. The canvas loads the module and the wasm the build's `index.ht
 `apps/openbase-texture`, and `desktop/build.sh <target> <out-dir>` packs it for the launcher
 (universal .dmg for macOS, .msi for Windows), as the build machines call it on publishing. The program is TextureCraft itself
 with OpenTexture's name, icon, bundle id and settings folder, nothing shared with an installed
-TextureCraft, inside the Openbase shell (the desktop SDK's `craft-shell/`, `craft-desktop.sh`):
+TextureCraft, inside the OpenBase.one shell (the desktop SDK's `craft-shell/`, `craft-desktop.sh`):
 
 - a bar above TextureCraft's own with the account, the workspace and "Öffnen …";
-- the Openbase file dialog with the drive of every workspace; a drive file opens as a working copy,
+- the OpenBase.one file dialog with the drive of every workspace; a drive file opens as a working copy,
   each save of it is a new version, and one window edits a file at a time (the others read and say who edits);
 - `openbase-texture://open?workspace=…&file=…` links from the web app and the launcher;
 - the person's assistant on the right, which knows the window and the drive (open, versions, share);
@@ -43,8 +43,8 @@ and puts OpenTexture's mark (`desktop/brand/`) where ArtCraft's logos were. The 
 
 | Where | What ships |
 |---|---|
-| Program (`desktop/build.sh`) | the same, inside the package (`usr/share/doc/openbase-texture`, `Contents/Resources/licenses`, `licenses\\`), with the Openbase crates in `THIRD-PARTY-LICENSES.txt` |
-| Browser build (`upstream/`) | `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE` (with Openbase's changes on top), font and icon licenses, `THIRD-PARTY-LICENSES.txt` (every Rust crate inside) |
+| Program (`desktop/build.sh`) | the same, inside the package (`usr/share/doc/openbase-texture`, `Contents/Resources/licenses`, `licenses\\`), with the OpenBase.one crates in `THIRD-PARTY-LICENSES.txt` |
+| Browser build (`upstream/`) | `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE` (with OpenBase.one's changes on top), font and icon licenses, `THIRD-PARTY-LICENSES.txt` (every Rust crate inside) |
 | The app's own code | `THIRD-PARTY-NOTICES.md` and `src/licenses.ts` (`openbase notices`), shown on `/licenses` |
 
 ## The canvas

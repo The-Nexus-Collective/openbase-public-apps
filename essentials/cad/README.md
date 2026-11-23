@@ -1,19 +1,19 @@
 # OpenCAD
 
-OpenCAD is Openbase's edition of CADCraft ([storytold/cadcraft](https://github.com/storytold/cadcraft),
+OpenCAD is OpenBase.one's edition of CADCraft ([storytold/cadcraft](https://github.com/storytold/cadcraft),
 by the CADCraft authors, MIT OR Apache-2.0), a 2D CAD app for DWG and DXF drawings with layers, blocks, dimensions and snapping, for the files of a workspace. It opens
 the cad files from Files or any app that holds one (`opens` on `/open/:file`), full screen, and
 starts new ones from its home page or from "New" in Files (`/new/:folder`). OpenCAD is an official
-Openbase.one app that workspaces install from the App Store; it keeps no records of its own.
+OpenBase.one app that workspaces install from the App Store; it keeps no records of its own.
 
 ## Variants
 
 | Variant | Where | What runs |
 |---|---|---|
 | Web and phone | `src/`, `canvas.html` | OpenCAD's browser build in the app's canvas (`src/canvas/`) |
-| Desktop | `desktop/`, installed with the Openbase launcher | OpenCAD's own program (`desktop: { program: true }`): CADCraft's desktop app inside the Openbase shell |
+| Desktop | `desktop/`, installed with the OpenBase.one launcher | OpenCAD's own program (`desktop: { program: true }`): CADCraft's desktop app inside the OpenBase.one shell |
 
-The browser build is made by Openbase from the release `upstream` in `openbase.app.ts` names:
+The browser build is made by OpenBase.one from the release `upstream` in `openbase.app.ts` names:
 `desktop/sync.sh` checks the release out and makes it OpenCAD, `desktop/web.sh` builds it for the
 browser into `public/upstream/`. CI builds it on publishing (`essentials-web`), so the builder
 compiles no Rust. The canvas loads the module and the wasm the build's `index.html` names from `upstream/`.
@@ -24,10 +24,10 @@ compiles no Rust. The canvas loads the module and the wasm the build's `index.ht
 `apps/openbase-cad`, and `desktop/build.sh <target> <out-dir>` packs it for the launcher
 (universal .dmg for macOS, .msi for Windows), as the build machines call it on publishing. The program is CADCraft itself
 with OpenCAD's name, icon, bundle id and settings folder, nothing shared with an installed
-CADCraft, inside the Openbase shell (the desktop SDK's `craft-shell/`, `craft-desktop.sh`):
+CADCraft, inside the OpenBase.one shell (the desktop SDK's `craft-shell/`, `craft-desktop.sh`):
 
 - a bar above CADCraft's own with the account, the workspace and "Öffnen …";
-- the Openbase file dialog with the drive of every workspace; a drive file opens as a working copy,
+- the OpenBase.one file dialog with the drive of every workspace; a drive file opens as a working copy,
   each save of it is a new version, and one window edits a file at a time (the others read and say who edits);
 - `openbase-cad://open?workspace=…&file=…` links from the web app and the launcher;
 - the person's assistant on the right, which knows the window and the drive (open, versions, share);
@@ -43,8 +43,8 @@ and puts OpenCAD's mark (`desktop/brand/`) where ArtCraft's logos were. The app'
 
 | Where | What ships |
 |---|---|
-| Program (`desktop/build.sh`) | the same, inside the package (`usr/share/doc/openbase-cad`, `Contents/Resources/licenses`, `licenses\\`), with the Openbase crates in `THIRD-PARTY-LICENSES.txt` |
-| Browser build (`upstream/`) | `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE` (with Openbase's changes on top), font and icon licenses, `THIRD-PARTY-LICENSES.txt` (every Rust crate inside) |
+| Program (`desktop/build.sh`) | the same, inside the package (`usr/share/doc/openbase-cad`, `Contents/Resources/licenses`, `licenses\\`), with the OpenBase.one crates in `THIRD-PARTY-LICENSES.txt` |
+| Browser build (`upstream/`) | `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE` (with OpenBase.one's changes on top), font and icon licenses, `THIRD-PARTY-LICENSES.txt` (every Rust crate inside) |
 | The app's own code | `THIRD-PARTY-NOTICES.md` and `src/licenses.ts` (`openbase notices`), shown on `/licenses` |
 
 ## The canvas

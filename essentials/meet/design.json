@@ -457,7 +457,7 @@
     },
     {
       "id": "R14",
-      "text": "Notices reach each person in the language they chose in Openbase.one (English, German, Polish or Norwegian), English when they chose none; an untitled meeting, the guest invitation mail and the calendar links are in the language of the person who makes them.",
+      "text": "Notices reach each person in the language they chose in OpenBase.one (English, German, Polish or Norwegian), English when they chose none; an untitled meeting, the guest invitation mail and the calendar links are in the language of the person who makes them.",
       "enforcedBy": [
         "invite",
         "create",

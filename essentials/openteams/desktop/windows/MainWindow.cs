@@ -46,7 +46,7 @@ internal sealed partial class MainWindow : Window
     private readonly StackPanel history = new() { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
     private readonly InfoBar notice = new() { IsClosable = true, Severity = InfoBarSeverity.Informational, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(24) };
     private readonly InfoBar banner = new() { IsClosable = false, Severity = InfoBarSeverity.Warning, Margin = new Thickness(16, 8, 16, 0) };
-    private readonly Button signInButton = new() { Content = L("Sign in with Openbase"), MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Button signInButton = new() { Content = L("Sign in with OpenBase.one"), MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly StackPanel signingIn = new() { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center };
     private bool selecting;
     private string sidebarShape = "";

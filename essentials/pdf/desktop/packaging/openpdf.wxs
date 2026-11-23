@@ -5,9 +5,9 @@
      launcher looks for (the program's id), and the uninstall entry names the folder it went to. Dual scope like PdfCraft's: the launcher asks
      for a per-machine install (ALLUSERS=1) the first time and keeps the scope on updates. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="OpenPDF" Manufacturer="Openbase" Version="$(var.Version)" UpgradeCode="587C3E5B-B02E-436C-814C-A66122BF4368"
+  <Package Name="OpenPDF" Manufacturer="OpenBase.one" Version="$(var.Version)" UpgradeCode="587C3E5B-B02E-436C-814C-A66122BF4368"
            Scope="perUserOrMachine" Compressed="yes" Language="1033">
-    <SummaryInformation Description="OpenPDF" Manufacturer="Openbase" />
+    <SummaryInformation Description="OpenPDF" Manufacturer="OpenBase.one" />
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of OpenPDF is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
@@ -49,7 +49,7 @@
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\openpdf.exe\SupportedTypes" Name=".pdf" Value="" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\Classes\Applications\openpdf.exe\shell\open\command" Value="&quot;[#OpenPdfExe]&quot; &quot;%1&quot;" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities" Name="ApplicationName" Value="OpenPDF" Type="string" />
-        <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities" Name="ApplicationDescription" Value="PDFs of your Openbase workspace" Type="string" />
+        <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities" Name="ApplicationDescription" Value="PDFs of your OpenBase.one workspace" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities" Name="ApplicationIcon" Value="[#OpenPdfExe],0" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities\FileAssociations" Name=".pdf" Value="OpenPDF.Document" Type="string" />
         <RegistryValue Root="HKMU" Key="Software\OpenPDF\Capabilities\UrlAssociations" Name="openbase-pdf" Value="OpenPDF.Link" Type="string" />
@@ -70,7 +70,7 @@
            one as a file handler. Its own component with a registry key path, so uninstall removes
            it. -->
       <Component Id="OpenPdfStartMenu" Directory="OpenbaseMenuFolder" Guid="4BD9D0CD-57DB-4044-9D97-58C03F3CEEF0">
-        <Shortcut Id="OpenPdfStartMenuShortcut" Name="OpenPDF" Description="PDFs of your Openbase workspace" Target="[#OpenPdfExe]" WorkingDirectory="INSTALLFOLDER" Icon="OpenPDF.ico" IconIndex="0" />
+        <Shortcut Id="OpenPdfStartMenuShortcut" Name="OpenPDF" Description="PDFs of your OpenBase.one workspace" Target="[#OpenPdfExe]" WorkingDirectory="INSTALLFOLDER" Icon="OpenPDF.ico" IconIndex="0" />
         <RemoveFolder Id="RemoveOpenbaseMenuFolder" On="uninstall" />
         <RegistryValue Root="HKMU" Key="Software\OpenPDF\Shortcuts" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
       </Component>

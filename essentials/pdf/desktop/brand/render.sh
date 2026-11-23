@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Renders OpenPDF's icons from openpdf-1024.png, the app's icon (brand/icon.svg) rounded on its
 # margin as desktops show programs (scripts/essentials/store-shots/icon.mts --desktop in the
-# Openbase repository): the PNG sizes Linux and macOS take (hicolor/) and the Windows icon
+# OpenBase.one repository): the PNG sizes Linux and macOS take (hicolor/) and the Windows icon
 # (openpdf.ico). Needs ImageMagick; the outputs are committed, so a build doesn't.
 # sync.sh puts them in place of PdfCraft's; build.sh makes the macOS .icns from the PNGs.
 #

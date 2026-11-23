@@ -1,10 +1,10 @@
-//! OpenPDF: PdfCraft as upstream builds it, inside an Openbase shell.
+//! OpenPDF: PdfCraft as upstream builds it, inside an OpenBase.one shell.
 //!
 //! [`Shell`] wraps [`PdfCraftApp`] without changing it:
 //! - the workspaces as a rail along the left edge, as in a desktop chat app: the drive, the
 //!   assistant and the bar all work in the workspace chosen there, and a link changes it;
 //! - a bar above PdfCraft's chrome with the workspace, the drive and the account;
-//! - the Openbase file dialog, on the drive of the chosen workspace;
+//! - the OpenBase.one file dialog, on the drive of the chosen workspace;
 //! - drive files open as working copies, and each save becomes a new version on the drive; one
 //!   window edits a drive file at a time, the others read and say who edits;
 //! - `openbase-pdf://open?workspace=…&file=…` links (from the web app) open a drive file;
@@ -109,7 +109,7 @@ pub struct Shell {
 impl Shell {
     /// `control` is PdfCraft's UI control channel for `app`, which `--control` may share.
     pub fn new(mut app: PdfCraftApp, control: ControlClient, cc: &eframe::CreationContext<'_>) -> Shell {
-        // The Openbase bar sits on top; the window keeps the system's title bar under it, except
+        // The OpenBase.one bar sits on top; the window keeps the system's title bar under it, except
         // on macOS, where the bar carries the traffic lights.
         if !cfg!(target_os = "macos") {
             app.system_title_bar = true;
@@ -183,7 +183,7 @@ impl Shell {
             return;
         }
         let workspace = self.workspace_name(&tenant);
-        self.app.notify(format!("Lade {name} aus Openbase …"));
+        self.app.notify(format!("Lade {name} aus OpenBase.one …"));
         self.spawn(move |desktop| {
             let writable = match writable {
                 Some(w) => Ok(w),
@@ -250,11 +250,11 @@ impl Shell {
                     self.open_path(&path);
                 }
                 Msg::Stored(Ok((copy, workspace))) => {
-                    self.app.notify(format!("{} liegt jetzt in Openbase ({workspace}).", copy.name));
+                    self.app.notify(format!("{} liegt jetzt in OpenBase.one ({workspace}).", copy.name));
                     let session = self.session(&copy, true);
                     self.copies.add(copy, &workspace, true, Some(session));
                 }
-                Msg::Fetched(Err(e)) | Msg::Stored(Err(e)) | Msg::Version(Err(e)) => self.app.notify(format!("Openbase: {e}")),
+                Msg::Fetched(Err(e)) | Msg::Stored(Err(e)) | Msg::Version(Err(e)) => self.app.notify(format!("OpenBase.one: {e}")),
                 Msg::Pushed { path, result } => self.copies.stored(&path, result, Instant::now()),
                 Msg::ShowPicker => picker::open(self, picker::Purpose::Open),
                 Msg::OpenVersion { tenant, id, name, version } => self.open_version(tenant, id, name, version),
@@ -380,7 +380,7 @@ impl eframe::App for Shell {
     }
 }
 
-/// PdfCraft's theme for Openbase's parts.
+/// PdfCraft's theme for OpenBase.one's parts.
 pub(crate) fn palette(ctx: &egui::Context) -> Palette {
     let t = pdfcraft_ui_egui::theme::Tokens::get(ctx);
     Palette {

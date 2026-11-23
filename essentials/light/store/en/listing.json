@@ -1,6 +1,6 @@
 {
   "name": "OpenLight",
   "subtitle": "Develop your photos",
-  "description": "OpenLight develops raw photos and pictures in the browser: white balance, exposure, tone curves, colour grading, local adjustments, crop and straighten, noise reduction and presets. Edits stay non-destructive; exports land in your drive as a new file or version. It reads DNG and the raw formats of Canon, Nikon, Sony, Fujifilm, Olympus and Panasonic, plus JPEG, PNG, TIFF and HEIC. On your computer it runs in the Openbase launcher. Based on LightCraft (MIT OR Apache-2.0).",
+  "description": "OpenLight develops raw photos and pictures in the browser: white balance, exposure, tone curves, colour grading, local adjustments, crop and straighten, noise reduction and presets. Edits stay non-destructive; exports land in your drive as a new file or version. It reads DNG and the raw formats of Canon, Nikon, Sony, Fujifilm, Olympus and Panasonic, plus JPEG, PNG, TIFF and HEIC. On your computer it runs in the OpenBase.one launcher. Based on LightCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenLight as an app: develop the photos of your workspace, raw files included."
 }

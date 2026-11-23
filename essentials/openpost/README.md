@@ -2,7 +2,7 @@
 
 Plans and publishes the workspace's social media posts on LinkedIn, Facebook, Instagram, Threads, X, Bluesky, Mastodon, TikTok, YouTube and Pinterest. One post has one text, images and videos, a time and its channels, and per channel its own version: text, kind (post, reel, story, video, short, pin), title, link and audience. Before a post is planned it must fit every channel; the composer shows what does not fit while it is written. Posts go out at a chosen time, right away, or on the next free posting time of their channel. On channels that need approval, posts by people without the publisher role wait for a publisher.
 
-OpenPost is an official Openbase.one app that workspaces install from the App
+OpenPost is an official OpenBase.one app that workspaces install from the App
 Store, marked experimental there. `design.json` holds its collections,
 actions, rules and scenarios.
 

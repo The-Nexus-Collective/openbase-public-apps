@@ -2,7 +2,7 @@ import UIKit
 import UserNotifications
 
 /// The device's push address for the engine, which registers it in every workspace of the
-/// account. Openbase sends to the phone directly through Apple; only OpenTeams' own
+/// account. OpenBase.one sends to the phone directly through Apple; only OpenTeams' own
 /// notifications reach this app, and its badge counts only those.
 @MainActor
 final class Push {

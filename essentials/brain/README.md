@@ -4,7 +4,7 @@ What a workspace knows, as a tree of pages in spaces. People and the assistant
 hand in knowledge (a decision, a meeting summary, a document, a correction);
 the app sorts each piece onto the page of its subject, keeps every earlier
 state of every page, and says where each statement came from. Brain is an
-official Openbase.one app that workspaces install from the App Store.
+official OpenBase.one app that workspaces install from the App Store.
 
 The design for where this is going is [docs/brain-v2.md](../../docs/brain-v2.md).
 
@@ -188,7 +188,7 @@ to 50 hits and keeps those inside the page.
 
 ## Development
 
-The app lives in its repository in the Openbase.one workspace (`openbase clone brain`) and goes
+The app lives in its repository in the OpenBase.one workspace (`openbase clone brain`) and goes
 live like every builder's app:
 
 ```bash

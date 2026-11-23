@@ -57,7 +57,7 @@ pub struct Config {
     pub data_dir: String,
     /// The sample workspace instead of a server.
     pub demo: bool,
-    /// Another server than the one of the Openbase programs on this computer.
+    /// Another server than the one of the OpenBase.one programs on this computer.
     pub origin: Option<String>,
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "OpenFilm",
   "subtitle": "Montaż wideo na Twoim dysku",
-  "description": "OpenFilm montuje filmy Twojej przestrzeni roboczej w przeglądarce: wielościeżkowa oś czasu z przycinaniem ripple i roll, przejściami, napisami, korekcją kolorów, poziomami dźwięku i klatkami kluczowymi. Odtwarza MP4, MOV, WebM i MXF z dysku, importuje EDL, FCPXML, OTIO i AAF z innych programów i zapisuje projekt OpenFilm (.fcproj) albo eksportuje MP4 i WebM na dysk. Na komputerze działa w programie uruchamiającym Openbase. Oparte na FilmCraft (MIT OR Apache-2.0).",
+  "description": "OpenFilm montuje filmy Twojej przestrzeni roboczej w przeglądarce: wielościeżkowa oś czasu z przycinaniem ripple i roll, przejściami, napisami, korekcją kolorów, poziomami dźwięku i klatkami kluczowymi. Odtwarza MP4, MOV, WebM i MXF z dysku, importuje EDL, FCPXML, OTIO i AAF z innych programów i zapisuje projekt OpenFilm (.fcproj) albo eksportuje MP4 i WebM na dysk. Na komputerze działa w programie uruchamiającym OpenBase.one. Oparte na FilmCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenFilm jako aplikacja: montuj filmy swojej przestrzeni roboczej na prawdziwej osi czasu."
 }

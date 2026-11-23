@@ -1,6 +1,6 @@
 {
   "name": "OpenFig",
   "subtitle": "UI-Design und Prototypen",
-  "description": "OpenFig gestaltet die Apps, Websites, Wireframes und klickbaren Prototypen deines Workspaces im Browser: Frames, Auto Layout, Constraints, Komponenten und Varianten, Farb- und Textstile, Vektorbearbeitung und Prototyp-Verknüpfungen. Es öffnet Figma- (.fig) und Sketch-Dateien aus dem Drive, speichert ein OpenFig-Dokument (.figcraft) und exportiert PNG, SVG und PDF. Auf dem Computer läuft es im Openbase-Launcher. Basiert auf FigCraft (MIT OR Apache-2.0).",
+  "description": "OpenFig gestaltet die Apps, Websites, Wireframes und klickbaren Prototypen deines Workspaces im Browser: Frames, Auto Layout, Constraints, Komponenten und Varianten, Farb- und Textstile, Vektorbearbeitung und Prototyp-Verknüpfungen. Es öffnet Figma- (.fig) und Sketch-Dateien aus dem Drive, speichert ein OpenFig-Dokument (.figcraft) und exportiert PNG, SVG und PDF. Auf dem Computer läuft es im OpenBase.one-Launcher. Basiert auf FigCraft (MIT OR Apache-2.0).",
   "releaseNotes": "OpenFig als App: UI-Design und Prototypen für deinen Workspace."
 }
