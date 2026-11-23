@@ -10,7 +10,7 @@ import { titles } from './i18n'
 mountApp({
   pages: {
     '/': { title: 'Knowledge', titles: titles('knowledge'), icon: 'layers', component: KnowledgePage, visitors: false },
-    '/pages/:id': { title: 'Page', titles: titles('page'), icon: 'document', component: PageView },
+    '/topics/:id': { title: 'Page', titles: titles('page'), icon: 'document', component: PageView },
     '/upload': { title: 'Add knowledge', titles: titles('upload'), icon: 'upload', component: UploadPage, visitors: false },
     '/contributions': { title: 'Contributions', titles: titles('contributions'), icon: 'list', component: ContributionsPage, visitors: false },
     '/jobs': { title: 'Status', titles: titles('jobs'), icon: 'clock', component: JobsPage, visitors: false },

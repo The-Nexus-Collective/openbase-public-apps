@@ -29,18 +29,14 @@ describe('pages', () => {
     await expect(client.action('revertPage', { page: page.id, number: 1 })).rejects.toMatchObject({ status: 409 })
   })
 
-  it('[S5] edits a page by hand with a revision and keeps links in step', async () => {
-    await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Loading Dock', sectionHeading: 'Access', markdown: 'Trucks enter from the east gate.' }])])
-    await contribute({ title: 'Loading dock', content: fact('Trucks enter the loading dock from the east gate.') })
+  it('keeps the links of a page in step with what it says', async () => {
+    await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Loading Dock', sectionHeading: 'Access', markdown: 'Trucks enter from the east gate. Keys are at the [[harbour-office]].' }])])
+    await contribute({ title: 'Loading dock', content: fact('Trucks enter the loading dock from the east gate; keys are at the harbour office.') })
     await settle()
     const dock = await pageBySlug('loading-dock')
+    expect(dock.body).toContain('[[harbour-office]]')
 
-    await client.action('editPage', { id: dock.id, body: '## Access\n\nTrucks enter from the east gate. Keys are at the [[harbour-office]].' })
-    const edited = await pageBySlug('loading-dock')
-    expect(edited.body).toContain('[[harbour-office]]')
-    expect((await revisionsOf(dock.id)).at(-1)).toMatchObject({ kind: 'manual_edit', changeSummary: 'Manual edit via wiki UI' })
-
-    const links = await client.collection('links').list({ where: { page: dock.id } })
+    const links = await client.collection('topicLinks').list({ where: { topic: dock.id } })
     expect(links.map((l) => l.target)).toEqual(['harbour-office'])
   })
 
@@ -68,10 +64,20 @@ describe('pages', () => {
     await expect(client.action('archivePage', { id: dock.id })).rejects.toMatchObject({ status: 409 })
   })
 
+  it('[S87] brings a deleted page back as a link target, and refuses restoring it twice', async () => {
+    const dock = await pageBySlug('loading-dock')
+    await as('member').action('restorePage', { id: dock.id })
+    expect((await pageBySlug('loading-dock')).status).toBe('active')
+    const back = await client.action<{ backlinks: { slug: string }[] }>('listBacklinks', { title: 'harbour-office' })
+    expect(back.backlinks.map((b) => b.slug)).toEqual(['loading-dock'])
+    await expect(client.action('restorePage', { id: dock.id })).rejects.toMatchObject({ status: 409 })
+    expect((await revisionsOf(dock.id)).at(-1)).toMatchObject({ kind: 'manual_edit', changeSummary: 'Restored' })
+  })
+
   it('[S1] [S2] lets every member read pages, and changes them only through the actions', async () => {
     const page = await pageBySlug('harbour-office')
     const member = as('member')
-    expect((await member.collection('pages').get(page.id))?.title).toBe('Harbour Office')
-    await expect(member.collection('pages').update(page.id, { title: 'Hijacked' })).rejects.toMatchObject({ status: 403 })
+    expect((await member.collection('topics').get(page.id))?.title).toBe('Harbour Office')
+    await expect(member.collection('topics').update(page.id, { title: 'Hijacked' })).rejects.toMatchObject({ status: 403 })
   })
 })

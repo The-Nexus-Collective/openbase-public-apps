@@ -30,11 +30,14 @@ export const knowledgeContract: ContractDefinition = {
     parent: {
       type: 'ref',
     },
+    visibility: {
+      type: 'string',
+    },
   },
   actions: {
     contribute: {
       description:
-        'Hands in knowledge to be sorted onto pages. Without `explicit`, the holder may decline content that is empty, too short or carries secrets; `explicit` says a person asked for it to be kept. The same content from the same source is kept once.',
+        'Hands in knowledge to be sorted onto pages. Without `explicit`, the holder may decline content that is empty, too short or carries secrets; `explicit` says a person asked for it to be kept. The same content from the same source is kept once. `private` keeps it on pages only the person reads, never on pages shared with others.',
       input: {
         type: 'object',
         properties: {
@@ -81,6 +84,9 @@ export const knowledgeContract: ContractDefinition = {
             maxProperties: 20,
           },
           explicit: {
+            type: 'boolean',
+          },
+          private: {
             type: 'boolean',
           },
         },

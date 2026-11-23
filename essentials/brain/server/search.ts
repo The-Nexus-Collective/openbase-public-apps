@@ -16,19 +16,18 @@ export const excerptOf = (text: string) =>
     .trim()
     .slice(0, EXCERPT_MAX)
 
-export async function searchPages(ctx: Ctx, input: { query: string; limit?: number | null; within?: string | null }): Promise<{ hits: SearchHit[] }> {
-  const col = ctx.db.collection('pages')
+export async function searchTopics(ctx: Ctx, input: { query: string; limit?: number | null; within?: string | null }): Promise<{ hits: SearchHit[] }> {
+  const col = ctx.db.collection('topics')
   const limit = Math.min(input.limit ?? DEFAULT_HITS, MAX_HITS)
   const within = input.within ?? null
-  if (within && (await col.get(within))?.status !== 'active') throw notFound('Page')
+  if (within && (await col.get(within))?.status !== 'active') throw notFound('Topic')
   const found = await col.search({ semantic: input.query, where: { status: 'active' }, limit: within ? WITHIN_POOL : limit })
   const hits: SearchHit[] = []
   for (const { record, snippets } of found.items) {
-    const above = (await col.path(record.id)).filter((p) => p.id !== record.id)
-    if (within && record.id !== within && !above.some((p) => p.id === within)) continue
+    if (within && record.id !== within) continue
     const snippet = snippets.find((s) => s.field === 'body') ?? snippets.find((s) => s.field === 'summary')
     const excerpt = snippet ? excerptOf(snippet.text) : ''
-    hits.push({ page: record.id, title: record.title, ...(excerpt ? { excerpt } : {}), path: above.map((p) => p.title) })
+    hits.push({ page: record.id, title: record.title, ...(excerpt ? { excerpt } : {}), path: [] })
     if (hits.length === limit) break
   }
   return { hits }

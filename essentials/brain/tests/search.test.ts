@@ -1,73 +1,62 @@
 import { describe, expect, it } from 'vitest'
 import { excerptOf } from '../server/search'
-import { as, client, people } from './helpers'
+import { as, contribute, fact, ingestAnswer, script, settle } from './helpers'
 
-type Entered = { own: string; company: string | null }
-type Made = { id: string; title: string }
 type Hits = { hits: { page: string; title: string; excerpt?: string; path: string[] }[] }
-type Read = { id: string; kind: string; parent: string | null; path: { id: string; title: string }[]; children: { id: string; title: string }[] }
+type Read = { id: string; shared: boolean }
 
 const employee = as('employee')
 const colleague = as('colleague')
 
-async function write(by: typeof employee, parent: string, title: string, body: string): Promise<Made> {
-  const page = await by.action<Made>('createPage', { parent, title })
-  await by.action('editPage', { id: page.id, body })
-  return page
+async function write(by: typeof employee, title: string, markdown: string, own = false): Promise<string> {
+  await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: title, sectionHeading: 'Overview', markdown }])])
+  await contribute({ title, content: fact(`${title}: ${markdown}`), private: own }, by)
+  await settle()
+  const [page] = await by.collection('topics').list({ where: { title }, limit: 1 })
+  if (!page) throw new Error(`no page ${title}`)
+  return page.id
 }
 
 const titles = (res: Hits) => res.hits.map((h) => h.title)
 
 describe('search', () => {
-  let entered: Entered
-  let company = ''
-  let parking: Made
-  let night: Made
-  let salary: Made
-  let shared: Made
+  let parking = ''
+  let salary = ''
 
-  it('[S79] finds pages by what they say, with the passage and where they sit, inside one page when asked, and leaves deleted pages out', async () => {
-    entered = await employee.action<Entered>('enter', {})
-    company = (await client.collection('pages').get(entered.company!))!.title
-    parking = await write(employee, entered.company!, 'Visitor Parking', '## Where\n\nGuests park in the north lot next to the loading dock.')
-    night = await write(employee, parking.id, 'Night Shift Parking', '## After ten\n\nGuests park at the gate when the north lot is closed.')
-    await write(employee, entered.company!, 'Tray Return', '## Guests\n\nGuests park their trays on the left.')
-    const old = await write(employee, entered.company!, 'Old Parking Rules', '## Before\n\nGuests park on the street.')
-    await employee.action('archivePage', { id: old.id })
+  it('[S79] finds pages by what they say, with the passage, inside one page when asked, and leaves deleted pages out', async () => {
+    parking = await write(employee, 'Visitor Bays', 'Guests park in the north lot behind the bakery.')
+    const night = await write(employee, 'Late Visitor Spots', 'Guests park at the gate when the north lot is closed.')
+    await write(employee, 'Tray Return', 'Guests park their trays on the left.')
+    const old = await write(employee, 'Old Bay Rules', 'Guests park on the street.')
+    await employee.action('archivePage', { id: old })
 
     const all = await colleague.action<Hits>('search', { query: 'guests park' })
-    expect(titles(all)).toEqual(expect.arrayContaining(['Visitor Parking', 'Night Shift Parking', 'Tray Return']))
-    expect(titles(all)).not.toContain('Old Parking Rules')
-    const hit = all.hits.find((h) => h.title === 'Night Shift Parking')!
-    expect(hit).toMatchObject({ page: night.id, path: [company, 'Visitor Parking'] })
+    expect(titles(all)).toEqual(expect.arrayContaining(['Visitor Bays', 'Late Visitor Spots', 'Tray Return']))
+    expect(titles(all)).not.toContain('Old Bay Rules')
+    const hit = all.hits.find((h) => h.title === 'Late Visitor Spots')!
+    expect(hit).toMatchObject({ page: night, path: [] })
     expect(hit.excerpt).toContain('gate')
     expect(hit.excerpt).not.toContain('<!--')
 
-    const inside = await colleague.action<Hits>('search', { query: 'guests park', within: parking.id })
-    expect(titles(inside).sort()).toEqual(['Night Shift Parking', 'Visitor Parking'])
+    const inside = await colleague.action<Hits>('search', { query: 'guests park', within: parking })
+    expect(titles(inside)).toEqual(['Visitor Bays'])
     expect((await colleague.action<Hits>('search', { query: 'guests park', limit: 1 })).hits).toHaveLength(1)
-
-    const read = await colleague.action<Read>('readPage', { page: night.id })
-    expect(read).toMatchObject({ kind: 'page', parent: parking.id, path: [{ id: entered.company, title: company }, { id: parking.id, title: 'Visitor Parking' }], children: [] })
-    expect((await colleague.action<Read>('readPage', { page: parking.id })).children).toEqual([{ id: night.id, title: 'Night Shift Parking' }])
+    expect(await colleague.action<Read>('readPage', { page: night })).toMatchObject({ id: night, shared: true })
     await expect(colleague.action('search', { query: '   ' })).rejects.toMatchObject({ status: 422 })
+    await expect(colleague.action('search', { query: 'guests park', within: old })).rejects.toMatchObject({ status: 404 })
   })
 
-  it('[S80] finds nothing the person may not read, and names no place above a shared page they may not read', async () => {
-    salary = await write(employee, entered.own, 'Salary Notes', '## Raise\n\nGuests park nothing here; my raise is due in May.')
-    shared = await write(employee, entered.own, 'Trip Plan', '## Hotel\n\nGuests park at the hotel garage in Lyon.')
-    await employee.action('sharePage', { id: shared.id, viewers: [people.colleague.id] })
+  it('[S80] finds nothing of a private page of someone else, and refuses searching within it', async () => {
+    salary = await write(employee, 'Salary Notes', 'Guests park nothing here; my raise is due in May.', true)
 
     expect(titles(await employee.action<Hits>('search', { query: 'raise due' }))).toContain('Salary Notes')
+    expect(await employee.action<Read>('readPage', { page: salary })).toMatchObject({ shared: false })
     for (const query of ['raise due', 'guests park', 'Salary Notes']) {
       const seen = (await colleague.action<Hits>('search', { query, limit: 20 })).hits
-      expect(seen.map((h) => h.page)).not.toContain(salary.id)
+      expect(seen.map((h) => h.page)).not.toContain(salary)
     }
-    const found = (await colleague.action<Hits>('search', { query: 'hotel garage', limit: 20 })).hits.find((h) => h.page === shared.id)
-    expect(found).toMatchObject({ title: 'Trip Plan', path: [] })
-    expect((await colleague.action<Read>('readPage', { page: shared.id })).path).toEqual([])
-    await expect(colleague.action('search', { query: 'raise', within: entered.own })).rejects.toMatchObject({ status: 404 })
-    await expect(colleague.action('search', { query: 'raise', within: salary.id })).rejects.toMatchObject({ status: 404 })
+    await expect(colleague.action('search', { query: 'raise', within: salary })).rejects.toMatchObject({ status: 404 })
+    await expect(colleague.action('readPage', { page: salary })).rejects.toMatchObject({ status: 404 })
   })
 
   it('[S79] shows no part of a source marker or heading mark in a passage, also where the passage cuts one in half', () => {

@@ -61,14 +61,6 @@ describe('the actions behind the screens', () => {
     expect((await client.collection('contributions').get(c.id))?.status).toBe('retracted')
   })
 
-  it('[S27] refuses to edit an archived page', async () => {
-    await newPage('Old Kiosk', 'The kiosk sold newspapers.')
-    const page = await pageBySlug('old-kiosk')
-    await client.action('archivePage', { id: page.id })
-    await expect(client.action('editPage', { id: page.id, body: '## Overview\n\nReopened.' })).rejects.toMatchObject({ status: 409 })
-    expect((await pageBySlug('old-kiosk')).body).not.toContain('Reopened')
-  })
-
   it('[S28] refuses to digest a file the person cannot read', async () => {
     const file = crypto.randomUUID()
     await expect(client.action('digest', { file })).rejects.toMatchObject({ status: expect.any(Number) })
@@ -123,20 +115,22 @@ describe('the actions behind the screens', () => {
   it('[S34] [S35] shows the full view of a page and any earlier revision', async () => {
     const c = await newPage('Print Room', 'The printer is next to the [[boiler-room]].')
     const page = await pageBySlug('print-room')
-    await client.action('editPage', { id: page.id, body: '## Overview\n\nThe printer moved to the second floor.' })
+    await script([ingestAnswer([{ action: 'rewrite_section', targetPageSlug: 'print-room', sectionHeading: 'Overview', sectionRewrite: 'The printer moved to the second floor.' }])])
+    await contribute({ title: 'Print room move', content: fact('The printer moved to the second floor.') }, as('employee'))
+    await settle()
 
     const view = await as('member').action<PageView>('pageView', { id: page.id })
     expect(view.page).toMatchObject({ id: page.id, slug: 'print-room', status: 'active' })
     expect(view.links).toEqual({})
     expect(view.revisions.map((r) => [r.number, r.kind])).toEqual([
-      [2, 'manual_edit'],
+      [2, 'correction'],
       [1, 'ingest'],
       [0, 'create'],
     ])
-    expect(view.revisions[0]).toMatchObject({ actorKind: 'user', actor: people.admin.id })
+    expect(view.revisions[0]).toMatchObject({ actorKind: 'llm_ingest', actor: people.employee.id })
 
     const first = await client.action<Revision>('revision', { page: page.id, number: 2 })
-    expect(first).toMatchObject({ number: 2, kind: 'manual_edit', title: 'Print Room' })
+    expect(first).toMatchObject({ number: 2, kind: 'correction', title: 'Print Room' })
     expect(first.body).toContain('[[boiler-room]]')
     expect(first.body).toContain(`<!-- contrib:${c.id} -->`)
     await expect(client.action('revision', { page: page.id, number: 99 })).rejects.toMatchObject({ status: expect.any(Number) })

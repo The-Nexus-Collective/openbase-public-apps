@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { as, client, contribute, fact, people, script } from './helpers'
+import { as, client, contribute, fact, ingestAnswer, people, script, settle } from './helpers'
 
 describe('handing in knowledge', () => {
   it('[S10] keeps a contribution once per source and person', async () => {
@@ -37,5 +37,14 @@ describe('handing in knowledge', () => {
   it('checks the input against the action contract', async () => {
     await expect(client.action('contribute', { content: fact('No source given.') })).rejects.toMatchObject({ status: 400 })
     await expect(client.action('contribute', { source: { kind: 'rumour' }, content: fact('Unknown source kind.') })).rejects.toMatchObject({ status: 422 })
+  })
+
+  it('attaches a document only when the person handing it in may read the file', async () => {
+    const file = crypto.randomUUID()
+    await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Cold Store', sectionHeading: 'Rules', markdown: 'The cold store is kept at four degrees.' }])])
+    const c = await contribute({ kind: 'document', ref: file, title: 'Cold store rules', content: fact('The cold store is kept at four degrees.'), explicit: true }, as('employee'))
+    await settle()
+    expect((await client.collection('contributions').get(c.id))?.metadata ?? null).toBeNull()
+    expect(await client.collection('sources').list({ where: { file } })).toEqual([])
   })
 })

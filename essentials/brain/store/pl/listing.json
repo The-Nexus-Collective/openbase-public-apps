@@ -1,6 +1,6 @@
 {
   "name": "Brain",
-  "subtitle": "Wiedza przestrzeni roboczej jako strony",
-  "description": "Brain przechowuje wiedzę Twojej przestrzeni roboczej w postaci stron. Notatki, dokumenty, korekty i to, czego asystent dowiaduje się w rozmowach, są odczytywane, przypisywane do strony tematu i zachowywane wraz ze źródłem. Każda zmiana zachowuje poprzednią wersję, więc strony można przywrócić, a wkłady wycofać. Asystent czyta i uzupełnia strony dla wszystkich.",
-  "releaseNotes": "Udostępnij stronę linkiem: kto go ma, czyta stronę i strony w niej bez logowania, nigdy kim są osoby, komentarzy ani historii. Link można zakończyć w każdej chwili."
+  "subtitle": "Pamięć Twojej firmy i jej agentów",
+  "description": "Brain to pamięć Twojej firmy i jej agentów. Notatki, dokumenty, korekty i to, czego dowiadują się asystent i inni agenci, są odczytywane, przypisywane do strony tematu i zachowywane wraz ze źródłem. Wspólne strony czyta cała przestrzeń robocza; wiedza przekazana jako prywatna zostaje przy osobie, która ją przekazała. Każda zmiana zachowuje poprzednią wersję, więc strony można przywrócić, a wkłady wycofać.",
+  "releaseNotes": "Brain jest teraz pamięcią Twojej firmy i jej agentów. Ręczne pisanie stron, drzewo stron, komentarze i linki do udostępniania przechodzą do OpenPages. Strony przechowywane dotąd w Brain nie są już wyświetlane."
 }

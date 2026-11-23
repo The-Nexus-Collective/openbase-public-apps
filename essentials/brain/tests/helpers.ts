@@ -30,12 +30,13 @@ export async function script(answers: ScriptedAiAnswer[]): Promise<void> {
 
 export type Contributed = { id: string; created: boolean }
 
-export async function contribute(input: { kind?: string; ref?: string; title?: string; content: string; explicit?: boolean }, by = client): Promise<Contributed> {
+export async function contribute(input: { kind?: string; ref?: string; title?: string; content: string; explicit?: boolean; private?: boolean }, by = client): Promise<Contributed> {
   return by.action<Contributed>('contribute', {
     source: { kind: input.kind ?? 'manual_summary', ...(input.ref ? { ref: input.ref } : {}) },
     ...(input.title ? { title: input.title } : {}),
     content: input.content,
     ...(input.explicit !== undefined ? { explicit: input.explicit } : {}),
+    ...(input.private ? { private: true } : {}),
   })
 }
 
@@ -46,13 +47,13 @@ export async function settle(): Promise<void> {
 }
 
 export async function pageBySlug(slug: string) {
-  const [page] = await client.collection('pages').list({ where: { slug }, limit: 1 })
+  const [page] = await client.collection('topics').list({ where: { slug }, limit: 1 })
   if (!page) throw new Error(`no page ${slug}`)
   return page
 }
 
 export async function revisionsOf(pageId: string) {
-  return client.collection('revisions').list({ where: { page: pageId }, orderBy: { field: 'number', direction: 'asc' } })
+  return client.collection('history').list({ where: { topic: pageId }, orderBy: { field: 'number', direction: 'asc' } })
 }
 
 /** Long enough that the capture gate keeps it without `explicit`. */

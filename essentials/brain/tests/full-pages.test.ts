@@ -29,12 +29,17 @@ describe('full pages', () => {
   })
 
   it('[S38] continues a full page on a linked page instead of growing it past one record', async () => {
-    await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Ferry Timetable', sectionHeading: 'Route 1', markdown: 'Boats leave hourly.' }])])
-    await contribute({ title: 'Ferry', content: fact('Ferries to the island leave hourly.') })
+    const entries = section('', 3_990).replace(/^## \n\n/, '')
+    const stops = (from: number, count: number) => Array.from({ length: count }, (_, i) => ({ action: 'insert' as const, targetPageSlug: 'ferry-timetable', sectionHeading: `Stop ${from + i}`, markdown: entries }))
+    await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Ferry Timetable', sectionHeading: 'Route 1', markdown: entries }])])
+    await contribute({ title: 'Ferry Timetable', content: fact('Ferries to the island leave hourly.') })
     await settle()
-    const page = await pageBySlug('ferry-timetable')
-    const long = [section('Route 1', 24_000), section('Route 2', 24_000)].join('\n\n')
-    await client.action('editPage', { id: page.id, body: long })
+    for (const [from, count] of [[2, 4], [6, 4], [10, 3]] as const) {
+      await script([ingestAnswer(stops(from, count))])
+      await contribute({ title: 'Ferry Timetable', content: fact(`Ferries stop at stops ${from} to ${from + count - 1}.`) })
+      await settle()
+    }
+    expect((await pageBySlug('ferry-timetable')).body?.length).toBeGreaterThan(48_000)
 
     await script([ingestAnswer([{ action: 'insert', targetPageSlug: 'ferry-timetable', sectionHeading: 'Route 3', markdown: `Night boats leave at midnight. ${'Extra detail. '.repeat(200)}` }])])
     const c = await contribute({ title: 'Ferry Timetable', content: fact('Night ferries to the island leave at midnight.') })
@@ -53,11 +58,5 @@ describe('full pages', () => {
     ])
     expect((await revisionsOf(full.id)).at(-1)).toMatchObject({ kind: 'ingest', contribution: c.id, changeSummary: 'Continued on ferry-timetable-2' })
     expect((await client.collection('contributions').get(c.id))?.status).toBe('processed')
-  })
-
-  it('[S39] refuses a manual edit too long for one page', async () => {
-    const page = await pageBySlug('ferry-timetable')
-    await expect(client.action('editPage', { id: page.id, body: `## Notes\n\n${'ü'.repeat(30_000)}` })).rejects.toMatchObject({ status: 409 })
-    expect((await pageBySlug('ferry-timetable')).body).toBe(page.body)
   })
 })

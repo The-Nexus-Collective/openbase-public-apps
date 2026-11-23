@@ -1,6 +1,6 @@
 {
   "name": "Brain",
-  "subtitle": "Det arbeidsområdet vet, som sider",
-  "description": "Brain tar vare på kunnskapen i arbeidsområdet ditt som sider. Notater, dokumenter, rettelser og det assistenten lærer i samtaler leses, sorteres inn på siden for emnet og beholdes med kilden. Hver endring tar vare på versjonen før, så sider kan gjenopprettes og bidrag trekkes tilbake. Assistenten leser og utvider sidene for alle.",
-  "releaseNotes": "Del en side med lenke: den som har den leser siden og sidene i den uten å logge inn, aldri hvem personene er, kommentarene eller historikken. En lenke kan avsluttes når som helst."
+  "subtitle": "Minnet til bedriften din og agentene dens",
+  "description": "Brain er minnet til bedriften din og agentene dens. Notater, dokumenter, rettelser og det assistenten og andre agenter lærer, leses, sorteres inn på siden for emnet og beholdes med kilden. Delte sider leses av alle i arbeidsområdet; kunnskap som leveres inn som privat, blir hos den som leverte den inn. Hver endring tar vare på versjonen før, så sider kan gjenopprettes og bidrag trekkes tilbake.",
+  "releaseNotes": "Brain er nå minnet til bedriften din og agentene dens. Å skrive sider for hånd, sidetreet, kommentarer og delingslenker flyttes til OpenPages. Sider som til nå lå i Brain, vises ikke lenger."
 }

@@ -67,7 +67,7 @@ describe('sorting knowledge onto pages', () => {
     await settle()
     const stored = await client.collection('contributions').get(c.id)
     expect(stored?.status).toBe('processed')
-    expect((await client.collection('pages').list({ where: { slug: 'no-such-page' } })).length).toBe(0)
+    expect((await client.collection('topics').list({ where: { slug: 'no-such-page' } })).length).toBe(0)
   })
 
   it('[S25] sorts a contribution onto the pages again on request', async () => {
@@ -86,7 +86,7 @@ describe('sorting knowledge onto pages', () => {
     await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Harbour Office Parking', sectionHeading: 'Parking', markdown: 'Visitors park at the gate.' }])])
     await contribute({ title: 'Harbour office parking', content: fact('Visitors of the harbour office park at the gate.') })
     await settle()
-    expect(await client.collection('pages').list({ where: { slug: 'harbour-office-parking' } })).toEqual([])
+    expect(await client.collection('topics').list({ where: { slug: 'harbour-office-parking' } })).toEqual([])
     expect((await pageBySlug('harbour-office')).body).toContain('Visitors park at the gate.')
   })
 
@@ -110,6 +110,29 @@ describe('sorting knowledge onto pages', () => {
     const source = await pageBySlug('mill-road-sheds')
     expect(source.status).toBe('archived')
     expect((await revisionsOf(source.id)).at(-1)).toMatchObject({ kind: 'retract', changeSummary: 'Merged into tram-depot' })
+  })
+
+  it('[S74] does not fold a page the ingest was shown only the start of', async () => {
+    const sailings = Array.from({ length: 120 }, (_, i) => `Sailing ${i} leaves the east quay at ${String(5 + (i % 18)).padStart(2, '0')}:10.`).join(' ').slice(0, 3_990)
+    await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Quay Timetable', sectionHeading: 'Sailings', markdown: sailings }])])
+    await contribute({ title: 'Quay timetable', content: fact('Sailings leave the east quay all day.') })
+    await settle()
+    await script([ingestAnswer([{ action: 'insert', targetPageSlug: null, newPageTitle: 'Quay Times', sectionHeading: 'Sailings', markdown: 'The first boat leaves at 05:10.' }])])
+    await contribute({ title: 'Quay times', content: fact('The first boat leaves the east quay at 05:10.') })
+    await settle()
+    const long = await pageBySlug('quay-timetable')
+    const short = await pageBySlug('quay-times')
+    expect(long.body?.length).toBeGreaterThan(4_000)
+
+    for (const [target, source] of [['quay-timetable', 'quay-times'], ['quay-times', 'quay-timetable']] as const) {
+      await script([ingestAnswer([{ action: 'merge_pages', targetPageSlug: target, mergeFromSlugs: [source], mergedBody: '## Sailings\n\nBoats leave all day.' }])])
+      const merge = await contribute({ title: 'Quay timetable', content: fact(`The quay timetable and the quay times describe the same sailings (${target}).`) })
+      await settle()
+      const audit = (await client.collection('contributions').get(merge.id))?.audit as { candidateSlugs?: string[] }
+      expect(audit.candidateSlugs, target).toEqual(expect.arrayContaining(['quay-timetable', 'quay-times']))
+      expect(await client.collection('topics').get(long.id), target).toMatchObject({ status: 'active', body: long.body })
+      expect(await client.collection('topics').get(short.id), target).toMatchObject({ status: 'active', body: short.body })
+    }
   })
 
   it('[S19] [S20] consolidates a page once it has history, and refuses an answer that drops a source', async () => {

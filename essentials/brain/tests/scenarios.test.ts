@@ -6,7 +6,7 @@ import { client, contribute, fact, ingestAnswer, script, settle } from './helper
  * whatever their subject: one subject, one page.
  */
 async function slugsStartingWith(prefix: string): Promise<string[]> {
-  const pages = await client.collection('pages').list({ where: { status: 'active' }, limit: 500 })
+  const pages = await client.collection('topics').list({ where: { status: 'active' }, limit: 500 })
   return pages.map((p) => p.slug).filter((s) => s.startsWith(prefix)).sort()
 }
 
@@ -23,7 +23,7 @@ describe('one subject, one page', () => {
     await settle()
 
     expect(await slugsStartingWith('olmuhle-nord')).toEqual(['olmuhle-nord'])
-    const [page] = await client.collection('pages').list({ where: { slug: 'olmuhle-nord' }, limit: 1 })
+    const [page] = await client.collection('topics').list({ where: { slug: 'olmuhle-nord' }, limit: 1 })
     expect(page?.body).toContain('The first description.')
     expect(page?.body).toContain('A second, longer description.')
   })

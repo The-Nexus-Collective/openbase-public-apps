@@ -1,6 +1,6 @@
 {
   "name": "Brain",
-  "subtitle": "Was dein Workspace weiß, als Seiten",
-  "description": "Brain hält das Wissen deines Workspaces als Seiten fest. Notizen, Dokumente, Korrekturen und was der Assistent in Gesprächen erfährt, werden gelesen, der Seite ihres Themas zugeordnet und mit ihrer Quelle behalten. Jede Änderung bewahrt die Version davor, sodass Seiten wiederhergestellt und Beiträge zurückgenommen werden können. Der Assistent liest und ergänzt die Seiten für alle.",
-  "releaseNotes": "Eine Seite per Link teilen: Wer ihn hat, liest die Seite und die Seiten darin ohne Anmeldung, nie wer die Personen sind, die Kommentare oder den Verlauf. Ein Link lässt sich jederzeit beenden."
+  "subtitle": "Das Gedächtnis deines Unternehmens und seiner Agenten",
+  "description": "Brain ist das Gedächtnis deines Unternehmens und seiner Agenten. Notizen, Dokumente, Korrekturen und was der Assistent und andere Agenten erfahren, werden gelesen, der Seite ihres Themas zugeordnet und mit ihrer Quelle behalten. Geteilte Seiten liest der ganze Workspace; Wissen, das als privat eingereicht wird, bleibt bei der Person, die es eingereicht hat. Jede Änderung bewahrt die Version davor, sodass Seiten wiederhergestellt und Beiträge zurückgenommen werden können.",
+  "releaseNotes": "Brain ist jetzt das Gedächtnis deines Unternehmens und seiner Agenten. Seiten von Hand schreiben, der Seitenbaum, Kommentare und Links zum Teilen ziehen zu OpenPages um. Bisher in Brain gehaltene Seiten werden nicht mehr angezeigt."
 }
