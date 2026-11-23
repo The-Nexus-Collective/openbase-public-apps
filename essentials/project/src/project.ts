@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useCollection, useMe } from '@openbase/app-sdk/react'
-import { notify, type SelectOption, type TableColumn, type Tone } from '@openbase/app-sdk/ui'
+import { notify, type SelectOption, type StateGroup, type TableColumn, type Tone } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import { MAX_ESTIMATES, NONE, PRIORITIES, type Category, type Estimate, type GroupBy, type OrderKey, type Space, type Stage, type TaskGroup } from '../shared/project'
 import type { Key, T } from './i18n'
@@ -8,6 +8,7 @@ import type { Key, T } from './i18n'
 export const CATEGORY_KEYS: Record<Category, Key> = { backlog: 'backlog', todo: 'todo', started: 'inProgress', done: 'done', cancelled: 'cancelled' }
 export const LABEL_COLORS = ['#64748b', '#dc2626', '#ea580c', '#ca8a04', '#16a34a', '#0891b2', '#2563eb', '#7c3aed', '#db2777'] as const
 export const CATEGORY_TONES: Record<Category, Tone> = { backlog: 'neutral', todo: 'neutral', started: 'info', done: 'success', cancelled: 'warning' }
+export const CATEGORY_STATES: Record<Category, StateGroup> = { backlog: 'backlog', todo: 'unstarted', started: 'started', done: 'completed', cancelled: 'cancelled' }
 
 export function errorText(err: unknown, t: T): string {
   const message = (err as { message?: unknown } | null)?.message
@@ -30,7 +31,7 @@ export function priorityOptions(t: T): SelectOption[] {
 
 export function priorityLevels(t: T): NonNullable<TableColumn['levels']> {
   return {
-    '4': { bars: 3, tone: 'danger', label: t('urgent') },
+    '4': { bars: 3, tone: 'danger', label: t('urgent'), alert: true },
     '3': { bars: 2, tone: 'warning', label: t('high') },
     '2': { bars: 1, label: t('medium') },
     '1': { bars: 0, label: t('low') },
@@ -42,8 +43,8 @@ export function stageOptions(stages: Stage[]): SelectOption[] {
   return stages.map((s) => ({ value: s.id, label: s.name }))
 }
 
-export function stageTones(stages: Stage[]): Record<string, Tone> {
-  return Object.fromEntries(stages.map((s) => [s.name, CATEGORY_TONES[s.category]]))
+export function stageStates(stages: Stage[]): NonNullable<TableColumn['states']> {
+  return Object.fromEntries(stages.map((s) => [s.name, { group: CATEGORY_STATES[s.category], label: s.name }]))
 }
 
 export function useEstimates(space: Space | null | undefined): Estimate[] {

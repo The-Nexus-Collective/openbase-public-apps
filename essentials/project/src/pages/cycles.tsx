@@ -4,7 +4,7 @@ import { Badge, Banner, Button, Chart, Dialog, EmptyState, Form, Grid, List, Lis
 import app from '../../openbase.app'
 import { CYCLE_STATUSES, type Cycle, type CycleDetail, type CycleList, type CycleStatus, type Progress, type Stage } from '../../shared/project'
 import { useT, type Key, type T } from '../i18n'
-import { attempt, estimateText, stageTones, useEstimates } from '../project'
+import { attempt, estimateText, stageStates, useEstimates } from '../project'
 
 const STATUS_TONES: Record<CycleStatus, Tone> = { draft: 'neutral', upcoming: 'info', active: 'success', completed: 'neutral' }
 const STATUS_KEYS: Record<CycleStatus, Key> = { draft: 'cycleDraft', upcoming: 'cycleUpcoming', active: 'cycleActive', completed: 'cycleCompleted' }
@@ -269,7 +269,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
           columns={[
             { key: 'key', label: t('key'), width: 'sm' },
             { key: 'title', label: t('title') },
-            { key: 'stage', label: t('stage'), type: 'badge', tones: stageTones(stages) },
+            { key: 'stage', label: t('stage'), type: 'state', states: stageStates(stages) },
             { key: 'assignees', label: t('assignees'), type: 'people' },
             ...(space.estimates ? [{ key: 'estimate', label: t('estimate') }] : []),
           ]}

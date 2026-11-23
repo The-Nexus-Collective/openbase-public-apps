@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Board, Button, Calendar, Section, Stack, Table, Timeline, type BoardCard, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
+import { Board, Button, Calendar, Disclosure, List, ListItem, Section, Stack, Table, Timeline, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { NONE, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type Label, type Module, type Space, type Stage, type Task, type TaskList } from '../../shared/project'
 import { useT, type T } from '../i18n'
-import { attempt, CATEGORY_TONES, estimateText, priorityLevels, stageTones, type Display, type Prop } from '../project'
+import { attempt, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, stageStates, type Display, type Prop } from '../project'
 
 export type Context = {
   space: Space
@@ -89,7 +89,7 @@ export function BoardLayout({ ctx }: { ctx: Context }) {
       moreLabel={t('showAll')}
       addLabel={t('addTask')}
       activeCard={ctx.openId ?? undefined}
-      columns={columns.map((c) => ({ id: c.id, title: groupTitle(d.by, c, t), tone: c.stage ? CATEGORY_TONES[c.stage.category] : undefined, count: c.total, hasMore: c.total > c.tasks.length, cards: c.tasks.map(card) }))}
+      columns={columns.map((c) => ({ id: c.id, title: groupTitle(d.by, c, t), state: c.stage ? CATEGORY_STATES[c.stage.category] : undefined, count: c.total, hasMore: c.total > c.tasks.length, cards: c.tasks.map(card) }))}
       cardMenu={space.archived ? [] : [{ id: 'archive', label: t('archive'), icon: 'archive' }]}
       onMove={({ cardId, from, to, before, after }) => {
         const task = columns.flatMap((c) => c.tasks).find((x) => x.task.id === cardId)?.task
@@ -123,7 +123,7 @@ function useRows(ctx: Context) {
   const columns: TableColumn[] = [
     { key: 'key', label: t('key'), width: 'sm', hidden: !shows(ctx.display, 'key') },
     { key: 'title', label: t('title') },
-    { key: 'stage', label: t('stage'), type: 'badge', tones: stageTones(ctx.stages), hidden: !shows(ctx.display, 'stage') },
+    { key: 'stage', label: t('stage'), type: 'state', states: stageStates(ctx.stages), hidden: !shows(ctx.display, 'stage') },
     { key: 'priority', label: t('priority'), type: 'level', levels: priorityLevels(t), sortable: true, hidden: !shows(ctx.display, 'priority') },
     { key: 'assignees', label: t('assignees'), type: 'people', hidden: !shows(ctx.display, 'assignees') },
     { key: 'labels', label: t('labels'), type: 'tag', colors: Object.fromEntries(ctx.labels.flatMap((l) => (l.color ? [[l.name, l.color]] : []))), hidden: !shows(ctx.display, 'labels') },
@@ -152,6 +152,29 @@ function useRows(ctx: Context) {
     updatedAt: (task as { updatedAt?: string }).updatedAt ?? task.createdAt,
   })
   return { columns, row }
+}
+
+function useChips(ctx: Context) {
+  const { t } = useT()
+  const levels = priorityLevels(t)
+  const stageById = new Map(ctx.stages.map((s) => [s.id, s]))
+  const on = (p: Prop) => shows(ctx.display, p)
+  return (task: Task): ListItemProperty[] => {
+    const stage = stageById.get(task.stage)
+    const estimate = estimateText(ctx.estimates.find((e) => e.id === task.estimate), t)
+    const cycle = ctx.cycles.find((c) => c.id === task.cycle)?.name
+    return [
+      ...(on('stage') && stage ? [{ type: 'state' as const, name: t('stage'), state: { group: CATEGORY_STATES[stage.category], label: stage.name } }] : []),
+      ...(on('priority') && task.priority > 0 ? [{ type: 'level' as const, name: t('priority'), level: levels[String(task.priority)]! }] : []),
+      ...(on('assignees') && task.assignees?.length ? [{ type: 'people' as const, name: t('assignees'), people: task.assignees }] : []),
+      ...(on('labels') ? (task.labels ?? []).flatMap((l) => ctx.labels.find((x) => x.id === l) ?? []).map((l) => ({ type: 'tag' as const, name: t('labels'), label: l.name, color: l.color ?? undefined })) : []),
+      ...(on('estimate') && estimate ? [{ type: 'text' as const, name: t('estimate'), label: estimate, icon: 'chart' as const }] : []),
+      ...(on('cycle') && cycle ? [{ type: 'text' as const, name: t('cycle'), label: cycle, icon: 'calendar' as const }] : []),
+      ...(on('modules') ? (task.modules ?? []).flatMap((m) => ctx.modules.find((x) => x.id === m)?.name ?? []).map((name) => ({ type: 'text' as const, name: t('modules'), label: name, icon: 'layers' as const })) : []),
+      ...(on('start') && task.start ? [{ type: 'date' as const, name: t('start'), date: task.start }] : []),
+      ...(on('due') && task.due ? [{ type: 'date' as const, name: t('due'), date: task.due }] : []),
+    ]
+  }
 }
 
 function useRowEdits(ctx: Context) {
@@ -189,6 +212,8 @@ export function ListLayout({ ctx, me, onColumns, onSort }: { ctx: Context; me?: 
   const grouped = d.by !== 'none'
   const { columns, row } = useRows(ctx)
   const edits = useRowEdits(ctx)
+  const chips = useChips(ctx)
+  const [collapsed, setCollapsed] = useState<string[]>([])
   const touches = (change: { record?: Record<string, unknown> }) => !change.record || change.record.space === ctx.space.id
   const list = useReadAction<TaskList>(app, 'listTasks', grouped ? null : { ...ctx.query, limit: PAGE, offset: (page - 1) * PAGE }, { collections: ['tasks'], touches })
   const groups = useReadAction<BoardData>(app, 'board', grouped ? { ...ctx.query, by: d.by, empty: d.empty, limit: GROUP_ROWS } : null, { collections: ['tasks', 'stages'], touches })
@@ -211,11 +236,33 @@ export function ListLayout({ ctx, me, onColumns, onSort }: { ctx: Context; me?: 
   )
   if (!grouped) return list.data ? table(list.data.tasks, { caption: t('tasks', { n: list.data.total }), page, pageSize: PAGE, pageSizes: [PAGE], total: list.data.total, onPageChange: (p: { page: number }) => setPage(p.page) }) : null
   return (
-    <Stack gap="lg">
+    <Stack gap="md">
       {(groups.data?.columns ?? []).map((c) => (
-        <Section key={c.id} title={`${groupTitle(d.by, c, t)} · ${c.total}`} actions={c.total > c.tasks.length ? <Button size="sm" variant="ghost" onPress={() => ctx.onShowGroup(d.by, c.id)}>{t('showAll')}</Button> : null}>
-          {table(c.tasks, {})}
-        </Section>
+        <Disclosure
+          key={c.id}
+          variant="group"
+          title={groupTitle(d.by, c, t)}
+          count={c.total}
+          state={c.stage ? CATEGORY_STATES[c.stage.category] : undefined}
+          open={!collapsed.includes(c.id)}
+          onToggle={(open) => setCollapsed((cur) => (open ? cur.filter((id) => id !== c.id) : [...cur, c.id]))}
+          actions={c.total > c.tasks.length ? <Button size="sm" variant="ghost" onPress={() => ctx.onShowGroup(d.by, c.id)}>{t('showAll')}</Button> : null}
+        >
+          <List>
+            {c.tasks.map(({ task, key }) => (
+              <ListItem
+                key={task.id}
+                caption={shows(d, 'key') ? key : undefined}
+                title={task.title}
+                properties={chips(task)}
+                selected={ctx.openId === task.id}
+                menu={edits.menu}
+                onMenuSelect={(actionId) => edits.run(task.id, actionId, task, me)}
+                onPress={() => ctx.onOpen(task.id)}
+              />
+            ))}
+          </List>
+        </Disclosure>
       ))}
     </Stack>
   )
