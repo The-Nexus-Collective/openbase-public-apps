@@ -26,7 +26,8 @@ export function attempt(run: Promise<unknown>, t: T): Promise<boolean> {
 }
 
 export function priorityOptions(t: T): SelectOption[] {
-  return PRIORITIES.map((p, i) => ({ value: String(i), label: t(p) })).reverse()
+  const levels = priorityLevels(t)
+  return PRIORITIES.map((p, i) => ({ value: String(i), label: t(p), level: levels[String(i)] })).reverse()
 }
 
 export function priorityLevels(t: T): NonNullable<TableColumn['levels']> {
@@ -40,7 +41,7 @@ export function priorityLevels(t: T): NonNullable<TableColumn['levels']> {
 }
 
 export function stageOptions(stages: Stage[]): SelectOption[] {
-  return stages.map((s) => ({ value: s.id, label: s.name }))
+  return stages.map((s) => ({ value: s.id, label: s.name, state: CATEGORY_STATES[s.category] }))
 }
 
 export function stageStates(stages: Stage[]): NonNullable<TableColumn['states']> {

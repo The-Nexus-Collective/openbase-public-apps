@@ -92,24 +92,24 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
       )}
       <TaskReactions detail={detail} locked={locked} />
       <Properties>
-        <Property label={t('title')} value={task.title} readOnly={locked} onChange={(v) => String(v).trim() && set({ title: v })} />
-        <Property label={t('stage')} type="select" value={stage.id} options={stageOptions(stages)} readOnly={locked} onChange={(v) => void attempt(move.run({ id: task.id, stage: v }), t)} />
-        <Property label={t('assignees')} type="people" value={task.assignees ?? []} readOnly={locked} onChange={(v) => set(Array.isArray(v) && v.length ? { assignees: v } : { clear: ['assignees'] })} />
-        <Property label={t('priority')} type="select" value={String(task.priority)} options={priorityOptions(t)} readOnly={locked} onChange={(v) => set({ priority: Number(v) })} />
-        <Property label={t('labels')} type="multi-select" value={task.labels ?? []} options={labels.map((l) => ({ value: l.id, label: l.name }))} readOnly={locked} onChange={(v) => set({ labels: v })} />
+        <Property label={t('title')} icon="text" value={task.title} readOnly={locked} onChange={(v) => String(v).trim() && set({ title: v })} />
+        <Property label={t('stage')} icon="circle" type="select" value={stage.id} options={stageOptions(stages)} readOnly={locked} onChange={(v) => void attempt(move.run({ id: task.id, stage: v }), t)} />
+        <Property label={t('assignees')} icon="users" type="people" value={task.assignees ?? []} readOnly={locked} onChange={(v) => set(Array.isArray(v) && v.length ? { assignees: v } : { clear: ['assignees'] })} />
+        <Property label={t('priority')} icon="chart" type="select" value={String(task.priority)} options={priorityOptions(t)} readOnly={locked} onChange={(v) => set({ priority: Number(v) })} />
+        <Property label={t('labels')} icon="tag" type="multi-select" value={task.labels ?? []} options={labels.map((l) => ({ value: l.id, label: l.name, color: l.color ?? undefined }))} readOnly={locked} onChange={(v) => set({ labels: v })} />
         {space.estimates ? (
-          <Property label={t('estimate')} type="select" value={task.estimate ?? ''} options={[{ value: '', label: t('none') }, ...estimates.map((e) => ({ value: e.id, label: estimateText(e, t)! }))]} readOnly={locked} onChange={(v) => set(v ? { estimate: v } : { clear: ['estimate'] })} />
+          <Property label={t('estimate')} icon="hash" type="select" value={task.estimate ?? ''} options={[{ value: '', label: t('none') }, ...estimates.map((e) => ({ value: e.id, label: estimateText(e, t)! }))]} readOnly={locked} onChange={(v) => set(v ? { estimate: v } : { clear: ['estimate'] })} />
         ) : null}
         {space.cycles ? (
-          <Property label={t('cycle')} type="select" value={task.cycle ?? ''} options={[{ value: '', label: t('noCycle') }, ...cycles.map((c) => ({ value: c.id, label: c.name }))]} readOnly={locked} onChange={(v) => set(v ? { cycle: v } : { clear: ['cycle'] })} />
+          <Property label={t('cycle')} icon="refresh" type="select" value={task.cycle ?? ''} options={[{ value: '', label: t('noCycle') }, ...cycles.map((c) => ({ value: c.id, label: c.name }))]} readOnly={locked} onChange={(v) => set(v ? { cycle: v } : { clear: ['cycle'] })} />
         ) : null}
         {space.modules ? (
-          <Property label={t('modules')} type="multi-select" value={task.modules ?? []} options={modules.map((m) => ({ value: m.id, label: m.name }))} readOnly={locked} onChange={(v) => set({ modules: v })} />
+          <Property label={t('modules')} icon="layers" type="multi-select" value={task.modules ?? []} options={modules.map((m) => ({ value: m.id, label: m.name }))} readOnly={locked} onChange={(v) => set({ modules: v })} />
         ) : null}
-        <Property label={t('start')} type="date" value={task.start ?? ''} readOnly={locked} onChange={(v) => set(v ? { start: v } : { clear: ['start'] })} />
-        <Property label={t('due')} type="date" value={task.due ?? ''} readOnly={locked} onChange={(v) => set(v ? { due: v } : { clear: ['due'] })} />
-        <Property label={t('space')} type="link" value={space.name} onPress={() => navigate(`/spaces/${space.id}`)} />
-        {detail.parent ? <Property label={t('parent')} type="link" value={detail.parent.title} onPress={() => navigate(`/tasks/${detail.parent!.id}`)} /> : null}
+        <Property label={t('start')} icon="calendar" type="date" value={task.start ?? ''} readOnly={locked} onChange={(v) => set(v ? { start: v } : { clear: ['start'] })} />
+        <Property label={t('due')} icon="clock" type="date" value={task.due ?? ''} readOnly={locked} onChange={(v) => set(v ? { due: v } : { clear: ['due'] })} />
+        <Property label={t('space')} icon="folder" type="link" value={space.name} onPress={() => navigate(`/spaces/${space.id}`)} />
+        {detail.parent ? <Property label={t('parent')} icon="arrow-left" type="link" value={detail.parent.title} onPress={() => navigate(`/tasks/${detail.parent!.id}`)} /> : null}
       </Properties>
       <Section
         title={t('description')}
