@@ -158,7 +158,8 @@ function useChips(ctx: Context) {
   const { t } = useT()
   const levels = priorityLevels(t)
   const stageById = new Map(ctx.stages.map((s) => [s.id, s]))
-  const on = (p: Prop) => shows(ctx.display, p)
+  const single: Partial<Record<GroupBy, Prop>> = { stage: 'stage', priority: 'priority', cycle: 'cycle', estimate: 'estimate' }
+  const on = (p: Prop) => shows(ctx.display, p) && single[ctx.display.by] !== p
   return (task: Task): ListItemProperty[] => {
     const stage = stageById.get(task.stage)
     const estimate = estimateText(ctx.estimates.find((e) => e.id === task.estimate), t)
@@ -248,20 +249,22 @@ export function ListLayout({ ctx, me, onColumns, onSort }: { ctx: Context; me?: 
           onToggle={(open) => setCollapsed((cur) => (open ? cur.filter((id) => id !== c.id) : [...cur, c.id]))}
           actions={c.total > c.tasks.length ? <Button size="sm" variant="ghost" onPress={() => ctx.onShowGroup(d.by, c.id)}>{t('showAll')}</Button> : null}
         >
-          <List>
-            {c.tasks.map(({ task, key }) => (
-              <ListItem
-                key={task.id}
-                caption={shows(d, 'key') ? key : undefined}
-                title={task.title}
-                properties={chips(task)}
-                selected={ctx.openId === task.id}
-                menu={edits.menu}
-                onMenuSelect={(actionId) => edits.run(task.id, actionId, task, me)}
-                onPress={() => ctx.onOpen(task.id)}
-              />
-            ))}
-          </List>
+          {c.tasks.length > 0 && (
+            <List>
+              {c.tasks.map(({ task, key }) => (
+                <ListItem
+                  key={task.id}
+                  caption={shows(d, 'key') ? key : undefined}
+                  title={task.title}
+                  properties={chips(task)}
+                  selected={ctx.openId === task.id}
+                  menu={edits.menu}
+                  onMenuSelect={(actionId) => edits.run(task.id, actionId, task, me)}
+                  onPress={() => ctx.onOpen(task.id)}
+                />
+              ))}
+            </List>
+          )}
         </Disclosure>
       ))}
     </Stack>
