@@ -269,7 +269,11 @@
     },
     "revokeAccess": {
       "effect": "write",
-      "description": "Owner only: revoke a non-owner member, remove all their key grants and require key rotation. Freeze item writes, imports and further grants until rotation completes; refused while a rotation is running."
+      "description": "Owner only: revoke a non-owner member, remove all their key grants and require key rotation. Freeze item writes, imports, grants, role changes and further revocations until the rotation completes."
+    },
+    "changeRole": {
+      "effect": "write",
+      "description": "Owner only: make a non-owner member of a shared vault an editor or a viewer, with a vault revision check. Both roles already hold the vault key, so no key changes; refused while a revocation has frozen the vault."
     },
     "saveItem": {
       "effect": "write",
@@ -334,6 +338,7 @@
       "enforcedBy": [
         "grantAccess",
         "revokeAccess",
+        "changeRole",
         "startRotation",
         "rotateItems",
         "finishRotation",
@@ -351,6 +356,7 @@
         "importItems",
         "deleteItem",
         "grantAccess",
+        "changeRole",
         "revokeAccess",
         "startRotation",
         "rotateItems",
@@ -646,6 +652,31 @@
       "given": "Revocation has frozen a vault that holds an item",
       "when": "The owner deletes the item before rotating",
       "then": "The item is gone and the vault stays frozen until the rotation completes"
+    },
+    {
+      "id": "S18",
+      "rule": "R2",
+      "expect": "refused",
+      "covers": [
+        "changeRole",
+        "saveItem"
+      ],
+      "given": "A shared vault has an editor and a viewer",
+      "when": "An editor or viewer changes a role, or the owner changes their own role, a non-member's, one in a personal vault, with an old revision or while a revocation has frozen the vault",
+      "then": "Each change is refused and nothing changes; the owner can make the editor a viewer without a new key, after which that member's writes are refused"
+    },
+    {
+      "id": "S19",
+      "rule": "R5",
+      "expect": "refused",
+      "covers": [
+        "revokeAccess",
+        "startRotation",
+        "finishRotation"
+      ],
+      "given": "The owner revoked a member of a shared vault",
+      "when": "The owner revokes another member before the rotation finishes, whether or not it has started",
+      "then": "It is refused; after finishRotation the next revocation is accepted"
     }
   ],
   "answers": {

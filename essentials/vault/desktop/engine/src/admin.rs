@@ -19,6 +19,7 @@ pub enum Act {
     Check(String),
     Add(Role),
     Remove(String),
+    Role(String, Role),
     Prepare,
     Start,
     Resume,
@@ -146,6 +147,7 @@ impl Admin {
                 None => Ok(()),
             },
             Act::Remove(person) => cx.vaults.revoke(cx.session, &vault, &person),
+            Act::Role(person, role) => cx.vaults.change_role(cx.session, &vault, &person, role),
             Act::Prepare => cx.vaults.rotation_keys(cx.session, &vault).map(|keys| {
                 cx.learn(&keys.iter().map(|k| k.person.clone()).collect::<Vec<_>>());
                 self.keys = keys;

@@ -80,6 +80,7 @@ describe.skipIf(!isOpenBaseTestRun() || !!missing)('Vault for Mac engine against
       return [r.id, [content.title, content.password]]
     }))
     expect(read).toEqual(made.items)
+    return key
   }
 
   it('unlocks, opens, pages, reads, saves, edits, refuses a stale edit, deletes and loses a revoked vault; creates, shares and rotates vaults the web opens', async () => {
@@ -112,7 +113,12 @@ describe.skipIf(!isOpenBaseTestRun() || !!missing)('Vault for Mac engine against
 
     const made = JSON.parse(readFileSync(out, 'utf8')) as { granted: Made; rotated: Made }
     expect(Object.keys(made.rotated.items)).toHaveLength(95)
-    await opened(owner, theirs, made.granted, 1, mine.publicKey)
+    const grantedKey = await opened(owner, theirs, made.granted, 1, mine.publicKey)
+    const granted = (await call(() => owner.collection('vaults').get(made.granted.id)))!
+    expect({ editors: granted.editors, viewers: granted.viewers }).toEqual({ editors: [], viewers: [theirs.personId] })
+    const keyId = crypto.randomUUID()
+    const payload = encrypt(grantedKey, { ...EMPTY, title: 'Viewer write' }, { vaultId: grantedKey.vaultId, itemId: keyId, keyVersion: 1, revision: 1 })
+    await expect(call(() => owner.action('saveItem', { vault: granted.id, expectedVersion: granted.version, keyId, keyVersion: 1, payload }))).rejects.toThrow(/permission/)
     await opened(owner, theirs, made.rotated, 2, mine.publicKey)
     const imported = JSON.parse(readFileSync(`${out}.import`, 'utf8')) as { id: string; name: string }
     const expected = (JSON.parse(readFileSync(fileURLToPath(new URL('../desktop/vectors/onepux.json', import.meta.url)), 'utf8')) as { cases: Array<{ includeArchived: boolean; vaults: Array<{ name: string; items: Array<{ content: unknown }> }> }> }).cases.find((c) => !c.includeArchived)!.vaults[0]!

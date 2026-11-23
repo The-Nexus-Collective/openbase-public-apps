@@ -524,6 +524,10 @@ impl Engine {
         self.send(Command::Manage(Act::Remove(person)));
     }
 
+    pub fn change_member_role(&self, person: String, role: MemberRole) {
+        self.send(Command::Manage(Act::Role(person, admin::wanted(role))));
+    }
+
     pub fn prepare_rotation(&self) {
         self.send(Command::Manage(Act::Prepare));
     }

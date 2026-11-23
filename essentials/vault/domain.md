@@ -1,6 +1,6 @@
 # Domain
 
-Design version 13, status: confirmed.
+Design version 14, status: confirmed.
 
 Client-encrypted personal and shared team vaults for logins and secure notes. Each person unlocks locally with their own master password. Shared vaults have an owner, editors and viewers, explicit invitations and recipient-specific encrypted key grants. The server stores encrypted names, item contents and private keys; membership, public keys, timestamps and identifiers remain visible metadata. No plaintext secret actions for the assistant. Implementation depends on the local OpenBase.one extension for secure native entry, foreground lifecycle signals and atomic record writes. Hosted validation and real-device verification remain release requirements.
 
@@ -9,9 +9,9 @@ Client-encrypted personal and shared team vaults for logins and secure notes. Ea
 - **R1** Personal vaults have only their owner; shared vault records and items are visible only to the owner and explicitly granted viewers/editors. No workspace-admin decryption override in the data or actions. Whoever can publish Vault's client code (workspace admins, builder keys with publish scope) is trusted like the platform: a malicious version could read master passwords and decrypted items at the next unlock.
   - Enforced by: vaults.access, items.access, keyGrants.access, createVault, grantAccess
 - **R2** Only the vault owner manages membership and key rotation; viewers cannot write or import items; editors cannot grant themselves membership-management powers. All writes go through actions.
-  - Enforced by: grantAccess, revokeAccess, startRotation, rotateItems, finishRotation, abortRotation, saveItem, importItems, deleteItem
+  - Enforced by: grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, abortRotation, saveItem, importItems, deleteItem
 - **R3** Writes check current revisions and key versions, including races with membership changes; rejected writes change nothing.
-  - Enforced by: saveItem, importItems, deleteItem, grantAccess, revokeAccess, startRotation, rotateItems, finishRotation
+  - Enforced by: saveItem, importItems, deleteItem, grantAccess, changeRole, revokeAccess, startRotation, rotateItems, finishRotation
 - **R4** Actions accept only strictly versioned encrypted envelopes, never plaintext credential fields, master passwords or unencrypted private keys. Envelope validation alone cannot prove encryption.
   - Enforced by: setupProfile, createVault, saveItem, importItems, grantAccess, startRotation, rotateItems, finishRotation
 - **R5** Revocation removes server access immediately and freezes item writes, imports, grants and further revocations until the owner completes a rotation. While frozen only the owner may delete an item, so an item that cannot be re-encrypted never blocks the rotation. Rotation grants the next key to exactly the remaining members, re-encrypts items in resumable batches, and finishes atomically only after every item uses the new key, then deletes old-version grants. Previously copied secrets cannot be recalled.
@@ -159,3 +159,17 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When The owner deletes the item before rotating
 - Then The item is gone and the vault stays frozen until the rotation completes
 - Covers: deleteItem
+
+### S18 (R2) - refused
+
+- Given A shared vault has an editor and a viewer
+- When An editor or viewer changes a role, or the owner changes their own role, a non-member's, one in a personal vault, with an old revision or while a revocation has frozen the vault
+- Then Each change is refused and nothing changes; the owner can make the editor a viewer without a new key, after which that member's writes are refused
+- Covers: changeRole, saveItem
+
+### S19 (R5) - refused
+
+- Given The owner revoked a member of a shared vault
+- When The owner revokes another member before the rotation finishes, whether or not it has started
+- Then It is refused; after finishRotation the next revocation is accepted
+- Covers: revokeAccess, startRotation, finishRotation

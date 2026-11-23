@@ -170,12 +170,12 @@ const grantAccess = defineAction(app, {
   ] })
 })
 const revokeAccess = defineAction(app, {
-  description: 'Owner only: revoke a member immediately and freeze writes until all remaining keys and items are rotated.', effect: 'write',
+  description: 'Owner only: revoke a member immediately and freeze writes until all remaining keys and items are rotated. Refused while the vault is frozen by an earlier revocation, until its rotation finishes.', effect: 'write',
   input: { vault: required(), expectedVersion: versionField(), recipient: required() },
 }, async (input, ctx) => {
   const vault = await vaultFor(ctx, input.vault, input.expectedVersion)
   owner(ctx, vault)
-  if (vault.pendingKeyVersion) throw new OpenBaseError(409, 'rotation_in_progress', 'Finish the running key rotation before revoking another member')
+  if (vault.rotationRequired || vault.pendingKeyVersion) throw new OpenBaseError(409, 'rotation_required', 'Finish the key rotation before removing someone else')
   if (vault.kind !== 'shared' || input.recipient === vault.owner || !memberIds(vault).includes(input.recipient)) invalid('Invalid member removal')
   const grants = await ctx.db.collection('keyGrants').list({ where: { vault: vault.id, recipient: input.recipient }, limit: 5 })
   if (!grants.length) conflict()
@@ -183,6 +183,21 @@ const revokeAccess = defineAction(app, {
     ...grants.map((grant): Operation => ({ op: 'delete', collection: 'keyGrants', id: grant.id, expectedVersion: grant.version })),
     { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: { editors: vault.editors?.filter((p) => p !== input.recipient) ?? [], viewers: vault.viewers?.filter((p) => p !== input.recipient) ?? [], rotationRequired: true } },
   ] })
+})
+const changeRole = defineAction(app, {
+  description: 'Owner only: make a member of a shared vault an editor or a viewer. Both roles already hold the vault key, so no key changes. Refused while the vault is frozen by a revocation.', effect: 'write',
+  input: { vault: required(), expectedVersion: versionField(), recipient: required(), role: f.enum(['editor', 'viewer'] as const, { required: true }) },
+}, async (input, ctx) => {
+  const vault = await vaultFor(ctx, input.vault, input.expectedVersion)
+  owner(ctx, vault)
+  if (vault.kind !== 'shared' || input.recipient === vault.owner || !memberIds(vault).includes(input.recipient)) invalid('Only members of a shared vault other than its owner have a role')
+  if (vault.rotationRequired || vault.pendingKeyVersion) throw new OpenBaseError(409, 'rotation_required', 'Rotate the vault key before changing roles')
+  const editors = (vault.editors ?? []).filter((p) => p !== input.recipient), viewers = (vault.viewers ?? []).filter((p) => p !== input.recipient)
+  ;(input.role === 'editor' ? editors : viewers).push(input.recipient)
+  const { results } = await ctx.db.atomic({ operations: [
+    { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: { editors, viewers } },
+  ] })
+  return { results: slim(results as Row[]) }
 })
 const startRotation = defineAction(app, {
   description: 'Owner only, after a revocation: begin a key rotation by granting the next vault key to exactly the remaining members. Items are then re-encrypted in batches with rotateItems and the rotation completes with finishRotation. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
@@ -276,5 +291,5 @@ const rotationStatus = defineAction(app, { description: 'Progress of a running k
   return { keyVersion: vault.keyVersion, pendingKeyVersion: pending, total, remaining: pending ? total - await ctx.db.collection('items').count({ vault: vault.id, keyVersion: pending }) : 0 }
 })
 
-export const actions = { setupProfile, getProfile, getPublicKey, createVault, listVaults, listItems, saveItem, importItems, deleteItem, grantAccess, revokeAccess, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus }
+export const actions = { setupProfile, getProfile, getPublicKey, createVault, listVaults, listItems, saveItem, importItems, deleteItem, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus }
 export default createWorker(app, { actions })

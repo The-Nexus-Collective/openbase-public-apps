@@ -235,6 +235,7 @@ fn the_mac_creates_shares_and_rotates_vaults_the_web_opens() {
     assert_eq!((key.public_key.as_str(), key.verified), (owner.as_str(), false));
 
     let granted = made(&mut vaults, &mut session, "Mac granted", &[(&seed.owner.id, Role::Editor)], 3);
+    vaults.change_role(&mut session, &granted.id, &seed.owner.id, Role::Viewer).unwrap();
     let rotated = made(&mut vaults, &mut session, "Mac rotated", &[(&seed.owner.id, Role::Editor)], 95);
     let members = |vaults: &mut Vaults<Memory>, session: &mut Session| {
         vaults.settings(session, &rotated.id).unwrap().members.into_iter().map(|m| (m.person, m.role)).collect::<Vec<_>>()

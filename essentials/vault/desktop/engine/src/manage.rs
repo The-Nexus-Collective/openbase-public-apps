@@ -8,6 +8,7 @@ use crate::session::Session;
 use crate::vaults::{Entry, Opened, VaultError, Vaults};
 
 pub const MAX_MEMBERS: usize = 20;
+const FROZEN: &str = "Removing people and changing roles is paused until the vault key rotation finishes.";
 const KEY_CHANGED: &str =
     "This person's Vault key changed since you verified it on this Mac, so Vault refused it. Ask them on a call or in person what happened.";
 
@@ -228,13 +229,28 @@ impl<S: DeviceStore> Vaults<S> {
     pub fn revoke(&mut self, session: &mut Session, vault: &str, person: &str) -> Result<(), VaultError> {
         session.touch()?;
         let record = self.owned(vault)?.held.vault.clone();
-        if record.pending_key_version.is_some() {
-            return Err(refused("Finish the running key rotation before removing someone else"));
+        if record.rotation_required || record.pending_key_version.is_some() {
+            return Err(refused(FROZEN));
         }
         if person == record.owner || !members(&record).iter().any(|m| m.person == person) {
             return Err(refused("This person is not a member of the vault"));
         }
         let outcome = self.backend.revoke_access(vault, record.version, person);
+        self.api(session, vault, outcome)
+    }
+
+    pub fn change_role(&mut self, session: &mut Session, vault: &str, person: &str, role: Role) -> Result<(), VaultError> {
+        session.touch()?;
+        let opened = self.owned(vault)?;
+        if opened.held.vault.rotation_required || opened.held.vault.pending_key_version.is_some() {
+            return Err(refused(FROZEN));
+        }
+        let record = opened.held.vault.clone();
+        let role = role.action().ok_or_else(|| refused("A vault has one owner"))?;
+        if record.kind != "shared" || person == record.owner || !members(&record).iter().any(|m| m.person == person) {
+            return Err(refused("This person is not a member of the vault"));
+        }
+        let outcome = self.backend.change_role(vault, record.version, person, role);
         self.api(session, vault, outcome)
     }
 

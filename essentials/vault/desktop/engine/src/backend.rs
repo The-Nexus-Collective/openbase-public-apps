@@ -142,6 +142,7 @@ pub trait VaultBackend: Send + Sync {
     fn relabel_vault(&self, vault: &str, expected_version: u64, encrypted_name: &str) -> Result<()>;
     fn grant_access(&self, grant: &GrantAccess) -> Result<()>;
     fn revoke_access(&self, vault: &str, expected_version: u64, recipient: &str) -> Result<()>;
+    fn change_role(&self, vault: &str, expected_version: u64, recipient: &str, role: &str) -> Result<()>;
     fn start_rotation(&self, vault: &str, expected_version: u64, key_version: u64, grants: &[NextGrant]) -> Result<()>;
     fn rotate_items(&self, vault: &str, key_version: u64, items: &[RotateItem]) -> Result<Vec<Written>>;
     fn finish_rotation(&self, vault: &str, expected_version: u64, key_version: u64, encrypted_name: &str) -> Result<()>;
@@ -249,6 +250,11 @@ impl<A: Actions> VaultBackend for Server<A> {
     fn revoke_access(&self, vault: &str, expected_version: u64, recipient: &str) -> Result<()> {
         let input = json!({ "vault": vault, "expectedVersion": expected_version, "recipient": recipient });
         self.client.action("revokeAccess", &input).map(drop)
+    }
+
+    fn change_role(&self, vault: &str, expected_version: u64, recipient: &str, role: &str) -> Result<()> {
+        let input = json!({ "vault": vault, "expectedVersion": expected_version, "recipient": recipient, "role": role });
+        self.client.action("changeRole", &input).map(drop)
     }
 
     fn start_rotation(&self, vault: &str, expected_version: u64, key_version: u64, grants: &[NextGrant]) -> Result<()> {

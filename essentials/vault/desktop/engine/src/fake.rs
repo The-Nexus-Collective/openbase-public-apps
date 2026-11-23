@@ -305,8 +305,8 @@ impl VaultBackend for Fake {
         state.calls.push("revokeAccess".into());
         let mut vault = state.vault_for(vault, Some(expected_version))?;
         state.owner(&vault)?;
-        if vault.pending_key_version.is_some() {
-            return Err(ApiError::Status(409, "Finish the running key rotation before revoking another member".into()));
+        if vault.rotation_required || vault.pending_key_version.is_some() {
+            return Err(ApiError::Status(409, "Finish the key rotation before removing someone else".into()));
         }
         if vault.kind != "shared" || recipient == vault.owner || !member(&vault, recipient) {
             return Err(invalid("Invalid member removal"));
@@ -319,6 +319,30 @@ impl VaultBackend for Fake {
             *list = Some(list.take().unwrap_or_default().into_iter().filter(|p| p != recipient).collect());
         }
         vault.rotation_required = true;
+        state.touch(&vault);
+        Ok(())
+    }
+
+    fn change_role(&self, vault: &str, expected_version: u64, recipient: &str, role: &str) -> Result<()> {
+        let mut state = self.state();
+        state.calls.push("changeRole".into());
+        let mut vault = state.vault_for(vault, Some(expected_version))?;
+        state.owner(&vault)?;
+        if vault.kind != "shared" || recipient == vault.owner || !member(&vault, recipient) {
+            return Err(invalid("Only members of a shared vault other than its owner have a role"));
+        }
+        if vault.rotation_required || vault.pending_key_version.is_some() {
+            return Err(ApiError::Status(409, "Rotate the vault key before changing roles".into()));
+        }
+        for list in [&mut vault.editors, &mut vault.viewers] {
+            *list = Some(list.take().unwrap_or_default().into_iter().filter(|p| p != recipient).collect());
+        }
+        let list = match role {
+            "editor" => &mut vault.editors,
+            "viewer" => &mut vault.viewers,
+            _ => return Err(invalid("Invalid role")),
+        };
+        list.get_or_insert_with(Vec::new).push(recipient.into());
         state.touch(&vault);
         Ok(())
     }

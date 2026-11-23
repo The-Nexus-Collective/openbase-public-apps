@@ -128,12 +128,29 @@ struct VaultSettingsSheet: View {
                                 Image(systemName: "person.crop.circle").foregroundStyle(.secondary)
                                 Text(member.me ? "\(member.name) (you)" : member.name).lineLimit(1)
                                 Spacer()
-                                Text(role(member.role)).foregroundStyle(.secondary)
-                                if view.owner && member.role != .owner && !pending {
+                                if view.owner && member.role != .owner {
+                                    Picker("Access", selection: Binding(
+                                        get: { member.role },
+                                        set: { model.engine.changeMemberRole(person: member.id, role: $0) }
+                                    )) {
+                                        Text("Can view").tag(MemberRole.viewer)
+                                        Text("Can edit").tag(MemberRole.editor)
+                                    }
+                                    .labelsHidden()
+                                    .fixedSize()
+                                    .disabled(!settled || view.busy)
                                     Button("Remove", role: .destructive) { removing = member }
                                         .buttonStyle(.borderless)
+                                        .disabled(!settled || view.busy)
+                                } else {
+                                    Text(role(member.role)).foregroundStyle(.secondary)
                                 }
                             }
+                        }
+                        if view.owner && !settled {
+                            Label("Removing people and changing roles is paused until the vault key rotation finishes.", systemImage: "pause.circle")
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     if view.owner && settled && view.members.count < 20 {
@@ -165,11 +182,6 @@ struct VaultSettingsSheet: View {
         } message: {
             Text("They lose access right away. Changes to the vault are paused until you rotate its key, so they can't read anything added later. Secrets they already copied can't be recalled.")
         }
-    }
-
-    private var pending: Bool {
-        if case .pending = view.rotation { return true }
-        return false
     }
 
     private func reset() {
