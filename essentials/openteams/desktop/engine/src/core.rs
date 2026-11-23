@@ -64,6 +64,10 @@ pub enum Command {
     Open(String),
     OpenThread(String),
     CloseThread,
+    /// Back to the place the main pane showed before.
+    Back,
+    /// Forward again after going back.
+    Forward,
     Older(bool),
     Newer(bool),
     AtBottom(bool, bool),
@@ -466,6 +470,9 @@ impl Core {
             Input::Refreshed(Err(e)) => log::info!("workspaces not refreshed: {e}"),
             Input::Quit => {}
         }
+        for space in self.spaces.values_mut() {
+            space.visited();
+        }
     }
 
     fn say(&mut self, text: String) {
@@ -831,6 +838,8 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
             space.assistant_make_room(true);
         }
         Command::CloseThread => space.close_thread(),
+        Command::Back => space.go(true),
+        Command::Forward => space.go(false),
         Command::Older(thread) => space.page_older(thread),
         Command::Newer(thread) => space.page_newer(thread),
         Command::AtBottom(thread, at) => space.at_bottom(thread, at),
@@ -881,7 +890,11 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) {
         v.assistant = space.assistant_view();
     }
     if dirty & SIDEBAR != 0 {
-        v.sidebar = view::sidebar(&ctx, &space.name, space.open.as_deref());
+        v.sidebar = SidebarView {
+            can_go_back: space.history.can_go_back(),
+            can_go_forward: space.history.can_go_forward(),
+            ..view::sidebar(&ctx, &space.name, space.open.as_deref())
+        };
     }
     if dirty & MAIN != 0 {
         v.main = space.conversation(false);

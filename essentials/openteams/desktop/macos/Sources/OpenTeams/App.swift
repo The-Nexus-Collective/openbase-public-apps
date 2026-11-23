@@ -12,11 +12,18 @@ struct OpenTeamsApp: App {
                 .environment(model)
                 .frame(minWidth: 820, minHeight: 520)
         }
-        .windowToolbarStyle(.unified(showsTitle: true))
+        .windowToolbarStyle(.unifiedCompact(showsTitle: true))
         .defaultSize(width: 1280, height: 820)
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandMenu(L("Go")) {
+                Button(L("Back")) { model.engine.goBack() }
+                    .keyboardShortcut("[", modifiers: .command)
+                    .disabled(!model.sidebar.canGoBack)
+                Button(L("Forward")) { model.engine.goForward() }
+                    .keyboardShortcut("]", modifiers: .command)
+                    .disabled(!model.sidebar.canGoForward)
+                Divider()
                 Button(L("Switch to …")) { withAnimation(.snappy(duration: 0.18)) { model.switcher.toggle() } }
                     .keyboardShortcut("k", modifiers: .command)
                 Button(L("Search")) { NotificationCenter.default.post(name: .focusSearch, object: nil) }

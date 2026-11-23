@@ -130,7 +130,7 @@ struct AssistantChatPane: View {
                 .id(a.chat.id ?? "new")
             AssistantInput(chat: a.chat, beside: beside)
         }
-        .background(.background)
+        .background(.page)
         .navigationTitle(beside ? "" : a.chat.title)
     }
 
@@ -387,7 +387,7 @@ struct AssistantInput: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(.page, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(focused ? Color.accentColor.opacity(0.7) : Color.secondary.opacity(0.35), lineWidth: focused ? 1.5 : 1))
         .padding(.horizontal, beside ? 12 : 16)
         .padding(.vertical, 10)
@@ -459,7 +459,7 @@ struct AssistantAllChats: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .background(.background)
+        .background(.page)
         .navigationTitle(L("Chats"))
         .onChange(of: query) { _, q in
             Task {

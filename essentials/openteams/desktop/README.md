@@ -28,6 +28,10 @@ again and redraws the rows whose content changed.
   keeps its own connection, so switching is instant and badges stay current in the background.
 - **Sidebar**: starred, channels, direct messages, unread in bold with counts; a context menu
   stars, mutes and leaves. *Neuer Kanal*, *Direktnachricht* and *Kanäle durchsuchen* open dialogs.
+- **Back and forward** (⌘[ and ⌘] / Alt+← and Alt+→, and the arrows in the toolbar or title bar)
+  through what the main pane showed, as in a browser: conversations and chats with the assistant,
+  the last 50 of each workspace since the program started. Opening something else after going
+  back ends the way forward. A thread or the assistant beside a conversation is not a step.
 - **Conversation**: messages grouped by sender and time, day dividers, a *Neu* line at the first
   unread message, mentions, links with their previews, code, files, reactions (quick ones or the
   emoji picker), edit, delete, pin, a hover toolbar. The composer suggests people after `@`; Enter
@@ -107,7 +111,7 @@ workspace and its tour stay in German, and so do its screenshots.
 
 | Path | What |
 |---|---|
-| `engine/` | The `openteams-engine` crate: `lib.rs` (the UniFFI surface), `core.rs` (the engine thread, accounts), `space.rs` (one workspace), `conv.rs` (the message window), `view.rs` (what the apps draw), `store.rs` (SQLite), `outbox.rs`, `backend.rs` (the app's routes), `demo.rs` (a sample workspace). |
+| `engine/` | The `openteams-engine` crate: `lib.rs` (the UniFFI surface), `core.rs` (the engine thread, accounts), `space.rs` (one workspace), `conv.rs` (the message window), `history.rs` (back and forward), `view.rs` (what the apps draw), `store.rs` (SQLite), `outbox.rs`, `backend.rs` (the app's routes), `demo.rs` (a sample workspace). |
 | `macos/` | The macOS app (Swift package). `build.sh` generates `Sources/OpenTeams/Engine/` and the FFI header. |
 | `windows/` | The Windows app (`OpenTeams.csproj`). `build.sh` generates `Engine/` with uniffi-bindgen-cs. |
 | `../ios/` | The iPhone and iPad app and its share extension (`project.yml` for XcodeGen). Its own `build.sh` generates `Engine/` (the engine as an XCFramework, its Swift bindings) and the Xcode project. |

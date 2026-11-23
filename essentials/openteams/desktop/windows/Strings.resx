@@ -21,6 +21,8 @@
   <data name="Ask %@ about this conversation (Ctrl+J)" xml:space="preserve"><value>Ask %@ about this conversation (Ctrl+J)</value></data>
   <data name="Assistant beside the conversation" xml:space="preserve"><value>Assistant beside the conversation</value></data>
   <data name="Attach" xml:space="preserve"><value>Attach</value></data>
+  <data name="Back (Alt+←)" xml:space="preserve"><value>Back (Alt+←)</value></data>
+  <data name="Back / forward" xml:space="preserve"><value>Back / forward</value></data>
   <data name="Bold (Ctrl+B)" xml:space="preserve"><value>Bold (Ctrl+B)</value></data>
   <data name="Browse channels" xml:space="preserve"><value>Browse channels</value></data>
   <data name="Browse channels …" xml:space="preserve"><value>Browse channels …</value></data>
@@ -52,6 +54,7 @@
   <data name="Edit your last message" xml:space="preserve"><value>Edit your last message</value></data>
   <data name="Emoji" xml:space="preserve"><value>Emoji</value></data>
   <data name="Formatting" xml:space="preserve"><value>Formatting</value></data>
+  <data name="Forward (Alt+→)" xml:space="preserve"><value>Forward (Alt+→)</value></data>
   <data name="Hide chats" xml:space="preserve"><value>Hide chats</value></data>
   <data name="Image %@" xml:space="preserve"><value>Image %@</value></data>
   <data name="Italic (Ctrl+I)" xml:space="preserve"><value>Italic (Ctrl+I)</value></data>

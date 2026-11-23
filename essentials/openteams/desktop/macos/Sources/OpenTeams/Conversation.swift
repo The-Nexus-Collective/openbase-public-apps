@@ -29,7 +29,7 @@ struct ConversationPane: View {
                 ContentUnavailableView(L("No conversation open"), systemImage: "bubble.left.and.bubble.right", description: Text(L("Pick a channel or direct message on the left.")))
             }
         }
-        .background(.background)
+        .background(.page)
         .onReceive(NotificationCenter.default.publisher(for: .tourPeople)) { _ in peopleShown.toggle() }
     }
 
@@ -228,6 +228,7 @@ struct ThreadPane: View {
                 MessageList(conv: thread, thread: true)
                 Composer(thread: true, placeholder: thread.placeholder, channel: thread.channel, typing: thread.typing, lastMine: thread.lastMine, attachments: thread.attachments, commands: thread.commands)
             }
+            .background(.page)
         } else {
             Color.clear
         }
@@ -438,7 +439,7 @@ struct DayDivider: View {
                 .fixedSize()
                 .padding(.horizontal, 10)
                 .padding(.vertical, 3)
-                .background(.background, in: Capsule())
+                .background(.page, in: Capsule())
                 .overlay(Capsule().strokeBorder(.separator))
             VStack { Divider() }
         }
@@ -851,7 +852,7 @@ struct EditBox: View {
                 .textFieldStyle(.plain)
                 .lineLimit(1...12)
                 .padding(8)
-                .background(.background, in: RoundedRectangle(cornerRadius: 8))
+                .background(.page, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor))
                 .focused($focused)
                 .onKeyPress(.escape) { cancel(); return .handled }

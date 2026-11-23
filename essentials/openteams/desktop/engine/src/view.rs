@@ -92,6 +92,10 @@ pub struct SidebarView {
     pub sections: Vec<SectionView>,
     pub selected: Option<String>,
     pub loaded: bool,
+    /// There is a place in the main pane to go back to.
+    pub can_go_back: bool,
+    /// The person went back and can go forward again.
+    pub can_go_forward: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -638,7 +642,7 @@ pub fn sidebar(ctx: &Ctx, workspace: &str, selected: Option<&str>) -> SidebarVie
         .filter(|(id, _, rows)| *id != "starred" || !rows.is_empty())
         .map(|(id, title, rows)| SectionView { id: id.into(), title: title.into(), rows: rows.iter().map(row).collect() })
         .collect();
-    SidebarView { workspace: workspace.to_string(), sections, selected: selected.map(str::to_string), loaded: true }
+    SidebarView { workspace: workspace.to_string(), sections, selected: selected.map(str::to_string), loaded: true, ..Default::default() }
 }
 
 pub fn typing(ctx: &Ctx, typing: &[String]) -> Option<String> {

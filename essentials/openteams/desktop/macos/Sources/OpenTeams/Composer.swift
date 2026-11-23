@@ -110,7 +110,7 @@ struct Composer: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 6)
             }
-            .background(.background, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(.page, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(

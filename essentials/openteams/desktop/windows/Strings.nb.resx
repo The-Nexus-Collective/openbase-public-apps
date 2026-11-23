@@ -21,6 +21,8 @@
   <data name="Ask %@ about this conversation (Ctrl+J)" xml:space="preserve"><value>Spør %@ om denne samtalen (Ctrl+J)</value></data>
   <data name="Assistant beside the conversation" xml:space="preserve"><value>Assistent ved siden av samtalen</value></data>
   <data name="Attach" xml:space="preserve"><value>Legg ved</value></data>
+  <data name="Back (Alt+←)" xml:space="preserve"><value>Tilbake (Alt+←)</value></data>
+  <data name="Back / forward" xml:space="preserve"><value>Tilbake / frem</value></data>
   <data name="Bold (Ctrl+B)" xml:space="preserve"><value>Fet (Ctrl+B)</value></data>
   <data name="Browse channels" xml:space="preserve"><value>Bla gjennom kanaler</value></data>
   <data name="Browse channels …" xml:space="preserve"><value>Bla gjennom kanaler …</value></data>
@@ -52,6 +54,7 @@
   <data name="Edit your last message" xml:space="preserve"><value>Rediger din siste melding</value></data>
   <data name="Emoji" xml:space="preserve"><value>Emoji</value></data>
   <data name="Formatting" xml:space="preserve"><value>Formatering</value></data>
+  <data name="Forward (Alt+→)" xml:space="preserve"><value>Frem (Alt+→)</value></data>
   <data name="Hide chats" xml:space="preserve"><value>Skjul chatter</value></data>
   <data name="Image %@" xml:space="preserve"><value>Bilde %@</value></data>
   <data name="Italic (Ctrl+I)" xml:space="preserve"><value>Kursiv (Ctrl+I)</value></data>

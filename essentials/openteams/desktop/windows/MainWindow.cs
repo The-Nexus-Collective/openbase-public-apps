@@ -41,6 +41,9 @@ internal sealed partial class MainWindow : Window
     private AssistantPlace shownPlace = AssistantPlace.Hidden;
     private readonly TextBlock threadTopic = new() { FontSize = 12 };
     private readonly AutoSuggestBox search = new() { PlaceholderText = L("Search (Ctrl+F)"), Width = 440, HorizontalAlignment = HorizontalAlignment.Center, QueryIcon = new SymbolIcon(Symbol.Find), UpdateTextOnSelect = false, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button backButton = Ui.IconButton("\uE72B", L("Back (Alt+←)"), () => { });
+    private readonly Button forwardButton = Ui.IconButton("\uE72A", L("Forward (Alt+→)"), () => { });
+    private readonly StackPanel history = new() { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
     private readonly InfoBar notice = new() { IsClosable = true, Severity = InfoBarSeverity.Informational, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(24) };
     private readonly InfoBar banner = new() { IsClosable = false, Severity = InfoBarSeverity.Warning, Margin = new Thickness(16, 8, 16, 0) };
     private readonly Button signInButton = new() { Content = L("Sign in with Openbase"), MinWidth = 240, HorizontalAlignment = HorizontalAlignment.Center };
@@ -106,6 +109,8 @@ internal sealed partial class MainWindow : Window
 
         Accelerator(VirtualKey.K, VirtualKeyModifiers.Control, Switch);
         Accelerator(VirtualKey.F, VirtualKeyModifiers.Control, () => search.Focus(FocusState.Programmatic));
+        Accelerator(VirtualKey.Left, VirtualKeyModifiers.Menu, () => model.Engine.GoBack());
+        Accelerator(VirtualKey.Right, VirtualKeyModifiers.Menu, () => model.Engine.GoForward());
         Accelerator(VirtualKey.Up, VirtualKeyModifiers.Menu, () => model.Move(-1));
         Accelerator(VirtualKey.Down, VirtualKeyModifiers.Menu, () => model.Move(1));
         Accelerator(VirtualKey.Up, VirtualKeyModifiers.Menu | VirtualKeyModifiers.Shift, () => model.Move(-1, true));
@@ -121,6 +126,7 @@ internal sealed partial class MainWindow : Window
     [
         (KeyNames("Ctrl+K"), L("Switch to a conversation")),
         (KeyNames("Ctrl+F"), L("Search")),
+        ("Alt+← / Alt+→", L("Back / forward")),
         ("Alt+↑ / Alt+↓", L("Previous / next conversation")),
         (KeyNames("Alt+Shift+↑ / ↓"), L("Previous / next unread conversation")),
         ("Enter", L("Send")),
@@ -182,7 +188,7 @@ internal sealed partial class MainWindow : Window
 
     private void BuildShell()
     {
-        shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
+        shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
         shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         var titleBar = new Grid();
@@ -190,15 +196,26 @@ internal sealed partial class MainWindow : Window
         var iconPath = Path.Combine(AppContext.BaseDirectory, "openteams.ico");
         if (File.Exists(iconPath)) brand.Children.Add(new Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(iconPath)), Width = 16, Height = 16 });
         brand.Children.Add(new TextBlock { Text = "OpenTeams", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = Ui.Secondary });
+        backButton.Click += (_, _) => model.Engine.GoBack();
+        forwardButton.Click += (_, _) => model.Engine.GoForward();
+        foreach (var b in new[] { backButton, forwardButton })
+        {
+            // Nothing to go to: only the arrow fades, no box behind it.
+            b.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Colors.Transparent);
+            history.Children.Add(b);
+        }
+        brand.Children.Add(history);
         titleBar.Children.Add(brand);
         titleBar.Children.Add(search);
         shell.Children.Add(titleBar);
         SetTitleBar(titleBar);
         search.SizeChanged += (_, _) => Passthrough();
-        // Centred on the window; narrower where it would reach the name or the window buttons.
+        history.SizeChanged += (_, _) => Passthrough();
+        // Centred on the window; narrower where it would reach the name with back and forward, or
+        // the window buttons.
         titleBar.SizeChanged += (_, e) =>
         {
-            search.Width = Math.Clamp(e.NewSize.Width - 2 * 160, 200, 480);
+            search.Width = Math.Clamp(e.NewSize.Width - 2 * 200, 200, 480);
             Passthrough();
         };
         search.TextChanged += SearchTyped;
@@ -359,14 +376,18 @@ internal sealed partial class MainWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint hwnd);
 
-    /// The search box sits in the title bar; without this, its clicks would drag the window.
+    /// The search box and back and forward sit in the title bar; without this, their clicks would
+    /// drag the window.
     private void Passthrough()
     {
         if (root.XamlRoot is not XamlRoot xaml || search.ActualWidth <= 0) return;
         var scale = xaml.RasterizationScale;
-        var bounds = search.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, search.ActualWidth, search.ActualHeight));
-        var rect = new RectInt32((int)(bounds.X * scale), (int)(bounds.Y * scale), (int)(bounds.Width * scale), (int)(bounds.Height * scale));
-        Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, [rect]);
+        RectInt32 Area(FrameworkElement e)
+        {
+            var bounds = e.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, e.ActualWidth, e.ActualHeight));
+            return new RectInt32((int)(bounds.X * scale), (int)(bounds.Y * scale), (int)(bounds.Width * scale), (int)(bounds.Height * scale));
+        }
+        Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, [Area(search), Area(history)]);
     }
 
     private Microsoft.UI.Composition.CompositionAnimationGroup Slide(bool show)
@@ -513,6 +534,8 @@ internal sealed partial class MainWindow : Window
     {
         var s = model.Sidebar;
         workspaceName.Text = s.Workspace;
+        backButton.IsEnabled = s.CanGoBack;
+        forwardButton.IsEnabled = s.CanGoForward;
         var assistant = AssistantRows();
         var shape = string.Join('|', s.Sections.Select(x => x.Id + ":" + string.Join(',', x.Rows.Select(r => r.Id)))) + "|a:" + string.Join(',', assistant.Select(a => a.Tag));
         selecting = true;

@@ -408,3 +408,39 @@ fn chats_with_the_assistant_are_found_by_what_was_said() {
     let found = until(&engine, &rx, "a chat", |e| Some(e.assistant()).filter(|a| !a.searching && a.query == "tastatur"));
     assert_eq!(found.found.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), ["Barrierefreiheit vor dem Release"]);
 }
+
+#[test]
+fn back_and_forward_lead_through_the_places_of_the_main_pane() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the assistant's chats", |e| Some(e.assistant()).filter(|a| a.available && !a.chats.is_empty()));
+    let start = until(&engine, &rx, "the first conversation", |e| Some(e.sidebar()).filter(|s| s.loaded && s.selected.is_some()));
+    let first = start.selected.clone().unwrap();
+    assert!(!start.can_go_back && !start.can_go_forward, "nowhere to go at the start");
+    // Waits for the conversation in front together with where back and forward lead from it.
+    let at = |id: &str, back: bool, forward: bool, what: &str| {
+        until(&engine, &rx, what, |e| {
+            Some(e.sidebar()).filter(|s| s.selected.as_deref() == Some(id) && (s.can_go_back, s.can_go_forward) == (back, forward))
+        });
+    };
+
+    engine.open(demo::BUSY.into());
+    engine.open("d-dana".into());
+    engine.go_back();
+    at(demo::BUSY, true, true, "back in the busy channel");
+    engine.go_back();
+    at(&first, false, true, "back at the start");
+    engine.go_back();
+    engine.go_forward();
+    at(demo::BUSY, true, true, "forward again, after a back that led nowhere");
+    engine.open(first.clone());
+    at(&first, true, false, "opening a conversation ends the way forward");
+
+    engine.open_assistant(None);
+    until(&engine, &rx, "the assistant in the main pane", |e| Some(e.assistant()).filter(|a| a.place == view::AssistantPlace::Chat));
+    engine.go_back();
+    until(&engine, &rx, "the conversation again", |e| Some(e.assistant()).filter(|a| a.place == view::AssistantPlace::Hidden));
+    at(&first, true, true, "the conversation the assistant was opened from");
+    engine.go_forward();
+    let chat = until(&engine, &rx, "the chat again", |e| Some(e.assistant()).filter(|a| a.place == view::AssistantPlace::Chat));
+    assert!(chat.chats[0].selected, "the same chat with the assistant");
+}

@@ -35,6 +35,17 @@ struct WorkspacePane: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .navigation) {
+                ControlGroup {
+                    Button { model.engine.goBack() } label: { Label(L("Back"), systemImage: "chevron.left") }
+                        .help(L("Back"))
+                        .disabled(!model.sidebar.canGoBack)
+                    Button { model.engine.goForward() } label: { Label(L("Forward"), systemImage: "chevron.right") }
+                        .help(L("Forward"))
+                        .disabled(!model.sidebar.canGoForward)
+                }
+                .controlGroupStyle(.navigation)
+            }
             ToolbarItem(placement: .principal) { SearchField() }
         }
         .sheet(isPresented: $model.shortcuts) { ShortcutsSheet() }
@@ -74,6 +85,7 @@ struct ShortcutsSheet: View {
     private let keys: [(String, String)] = [
         ("⌘K", L("Switch to a conversation")),
         ("⌘F", L("Search")),
+        ("⌘[  ⌘]", L("Back / forward")),
         ("⌥↑  ⌥↓", L("Previous / next conversation")),
         ("⌥⇧↑  ⌥⇧↓", L("Previous / next unread conversation")),
         ("↩", L("Send")),

@@ -15,6 +15,8 @@
 "Ask %@ about this conversation (⌘J)" = "%@ zu diesem Gespräch fragen (⌘J)";
 "Assistant beside the conversation" = "Assistent neben dem Gespräch";
 "Attach" = "Anhängen";
+"Back" = "Zurück";
+"Back / forward" = "Zurück / vorwärts";
 "Bold (⌘B)" = "Fett (⌘B)";
 "Browse channels" = "Kanäle durchsuchen";
 "Browse channels …" = "Kanäle durchsuchen …";
@@ -43,6 +45,7 @@
 "Edit" = "Bearbeiten";
 "Emoji" = "Emoji";
 "Filter" = "Filtern";
+"Forward" = "Vorwärts";
 "Go" = "Gehe zu";
 "Hide chats" = "Chats ausblenden";
 "Hide formatting" = "Formatierung ausblenden";

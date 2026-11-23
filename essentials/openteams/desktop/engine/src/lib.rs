@@ -20,6 +20,7 @@ mod conv;
 mod core;
 pub mod demo;
 pub mod format;
+mod history;
 mod lang;
 pub mod model;
 mod outbox;
@@ -311,6 +312,18 @@ impl Engine {
 
     pub fn open(&self, channel: String) {
         self.send(Command::Open(channel));
+    }
+
+    /// Shows what the main pane showed before: the conversation or the chat with the assistant
+    /// the person came from. Each workspace keeps its own way back; see `SidebarView` for
+    /// whether there is one.
+    pub fn go_back(&self) {
+        self.send(Command::Back);
+    }
+
+    /// Forward again after going back, until the person opens something else.
+    pub fn go_forward(&self) {
+        self.send(Command::Forward);
     }
 
     pub fn open_thread(&self, message: String) {

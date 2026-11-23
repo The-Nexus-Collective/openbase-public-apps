@@ -203,6 +203,12 @@ extension Color {
     }
 }
 
+extension ShapeStyle where Self == Color {
+    /// What messages are read and written on. The system's own background takes on the colour of
+    /// the desktop picture in dark mode, which greys it under the text; this one does not.
+    static var page: Color { Color(nsColor: .textBackgroundColor) }
+}
+
 extension MessageView {
     var pending: Bool {
         if case .delivered = delivery { return false }

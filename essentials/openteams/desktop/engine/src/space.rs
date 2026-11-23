@@ -16,6 +16,7 @@ use crate::assistant::{Assistant, AssistantReply};
 use crate::backend::{Backend, why};
 use crate::conv::{Conv, Load};
 use crate::core::Input;
+use crate::history::History;
 use crate::model::{self, BrowseRow, ChannelDetail, Extras, FileRef, Found, Meeting, Message, Sidebar};
 use crate::outbox::{self, ConvKey, Draft, Pending, Saved, State, Upload};
 use crate::slack::{self, Ephemeral, FormRow, SlackApp, Slash};
@@ -226,6 +227,8 @@ pub struct Space {
     faces_failed: HashSet<String>,
     pub alerts: Vec<AlertView>,
     pub assistant: Assistant,
+    /// Where the person has been in the main pane, for back and forward.
+    pub history: History,
     alerted: HashSet<String>,
     /// The window is in front and shows this workspace.
     in_front: bool,
@@ -309,6 +312,7 @@ impl Space {
             faces_failed: HashSet::new(),
             alerts: Vec::new(),
             assistant: Assistant::default(),
+            history: History::default(),
             alerted: HashSet::new(),
             in_front: false,
             dirty: ALL,
