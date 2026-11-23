@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Dialog, EmptyState, Form, Menu, notify, Page, Progress, Stack, Text, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
@@ -6,7 +6,7 @@ import type { ChannelDetail, Meeting, Thread } from '../../shared/teams'
 import { Chat } from '../components/chat'
 import { DetailsDialog } from '../components/details'
 import { useT, type T } from '../i18n'
-import { errorText, inConversation, useChannel, useSidebar, useTitle } from '../teams'
+import { errorText, inConversation, rememberOpen, useChannel, useSidebar, useTitle } from '../teams'
 
 function NotFound({ t }: { t: T }) {
   const navigate = useNavigate()
@@ -40,6 +40,10 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
   const [joinUrl, setJoinUrl] = useState<string | null>(null)
 
   const c = channel.data
+  const openId = c?.member ? c.id : null
+  useEffect(() => {
+    if (openId) rememberOpen(openId)
+  }, [openId])
   if (channel.error && !c) return <NotFound t={t} />
   if (!c) return <Page title={t('loading')} icon="hash" width="full"><Progress label={t('loading')} /></Page>
 
@@ -95,7 +99,10 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
     else if (choice === 'mute') void run(settings.run({ channel: c.id, muted: !c.muted }))
     else if (choice.startsWith('notify:')) void run(settings.run({ channel: c.id, notify: choice.slice(7) }))
     else if (choice === 'archive') void run(archive.run({ id: c.id, archived: !c.archived }))
-    else if (choice === 'leave') void run(leave.run({ id: c.id })).then(() => navigate('/'))
+    else if (choice === 'leave') void run(leave.run({ id: c.id })).then(() => {
+      rememberOpen(null)
+      navigate('/')
+    })
   }
 
   const actions = (

@@ -239,6 +239,14 @@ const de = {
   directMessage: 'Direktnachricht',
   channel: 'Kanal',
   slackImport: 'Slack-Import',
+  catchUp: 'Aufholen',
+  allRead: 'Alles gelesen',
+  newCount: '{count} neu',
+  mentionsTile: 'Erwähnungen',
+  noneNew: 'Nichts Neues',
+  browseShort: 'Durchsuchen',
+  newMessage: 'Neue Nachricht',
+  unreadSection: 'Ungelesen',
 }
 
 type Key = keyof typeof de
@@ -482,6 +490,14 @@ const en: Record<Key, string> = {
   directMessage: 'Direct message',
   channel: 'Channel',
   slackImport: 'Slack import',
+  catchUp: 'Catch up',
+  allRead: 'All read',
+  newCount: '{count} new',
+  mentionsTile: 'Mentions',
+  noneNew: 'None new',
+  browseShort: 'Browse',
+  newMessage: 'New message',
+  unreadSection: 'Unread',
 }
 
 const pl: Record<Key, string> = {
@@ -723,6 +739,14 @@ const pl: Record<Key, string> = {
   directMessage: 'Wiadomość bezpośrednia',
   channel: 'Kanał',
   slackImport: 'Import ze Slacka',
+  catchUp: 'Nadrób zaległości',
+  allRead: 'Wszystko przeczytane',
+  newCount: '{count} nowe',
+  mentionsTile: 'Wzmianki',
+  noneNew: 'Brak nowych',
+  browseShort: 'Przeglądaj',
+  newMessage: 'Nowa wiadomość',
+  unreadSection: 'Nieprzeczytane',
 }
 
 const nb: Record<Key, string> = {
@@ -964,6 +988,14 @@ const nb: Record<Key, string> = {
   directMessage: 'Direktemelding',
   channel: 'Kanal',
   slackImport: 'Slack-import',
+  catchUp: 'Ta igjen',
+  allRead: 'Alt lest',
+  newCount: '{count} nye',
+  mentionsTile: 'Omtaler',
+  noneNew: 'Ingen nye',
+  browseShort: 'Bla gjennom',
+  newMessage: 'Ny melding',
+  unreadSection: 'Ulest',
 }
 
 const dictionaries: Record<Language, Record<Key, string>> = { en, de, pl, nb }

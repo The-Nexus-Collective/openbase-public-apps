@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react'
 import type { LiveChange } from '@openbase/app-sdk/client'
 import { useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import type { ConversationMessage, MenuEntry } from '@openbase/app-sdk/ui'
+import { deviceStore, type ConversationMessage, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import { isSystemEvent, systemText } from '../shared/system'
 import { cardsOf, type ChannelDetail, type ChannelRow, type Extras, type MessageRecord, type Sidebar } from '../shared/teams'
@@ -33,6 +33,32 @@ export function useChannel(id: string | null) {
     collections: ['channels', 'memberships', 'states', 'unread', 'messages', 'attachments'],
     touches: inConversation(id),
   })
+}
+
+const LAST_OPEN = 'lastOpen'
+
+export function rememberOpen(id: string | null): void {
+  void deviceStore.set(LAST_OPEN, id)
+}
+
+export function lastOpen(): Promise<string | null> {
+  return deviceStore.get(LAST_OPEN)
+}
+
+/** Where a computer starts, as the desktop program does: the conversation open last on this device, else the first channel. */
+export function startConversation(s: Sidebar, last: string | null): string | null {
+  if (last && [...s.starred, ...s.channels, ...s.direct].some((c) => c.id === last)) return last
+  return (s.channels[0] ?? s.starred[0] ?? s.direct[0])?.id ?? null
+}
+
+/** The time of the newest message: the hour today, the weekday this week, the date before. */
+export function lastActivity(at: string | null, locale: string, now = new Date()): string | undefined {
+  if (!at) return undefined
+  const d = new Date(at)
+  if (Number.isNaN(d.getTime())) return undefined
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+  if (now.getTime() - d.getTime() < 6 * 86_400_000) return d.toLocaleDateString(locale, { weekday: 'short' })
+  return d.toLocaleDateString(locale, { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })
 }
 
 /** What a conversation is called: `#name` for a channel, the other people for a direct message. */

@@ -1,47 +1,125 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAction, useClient, useCollection, useMe, useReadAction, useSearch } from '@openbase/app-sdk/react'
 import { snippetMarkdown, type AppNotification } from '@openbase/app-sdk'
-import { Button, Dialog, EmptyState, Filter, FilterBar, Form, List, ListItem, notify, Page, PeopleField, Progress, RichText, Stack, Switch, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Button, Card, Dialog, EmptyState, Filter, FilterBar, Form, Grid, Icon, List, ListItem, notify, Page, PeopleField, Progress, RichText, Section, Stack, Switch, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { type BrowseRow, type MessageRecord, plainText } from '../../shared/teams'
+import { type BrowseRow, type ChannelRow, type MessageRecord, plainText, type Sidebar } from '../../shared/teams'
 import { useT } from '../i18n'
 import { useActivity } from '../activity'
-import { errorText, useSidebar, useTitle } from '../teams'
+import { errorText, lastActivity, lastOpen, startConversation, useSidebar, useTitle } from '../teams'
 
+/**
+ * On a computer the start is a conversation, as in the desktop program: the
+ * one open last on this device, else the first channel. On a phone it is the
+ * home of the iPhone app: shortcuts, what is unread, then the sections.
+ */
 export function HomePage() {
   const { t } = useT()
   const navigate = useNavigate()
+  const phone = useShellContext().formFactor === 'phone'
   const sidebar = useSidebar().data
-  const title = useTitle()
-  const recent = sidebar ? [...sidebar.starred, ...sidebar.channels, ...sidebar.direct].sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '')).slice(0, 12) : []
-  return (
-    <Page title={t('appName')} icon="message">
-      {!sidebar ? (
-        <Progress label={t('loading')} />
-      ) : recent.length ? (
-        <List>
-          {recent.map((c) => (
-            <ListItem
-              key={c.id}
-              title={title(c, t)}
-              {...(c.topic ? { subtitle: c.topic } : {})}
-              {...(c.kind === 'direct' ? (c.people.length === 1 ? { person: c.people[0] } : c.people.length ? { people: c.people } : { icon: 'code' }) : { icon: c.public ? 'hash' : 'lock' })}
-              {...(c.mentions || (c.kind === 'direct' && c.unread) ? { badge: c.kind === 'direct' ? c.unread : c.mentions } : {})}
-              unread={c.unread > 0}
-              quiet={c.muted}
-              onPress={() => navigate(`/c/${c.id}`)}
-            />
-          ))}
-        </List>
-      ) : (
+  const [empty, setEmpty] = useState(false)
+  const loaded = Boolean(sidebar)
+  useEffect(() => {
+    if (phone || !sidebar) return
+    let gone = false
+    void lastOpen().then((last) => {
+      if (gone) return
+      const id = startConversation(sidebar, last)
+      if (id) navigate(`/c/${id}`, { replace: true })
+      else setEmpty(true)
+    })
+    return () => {
+      gone = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phone, loaded])
+
+  if (!sidebar || (!phone && !empty)) return <Page title={t('appName')} icon="message"><Progress label={t('loading')} /></Page>
+  const rows = [...sidebar.starred, ...sidebar.channels, ...sidebar.direct]
+  if (!rows.length) {
+    return (
+      <Page title={t('appName')} icon="message">
         <EmptyState icon="message" title={t('welcome')} description={t('welcomeText')}>
           <Stack direction="horizontal" justify="center" gap="sm">
             <Button variant="primary" icon="add" onPress={() => navigate('/new')}>{t('newChannel')}</Button>
             <Button icon="search" onPress={() => navigate('/browse')}>{t('browse')}</Button>
           </Stack>
         </EmptyState>
-      )}
+      </Page>
+    )
+  }
+  return <PhoneHome sidebar={sidebar} />
+}
+
+function PhoneHome({ sidebar }: { sidebar: Sidebar }) {
+  const { t, locale } = useT()
+  const navigate = useNavigate()
+  const title = useTitle()
+  const open = (c: ChannelRow) => navigate(`/c/${c.id}`)
+  const all = [...sidebar.starred, ...sidebar.channels, ...sidebar.direct]
+  const unread = all.filter((c) => !c.muted && (c.unread > 0 || c.mentions > 0))
+  const mentioned = all.filter((c) => c.mentions > 0)
+  const mentions = mentioned.reduce((n, c) => n + c.mentions, 0)
+  const moved = new Set(unread.map((c) => c.id))
+  const sections: { id: string; title: string; rows: ChannelRow[]; add?: { label: string; path: string } }[] = [
+    { id: 'unread', title: t('unreadSection'), rows: unread },
+    { id: 'starred', title: t('starred'), rows: sidebar.starred.filter((c) => !moved.has(c.id)) },
+    { id: 'channels', title: t('channels'), rows: sidebar.channels.filter((c) => !moved.has(c.id)), add: { label: t('newChannel'), path: '/new' } },
+    { id: 'direct', title: t('direct'), rows: sidebar.direct.filter((c) => !moved.has(c.id)), add: { label: t('newDirect'), path: '/dm' } },
+  ]
+  const item = (c: ChannelRow) => {
+    const count = c.mentions || (c.kind === 'direct' && !c.muted ? c.unread : 0)
+    const meta = lastActivity(c.lastMessageAt, locale)
+    return (
+      <ListItem
+        key={c.id}
+        title={title(c, t)}
+        {...(c.kind === 'direct' ? (c.people.length === 1 ? { person: c.people[0] } : c.people.length ? { people: c.people } : { icon: 'code' }) : { icon: c.public ? 'hash' : 'lock' })}
+        {...(meta ? { meta } : {})}
+        {...(count ? { badge: count } : {})}
+        unread={c.unread > 0 && !c.muted}
+        quiet={c.muted}
+        onPress={() => open(c)}
+      />
+    )
+  }
+  return (
+    <Page title={t('appName')} icon="message">
+      <Stack gap="lg">
+        <Grid columns={4} phoneColumns={2} gap="sm">
+          <Tile icon="inbox" title={t('catchUp')} detail={unread.length ? t('newCount', { count: unread.length }) : t('allRead')} lit={unread.length > 0} onPress={() => unread[0] && open(unread[0])} />
+          <Tile icon="at" title={t('mentionsTile')} detail={mentions ? t('newCount', { count: mentions }) : t('noneNew')} lit={mentions > 0} onPress={() => mentioned[0] && open(mentioned[0])} />
+          <Tile icon="hash" title={t('channels')} detail={t('browseShort')} onPress={() => navigate('/browse')} />
+          <Tile icon="users" title={t('people')} detail={t('newMessage')} onPress={() => navigate('/dm')} />
+        </Grid>
+        {sections.map((section) =>
+          section.rows.length || section.add ? (
+            <Section
+              key={section.id}
+              title={section.title}
+              {...(section.add ? { actions: <Button variant="ghost" icon="add" onPress={() => navigate(section.add!.path)}>{section.add.label}</Button> } : {})}
+            >
+              {section.rows.length ? <List>{section.rows.map(item)}</List> : null}
+            </Section>
+          ) : null,
+        )}
+      </Stack>
     </Page>
+  )
+}
+
+function Tile({ icon, title, detail, lit, onPress }: { icon: string; title: string; detail: string; lit?: boolean; onPress: () => void }) {
+  return (
+    <Card padding="sm" onPress={onPress} label={`${title}: ${detail}`}>
+      <Stack gap="xs">
+        <Icon name={icon} tone={lit ? 'primary' : 'default'} />
+        <Stack gap="none">
+          <Text weight="semibold" truncate>{title}</Text>
+          <Text size="sm" tone="muted" truncate>{detail}</Text>
+        </Stack>
+      </Stack>
+    </Card>
   )
 }
 
