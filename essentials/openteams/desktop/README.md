@@ -36,6 +36,16 @@ again and redraws the rows whose content changed.
   unread message, mentions, links with their previews, code, files, reactions (quick ones or the
   emoji picker), edit, delete, pin, a hover toolbar. The composer suggests people after `@`; Enter
   sends, Shift+Enter starts a new line.
+- **Profile**: the pointer resting on the picture or name of whoever wrote a message brings up
+  a card: their picture, how they are reachable (online, away, busy, offline) and the status
+  they wrote. A click (a tap on the phone) opens their whole profile, which also says their
+  role in the workspace and has *Message* for the direct conversation with them: in the column
+  at the right on the Mac, where a thread would be (Esc closes it, and a thread opened then
+  takes the column), beside the name on Windows, as a sheet on the phone. The engine reads the
+  person again when the profile opens (on the Mac also when the card does), so it shows the
+  status of now. What an integration or a
+  Slack app posted has no profile, and e-mail addresses are not shown: Openbase.one gives apps
+  none.
 - **A window, not the whole history**: an open conversation keeps at most 300 messages. Scrolling up
   pages older ones in, scrolling down pages them back, and *Zu den neuesten Nachrichten* jumps to
   the end. The message the person reads stays in place while messages above it come or go.

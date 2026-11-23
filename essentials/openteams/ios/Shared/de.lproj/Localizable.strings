@@ -80,6 +80,7 @@
 "Send again" = "Erneut senden";
 "Send to" = "Senden an";
 "Sends as soon as you are connected" = "Wird gesendet, sobald die Verbindung da ist";
+"Show profile" = "Profil anzeigen";
 "Shows the members" = "Zeigt die Mitglieder";
 "Sign in to the OpenTeams app first." = "Melde dich zuerst in der OpenTeams-App an.";
 "Sign in with Openbase" = "Mit Openbase anmelden";
@@ -107,6 +108,7 @@
 "Workspaces" = "Workspaces";
 "Write a direct message" = "Direktnachricht schreiben";
 "Write to someone in your workspace." = "Schreib jemandem aus deinem Workspace.";
+"you" = "du";
 "You" = "Du";
 
 "%@ members|one" = "%@ Mitglied";

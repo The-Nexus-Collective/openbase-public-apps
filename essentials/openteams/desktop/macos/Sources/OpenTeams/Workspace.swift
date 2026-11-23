@@ -29,7 +29,14 @@ struct WorkspacePane: View {
             .animation(.easeOut(duration: 0.16), value: model.assistantInMain)
             .inspector(isPresented: $model.sideOpen) {
                 Group {
-                    if model.assistant.place == .beside { AssistantChatPane(beside: true) } else { ThreadPane() }
+                    // Also while the column closes with nothing else in it, so it slides out as it was.
+                    if let profile = model.profile, model.profileOpen || !model.sideOpen {
+                        ProfilePane(profile: profile)
+                    } else if model.assistant.place == .beside {
+                        AssistantChatPane(beside: true)
+                    } else {
+                        ThreadPane()
+                    }
                 }
                 .inspectorColumnWidth(min: 320, ideal: 400, max: 640)
             }

@@ -42,7 +42,9 @@ use serde_json::{Value, json};
 use crate::assistant::Ask;
 use crate::core::{Command, Input, Shared};
 pub use crate::transfer::{Header, NewFile, UploadJob};
-use crate::view::{AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, SearchView, SidebarView, Span};
+use crate::view::{
+    AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, ProfileView, SearchView, SidebarView, Span,
+};
 
 uniffi::setup_scaffolding!();
 
@@ -467,6 +469,18 @@ impl Engine {
 
     pub fn find_people(&self, query: String) {
         self.send(Command::FindPeople(query));
+    }
+
+    /// What is known of someone in the workspace in front, for the card a click on their
+    /// picture or name opens; nothing for someone the workspace does not know.
+    pub fn profile(&self, person: String) -> Option<ProfileView> {
+        self.shared.views().profiles.get(&person).cloned()
+    }
+
+    /// The card of someone is on screen: reads them again and says `Topic::People` when
+    /// [`Engine::profile`] has what they are and wrote now.
+    pub fn show_profile(&self, person: String) {
+        self.send(Command::ShowProfile(person));
     }
 
     pub fn create_channel(&self, name: String, topic: String, public: bool) {

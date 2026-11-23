@@ -19,6 +19,8 @@ struct MessageRow: View {
         HStack(alignment: .top, spacing: 10) {
             if message.compact {
                 Color.clear.frame(width: 36, height: 1)
+            } else if message.bot == nil {
+                profileLink { Avatar(person: message.author, size: 36) }
             } else {
                 Avatar(person: message.author, size: 36)
             }
@@ -35,6 +37,13 @@ struct MessageRow: View {
         // Only the fade animates; a height change at the same moment must reach the list at once.
         .animation(.easeOut(duration: 0.3)) { $0.opacity(sending ? 0.55 : 1) }
         .accessibilityElement(children: .combine)
+    }
+
+    /// The author's picture or name: a tap opens their profile.
+    private func profileLink<Label: View>(@ViewBuilder _ label: () -> Label) -> some View {
+        Button { model.showProfile(message.author.id) } label: { label().contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .accessibilityHint(L("Show profile"))
     }
 
     private var sending: Bool {
@@ -57,7 +66,11 @@ struct MessageRow: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(message.bot ?? message.author.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+            if let bot = message.bot {
+                Text(bot).font(.subheadline.weight(.semibold)).lineLimit(1)
+            } else {
+                profileLink { Text(message.author.name).font(.subheadline.weight(.semibold)).lineLimit(1) }
+            }
             if message.bot != nil {
                 Text(L("App")).font(.caption2.weight(.semibold)).padding(.horizontal, 4).background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
             }

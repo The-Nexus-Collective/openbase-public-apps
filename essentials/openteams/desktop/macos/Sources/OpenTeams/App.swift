@@ -45,9 +45,12 @@ struct OpenTeamsApp: App {
                     .keyboardShortcut("j", modifiers: [.command, .shift])
                     .disabled(!model.assistant.available)
                 Divider()
-                Button(L("Close thread")) { model.engine.closeThread() }
-                    .keyboardShortcut(.escape, modifiers: [])
-                    .disabled(model.thread == nil)
+                // The profile lies over the thread in the column at the right and closes first.
+                Button(model.profileOpen ? L("Close profile") : L("Close thread")) {
+                    if model.profileOpen { model.closeProfile() } else { model.engine.closeThread() }
+                }
+                .keyboardShortcut(.escape, modifiers: [])
+                .disabled(!model.profileOpen && model.thread == nil)
             }
             CommandGroup(replacing: .help) {
                 Button(L("Keyboard shortcuts")) { model.shortcuts = true }

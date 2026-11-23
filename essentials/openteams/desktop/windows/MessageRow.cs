@@ -85,6 +85,7 @@ internal sealed class MessageRow : UserControl
             var avatar = Ui.Avatar(m.Author);
             avatar.VerticalAlignment = VerticalAlignment.Top;
             avatar.Margin = new Thickness(0, 2, 0, 0);
+            if (m.Bot == null) Profile.Link(avatar, m.Author);
             row.Children.Add(avatar);
         }
 
@@ -166,7 +167,9 @@ internal sealed class MessageRow : UserControl
     private static UIElement Header(MessageView m)
     {
         var h = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        h.Children.Add(new TextBlock { Text = m.Bot ?? m.Author.Name, FontWeight = FontWeights.SemiBold, FontSize = 14 });
+        var name = new TextBlock { Text = m.Bot ?? m.Author.Name, FontWeight = FontWeights.SemiBold, FontSize = 14 };
+        if (m.Bot == null) Profile.Link(name, m.Author);
+        h.Children.Add(name);
         if (m.Bot != null)
         {
             h.Children.Add(new Border { Background = Ui.Subtle, CornerRadius = new CornerRadius(3), Padding = new Thickness(4, 0, 4, 0), Child = Ui.Label(L("App"), 11, bold: true) });

@@ -28,6 +28,8 @@
 "Chats" = "Czaty";
 "Chats with %@" = "Czaty z %@";
 "Close assistant (⌘J)" = "Zamknij asystenta (⌘J)";
+"Close profile" = "Zamknij profil";
+"Close profile (Esc)" = "Zamknij profil (Esc)";
 "Close thread" = "Zamknij wątek";
 "Close thread (Esc)" = "Zamknij wątek (Esc)";
 "Code (⌘⇧C)" = "Kod (⌘⇧C)";
@@ -64,6 +66,7 @@
 "Members" = "Członkowie";
 "Mention someone" = "Wspomnij osobę";
 "Mention someone (@)" = "Wspomnij osobę (@)";
+"Message" = "Wiadomość";
 "Mute" = "Wycisz";
 "Name" = "Nazwa";
 "New" = "Nowe";
@@ -89,6 +92,7 @@
 "Previous / next unread conversation" = "Poprzednia / następna nieprzeczytana rozmowa";
 "Previous conversation" = "Poprzednia rozmowa";
 "Previous unread conversation" = "Poprzednia nieprzeczytana rozmowa";
+"Profile" = "Profil";
 "Public – anyone in the workspace can join" = "Publiczny – każdy w obszarze roboczym może dołączyć";
 "Quote (⌘⇧9)" = "Cytat (⌘⇧9)";
 "React with %@" = "Zareaguj: %@";
@@ -109,6 +113,7 @@
 "Sends as soon as you are connected" = "Zostanie wysłana, gdy wróci połączenie";
 "Show %@ members" = "Pokaż członków (%@)";
 "Show chats" = "Pokaż czaty";
+"Show profile" = "Pokaż profil";
 "Show formatting" = "Pokaż formatowanie";
 "Sign in in the browser …" = "Zaloguj się w przeglądarce …";
 "Sign in with Openbase" = "Zaloguj się przez Openbase";

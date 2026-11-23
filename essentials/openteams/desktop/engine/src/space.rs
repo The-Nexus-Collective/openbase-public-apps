@@ -1085,6 +1085,16 @@ impl Space {
         self.run(move |b| Reply::Browse(answer(b.read("browse", &input).and_then(|v| parse(v.get("items").cloned().unwrap_or(v))))));
     }
 
+    /// Someone's profile is on screen: they are read again, so it shows how they are reachable
+    /// and what they wrote as their status now, not when the program started.
+    pub fn read_again(&mut self, person: &str) {
+        if self.people.contains_key(person) {
+            self.people_stale.insert(person.to_string());
+        } else {
+            self.people_wanted.insert(person.to_string());
+        }
+    }
+
     pub fn find_people(&mut self, query: &str) {
         let q = query.trim().to_string();
         self.finding = q.clone();
@@ -1167,7 +1177,7 @@ impl Space {
                         s.put_person(
                             &self.tenant,
                             &p.id,
-                            &json!({ "id": p.id, "name": p.name, "availability": p.availability, "statusText": p.status_text, "image": p.image }),
+                            &json!({ "id": p.id, "name": p.name, "role": p.role, "availability": p.availability, "statusText": p.status_text, "image": p.image }),
                         );
                     }
                 });

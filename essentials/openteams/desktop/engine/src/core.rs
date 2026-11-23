@@ -20,8 +20,8 @@ use crate::space::{ACCOUNT, ALERT, ALL, ASSISTANT, BROWSE, Inbox, MAIN, NOTICE, 
 use crate::store::Store;
 use crate::transfer::NewFile;
 use crate::view::{
-    self, AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, HitView, PersonView, Phase, SearchView, SidebarView,
-    WorkspaceView,
+    self, AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, HitView, PersonView, Phase, ProfileView, SearchView,
+    SidebarView, WorkspaceView,
 };
 use crate::{Config, Listener, Topic, Uploader, lang, time};
 
@@ -95,6 +95,7 @@ pub enum Command {
     Reveal(String),
     Browse(String),
     FindPeople(String),
+    ShowProfile(String),
     OpenNew(&'static str, Value),
     Meeting,
     OpenAlert(AlertView),
@@ -123,6 +124,8 @@ pub struct Views {
     /// Everyone known in the workspace in front but the person, by name: for mentions.
     pub people: Vec<PersonView>,
     pub found: Vec<PersonView>,
+    /// Everyone known in the workspace in front, by id: for their profile.
+    pub profiles: HashMap<String, ProfileView>,
     pub notice: Option<String>,
     /// From every workspace, until the program takes them.
     pub alerts: Vec<AlertView>,
@@ -862,6 +865,7 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::Assistant(ask) => space.assistant_ask(ask),
         Command::Browse(query) => space.browse(&query),
         Command::FindPeople(query) => space.find_people(&query),
+        Command::ShowProfile(person) => space.read_again(&person),
         Command::OpenNew(name, input) => space.open_new(name, input),
         Command::Meeting => space.start_meeting(),
         Command::OpenFile(id, name) => space.open_file(&id, &name),
@@ -938,6 +942,7 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) {
             space.people.keys().filter(|id| Some(id.as_str()) != space.me.as_deref()).map(|id| ctx.person(id)).collect();
         people.sort_by_key(|p| p.name.to_lowercase());
         v.people = people;
+        v.profiles = space.people.keys().map(|id| (id.clone(), ctx.profile(id))).collect();
         v.found = space
             .found
             .iter()

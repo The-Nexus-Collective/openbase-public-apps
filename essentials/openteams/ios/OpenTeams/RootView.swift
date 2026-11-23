@@ -31,8 +31,58 @@ struct RootView: View {
         }
         .animation(.snappy(duration: 0.25), value: model.account.phase)
         .quickLookPreview($model.preview)
+        .sheet(item: $model.profile) { ProfileSheet(profile: $0).environment(model) }
         .task { Tour.run(model) }
         .onAppear { if model.account.phase != .starting { Metrics.firstFrame() } }
+    }
+}
+
+extension ProfileView: Identifiable {
+    public var id: String { person.id }
+}
+
+/// Who someone is: their picture, their role in the workspace, how they are reachable, the
+/// status they wrote, and the way into the direct conversation with them.
+struct ProfileSheet: View {
+    @Environment(AppModel.self) private var model
+    let profile: ProfileView
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Avatar(person: profile.person, size: 96)
+            VStack(spacing: 4) {
+                Text(profile.me ? "\(profile.person.name) (\(L("you")))" : profile.person.name)
+                    .font(.title2.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                if !profile.role.isEmpty { Text(profile.role).foregroundStyle(.secondary) }
+                HStack(spacing: 6) {
+                    Circle().fill(profile.person.online ? Color.green : Color.secondary.opacity(0.4)).frame(width: 8, height: 8)
+                    Text(profile.availability).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if !profile.status.isEmpty {
+                Text(profile.status).multilineTextAlignment(.center)
+            }
+            if !profile.me {
+                Button { model.message(profile.person.id) } label: {
+                    Label(L("Message"), systemImage: "bubble.left")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.roundedRectangle(radius: 14))
+                .padding(.top, 6)
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+        // The system's glass lets the messages behind show through the name and the status.
+        .presentationBackground(Color(uiColor: .systemBackground))
     }
 }
 

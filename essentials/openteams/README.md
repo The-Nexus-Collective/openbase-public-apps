@@ -15,6 +15,10 @@ text they were stored with. Message notifications reach each recipient in their 
 a Slack app form's required-field error and the note that a command did not arrive are in the
 language of the person they are for.
 
+A click on someone's picture, name or mention in a conversation opens their profile in a panel
+at the right: their picture, their role in the workspace, how they are reachable, the status
+they wrote, and *Message*, which opens the direct conversation with them.
+
 ## Meetings
 
 OpenTeams keeps no meetings of its own. *Start meeting* in a conversation asks the

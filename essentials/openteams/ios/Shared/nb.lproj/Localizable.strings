@@ -80,6 +80,7 @@
 "Send again" = "Send på nytt";
 "Send to" = "Send til";
 "Sends as soon as you are connected" = "Sendes så snart du er tilkoblet";
+"Show profile" = "Vis profil";
 "Shows the members" = "Viser medlemmene";
 "Sign in to the OpenTeams app first." = "Logg inn i OpenTeams-appen først.";
 "Sign in with Openbase" = "Logg inn med Openbase";
@@ -107,6 +108,7 @@
 "Workspaces" = "Arbeidsområder";
 "Write a direct message" = "Skriv en direktemelding";
 "Write to someone in your workspace." = "Skriv til noen i arbeidsområdet ditt.";
+"you" = "deg";
 "You" = "Du";
 
 "%@ members|one" = "%@ medlem";

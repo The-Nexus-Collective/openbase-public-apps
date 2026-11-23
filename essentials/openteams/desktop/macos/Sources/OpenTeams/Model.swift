@@ -20,6 +20,13 @@ final class AppModel {
     var assistant: AssistantView
     var browse: [BrowseView] = []
     var found: [PersonView] = []
+    /// Whose card is up beside the picture or name the pointer rests on, as the engine knows
+    /// them now.
+    var card: ProfileView?
+    /// Whose whole profile the column at the right shows, before a thread or the assistant,
+    /// while `profileOpen`; it stays after closing, so the column slides out with it.
+    var profile: ProfileView?
+    var profileOpen = false
     var notice: String?
     /// Bumped with every new notice, so an older one's timer does not hide it.
     var noticeSerial = 0
@@ -61,6 +68,8 @@ final class AppModel {
             case .conversation: assign(\.conversation, engine.conversation())
             case .thread:
                 let next = engine.thread()
+                // Another thread was opened: it takes the column from the profile.
+                if let next, next.root?.id != thread?.root?.id { profileOpen = false }
                 if (thread == nil) != (next == nil) {
                     withAnimation(Motion.reduced ? .easeOut(duration: 0.15) : .snappy(duration: 0.28)) { assign(\.thread, next) }
                 } else {
@@ -68,13 +77,20 @@ final class AppModel {
                 }
             case .search: assign(\.search, engine.searchResults())
             case .browse: assign(\.browse, engine.browseResults())
-            case .people: assign(\.found, engine.foundPeople())
+            case .people:
+                assign(\.found, engine.foundPeople())
+                // Someone the workspace in front does not know (another workspace) closes both.
+                if let shown = card { assign(\.card, engine.profile(person: shown.person.id)) }
+                if profileOpen, let shown = profile {
+                    if let now = engine.profile(person: shown.person.id) { assign(\.profile, now) } else { closeProfile() }
+                }
             case .notice:
                 if let text = engine.takeNotice() { say(text) }
             case .alert:
                 for alert in engine.takeAlerts() { Notifier.shared.post(alert) }
             case .assistant:
                 let next = engine.assistant()
+                if next.place == .beside && assistant.place != .beside { profileOpen = false }
                 if (assistant.place == .beside) != (next.place == .beside) {
                     withAnimation(Motion.reduced ? .easeOut(duration: 0.15) : .snappy(duration: 0.28)) { assign(\.assistant, next) }
                 } else {
@@ -89,6 +105,32 @@ final class AppModel {
 
     private func assign<T: Equatable>(_ key: ReferenceWritableKeyPath<AppModel, T>, _ value: T) {
         if self[keyPath: key] != value { self[keyPath: key] = value }
+    }
+
+    /// Puts up the card of someone the workspace knows and has the engine read them again, so
+    /// it shows their status of now; false for someone it does not know.
+    func showCard(_ person: String) -> Bool {
+        guard let known = engine.profile(person: person) else { return false }
+        card = known
+        engine.showProfile(person: person)
+        return true
+    }
+
+    /// Opens the whole profile of someone the workspace knows in the column at the right.
+    func openProfile(_ person: String) {
+        guard let known = engine.profile(person: person) else { return }
+        // The column opens only when nothing is in it yet; over a thread the profile just takes its place.
+        withAnimation(Motion.reduced ? .easeOut(duration: 0.15) : .snappy(duration: 0.28)) {
+            profile = known
+            profileOpen = true
+        }
+        engine.showProfile(person: person)
+    }
+
+    /// Closes the profile; the column closes with it unless a thread or the assistant is under it.
+    func closeProfile() {
+        guard profileOpen else { return }
+        withAnimation(Motion.reduced ? .easeOut(duration: 0.15) : .snappy(duration: 0.28)) { profileOpen = false }
     }
 
     func say(_ text: String) {
@@ -133,11 +175,16 @@ final class AppModel {
         }
     }
 
-    /// The column at the right: a thread, or the assistant beside the conversation.
+    /// The column at the right: someone's profile, a thread, or the assistant beside the
+    /// conversation. Closing it closes the profile first and shows what was under it.
     var sideOpen: Bool {
-        get { thread != nil || assistant.place == .beside }
+        get { profileOpen || thread != nil || assistant.place == .beside }
         set {
             guard !newValue else { return }
+            if profileOpen {
+                closeProfile()
+                return
+            }
             if assistant.place == .beside { engine.closeAssistant() }
             if thread != nil { engine.closeThread() }
         }

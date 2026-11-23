@@ -190,6 +190,206 @@ struct MemberList: View {
     }
 }
 
+/// Someone's picture or name in a message: the pointer resting on it brings up their card, a
+/// click opens their whole profile in the column at the right.
+struct ProfileLink<Label: View>: View {
+    @Environment(AppModel.self) private var model
+    let person: PersonView
+    /// The message whose picture the tour opens the card from.
+    var tour: String?
+    @ViewBuilder let label: Label
+    @State private var shown = false
+    @State private var onLink = false
+    @State private var onCard = false
+    @State private var wait: Task<Void, Never>?
+
+    var body: some View {
+        Button {
+            wait?.cancel()
+            shown = false
+            model.openProfile(person.id)
+        } label: {
+            label.underline(onLink).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(
+            HoverCard(shown: shown, mark: tour) {
+                if let card = model.card, card.person.id == person.id {
+                    ProfileCard(profile: card) { shown = false }
+                        .onHover { inside in
+                            onCard = inside
+                            settle()
+                        }
+                        .environment(model)
+                }
+            }
+        )
+        .onHover { inside in
+            onLink = inside
+            settle()
+        }
+        .accessibilityHint(L("Show profile"))
+        // A card closed from inside it (Message) goes without the pointer ever leaving it.
+        .onChange(of: shown) { _, now in if !now { onCard = false } }
+        .onDisappear { wait?.cancel() }
+        .onReceive(NotificationCenter.default.publisher(for: .tourProfile)) { note in
+            if let tour, note.object as? String == tour { shown = !shown && model.showCard(person.id) }
+        }
+    }
+
+    /// The card comes once the pointer has rested on the link and goes a moment after it left
+    /// both the link and the card, so the way from one to the other keeps it up.
+    private func settle() {
+        wait?.cancel()
+        let wanted = onLink || onCard
+        guard wanted != shown else { return }
+        wait = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(wanted ? 500 : 250))
+            guard !Task.isCancelled else { return }
+            shown = wanted && model.showCard(person.id)
+        }
+    }
+}
+
+/// A card beside the view it lies behind, up for as long as `shown` says. SwiftUI's own popover
+/// closes on a click anywhere else and keeps that click, so a click on the name under its open
+/// card would only close the card; this one leaves every click to the window.
+private struct HoverCard<Card: View>: NSViewRepresentable {
+    let shown: Bool
+    /// Names the view for the tour, which clicks it as the person would.
+    let mark: String?
+    @ViewBuilder let card: () -> Card
+
+    final class Coordinator {
+        let popover = NSPopover()
+        let host = NSHostingController(rootView: AnyView(EmptyView()))
+
+        init() {
+            host.sizingOptions = [.preferredContentSize]
+            popover.behavior = .applicationDefined
+            popover.contentViewController = host
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        view.identifier = mark.map { NSUserInterfaceItemIdentifier("profile:\($0)") }
+        let popover = context.coordinator.popover
+        if shown {
+            context.coordinator.host.rootView = AnyView(card())
+            if !popover.isShown, view.window != nil { popover.show(relativeTo: view.bounds, of: view, preferredEdge: .maxX) }
+        } else if popover.isShown {
+            popover.close()
+        }
+    }
+
+    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
+        coordinator.popover.close()
+    }
+}
+
+/// How someone is reachable: the dot and the word for it.
+private struct Reachable: View {
+    let profile: ProfileView
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle().fill(profile.person.online ? Color.green : Color.secondary.opacity(0.5)).frame(width: 8, height: 8)
+            Text(profile.availability).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Who someone is at a glance: their picture, how they are reachable, the status they wrote,
+/// and the way into the direct conversation with them.
+struct ProfileCard: View {
+    @Environment(AppModel.self) private var model
+    let profile: ProfileView
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Avatar(person: profile.person, size: 96)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(profile.person.name).font(.title3.weight(.semibold)).lineLimit(2)
+                    if profile.me { Text(L("you")).foregroundStyle(.secondary) }
+                }
+                Reachable(profile: profile)
+            }
+            if !profile.status.isEmpty {
+                Text(profile.status).fixedSize(horizontal: false, vertical: true)
+            }
+            if !profile.me {
+                Button {
+                    close()
+                    model.engine.openDirect(people: [profile.person.id])
+                } label: {
+                    Label(L("Message"), systemImage: "bubble.left").frame(maxWidth: .infinity)
+                }
+                .controlSize(.large)
+            }
+        }
+        .padding(16)
+        .frame(width: 240, alignment: .leading)
+        .animation(.easeOut(duration: 0.2), value: profile)
+    }
+}
+
+/// Someone's whole profile in the column at the right, where a thread would be: what the card
+/// shows, larger, and their role in the workspace. Its content keeps one width and its place at
+/// the top left, so nothing in it wraps or travels while the column slides in or out.
+struct ProfilePane: View {
+    @Environment(AppModel.self) private var model
+    let profile: ProfileView
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(L("Profile")).font(.headline)
+                Spacer()
+                Button { model.closeProfile() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .help(L("Close profile (Esc)"))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Avatar(person: profile.person, size: 160)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(profile.person.name).font(.title2.weight(.semibold)).textSelection(.enabled)
+                            if profile.me { Text(L("you")).foregroundStyle(.secondary) }
+                        }
+                        if !profile.role.isEmpty { Text(profile.role).foregroundStyle(.secondary) }
+                    }
+                    Reachable(profile: profile)
+                    if !profile.status.isEmpty {
+                        Text(profile.status).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    }
+                    if !profile.me {
+                        Button { model.engine.openDirect(people: [profile.person.id]) } label: {
+                            Label(L("Message"), systemImage: "bubble.left").frame(maxWidth: .infinity)
+                        }
+                        .controlSize(.large)
+                    }
+                }
+                .frame(width: 288, alignment: .leading)
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .background(.page)
+        .transaction { $0.animation = nil }
+    }
+}
+
 struct JoinBar: View {
     @Environment(AppModel.self) private var model
     let channel: String
@@ -492,6 +692,8 @@ struct MessageRow: View, Equatable {
                     .frame(width: 36, alignment: .trailing)
                     .padding(.top, 3)
                     .opacity(hover ? 1 : 0)
+            } else if message.bot == nil {
+                ProfileLink(person: message.author, tour: message.id) { Avatar(person: message.author, size: 36) }
             } else {
                 Avatar(person: message.author, size: 36)
             }
@@ -545,7 +747,11 @@ struct MessageRow: View, Equatable {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(message.bot ?? message.author.name).font(.system(size: 13, weight: .semibold))
+            if let bot = message.bot {
+                Text(bot).font(.system(size: 13, weight: .semibold))
+            } else {
+                ProfileLink(person: message.author) { Text(message.author.name).font(.system(size: 13, weight: .semibold)) }
+            }
             if message.bot != nil {
                 Text(L("App")).font(.caption2.weight(.semibold)).padding(.horizontal, 4).background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
             }

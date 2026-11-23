@@ -28,6 +28,8 @@
 "Chats" = "Chatter";
 "Chats with %@" = "Chatter med %@";
 "Close assistant (⌘J)" = "Lukk assistenten (⌘J)";
+"Close profile" = "Lukk profil";
+"Close profile (Esc)" = "Lukk profil (Esc)";
 "Close thread" = "Lukk tråden";
 "Close thread (Esc)" = "Lukk tråden (Esc)";
 "Code (⌘⇧C)" = "Kode (⌘⇧C)";
@@ -64,6 +66,7 @@
 "Members" = "Medlemmer";
 "Mention someone" = "Nevn noen";
 "Mention someone (@)" = "Nevn noen (@)";
+"Message" = "Melding";
 "Mute" = "Demp";
 "Name" = "Navn";
 "New" = "Ny";
@@ -89,6 +92,7 @@
 "Previous / next unread conversation" = "Forrige / neste uleste samtale";
 "Previous conversation" = "Forrige samtale";
 "Previous unread conversation" = "Forrige uleste samtale";
+"Profile" = "Profil";
 "Public – anyone in the workspace can join" = "Offentlig – alle i arbeidsområdet kan bli med";
 "Quote (⌘⇧9)" = "Sitat (⌘⇧9)";
 "React with %@" = "Reager med %@";
@@ -109,6 +113,7 @@
 "Sends as soon as you are connected" = "Sendes så snart du er tilkoblet";
 "Show %@ members" = "Vis %@ medlemmer";
 "Show chats" = "Vis chatter";
+"Show profile" = "Vis profil";
 "Show formatting" = "Vis formatering";
 "Sign in in the browser …" = "Logg inn i nettleseren …";
 "Sign in with Openbase" = "Logg inn med Openbase";

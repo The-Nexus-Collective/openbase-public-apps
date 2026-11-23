@@ -226,6 +226,19 @@ fn profile_pictures_come_to_this_computer_and_the_initials_stay_without_one() {
 }
 
 #[test]
+fn a_profile_shows_how_someone_is_reachable_and_what_they_wrote() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    let chris = until(&engine, &rx, "Chris", |e| e.profile("p-chris".into()));
+    assert_eq!((chris.person.name.as_str(), chris.availability.as_str(), chris.me), ("Chris Lindqvist", "Abwesend", false));
+    assert_eq!((chris.status.as_str(), chris.role.as_str()), ("Im Zug nach Hamburg", "Mitglied"));
+    let me = until(&engine, &rx, "the person themselves", |e| e.profile(demo::ME.into()).filter(|p| p.me));
+    assert!(me.status.is_empty(), "nothing written");
+    assert_eq!(me.role, "Admin");
+    assert_eq!(engine.profile("nobody".into()), None);
+}
+
+#[test]
 fn a_message_sent_before_its_files_are_up_shows_them_at_once_and_delivers_them() {
     let (engine, rx) = demo();
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));

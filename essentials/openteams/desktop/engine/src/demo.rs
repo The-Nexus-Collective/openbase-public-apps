@@ -31,14 +31,15 @@ pub const SLACK_MESSAGE: &str = "m-deploy";
 pub const BARE: &str = "demo-bare";
 pub const BARE_NAME: &str = "Ohne OpenTeams";
 
-const PEOPLE: [(&str, &str, &str); 7] = [
-    (ME, "Anna Becker", "online"),
-    ("p-ben", "Ben Okafor", "online"),
-    ("p-chris", "Chris Lindqvist", "away"),
-    ("p-dana", "Dana Yilmaz", "online"),
-    ("p-emil", "Emil Šimić", "online"),
-    ("p-fatma", "Fatma Kaya", "away"),
-    ("p-georg", "Georg Brandt", "online"),
+/// The sample people: id, name, how they are reachable, the status they wrote and their role.
+const PEOPLE: [(&str, &str, &str, &str, &str); 7] = [
+    (ME, "Anna Becker", "online", "", "admin"),
+    ("p-ben", "Ben Okafor", "online", "", "employee"),
+    ("p-chris", "Chris Lindqvist", "away", "Im Zug nach Hamburg", "employee"),
+    ("p-dana", "Dana Yilmaz", "online", "Heute im Büro", "manager"),
+    ("p-emil", "Emil Šimić", "online", "", "employee"),
+    ("p-fatma", "Fatma Kaya", "away", "", "employee"),
+    ("p-georg", "Georg Brandt", "busy", "Im Kundentermin bis 15 Uhr", "employee"),
 ];
 
 /// Sample people without a picture, so the initials stay in view.
@@ -730,11 +731,12 @@ impl Demo {
     pub fn people_list() -> Vec<AppPerson> {
         PEOPLE
             .iter()
-            .map(|(id, name, a)| AppPerson {
+            .map(|(id, name, a, status, role)| AppPerson {
                 id: (*id).into(),
                 name: (*name).into(),
+                role: Some((*role).into()),
                 availability: Some((*a).into()),
-                status_text: None,
+                status_text: (!status.is_empty()).then(|| (*status).into()),
                 image: (!FACELESS.contains(id)).then(|| format!("demo:{id}?v=1")),
             })
             .collect()

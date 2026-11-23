@@ -57,6 +57,21 @@ pub struct PersonView {
     pub image: Option<String>,
 }
 
+/// What a click on someone's picture or name shows of them: [`crate::Engine::profile`].
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ProfileView {
+    pub person: PersonView,
+    /// How they are reachable ("Online", "Away", "Busy", "Offline"), in the program's language.
+    pub availability: String,
+    /// The status they wrote; empty when they wrote none.
+    pub status: String,
+    /// Their role in the workspace ("Admin", "Manager", "Member"), in the program's language;
+    /// empty while it is not known.
+    pub role: String,
+    /// The person themselves, who has nobody to write to here.
+    pub me: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum RowKind {
     Channel,
@@ -533,6 +548,30 @@ impl Ctx<'_> {
         }
     }
 
+    pub fn profile(&self, id: &str) -> ProfileView {
+        let t = lang::t();
+        let known = self.people.get(id);
+        ProfileView {
+            person: self.person(id),
+            availability: match known.and_then(|p| p.availability.as_deref()) {
+                Some("online") => t.online,
+                Some("away") => t.away,
+                Some("busy") => t.busy,
+                _ => t.offline,
+            }
+            .into(),
+            status: known.and_then(|p| p.status_text.as_deref()).unwrap_or_default().trim().to_string(),
+            role: match known.and_then(|p| p.role.as_deref()) {
+                Some("admin") => t.admin,
+                Some("manager") => t.manager,
+                Some(_) => t.member,
+                None => "",
+            }
+            .into(),
+            me: id == self.me,
+        }
+    }
+
     /// The names of a list of people as a sentence: "Anna", "Anna and Ben", "Anna, Ben and 3 more".
     pub fn names(&self, ids: &[String]) -> String {
         let t = lang::t();
@@ -856,7 +895,7 @@ mod tests {
         [("a", "Anna Becker"), ("b", "Ben Okafor")]
             .into_iter()
             .map(|(id, name)| {
-                (id.to_string(), AppPerson { id: id.into(), name: name.into(), availability: Some("online".into()), status_text: None, image: None })
+                (id.to_string(), AppPerson { id: id.into(), name: name.into(), availability: Some("online".into()), ..Default::default() })
             })
             .collect()
     }

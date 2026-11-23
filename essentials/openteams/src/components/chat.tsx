@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAction, useClient, useCollection, useMe, useOutbox, usePeople, usePresence, useReadAction, useWindow } from '@openbase/app-sdk/react'
 import type { FileRef } from '@openbase/app-sdk'
-import { Checkbox, Conversation, notify, useNavigate, type ConversationMessage, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Avatar, Button, Checkbox, Conversation, Dialog, notify, Stack, Text, useNavigate, type ConversationMessage, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { type ChannelDetail, draftKeyOf, type Extras, type MessageRecord, quote, type Sidebar } from '../../shared/teams'
 import { useReadNotices } from '../activity'
@@ -34,6 +34,56 @@ const sameFiles = (a: FileRef[], b: FileRef[]) => a.length === b.length && a.eve
 
 const newKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 
+/**
+ * Who someone is, after a click on their picture, name or mention: a panel at the right with
+ * their picture, their role in the workspace, how they are reachable, the status they wrote,
+ * and the way into the direct conversation with them. The conversation stays usable beside it.
+ */
+function ProfileDialog({ person, name, me, onClose }: { person: string | undefined; name: string; me: string; onClose: () => void }) {
+  const { t } = useT()
+  const navigate = useNavigate()
+  // Read when the profile opens, so it shows how they are reachable and what they wrote now.
+  const { byId } = usePeople(app, { ids: person ? [person] : [] })
+  const known = person ? byId.get(person) : undefined
+  const reachable = { online: t('online'), away: t('away'), busy: t('busy'), offline: t('offline') }[known?.availability ?? 'offline']
+  const role = known && (known.role === 'admin' ? t('roleAdmin') : known.role === 'manager' ? t('roleManager') : t('roleMember'))
+  return (
+    <Dialog
+      open={!!person}
+      side="right"
+      size="sm"
+      modal={false}
+      title={t('profile')}
+      onClose={onClose}
+      actions={
+        person && person !== me ? (
+          <Button
+            variant="primary"
+            onPress={() => {
+              onClose()
+              navigate(`/dm/${person}`)
+            }}
+          >
+            {t('profileMessage')}
+          </Button>
+        ) : undefined
+      }
+    >
+      {person && (
+        <Stack gap="sm">
+          <Avatar person={person} size="lg" />
+          <Text size="lg" weight="semibold">
+            {name}
+          </Text>
+          {role && <Text tone="muted">{role}</Text>}
+          <Text tone="muted">{reachable}</Text>
+          {known?.statusText && <Text>{known.statusText}</Text>}
+        </Stack>
+      )}
+    </Dialog>
+  )
+}
+
 export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }: Props) {
   const { t, locale } = useT()
   const navigate = useNavigate()
@@ -46,6 +96,7 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
   const shown = root ? [root, ...items] : items
   const authors = useMemo(() => [...new Set(shown.map((m) => m.author))], [shown])
   const { name } = usePeople(app, { ids: authors })
+  const [profile, setProfile] = useState<string>()
   const withFiles = shown.filter((m) => m.hasFiles && !m.deleted).map((m) => m.id)
   const withThreads = thread ? [] : items.filter((m) => m.lastReplyAt).map((m) => m.id)
   const extras = useReadAction<Extras>(
@@ -294,11 +345,10 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
       onOpenThread={(id) => navigate(`/t/${id}`)}
       onMessageMenu={onMenu}
       onRead={onRead}
-      onPerson={(person) => {
-        if (person !== me) navigate(`/dm/${person}`)
-      }}
+      onPerson={setProfile}
       fill
     />
+    <ProfileDialog person={profile} name={name(profile)} me={me} onClose={() => setProfile(undefined)} />
     {!thread && <SlackForms channel={channel.id} />}
     {controls.dialog}
     {thread && writable && (

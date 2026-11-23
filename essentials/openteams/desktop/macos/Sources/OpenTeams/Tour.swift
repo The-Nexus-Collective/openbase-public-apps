@@ -38,6 +38,18 @@ enum Tour {
             try? await Task.sleep(for: .seconds(1.5))
             shot("05-people", folder)
             NotificationCenter.default.post(name: .tourPeople, object: nil)
+            if let m = model.conversation?.messages.last(where: { !$0.compact && $0.bot == nil && !$0.mine }) {
+                NotificationCenter.default.post(name: .tourProfile, object: m.id)
+                try? await Task.sleep(for: .seconds(1.5))
+                shot("05b-profile", folder)
+                // A click on the picture while its card is up opens the profile, at the first click.
+                let clicked = click("profile:\(m.id)")
+                try? await Task.sleep(for: .seconds(1.5))
+                note("tour click under the card: \(clicked ? "sent" : "no link found"), profile \(model.profileOpen ? "open" : "closed")", folder)
+                shot("05c-profile-pane", folder)
+                model.closeProfile()
+                try? await Task.sleep(for: .seconds(0.8))
+            }
             NotificationCenter.default.post(name: .tourCompose, object: "Danke @Be")
             try? await Task.sleep(for: .seconds(2))
             shot("06-mention", folder)
@@ -81,6 +93,29 @@ enum Tour {
             shot("09-dark", folder)
             NSApp.terminate(nil)
         }
+    }
+
+    /// A click in the middle of the view with this identifier, through the app's own event
+    /// queue, as a click of the person arrives.
+    private static func click(_ id: String) -> Bool {
+        func find(_ view: NSView?) -> NSView? {
+            guard let view else { return nil }
+            if view.identifier?.rawValue == id { return view }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        let windows = NSApp.windows.filter { $0.isVisible && $0.contentView != nil }
+        guard let window = windows.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }),
+              let mark = find(window.contentView?.superview ?? window.contentView) else { return false }
+        let at = mark.convert(CGPoint(x: mark.bounds.midX, y: mark.bounds.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let event = NSEvent.mouseEvent(
+                with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ) {
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+        return true
     }
 
     private static let draft = "Release **morgen** um _10 Uhr_:\n- Changelog ist fertig\n- ~~Demo~~ Video aufnehmen\n> Bitte bis 9 Uhr Bescheid geben"
@@ -141,4 +176,5 @@ extension Notification.Name {
     static let tourCompose = Notification.Name("OpenTeamsTourCompose")
     static let tourFormat = Notification.Name("OpenTeamsTourFormat")
     static let tourPeople = Notification.Name("OpenTeamsTourPeople")
+    static let tourProfile = Notification.Name("OpenTeamsTourProfile")
 }

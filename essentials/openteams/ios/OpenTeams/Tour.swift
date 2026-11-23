@@ -54,6 +54,14 @@ enum Tour {
             dismissKeyboard()
             try? await Task.sleep(for: .seconds(1))
 
+            if let m = model.conversation?.messages.last(where: { $0.bot == nil && !$0.mine }) {
+                model.showProfile(m.author.id)
+                try? await Task.sleep(for: .seconds(1.5))
+                shot("04b-profile", folder)
+                model.profile = nil
+                try? await Task.sleep(for: .seconds(1))
+            }
+
             NotificationCenter.default.post(name: .tourSheet, object: Sheet.search.rawValue)
             try? await Task.sleep(for: .seconds(1.2))
             NotificationCenter.default.post(name: .tourSearch, object: "Release")

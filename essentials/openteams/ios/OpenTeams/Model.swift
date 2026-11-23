@@ -24,6 +24,8 @@ final class AppModel {
     var search: SearchView
     var browse: [BrowseView] = []
     var found: [PersonView] = []
+    /// Whose profile is open, as the engine knows them now.
+    var profile: ProfileView?
     var notice: String?
     @ObservationIgnored var noticeSerial = 0
     /// A message from another conversation, shown at the top while the app is in front.
@@ -33,7 +35,8 @@ final class AppModel {
     /// shows it in its tab. The serial tells opening the same conversation twice apart.
     var shown: Shown?
     @ObservationIgnored private var shownSerial = 0
-    /// A push was opened; the conversation the engine selects next is the one to show.
+    /// A push or a new direct conversation was opened; the conversation the engine selects next
+    /// is the one to show.
     @ObservationIgnored var awaitingPush = false
 
     struct Shown: Equatable {
@@ -87,7 +90,9 @@ final class AppModel {
             case .thread: assign(\.thread, engine.thread())
             case .search: assign(\.search, engine.searchResults())
             case .browse: assign(\.browse, engine.browseResults())
-            case .people: assign(\.found, engine.foundPeople())
+            case .people:
+                assign(\.found, engine.foundPeople())
+                if let shown = profile, let now = engine.profile(person: shown.person.id) { assign(\.profile, now) }
             case .notice:
                 if let text = engine.takeNotice() { say(text) }
             case .alert:
@@ -106,6 +111,27 @@ final class AppModel {
         guard !demo else { return }
         let total = account.workspaces.reduce(0) { $0 + Int($1.attention) }
         UNUserNotificationCenter.current().setBadgeCount(total)
+    }
+
+    /// Opens the profile of someone the workspace knows and has the engine read them again, so
+    /// it shows their status of now.
+    func showProfile(_ person: String) {
+        guard let known = engine.profile(person: person) else { return }
+        profile = known
+        engine.showProfile(person: person)
+    }
+
+    /// Leaves the profile for the direct conversation with them: the one there is, or the new
+    /// one once the engine has it.
+    func message(_ person: String) {
+        profile = nil
+        if let row = rows.first(where: { $0.kind == .direct && $0.person?.id == person }) {
+            engine.open(channel: row.id)
+            show(channel: row.id)
+        } else {
+            awaitingPush = true
+            engine.openDirect(people: [person])
+        }
     }
 
     func say(_ text: String) {
