@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@openbase/app-sdk": "file:../../packages/app-sdk",
+    "@pdf-lib/standard-fonts": "1.0.0",
     "pdf-lib": "1.17.1",
+    "pdfjs-dist": "5.4.296",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

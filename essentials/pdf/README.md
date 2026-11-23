@@ -42,6 +42,20 @@ through `document.save` as a new version (`pdfcraft:saved`); unsaved changes rep
 
 ## For the assistant
 
+While a PDF is open beside the assistant, the canvas offers it steps on that file
+(`document.assist`, `src/canvas/agent/`), and the state names the file, its pages and whether
+the editor holds unsaved work: `pdf_overview`, `pdf_read_text`, `pdf_find_text` (matches with
+an id and where they stand on the page), `pdf_preview` (a page as a picture, drawn by pdf.js),
+`pdf_replace_text`, `pdf_add_text`, `pdf_fill_form`, `pdf_rotate_pages`, `pdf_remove_pages`
+and `pdf_move_pages`. Those take the place of the actions for the same changes
+(`rotatePages`, `removePages`, `movePages`, `fillForm`). Replacing text rewrites the page's
+content where the text stands: the old glyphs leave their operation, which keeps its advance so
+the rest of the line stays put, and the new text goes in the same font where the file holds its
+glyphs (a subset font only those it already shows), otherwise in the closest standard font at
+the same place, size and colour. The invisible text of scanned pages is refused. Each change is
+a new version (`document.replace`), on which PdfCraft starts again, so no tab of the old version
+is left to save over it; while PdfCraft has unsaved changes, changes wait until the person saved.
+
 The assistant works on the same PDFs without a window, through the actions in `server/`
 (`pdf-lib`, no native code): `listPdfs`, `readPdf` (pages, title, form fields, and for drive
 files a window of the drive's text), `createPdf` (A4 from text: `#`/`##` headings, `---` for
@@ -63,6 +77,14 @@ files and leave the originals alone. Encrypted PDFs are refused with that reason
 | `[S6]` | Changes that would break the PDF are refused |
 | `[S7]` | Forms fill by field names; unknown fields and options are refused |
 | `[S8]` | Extracting and merging make new PDFs and leave the originals |
+| `[S9]` | In the open PDF the assistant reads the pages, the text and where it stands |
+| `[S10]` | It changes an amount in a standard font, right-aligned in its column, as a new version |
+| `[S11]` | It changes text in an embedded subset font with the font's own glyphs; the rest of the line stays in place |
+| `[S12]` | Letters a subset font lacks are written in the closest standard font, in place, size and colour |
+| `[S13]` | It deletes text, changes several pieces at once and words placed one by one |
+| `[S14]` | A match of another version, a change while the editor has unsaved work and a failed store are refused; a PDF the person may only read offers reading only |
+| `[S15]` | It adds text, turns and reorders pages, in place of the server actions for the open file |
+| `[S16]` | The invisible text of a scanned page is left alone |
 
 
 ## Development
