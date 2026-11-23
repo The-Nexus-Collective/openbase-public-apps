@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { languageOf, titles, useT } from '../src/i18n'
+import { languageOf, textFor, titles, useT } from '../src/i18n'
 
 const shell = vi.hoisted(() => ({ locale: undefined as string | undefined }))
 vi.mock('@openbase/app-sdk/ui', () => ({ useShellContext: () => shell }))
@@ -36,5 +36,19 @@ describe('i18n', () => {
     const { t, locale: used } = useT()
     expect(t('showMore', { n: 3 })).toBe(text)
     expect(used).toBe(formatting)
+  })
+})
+
+describe('filling in a text', () => {
+  it('puts names in as they are written, once', () => {
+    expect(textFor('en')('importSkipped', { n: 2, names: 'A$$B, {n}' })).toBe('2 skipped: A$$B, {n}')
+  })
+
+  it('leaves a name that was not given as it is written', () => {
+    expect(textFor('en')('importSkipped', { n: 2 })).toBe('2 skipped: {names}')
+  })
+
+  it('gives the text as it is when there is nothing to fill in', () => {
+    expect(textFor('en')('contactsCount')).toBe('Contacts ({n})')
   })
 })

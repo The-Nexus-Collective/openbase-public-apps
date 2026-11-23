@@ -1008,6 +1008,11 @@ export function languageOf(locale: string | null | undefined): Language {
   return lang === 'de' || lang === 'pl' || lang === 'nb' ? lang : 'en'
 }
 
+export function textFor(language: Language) {
+  const dict = dictionaries[language]
+  return (key: Key, vars?: Record<string, string | number>) => (vars ? dict[key].replace(/\{(\w+)\}/g, (slot, name: string) => (Object.hasOwn(vars, name) ? String(vars[name]) : slot)) : dict[key])
+}
+
 export function titles(key: Key): Record<string, string> {
   return { de: de[key], pl: pl[key], nb: nb[key], no: nb[key], nn: nb[key] }
 }
@@ -1015,12 +1020,7 @@ export function titles(key: Key): Record<string, string> {
 export function useT() {
   const { locale } = useShellContext()
   const lang = languageOf(locale)
-  const dict = dictionaries[lang]
-  const t = (key: Key, vars?: Record<string, string | number>) => {
-    let s = dict[key]
-    if (vars) for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, String(v))
-    return s
-  }
+  const t = textFor(lang)
   return { t, locale: locale || 'en-GB', lang }
 }
 

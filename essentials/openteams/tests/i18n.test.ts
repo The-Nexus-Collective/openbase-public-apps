@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { languageOf, titles, useT } from '../src/i18n'
+import { languageOf, textFor, titles, useT } from '../src/i18n'
 import { isSystemEvent, SYSTEM_EVENTS, systemText } from '../shared/system'
 import type { MessageRecord } from '../shared/teams'
 import { toMessage } from '../src/teams'
@@ -81,5 +81,15 @@ describe('lines about a channel', () => {
     expect(isSystemEvent({ kind: 'something-else' })).toBe(false)
     expect(isSystemEvent(null)).toBe(false)
     expect(isSystemEvent('topic')).toBe(false)
+  })
+})
+
+describe('filling in a text', () => {
+  it('puts names in as they are written, once', () => {
+    expect(textFor('en')('importWrote', { count: 3, where: '#dev $& {count}' })).toBe('3 messages in #dev $& {count}')
+  })
+
+  it('leaves a name that was not given as it is written', () => {
+    expect(textFor('en')('importWrote', { count: 3 })).toBe('3 messages in {where}')
   })
 })
