@@ -2,5 +2,5 @@
   "name": "OpenDocs",
   "subtitle": "Word-dokumenter i disken din",
   "description": "OpenDocs skriver og redigerer Word-dokumenter der de ligger: i disken din. Åpne hvilken som helst .docx i et fullverdig tekstbehandlingsprogram med stiler, tabeller, bilder, kommentarer og sporede endringer. Hver lagring blir en ny versjon, og delingen i disken styrer hvem som redigerer. Assistenten lager utkast og foreslår endringer. På datamaskinen får du OpenDocs med Openbase-launcheren. Bygget på åpen kildekode-prosjektet BetterOffice (Apache-2.0).",
-  "releaseNotes": "OpenDocs som app: Word-dokumenter i disken med versjoner, sporede endringer og assistenten. Bygget på BetterOffice, med alle lisenser for åpen kildekode i appen."
+  "releaseNotes": "Dokumenter åpnes igjen i alle nettlesere: i Chrome stoppet noen Word-filer med «Couldn't open this document»."
 }

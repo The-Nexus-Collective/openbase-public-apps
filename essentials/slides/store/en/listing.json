@@ -2,5 +2,5 @@
   "name": "OpenSlides",
   "subtitle": "PowerPoint presentations in your drive",
   "description": "OpenSlides builds and edits PowerPoint presentations where they live: in your drive. Open any .pptx and work in a full slide editor with layouts, shapes, images, tables and speaker notes. Every save is a new version, and the drive's sharing decides who edits. The assistant drafts decks from an outline, updates text and writes speaker notes. On your computer, OpenSlides comes with the Openbase launcher. Built on the open-source BetterOffice (Apache-2.0).",
-  "releaseNotes": "OpenSlides as an app: PowerPoint presentations in the drive with versions and the assistant. Built on BetterOffice, with all open-source licenses in the app."
+  "releaseNotes": "Presentations open again in every browser: in Chrome, the editor could not open some PowerPoint files."
 }

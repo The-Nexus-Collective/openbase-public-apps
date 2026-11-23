@@ -2,5 +2,5 @@
   "name": "OpenSlides",
   "subtitle": "PowerPoint-presentasjoner i disken din",
   "description": "OpenSlides lager og redigerer PowerPoint-presentasjoner der de ligger: i disken din. Åpne hvilken som helst .pptx i et fullverdig lysbilderedigeringsprogram med oppsett, figurer, bilder, tabeller og foredragsnotater. Hver lagring blir en ny versjon, og delingen i disken styrer hvem som redigerer. Assistenten lager lysbilder fra en disposisjon og skriver tekst og notater. På datamaskinen får du OpenSlides med Openbase-launcheren. Bygget på åpen kildekode-prosjektet BetterOffice (Apache-2.0).",
-  "releaseNotes": "OpenSlides som app: PowerPoint-presentasjoner i disken med versjoner og assistenten. Bygget på BetterOffice, med alle lisenser for åpen kildekode i appen."
+  "releaseNotes": "Presentasjoner åpnes igjen i alle nettlesere: i Chrome kunne ikke redigeringsprogrammet åpne enkelte PowerPoint-filer."
 }

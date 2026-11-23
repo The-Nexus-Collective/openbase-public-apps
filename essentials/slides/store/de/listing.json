@@ -2,5 +2,5 @@
   "name": "OpenSlides",
   "subtitle": "PowerPoint-Präsentationen in deinem Drive",
   "description": "OpenSlides erstellt und bearbeitet PowerPoint-Präsentationen dort, wo sie liegen: in deinem Drive. Öffne jede .pptx in einem vollwertigen Folieneditor mit Layouts, Formen, Bildern, Tabellen und Sprechernotizen. Jedes Speichern wird eine neue Version; wer bearbeitet, regelt das Drive. Der Assistent entwirft Folien aus einer Gliederung und schreibt Texte und Notizen. Auf dem Computer gibt es OpenSlides über den Openbase-Launcher. Basiert auf dem Open-Source-Projekt BetterOffice (Apache-2.0).",
-  "releaseNotes": "OpenSlides als App: PowerPoint-Präsentationen im Drive mit Versionen und dem Assistenten. Basiert auf BetterOffice, alle Open-Source-Lizenzen stehen in der App."
+  "releaseNotes": "Präsentationen öffnen wieder in jedem Browser: In Chrome konnte der Editor manche PowerPoint-Dateien nicht öffnen."
 }

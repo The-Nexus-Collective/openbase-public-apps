@@ -2,5 +2,5 @@
   "name": "OpenDocs",
   "subtitle": "Word documents in your drive",
   "description": "OpenDocs writes and edits Word documents where they live: in your drive. Open any .docx and work in a full word processor with styles, tables, images, comments and tracked changes. Every save is a new version, and the drive's sharing decides who edits. The assistant drafts documents and suggests changes you accept or reject. On your computer, OpenDocs comes with the Openbase launcher. Built on the open-source BetterOffice (Apache-2.0).",
-  "releaseNotes": "OpenDocs as an app: Word documents in the drive with versions, tracked changes and the assistant. Built on BetterOffice, with all open-source licenses in the app."
+  "releaseNotes": "Documents open again in every browser: in Chrome, some Word files stopped with \"Couldn't open this document\"."
 }

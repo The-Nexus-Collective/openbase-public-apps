@@ -2,5 +2,5 @@
   "name": "OpenSlides",
   "subtitle": "Prezentacje PowerPoint na Twoim dysku",
   "description": "OpenSlides tworzy i edytuje prezentacje PowerPoint tam, gdzie są: na Twoim dysku. Otwórz dowolny plik .pptx w pełnym edytorze slajdów z układami, kształtami, obrazami, tabelami i notatkami prelegenta. Każdy zapis to nowa wersja, a udostępnianie na dysku decyduje, kto edytuje. Asystent tworzy slajdy z konspektu i pisze teksty oraz notatki. Na komputerze OpenSlides jest dostępny przez launcher Openbase. Oparte na projekcie open source BetterOffice (Apache-2.0).",
-  "releaseNotes": "OpenSlides jako aplikacja: prezentacje PowerPoint na dysku z wersjami i asystentem. Oparte na BetterOffice, wszystkie licencje open source są w aplikacji."
+  "releaseNotes": "Prezentacje znów otwierają się w każdej przeglądarce: w Chrome edytor nie mógł otworzyć niektórych plików PowerPoint."
 }
