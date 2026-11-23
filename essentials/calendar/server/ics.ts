@@ -164,6 +164,12 @@ function setConferences(c: ICAL.Component, list: { url: string; label: string }[
   setText(c, 'description', [description, conferenceNote(list)].filter(Boolean).join('\n\n'))
 }
 
+export function withConferences(text: string, list: { url: string; label: string }[]): string {
+  const root = parse(text)
+  for (const c of events(root)) setConferences(c, list, descriptionWithout(c))
+  return root.toString()
+}
+
 function setGuests(c: ICAL.Component, guests: NonNullable<EventInput['guests']>, organizer: Organizer) {
   const before = new Map(c.getAllProperties('attendee').map((p) => [addressOf(p.getFirstValue()), p] as const))
   c.removeAllProperties('attendee')

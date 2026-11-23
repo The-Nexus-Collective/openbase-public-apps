@@ -15,7 +15,7 @@ import {
   type Scope,
   type Suggestion,
 } from '../shared/calendar'
-import { conferencesOf, detailOf, editEvent, IcsError, newEvent, nextStart, parse, remindersOf, removeOccurrences, setOwnReminders, type Organizer } from './ics'
+import { conferencesOf, detailOf, editEvent, IcsError, newEvent, nextStart, parse, remindersOf, removeOccurrences, setOwnReminders, withConferences, type Organizer } from './ics'
 import { validZone } from './tz'
 
 type Ctx = ActionContext<typeof app extends AppDefinition<infer C> ? C : never>
@@ -416,8 +416,14 @@ const save = defineAction(
       const r = await ctx.calendars.put({ calendar: calendar.id, uid: s.uid, ics: result.ics, ifMatch: s.etag })
       await scheduleReminders(ctx, calendar.id, s.uid, result.ics, before)
       if (result.split) {
-        await ctx.calendars.put({ calendar: calendar.id, uid: result.split.uid, ics: result.split.ics })
-        await scheduleReminders(ctx, calendar.id, result.split.uid, result.split.ics, [])
+        const split = result.split
+        const carried = conferencesOf(parse(split.ics).getFirstSubcomponent('vevent')!)
+        if (carried.some((c) => c.label === VIDEO_LABEL)) {
+          const call = await createCall(ctx, { title: change.title ?? String(master?.getFirstPropertyValue('summary') ?? ''), calendar: calendar.id, uid: split.uid, start: change.start ?? fallback.start, end: change.end ?? fallback.end })
+          split.ics = withConferences(split.ics, [...carried.filter((c) => c.label !== VIDEO_LABEL), { url: call.url, label: VIDEO_LABEL }])
+        }
+        await ctx.calendars.put({ calendar: calendar.id, uid: split.uid, ics: split.ics })
+        await scheduleReminders(ctx, calendar.id, split.uid, split.ics, [])
       }
       return { calendar: calendar.id, uid: s.uid, etag: r.etag, ...(result.split ? { split: result.split.uid } : {}) }
     } catch (err) {

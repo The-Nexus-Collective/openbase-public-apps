@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { detailOf, editEvent, newEvent, nextStart, parse, remindersOf, removeOccurrences } from '../server/ics'
+import { conferencesOf, detailOf, editEvent, newEvent, nextStart, parse, remindersOf, removeOccurrences, withConferences } from '../server/ics'
 import { layoutDay, segments, type GridEvent } from '../src/canvas/grid-model'
 
 type Failure = { status?: number; code?: string; message?: string }
@@ -57,6 +57,18 @@ describe('calendar', () => {
     expect(nextStart(r.ics, new Date('2026-11-03T00:00:00Z'))).toBeNull()
     expect(nextStart(r.split!.ics, new Date('2026-11-01T00:00:00Z'))).toMatchObject({ start: at, title: 'New era' })
     expect(r.split!.ics).toContain(`UID:${r.split!.uid}`)
+  })
+
+  it('[S3b] the series split off carries the video link, which can be swapped for its own', () => {
+    const at = '2026-11-09T08:00:00.000Z'
+    const withVideo = newEvent({ title: 'Weekly', start: '2026-10-19T07:00:00.000Z', end: '2026-10-19T07:30:00.000Z', rrule: 'FREQ=WEEKLY;BYDAY=MO', description: 'Agenda', conferences: [{ url: 'https://meet.test/old', label: 'Video-Meeting' }] }, { uid: 'video@test', timeZone: ZONE, organizer: ORGANIZER })
+    const r = editEvent(withVideo, { title: 'New era' }, { scope: 'following', recurrenceId: at, occurrence: occurrence(at), timeZone: ZONE, organizer: ORGANIZER, newUid })
+    const vevent = (ics: string) => parse(ics).getFirstSubcomponent('vevent')!
+    expect(conferencesOf(vevent(r.split!.ics))).toEqual([{ url: 'https://meet.test/old', label: 'Video-Meeting' }])
+    const swapped = withConferences(r.split!.ics, [{ url: 'https://meet.test/new', label: 'Video-Meeting' }])
+    expect(conferencesOf(vevent(swapped))).toEqual([{ url: 'https://meet.test/new', label: 'Video-Meeting' }])
+    expect(vevent(swapped).getFirstPropertyValue('description')).toBe('Agenda\n\nVideo-Meeting: https://meet.test/new')
+    expect(swapped).toContain(`UID:${r.split!.uid}`)
   })
 
   it('[S4] deleting one occurrence skips it, deleting the first one and following removes all', () => {
@@ -167,6 +179,29 @@ describe('calendar', () => {
     expect(f.status).toBeGreaterThanOrEqual(400)
     expect(f.status).toBeLessThan(500)
     expect((await failure(colleague.action('call', { id: 'someone-elses-meeting' }))).status).toBe(404)
+  })
+
+  it('[S13] changing "this and following" of a series with a video meeting gives the new series a meeting of its own', async () => {
+    const admin = createTestClient(app, { as: 'admin' })
+    const { calendars } = await admin.action<{ calendars: { id: string; own: boolean }[] }>('overview', {})
+    const mine = calendars.find((c) => c.own)
+    expect(mine).toBeDefined()
+    const first = new Date(Math.ceil(Date.now() / 86_400_000) * 86_400_000 + 2 * 86_400_000 + 13 * 3_600_000)
+    const at = new Date(first.getTime() + 86_400_000).toISOString()
+    const created = await admin.action<{ uid: string }>('save', { calendar: mine!.id, timeZone: 'UTC', event: { title: 'Sync', start: first.toISOString(), end: new Date(first.getTime() + 15 * 60_000).toISOString(), rrule: 'FREQ=DAILY', video: true } })
+    const changed = await admin.action<{ split?: string }>('save', { calendar: mine!.id, uid: created.uid, timeZone: 'UTC', scope: 'following', recurrenceId: at, occurrence: occurrence(at, 15), event: { title: 'Longer sync', end: new Date(new Date(at).getTime() + 45 * 60_000).toISOString() } })
+    expect(changed.split).toBeDefined()
+    const [old] = await admin.collection('calls').list({ where: { uid: created.uid } })
+    const [own] = await admin.collection('calls').list({ where: { uid: changed.split! } })
+    expect(own).toMatchObject({ title: 'Longer sync', uid: changed.split })
+    expect(own!.id).not.toBe(old!.id)
+    expect(await admin.action('join', { calendar: mine!.id, uid: changed.split! })).toEqual({ id: own!.id })
+    const links = (uid: string) => admin.action<{ ics: string }>('source', { calendar: mine!.id, uid }).then((s) => s.ics.replace(/\r?\n[ \t]/g, '').match(/^CONFERENCE[^\r\n]*/gm) ?? [])
+    const [before, after] = [await links(created.uid), await links(changed.split!)]
+    expect(after).toHaveLength(1)
+    expect(after).not.toEqual(before)
+    await admin.action('remove', { calendar: mine!.id, uid: changed.split! })
+    await admin.action('remove', { calendar: mine!.id, uid: created.uid })
   })
 
   it('[S12] an event with a video meeting reminds each person in their own language', async () => {
