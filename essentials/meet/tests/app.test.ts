@@ -226,6 +226,8 @@ describe('meet', () => {
     const start = new Date(Date.now() + 86_400_000).toISOString()
     const end = new Date(Date.now() + 90_000_000).toISOString()
     expect(await a.action('rescheduleMeeting', { meeting: made.id, start, end })).toEqual({ id: made.id })
+    expect((await failure(a.action('rescheduleMeeting', { meeting: made.id }))).status).toBe(400)
+    expect((await failure(a.action('rescheduleMeeting', { meeting: made.id, start: end, end: start }))).status).toBe(400)
     expect(await a.action<RoomDetail>('room', { id: made.id })).toMatchObject({ title: 'Kanal #vertrieb', start, end })
     expect(await a.action('cancelMeeting', { meeting: made.id })).toEqual({ id: made.id })
     expect((await failure(a.action('room', { id: made.id }))).status).toBe(404)

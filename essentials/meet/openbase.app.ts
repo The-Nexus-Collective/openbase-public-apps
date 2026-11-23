@@ -1,4 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import { meetingContract } from './contract'
 
 export const rooms = defineCollection({
   label: 'Meetings',
@@ -76,7 +77,8 @@ export default defineApp({
   category: 'communication',
   services: ['meetings', 'calendars', 'contacts', 'mailboxes'],
   collections: { rooms, members, requests, prefs },
-  formats: {
+  contracts: {
+    defines: { 'meeting@1': meetingContract },
     holds: {
       'meeting@1': {
         collection: 'rooms',

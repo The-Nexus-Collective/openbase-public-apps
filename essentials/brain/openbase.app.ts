@@ -1,4 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import { knowledgeContract } from './contract'
 
 export const SOURCE_KINDS = ['meeting', 'assistant_message', 'artifact', 'decision_record', 'manual_summary', 'manual_correction', 'document'] as const
 export const REVISION_KINDS = ['create', 'ingest', 'correction', 'manual_edit', 'retract', 'consolidate'] as const
@@ -159,7 +160,8 @@ export default defineApp({
   collections: { pages, revisions, contributions, links, attachments, assets, comments },
   services: ['ai'],
   models: [MODEL],
-  formats: {
+  contracts: {
+    defines: { 'knowledge@1': knowledgeContract },
     holds: {
       'knowledge@1': {
         collection: 'pages',

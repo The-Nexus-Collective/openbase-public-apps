@@ -359,6 +359,7 @@ const rescheduleMeeting = defineAction(
     input: { meeting: f.string({ required: true, maxLength: 64 }), title: f.string({ maxLength: 200 }), start: f.datetime(), end: f.datetime() },
   },
   async (input, ctx) => {
+    if (input.title === undefined && input.start === undefined && input.end === undefined) throw new OpenBaseError(400, 'invalid', 'Change the title, start or end')
     const r = await writableRoom(ctx, input.meeting)
     const patch: Record<string, string> = {}
     if (input.title !== undefined) patch.title = text(input.title, 200, 'title') || r.title
