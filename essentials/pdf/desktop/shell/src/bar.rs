@@ -42,7 +42,7 @@ pub(crate) fn show(shell: &mut Shell, ui: &mut egui::Ui) {
                     document_status(shell, ui, &t);
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let label = if shell.assist.open { "Assistent ausblenden" } else { "Assistent" };
+                    let label = if shell.assist.open { shell.assist.called("Assistent ausblenden", "{} ausblenden") } else { shell.assist.name().unwrap_or("Assistent").to_string() };
                     if ui.add_enabled(shell.account.signed_in(), egui::Button::selectable(shell.assist.open, label)).clicked() {
                         shell.assist.open = !shell.assist.open;
                     }
