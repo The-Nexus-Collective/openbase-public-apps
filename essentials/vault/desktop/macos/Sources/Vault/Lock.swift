@@ -1,9 +1,11 @@
+import AppKit
 import SwiftUI
 
 struct LockPane: View {
     @Environment(AppModel.self) private var model
     @State private var password = ""
     @FocusState private var focused: Bool
+    @State private var prompted = false
 
     private var busy: Bool { model.screen.state == .unlocking }
 
@@ -44,7 +46,21 @@ struct LockPane: View {
         }
         .padding(48)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { focused = true }
+        .onAppear {
+            focused = true
+            promptTouchId()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in promptTouchId() }
+        .onChange(of: model.account.current) {
+            prompted = false
+            promptTouchId()
+        }
+    }
+
+    private func promptTouchId() {
+        guard !prompted, NSApp.isActive, model.biometrics, model.screen.touchId, model.screen.quickUnlock, model.screen.state == .locked else { return }
+        prompted = true
+        model.engine.quickUnlock()
     }
 
     private func unlock() {

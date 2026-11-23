@@ -4,6 +4,7 @@ private let tileColors: [UInt32] = [0x2F6FED, 0x7A4DE0, 0x1E9E74, 0xD9822B, 0xC2
 
 struct WorkspacePane: View {
     @Environment(AppModel.self) private var model
+    @State private var offerTouchId = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -28,6 +29,20 @@ struct WorkspacePane: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .onChange(of: model.screen.state) { _, state in
+            guard state == .unlocked, model.biometrics, model.screen.touchId, !model.screen.quickUnlock,
+                  let workspace = model.account.current else { return }
+            let key = "touchIdOffered.\(workspace)"
+            guard !UserDefaults.standard.bool(forKey: key) else { return }
+            UserDefaults.standard.set(true, forKey: key)
+            offerTouchId = true
+        }
+        .alert("Unlock with Touch ID?", isPresented: $offerTouchId) {
+            Button("Use Touch ID") { model.engine.setQuickUnlock(enabled: true) }
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text("Unlock \(model.workspaceName) with your fingerprint instead of your master password. You can change this later in your account menu.")
         }
     }
 }
