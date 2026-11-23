@@ -1,0 +1,442 @@
+import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
+import type { FileRef, RecordOf } from '@openbase/app-sdk'
+import app, { type attachments, type pages, type revisions } from '../openbase.app'
+import { bodyFits, fitBody, normalizeAlias, parseWikiLinks, REVERT_PREFIX, sha256, slugify, snippetSummary, stripComments } from './wiki'
+
+import type { Envelope } from '../shared/blocks/types'
+import { bodyOf, markdownOf, readEnvelope, storeContent } from './content'
+
+export type Ctx = ActionContext<(typeof app)['collections']>
+type PageRecord = RecordOf<typeof pages>
+type RevisionRecord = RecordOf<typeof revisions>
+type AttachmentRecord = RecordOf<typeof attachments>
+type RevisionKind = RevisionRecord['kind']
+type ActorKind = RevisionRecord['actorKind']
+
+export type PageState = {
+  id: string
+  slug: string
+  title: string
+  summary: string
+  body: string
+  aliases: string[]
+  status: 'active' | 'archived'
+  summaryBodyLength: number
+  version: number
+  parent: string | null
+  kind: 'page' | 'space' | null
+  privateOf: string[]
+  defaultSpace: boolean
+  trashRoot: string | null
+  content: FileRef | null
+  extractedFrom: string | null
+  bodyTruncated: boolean
+}
+
+export function pageState(r: PageRecord): PageState {
+  return {
+    id: r.id,
+    slug: r.slug,
+    title: r.title,
+    summary: r.summary ?? '',
+    body: r.body ?? '',
+    aliases: Array.isArray(r.aliases) ? r.aliases.filter((a): a is string => typeof a === 'string') : [],
+    status: r.status,
+    summaryBodyLength: r.summaryBodyLength ?? 0,
+    version: r.version,
+    parent: r.parent ?? null,
+    kind: r.kind ?? null,
+    privateOf: r.privateOf ?? [],
+    defaultSpace: r.defaultSpace === true,
+    trashRoot: r.trashRoot ?? null,
+    content: r.content ?? null,
+    extractedFrom: r.extractedFrom ?? null,
+    bodyTruncated: r.bodyTruncated === true,
+  }
+}
+
+export const isConflict = (err: unknown) => err instanceof OpenBaseError && err.status === 409
+const conflictOn = (err: unknown, field: string) => err instanceof OpenBaseError && (err.issues ?? []).some((i) => i.startsWith('unique:') && i.includes(field))
+
+export const notFound = (what: string) => new OpenBaseError(404, 'not_found', `${what} not found`)
+export const refused = (code: string, message: string) => new OpenBaseError(409, 'conflict', message, [code])
+
+export const forbidden = (message: string) => new OpenBaseError(403, 'forbidden', message)
+
+export const blankPage = (title: string, slug: string) => ({
+  title,
+  slug,
+  summary: '',
+  body: '',
+  aliases: [title],
+  status: 'active' as const,
+  summaryBodyLength: 0,
+  membersView: false,
+  membersEdit: false,
+  adminManaged: false,
+})
+
+export const slugsFor = (base: string) => [base, ...Array.from({ length: 3 }, () => `${base.slice(0, 75)}-${crypto.randomUUID().slice(0, 4)}`)]
+
+export async function canWrite(ctx: Ctx, id: string): Promise<boolean> {
+  return (await ctx.db.collection('pages').can(id)).write
+}
+
+export async function requireSpaceAdmin(ctx: Ctx, page: PageState): Promise<void> {
+  if (page.kind !== 'space' || page.privateOf.length > 0) return
+  if (!(await ctx.access.me()).isAdmin) throw forbidden('Only workspace admins manage shared spaces')
+}
+
+export async function requireChange(ctx: Ctx, page: PageState): Promise<void> {
+  if (!(await canWrite(ctx, page.id))) throw forbidden('You may not change this page')
+  await requireSpaceAdmin(ctx, page)
+}
+
+export type Root = { id: string; kind: 'shared' | 'private' | 'partial' }
+
+export async function rootOf(ctx: Ctx, page: PageState): Promise<Root> {
+  const [first] = await ctx.db.collection('pages').path(page.id)
+  const top = first ? pageState(first) : page
+  if (top.kind === 'space') return { id: top.id, kind: top.privateOf.length ? 'private' : 'shared' }
+  return { id: top.id, kind: top.kind === null && !top.parent ? 'shared' : 'partial' }
+}
+
+// ---------------------------------------------------------------------------
+// Pages and revisions
+// ---------------------------------------------------------------------------
+
+export async function pageById(ctx: Ctx, id: string): Promise<PageState | null> {
+  const r = await ctx.db.collection('pages').get(id)
+  return r ? pageState(r) : null
+}
+
+export async function pageBySlug(ctx: Ctx, slug: string): Promise<PageState | null> {
+  if (!slug) return null
+  const [r] = await ctx.db.collection('pages').list({ where: { slug }, limit: 1 })
+  return r ? pageState(r) : null
+}
+
+export function cleanSlug(raw: string): string {
+  return slugify(raw.replace(/\.md$/, '').replace(/^pages\//, ''))
+}
+
+export type RevisionArgs = { kind: RevisionKind; actorKind: ActorKind; actor: string | null; changeSummary: string }
+
+/**
+ * Keeps the page as it was before a change; every revision can be restored.
+ * Revision 0 is the creation; every later one is numbered by the page
+ * version the change replaced, which no other change can replace too.
+ */
+export async function snapshot(ctx: Ctx, page: PageState, number: number, args: RevisionArgs): Promise<void> {
+  await ctx.db.collection('revisions').insert({
+    page: page.id,
+    number,
+    kind: args.kind,
+    actorKind: args.actorKind,
+    actor: args.actor,
+    title: page.title,
+    summary: page.summary,
+    body: fitBody(page.body),
+    contentBefore: page.content?.id ?? null,
+    changeSummary: args.changeSummary.slice(0, 500),
+  })
+}
+
+/** The links collection mirrors the [[slug]] links of active pages. */
+async function syncLinks(ctx: Ctx, pageId: string, body: string, active: boolean): Promise<void> {
+  const col = ctx.db.collection('links')
+  const want = new Set(active ? parseWikiLinks(body).map((l) => l.slug) : [])
+  const have = await col.list({ where: { page: pageId }, limit: 500 })
+  for (const link of have) {
+    if (want.has(link.target)) want.delete(link.target)
+    else await col.delete(link.id)
+  }
+  for (const target of want) {
+    await col.insert({ page: pageId, target }).catch((err: unknown) => {
+      if (!isConflict(err)) throw err
+    })
+  }
+}
+
+type PagePatch = Partial<Pick<PageState, 'title' | 'summary' | 'body' | 'aliases' | 'status' | 'summaryBodyLength' | 'trashRoot'>> & { trashedAt?: string | null; envelope?: Envelope }
+
+export async function hydrate(ctx: Ctx, page: PageState): Promise<PageState> {
+  if (!page.content || (page.content.id === page.extractedFrom && !page.bodyTruncated)) return page
+  const envelope = await readEnvelope(ctx.files, page.content.id)
+  return envelope ? { ...page, body: markdownOf(envelope) } : page
+}
+
+/** Writes over exactly the state `page` holds; a page someone changed meanwhile answers 409. */
+async function writePage(ctx: Ctx, page: PageState, patch: PagePatch): Promise<PageState> {
+  const { envelope, ...fields } = patch
+  const said = envelope ? { envelope } : fields.body !== undefined ? { body: fields.body } : null
+  const stored = said ? await storeContent(ctx.files, fields.title ?? page.title, await readEnvelope(ctx.files, page.content?.id), said) : {}
+  const updated = pageState(await ctx.db.collection('pages').update(page.id, { ...fields, ...stored }, { expectedVersion: page.version }))
+  if (said || patch.status !== undefined) await syncLinks(ctx, updated.id, updated.body, updated.status === 'active')
+  return updated
+}
+
+/** A page from before content files gets one written from its body; the text stays as it is. */
+export async function ensureContent(ctx: Ctx, page: PageState): Promise<PageState> {
+  if (page.content) return page
+  const start: Envelope = { v: 1, blocks: [{ id: crypto.randomUUID(), type: 'paragraph', props: {}, content: [], children: [] }], provenance: {} }
+  try {
+    return await writePage(ctx, page, page.body.trim() ? { body: page.body } : { envelope: start })
+  } catch (err) {
+    if (!isConflict(err)) throw err
+    return (await pageById(ctx, page.id)) ?? page
+  }
+}
+
+/** A change and its revision, written over the state it was computed from, then kept as that state's revision. */
+export async function commit(ctx: Ctx, page: PageState, patch: PagePatch, revision: RevisionArgs): Promise<{ page: PageState; revision: number }> {
+  await requireSpaceAdmin(ctx, page)
+  const updated = await writePage(ctx, page, patch)
+  await snapshot(ctx, page, page.version, revision)
+  return { page: updated, revision: page.version }
+}
+
+export async function companySpace(ctx: Ctx): Promise<PageState | null> {
+  const col = ctx.db.collection('pages')
+  const find = async () => {
+    const [r] = await col.list({ where: { defaultSpace: true }, limit: 1 })
+    return r ? pageState(r) : null
+  }
+  const found = await find()
+  if (found) return found
+  for (const slug of ['company', `company-${crypto.randomUUID().slice(0, 8)}`]) {
+    try {
+      const created = pageState(await col.insert({ ...blankPage('Company', slug), kind: 'space', position: 0, defaultSpace: true, membersEdit: true, adminManaged: true }))
+      await snapshot(ctx, created, 0, { kind: 'create', actorKind: 'system', actor: null, changeSummary: 'Created the space of the workspace' })
+      return created
+    } catch (err) {
+      if (!isConflict(err)) throw err
+      const raced = await find()
+      if (raced) return raced
+      if (conflictOn(err, 'defaultSpace')) return null
+    }
+  }
+  return null
+}
+
+export async function privateSlug(person: string): Promise<string> {
+  return `private_${(await sha256(person)).slice(0, 24)}`
+}
+
+export async function privateSpace(ctx: Ctx): Promise<PageState> {
+  const col = ctx.db.collection('pages')
+  const slug = await privateSlug(ctx.user.id)
+  const find = async () => {
+    const [r] = await col.list({ where: { slug }, limit: 1 })
+    return r && r.kind === 'space' && (r.privateOf ?? []).includes(ctx.user.id) ? pageState(r) : null
+  }
+  const found = await find()
+  if (found) return found
+  try {
+    const created = pageState(await col.insert({ ...blankPage('Private', slug), kind: 'space', position: 0, privateOf: [ctx.user.id] }))
+    await snapshot(ctx, created, 0, { kind: 'create', actorKind: 'system', actor: null, changeSummary: 'Created the private space' })
+    return created
+  } catch (err) {
+    if (!isConflict(err)) throw err
+    const raced = await find()
+    if (!raced) throw err
+    return raced
+  }
+}
+
+const TRASH_MAX = 300
+const MOVE_MAX = 500
+
+async function below(ctx: Ctx, rootId: string, max: number): Promise<{ pages: PageState[]; levels: number }> {
+  const pages: PageState[] = []
+  let levels = 0
+  let level = [rootId]
+  while (level.length) {
+    const next: string[] = []
+    for (const id of level) {
+      for (const r of await ctx.db.collection('pages').list({ where: { parent: id, status: 'active' }, limit: 500 })) {
+        pages.push(pageState(r))
+        next.push(r.id)
+      }
+      if (pages.length > max) throw refused('too_many_pages', `More than ${max} pages sit below this one; take parts of it first`)
+    }
+    if (next.length) levels += 1
+    level = next
+  }
+  return { pages, levels }
+}
+
+export async function levelsBelow(ctx: Ctx, id: string): Promise<number> {
+  return (await below(ctx, id, MOVE_MAX)).levels
+}
+
+export async function trashPage(ctx: Ctx, page: PageState, revision: RevisionArgs): Promise<{ page: PageState; revision: number }> {
+  if (page.status !== 'active') throw refused('already_archived', 'The page is already archived')
+  if (page.kind === 'space' && (page.defaultSpace || page.privateOf.length > 0)) throw refused('space_kept', 'This space cannot be deleted')
+  await requireChange(ctx, page)
+  const { pages } = await below(ctx, page.id, TRASH_MAX)
+  const patch = { status: 'archived' as const, trashRoot: page.id }
+  const done = await commit(ctx, page, { ...patch, trashedAt: new Date().toISOString() }, revision)
+  for (const p of pages) await commit(ctx, p, patch, { ...revision, changeSummary: `Deleted with "${page.title}"` })
+  return done
+}
+
+export async function restorePage(ctx: Ctx, page: PageState, revision: RevisionArgs): Promise<PageState> {
+  if (page.status === 'active') throw refused('not_archived', 'The page is not archived')
+  await requireChange(ctx, page)
+  const parent = page.parent ? await pageById(ctx, page.parent) : null
+  if (parent && parent.status !== 'active') throw refused('parent_archived', 'The page it sits in is archived; restore that one first')
+  const patch = { status: 'active' as const, trashRoot: null, trashedAt: null }
+  const { page: restored } = await commit(ctx, page, patch, revision)
+  const root = page.trashRoot
+  if (!root) return restored
+  if (root !== page.id) {
+    const lead = await pageById(ctx, root)
+    if (!lead || lead.status !== 'active') return restored
+  }
+  for (const r of await ctx.db.collection('pages').list({ where: { trashRoot: root, status: 'archived' }, limit: 500 })) {
+    if (r.id !== page.id) await commit(ctx, pageState(r), patch, { ...revision, changeSummary: `Restored with "${page.title}"` })
+  }
+  return restored
+}
+
+// ---------------------------------------------------------------------------
+// People changing pages
+// ---------------------------------------------------------------------------
+
+export async function editPage(ctx: Ctx, page: PageState, input: { title?: string | null; summary?: string | null; body: string }): Promise<PageState> {
+  await requireChange(ctx, page)
+  const title = input.title?.trim() || page.title
+  const body = input.body.trim()
+  if (!bodyFits(body)) throw refused('page_too_long', 'The page is too long for one page; move part of it to another page')
+  const own = input.summary?.trim() ?? ''
+  // A summary the person wrote stays until the body grows; a snippet is replaced on the next change.
+  const patch = { title, body, summary: own || snippetSummary(body, title), summaryBodyLength: own ? body.length : 0 }
+  return (await commit(ctx, page, patch, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: 'Edited' })).page
+}
+
+export async function renamePage(ctx: Ctx, page: PageState, title: string): Promise<PageState> {
+  if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be renamed')
+  await requireChange(ctx, page)
+  return (await commit(ctx, page, { title }, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: `Renamed from "${page.title}"` })).page
+}
+
+export async function archivePage(ctx: Ctx, page: PageState): Promise<PageState> {
+  return (await trashPage(ctx, page, { kind: 'retract', actorKind: 'user', actor: ctx.user.id, changeSummary: 'Page deleted by user' })).page
+}
+
+/**
+ * Restores the state a revision kept, as a new revision. Going back to the
+ * creation (revision 0) archives the page.
+ */
+export async function revertPage(ctx: Ctx, page: PageState, number: number): Promise<{ archived: boolean; revision: number }> {
+  if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be reverted')
+  await requireChange(ctx, page)
+  const [target] = await ctx.db.collection('revisions').list({ where: { page: page.id, number }, limit: 1 })
+  if (!target) throw notFound('Revision')
+  if (target.number === 0 && target.kind === 'create') {
+    const { revision } = await trashPage(ctx, page, { kind: 'retract', actorKind: 'user', actor: ctx.user.id, changeSummary: `${REVERT_PREFIX}0 (archive)` })
+    return { archived: true, revision }
+  }
+  const before = await readEnvelope(ctx.files, target.contentBefore)
+  const { revision } = await commit(
+    ctx,
+    page,
+    { title: target.title, summary: target.summary ?? '', ...(before ? { envelope: before } : { body: target.body ?? '' }) },
+    { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: `${REVERT_PREFIX}${target.number}` },
+  )
+  return { archived: false, revision }
+}
+
+const EXTRACT_TRIES = 3
+
+export async function extract(ctx: Ctx, pageId: string): Promise<'done' | 'in_sync' | 'unreadable' | 'gone'> {
+  for (let attempt = 0; ; attempt++) {
+    const page = await pageById(ctx, pageId)
+    if (!page) return 'gone'
+    if (!page.content || page.content.id === page.extractedFrom) return 'in_sync'
+    const envelope = await readEnvelope(ctx.files, page.content.id)
+    const derived = envelope ? bodyOf(envelope) : null
+    const summary = derived && page.summaryBodyLength === 0 ? { summary: snippetSummary(derived.body, page.title) } : {}
+    try {
+      await ctx.db.collection('pages').update(page.id, { ...derived, ...summary, extractedFrom: page.content.id }, { expectedVersion: page.version })
+    } catch (err) {
+      if (isConflict(err) && attempt < EXTRACT_TRIES) continue
+      if (!derived || !(err instanceof OpenBaseError && err.status === 413)) throw err
+      await ctx.db.collection('pages').update(page.id, { extractedFrom: page.content.id, bodyTruncated: true }, { expectedVersion: page.version })
+      return 'unreadable'
+    }
+    if (derived) await syncLinks(ctx, page.id, derived.body, page.status === 'active')
+    return derived ? 'done' : 'unreadable'
+  }
+}
+
+/** A page named by id, slug, title or another name of it. */
+export async function findPage(ctx: Ctx, by: { page?: string | null; title?: string | null }): Promise<PageState | null> {
+  if (by.page) return pageById(ctx, by.page)
+  const title = by.title?.trim()
+  if (!title) return null
+  const bySlug = await pageBySlug(ctx, cleanSlug(title))
+  if (bySlug) return bySlug
+  const wanted = normalizeAlias(title)
+  const active = await ctx.db.collection('pages').list({ where: { status: 'active' }, limit: 500 })
+  const hit = active.find((r) => normalizeAlias(r.title) === wanted) ?? active.find((r) => pageState(r).aliases.some((a) => normalizeAlias(a) === wanted))
+  return hit ? pageState(hit) : null
+}
+
+const IMPORT_MAX_CHARS = 60_000
+
+export async function readDriveText(ctx: Ctx, file: string): Promise<{ name: string; text: string }> {
+  let part = await ctx.drive.readText(file, { maxChars: IMPORT_MAX_CHARS })
+  const name = part.file.name
+  if (part.status !== 'ready') throw refused(`text_${part.status}`, `The text of ${name} cannot be read yet (${part.status})`)
+  let text = part.text
+  while (part.status === 'ready' && part.next !== undefined && text.length <= IMPORT_MAX_CHARS) {
+    part = await ctx.drive.readText(file, { from: part.next, maxChars: IMPORT_MAX_CHARS - text.length + 1 })
+    if (part.status !== 'ready') throw refused(`text_${part.status}`, `The rest of the text of ${name} cannot be read yet (${part.status})`)
+    text += part.text
+  }
+  return { name, text }
+}
+
+// ---------------------------------------------------------------------------
+// Reads
+// ---------------------------------------------------------------------------
+
+export type Backlink = { id: string; slug: string; title: string }
+
+export async function backlinks(ctx: Ctx, slug: string, exclude?: string): Promise<Backlink[]> {
+  const rows = await ctx.db.collection('links').list({ where: { target: slug }, limit: 200 })
+  const out: Backlink[] = []
+  for (const id of new Set(rows.map((r) => r.page))) {
+    if (id === exclude) continue
+    const page = await pageById(ctx, id)
+    if (page && page.status === 'active') out.push({ id: page.id, slug: page.slug, title: page.title })
+  }
+  return out.sort((a, b) => a.title.localeCompare(b.title)).slice(0, 50)
+}
+
+export type LinkedPage = { id: string; title: string; status: 'active' | 'archived' }
+
+export async function linkedPages(ctx: Ctx, body: string): Promise<Record<string, LinkedPage>> {
+  const out: Record<string, LinkedPage> = {}
+  for (const { slug } of parseWikiLinks(body).slice(0, 100)) {
+    const p = await pageBySlug(ctx, slug)
+    if (p) out[slug] = { id: p.id, title: p.title, status: p.status }
+  }
+  return out
+}
+
+export async function assetsOf(ctx: Ctx, pageId: string): Promise<FileRef[]> {
+  const records = await ctx.db.collection('assets').list({ where: { page: pageId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 500 })
+  return records.map((a) => a.file)
+}
+
+export async function attachmentsOf(ctx: Ctx, pageId: string): Promise<AttachmentRecord[]> {
+  return ctx.db.collection('attachments').list({ where: { page: pageId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 100 })
+}
+
+/** The page as the assistant reads it: provenance comments removed, links left as [[slug]]. */
+export function pageMarkdown(page: PageState): string {
+  return [`# ${page.title}`, '', page.summary, '', stripComments(page.body)].filter(Boolean).join('\n')
+}

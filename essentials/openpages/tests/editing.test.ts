@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest'
+import type { FileRef } from '@openbase/app-sdk'
+import { as, people, revisionsOf } from './helpers'
+
+type Entered = { own: string; company: string }
+type Made = { id: string; slug: string }
+type Opened = { content: FileRef | null }
+type Viewed = { assets: FileRef[] }
+
+const employee = as('employee')
+const colleague = as('colleague')
+
+const PIXEL = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))
+const picture = () => new Blob([PIXEL], { type: 'image/png' })
+
+describe('a page in the editor', () => {
+  const ids = { note: '', company: '' }
+
+  it('[S75] gets a page ready for the editor and leaves its text as it is', async () => {
+    ids.company = (await employee.action<Entered>('enter', {})).company
+    const fresh = await employee.action<Made>('createPage', { parent: ids.company, title: 'Gate Rota' })
+    expect((await employee.collection('pages').get(fresh.id))?.content ?? null).toBeNull()
+    const before = (await revisionsOf(fresh.id)).length
+
+    const opened = await employee.action<Opened>('openPage', { id: fresh.id })
+    const page = await employee.collection('pages').get(fresh.id)
+    expect(page).toMatchObject({ body: '', extractedFrom: opened.content?.id, content: { id: opened.content?.id, contentType: 'application/json' } })
+    const started = JSON.parse(await (await employee.files.download(opened.content!.id)).text())
+    expect(started).toMatchObject({ v: 1, provenance: {}, blocks: [{ type: 'paragraph', props: {}, content: [], children: [] }] })
+    expect(started.blocks).toHaveLength(1)
+    expect(await revisionsOf(fresh.id)).toHaveLength(before)
+
+    const again = await employee.action<Opened>('openPage', { id: fresh.id })
+    expect(again.content?.id).toBe(opened.content?.id)
+    expect(await employee.files.versions({ collection: 'pages', id: fresh.id, field: 'content' })).toHaveLength(1)
+  })
+
+  it('[S76] does not get a page ready for someone who may only view it, nor a deleted one', async () => {
+    const { own } = await employee.action<Entered>('enter', {})
+    ids.note = (await employee.action<Made>('createPage', { parent: own, title: 'Shift Notes' })).id
+    await employee.action('sharePage', { id: ids.note, viewers: [people.colleague.id] })
+    await expect(colleague.action('openPage', { id: ids.note })).rejects.toMatchObject({ status: 403 })
+    await expect(as('member').action('openPage', { id: ids.note })).rejects.toMatchObject({ status: 404 })
+    expect((await employee.collection('pages').get(ids.note))?.content ?? null).toBeNull()
+
+    const gone = await employee.action<Made>('createPage', { parent: own, title: 'Old Shift Notes' })
+    await employee.action('archivePage', { id: gone.id })
+    await expect(employee.action('openPage', { id: gone.id })).rejects.toMatchObject({ status: 409 })
+    await expect(employee.action('openPage', { id: ids.company })).rejects.toMatchObject({ status: 403 })
+    expect((await employee.collection('pages').get(ids.company))?.content ?? null).toBeNull()
+  })
+
+  it('[S77] keeps a picture placed on a page with the page, for everyone who reads it', async () => {
+    const file = await employee.files.upload(picture(), { collection: 'assets', field: 'file', name: 'gate.png' })
+    await employee.action('attachAsset', { page: ids.note, file })
+    expect((await employee.action<Viewed>('pageView', { id: ids.note })).assets.map((a) => a.id)).toEqual([file.id])
+    expect((await colleague.action<Viewed>('pageView', { id: ids.note })).assets.map((a) => a.id)).toEqual([file.id])
+    expect(new Uint8Array(await (await colleague.files.download(file.id)).arrayBuffer())).toEqual(PIXEL)
+    await expect(as('member').files.download(file.id)).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('[S78] takes no picture for a page from someone who may only view it', async () => {
+    const file = await colleague.files.upload(picture(), { collection: 'assets', field: 'file', name: 'mine.png' })
+    await expect(colleague.action('attachAsset', { page: ids.note, file })).rejects.toMatchObject({ status: 403 })
+    await expect(as('member').action('attachAsset', { page: ids.note, file })).rejects.toMatchObject({ status: 404 })
+    expect((await employee.action<Viewed>('pageView', { id: ids.note })).assets).toHaveLength(1)
+    await expect(colleague.collection('assets').insert({ page: ids.note, file })).rejects.toMatchObject({ status: 403 })
+    const forSpace = await employee.files.upload(picture(), { collection: 'assets', field: 'file', name: 'space.png' })
+    await expect(employee.action('attachAsset', { page: ids.company, file: forSpace })).rejects.toMatchObject({ status: 403 })
+  })
+})

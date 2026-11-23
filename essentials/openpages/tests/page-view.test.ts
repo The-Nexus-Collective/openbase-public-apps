@@ -1,0 +1,373 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createElement, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+
+const h = vi.hoisted(() => ({
+  handlers: {} as Record<string, (input: any) => Promise<any>>,
+  refreshers: new Set<() => Promise<void>>(),
+  canvas: [] as any[],
+  notes: [] as string[],
+  navigations: [] as string[],
+  formFactor: 'desktop',
+  writable: true,
+  calls: [] as { name: string; input: any }[],
+  conversation: null as any,
+  visitor: false,
+}))
+
+vi.mock('@openbase/app-sdk/react', async () => {
+  const React = await import('react')
+  const call = async (name: string, input: unknown) => {
+    h.calls.push({ name, input })
+    return h.handlers[name]!(input)
+  }
+  const pagesApi = {
+    get: (id: string) => call('get', id),
+    path: (id: string) => call('path', id),
+    list: (q: unknown) => call('list', q),
+  }
+  const client = { files: { versions: (q: unknown) => call('versions', q) }, collection: () => pagesApi }
+  return {
+    useAction: (_app: unknown, name: string) => {
+      const [loading, setLoading] = React.useState(false)
+      const [data, setData] = React.useState<unknown>(null)
+      const run = React.useCallback(
+        async (input?: unknown) => {
+          setLoading(true)
+          try {
+            const result = await call(name, input ?? {})
+            setData(result)
+            for (const r of [...h.refreshers]) void r()
+            return result
+          } finally {
+            setLoading(false)
+          }
+        },
+        [name],
+      )
+      return { run, data, loading, error: null }
+    },
+    useReadAction: (_app: unknown, name: string, input: unknown) => {
+      const key = input === null ? '' : JSON.stringify(input)
+      const [data, setData] = React.useState<unknown>(null)
+      const [error, setError] = React.useState<unknown>(null)
+      const seq = React.useRef(0)
+      const refresh = React.useCallback(async () => {
+        const mine = ++seq.current
+        try {
+          const value = key ? await call(name, JSON.parse(key)) : null
+          if (mine === seq.current) {
+            setData(value)
+            setError(null)
+          }
+        } catch (err) {
+          if (mine === seq.current) setError(err)
+        }
+      }, [key, name])
+      React.useEffect(() => {
+        void refresh()
+      }, [refresh])
+      React.useEffect(() => {
+        h.refreshers.add(refresh)
+        return () => {
+          h.refreshers.delete(refresh)
+        }
+      }, [refresh])
+      return { data, loading: false, refreshing: false, error, refresh }
+    },
+    useClient: () => client,
+    useMe: () => (h.visitor ? { user: { id: 'visitor', role: 'visitor' }, env: 'live', access: null } : { user: { id: 'p1', role: 'member' }, env: 'live', access: null }),
+  }
+})
+
+vi.mock('@openbase/app-sdk/ui', async () => {
+  const React = await import('react')
+  const e = React.createElement
+  const box =
+    (tag: string) =>
+    ({ children }: { children?: unknown }) =>
+      e('div', { 'data-el': tag }, children as never)
+  return {
+    Badge: box('badge'),
+    Banner: box('banner'),
+    Breadcrumbs: () => null,
+    Button: ({ children, onPress }: any) => e('button', { onClick: onPress }, children),
+    Conversation: (props: any) => {
+      h.conversation = props
+      return e('div', { 'data-el': 'conversation' })
+    },
+    Canvas: (props: any) => {
+      h.canvas.push(props)
+      React.useEffect(() => {
+        props.onOpened?.({ file: props.document.file, app: { slug: 'openpages', name: 'OpenPages' }, writable: h.writable })
+      }, [props.document.file.id])
+      return e('div', { 'data-canvas': props.document.file.id })
+    },
+    Dialog: ({ open, children, actions }: any) => (open ? e('div', { 'data-el': 'dialog' }, children, actions) : null),
+    Disclosure: box('disclosure'),
+    EmptyState: ({ title }: any) => e('div', { 'data-el': 'empty' }, title),
+    FileLink: () => null,
+    Form: box('form'),
+    List: box('list'),
+    ListItem: ({ title, menu, onMenuSelect }: any) =>
+      e('div', { 'data-item': title }, title, ...(menu ?? []).map((m: any) => e('button', { key: m.id, 'data-item-menu': `${title}:${m.id}`, onClick: () => onMenuSelect(m.id) }, m.label))),
+    Menu: ({ items, onSelect }: any) => e('div', null, ...items.map((i: any) => e('button', { key: i.id, 'data-menu': i.id, onClick: () => onSelect(i.id) }, i.label))),
+    notify: async (text: string) => {
+      h.notes.push(text)
+    },
+    openFileDialog: async () => null,
+    saveFileDialog: async () => null,
+    Page: ({ title, children, actions }: any) => e('div', { 'data-el': 'page' }, e('h1', null, title), actions, children),
+    PeopleField: () => null,
+    RichText: ({ value }: any) => e('div', { 'data-rich': '1' }, value),
+    Section: box('section'),
+    Select: () => null,
+    Stack: box('stack'),
+    TeamField: () => null,
+    Text: box('text'),
+    TextField: () => null,
+    useNavigate: () => (to: string) => {
+      h.navigations.push(to)
+    },
+    useShellContext: () => ({ formFactor: h.formFactor, locale: 'en' }),
+  }
+})
+
+vi.mock('../openbase.app', () => ({ default: {} }))
+
+const file = (id: string) => ({ id, name: 'Page.json', size: 10, contentType: 'application/json' })
+type Stored = { id: string; title: string; status: 'active' | 'archived'; content: ReturnType<typeof file> | null; write: boolean }
+
+const server: { pages: Record<string, Stored>; versions: Record<string, { id: string; current: boolean }[]> } = { pages: {}, versions: {} }
+
+const view = (p: Stored) => ({
+  page: { id: p.id, slug: p.id.toLowerCase(), title: p.title, summary: '', body: `body of ${p.id}`, aliases: [], status: p.status, kind: 'page', content: p.content, defaultSpace: false },
+  access: { read: true, write: p.write },
+  admin: false,
+  sharing: { own: false, private: false, viewers: [], viewerTeams: [], editors: [], editorTeams: [], everyone: 'none' },
+  path: [],
+  children: [],
+  backlinks: [],
+  links: {},
+  attachments: [],
+  assets: [],
+  revisions: [{ id: 'r1', number: 1, kind: 'manual_edit', actorKind: 'user', actor: null, changeSummary: 'x', title: p.title, at: '2026-11-18T10:00:00Z' }],
+})
+
+const tick = async (turns = 4) => {
+  for (let i = 0; i < turns; i++) await new Promise((done) => setTimeout(done, 0))
+}
+const LAG = 2
+
+async function mount(id: string) {
+  const { PageView } = await import('../src/pages/page-view')
+  const el = document.createElement('div')
+  document.body.append(el)
+  const root = createRoot(el)
+  let go: (to: string) => void = () => {}
+  function Host() {
+    const [cur, set] = useState(id)
+    go = set
+    return createElement(PageView, { params: { id: cur } })
+  }
+  root.render(createElement(Host))
+  await tick()
+  return { el, go: (to: string) => go(to), unmount: () => root.unmount() }
+}
+
+const shown = (el: HTMLElement) => el.querySelector('[data-canvas]')?.getAttribute('data-canvas') ?? null
+const button = (el: HTMLElement, text: string) => [...el.querySelectorAll('button')].filter((b) => b.textContent === text)
+const until = <T>(check: () => T) => vi.waitFor(check, { timeout: 5_000, interval: 10 })
+const showing = (el: HTMLElement, value: string | null) => until(() => expect(shown(el)).toBe(value))
+const press = async (el: HTMLElement, selector: string) =>
+  (await until(() => {
+    const found = el.querySelector(selector)
+    if (!found) throw new Error(`no ${selector}`)
+    return found as HTMLButtonElement
+  })).click()
+const pressText = async (el: HTMLElement, text: string) =>
+  (await until(() => {
+    const [found] = button(el, text)
+    if (!found) throw new Error(`no button ${text}`)
+    return found
+  })).click()
+const confirmLast = async (el: HTMLElement) => {
+  const last = await until(() => {
+    const dialogs = el.querySelectorAll('[data-el="dialog"]')
+    const found = dialogs[dialogs.length - 1]
+    if (!found?.querySelector('button')) throw new Error('no dialog')
+    return found
+  })
+  const buttons = last.querySelectorAll('button')
+  ;(buttons[buttons.length - 1] as HTMLButtonElement).click()
+}
+const refreshAll = async () => {
+  await Promise.all([...h.refreshers].map((r) => r()))
+  await tick()
+}
+
+describe('the page screen with the editor', () => {
+  beforeEach(() => {
+    h.canvas.length = 0
+    h.notes.length = 0
+    h.calls.length = 0
+    h.navigations.length = 0
+    h.refreshers.clear()
+    h.formFactor = 'desktop'
+    h.writable = true
+    h.visitor = false
+    server.pages = {
+      A: { id: 'A', title: 'Alpha', status: 'active', content: file('a1'), write: true },
+      B: { id: 'B', title: 'Beta', status: 'active', content: file('b1'), write: true },
+    }
+    server.versions = { A: [{ id: 'a1', current: true }, { id: 'a0', current: false }], B: [{ id: 'b1', current: true }] }
+    h.handlers = {
+      pageView: async ({ id }) => {
+        await tick(LAG)
+        return view(server.pages[id]!)
+      },
+      tree: async () => ({ nodes: Object.values(server.pages).map((p) => ({ id: p.id, slug: p.id.toLowerCase(), title: p.title, parent: null, kind: 'page', private: false })) }),
+      versions: async ({ id }) => server.versions[id]!.map((v) => ({ ...file(v.id), createdAt: '2026-11-18T10:00:00Z', current: v.current })),
+      openPage: async () => ({ content: null }),
+      comments: async () => ({
+        comments: [
+          { id: 'c1', author: 'p1', text: 'Mine', at: '2026-11-18T10:00:00Z', edited: false, mine: true, removable: true },
+          { id: 'c2', author: 'p2', text: 'Theirs', at: '2026-11-18T10:01:00Z', edited: true, mine: false, removable: true },
+          { id: 'c3', author: 'p3', text: 'Kept', at: '2026-11-18T10:02:00Z', edited: false, mine: false, removable: false },
+        ],
+        truncated: false,
+      }),
+      addComment: async () => ({ id: 'c4' }),
+      revertPage: async ({ page }) => {
+        await tick(LAG)
+        server.pages[page]!.content = file('a2-reverted')
+        return { archived: false, revision: 2 }
+      },
+      archivePage: async ({ id }) => {
+        await tick(LAG)
+        server.pages[id]!.status = 'archived'
+        return {}
+      },
+      restorePage: async ({ id }) => {
+        await tick(LAG)
+        server.pages[id]!.status = 'active'
+        return {}
+      },
+    }
+  })
+  afterEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('opens the editor on the content an action rewrote: a revert, deleting and restoring', async () => {
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    await pressText(el, 'Details')
+    await press(el, '[data-item-menu$=":revert"]')
+    await confirmLast(el)
+    await showing(el, 'a2-reverted')
+
+    server.pages.A!.content = file('a5-autosaved')
+    await refreshAll()
+    expect(shown(el)).toBe('a2-reverted')
+    await press(el, '[data-menu="delete"]')
+    await confirmLast(el)
+    await showing(el, null)
+    await pressText(el, 'Restore')
+    await showing(el, 'a5-autosaved')
+    unmount()
+  })
+
+  it('opens the editor on the current content after the page was read on a phone', async () => {
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    server.pages.A!.content = file('a7-autosaved')
+    await refreshAll()
+    expect(shown(el)).toBe('a1')
+    h.formFactor = 'phone'
+    await refreshAll()
+    await showing(el, null)
+    h.formFactor = 'desktop'
+    await refreshAll()
+    await showing(el, 'a7-autosaved')
+    unmount()
+  })
+
+  it('asks for a version only on the page it belongs to, and drops the request on another page', async () => {
+    const { el, go, unmount } = await mount('A')
+    await showing(el, 'a1')
+    await pressText(el, 'Details')
+    await press(el, '[data-item-menu$=":restore"]')
+    await confirmLast(el)
+    const onA = await until(() => {
+      const last = h.canvas.at(-1)
+      expect(last.props.restore?.file).toBe('a0')
+      return last
+    })
+    expect(onA.files.map((f: { id: string }) => f.id)).toContain('a0')
+
+    go('B')
+    const onB = await until(() => {
+      const last = h.canvas.at(-1)
+      expect(last.document.record).toBe('B')
+      return last
+    })
+    expect(onB.props.restore).toBeNull()
+    expect(onB.files.map((f: { id: string }) => f.id)).not.toContain('a0')
+    go('A')
+    await until(() => expect(h.canvas.at(-1).document.record).toBe('A'))
+    expect(h.canvas.at(-1).props.restore).toBeNull()
+    unmount()
+  })
+
+  it('comments through the page on screen, offers edit only on one\'s own and remove where allowed, and takes none on a deleted page', async () => {
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    await pressText(el, 'Details')
+    await until(() => expect(h.conversation?.messages).toHaveLength(3))
+    expect(h.conversation.messages.map((m: any) => [m.id, m.menu.map((i: any) => i.id)])).toEqual([
+      ['c1', ['edit', 'delete']],
+      ['c2', ['delete']],
+      ['c3', []],
+    ])
+    expect(h.conversation.composer).toBe(true)
+    h.conversation.onSend({ value: 'Looks good @[Ana](person:p2)' })
+    await until(() => expect(h.calls.find((c) => c.name === 'addComment')?.input).toEqual({ page: 'A', text: 'Looks good @[Ana](person:p2)' }))
+    unmount()
+
+    server.pages.A!.status = 'archived'
+    h.conversation = null
+    const gone = await mount('A')
+    await until(() => expect(h.conversation?.composer).toBe(false))
+    expect(h.conversation.messages[0].menu.map((i: any) => i.id)).toEqual(['delete'])
+    gone.unmount()
+  })
+
+  it('shows a visitor holding a link the page as text, with where it sits and the pages inside it, and calls no action', async () => {
+    h.visitor = true
+    const record = (id: string, title: string, extra = {}) => ({ id, title, status: 'active', kind: 'page', summary: '', body: '', ...extra })
+    h.handlers.get = async (id: string) => (id === 'A' ? record('A', 'Alpha', { body: 'Hello <!-- contrib:x --> [[beta|Beta]]' }) : null)
+    h.handlers.path = async () => [record('P', 'Parent')]
+    h.handlers.list = async () => [record('C', 'Child')]
+    const { el, go, unmount } = await mount('A')
+    await until(() => expect(el.textContent).toContain('Alpha'))
+    expect(el.querySelector('[data-rich]')?.textContent).toBe('Hello  **Beta**')
+    expect(el.querySelector('[data-item="Child"]')).not.toBeNull()
+    expect(el.querySelector('[data-canvas]')).toBeNull()
+    expect(h.calls.map((c) => c.name).sort()).toEqual(['get', 'list', 'path'])
+    go('B')
+    await until(() => expect(el.textContent).toContain('Nothing to read here'))
+    unmount()
+  })
+
+  it('offers no version to restore while the editor may not save', async () => {
+    h.writable = false
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    await pressText(el, 'Details')
+    await until(() => expect(el.querySelector('[data-item-menu$=":revert"]')).not.toBeNull())
+    expect(el.querySelector('[data-item-menu$=":restore"]')).toBeNull()
+    unmount()
+  })
+})

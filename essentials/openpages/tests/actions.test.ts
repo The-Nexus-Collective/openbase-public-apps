@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { as, client, newPage, pageBySlug, people } from './helpers'
+
+type PageView = {
+  page: { id: string; slug: string; title: string; status: string }
+  backlinks: { slug: string }[]
+  links: Record<string, { id: string; title: string; status: string }>
+  attachments: unknown[]
+  revisions: { number: number; kind: string; actorKind: string; actor: string | null }[]
+}
+type Revision = { number: number; kind: string; title: string; summary: string; body: string }
+
+describe('the actions behind the screens', () => {
+  it('[S27] refuses to edit an archived page', async () => {
+    const page = await newPage('Old Kiosk', '## Overview\n\nThe kiosk sold newspapers.')
+    await client.action('archivePage', { id: page.id })
+    await expect(client.action('editPage', { id: page.id, body: '## Overview\n\nReopened.' })).rejects.toMatchObject({ status: 409 })
+    expect((await pageBySlug('old-kiosk')).body).not.toContain('Reopened')
+  })
+
+  it('[S34] [S35] shows the full view of a page and any earlier revision', async () => {
+    await newPage('Boiler Room', '## Overview\n\nThe boiler is serviced every October.')
+    const page = await newPage('Print Room', '## Overview\n\nThe printer is next to the [[boiler-room]].')
+    await client.action('editPage', { id: page.id, body: '## Overview\n\nThe printer moved to the second floor.' })
+
+    const view = await as('member').action<PageView>('pageView', { id: page.id })
+    expect(view.page).toMatchObject({ id: page.id, slug: 'print-room', status: 'active' })
+    expect(view.links).toEqual({})
+    expect(view.revisions.map((r) => [r.number, r.kind])).toEqual([
+      [2, 'manual_edit'],
+      [1, 'manual_edit'],
+      [0, 'create'],
+    ])
+    expect(view.revisions[0]).toMatchObject({ actorKind: 'user', actor: people.admin.id })
+
+    const first = await client.action<Revision>('revision', { page: page.id, number: 2 })
+    expect(first).toMatchObject({ number: 2, kind: 'manual_edit', title: 'Print Room' })
+    expect(first.body).toContain('[[boiler-room]]')
+    await expect(client.action('revision', { page: page.id, number: 99 })).rejects.toMatchObject({ status: expect.any(Number) })
+
+    await client.action('revertPage', { page: page.id, number: 2 })
+    const restored = await client.action<PageView>('pageView', { id: page.id })
+    expect(restored.links['boiler-room']).toMatchObject({ title: 'Boiler Room', status: 'active' })
+    expect((await client.action<PageView>('pageView', { id: (await pageBySlug('boiler-room')).id })).backlinks.map((b) => b.slug)).toContain('print-room')
+  })
+})

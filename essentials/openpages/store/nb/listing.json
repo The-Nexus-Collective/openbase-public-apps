@@ -1,0 +1,6 @@
+{
+  "name": "OpenPages",
+  "subtitle": "Sider og områder for arbeidsområdet ditt",
+  "description": "OpenPages holder sidene i arbeidsområdet ditt i områder. Skriv sammen i en blokkeditor med overskrifter, lister, tabeller, utvidbare avsnitt, bilder og filer, lenk sider med [[omtaler]] og se hva som lenker tilbake. Del en side med personer og team, eller med en lenke alle kan lese uten å logge inn. Kommenter og nevn kolleger. Hver endring tar vare på versjonen før, så enhver versjon kan gjenopprettes, og slettede sider venter i papirkurven.",
+  "releaseNotes": "Første versjon: områder, sider, blokkeditoren, deling, lenker, kommentarer, historikk og papirkurv."
+}

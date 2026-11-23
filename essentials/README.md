@@ -8,6 +8,7 @@ them against the SDK of the same commit.
 | App | What it is |
 |---|---|
 | [`brain`](brain/README.md) | What the workspace knows, as pages; holds `knowledge@1` |
+| [`openpages`](openpages/README.md) | OpenPages: pages in spaces, written together in a block editor, linked, commented, shared with people, teams or a link; works without Brain; experimental |
 | [`pdf`](pdf/README.md) | OpenPDF: PDFs of the workspace on the web, the phone and the computer (a native program); fork of PdfCraft |
 | [`docs`](docs/README.md) | OpenDocs: Word documents in Drive (`.docx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle |
 | [`sheets`](sheets/README.md) | OpenSheets: Excel workbooks in Drive (`.xlsx`) on the web, the phone and the computer; built on BetterOffice; in the Office bundle |

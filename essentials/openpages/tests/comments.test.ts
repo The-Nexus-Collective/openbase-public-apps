@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest'
+import { as, client, people } from './helpers'
+
+type Entered = { own: string; company: string | null }
+type Made = { id: string; slug: string; title: string }
+type Listed = { comments: { id: string; author: string | null; text: string; edited: boolean; mine: boolean; removable: boolean }[] }
+type Read = { markdown: string; parent: string | null }
+
+const employee = as('employee')
+const colleague = as('colleague')
+const member = as('member')
+
+const mention = (who: keyof typeof people) => `@[${people[who].name ?? who}](person:${people[who].id})`
+
+describe('comments', () => {
+  let entered: Entered
+  let shared: Made
+  let mine = ''
+  let theirs = ''
+
+  it('[S81] lets everyone who reads a page comment on it, the author change it, and someone who may change the page remove any', async () => {
+    entered = await employee.action<Entered>('enter', {})
+    shared = await employee.action<Made>('createPage', { parent: entered.own, title: 'Booth Layout Notes' })
+    await employee.action('sharePage', { id: shared.id, viewers: [people.colleague.id] })
+
+    theirs = (await colleague.action<{ id: string }>('addComment', { page: shared.id, text: `Can we move the screen left? ${mention('employee')}` })).id
+    mine = (await employee.action<{ id: string }>('addComment', { page: shared.id, text: 'Yes, by Friday.' })).id
+    expect(await employee.collection('comments').get(theirs)).toMatchObject({ author: people.colleague.id, mentions: [people.employee.id] })
+
+    const seen = await colleague.action<Listed>('comments', { page: shared.id })
+    expect(seen.comments.map((c) => [c.text, c.mine, c.removable])).toEqual([
+      [`Can we move the screen left? ${mention('employee')}`, true, true],
+      ['Yes, by Friday.', false, false],
+    ])
+    await colleague.action('editComment', { id: theirs, text: 'Can we move the screen to the left wall?' })
+    expect((await employee.action<Listed>('comments', { page: shared.id })).comments[0]).toMatchObject({ text: 'Can we move the screen to the left wall?', edited: true, mine: false, removable: true })
+
+    await expect(employee.action('editComment', { id: theirs, text: 'Leave the screen where it is.' })).rejects.toMatchObject({ status: 403 })
+    await employee.action('removeComment', { id: theirs })
+    expect((await colleague.action<Listed>('comments', { page: shared.id })).comments.map((c) => c.id)).toEqual([mine])
+
+    const gone = '00000000-0000-4000-8000-000000000999'
+    const stray = (await colleague.action<{ id: string }>('addComment', { page: shared.id, text: `cc @[Gone](person:${gone}) and ${mention('employee')}` })).id
+    expect((await employee.collection('comments').get(stray))?.mentions).toEqual([people.employee.id])
+    await colleague.action('editComment', { id: stray, text: `cc @[Gone](person:${gone})` })
+    expect((await employee.collection('comments').get(stray))?.mentions ?? []).toEqual([])
+    await colleague.action('removeComment', { id: stray })
+  })
+
+  it('[S82] refuses comments on a page the person may not read or that is deleted, and changes of a comment by anyone but its author', async () => {
+    await expect(member.action('addComment', { page: shared.id, text: 'Let me in.' })).rejects.toMatchObject({ status: 404 })
+    await expect(member.action('comments', { page: shared.id })).rejects.toMatchObject({ status: 404 })
+    expect(await member.collection('comments').get(mine)).toBeNull()
+    await expect(member.collection('comments').insert({ page: shared.id, author: people.member.id, text: 'Sneaking in.' })).rejects.toMatchObject({ status: expect.any(Number) })
+
+    await expect(colleague.action('editComment', { id: mine, text: 'No, never.' })).rejects.toMatchObject({ status: 403 })
+    await expect(colleague.action('removeComment', { id: mine })).rejects.toMatchObject({ status: 403 })
+    await expect(colleague.collection('comments').update(mine, { text: 'No, never.' })).rejects.toMatchObject({ status: expect.any(Number) })
+    await expect(colleague.action('addComment', { page: shared.id, text: '   ' })).rejects.toMatchObject({ status: 409 })
+
+    await employee.action('archivePage', { id: shared.id })
+    await expect(colleague.action('addComment', { page: shared.id, text: 'Too late?' })).rejects.toMatchObject({ status: 409 })
+    expect((await employee.action<Listed>('comments', { page: shared.id })).comments.map((c) => c.text)).toEqual(['Yes, by Friday.'])
+  })
+})
+
+describe('bringing in a file', () => {
+  it('[S83] makes a page from a file inside a place the person may change, with the file attached', async () => {
+    const entered = await employee.action<Entered>('enter', {})
+    const saved = await employee.files.save(new Blob(['## Opening\n\nThe roof terrace opens at seven.\n\n- Bring a key card\n']), { folder: null, name: 'Roof Terrace Rules.md' })
+    const made = await employee.action<Made>('importPage', { parent: entered.company, file: saved.id })
+    expect(made.title).toBe('Roof Terrace Rules')
+    const read = await colleague.action<Read>('readPage', { page: made.id })
+    expect(read.parent).toBe(entered.company)
+    expect(read.markdown).toContain('The roof terrace opens at seven.')
+    expect(read.markdown).toContain('- Bring a key card')
+    expect((await client.collection('attachments').list({ where: { page: made.id } })).map((a) => [a.file, a.name])).toEqual([[saved.id, 'Roof Terrace Rules.md']])
+  })
+
+  it('[S84] brings in nothing the person may not read, nor into a place they may not change', async () => {
+    const entered = await employee.action<Entered>('enter', {})
+    const saved = await employee.files.save(new Blob(['## Plan\n\nThe lift is serviced on Tuesdays.\n']), { folder: null, name: 'Lift Service Plan.md' })
+    await expect(colleague.action('importPage', { parent: entered.company, file: saved.id })).rejects.toMatchObject({ status: expect.any(Number) })
+    await expect(colleague.action('importPage', { parent: entered.own, file: saved.id })).rejects.toMatchObject({ status: expect.any(Number) })
+    const space = await client.action<Made>('createSpace', { title: 'Board Minutes Archive', access: 'view' })
+    const theirs = await colleague.files.save(new Blob(['## Plan\n\nThe lift is serviced on Tuesdays.\n']), { folder: null, name: 'Lift Service Copy.md' })
+    await expect(colleague.action('importPage', { parent: space.id, file: theirs.id })).rejects.toMatchObject({ status: 403 })
+    const titles = (await client.collection('pages').list({ where: { status: 'active' }, limit: 500 })).map((p) => p.title)
+    expect(titles).not.toContain('Lift Service Plan')
+    expect(titles).not.toContain('Lift Service Copy')
+  })
+})
