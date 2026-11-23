@@ -16,7 +16,9 @@ use serde_json::Value;
 use crate::assistant::Ask;
 use crate::backend::{Backend, Server};
 use crate::demo::{self, Demo};
-use crate::space::{ACCOUNT, ALERT, ALL, ASSISTANT, BROWSE, Inbox, MAIN, NOTICE, PEOPLE, Reply, SEARCH, SIDEBAR, Space, THREAD};
+use crate::meet::{Act, JoinChoice, LiveRoom, MeetInput, Meeting, MeetingView, Start};
+use crate::meet_room::Connector;
+use crate::space::{ACCOUNT, ALERT, ALL, ASSISTANT, BROWSE, Inbox, MAIN, MEETING, NOTICE, PEOPLE, Reply, SEARCH, SIDEBAR, Space, THREAD};
 use crate::store::Store;
 use crate::transfer::NewFile;
 use crate::view::{
@@ -101,12 +103,29 @@ pub enum Command {
     OpenAlert(AlertView),
     OpenFile(String, String),
     Assistant(Ask),
+    Meet(Meet),
+}
+
+pub enum Meet {
+    /// Opens a meeting of a workspace (the one in front without one) before going in.
+    Open {
+        workspace: Option<String>,
+        reference: String,
+        link: Option<String>,
+        title: String,
+    },
+    Begin(JoinChoice),
+    Act(Act),
+    Caption(String, bool),
+    AskAgain,
+    Leave,
 }
 
 #[allow(clippy::large_enum_variant)]
 pub enum Input {
     Cmd(Command),
     Reply(String, Reply),
+    Meet(MeetInput),
     SignedIn(Result<(), String>),
     Added(Result<(), String>),
     Refreshed(Result<(), ApiError>),
@@ -131,6 +150,7 @@ pub struct Views {
     pub alerts: Vec<AlertView>,
     pub assistant: AssistantView,
     pub draft: Option<AssistantDraft>,
+    pub meeting: Option<MeetingView>,
 }
 
 impl Default for AccountView {
@@ -147,9 +167,18 @@ pub struct Shared {
     /// The sign-in running in the system's sheet: the address it comes back to and its
     /// verifier.
     pub sign_in: Mutex<Option<(String, String)>>,
+    /// The meeting's room, for the program's video frames and camera.
+    pub room: LiveRoom,
+    /// How meetings join their rooms here; none where they open in the browser.
+    pub connector: Option<Arc<dyn Connector>>,
+    pub meetings_here: bool,
 }
 
 impl Shared {
+    pub fn with(connector: Option<Arc<dyn Connector>>) -> Shared {
+        Shared { meetings_here: connector.is_some(), connector, ..Shared::default() }
+    }
+
     pub fn views(&self) -> MutexGuard<'_, Views> {
         self.views.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -183,6 +212,9 @@ struct Core {
     early: HashMap<String, (u16, String)>,
     /// The device as the program registered it for push, sent again for new workspaces.
     push: Option<Value>,
+    meeting: Option<Meeting>,
+    meetings: u64,
+    connector: Option<Arc<dyn Connector>>,
 }
 
 /// Starts the engine on what the store kept and publishes its first views before it returns,
@@ -223,6 +255,7 @@ fn store_of(config: &Config) -> Store {
 
 impl Core {
     fn new(config: Config, inbox: Inbox, shared: Arc<Shared>) -> Core {
+        let connector = shared.connector.clone();
         let store = Arc::new(Mutex::new(store_of(&config)));
         let files =
             if config.data_dir.is_empty() { std::env::temp_dir().join("openteams-files") } else { PathBuf::from(&config.data_dir).join("files") };
@@ -250,6 +283,9 @@ impl Core {
             uploader: None,
             early: HashMap::new(),
             push: None,
+            meeting: None,
+            meetings: 0,
+            connector,
         }
     }
 
@@ -471,6 +507,11 @@ impl Core {
             }
             Input::Refreshed(Err(ApiError::Unauthorized)) => self.signed_out(),
             Input::Refreshed(Err(e)) => log::info!("workspaces not refreshed: {e}"),
+            Input::Meet(input) => {
+                if let Some(meeting) = &mut self.meeting {
+                    meeting.receive(input, now);
+                }
+            }
             Input::Quit => {}
         }
         for space in self.spaces.values_mut() {
@@ -515,6 +556,9 @@ impl Core {
                         });
                     }
                     desktop.sign_out();
+                }
+                if let Some(meeting) = &mut self.meeting {
+                    meeting.leave();
                 }
                 self.signed_out();
             }
@@ -570,6 +614,7 @@ impl Core {
                     }
                 }
             }
+            Command::Meet(meet) => self.meet(meet, now),
             Command::OpenAlert(alert) => {
                 if self.spaces.contains_key(&alert.workspace) {
                     if self.current.as_deref() != Some(alert.workspace.as_str()) {
@@ -641,6 +686,9 @@ impl Core {
         for space in self.spaces.values_mut() {
             space.wake(now);
         }
+        if let Some(meeting) = &mut self.meeting {
+            meeting.wake(now);
+        }
         self.dirty |= ACCOUNT;
     }
 
@@ -702,8 +750,12 @@ impl Core {
         let mut files = Vec::new();
         let mut alerts = Vec::new();
         let mut drafts = Vec::new();
+        let mut started = Vec::new();
         for (tenant, space) in &mut self.spaces {
             alerts.append(&mut space.alerts);
+            if let Some(s) = space.started.take() {
+                started.push((tenant.clone(), s));
+            }
             let in_front = current.as_deref() == Some(tenant.as_str());
             space.tick(now, self.focused && in_front);
             if space.dirty & (SIDEBAR | ACCOUNT) != 0 {
@@ -719,6 +771,13 @@ impl Core {
             space.dirty = 0;
         }
         self.dispatch_uploads(now);
+        for (tenant, s) in started {
+            match self.connector {
+                Some(_) => self.meet(Meet::Open { workspace: Some(tenant), reference: s.reference, link: Some(s.link), title: s.title }, now),
+                None => urls.push(s.link),
+            }
+        }
+        urls.extend(self.meeting_tick(now));
         self.shared.unsent.store(self.spaces.values().map(Space::unsent).sum(), Ordering::Relaxed);
         for text in notices {
             self.say(text);
@@ -739,6 +798,63 @@ impl Core {
                 listener.open_file(path);
             }
         }
+    }
+
+    fn meet(&mut self, meet: Meet, now: f64) {
+        self.dirty |= MEETING;
+        if let Meet::Open { workspace, reference, link, title } = meet {
+            self.open_meeting(workspace, reference, link, title, now);
+            return;
+        }
+        let Some(m) = &mut self.meeting else { return };
+        match meet {
+            Meet::Begin(choice) => m.begin(choice, now),
+            Meet::Act(act) => m.act(act, now),
+            Meet::Caption(text, final_text) => m.caption(&text, final_text, now),
+            Meet::AskAgain => m.ask_again(now),
+            Meet::Leave => m.leave(),
+            Meet::Open { .. } => {}
+        }
+    }
+
+    /// A meeting opens here before the person goes in; without media it opens in the browser.
+    fn open_meeting(&mut self, workspace: Option<String>, reference: String, link: Option<String>, title: String, now: f64) {
+        let Some(tenant) = workspace.or_else(|| self.current.clone()) else { return };
+        if self.meeting.as_ref().is_some_and(|m| m.same(&tenant, &reference)) {
+            return;
+        }
+        let (Some(connector), Some(space)) = (self.connector.clone(), self.spaces.get(&tenant)) else {
+            if let (Some(link), Some(listener)) = (link, &self.listener) {
+                listener.open_url(link);
+            }
+            return;
+        };
+        let start = Start { tenant: tenant.clone(), workspace: space.name.clone(), reference, link, title, me: space.me.clone() };
+        let backend = space.backend();
+        if let Some(old) = &mut self.meeting {
+            old.leave();
+        }
+        self.meetings += 1;
+        self.meeting = Some(Meeting::new(start, self.meetings, backend, self.inbox.clone(), connector, Arc::clone(&self.shared.room), now));
+    }
+
+    /// The meeting's timers; returns the address to open when the browser takes the meeting over.
+    fn meeting_tick(&mut self, now: f64) -> Option<String> {
+        let m = self.meeting.as_mut()?;
+        m.tick(now);
+        let url = m.open_url.take();
+        let notice = m.notice.take();
+        if std::mem::take(&mut m.dirty) {
+            self.dirty |= MEETING;
+        }
+        if m.closed {
+            self.meeting = None;
+            self.dirty |= MEETING;
+        }
+        if let Some(text) = notice {
+            self.say(text);
+        }
+        url
     }
 
     fn account_view(&self) -> AccountView {
@@ -798,6 +914,7 @@ impl Core {
             (NOTICE, Topic::Notice),
             (ALERT, Topic::Alert),
             (ASSISTANT, Topic::Assistant),
+            (MEETING, Topic::Meeting),
         ]
         .into_iter()
         .filter(|(flag, _)| dirty & flag != 0)
@@ -816,6 +933,12 @@ impl Core {
             if let Some(account) = account {
                 v.account = account;
             }
+            if dirty & MEETING != 0 {
+                v.meeting = self.meeting.as_ref().map(|m| {
+                    let faces = self.spaces.get(&m.tenant).map(|s| s.ctx().faces.clone()).unwrap_or_default();
+                    m.view(&faces)
+                });
+            }
             match space {
                 Some(space) => fill(&mut v, space, dirty),
                 None => {
@@ -823,7 +946,8 @@ impl Core {
                     let alerts = std::mem::take(&mut v.alerts);
                     let account = std::mem::take(&mut v.account);
                     let draft = v.draft.take();
-                    *v = Views { account, notice, alerts, draft, ..Default::default() };
+                    let meeting = v.meeting.take();
+                    *v = Views { account, notice, alerts, draft, meeting, ..Default::default() };
                 }
             }
         }
@@ -884,6 +1008,7 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         | Command::RegisterPush(_)
         | Command::Workspace(_)
         | Command::Focused(_)
+        | Command::Meet(_)
         | Command::OpenAlert(_) => {}
     }
 }

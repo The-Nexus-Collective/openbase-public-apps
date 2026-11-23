@@ -19,9 +19,12 @@ mod backend;
 mod conv;
 mod core;
 pub mod demo;
+mod demo_meet;
 pub mod format;
 mod history;
 mod lang;
+pub mod meet;
+pub mod meet_room;
 pub mod model;
 mod outbox;
 mod sample_assistant;
@@ -40,7 +43,9 @@ use openbase_desktop::signin;
 use serde_json::{Value, json};
 
 use crate::assistant::Ask;
-use crate::core::{Command, Input, Shared};
+use crate::core::{Command, Input, Meet, Shared};
+use crate::meet::{Act, JoinChoice, MeetingView};
+use crate::meet_room::{DeviceView, ScreenSourceView, VideoFrame};
 pub use crate::transfer::{Header, NewFile, UploadJob};
 use crate::view::{
     AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, ProfileView, SearchView, SidebarView, Span,
@@ -75,13 +80,16 @@ pub enum Topic {
     Alert,
     /// The assistant's view, or a draft waiting in `take_assistant_draft`.
     Assistant,
+    /// The meeting the person is in, or none any more.
+    Meeting,
 }
 
 /// What the program hears from the engine, on the engine's thread: it hops to its UI thread.
 #[uniffi::export(callback_interface)]
 pub trait Listener: Send + Sync {
     fn changed(&self, topics: Vec<Topic>);
-    /// A web address the person asked for (a meeting): the program opens it in the browser.
+    /// A web address the person asked for (a meeting this build cannot run): the program opens
+    /// it in the browser.
     fn open_url(&self, url: String);
     /// An attachment the person opened, saved on this computer: the program opens it with the
     /// system's app for its kind.
@@ -137,7 +145,8 @@ impl Engine {
     #[uniffi::constructor]
     pub fn new(config: Config) -> Arc<Engine> {
         let (tx, rx) = channel();
-        let shared = Arc::new(Shared::default());
+        let connector = if config.demo { Some(demo_meet::connector()) } else { meet_room::connector() };
+        let shared = Arc::new(Shared::with(connector));
         let origin = (!config.demo).then(|| config.origin.clone().unwrap_or_else(openbase_desktop::origin));
         core::spawn(config, tx.clone(), rx, Arc::clone(&shared));
         Arc::new(Engine { tx: Mutex::new(tx), shared, origin })
@@ -495,6 +504,163 @@ impl Engine {
         self.send(Command::Meeting);
     }
 
+    /// The meeting the person is in or about to go into.
+    pub fn meeting(&self) -> Option<MeetingView> {
+        self.shared.views().meeting.clone()
+    }
+
+    /// Whether meetings run in this program; otherwise joining opens the browser.
+    pub fn meetings_here(&self) -> bool {
+        self.shared.meetings_here
+    }
+
+    /// Opens a meeting of a message (`meeting` and `meeting_url` of [`view::MessageView`]) or an
+    /// alert, before going in. Without meetings here it opens `link` in the browser.
+    pub fn open_meeting(&self, workspace: Option<String>, meeting: String, link: Option<String>, title: String) {
+        self.send(Command::Meet(Meet::Open { workspace, reference: meeting, link, title }));
+    }
+
+    /// Goes into the open meeting with what the person chose.
+    pub fn join_meeting(&self, choice: JoinChoice) {
+        self.send(Command::Meet(Meet::Begin(choice)));
+    }
+
+    /// Asks the hosts again after they said no.
+    pub fn ask_meeting_again(&self) {
+        self.send(Command::Meet(Meet::AskAgain));
+    }
+
+    /// Leaves the meeting, or closes it once it ended.
+    pub fn leave_meeting(&self) {
+        self.send(Command::Meet(Meet::Leave));
+    }
+
+    pub fn meeting_microphone(&self, on: bool) {
+        self.send(Command::Meet(Meet::Act(Act::Microphone(on))));
+    }
+
+    /// The camera goes on for the others; the program then hands its frames to
+    /// [`Engine::meeting_push_camera`].
+    pub fn meeting_camera(&self, on: bool) {
+        self.send(Command::Meet(Meet::Act(Act::Camera(on))));
+    }
+
+    /// Shares a screen (or a window), the one with `source` from [`Engine::meeting_screen_sources`];
+    /// none lets the system ask the person (macOS).
+    pub fn meeting_share_screen(&self, window: bool, source: Option<u64>) {
+        self.send(Command::Meet(Meet::Act(Act::Screen(window, source))));
+    }
+
+    pub fn meeting_stop_screen(&self) {
+        self.send(Command::Meet(Meet::Act(Act::StopScreen)));
+    }
+
+    pub fn meeting_hand(&self, raised: bool) {
+        self.send(Command::Meet(Meet::Act(Act::Hand(raised))));
+    }
+
+    /// One of [`meeting_reactions`] for everyone to see for a moment.
+    pub fn meeting_react(&self, emoji: String) {
+        self.send(Command::Meet(Meet::Act(Act::React(emoji))));
+    }
+
+    pub fn meeting_chat(&self, text: String) {
+        self.send(Command::Meet(Meet::Act(Act::Chat(text))));
+    }
+
+    /// The chat shows: what comes in counts as read.
+    pub fn meeting_chat_open(&self, open: bool) {
+        self.send(Command::Meet(Meet::Act(Act::ChatOpen(open))));
+    }
+
+    pub fn meeting_captions(&self, on: bool) {
+        self.send(Command::Meet(Meet::Act(Act::Captions(on))));
+    }
+
+    /// What the person said, as the system's speech recognition heard it, while
+    /// [`MeetingView::listen`] holds; `final_text` once a sentence is done.
+    pub fn meeting_caption(&self, text: String, final_text: bool) {
+        self.send(Command::Meet(Meet::Caption(text, final_text)));
+    }
+
+    /// Moderators: mutes someone's `microphone`, `camera` or `screen`.
+    pub fn meeting_mute(&self, identity: String, source: String) {
+        self.send(Command::Meet(Meet::Act(Act::Mute(identity, source))));
+    }
+
+    /// Moderators: lowers someone's hand.
+    pub fn meeting_lower_hand(&self, identity: String) {
+        self.send(Command::Meet(Meet::Act(Act::LowerHand(identity))));
+    }
+
+    pub fn meeting_remove(&self, identity: String) {
+        self.send(Command::Meet(Meet::Act(Act::Remove(identity))));
+    }
+
+    /// Moderators: ends the meeting for everyone.
+    pub fn meeting_end_for_all(&self) {
+        self.send(Command::Meet(Meet::Act(Act::EndForAll)));
+    }
+
+    /// Moderators: lets a guest of the lobby in, or turns them away.
+    pub fn meeting_admit(&self, guest: String, admit: bool) {
+        self.send(Command::Meet(Meet::Act(Act::Admit(guest, admit))));
+    }
+
+    /// Moderators: a link for guests, in [`MeetingView::guest_link`].
+    pub fn meeting_invite(&self) {
+        self.send(Command::Meet(Meet::Act(Act::Invite)));
+    }
+
+    pub fn meeting_record(&self, on: bool) {
+        self.send(Command::Meet(Meet::Act(Act::Record(on))));
+    }
+
+    /// The newest frame of a video newer than `after`, scaled to fit the box. Call it from the
+    /// program's drawing, at its own pace; videos nobody draws pause after a few seconds.
+    pub fn meeting_frame(&self, key: String, max_width: u32, max_height: u32, after: u64) -> Option<VideoFrame> {
+        let room = self.shared.room.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
+        room.frame(&key, max_width, max_height, after)
+    }
+
+    /// One frame of the person's camera, as rows of `stride` bytes, blue green red alpha.
+    pub fn meeting_push_camera(&self, width: u32, height: u32, stride: u32, bgra: Vec<u8>) {
+        if let Some(room) = self.shared.room.lock().unwrap_or_else(PoisonError::into_inner).clone() {
+            room.push_camera(width, height, stride, &bgra);
+        }
+    }
+
+    pub fn meeting_microphones(&self) -> Vec<DeviceView> {
+        match self.shared.room.lock().unwrap_or_else(PoisonError::into_inner).clone() {
+            Some(room) => room.microphones(),
+            None => self.shared.connector.as_ref().map_or_else(Vec::new, |c| c.devices().0),
+        }
+    }
+
+    pub fn meeting_speakers(&self) -> Vec<DeviceView> {
+        match self.shared.room.lock().unwrap_or_else(PoisonError::into_inner).clone() {
+            Some(room) => room.speakers(),
+            None => self.shared.connector.as_ref().map_or_else(Vec::new, |c| c.devices().1),
+        }
+    }
+
+    pub fn meeting_use_microphone(&self, id: String) {
+        if let Some(room) = self.shared.room.lock().unwrap_or_else(PoisonError::into_inner).clone() {
+            room.use_microphone(&id);
+        }
+    }
+
+    pub fn meeting_use_speaker(&self, id: String) {
+        if let Some(room) = self.shared.room.lock().unwrap_or_else(PoisonError::into_inner).clone() {
+            room.use_speaker(&id);
+        }
+    }
+
+    /// The screens (or windows) to share. Empty on macOS, where the system asks the person.
+    pub fn meeting_screen_sources(&self, window: bool) -> Vec<ScreenSourceView> {
+        self.shared.connector.as_ref().map_or_else(Vec::new, |c| c.screen_sources(window))
+    }
+
     pub fn assistant(&self) -> AssistantView {
         self.shared.views().assistant.clone()
     }
@@ -594,6 +760,12 @@ pub fn mention_query(text: String) -> Option<String> {
 #[uniffi::export]
 pub fn format_text(text: String, start: u32, end: u32, format: format::Format) -> format::Edit {
     format::apply(&text, start, end, format)
+}
+
+/// The reactions everyone in a meeting sees.
+#[uniffi::export]
+pub fn meeting_reactions() -> Vec<String> {
+    meet::REACTIONS.into_iter().map(str::to_string).collect()
 }
 
 /// The reactions offered first, before the full picker.

@@ -83,7 +83,7 @@ export default defineApp({
       'meeting@1': {
         collection: 'rooms',
         fields: { title: 'title', host: 'host', start: 'start', end: 'end', joinUrl: 'link', guestUrl: 'guestUrl', calendar: 'calendar', event: 'uid' },
-        actions: { schedule: 'scheduleMeeting', reschedule: 'rescheduleMeeting', cancel: 'cancelMeeting' },
+        actions: { schedule: 'scheduleMeeting', reschedule: 'rescheduleMeeting', cancel: 'cancelMeeting', join: 'joinMeeting' },
       },
     },
   },

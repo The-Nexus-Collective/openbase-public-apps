@@ -80,11 +80,15 @@ internal sealed partial class MainWindow : Window
         var closed = false;
         Activated += (_, e) =>
         {
-            if (!closed) model.Engine.SetFocused(e.WindowActivationState != WindowActivationState.Deactivated);
+            if (closed) return;
+            var active = e.WindowActivationState != WindowActivationState.Deactivated;
+            model.Engine.SetFocused(active);
+            if (active) MeetingWindow.Current?.MainActivated();
         };
         Closed += (_, _) =>
         {
             closed = true;
+            MeetingWindow.Current?.Shutdown();
             Notifier.Stop();
             model.Engine.Dispose();
         };
@@ -99,6 +103,8 @@ internal sealed partial class MainWindow : Window
         model.AssistantChanged += ShowAssistant;
         model.DraftReady += d => (d.Thread ? thread : conversation).Draft(d.Text);
         model.Notice += Say;
+        MeetingWindow.Follow(model);
+        MeetingWindow.Shortcuts(root);
         ShowAccount();
         ShowSidebar();
         ShowConversation();
@@ -148,7 +154,8 @@ internal sealed partial class MainWindow : Window
         var grid = new Grid { ColumnSpacing = 24, RowSpacing = 10, MinWidth = 420 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        for (var i = 0; i < Keys.Length; i++)
+        var keys = Keys.Concat(MeetingWindow.Keys).ToArray();
+        for (var i = 0; i < keys.Length; i++)
         {
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var cap = new Border
@@ -159,11 +166,11 @@ internal sealed partial class MainWindow : Window
                 CornerRadius = new CornerRadius(5),
                 Padding = new Thickness(8, 2, 8, 2),
                 HorizontalAlignment = HorizontalAlignment.Left,
-                Child = new TextBlock { Text = Keys[i].Keys, FontSize = 12, FontFamily = new FontFamily("Segoe UI Variable Text Semibold, Segoe UI") },
+                Child = new TextBlock { Text = keys[i].Keys, FontSize = 12, FontFamily = new FontFamily("Segoe UI Variable Text Semibold, Segoe UI") },
             };
             Grid.SetRow(cap, i);
             grid.Children.Add(cap);
-            var what = new TextBlock { Text = Keys[i].What, VerticalAlignment = VerticalAlignment.Center };
+            var what = new TextBlock { Text = keys[i].What, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetRow(what, i);
             Grid.SetColumn(what, 1);
             grid.Children.Add(what);
@@ -1177,7 +1184,45 @@ internal sealed partial class MainWindow
         sideAssistant.Ask("Entwirf eine Antwort");
         await Task.Delay(4000);
         await Tour.Shot(root, folder, "13-assistant-draft");
+        await MeetingTour(folder);
         Close();
+    }
+
+    private async Task MeetingTour(string folder)
+    {
+        model.Engine.StartMeeting();
+        for (var i = 0; i < 30 && MeetingWindow.Current == null; i++) await Task.Delay(200);
+        if (MeetingWindow.Current is not MeetingWindow meeting)
+        {
+            Tour.Log("tour meeting: no window");
+            return;
+        }
+        await Task.Delay(2500);
+        await Tour.Shot(meeting.Picture, folder, "14-meeting-prejoin");
+        meeting.Join();
+        await Task.Delay(4000);
+        await Tour.Shot(meeting.Picture, folder, "15-meeting");
+        model.Engine.MeetingHand(true);
+        model.Engine.MeetingReact("🎉");
+        model.Engine.MeetingCaptions(true);
+        model.Engine.MeetingCaption("Dann gehen wir die Release-Liste einmal durch.", true);
+        meeting.Toggle("chat");
+        model.Engine.MeetingChat("Ich teile gleich die Folien.");
+        await Task.Delay(1500);
+        await Tour.Shot(meeting.Picture, folder, "16-meeting-chat");
+        meeting.Toggle("people");
+        await Task.Delay(1500);
+        await Tour.Shot(meeting.Picture, folder, "17-meeting-people");
+        meeting.Toggle("people");
+        meeting.UseLayout("speaker");
+        await Task.Delay(1500);
+        await Tour.Shot(meeting.Picture, folder, "18-meeting-speaker");
+        meeting.UseLayout("gallery");
+        meeting.ShowMini();
+        await Task.Delay(1500);
+        if (meeting.MiniPicture is UIElement mini) await Tour.Shot(mini, folder, "19-meeting-mini");
+        meeting.Leave();
+        await Task.Delay(1500);
     }
 }
 

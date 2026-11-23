@@ -16,6 +16,7 @@ internal sealed class Model
     public SidebarView Sidebar { get; private set; }
     public ConversationView? Conversation { get; private set; }
     public ConversationView? Thread { get; private set; }
+    public MeetingView? Meeting { get; private set; }
     public SearchView Search { get; private set; }
     public BrowseView[] Browse { get; private set; } = [];
     public PersonView[] Found { get; private set; } = [];
@@ -29,6 +30,7 @@ internal sealed class Model
     public event Action? BrowseChanged;
     public event Action? PeopleChanged;
     public event Action? AssistantChanged;
+    public event Action? MeetingChanged;
     /// A draft the assistant wrote, for the composer of the conversation or thread.
     public event Action<AssistantDraft>? DraftReady;
     public event Action<string>? Notice;
@@ -79,6 +81,7 @@ internal sealed class Model
                     AssistantChanged?.Invoke();
                     if (Engine.TakeAssistantDraft() is AssistantDraft draft) DraftReady?.Invoke(draft);
                     break;
+                case Topic.Meeting: Meeting = Engine.Meeting(); MeetingChanged?.Invoke(); break;
                 case Topic.Notice:
                     var text = Engine.TakeNotice();
                     if (text != null) Notice?.Invoke(text);
@@ -167,7 +170,7 @@ internal static class Views
 
     public static string Signature(this MessageView m) => string.Join('\u0001',
         m.Id, m.Author.Name, m.Bot, m.Time, m.Day, m.UnreadAbove, m.Compact, m.Edited, m.Deleted, m.Pinned, m.Marked,
-        m.Replies, m.LastReply, m.Delivery, string.Concat(m.Files.Select(f => $"{f.Id}:{f.Preview}|")), m.Links.Length, m.EchoOf, m.MeetingUrl,
+        m.Replies, m.LastReply, m.Delivery, string.Concat(m.Files.Select(f => $"{f.Id}:{f.Preview}|")), m.Links.Length, m.EchoOf, m.Meeting, m.MeetingUrl,
         string.Concat(m.Spans.Select(s => $"{(int)s.Kind}:{s.Text}:{s.Target}|")),
         string.Concat(m.Reactions.Select(r => $"{r.Emoji}:{r.Count}:{r.Mine}|")),
         string.Concat(m.Repliers.Select(p => p.Initials)), Slack.Signature(m));

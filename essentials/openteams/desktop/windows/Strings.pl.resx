@@ -6,9 +6,15 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="%@ (you)" xml:space="preserve"><value>%@ (Ty)</value></data>
+  <data name="%@ in the meeting" xml:space="preserve"><value>Na spotkaniu: %@</value></data>
+  <data name="%@ is sharing the screen" xml:space="preserve"><value>%@ udostępnia ekran</value></data>
+  <data name="%@ is waiting in the lobby." xml:space="preserve"><value>%@ czeka w poczekalni.</value></data>
   <data name="%@ sees what is here, summarises and writes drafts into your message field. You send them." xml:space="preserve"><value>%@ widzi, co tu jest, podsumowuje i wpisuje projekty do pola wiadomości. Wysyłasz Ty.</value></data>
   <data name="%@ would like to change something" xml:space="preserve"><value>%@ chce coś zmienić</value></data>
   <data name="(edited)" xml:space="preserve"><value>(edytowano)</value></data>
+  <data name="+%@ more" xml:space="preserve"><value>+%@ więcej</value></data>
+  <data name=", hand raised" xml:space="preserve"><value>, ręka podniesiona</value></data>
+  <data name=", muted" xml:space="preserve"><value>, mikrofon wyciszony</value></data>
   <data name="Add reaction" xml:space="preserve"><value>Dodaj reakcję</value></data>
   <data name="Add workspace" xml:space="preserve"><value>Dodaj obszar roboczy</value></data>
   <data name="All chats" xml:space="preserve"><value>Wszystkie czaty</value></data>
@@ -16,33 +22,51 @@
   <data name="Allow" xml:space="preserve"><value>Zezwól</value></data>
   <data name="Also send to the channel" xml:space="preserve"><value>Wyślij też na kanał</value></data>
   <data name="App" xml:space="preserve"><value>Aplikacja</value></data>
+  <data name="As set in the system" xml:space="preserve"><value>Jak w systemie</value></data>
+  <data name="As soon as someone in the meeting lets you in, you are in." xml:space="preserve"><value>Gdy ktoś ze spotkania cię wpuści, dołączysz.</value></data>
   <data name="Ask %1$@ about %2$@" xml:space="preserve"><value>Zapytaj %1$@ o %2$@</value></data>
   <data name="Ask %@ about it" xml:space="preserve"><value>Zapytaj %@ o to</value></data>
   <data name="Ask %@ about this conversation (Ctrl+J)" xml:space="preserve"><value>Zapytaj %@ o tę rozmowę (Ctrl+J)</value></data>
+  <data name="Ask again" xml:space="preserve"><value>Poproś ponownie</value></data>
+  <data name="Ask again, or contact someone in the meeting." xml:space="preserve"><value>Poproś ponownie albo skontaktuj się z kimś ze spotkania.</value></data>
   <data name="Assistant beside the conversation" xml:space="preserve"><value>Asystent obok rozmowy</value></data>
   <data name="Attach" xml:space="preserve"><value>Załącz</value></data>
   <data name="Back (Alt+←)" xml:space="preserve"><value>Wstecz (Alt+←)</value></data>
   <data name="Back / forward" xml:space="preserve"><value>Wstecz / dalej</value></data>
+  <data name="Blur background" xml:space="preserve"><value>Rozmyj tło</value></data>
   <data name="Bold (Ctrl+B)" xml:space="preserve"><value>Pogrubienie (Ctrl+B)</value></data>
   <data name="Browse channels" xml:space="preserve"><value>Przeglądaj kanały</value></data>
   <data name="Browse channels …" xml:space="preserve"><value>Przeglądaj kanały …</value></data>
   <data name="Bulleted list (Ctrl+Shift+8)" xml:space="preserve"><value>Lista punktowana (Ctrl+Shift+8)</value></data>
+  <data name="By phone" xml:space="preserve"><value>Przez telefon</value></data>
+  <data name="Camera" xml:space="preserve"><value>Kamera</value></data>
+  <data name="Camera (Ctrl+Shift+O)" xml:space="preserve"><value>Kamera (Ctrl+Shift+O)</value></data>
+  <data name="Camera on / off (meeting)" xml:space="preserve"><value>Kamera wł. / wył. (spotkanie)</value></data>
   <data name="Cancel" xml:space="preserve"><value>Anuluj</value></data>
+  <data name="Captions (Ctrl+Shift+A)" xml:space="preserve"><value>Napisy (Ctrl+Shift+A)</value></data>
+  <data name="Captions (meeting)" xml:space="preserve"><value>Napisy (spotkanie)</value></data>
+  <data name="Captions need online speech recognition – turn it on in Windows Settings under Privacy &amp; security &gt; Speech." xml:space="preserve"><value>Napisy wymagają rozpoznawania mowy online – włącz je w Ustawieniach systemu Windows w sekcji Prywatność i zabezpieczenia &gt; Mowa.</value></data>
   <data name="Channel or direct message" xml:space="preserve"><value>Kanał lub wiadomość prywatna</value></data>
   <data name="Channels, direct messages and threads of your workspace." xml:space="preserve"><value>Kanały, wiadomości prywatne i wątki Twojego obszaru roboczego.</value></data>
+  <data name="Chat" xml:space="preserve"><value>Czat</value></data>
   <data name="Chat with %@" xml:space="preserve"><value>Czat z %@</value></data>
   <data name="Chats" xml:space="preserve"><value>Czaty</value></data>
   <data name="Chats with %@" xml:space="preserve"><value>Czaty z %@</value></data>
+  <data name="Close" xml:space="preserve"><value>Zamknij</value></data>
   <data name="Close assistant (Ctrl+J)" xml:space="preserve"><value>Zamknij asystenta (Ctrl+J)</value></data>
   <data name="Close thread" xml:space="preserve"><value>Zamknij wątek</value></data>
   <data name="Close thread (Esc)" xml:space="preserve"><value>Zamknij wątek (Esc)</value></data>
   <data name="Code (Ctrl+Shift+C)" xml:space="preserve"><value>Kod (Ctrl+Shift+C)</value></data>
   <data name="Code block (Ctrl+Alt+Shift+C)" xml:space="preserve"><value>Blok kodu (Ctrl+Alt+Shift+C)</value></data>
+  <data name="Copy" xml:space="preserve"><value>Kopiuj</value></data>
+  <data name="Copy guest link" xml:space="preserve"><value>Kopiuj link dla gości</value></data>
   <data name="Copy text" xml:space="preserve"><value>Kopiuj tekst</value></data>
   <data name="Create" xml:space="preserve"><value>Utwórz</value></data>
   <data name="Ctrl" xml:space="preserve"><value>Ctrl</value></data>
   <data name="Decline" xml:space="preserve"><value>Odrzuć</value></data>
   <data name="Delete" xml:space="preserve"><value>Usuń</value></data>
+  <data name="Devices" xml:space="preserve"><value>Urządzenia</value></data>
+  <data name="Dial-in and link" xml:space="preserve"><value>Połączenie telefoniczne i link</value></data>
   <data name="Direct message" xml:space="preserve"><value>Wiadomość prywatna</value></data>
   <data name="Direct message to %@" xml:space="preserve"><value>Wiadomość prywatna do %@</value></data>
   <data name="Direct message …" xml:space="preserve"><value>Wiadomość prywatna …</value></data>
@@ -53,21 +77,45 @@
   <data name="Edit" xml:space="preserve"><value>Edytuj</value></data>
   <data name="Edit your last message" xml:space="preserve"><value>Edytuj swoją ostatnią wiadomość</value></data>
   <data name="Emoji" xml:space="preserve"><value>Emoji</value></data>
+  <data name="End for everyone" xml:space="preserve"><value>Zakończ dla wszystkich</value></data>
   <data name="Formatting" xml:space="preserve"><value>Formatowanie</value></data>
   <data name="Forward (Alt+→)" xml:space="preserve"><value>Dalej (Alt+→)</value></data>
+  <data name="Gallery" xml:space="preserve"><value>Galeria</value></data>
+  <data name="Guest" xml:space="preserve"><value>Gość</value></data>
+  <data name="Hand raised" xml:space="preserve"><value>Ręka podniesiona</value></data>
   <data name="Hide chats" xml:space="preserve"><value>Ukryj czaty</value></data>
   <data name="Image %@" xml:space="preserve"><value>Obraz %@</value></data>
+  <data name="In a meeting" xml:space="preserve"><value>Na spotkaniu</value></data>
+  <data name="In a meeting, muted" xml:space="preserve"><value>Na spotkaniu, mikrofon wyciszony</value></data>
+  <data name="In the lobby" xml:space="preserve"><value>W poczekalni</value></data>
+  <data name="In the meeting (%@)" xml:space="preserve"><value>Na spotkaniu (%@)</value></data>
   <data name="Italic (Ctrl+I)" xml:space="preserve"><value>Kursywa (Ctrl+I)</value></data>
   <data name="Join" xml:space="preserve"><value>Dołącz</value></data>
+  <data name="Join now" xml:space="preserve"><value>Dołącz teraz</value></data>
   <data name="Jump to the newest messages" xml:space="preserve"><value>Przejdź do najnowszych wiadomości</value></data>
   <data name="Keyboard shortcuts" xml:space="preserve"><value>Skróty klawiszowe</value></data>
+  <data name="Leave" xml:space="preserve"><value>Opuść</value></data>
+  <data name="Leave (Ctrl+Shift+H)" xml:space="preserve"><value>Opuść (Ctrl+Shift+H)</value></data>
   <data name="Leave channel" xml:space="preserve"><value>Opuść kanał</value></data>
+  <data name="Leave meeting" xml:space="preserve"><value>Opuść spotkanie</value></data>
+  <data name="Let in" xml:space="preserve"><value>Wpuść</value></data>
+  <data name="Link" xml:space="preserve"><value>Link</value></data>
   <data name="Link (Ctrl+Shift+U)" xml:space="preserve"><value>Link (Ctrl+Shift+U)</value></data>
   <data name="Loading" xml:space="preserve"><value>Wczytywanie</value></data>
+  <data name="Lower hand" xml:space="preserve"><value>Opuść rękę</value></data>
+  <data name="Lower hand (Ctrl+Shift+K)" xml:space="preserve"><value>Opuść rękę (Ctrl+Shift+K)</value></data>
+  <data name="Meeting" xml:space="preserve"><value>Spotkanie</value></data>
   <data name="Members · %@" xml:space="preserve"><value>Członkowie · %@</value></data>
   <data name="Mention someone" xml:space="preserve"><value>Wspomnij osobę</value></data>
   <data name="Mention someone (@)" xml:space="preserve"><value>Wspomnij osobę (@)</value></data>
   <data name="Message" xml:space="preserve"><value>Wiadomość</value></data>
+  <data name="Message to everyone" xml:space="preserve"><value>Wiadomość do wszystkich</value></data>
+  <data name="Messages here are seen by everyone in the meeting while it lasts." xml:space="preserve"><value>Wiadomości tutaj widzą wszyscy na spotkaniu, dopóki ono trwa.</value></data>
+  <data name="Microphone" xml:space="preserve"><value>Mikrofon</value></data>
+  <data name="Microphone (Ctrl+Shift+M)" xml:space="preserve"><value>Mikrofon (Ctrl+Shift+M)</value></data>
+  <data name="Microphone on / off (meeting)" xml:space="preserve"><value>Mikrofon wł. / wył. (spotkanie)</value></data>
+  <data name="Moderate" xml:space="preserve"><value>Moderuj</value></data>
+  <data name="Moderator" xml:space="preserve"><value>Moderator</value></data>
   <data name="More" xml:space="preserve"><value>Więcej</value></data>
   <data name="Mute" xml:space="preserve"><value>Wycisz</value></data>
   <data name="Name" xml:space="preserve"><value>Nazwa</value></data>
@@ -83,17 +131,27 @@
   <data name="Numbered list (Ctrl+Shift+7)" xml:space="preserve"><value>Lista numerowana (Ctrl+Shift+7)</value></data>
   <data name="Open" xml:space="preserve"><value>Otwórz</value></data>
   <data name="Open large as a chat" xml:space="preserve"><value>Otwórz jako duży czat</value></data>
+  <data name="People" xml:space="preserve"><value>Osoby</value></data>
+  <data name="People (Ctrl+Shift+P)" xml:space="preserve"><value>Osoby (Ctrl+Shift+P)</value></data>
+  <data name="People (meeting)" xml:space="preserve"><value>Osoby (spotkanie)</value></data>
+  <data name="Phone" xml:space="preserve"><value>Telefon</value></data>
   <data name="Pick a channel or direct message on the left." xml:space="preserve"><value>Wybierz po lewej kanał lub wiadomość prywatną.</value></data>
   <data name="Pin" xml:space="preserve"><value>Przypnij</value></data>
+  <data name="PIN: %@" xml:space="preserve"><value>PIN: %@</value></data>
   <data name="Previous / next conversation" xml:space="preserve"><value>Poprzednia / następna rozmowa</value></data>
   <data name="Previous / next unread conversation" xml:space="preserve"><value>Poprzednia / następna nieprzeczytana rozmowa</value></data>
   <data name="Public – anyone in the workspace can join" xml:space="preserve"><value>Publiczny – każdy w obszarze roboczym może dołączyć</value></data>
   <data name="Quote (Ctrl+Shift+9)" xml:space="preserve"><value>Cytat (Ctrl+Shift+9)</value></data>
+  <data name="Raise / lower hand (meeting)" xml:space="preserve"><value>Podnieś / opuść rękę (spotkanie)</value></data>
+  <data name="Raise hand (Ctrl+Shift+K)" xml:space="preserve"><value>Podnieś rękę (Ctrl+Shift+K)</value></data>
+  <data name="React" xml:space="preserve"><value>Zareaguj</value></data>
   <data name="React with %@" xml:space="preserve"><value>Zareaguj: %@</value></data>
   <data name="Remove" xml:space="preserve"><value>Usuń</value></data>
+  <data name="Remove from the meeting" xml:space="preserve"><value>Usuń ze spotkania</value></data>
   <data name="Remove the file that cannot be sent" xml:space="preserve"><value>Usuń plik, którego nie można wysłać</value></data>
   <data name="Reply in thread" xml:space="preserve"><value>Odpowiedz w wątku</value></data>
   <data name="Save" xml:space="preserve"><value>Zapisz</value></data>
+  <data name="Screen %@" xml:space="preserve"><value>Ekran %@</value></data>
   <data name="Search" xml:space="preserve"><value>Szukaj</value></data>
   <data name="Search (Ctrl+F)" xml:space="preserve"><value>Szukaj (Ctrl+F)</value></data>
   <data name="Search channels" xml:space="preserve"><value>Szukaj kanałów</value></data>
@@ -105,30 +163,54 @@
   <data name="Send (Enter)" xml:space="preserve"><value>Wyślij (Enter)</value></data>
   <data name="Send again" xml:space="preserve"><value>Wyślij ponownie</value></data>
   <data name="Sends as soon as you are connected" xml:space="preserve"><value>Zostanie wysłana, gdy wróci połączenie</value></data>
+  <data name="Share" xml:space="preserve"><value>Udostępnij</value></data>
+  <data name="Share screen (Ctrl+Shift+E)" xml:space="preserve"><value>Udostępnij ekran (Ctrl+Shift+E)</value></data>
+  <data name="Share screen (meeting)" xml:space="preserve"><value>Udostępnij ekran (spotkanie)</value></data>
   <data name="Shift" xml:space="preserve"><value>Shift</value></data>
+  <data name="Show" xml:space="preserve"><value>Pokaż</value></data>
   <data name="Show %@ members" xml:space="preserve"><value>Pokaż członków (%@)</value></data>
   <data name="Show chats" xml:space="preserve"><value>Pokaż czaty</value></data>
   <data name="Show members" xml:space="preserve"><value>Pokaż członków</value></data>
   <data name="Sign in in the browser …" xml:space="preserve"><value>Zaloguj się w przeglądarce …</value></data>
   <data name="Sign in with OpenBase.one" xml:space="preserve"><value>Zaloguj się przez OpenBase.one</value></data>
   <data name="Sign out" xml:space="preserve"><value>Wyloguj</value></data>
+  <data name="Someone will let you in shortly …" xml:space="preserve"><value>Za chwilę ktoś cię wpuści …</value></data>
+  <data name="Speaker" xml:space="preserve"><value>Głośnik</value></data>
+  <data name="Speaker view" xml:space="preserve"><value>Mówca</value></data>
+  <data name="Speech recognition is not available on this computer right now." xml:space="preserve"><value>Rozpoznawanie mowy jest teraz niedostępne na tym komputerze.</value></data>
   <data name="Star" xml:space="preserve"><value>Oznacz</value></data>
   <data name="Start meeting" xml:space="preserve"><value>Rozpocznij spotkanie</value></data>
+  <data name="Start recording" xml:space="preserve"><value>Rozpocznij nagrywanie</value></data>
   <data name="Stop" xml:space="preserve"><value>Zatrzymaj</value></data>
+  <data name="Stop recording" xml:space="preserve"><value>Zatrzymaj nagrywanie</value></data>
+  <data name="Stop screen sharing" xml:space="preserve"><value>Zatrzymaj udostępnianie ekranu</value></data>
+  <data name="Stop sharing (Ctrl+Shift+E)" xml:space="preserve"><value>Zatrzymaj udostępnianie (Ctrl+Shift+E)</value></data>
   <data name="Strikethrough (Ctrl+Shift+X)" xml:space="preserve"><value>Przekreślenie (Ctrl+Shift+X)</value></data>
   <data name="Summarise the most important points" xml:space="preserve"><value>Podsumuj najważniejsze</value></data>
   <data name="Switch to a conversation" xml:space="preserve"><value>Przełącz na rozmowę</value></data>
   <data name="Switch to …" xml:space="preserve"><value>Przełącz na …</value></data>
   <data name="Text snippet" xml:space="preserve"><value>Fragment tekstu</value></data>
+  <data name="The camera cannot be turned on – allow it in Windows Settings under Privacy &amp; security &gt; Camera." xml:space="preserve"><value>Nie można włączyć kamery – zezwól na nią w Ustawieniach systemu Windows w sekcji Prywatność i zabezpieczenia &gt; Aparat.</value></data>
+  <data name="The camera is starting …" xml:space="preserve"><value>Kamera się uruchamia …</value></data>
+  <data name="The connection is gone – you will be back in the meeting in a moment." xml:space="preserve"><value>Połączenie zostało przerwane – za chwilę wrócisz do spotkania.</value></data>
   <data name="The file could not be opened: %@" xml:space="preserve"><value>Nie udało się otworzyć pliku: %@</value></data>
+  <data name="The guest link is copied – whoever opens it waits until you let them in." xml:space="preserve"><value>Link dla gości jest skopiowany – kto go otworzy, poczeka, aż go wpuścisz.</value></data>
+  <data name="The guest link is copied." xml:space="preserve"><value>Link dla gości jest skopiowany.</value></data>
+  <data name="The meeting has ended." xml:space="preserve"><value>Spotkanie się zakończyło.</value></data>
+  <data name="The meeting is checking whether you may join." xml:space="preserve"><value>Spotkanie sprawdza, czy możesz dołączyć.</value></data>
   <data name="The same assistant as on the web, with your permissions. It asks you before it changes anything." xml:space="preserve"><value>Ten sam asystent co w przeglądarce, z Twoimi uprawnieniami. Zanim coś zmieni, zapyta Cię.</value></data>
   <data name="this conversation" xml:space="preserve"><value>tę rozmowę</value></data>
   <data name="This is the beginning of %1$@. %2$@" xml:space="preserve"><value>To początek %1$@. %2$@</value></data>
   <data name="This is the beginning of your direct messages." xml:space="preserve"><value>To początek waszych wiadomości prywatnych.</value></data>
+  <data name="This meeting is being recorded and transcribed." xml:space="preserve"><value>To spotkanie jest nagrywane i transkrybowane.</value></data>
+  <data name="This meeting is being recorded." xml:space="preserve"><value>To spotkanie jest nagrywane.</value></data>
   <data name="This message was deleted." xml:space="preserve"><value>Ta wiadomość została usunięta.</value></data>
   <data name="This overview" xml:space="preserve"><value>Ten przegląd</value></data>
   <data name="Thread" xml:space="preserve"><value>Wątek</value></data>
   <data name="Topic (optional)" xml:space="preserve"><value>Temat (opcjonalnie)</value></data>
+  <data name="Turn off camera" xml:space="preserve"><value>Wyłącz kamerę</value></data>
+  <data name="Turn on camera" xml:space="preserve"><value>Włącz kamerę</value></data>
+  <data name="Turn on microphone" xml:space="preserve"><value>Włącz mikrofon</value></data>
   <data name="Unmute" xml:space="preserve"><value>Wyłącz wyciszenie</value></data>
   <data name="Unpin" xml:space="preserve"><value>Odepnij</value></data>
   <data name="Unstar" xml:space="preserve"><value>Usuń oznaczenie</value></data>
@@ -136,13 +218,22 @@
   <data name="Upload failed" xml:space="preserve"><value>Przesyłanie nie powiodło się</value></data>
   <data name="Uploading …" xml:space="preserve"><value>Przesyłanie …</value></data>
   <data name="View in thread" xml:space="preserve"><value>Zobacz w wątku</value></data>
+  <data name="Weak connection" xml:space="preserve"><value>Słabe połączenie</value></data>
   <data name="Welcome to OpenTeams" xml:space="preserve"><value>Witamy w OpenTeams</value></data>
   <data name="What can you do for me?" xml:space="preserve"><value>Co możesz dla mnie zrobić?</value></data>
   <data name="What did I miss?" xml:space="preserve"><value>Co mnie ominęło?</value></data>
+  <data name="What do you want to share?" xml:space="preserve"><value>Co chcesz udostępnić?</value></data>
   <data name="What is still open here?" xml:space="preserve"><value>Co tu jest jeszcze otwarte?</value></data>
   <data name="With %@ · only visible to you" xml:space="preserve"><value>Z %@ · widoczne tylko dla Ciebie</value></data>
   <data name="Writing a reply" xml:space="preserve"><value>Pisanie odpowiedzi</value></data>
+  <data name="You" xml:space="preserve"><value>Ty</value></data>
+  <data name="You are also in this meeting on another device." xml:space="preserve"><value>Jesteś też w tym spotkaniu na innym urządzeniu.</value></data>
+  <data name="You are in the lobby" xml:space="preserve"><value>Jesteś w poczekalni</value></data>
+  <data name="You are sharing your screen" xml:space="preserve"><value>Udostępniasz swój ekran</value></data>
+  <data name="You were not let in" xml:space="preserve"><value>Nie wpuszczono cię</value></data>
+  <data name="You will be in the meeting in a moment …" xml:space="preserve"><value>Za chwilę dołączysz do spotkania …</value></data>
   <data name="Your assistant" xml:space="preserve"><value>Twój asystent</value></data>
+  <data name="Your camera is off" xml:space="preserve"><value>Twoja kamera jest wyłączona</value></data>
   <data name="↑ in the empty message field" xml:space="preserve"><value>↑ w pustym polu wiadomości</value></data>
   <data name="%@ changes wait for your decision|one" xml:space="preserve"><value>Zmiana czeka na Twoją decyzję</value></data>
   <data name="%@ changes wait for your decision|few" xml:space="preserve"><value>%@ zmiany czekają na Twoją decyzję</value></data>

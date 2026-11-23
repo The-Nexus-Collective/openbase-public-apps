@@ -37,6 +37,12 @@
   <string>14.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>NSCameraUsageDescription</key>
+  <string>In Besprechungen sehen dich die anderen, wenn du deine Kamera einschaltest.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>In Besprechungen hören dich die anderen über dein Mikrofon.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Für Untertitel in Besprechungen wird dein Gesprochenes auf diesem Mac in Text umgewandelt.</string>
   <key>NSHumanReadableCopyright</key>
   <string>Copyright (c) OpenBase.one. MIT OR Apache-2.0.</string>
 </dict>

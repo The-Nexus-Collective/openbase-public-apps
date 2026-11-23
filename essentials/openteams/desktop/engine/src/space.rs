@@ -50,6 +50,7 @@ pub const PEOPLE: u16 = 1 << 6;
 pub const NOTICE: u16 = 1 << 7;
 pub const ALERT: u16 = 1 << 8;
 pub const ASSISTANT: u16 = 1 << 9;
+pub const MEETING: u16 = 1 << 10;
 /// Older messages arriving live (after a reconnect) are not announced any more.
 const ALERT_WITHIN: i64 = 120;
 pub const ALL: u16 = u16::MAX;
@@ -145,6 +146,12 @@ pub struct SlackState {
 /// Where a call's thread hands its reply to the engine's thread.
 pub type Inbox = Sender<Input>;
 
+pub struct Started {
+    pub reference: String,
+    pub link: String,
+    pub title: String,
+}
+
 fn answer<T>(r: Result<T, ApiError>) -> Answer<T> {
     r.map_err(|e| why(&e))
 }
@@ -212,6 +219,8 @@ pub struct Space {
     finding: String,
     pub notice: Option<String>,
     pub opened_url: Option<String>,
+    /// A meeting the person just started, for the engine to join.
+    pub started: Option<Started>,
     pub opened_file: Option<String>,
     /// Where attachments are kept when the person opens them.
     pub files: PathBuf,
@@ -302,6 +311,7 @@ impl Space {
             finding: String::new(),
             notice: None,
             opened_url: None,
+            started: None,
             opened_file: None,
             files,
             previews: HashMap::new(),
@@ -346,6 +356,10 @@ impl Space {
         if let Err(e) = spawned {
             log::warn!("no thread for the assistant: {e}");
         }
+    }
+
+    pub fn backend(&self) -> Arc<dyn Backend> {
+        Arc::clone(&self.backend)
     }
 
     pub(crate) fn run(&self, call: impl FnOnce(&dyn Backend) -> Reply + Send + 'static) {
@@ -1216,7 +1230,10 @@ impl Space {
                 self.sidebar_due = Some(now);
                 self.open_channel(&id);
             }
-            Reply::Meeting(Ok(m)) => self.opened_url = Some(m.join_url),
+            Reply::Meeting(Ok(m)) => {
+                let title = self.open.as_deref().map(|c| self.ctx().channel_title(c)).unwrap_or_default();
+                self.started = Some(Started { reference: m.meeting, link: m.join_url, title });
+            }
             Reply::File(Ok(path)) => self.opened_file = Some(path),
             Reply::Preview(id, got) => {
                 self.previews_busy = self.previews_busy.saturating_sub(1);
@@ -1578,7 +1595,10 @@ impl Space {
             return;
         };
         let mentioned = m.mentions.iter().flatten().any(|p| p == me) || m.everyone.unwrap_or(false);
-        if row.muted && !mentioned || row.notify == "none" || !(row.is_direct() || mentioned || row.notify == "all") {
+        let meeting = m.meeting.clone().filter(|r| m.kind == "meeting" && !r.is_empty());
+        let starting = meeting.is_some()
+            && m.meeting_start.as_deref().is_none_or(|start| time::seconds_between(&time::now(), start).is_none_or(|wait| wait <= 60));
+        if row.muted && !mentioned || row.notify == "none" || !(row.is_direct() || mentioned || row.notify == "all" || starting) {
             return;
         }
         let showing = match &m.parent {
@@ -1590,13 +1610,29 @@ impl Space {
         }
         let ctx = self.ctx();
         let author = m.bot.clone().unwrap_or_else(|| ctx.name_of(&m.author));
-        let title = if row.is_direct() { author } else { format!("{author} in {}", ctx.channel_title(&m.channel)) };
+        let title = match (row.is_direct(), starting) {
+            (true, false) => author.clone(),
+            (true, true) => lang::fill(lang::t().meeting_with, &[("name", &author)]),
+            (false, false) => format!("{author} in {}", ctx.channel_title(&m.channel)),
+            (false, true) => lang::fill(lang::t().meeting_in, &[("channel", &ctx.channel_title(&m.channel))]),
+        };
         let mut body: String = ctx.spans(m.text()).iter().map(|s| if s.kind == SpanKind::Break { " " } else { s.text.as_str() }).collect();
+        if starting {
+            body = lang::fill(lang::t().meeting_started, &[("name", &author), ("text", &body)]);
+        }
         if body.chars().count() > 180 {
             body = body.chars().take(179).collect::<String>() + "…";
         }
-        let alert =
-            AlertView { workspace: self.tenant.clone(), channel: m.channel.clone(), message: m.id.clone(), thread: m.parent.clone(), title, body };
+        let alert = AlertView {
+            workspace: self.tenant.clone(),
+            channel: m.channel.clone(),
+            message: m.id.clone(),
+            thread: m.parent.clone(),
+            title,
+            body,
+            meeting_url: meeting.as_ref().and(m.meeting_url.clone()).filter(|_| starting),
+            meeting: meeting.filter(|_| starting),
+        };
         self.alerted.insert(m.id.clone());
         self.alerts.push(alert);
         self.dirty |= ALERT;
@@ -1780,7 +1816,12 @@ impl Space {
             let dir = self.files.join(safe(&f.id));
             let name = openbase_desktop::safe_file_name(&f.name);
             let kept = dir.join(&name);
-            if kept.is_file() {
+            // The server's copy of a message can arrive before its post answers; its uploads are
+            // still in the outbox then.
+            let sent = self.outbox.iter().flat_map(|p| &p.files).find(|u| u.done.as_ref().is_some_and(|d| d.id == f.id));
+            let here = kept.is_file()
+                || sent.is_some_and(|u| std::fs::create_dir_all(&dir).and_then(|()| std::fs::copy(&u.path, &kept)).is_ok());
+            if here {
                 self.previews.insert(f.id.clone(), kept.to_string_lossy().into_owned());
                 self.dirty |= MAIN | THREAD;
                 continue;

@@ -10,6 +10,7 @@ import UserNotifications
 final class AppModel {
     let engine: Engine
     let demo: Bool
+    let meeting: MeetingModel
     private let bridge = Bridge()
 
     var account: AccountView
@@ -47,11 +48,13 @@ final class AppModel {
         let origin = ProcessInfo.processInfo.environment["OPENBASE_ORIGIN"]
         setLanguage(tag: appLanguage)
         engine = Engine(config: Config(dataDir: dir.path, demo: demo, origin: origin))
+        meeting = MeetingModel(engine: engine)
         account = engine.account()
         sidebar = engine.sidebar()
         search = engine.searchResults()
         assistant = engine.assistant()
         bridge.model = self
+        meeting.app = self
         engine.listen(listener: bridge)
         observeFocus()
         Notifier.shared.start(self)
@@ -99,6 +102,7 @@ final class AppModel {
                 if let draft = engine.takeAssistantDraft() {
                     NotificationCenter.default.post(name: .assistantDraft, object: draft)
                 }
+            case .meeting: meeting.refresh()
             }
         }
     }

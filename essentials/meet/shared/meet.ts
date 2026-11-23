@@ -69,6 +69,9 @@ export type SessionRow = { id: string; startedAt: string; endedAt: string | null
 
 export type Enter = { state: 'ready'; id: string } | { state: 'waiting' } | { state: 'declined' } | { state: 'asking' }
 
+/** meeting@1 join: `ready` names the room whose call the person joins. */
+export type Joined = { id: string; state: 'ready'; collection: 'rooms'; record: string } | { id: string; state: 'waiting' | 'declined' | 'asking' }
+
 export type Attendee = { address: string; name?: string }
 
 export type Suggestion = { name: string; address: string; source: 'directory' | 'contacts' }

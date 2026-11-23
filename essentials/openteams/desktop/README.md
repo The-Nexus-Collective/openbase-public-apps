@@ -64,6 +64,19 @@ again and redraws the rows whose content changed.
   sees carry *Only visible to you* with *Hide*, and a form an app opens comes up as a sheet
   (Mac, iPhone) or dialog (Windows). The engine (`engine/src/slack.rs`) turns Block Kit into
   `ControlView` and `FormView`; the server does the Slack side.
+- **Meetings in the program** (macOS and Windows): *Beitreten* opens the meeting in its own window,
+  not in the browser. The engine (`engine/call`, LiveKit's Rust SDK with WebRTC) asks the
+  workspace's `meeting@1` holder to let the person in (`join`), waits in its lobby, connects, and
+  reconnects with a fresh ticket after a drop; the window draws prejoin with device choice and
+  preview, gallery and speaker layout, screen share, chat, people with raised hands, the lobby for
+  moderators (admit, decline, mute, remove, end for everyone), recording and transcript notice,
+  live captions recognised on the device, reactions, dial-in and the guest link. The camera blurs
+  the background (Vision on macOS, MediaPipe's selfie segmentation on Windows). A small window
+  floats above the others while the meeting window is hidden, the Dock or taskbar shows the
+  microphone and offers mute, camera and leave, ⇧⌘M / Strg+Umschalt+M and the other meeting keys
+  work in every window, and *Besprechung gestartet* notifications have *Beitreten*. When the same
+  person is in the meeting elsewhere, the window says so. A holder without `join` opens the link in
+  the browser; without a meeting app, the program says that none is installed.
 
 OpenTeams talks only to the `teams` app's own actions and data, the same ones the web app uses;
 it needs the app installed in the workspace and says so when it is not.

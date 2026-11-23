@@ -102,7 +102,14 @@ internal sealed class MessageRow : UserControl
             body.Children.Add(text);
             if (m.Edited) body.Children.Add(Ui.Label(L("(edited)"), 11, Ui.Tertiary));
         }
-        if (m.MeetingUrl is string meeting && Uri.TryCreate(meeting, UriKind.Absolute, out var join))
+        if (m.Meeting is string reference && !m.Deleted)
+        {
+            var b = new Button { Content = L("Join"), Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+            var link = m.MeetingUrl;
+            b.Click += (_, _) => Model.Engine.OpenMeeting(null, reference, link, Model.Conversation?.Title ?? L("Meeting"));
+            body.Children.Add(b);
+        }
+        else if (m.MeetingUrl is string meeting && Uri.TryCreate(meeting, UriKind.Absolute, out var join))
         {
             var b = new Button { Content = L("Join"), Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
             b.Click += (_, _) => _ = Windows.System.Launcher.LaunchUriAsync(join);

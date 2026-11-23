@@ -12,6 +12,7 @@ use openbase_desktop::{ApiError, AppPerson, LiveChange, LiveEvent, PresenceSnaps
 use serde_json::{Value, json};
 
 use openbase_desktop::assistant::{Action, Thread, ThreadSummary};
+use openbase_desktop::meet::{Admission, MeetTarget};
 use openbase_desktop::{TurnEvent, WindowContext};
 
 use crate::backend::{Backend, Result, WindowRun};
@@ -29,6 +30,8 @@ pub const SLACK_APP: &str = "a-deploy";
 pub const SLACK_MESSAGE: &str = "m-deploy";
 
 pub const BARE: &str = "demo-bare";
+/// The sample meeting, as the meeting app of the sample workspace keeps it.
+pub const DEMO_MEETING: &str = "meeting@1:demo-meet:6c2f4e0a-1d7b-4c55-9a3e-0b8f2d61c7a4";
 pub const BARE_NAME: &str = "Ohne OpenTeams";
 
 /// The sample people: id, name, how they are reachable, the status they wrote and their role.
@@ -603,7 +606,7 @@ impl World {
                 }
                 Ok(json!({ "id": id }))
             }
-            "startMeeting" => Ok(json!({ "message": "", "joinUrl": "https://openbase.one/meet/demo" })),
+            "startMeeting" => Ok(json!({ "message": "", "meeting": DEMO_MEETING, "joinUrl": "https://openbase.one/meet/demo" })),
             "slackAppList" => Ok(json!([{ "id": SLACK_APP, "name": "Deploybot", "description": "", "color": "#4a154b", "botUser": "U1",
                 "commands": [{ "command": "/deploy", "url": "", "description": "Startet ein Deployment", "usageHint": "[umgebung]" }] }])),
             "slackCommand" | "slackAction" | "slackSubmitView" | "slackCloseView" | "dismissEphemeral" | "inviteSlackApp" => self.slack(name, input),
@@ -797,6 +800,14 @@ fn colleague_writes(world: &Arc<Mutex<World>>) {
 impl Backend for Demo {
     fn me(&self) -> Result<String> {
         Ok(ME.into())
+    }
+
+    fn meet_join(&self, meeting: &str, _ask: bool) -> Result<Admission> {
+        crate::demo_meet::join(meeting)
+    }
+
+    fn meet_control(&self, _target: &MeetTarget, action: &Value) -> Result<Value> {
+        crate::demo_meet::control(action)
     }
 
     fn assistant_name(&self) -> Result<Option<String>> {

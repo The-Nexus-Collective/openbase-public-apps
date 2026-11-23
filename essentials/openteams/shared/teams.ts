@@ -188,7 +188,8 @@ export type Extras = { files: Record<string, FileRef[]>; replies: Record<string,
 
 export type Posted = { id: string; channel: string; parent: string | null }
 
-export type Meeting = { message: string; joinUrl: string; guestUrl: string | null }
+/** `meeting`: the meeting@1 reference, for programs that join the call themselves. */
+export type Meeting = { message: string; meeting: string; joinUrl: string; guestUrl: string | null }
 
 export const MAX_DIRECT = 8
 export const MAX_MEMBERS_AT_ONCE = 200

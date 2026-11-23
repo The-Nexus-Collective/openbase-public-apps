@@ -468,3 +468,65 @@ fn back_and_forward_lead_through_the_places_of_the_main_pane() {
     let chat = until(&engine, &rx, "the chat again", |e| Some(e.assistant()).filter(|a| a.place == view::AssistantPlace::Chat));
     assert!(chat.chats[0].selected, "the same chat with the assistant");
 }
+
+#[test]
+fn a_meeting_started_in_a_channel_opens_in_the_program() {
+    let (engine, rx) = demo();
+    until(&engine, &rx, "the first channel", |e| e.conversation().filter(|c| c.fresh && !c.messages.is_empty()));
+    assert!(engine.meetings_here());
+    engine.start_meeting();
+    let prejoin = until(&engine, &rx, "the prejoin", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Prejoin));
+    assert_eq!(prejoin.title, "#allgemein");
+    assert!(prejoin.people.is_empty());
+
+    engine.join_meeting(meet::JoinChoice { microphone: true, ..Default::default() });
+    let live = until(&engine, &rx, "the meeting", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Live && !m.people.is_empty()));
+    assert!(live.moderator && live.microphone && !live.camera);
+    assert!(live.people[0].own, "the person comes first");
+    assert!(live.people.iter().any(|p| p.kind == meet::ParticipantKind::Phone));
+    assert!(live.people.iter().any(|p| p.hand && !p.own));
+    assert!(live.dial_in.is_some());
+    assert_eq!(live.recording, meet::Recording::Allowed);
+    let ben = live.people.iter().find(|p| p.name == "Ben Okafor").and_then(|p| p.camera.clone()).expect("Ben's camera");
+    until(&engine, &rx, "a frame of Ben", |e| e.meeting_frame(ben.clone(), 320, 180, 0));
+
+    let lobby = until(&engine, &rx, "the lobby", |e| e.meeting().filter(|m| !m.lobby.is_empty()));
+    engine.meeting_admit(lobby.lobby[0].id.clone(), true);
+    until(&engine, &rx, "the guest inside", |e| {
+        e.meeting().filter(|m| m.lobby.is_empty() && m.people.iter().any(|p| p.kind == meet::ParticipantKind::Guest && p.name == "Jonas Weber"))
+    });
+
+    engine.meeting_chat("Hallo zusammen".into());
+    let chat = until(&engine, &rx, "an answer", |e| e.meeting().filter(|m| m.chat.len() == 2));
+    assert!(chat.chat[0].own && !chat.chat[1].own);
+    assert_eq!(chat.unread, 1, "the answer arrived while the chat was closed");
+    engine.meeting_chat_open(true);
+    until(&engine, &rx, "read", |e| e.meeting().filter(|m| m.unread == 0));
+
+    engine.meeting_hand(true);
+    until(&engine, &rx, "the own hand", |e| e.meeting().filter(|m| m.hand && m.people[0].hand));
+    engine.meeting_react("🎉".into());
+    engine.meeting_react("💩".into());
+    let reacted = until(&engine, &rx, "a reaction", |e| e.meeting().filter(|m| !m.reactions.is_empty()));
+    assert_eq!(reacted.reactions.iter().map(|r| r.emoji.as_str()).collect::<Vec<_>>(), ["🎉"]);
+
+    engine.meeting_captions(true);
+    until(&engine, &rx, "listening", |e| e.meeting().filter(|m| m.captions && m.listen));
+    engine.meeting_caption("Guten Morgen".into(), true);
+    until(&engine, &rx, "an own caption", |e| e.meeting().filter(|m| m.lines.iter().any(|l| l.text == "Guten Morgen")));
+
+    engine.meeting_camera(true);
+    until(&engine, &rx, "the camera on", |e| e.meeting().filter(|m| m.camera && m.people[0].camera.is_some()));
+    engine.meeting_push_camera(4, 2, 16, vec![200; 32]);
+    let own = until(&engine, &rx, "the own frame", |e| e.meeting_frame(meet::OWN_CAMERA.into(), 640, 360, 0));
+    assert_eq!((own.width, own.height), (4, 2));
+
+    engine.meeting_record(true);
+    until(&engine, &rx, "the recording", |e| e.meeting().filter(|m| m.recording == meet::Recording::On && m.transcript));
+
+    engine.meeting_end_for_all();
+    let ended = until(&engine, &rx, "the end", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Ended));
+    assert!(ended.ended.is_some());
+    engine.leave_meeting();
+    until(&engine, &rx, "closed", |e| e.meeting().is_none().then_some(()));
+}

@@ -174,6 +174,20 @@ pub struct Texts {
     /// The button that dismisses a question or form of a Slack app that names none.
     pub cancel: &'static str,
     pub close: &'static str,
+    pub meeting_ended_for_all: &'static str,
+    pub meeting_removed: &'static str,
+    pub meeting_elsewhere: &'static str,
+    pub meeting_lost: &'static str,
+    pub meeting_forbidden: &'static str,
+    pub meeting_gone: &'static str,
+    pub meeting_cannot_open: &'static str,
+    pub meeting_not_joined: &'static str,
+    pub meeting_no_guest_link: &'static str,
+    pub meeting_with: &'static str,
+    pub meeting_in: &'static str,
+    pub meeting_started: &'static str,
+    pub phone: &'static str,
+    pub guest: &'static str,
 }
 
 static EN: Texts = Texts {
@@ -238,6 +252,20 @@ static EN: Texts = Texts {
     error_invalid: "Unexpected answer from the server.",
     cancel: "Cancel",
     close: "Close",
+    meeting_ended_for_all: "The meeting was ended for everyone.",
+    meeting_removed: "You were removed from the meeting.",
+    meeting_elsewhere: "You are in this meeting on another device.",
+    meeting_lost: "The connection was lost.",
+    meeting_forbidden: "You may not join this meeting.",
+    meeting_gone: "You are no longer in this meeting.",
+    meeting_cannot_open: "This meeting cannot be opened here.",
+    meeting_not_joined: "Could not join the meeting.",
+    meeting_no_guest_link: "No guest link.",
+    meeting_with: "Meeting with {name}",
+    meeting_in: "Meeting in {channel}",
+    meeting_started: "{name} started a meeting: {text}",
+    phone: "Phone",
+    guest: "Guest",
 };
 
 static DE: Texts = Texts {
@@ -302,6 +330,20 @@ static DE: Texts = Texts {
     error_invalid: "Unerwartete Antwort vom Server.",
     cancel: "Abbrechen",
     close: "Schließen",
+    meeting_ended_for_all: "Die Besprechung wurde für alle beendet.",
+    meeting_removed: "Du wurdest aus der Besprechung entfernt.",
+    meeting_elsewhere: "Du bist auf einem anderen Gerät in dieser Besprechung.",
+    meeting_lost: "Die Verbindung ist abgebrochen.",
+    meeting_forbidden: "Du darfst an dieser Besprechung nicht teilnehmen.",
+    meeting_gone: "Du bist nicht mehr in dieser Besprechung.",
+    meeting_cannot_open: "Diese Besprechung lässt sich hier nicht öffnen.",
+    meeting_not_joined: "Der Besprechung konnte nicht beigetreten werden.",
+    meeting_no_guest_link: "Kein Gastlink.",
+    meeting_with: "Besprechung mit {name}",
+    meeting_in: "Besprechung in {channel}",
+    meeting_started: "{name} hat eine Besprechung gestartet: {text}",
+    phone: "Telefon",
+    guest: "Gast",
 };
 
 static PL: Texts = Texts {
@@ -366,6 +408,20 @@ static PL: Texts = Texts {
     error_invalid: "Nieoczekiwana odpowiedź serwera.",
     cancel: "Anuluj",
     close: "Zamknij",
+    meeting_ended_for_all: "Spotkanie zostało zakończone dla wszystkich.",
+    meeting_removed: "Usunięto cię ze spotkania.",
+    meeting_elsewhere: "Jesteś w tym spotkaniu na innym urządzeniu.",
+    meeting_lost: "Połączenie zostało przerwane.",
+    meeting_forbidden: "Nie możesz dołączyć do tego spotkania.",
+    meeting_gone: "Nie jesteś już w tym spotkaniu.",
+    meeting_cannot_open: "Tego spotkania nie można tu otworzyć.",
+    meeting_not_joined: "Nie udało się dołączyć do spotkania.",
+    meeting_no_guest_link: "Brak linku dla gości.",
+    meeting_with: "Spotkanie z: {name}",
+    meeting_in: "Spotkanie w {channel}",
+    meeting_started: "{name} rozpoczyna spotkanie: {text}",
+    phone: "Telefon",
+    guest: "Gość",
 };
 
 static NB: Texts = Texts {
@@ -430,6 +486,20 @@ static NB: Texts = Texts {
     error_invalid: "Uventet svar fra serveren.",
     cancel: "Avbryt",
     close: "Lukk",
+    meeting_ended_for_all: "Møtet ble avsluttet for alle.",
+    meeting_removed: "Du ble fjernet fra møtet.",
+    meeting_elsewhere: "Du er med i dette møtet på en annen enhet.",
+    meeting_lost: "Forbindelsen ble brutt.",
+    meeting_forbidden: "Du har ikke tilgang til dette møtet.",
+    meeting_gone: "Du er ikke lenger med i dette møtet.",
+    meeting_cannot_open: "Dette møtet kan ikke åpnes her.",
+    meeting_not_joined: "Kunne ikke bli med i møtet.",
+    meeting_no_guest_link: "Ingen gjestelenke.",
+    meeting_with: "Møte med {name}",
+    meeting_in: "Møte i {channel}",
+    meeting_started: "{name} startet et møte: {text}",
+    phone: "Telefon",
+    guest: "Gjest",
 };
 
 #[cfg(test)]
@@ -476,6 +546,9 @@ mod tests {
                 t.file_not_accepted,
                 t.ask_about,
                 t.error_status,
+                t.meeting_with,
+                t.meeting_in,
+                t.meeting_started,
             ]
         };
         for lang in Lang::ALL {

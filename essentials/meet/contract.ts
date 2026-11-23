@@ -148,5 +148,47 @@ export const meetingContract: ContractDefinition = {
       },
       target: 'meeting',
     },
+    join: {
+      description:
+        'Lets the calling person into a meeting when they may join, for a program that runs the call itself. `ready` names the record whose meeting room the call joins; `asking` and `waiting`: the holder asks its hosts or lets the person in shortly, the caller asks again; `declined`: a host said no. `ask` puts the request again.',
+      input: {
+        type: 'object',
+        properties: {
+          meeting: {
+            type: 'string',
+            ref: 'meeting@1',
+          },
+          ask: {
+            type: 'boolean',
+          },
+        },
+        required: ['meeting'],
+      },
+      output: {
+        type: 'object',
+        properties: {
+          id: {
+            type: 'string',
+            ref: 'meeting@1',
+          },
+          state: {
+            type: 'string',
+            enum: ['ready', 'asking', 'waiting', 'declined'],
+          },
+          collection: {
+            type: 'string',
+            minLength: 1,
+            maxLength: 40,
+          },
+          record: {
+            type: 'string',
+            format: 'uuid',
+          },
+        },
+        required: ['id', 'state'],
+      },
+      target: 'meeting',
+      optional: true,
+    },
   },
 }

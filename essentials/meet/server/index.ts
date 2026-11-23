@@ -11,6 +11,7 @@ import {
   type CalendarChoice,
   type Enter,
   type InCall,
+  type Joined,
   type Person,
   type Role,
   type RoomDetail,
@@ -775,11 +776,36 @@ const enter = defineAction(
   },
 )
 
+const joinMeeting = defineAction(
+  app,
+  {
+    description: 'Lets the person into a meeting another app keeps, e.g. one posted in a channel, for a program that runs the call itself: ready when they may join, otherwise asks like opening its link',
+    effect: 'write',
+    input: { meeting: f.string({ required: true, maxLength: 64 }), ask: f.boolean() },
+  },
+  async (input, ctx): Promise<Joined> => {
+    const id = input.meeting
+    const found = await ctx.db.collection('rooms').get(id).catch(() => null)
+    if (found) return { id, state: 'ready', collection: 'rooms', record: found.id }
+    const mine = (await ctx.db.collection('requests').list({ where: { person: ctx.user.id, room: id }, limit: 1 }))[0]
+    if (mine?.status === 'pending' && !input.ask) return { id, state: 'waiting' }
+    if (mine?.status === 'declined' && !input.ask) return { id, state: 'declined' }
+    if (input.ask) await ctx.timers.set({ trigger: ENTER_TRIGGER, key: `enter:${id}:${ctx.user.id}`.slice(0, 200), at: new Date(), data: { room: id, person: ctx.user.id } })
+    return { id, state: 'asking' }
+  },
+)
+
 const enterTrigger = defineTrigger(app, { on: { timer: true }, as: 'app', description: 'Lets a colleague with the link into an open meeting, or puts their request to the hosts of a closed one' }, async (e, ctx) => {
   if (e.kind !== 'timer') return
-  const data = e.data as { code?: string; person?: string } | undefined
-  if (!data?.code || !data.person) return
-  const r = (await ctx.db.collection('rooms').list({ where: { code: data.code }, limit: 1 }))[0] as unknown as Room | undefined
+  const data = e.data as { code?: string; room?: string; person?: string } | undefined
+  if (!data?.person) return
+  const r = (
+    data.room
+      ? await ctx.db.collection('rooms').get(data.room).catch(() => null)
+      : data.code
+        ? (await ctx.db.collection('rooms').list({ where: { code: data.code }, limit: 1 }))[0]
+        : null
+  ) as unknown as Room | null | undefined
   if (!r) return
   if (r.host === data.person || cohostsOf(r).includes(data.person)) return
   const known = await ctx.db.collection('members').list({ where: { room: r.id, person: data.person }, limit: 1 })
@@ -847,6 +873,6 @@ const recorded = defineTrigger(
 )
 
 export default createWorker(app, {
-  actions: { home, create, scheduleMeeting, rescheduleMeeting, cancelMeeting, room, update, invite, uninvite, answer, guestLink, dialIn, end, sendInvites, calendars, plan, planned, suggest, remove, restore, enter, history },
+  actions: { home, create, scheduleMeeting, rescheduleMeeting, cancelMeeting, joinMeeting, room, update, invite, uninvite, answer, guestLink, dialIn, end, sendInvites, calendars, plan, planned, suggest, remove, restore, enter, history },
   triggers: { [ENTER_TRIGGER]: enterTrigger, started: occupancy('started'), joined: occupancy('joined'), left: occupancy('left'), ended: occupancy('ended'), recorded },
 })

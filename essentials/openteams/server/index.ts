@@ -792,7 +792,7 @@ const deleteMessage = defineAction(
     const files = await ctx.db.collection('attachments').list({ where: { message: m.id }, limit: MAX_FILES * 2 })
     for (const a of files) await ctx.db.collection('attachments').delete(a.id)
     if (!m.parent && (await ctx.db.collection('messages').count({ parent: m.id })) > 0) {
-      await ctx.db.collection('messages').update(m.id, { deleted: true, text: '', hasFiles: false, reactions: {}, mentions: [], pinned: false, meetingUrl: '' })
+      await ctx.db.collection('messages').update(m.id, { deleted: true, text: '', hasFiles: false, reactions: {}, mentions: [], pinned: false, meeting: '', meetingUrl: '' })
     } else {
       await ctx.db.collection('messages').delete(m.id)
     }
@@ -940,7 +940,7 @@ const startMeeting = defineAction(
     } else {
       await ctx.db.collection('channels').update(c.id, { lastMessageAt: m.createdAt })
     }
-    return { message: m.id, joinUrl: made.result.joinUrl, guestUrl: made.result.guestUrl ?? null }
+    return { message: m.id, meeting: made.result.id, joinUrl: made.result.joinUrl, guestUrl: made.result.guestUrl ?? null }
   },
 )
 

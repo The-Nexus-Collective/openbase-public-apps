@@ -32,10 +32,13 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250205002" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.1742" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.20.1" />
   </ItemGroup>
 
   <ItemGroup>
     <Content Include="..\brand\openteams.ico" Link="openteams.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The background blur's person segmentation; build.sh downloads it (MediaPipe, Apache-2.0). -->
+    <Content Include="selfie-segmentation.onnx" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('selfie-segmentation.onnx')" />
     <None Include="$(EngineDll)" Link="openteams_engine.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('$(EngineDll)')" />
   </ItemGroup>
 </Project>

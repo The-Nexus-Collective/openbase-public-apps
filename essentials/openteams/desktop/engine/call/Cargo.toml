@@ -1,0 +1,24 @@
+[package]
+name = "openteams-call"
+description = "OpenTeams' meeting call: one LiveKit room with the device audio, pushed camera frames, screen share and pulled video frames"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+livekit = { version = "0.11", default-features = false, features = ["native", "rustls-tls-webpki-roots"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+futures-util = { version = "0.3", default-features = false }
+log = "0.4"
+
+[dev-dependencies]
+livekit-api = { version = "0.4", default-features = false, features = ["access-token"] }
+
+[lints.clippy]
+cognitive_complexity = "deny"
+too_many_arguments = "deny"
+wildcard_imports = "deny"
+dbg_macro = "warn"
+todo = "warn"

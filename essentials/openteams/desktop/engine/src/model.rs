@@ -109,6 +109,8 @@ pub struct Message {
     pub edited: Option<bool>,
     pub deleted: Option<bool>,
     pub pinned: Option<bool>,
+    /// The `meeting@1` reference, for joining the meeting here.
+    pub meeting: Option<String>,
     pub meeting_url: Option<String>,
     pub meeting_start: Option<String>,
     pub key: Option<String>,
@@ -202,6 +204,7 @@ pub struct Extras {
 #[serde(rename_all = "camelCase", default)]
 pub struct Meeting {
     pub message: String,
+    pub meeting: String,
     pub join_url: String,
 }
 

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use openbase_desktop::assistant::{self, Action, Thread, ThreadSummary};
+use openbase_desktop::meet::{Admission, MeetTarget};
 use openbase_desktop::{
     ApiError, AppClient, AppPerson, ClientCall, Desktop, LiveEvent, PresenceSnapshot, PresenceState, TurnEvent, WindowContext, WindowPage,
     WindowQuery, WindowResult,
@@ -73,6 +74,15 @@ pub trait Backend: Send + Sync {
     }
     /// Answers how the change ended: `executed`, `failed`, `rejected` or `gone`.
     fn assistant_decide(&self, _action: &str, _approve: bool) -> Result<String> {
+        Err(ApiError::NotFound)
+    }
+
+    // Meetings the program runs itself (see [`crate::meet`]).
+
+    fn meet_join(&self, _meeting: &str, _ask: bool) -> Result<Admission> {
+        Err(ApiError::NotFound)
+    }
+    fn meet_control(&self, _target: &MeetTarget, _action: &Value) -> Result<Value> {
         Err(ApiError::NotFound)
     }
 }
@@ -182,6 +192,14 @@ impl Backend for Server {
 
     fn assistant_decide(&self, action: &str, approve: bool) -> Result<String> {
         self.desktop.call(&self.tenant, |api, t| api.decide(t, action, approve))
+    }
+
+    fn meet_join(&self, meeting: &str, ask: bool) -> Result<Admission> {
+        self.desktop.call(&self.tenant, |api, t| api.meet_join(t, meeting, ask))
+    }
+
+    fn meet_control(&self, target: &MeetTarget, action: &Value) -> Result<Value> {
+        self.desktop.call(&self.tenant, |api, t| api.meet_control(t, target, action))
     }
 
     /// The app's word search, which [`AppClient`] does not offer: one app session for the call,

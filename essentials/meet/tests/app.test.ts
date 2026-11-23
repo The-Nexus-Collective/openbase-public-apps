@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { CODE, codeFrom, newCode, type Enter, type RoomDetail, type RoomRow, type SessionRow } from '../shared/meet'
+import { CODE, codeFrom, newCode, type Enter, type Joined, type RoomDetail, type RoomRow, type SessionRow } from '../shared/meet'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -256,5 +256,24 @@ describe('meet', () => {
       const notes = await createTestClient(app, { as: persona }).notifications.list({ limit: 100 })
       expect(notes.items.filter((n) => n.path === `/r/${r.id}`).map((n) => ({ title: n.title, body: n.body }))).toEqual([{ title, body }])
     }
+  })
+
+  it('[S19] a program joining a meeting another app keeps is let in like with its link, and the host decides a closed one', async () => {
+    const made = await admin().action<{ id: string }>('scheduleMeeting', { title: 'Kanal #design' })
+    expect(await admin().action<Joined>('joinMeeting', { meeting: made.id })).toEqual({ id: made.id, state: 'ready', collection: 'rooms', record: made.id })
+    const c = colleague()
+    const first = await c.action<Joined>('joinMeeting', { meeting: made.id, ask: true })
+    expect(['asking', 'ready']).toContain(first.state)
+    expect(await until(() => c.action<Joined>('joinMeeting', { meeting: made.id }), (v) => v.state === 'ready')).toEqual({ id: made.id, state: 'ready', collection: 'rooms', record: made.id })
+
+    const closed = await admin().action<{ id: string }>('scheduleMeeting', { title: 'Vorstand' })
+    await admin().action('update', { id: closed.id, access: 'invited' })
+    const d = createTestClient(app, { as: 'colleague' })
+    await d.action('joinMeeting', { meeting: closed.id, ask: true })
+    expect((await until(() => d.action<Joined>('joinMeeting', { meeting: closed.id }), (v) => v.state === 'waiting')).state).toBe('waiting')
+    const asked = await until(() => admin().action<RoomDetail>('room', { id: closed.id }), (r) => r.requests.length > 0)
+    await admin().action('answer', { request: asked.requests[0]!.id, admit: false })
+    expect(await d.action<Joined>('joinMeeting', { meeting: closed.id })).toEqual({ id: closed.id, state: 'declined' })
+    expect((await d.action<Joined>('joinMeeting', { meeting: crypto.randomUUID() })).state).toBe('asking')
   })
 })

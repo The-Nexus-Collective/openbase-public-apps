@@ -775,7 +775,13 @@ struct MessageRow: View, Equatable {
                 if message.edited { Text(L("(edited)")).font(.caption).foregroundStyle(.tertiary) }
             }
         }
-        if let url = message.meetingUrl, let link = URL(string: url) {
+        if let reference = message.meeting {
+            Button {
+                model.engine.openMeeting(workspace: nil, meeting: reference, link: message.meetingUrl, title: model.conversation?.title ?? L("Meeting"))
+            } label: { Label(L("Join"), systemImage: "video.fill") }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+        } else if let url = message.meetingUrl, let link = URL(string: url) {
             Link(destination: link) { Label(L("Join"), systemImage: "video.fill") }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)

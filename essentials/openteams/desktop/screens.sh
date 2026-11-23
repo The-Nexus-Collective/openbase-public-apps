@@ -87,7 +87,7 @@ else
   OPENTEAMS_LANGUAGE=de "$exe" --demo --tour "$(windows_path "$shots")" >"$shots/tour.log" 2>&1 &
 fi
 pid=$!
-for i in $(seq -w 1 16); do
+for i in $(seq -w 1 40); do
   sleep 2.5
   kill -0 "$pid" 2>/dev/null || break
   screen "$i"
@@ -102,7 +102,7 @@ cat "$shots/tour.txt" 2>/dev/null || echo "the tour wrote nothing"
 if [ "$target" = windows-x64 ]; then
   # The window follows the system theme, which only the start sets; dark gets its own run.
   mkdir -p "$shots/dark"
-  OPENTEAMS_LANGUAGE=de OPENTEAMS_THEME=dark timeout 40 "$exe" --demo --tour "$(windows_path "$shots/dark")" >/dev/null 2>&1 || true
+  OPENTEAMS_LANGUAGE=de OPENTEAMS_THEME=dark timeout 110 "$exe" --demo --tour "$(windows_path "$shots/dark")" >/dev/null 2>&1 || true
   ls "$shots/dark"
   cat "$LOCALAPPDATA/OpenTeams/crash.log" 2>/dev/null || true
   powershell -NoProfile -Command "Get-WinEvent -FilterHashtable @{LogName='Application'; StartTime=(Get-Date).AddMinutes(-10)} -ErrorAction SilentlyContinue |

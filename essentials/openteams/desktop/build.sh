@@ -59,7 +59,7 @@ case "$target" in
   macos-universal)
     export MACOSX_DEPLOYMENT_TARGET=14.0
     for arch in aarch64-apple-darwin x86_64-apple-darwin; do
-      cargo build --release --lib --manifest-path "$engine/Cargo.toml" --target "$arch"
+      cargo build --release --lib --features media --manifest-path "$engine/Cargo.toml" --target "$arch"
     done
     # Only the static library in this folder, so the app links it in and ships no dylib.
     universal="$bin/universal"
@@ -90,8 +90,14 @@ case "$target" in
     iconutil -c icns -o "$bundle_dir/Contents/Resources/$name.icns" "$iconset"
     cp -R "$here/macos/Resources/"*.lproj "$bundle_dir/Contents/Resources/"
     licenses "$bundle_dir/Contents/Resources" aarch64-apple-darwin
+    cat >>"$bundle_dir/Contents/Resources/THIRD-PARTY-LICENSES.txt" <<'EOF'
+
+Meetings use LiveKit's Rust SDK (Apache-2.0, https://github.com/livekit/rust-sdks) and WebRTC
+(BSD-3-Clause, https://webrtc.googlesource.com/src), which the engine links, under their terms.
+EOF
     if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
-      codesign --force --options runtime --timestamp --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$bundle_dir"
+      codesign --force --options runtime --timestamp --entitlements "$here/packaging/macos/OpenTeams.entitlements" \
+        --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$bundle_dir"
       codesign --verify --strict --verbose=2 "$bundle_dir"
     fi
     ln -s /Applications "$stage/Applications"
@@ -108,13 +114,26 @@ case "$target" in
     ;;
   windows-x64)
     triple=x86_64-pc-windows-msvc
-    cargo build --release --lib --manifest-path "$engine/Cargo.toml" --target "$triple"
+    # WebRTC's headers sit deep in the build folder, and cl.exe opens no path past 260 characters.
+    if [ -z "${CARGO_TARGET_DIR:-}" ]; then
+      export CARGO_TARGET_DIR=C:/ot
+      bin="$CARGO_TARGET_DIR"
+    fi
+    RUSTFLAGS="${RUSTFLAGS:-} -C target-feature=+crt-static" cargo build --release --lib --features media --manifest-path "$engine/Cargo.toml" --target "$triple"
     dll="$bin/$triple/release/openteams_engine.dll"
     if ! command -v uniffi-bindgen-cs >/dev/null; then
       cargo install uniffi-bindgen-cs --locked --force --git https://github.com/NordSecurity/uniffi-bindgen-cs --tag "$uniffi_cs_tag"
     fi
     mkdir -p "$here/windows/Engine"
     (cd "$engine" && uniffi-bindgen-cs --library "$dll" --out-dir "$here/windows/Engine")
+    # The background blur finds the person with MediaPipe's selfie segmentation, pinned by hash.
+    segmentation="$here/windows/selfie-segmentation.onnx"
+    segmentation_sha=7a0adcfdb1715d3b0ff0f61486d8a181c33f4a208343a5abfccbc6540e872d24
+    if ! echo "$segmentation_sha  $segmentation" | sha256sum -c --status 2>/dev/null; then
+      curl -fsSL --retry 4 -o "$segmentation" \
+        https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape/resolve/2497d5bec26c626c7b3c4edc6e1fefc21b64f6c3/onnx/model.onnx
+      echo "$segmentation_sha  $segmentation" | sha256sum -c -
+    fi
     publish="$stage/app"
     dotnet publish "$(cygpath -w "$here/windows/OpenTeams.csproj")" -c Release -r win-x64 --self-contained \
       -p:Version="$numeric" -p:EngineDll="$(cygpath -w "$dll")" -o "$(cygpath -w "$publish")"
@@ -128,8 +147,12 @@ case "$target" in
     licenses "$publish" "$triple"
     cat >>"$publish/THIRD-PARTY-LICENSES.txt" <<'EOF'
 
-The Windows app also ships the .NET runtime (MIT, https://github.com/dotnet/runtime) and the
-Windows App SDK with WinUI 3 (MIT, https://github.com/microsoft/WindowsAppSDK), under their terms.
+The Windows app also ships the .NET runtime (MIT, https://github.com/dotnet/runtime), the
+Windows App SDK with WinUI 3 (MIT, https://github.com/microsoft/WindowsAppSDK), ONNX Runtime
+(MIT, https://github.com/microsoft/onnxruntime) and MediaPipe's selfie segmentation model
+(Apache-2.0, https://github.com/google-ai-edge/mediapipe), under their terms. Meetings use
+LiveKit's Rust SDK (Apache-2.0, https://github.com/livekit/rust-sdks) and WebRTC
+(BSD-3-Clause, https://webrtc.googlesource.com/src), which the engine links.
 EOF
     if command -v wix >/dev/null; then
       wix build -arch x64 -d "Version=$numeric" -d "BinDir=$(cygpath -w "$publish")" \

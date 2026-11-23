@@ -4,7 +4,7 @@ using uniffi.openteams_engine;
 
 namespace OpenTeams;
 
-/// The engine's alerts as Windows notifications; a click opens the message.
+/// The engine's alerts as Windows notifications; a click opens the message, Beitreten joins its meeting.
 internal static class Notifier
 {
     private static bool ready;
@@ -17,11 +17,17 @@ internal static class Notifier
             {
                 var a = args.Arguments;
                 string Get(string key) => a.TryGetValue(key, out var v) ? v : "";
-                var alert = new AlertView(Get("workspace"), Get("channel"), Get("message"), Get("thread") is { Length: > 0 } t ? t : null, "", "");
+                var alert = new AlertView(Get("workspace"), Get("channel"), Get("message"), Get("thread") is { Length: > 0 } t ? t : null, "", "", Get("meeting") is { Length: > 0 } m ? m : null, Get("meetingUrl") is { Length: > 0 } u ? u : null);
+                var join = Get("action") == "join" && alert.Meeting != null;
+                var title = Get("title");
                 ui.TryEnqueue(() =>
                 {
-                    model.Engine.OpenAlert(alert);
-                    model.Activate?.Invoke();
+                    if (join) model.Engine.OpenMeeting(alert.Workspace, alert.Meeting!, alert.MeetingUrl, title.Length > 0 ? title : L("Meeting"));
+                    else
+                    {
+                        model.Engine.OpenAlert(alert);
+                        model.Activate?.Invoke();
+                    }
                 });
             };
             AppNotificationManager.Default.Register();
@@ -38,14 +44,29 @@ internal static class Notifier
         if (!ready) return;
         try
         {
-            var n = new AppNotificationBuilder()
+            var builder = new AppNotificationBuilder()
                 .AddArgument("workspace", alert.Workspace)
                 .AddArgument("channel", alert.Channel)
                 .AddArgument("message", alert.Message)
                 .AddArgument("thread", alert.Thread ?? "")
                 .AddText(alert.Title)
-                .AddText(alert.Body)
-                .BuildNotification();
+                .AddText(alert.Body);
+            if (alert.Meeting != null)
+            {
+                builder
+                    .AddArgument("meeting", alert.Meeting)
+                    .AddArgument("meetingUrl", alert.MeetingUrl ?? "")
+                    .AddArgument("title", alert.Title)
+                    .AddButton(new AppNotificationButton(L("Join"))
+                        .AddArgument("action", "join")
+                        .AddArgument("workspace", alert.Workspace)
+                        .AddArgument("channel", alert.Channel)
+                        .AddArgument("message", alert.Message)
+                        .AddArgument("meeting", alert.Meeting)
+                        .AddArgument("meetingUrl", alert.MeetingUrl ?? "")
+                        .AddArgument("title", alert.Title));
+            }
+            var n = builder.BuildNotification();
             n.Group = alert.Channel;
             AppNotificationManager.Default.Show(n);
         }

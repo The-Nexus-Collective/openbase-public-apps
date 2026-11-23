@@ -269,6 +269,8 @@ pub struct MessageView {
     pub delivery: Delivery,
     /// A thread reply that was also sent to the conversation: opens that thread.
     pub echo_of: Option<String>,
+    /// A meeting to join here, by its reference; `meeting_url` opens it in the browser.
+    pub meeting: Option<String>,
     pub meeting_url: Option<String>,
     /// The buttons, choices and dates of a Slack app's message: [`crate::Engine::press`].
     pub controls: Vec<ControlView>,
@@ -382,6 +384,9 @@ pub struct AlertView {
     pub thread: Option<String>,
     pub title: String,
     pub body: String,
+    /// A meeting that just started there: the notification offers to join it.
+    pub meeting: Option<String>,
+    pub meeting_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -817,6 +822,7 @@ pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date
         marked: false,
         delivery: Delivery::Delivered,
         echo_of: m.echo.clone(),
+        meeting: m.meeting.clone().filter(|r| !r.is_empty() && !deleted),
         meeting_url: m.meeting_url.clone(),
         controls: if deleted || m.app.is_none() { Vec::new() } else { m.blocks.as_ref().map(slack::controls).unwrap_or_default() },
         only_me: m.id.starts_with(slack::ONLY_ME),
@@ -867,6 +873,7 @@ fn pending(ctx: &Ctx, p: &Pending) -> MessageView {
             _ => Delivery::Sending,
         },
         echo_of: None,
+        meeting: None,
         meeting_url: None,
         controls: Vec::new(),
         only_me: false,

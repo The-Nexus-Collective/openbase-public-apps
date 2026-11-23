@@ -98,7 +98,7 @@ final class AppModel {
             case .alert:
                 let alerts = engine.takeAlerts()
                 if active, let last = alerts.last { show(last) }
-            case .assistant: break
+            case .assistant, .meeting: break
             }
         }
     }

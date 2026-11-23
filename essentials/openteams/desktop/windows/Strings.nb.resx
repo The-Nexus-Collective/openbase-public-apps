@@ -6,9 +6,15 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="%@ (you)" xml:space="preserve"><value>%@ (deg)</value></data>
+  <data name="%@ in the meeting" xml:space="preserve"><value>%@ i møtet</value></data>
+  <data name="%@ is sharing the screen" xml:space="preserve"><value>%@ deler skjermen</value></data>
+  <data name="%@ is waiting in the lobby." xml:space="preserve"><value>%@ venter i venterommet.</value></data>
   <data name="%@ sees what is here, summarises and writes drafts into your message field. You send them." xml:space="preserve"><value>%@ ser det som står her, oppsummerer og skriver utkast i meldingsfeltet ditt. Du sender dem.</value></data>
   <data name="%@ would like to change something" xml:space="preserve"><value>%@ vil endre noe</value></data>
   <data name="(edited)" xml:space="preserve"><value>(redigert)</value></data>
+  <data name="+%@ more" xml:space="preserve"><value>+%@ til</value></data>
+  <data name=", hand raised" xml:space="preserve"><value>, hånd rakt opp</value></data>
+  <data name=", muted" xml:space="preserve"><value>, dempet</value></data>
   <data name="Add reaction" xml:space="preserve"><value>Legg til reaksjon</value></data>
   <data name="Add workspace" xml:space="preserve"><value>Legg til arbeidsområde</value></data>
   <data name="All chats" xml:space="preserve"><value>Alle chatter</value></data>
@@ -16,33 +22,51 @@
   <data name="Allow" xml:space="preserve"><value>Tillat</value></data>
   <data name="Also send to the channel" xml:space="preserve"><value>Send også til kanalen</value></data>
   <data name="App" xml:space="preserve"><value>App</value></data>
+  <data name="As set in the system" xml:space="preserve"><value>Som i systemet</value></data>
+  <data name="As soon as someone in the meeting lets you in, you are in." xml:space="preserve"><value>Så snart noen i møtet slipper deg inn, er du med.</value></data>
   <data name="Ask %1$@ about %2$@" xml:space="preserve"><value>Spør %1$@ om %2$@</value></data>
   <data name="Ask %@ about it" xml:space="preserve"><value>Spør %@ om dette</value></data>
   <data name="Ask %@ about this conversation (Ctrl+J)" xml:space="preserve"><value>Spør %@ om denne samtalen (Ctrl+J)</value></data>
+  <data name="Ask again" xml:space="preserve"><value>Spør igjen</value></data>
+  <data name="Ask again, or contact someone in the meeting." xml:space="preserve"><value>Spør igjen, eller ta kontakt med noen i møtet.</value></data>
   <data name="Assistant beside the conversation" xml:space="preserve"><value>Assistent ved siden av samtalen</value></data>
   <data name="Attach" xml:space="preserve"><value>Legg ved</value></data>
   <data name="Back (Alt+←)" xml:space="preserve"><value>Tilbake (Alt+←)</value></data>
   <data name="Back / forward" xml:space="preserve"><value>Tilbake / frem</value></data>
+  <data name="Blur background" xml:space="preserve"><value>Gjør bakgrunnen uskarp</value></data>
   <data name="Bold (Ctrl+B)" xml:space="preserve"><value>Fet (Ctrl+B)</value></data>
   <data name="Browse channels" xml:space="preserve"><value>Bla gjennom kanaler</value></data>
   <data name="Browse channels …" xml:space="preserve"><value>Bla gjennom kanaler …</value></data>
   <data name="Bulleted list (Ctrl+Shift+8)" xml:space="preserve"><value>Punktliste (Ctrl+Shift+8)</value></data>
+  <data name="By phone" xml:space="preserve"><value>Via telefon</value></data>
+  <data name="Camera" xml:space="preserve"><value>Kamera</value></data>
+  <data name="Camera (Ctrl+Shift+O)" xml:space="preserve"><value>Kamera (Ctrl+Shift+O)</value></data>
+  <data name="Camera on / off (meeting)" xml:space="preserve"><value>Kamera på / av (møte)</value></data>
   <data name="Cancel" xml:space="preserve"><value>Avbryt</value></data>
+  <data name="Captions (Ctrl+Shift+A)" xml:space="preserve"><value>Teksting (Ctrl+Shift+A)</value></data>
+  <data name="Captions (meeting)" xml:space="preserve"><value>Teksting (møte)</value></data>
+  <data name="Captions need online speech recognition – turn it on in Windows Settings under Privacy &amp; security &gt; Speech." xml:space="preserve"><value>Teksting trenger talegjenkjenning på nett – slå det på i Windows-innstillinger under Personvern og sikkerhet &gt; Tale.</value></data>
   <data name="Channel or direct message" xml:space="preserve"><value>Kanal eller direktemelding</value></data>
   <data name="Channels, direct messages and threads of your workspace." xml:space="preserve"><value>Kanaler, direktemeldinger og tråder i arbeidsområdet ditt.</value></data>
+  <data name="Chat" xml:space="preserve"><value>Chat</value></data>
   <data name="Chat with %@" xml:space="preserve"><value>Chat med %@</value></data>
   <data name="Chats" xml:space="preserve"><value>Chatter</value></data>
   <data name="Chats with %@" xml:space="preserve"><value>Chatter med %@</value></data>
+  <data name="Close" xml:space="preserve"><value>Lukk</value></data>
   <data name="Close assistant (Ctrl+J)" xml:space="preserve"><value>Lukk assistenten (Ctrl+J)</value></data>
   <data name="Close thread" xml:space="preserve"><value>Lukk tråden</value></data>
   <data name="Close thread (Esc)" xml:space="preserve"><value>Lukk tråden (Esc)</value></data>
   <data name="Code (Ctrl+Shift+C)" xml:space="preserve"><value>Kode (Ctrl+Shift+C)</value></data>
   <data name="Code block (Ctrl+Alt+Shift+C)" xml:space="preserve"><value>Kodeblokk (Ctrl+Alt+Shift+C)</value></data>
+  <data name="Copy" xml:space="preserve"><value>Kopier</value></data>
+  <data name="Copy guest link" xml:space="preserve"><value>Kopier gjestelenke</value></data>
   <data name="Copy text" xml:space="preserve"><value>Kopier tekst</value></data>
   <data name="Create" xml:space="preserve"><value>Opprett</value></data>
   <data name="Ctrl" xml:space="preserve"><value>Ctrl</value></data>
   <data name="Decline" xml:space="preserve"><value>Avslå</value></data>
   <data name="Delete" xml:space="preserve"><value>Slett</value></data>
+  <data name="Devices" xml:space="preserve"><value>Enheter</value></data>
+  <data name="Dial-in and link" xml:space="preserve"><value>Innringing og lenke</value></data>
   <data name="Direct message" xml:space="preserve"><value>Direktemelding</value></data>
   <data name="Direct message to %@" xml:space="preserve"><value>Direktemelding til %@</value></data>
   <data name="Direct message …" xml:space="preserve"><value>Direktemelding …</value></data>
@@ -53,21 +77,45 @@
   <data name="Edit" xml:space="preserve"><value>Rediger</value></data>
   <data name="Edit your last message" xml:space="preserve"><value>Rediger din siste melding</value></data>
   <data name="Emoji" xml:space="preserve"><value>Emoji</value></data>
+  <data name="End for everyone" xml:space="preserve"><value>Avslutt for alle</value></data>
   <data name="Formatting" xml:space="preserve"><value>Formatering</value></data>
   <data name="Forward (Alt+→)" xml:space="preserve"><value>Frem (Alt+→)</value></data>
+  <data name="Gallery" xml:space="preserve"><value>Galleri</value></data>
+  <data name="Guest" xml:space="preserve"><value>Gjest</value></data>
+  <data name="Hand raised" xml:space="preserve"><value>Hånd rakt opp</value></data>
   <data name="Hide chats" xml:space="preserve"><value>Skjul chatter</value></data>
   <data name="Image %@" xml:space="preserve"><value>Bilde %@</value></data>
+  <data name="In a meeting" xml:space="preserve"><value>I et møte</value></data>
+  <data name="In a meeting, muted" xml:space="preserve"><value>I et møte, dempet</value></data>
+  <data name="In the lobby" xml:space="preserve"><value>I venterommet</value></data>
+  <data name="In the meeting (%@)" xml:space="preserve"><value>I møtet (%@)</value></data>
   <data name="Italic (Ctrl+I)" xml:space="preserve"><value>Kursiv (Ctrl+I)</value></data>
   <data name="Join" xml:space="preserve"><value>Bli med</value></data>
+  <data name="Join now" xml:space="preserve"><value>Bli med nå</value></data>
   <data name="Jump to the newest messages" xml:space="preserve"><value>Gå til de nyeste meldingene</value></data>
   <data name="Keyboard shortcuts" xml:space="preserve"><value>Hurtigtaster</value></data>
+  <data name="Leave" xml:space="preserve"><value>Forlat</value></data>
+  <data name="Leave (Ctrl+Shift+H)" xml:space="preserve"><value>Forlat (Ctrl+Shift+H)</value></data>
   <data name="Leave channel" xml:space="preserve"><value>Forlat kanalen</value></data>
+  <data name="Leave meeting" xml:space="preserve"><value>Forlat møtet</value></data>
+  <data name="Let in" xml:space="preserve"><value>Slipp inn</value></data>
+  <data name="Link" xml:space="preserve"><value>Lenke</value></data>
   <data name="Link (Ctrl+Shift+U)" xml:space="preserve"><value>Lenke (Ctrl+Shift+U)</value></data>
   <data name="Loading" xml:space="preserve"><value>Laster inn</value></data>
+  <data name="Lower hand" xml:space="preserve"><value>Senk hånden</value></data>
+  <data name="Lower hand (Ctrl+Shift+K)" xml:space="preserve"><value>Senk hånden (Ctrl+Shift+K)</value></data>
+  <data name="Meeting" xml:space="preserve"><value>Møte</value></data>
   <data name="Members · %@" xml:space="preserve"><value>Medlemmer · %@</value></data>
   <data name="Mention someone" xml:space="preserve"><value>Nevn noen</value></data>
   <data name="Mention someone (@)" xml:space="preserve"><value>Nevn noen (@)</value></data>
   <data name="Message" xml:space="preserve"><value>Melding</value></data>
+  <data name="Message to everyone" xml:space="preserve"><value>Melding til alle</value></data>
+  <data name="Messages here are seen by everyone in the meeting while it lasts." xml:space="preserve"><value>Meldinger her ser alle i møtet så lenge det varer.</value></data>
+  <data name="Microphone" xml:space="preserve"><value>Mikrofon</value></data>
+  <data name="Microphone (Ctrl+Shift+M)" xml:space="preserve"><value>Mikrofon (Ctrl+Shift+M)</value></data>
+  <data name="Microphone on / off (meeting)" xml:space="preserve"><value>Mikrofon på / av (møte)</value></data>
+  <data name="Moderate" xml:space="preserve"><value>Moderer</value></data>
+  <data name="Moderator" xml:space="preserve"><value>Moderator</value></data>
   <data name="More" xml:space="preserve"><value>Mer</value></data>
   <data name="Mute" xml:space="preserve"><value>Demp</value></data>
   <data name="Name" xml:space="preserve"><value>Navn</value></data>
@@ -83,17 +131,27 @@
   <data name="Numbered list (Ctrl+Shift+7)" xml:space="preserve"><value>Nummerert liste (Ctrl+Shift+7)</value></data>
   <data name="Open" xml:space="preserve"><value>Åpne</value></data>
   <data name="Open large as a chat" xml:space="preserve"><value>Åpne stort som chat</value></data>
+  <data name="People" xml:space="preserve"><value>Personer</value></data>
+  <data name="People (Ctrl+Shift+P)" xml:space="preserve"><value>Personer (Ctrl+Shift+P)</value></data>
+  <data name="People (meeting)" xml:space="preserve"><value>Personer (møte)</value></data>
+  <data name="Phone" xml:space="preserve"><value>Telefon</value></data>
   <data name="Pick a channel or direct message on the left." xml:space="preserve"><value>Velg en kanal eller direktemelding til venstre.</value></data>
   <data name="Pin" xml:space="preserve"><value>Fest</value></data>
+  <data name="PIN: %@" xml:space="preserve"><value>PIN: %@</value></data>
   <data name="Previous / next conversation" xml:space="preserve"><value>Forrige / neste samtale</value></data>
   <data name="Previous / next unread conversation" xml:space="preserve"><value>Forrige / neste uleste samtale</value></data>
   <data name="Public – anyone in the workspace can join" xml:space="preserve"><value>Offentlig – alle i arbeidsområdet kan bli med</value></data>
   <data name="Quote (Ctrl+Shift+9)" xml:space="preserve"><value>Sitat (Ctrl+Shift+9)</value></data>
+  <data name="Raise / lower hand (meeting)" xml:space="preserve"><value>Rekk opp / senk hånden (møte)</value></data>
+  <data name="Raise hand (Ctrl+Shift+K)" xml:space="preserve"><value>Rekk opp hånden (Ctrl+Shift+K)</value></data>
+  <data name="React" xml:space="preserve"><value>Reager</value></data>
   <data name="React with %@" xml:space="preserve"><value>Reager med %@</value></data>
   <data name="Remove" xml:space="preserve"><value>Fjern</value></data>
+  <data name="Remove from the meeting" xml:space="preserve"><value>Fjern fra møtet</value></data>
   <data name="Remove the file that cannot be sent" xml:space="preserve"><value>Fjern filen som ikke kan sendes</value></data>
   <data name="Reply in thread" xml:space="preserve"><value>Svar i tråden</value></data>
   <data name="Save" xml:space="preserve"><value>Lagre</value></data>
+  <data name="Screen %@" xml:space="preserve"><value>Skjerm %@</value></data>
   <data name="Search" xml:space="preserve"><value>Søk</value></data>
   <data name="Search (Ctrl+F)" xml:space="preserve"><value>Søk (Ctrl+F)</value></data>
   <data name="Search channels" xml:space="preserve"><value>Søk etter kanaler</value></data>
@@ -105,30 +163,54 @@
   <data name="Send (Enter)" xml:space="preserve"><value>Send (Enter)</value></data>
   <data name="Send again" xml:space="preserve"><value>Send på nytt</value></data>
   <data name="Sends as soon as you are connected" xml:space="preserve"><value>Sendes så snart du er tilkoblet</value></data>
+  <data name="Share" xml:space="preserve"><value>Del</value></data>
+  <data name="Share screen (Ctrl+Shift+E)" xml:space="preserve"><value>Del skjermen (Ctrl+Shift+E)</value></data>
+  <data name="Share screen (meeting)" xml:space="preserve"><value>Del skjermen (møte)</value></data>
   <data name="Shift" xml:space="preserve"><value>Shift</value></data>
+  <data name="Show" xml:space="preserve"><value>Vis</value></data>
   <data name="Show %@ members" xml:space="preserve"><value>Vis %@ medlemmer</value></data>
   <data name="Show chats" xml:space="preserve"><value>Vis chatter</value></data>
   <data name="Show members" xml:space="preserve"><value>Vis medlemmer</value></data>
   <data name="Sign in in the browser …" xml:space="preserve"><value>Logg inn i nettleseren …</value></data>
   <data name="Sign in with OpenBase.one" xml:space="preserve"><value>Logg inn med OpenBase.one</value></data>
   <data name="Sign out" xml:space="preserve"><value>Logg ut</value></data>
+  <data name="Someone will let you in shortly …" xml:space="preserve"><value>Du slippes inn om et øyeblikk …</value></data>
+  <data name="Speaker" xml:space="preserve"><value>Høyttaler</value></data>
+  <data name="Speaker view" xml:space="preserve"><value>Taler</value></data>
+  <data name="Speech recognition is not available on this computer right now." xml:space="preserve"><value>Talegjenkjenning er ikke tilgjengelig på denne datamaskinen akkurat nå.</value></data>
   <data name="Star" xml:space="preserve"><value>Stjernemerk</value></data>
   <data name="Start meeting" xml:space="preserve"><value>Start møte</value></data>
+  <data name="Start recording" xml:space="preserve"><value>Start opptak</value></data>
   <data name="Stop" xml:space="preserve"><value>Stopp</value></data>
+  <data name="Stop recording" xml:space="preserve"><value>Stopp opptaket</value></data>
+  <data name="Stop screen sharing" xml:space="preserve"><value>Stopp skjermdelingen</value></data>
+  <data name="Stop sharing (Ctrl+Shift+E)" xml:space="preserve"><value>Stopp delingen (Ctrl+Shift+E)</value></data>
   <data name="Strikethrough (Ctrl+Shift+X)" xml:space="preserve"><value>Gjennomstreking (Ctrl+Shift+X)</value></data>
   <data name="Summarise the most important points" xml:space="preserve"><value>Oppsummer det viktigste</value></data>
   <data name="Switch to a conversation" xml:space="preserve"><value>Bytt til en samtale</value></data>
   <data name="Switch to …" xml:space="preserve"><value>Bytt til …</value></data>
   <data name="Text snippet" xml:space="preserve"><value>Tekstutdrag</value></data>
+  <data name="The camera cannot be turned on – allow it in Windows Settings under Privacy &amp; security &gt; Camera." xml:space="preserve"><value>Kameraet kan ikke slås på – tillat det i Windows-innstillinger under Personvern og sikkerhet &gt; Kamera.</value></data>
+  <data name="The camera is starting …" xml:space="preserve"><value>Kameraet starter …</value></data>
+  <data name="The connection is gone – you will be back in the meeting in a moment." xml:space="preserve"><value>Forbindelsen er borte – du er tilbake i møtet om et øyeblikk.</value></data>
   <data name="The file could not be opened: %@" xml:space="preserve"><value>Filen kunne ikke åpnes: %@</value></data>
+  <data name="The guest link is copied – whoever opens it waits until you let them in." xml:space="preserve"><value>Gjestelenken er kopiert – den som åpner den, venter til du slipper vedkommende inn.</value></data>
+  <data name="The guest link is copied." xml:space="preserve"><value>Gjestelenken er kopiert.</value></data>
+  <data name="The meeting has ended." xml:space="preserve"><value>Møtet er over.</value></data>
+  <data name="The meeting is checking whether you may join." xml:space="preserve"><value>Møtet sjekker om du kan bli med.</value></data>
   <data name="The same assistant as on the web, with your permissions. It asks you before it changes anything." xml:space="preserve"><value>Den samme assistenten som på nettet, med dine rettigheter. Den spør deg før den endrer noe.</value></data>
   <data name="this conversation" xml:space="preserve"><value>denne samtalen</value></data>
   <data name="This is the beginning of %1$@. %2$@" xml:space="preserve"><value>Dette er starten på %1$@. %2$@</value></data>
   <data name="This is the beginning of your direct messages." xml:space="preserve"><value>Dette er starten på direktemeldingene deres.</value></data>
+  <data name="This meeting is being recorded and transcribed." xml:space="preserve"><value>Dette møtet blir tatt opp og transkribert.</value></data>
+  <data name="This meeting is being recorded." xml:space="preserve"><value>Dette møtet blir tatt opp.</value></data>
   <data name="This message was deleted." xml:space="preserve"><value>Denne meldingen ble slettet.</value></data>
   <data name="This overview" xml:space="preserve"><value>Denne oversikten</value></data>
   <data name="Thread" xml:space="preserve"><value>Tråd</value></data>
   <data name="Topic (optional)" xml:space="preserve"><value>Emne (valgfritt)</value></data>
+  <data name="Turn off camera" xml:space="preserve"><value>Slå av kameraet</value></data>
+  <data name="Turn on camera" xml:space="preserve"><value>Slå på kameraet</value></data>
+  <data name="Turn on microphone" xml:space="preserve"><value>Slå på mikrofonen</value></data>
   <data name="Unmute" xml:space="preserve"><value>Slå på lyd</value></data>
   <data name="Unpin" xml:space="preserve"><value>Løsne</value></data>
   <data name="Unstar" xml:space="preserve"><value>Fjern stjerne</value></data>
@@ -136,13 +218,22 @@
   <data name="Upload failed" xml:space="preserve"><value>Opplastingen mislyktes</value></data>
   <data name="Uploading …" xml:space="preserve"><value>Laster opp …</value></data>
   <data name="View in thread" xml:space="preserve"><value>Vis i tråden</value></data>
+  <data name="Weak connection" xml:space="preserve"><value>Svak forbindelse</value></data>
   <data name="Welcome to OpenTeams" xml:space="preserve"><value>Velkommen til OpenTeams</value></data>
   <data name="What can you do for me?" xml:space="preserve"><value>Hva kan du gjøre for meg?</value></data>
   <data name="What did I miss?" xml:space="preserve"><value>Hva har jeg gått glipp av?</value></data>
+  <data name="What do you want to share?" xml:space="preserve"><value>Hva vil du dele?</value></data>
   <data name="What is still open here?" xml:space="preserve"><value>Hva er fortsatt åpent her?</value></data>
   <data name="With %@ · only visible to you" xml:space="preserve"><value>Med %@ · bare synlig for deg</value></data>
   <data name="Writing a reply" xml:space="preserve"><value>Skriver et svar</value></data>
+  <data name="You" xml:space="preserve"><value>Du</value></data>
+  <data name="You are also in this meeting on another device." xml:space="preserve"><value>Du er også med i dette møtet på en annen enhet.</value></data>
+  <data name="You are in the lobby" xml:space="preserve"><value>Du er i venterommet</value></data>
+  <data name="You are sharing your screen" xml:space="preserve"><value>Du deler skjermen din</value></data>
+  <data name="You were not let in" xml:space="preserve"><value>Du ble ikke sluppet inn</value></data>
+  <data name="You will be in the meeting in a moment …" xml:space="preserve"><value>Du er med i møtet om et øyeblikk …</value></data>
   <data name="Your assistant" xml:space="preserve"><value>Assistenten din</value></data>
+  <data name="Your camera is off" xml:space="preserve"><value>Kameraet ditt er av</value></data>
   <data name="↑ in the empty message field" xml:space="preserve"><value>↑ i tomt meldingsfelt</value></data>
   <data name="%@ changes wait for your decision|one" xml:space="preserve"><value>En endring venter på avgjørelsen din</value></data>
   <data name="%@ changes wait for your decision|few" xml:space="preserve"><value>%@ endringer venter på avgjørelsen din</value></data>

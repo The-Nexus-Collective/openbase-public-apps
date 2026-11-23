@@ -52,6 +52,37 @@ struct OpenTeamsApp: App {
                 .keyboardShortcut(.escape, modifiers: [])
                 .disabled(!model.profileOpen && model.thread == nil)
             }
+            CommandMenu(L("Meeting")) {
+                let meet = model.meeting
+                let live = meet.isIn
+                Button(meet.view?.microphone == true ? L("Turn off microphone") : L("Turn on microphone")) { meet.toggleMicrophone() }
+                    .keyboardShortcut("m", modifiers: [.command, .shift])
+                    .disabled(!live)
+                Button(meet.view?.camera == true ? L("Turn off camera") : L("Turn on camera")) { meet.toggleCamera() }
+                    .keyboardShortcut("o", modifiers: [.command, .shift])
+                    .disabled(!live)
+                Button(meet.view?.screen == true ? L("Stop screen sharing") : L("Share screen")) { meet.toggleScreen() }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(!live)
+                Button(meet.view?.hand == true ? L("Lower hand") : L("Raise hand")) { meet.toggleHand() }
+                    .keyboardShortcut("k", modifiers: [.command, .shift])
+                    .disabled(!live)
+                Button(meet.view?.captions == true ? L("Turn off captions") : L("Turn on captions")) { meet.toggleCaptions() }
+                    .keyboardShortcut("a", modifiers: [.command, .shift])
+                    .disabled(!live)
+                Divider()
+                Button(L("Chat")) { meet.toggle(.chat) }
+                    .disabled(!live)
+                Button(L("People")) { meet.toggle(.people) }
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
+                    .disabled(!live)
+                Divider()
+                Button(L("Back to the meeting")) { meet.front() }
+                    .disabled(meet.view == nil)
+                Button(L("Leave meeting")) { meet.leave() }
+                    .keyboardShortcut("h", modifiers: [.command, .shift])
+                    .disabled(meet.view == nil)
+            }
             CommandGroup(replacing: .help) {
                 Button(L("Keyboard shortcuts")) { model.shortcuts = true }
                     .keyboardShortcut("/", modifiers: .command)
@@ -72,6 +103,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    @MainActor
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? { MeetingModel.current?.dockMenu() }
 }
 
 extension Notification.Name {
