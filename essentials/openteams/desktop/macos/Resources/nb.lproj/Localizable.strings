@@ -32,6 +32,7 @@
 "Close thread (Esc)" = "Lukk tråden (Esc)";
 "Code (⌘⇧C)" = "Kode (⌘⇧C)";
 "Code block (⌘⌥⇧C)" = "Kodeblokk (⌘⌥⇧C)";
+"Collapse %@" = "Skjul %@";
 "Copy text" = "Kopier tekst";
 "Create" = "Opprett";
 "Create or browse channels" = "Opprett eller bla gjennom kanaler";
@@ -44,6 +45,7 @@
 "Draft a reply to the last message" = "Skriv et utkast til svar på den siste meldingen";
 "Edit" = "Rediger";
 "Emoji" = "Emoji";
+"Expand %@" = "Vis %@";
 "Filter" = "Filtrer";
 "Forward" = "Frem";
 "Go" = "Gå til";

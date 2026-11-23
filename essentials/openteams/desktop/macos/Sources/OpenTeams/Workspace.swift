@@ -297,6 +297,15 @@ struct Avatar: View {
 struct SidebarPane: View {
     @Environment(AppModel.self) private var model
     @Binding var sheet: Sheet?
+    /// The ids of the folded sections, joined by commas.
+    @AppStorage("sidebarFolded") private var foldedIds = ""
+
+    private var folded: Set<String> { Set(foldedIds.split(separator: ",").map(String.init)) }
+
+    private func fold(_ id: String) {
+        let ids = folded.symmetricDifference([id])
+        withAnimation(Motion.reduced ? nil : .snappy(duration: 0.2)) { foldedIds = ids.sorted().joined(separator: ",") }
+    }
 
     var body: some View {
         let selection = Binding<String?>(
@@ -313,33 +322,51 @@ struct SidebarPane: View {
                 .contentTransition(.opacity)
             List(selection: selection) {
                 ForEach(model.sidebar.sections, id: \.id) { section in
-                    Section {
+                    let isFolded = folded.contains(section.id)
+                    let foldLabel = isFolded ? L("Expand %@", section.title) : L("Collapse %@", section.title)
+                    // A row of its own, not a Section's header: a sidebar Section brings the
+                    // system's chevron, which only shows under the pointer and pushes the + aside.
+                    HStack(spacing: 5) {
+                        Image(systemName: section.id == "channels" ? "number" : section.id == "direct" ? "bubble.left.and.bubble.right" : "star")
+                            .frame(width: 18)
+                            .accessibilityHidden(true)
+                        Text(section.title)
+                            .accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        if section.id == "channels" {
+                            Menu {
+                                Button(L("New channel …")) { sheet = .newChannel }
+                                Button(L("Browse channels …")) { sheet = .browse }
+                            } label: {
+                                Image(systemName: "plus")
+                            }
+                            .menuStyle(.button)
+                            .buttonStyle(.plain)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .help(L("Create or browse channels"))
+                        } else if section.id == "direct" {
+                            Button { sheet = .newDirect } label: { Image(systemName: "plus") }
+                                .buttonStyle(.borderless)
+                                .help(L("New direct message"))
+                        }
+                        Button { fold(section.id) } label: {
+                            Image(systemName: "chevron.right").rotationEffect(.degrees(isFolded ? 0 : 90))
+                        }
+                        .buttonStyle(.borderless)
+                        .help(foldLabel)
+                        .accessibilityLabel(foldLabel)
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, section.id == model.sidebar.sections.first?.id ? 0 : 8)
+                    .selectionDisabled()
+                    if !isFolded {
                         if section.id == "direct" && model.assistant.available {
                             AssistantSidebarRows()
                         }
                         ForEach(section.rows, id: \.id) { row in
                             SidebarRow(row: row).tag(row.id)
-                        }
-                    } header: {
-                        HStack {
-                            Text(section.title)
-                            Spacer()
-                            if section.id == "channels" {
-                                Menu {
-                                    Button(L("New channel …")) { sheet = .newChannel }
-                                    Button(L("Browse channels …")) { sheet = .browse }
-                                } label: {
-                                    Image(systemName: "plus")
-                                }
-                                .menuStyle(.borderlessButton)
-                                .menuIndicator(.hidden)
-                                .fixedSize()
-                                .help(L("Create or browse channels"))
-                            } else if section.id == "direct" {
-                                Button { sheet = .newDirect } label: { Image(systemName: "plus") }
-                                    .buttonStyle(.borderless)
-                                    .help(L("New direct message"))
-                            }
                         }
                     }
                 }
