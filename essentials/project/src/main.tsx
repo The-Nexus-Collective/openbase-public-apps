@@ -30,7 +30,18 @@ function useNavigation(): AppNavigation {
         id: 'spaces',
         title: t('spaces'),
         collapsible: true,
-        items: spaces.map((s) => ({ title: s.name, path: `/spaces/${s.id}`, icon: 'folder', page: '/spaces', ...(s.open ? {} : { marker: 'lock', markerLabel: t('privateMark') }) })),
+        items: spaces.map((s) => ({
+          title: s.name,
+          path: `/spaces/${s.id}`,
+          icon: 'folder',
+          page: '/spaces',
+          ...(s.open ? {} : { marker: 'lock', markerLabel: t('privateMark') }),
+          children: [
+            ...(s.cycles ? [{ title: t('cycles'), path: `/spaces/${s.id}/cycles`, icon: 'refresh' }] : []),
+            ...(s.modules ? [{ title: t('modules'), path: `/spaces/${s.id}/modules`, icon: 'layers' }] : []),
+            ...(s.intake ? [{ title: t('intake'), path: `/spaces/${s.id}/intake`, icon: 'inbox' }] : []),
+          ],
+        })),
       },
     ],
   }
