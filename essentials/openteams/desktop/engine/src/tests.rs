@@ -103,6 +103,17 @@ fn threads_open_beside_the_conversation() {
     });
     engine.close_thread();
     until(&engine, &rx, "the closed thread", |e| e.thread().is_none().then_some(()));
+    let echo = until(&engine, &rx, "the reply also in the channel", |e| {
+        e.conversation().and_then(|c| c.messages.into_iter().find(|m| m.echo_of.is_some() && m.mine))
+    });
+    let reply = echo.echo_of.clone().expect("the copy names its reply");
+    engine.open_thread(reply.clone());
+    let t = until(&engine, &rx, "the thread from the copy", |e| e.thread().filter(|t| t.fresh && t.thread.as_deref() == Some(root.id.as_str())));
+    assert!(t.messages.iter().any(|m| m.id == reply && m.marked), "the reply is shown in its thread");
+    engine.close_thread();
+    until(&engine, &rx, "the closed thread", |e| e.thread().is_none().then_some(()));
+    engine.open_thread(root.id.clone());
+    until(&engine, &rx, "the thread from its root", |e| e.thread().filter(|t| t.fresh && t.thread.as_deref() == Some(root.id.as_str()) && !t.messages.is_empty()));
 }
 
 #[test]

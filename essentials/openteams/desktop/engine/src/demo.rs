@@ -440,6 +440,17 @@ impl World {
         }
         self.messages.push(m.clone());
         self.changed("messages", &id, Some(m.clone()));
+        if let Some(parent) = input["parent"].as_str()
+            && input["alsoInChannel"].as_bool() == Some(true)
+        {
+            let copy = format!("m{:05}", self.next);
+            self.next += 1;
+            let mut echo = message(&copy, channel, author, input["text"].as_str().unwrap_or_default(), now_millis());
+            echo["echo"] = json!(id);
+            echo["echoRoot"] = json!(parent);
+            self.messages.push(echo.clone());
+            self.changed("messages", &copy, Some(echo));
+        }
         if author != ME
             && let Some(c) = self.channels.get_mut(channel)
         {
@@ -464,7 +475,14 @@ impl World {
                 d["lastRead"] = last.map(|m| m["id"].clone()).unwrap_or(Value::Null);
                 Ok(d)
             }
-            "thread" => Ok(json!({ "root": self.find(&id).cloned().ok_or(ApiError::NotFound)? })),
+            "thread" => {
+                let m = self.find(&id).cloned().ok_or(ApiError::NotFound)?;
+                let root = match m["parent"].as_str() {
+                    Some(parent) => self.find(parent).cloned().ok_or(ApiError::NotFound)?,
+                    None => m,
+                };
+                Ok(json!({ "root": root }))
+            }
             "post" => Ok(self.post(input, ME)),
             "react" => {
                 let emoji = input["emoji"].as_str().unwrap_or_default().to_string();

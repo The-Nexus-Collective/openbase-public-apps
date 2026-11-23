@@ -91,7 +91,8 @@ pub enum Reply {
         page: Answer<WindowPage>,
     },
     Root(String, Answer<Message>),
-    EchoRoot(Answer<String>),
+    /// The root of a reply shown in the channel too, and the reply.
+    EchoRoot(Answer<String>, String),
     Extras(ConvKey, Answer<Extras>),
     People(Vec<AppPerson>),
     Found(String, Vec<AppPerson>),
@@ -517,11 +518,17 @@ impl Space {
     }
 
     pub fn open_thread(&mut self, id: &str, at: Option<&str>) {
-        let echo = self.main.as_ref().and_then(|m| m.messages.iter().find(|m| m.id == id)).and_then(|m| m.echo.clone());
+        // A copy in the channel, or the reply it copies (its "Im Thread ansehen"), opens the
+        // thread of the reply at the reply.
+        let echo = self
+            .main
+            .as_ref()
+            .and_then(|m| m.messages.iter().find(|m| m.id == id || m.echo.as_deref() == Some(id)))
+            .and_then(|m| m.echo.clone());
         if let Some(reply) = echo {
             self.run(move |b| {
                 let got = b.read("thread", &json!({ "id": reply })).and_then(|v| root_of(&v).map(|m| m.id).ok_or(ApiError::NotFound));
-                Reply::EchoRoot(answer(got))
+                Reply::EchoRoot(answer(got), reply)
             });
             return;
         }
@@ -1147,7 +1154,7 @@ impl Space {
             Reply::Sidebar(result) => self.sidebar_came(result),
             Reply::Detail(id, result) => self.detail_came(&id, result),
             Reply::Page { conv, load, page } => self.paged(&conv, &load, page, now),
-            Reply::EchoRoot(Ok(root)) => self.open_thread(&root, None),
+            Reply::EchoRoot(Ok(root), reply) => self.open_thread(&root, Some(&reply)),
             Reply::Root(id, result) => {
                 if let Some(t) = &mut self.thread
                     && t.key.thread.as_deref() == Some(id.as_str())
@@ -1235,7 +1242,7 @@ impl Space {
                 }
             }
             Reply::File(Err(e)) => self.say(lang::fill(lang::t().file_not_opened, &[("error", &e)])),
-            Reply::EchoRoot(Err(e)) | Reply::Opened(Err(e)) | Reply::Meeting(Err(e)) | Reply::Done(Err(e)) => self.say(e),
+            Reply::EchoRoot(Err(e), _) | Reply::Opened(Err(e)) | Reply::Meeting(Err(e)) | Reply::Done(Err(e)) => self.say(e),
             Reply::Done(Ok(())) => {}
             Reply::Presence(conv, snapshot) => {
                 if let Some(c) = self.conv_mut(&conv)

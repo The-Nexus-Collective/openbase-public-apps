@@ -798,8 +798,12 @@ struct MessageRow: View, Equatable {
                         .foregroundStyle(Color.accentColor)
                     if let last = message.lastReply { Text(last).font(.caption).foregroundStyle(.secondary) }
                 }
+                .padding(.vertical, 3)
+                .padding(.trailing, 8)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .help("Thread öffnen")
             .padding(.top, 2)
         }
         if let echo = message.echoOf, !thread {
