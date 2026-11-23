@@ -54,21 +54,12 @@ function movePatch(by: GroupBy, task: Task, from: string, to: string): Record<st
 }
 
 function useCards(ctx: Context) {
-  const { t } = useT()
-  const levels = priorityLevels(t)
+  const chips = useChips(ctx)
   return ({ task, key }: KeyedTask): BoardCard => ({
     id: task.id,
     title: task.title,
     caption: shows(ctx.display, 'key') ? key : undefined,
-    people: shows(ctx.display, 'assignees') ? (task.assignees ?? undefined) : undefined,
-    date: shows(ctx.display, 'due') ? (task.due ?? undefined) : undefined,
-    level: shows(ctx.display, 'priority') && task.priority >= 2 ? levels[String(task.priority)] : undefined,
-    tags: [
-      ...(shows(ctx.display, 'estimate') ? [estimateText(ctx.estimates.find((e) => e.id === task.estimate), t) ?? []].flat() : []),
-      ...(shows(ctx.display, 'modules') ? (task.modules ?? []).flatMap((m) => ctx.modules.find((x) => x.id === m)?.name ?? []) : []),
-      ...(shows(ctx.display, 'cycle') && task.cycle ? [ctx.cycles.find((c) => c.id === task.cycle)?.name ?? []].flat() : []),
-      ...(shows(ctx.display, 'labels') ? (task.labels ?? []).flatMap((l) => ctx.labels.find((x) => x.id === l) ?? []).map((l) => ({ label: l.name, color: l.color ?? undefined })) : []),
-    ],
+    properties: chips(task),
   })
 }
 
