@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Section, Stack, Table, Timeline, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
+import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Menu, Section, SelectionBar, Stack, Table, Timeline, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { NONE, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type Label, type Module, type Space, type Stage, type Task, type TaskList } from '../../shared/project'
 import { useT, type T } from '../i18n'
@@ -248,6 +248,20 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
   const touches = (change: { record?: Record<string, unknown> }) => !change.record || change.record.space === ctx.space.id
   const list = useReadAction<TaskList>(app, 'listTasks', grouped ? null : listInput(ctx, limit, spreadsheet ? (page - 1) * PAGE : 0), { collections: ['tasks'], touches })
   const groups = useReadAction<BoardData>(app, 'board', grouped ? groupsInput(ctx) : null, { collections: ['tasks', 'stages'], touches })
+  const [picked, setPicked] = useState<string[]>([])
+  const shown = [...(list.data?.tasks ?? []), ...(groups.data?.columns ?? []).flatMap((c) => c.tasks)]
+  const pickedShown = picked.filter((id) => shown.some((x) => x.task.id === id))
+  const toggle = (id: string, on: boolean) => setPicked((cur) => (on ? [...new Set([...cur, id])] : cur.filter((x) => x !== id)))
+  const bulk = (actionId: string) => {
+    for (const id of pickedShown) edits.run(id, actionId, shown.find((x) => x.task.id === id)?.task, me)
+    setPicked([])
+  }
+  const bar =
+    pickedShown.length && edits.menu.length ? (
+      <SelectionBar count={pickedShown.length} label={t('tasksSelected', { n: pickedShown.length })} onClear={() => setPicked([])}>
+        <Menu size="sm" label={t('changeSelected')} items={edits.menu} onSelect={bulk} />
+      </SelectionBar>
+    ) : null
   const sort = ['priority', 'createdAt', 'updatedAt', 'start', 'due'].includes(d.order) ? { key: d.order, direction: d.order === 'start' || d.order === 'due' ? ('asc' as const) : ('desc' as const) } : undefined
   const table = (tasks: KeyedTask[], extra: Record<string, unknown>) => (
     <Table
@@ -259,6 +273,9 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
       sort={sort}
       onSortChange={(next) => onSort(next.key)}
       rowMenu={edits.menu}
+      selectable={!ctx.space.archived}
+      selected={pickedShown}
+      onSelectionChange={setPicked}
       onRowAction={({ rowId, actionId }) => edits.run(rowId, actionId, tasks.find((x) => x.task.id === rowId)?.task, me)}
       activeRow={ctx.openId ?? undefined}
       onRowPress={ctx.onOpen}
@@ -277,6 +294,9 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
           title={task.title}
           properties={chips(task)}
           selected={ctx.openId === task.id}
+          selectable={!ctx.space.archived}
+          checked={picked.includes(task.id)}
+          onCheckChange={(on) => toggle(task.id, on)}
           menu={edits.menu}
           onMenuSelect={(actionId) => edits.run(task.id, actionId, task, me)}
           onPropertyChange={ctx.space.archived ? undefined : ({ id, value }) => edits.change(task.id, id, value)}
@@ -290,6 +310,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
     if (!list.data.tasks.length) return <EmptyState icon="check" title={t('noTasks')} />
     return (
       <Stack gap="md">
+        {bar}
         {rows(list.data.tasks, add({}))}
         {list.data.total > list.data.tasks.length ? (
           <Button variant="ghost" onPress={() => setPage(page + 1)}>
@@ -299,9 +320,16 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
       </Stack>
     )
   }
-  if (!grouped) return list.data ? table(list.data.tasks, { caption: t('tasks', { n: list.data.total }), page, pageSize: PAGE, pageSizes: [PAGE], total: list.data.total, onPageChange: (p: { page: number }) => setPage(p.page) }) : null
+  if (!grouped)
+    return list.data ? (
+      <Stack gap="md">
+        {bar}
+        {table(list.data.tasks, { caption: t('tasks', { n: list.data.total }), page, pageSize: PAGE, pageSizes: [PAGE], total: list.data.total, onPageChange: (p: { page: number }) => setPage(p.page) })}
+      </Stack>
+    ) : null
   return (
     <Stack gap="md">
+      {bar}
       {(groups.data?.columns ?? []).map((c) => (
         <Disclosure
           key={c.id}
