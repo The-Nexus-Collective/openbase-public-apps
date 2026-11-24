@@ -809,7 +809,7 @@ struct MessageRow: View, Equatable {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Thread öffnen")
+            .help(L("Open thread"))
             .padding(.top, 2)
         }
         if let echo = message.echoOf, !thread {

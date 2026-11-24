@@ -1,0 +1,4 @@
+/* The reasons macOS shows when OpenTeams asks for the camera, microphone and speech recognition. */
+"NSCameraUsageDescription" = "Andre i møtet ser deg når du slår på kameraet.";
+"NSMicrophoneUsageDescription" = "Andre i møtet hører deg gjennom mikrofonen din.";
+"NSSpeechRecognitionUsageDescription" = "For teksting i møter blir det du sier gjort om til tekst på denne Macen.";

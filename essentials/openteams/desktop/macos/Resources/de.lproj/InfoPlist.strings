@@ -1,0 +1,4 @@
+/* The reasons macOS shows when OpenTeams asks for the camera, microphone and speech recognition. */
+"NSCameraUsageDescription" = "In Besprechungen sehen dich die anderen, wenn du deine Kamera einschaltest.";
+"NSMicrophoneUsageDescription" = "In Besprechungen hören dich die anderen über dein Mikrofon.";
+"NSSpeechRecognitionUsageDescription" = "Für Untertitel in Besprechungen wird dein Gesprochenes auf diesem Mac in Text umgewandelt.";

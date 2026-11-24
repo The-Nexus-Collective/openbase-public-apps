@@ -919,7 +919,9 @@ const startMeeting = defineAction(
     writable(c)
     await ensureMember(ctx, c)
     if (input.start && input.end && input.end < input.start) throw new OpenBaseError(400, 'invalid', 'The meeting must not end before it starts')
-    const title = text(input.title, 200, 'title') || (c.kind === 'channel' ? `#${c.name ?? ''}` : 'Besprechung')
+    const title =
+      text(input.title, 200, 'title') ||
+      (c.kind === 'channel' ? `#${c.name ?? ''}` : NOTICE[(await ctx.people.get(ctx.user.id).catch(() => null))?.locale ?? 'en'].meeting)
     const made = await ctx.formats.call('meeting@1', 'schedule', { title, ...(input.start ? { start: input.start } : {}), ...(input.end ? { end: input.end } : {}) })
     if (made.status === 'none') throw new OpenBaseError(409, 'conflict', 'No meeting app is installed in this workspace; ask an admin to install OpenMeet')
     const parent = input.parent ? await messageOf(ctx, input.parent) : null

@@ -1545,7 +1545,7 @@ internal sealed class MiniMeeting : Window
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 10) };
         mic.Click += (_, _) => meeting.ToggleMicrophone();
         cam.Click += (_, _) => meeting.ToggleCamera();
-        var back = new RoundButton("\uE73F", "Zur Besprechung");
+        var back = new RoundButton("\uE73F", L("Back to meeting"));
         back.Click += (_, _) => meeting.Front();
         var leave = new RoundButton("\uE778", L("Leave"));
         leave.Background = new SolidColorBrush(Color.FromArgb(255, 0xD1, 0x34, 0x38));

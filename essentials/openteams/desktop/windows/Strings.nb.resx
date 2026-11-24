@@ -108,6 +108,7 @@
   <data name="Lower hand" xml:space="preserve"><value>Senk hånden</value></data>
   <data name="Lower hand (Ctrl+Shift+K)" xml:space="preserve"><value>Senk hånden (Ctrl+Shift+K)</value></data>
   <data name="Meeting" xml:space="preserve"><value>Møte</value></data>
+  <data name="Back to meeting" xml:space="preserve"><value>Tilbake til møtet</value></data>
   <data name="Members · %@" xml:space="preserve"><value>Medlemmer · %@</value></data>
   <data name="Mention someone" xml:space="preserve"><value>Nevn noen</value></data>
   <data name="Mention someone (@)" xml:space="preserve"><value>Nevn noen (@)</value></data>

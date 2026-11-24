@@ -830,8 +830,14 @@ impl Core {
             return;
         }
         let (Some(connector), Some(space)) = (self.connector.clone(), self.spaces.get(&tenant)) else {
-            if let (Some(link), Some(listener)) = (link, &self.listener) {
+            let opened = if let (Some(link), Some(listener)) = (link, &self.listener) {
                 listener.open_url(link);
+                true
+            } else {
+                false
+            };
+            if opened && self.connector.is_none() {
+                self.say(lang::t().meeting_browser_no_media.into());
             }
             return;
         };

@@ -531,6 +531,8 @@ impl Meeting {
             Ok(_) => self.end(Some(lang::t().meeting_gone.into())),
             Err(e) if meet::unsupported(&e) || meet::meet_off(&e) => match self.link.clone() {
                 Some(link) if !reconnecting => {
+                    let t = lang::t();
+                    self.notice = Some(if meet::unsupported(&e) { t.meeting_browser_unsupported } else { t.meeting_browser_not_found }.into());
                     self.open_url = Some(link);
                     self.end(None);
                 }
@@ -1046,7 +1048,7 @@ mod tests {
     use crate::demo::Bare;
 
     #[test]
-    fn a_holder_without_meetings_here_hands_the_meeting_to_the_browser() {
+    fn a_holder_without_meetings_here_hands_the_meeting_to_the_browser_and_says_why() {
         let (inbox, rx) = channel();
         let start = Start {
             tenant: "t".into(),
@@ -1061,6 +1063,7 @@ mod tests {
         let Ok(Input::Meet(answer)) = rx.recv_timeout(Duration::from_secs(5)) else { panic!("no admission") };
         m.receive(answer, 0.1);
         assert_eq!(m.open_url.as_deref(), Some("https://firma.openbase.one/meet/r1"));
-        assert!(m.closed && m.notice.is_none());
+        assert!(m.closed);
+        assert_eq!(m.notice.as_deref(), Some(lang::t().meeting_browser_not_found));
     }
 }

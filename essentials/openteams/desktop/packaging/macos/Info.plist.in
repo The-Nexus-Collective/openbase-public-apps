@@ -38,11 +38,11 @@
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSCameraUsageDescription</key>
-  <string>In Besprechungen sehen dich die anderen, wenn du deine Kamera einschaltest.</string>
+  <string>Others in a meeting see you when you turn on your camera.</string>
   <key>NSMicrophoneUsageDescription</key>
-  <string>In Besprechungen hören dich die anderen über dein Mikrofon.</string>
+  <string>Others in a meeting hear you through your microphone.</string>
   <key>NSSpeechRecognitionUsageDescription</key>
-  <string>Für Untertitel in Besprechungen wird dein Gesprochenes auf diesem Mac in Text umgewandelt.</string>
+  <string>For captions in meetings, what you say is turned into text on this Mac.</string>
   <key>NSHumanReadableCopyright</key>
   <string>Copyright (c) OpenBase.one. MIT OR Apache-2.0.</string>
 </dict>
