@@ -35,6 +35,7 @@ export type SlackAppRecord = {
   disabled?: boolean | null
   problem?: string | null
   problemAt?: string | null
+  openbaseApp?: string[] | null
 }
 
 type SecretRow = { id: string; app: string; secret: string }
@@ -233,6 +234,7 @@ async function adminView(ctx: Ctx, a: SlackAppRecord): Promise<SlackAppAdmin> {
     origins: originsOf(m).map((origin) => ({ origin, status: known.get(origin) ?? 'missing' })),
     verifiedAt: a.verifiedAt ?? null,
     disabled: Boolean(a.disabled),
+    openbase: Boolean(a.openbaseApp?.length),
     channels: await ctx.db.collection('appChannels').count({ app: a.id }),
     problem: a.problem ?? null,
     problemAt: a.problemAt ?? null,
@@ -240,7 +242,7 @@ async function adminView(ctx: Ctx, a: SlackAppRecord): Promise<SlackAppAdmin> {
   }
 }
 
-async function requireWorkspaceAdmin(ctx: Ctx): Promise<void> {
+export async function requireWorkspaceAdmin(ctx: Ctx): Promise<void> {
   if (ctx.user.role === 'visitor' || ctx.user.agent || (await ctx.access.me().catch(() => null))?.isAdmin !== true) {
     throw new OpenBaseError(403, 'forbidden', 'Only workspace admins manage Slack apps')
   }
@@ -319,6 +321,7 @@ const updateSlackApp = defineAction(
   async (input, ctx): Promise<SlackAppAdmin> => {
     await requireWorkspaceAdmin(ctx)
     let a = await appRecord(ctx, input.id)
+    if (a.openbaseApp?.length) throw new OpenBaseError(409, 'conflict', 'An app of this workspace has no manifest or signing secret')
     if (input.manifest) {
       const m = readManifest(input.manifest)
       const moved = (m.eventsUrl || '') !== (a.eventsUrl || '')
@@ -353,6 +356,7 @@ const newSlackToken = defineAction(
   async (input, ctx): Promise<{ token: string }> => {
     await requireWorkspaceAdmin(ctx)
     const a = await appRecord(ctx, input.id)
+    if (a.openbaseApp?.length) throw new OpenBaseError(409, 'conflict', 'An app of this workspace calls through its contracts, without a token')
     if (a.keyId) await ctx.apiKeys.revoke(a.keyId).catch(() => undefined)
     const made = await ctx.apiKeys.create({ name: `Slack: ${a.name}`.slice(0, 80), expiresInDays: null })
     await ctx.db.collection('slackApps').update(a.id, { keyId: made.apiKey.id, disabled: false })

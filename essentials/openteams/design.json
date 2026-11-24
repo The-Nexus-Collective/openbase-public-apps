@@ -824,6 +824,10 @@
         "problemAt": {
           "type": "datetime",
           "label": "When an event last did not arrive"
+        },
+        "openbaseApp": {
+          "type": "apps",
+          "label": "The OpenBase.one app it stands for, granted the chat contracts"
         }
       },
       "unique": [
@@ -1467,6 +1471,30 @@
     "slackApi": {
       "effect": "write",
       "description": "The Slack Web API for Slack apps the workspace connected; each runs with the bot token an admin made for it"
+    },
+    "chatChannels": {
+      "effect": "read",
+      "description": "chat-channel@1 list: the channels the calling person is a member of, or the calling app was added to"
+    },
+    "chatPost": {
+      "effect": "write",
+      "description": "chat-message@1 post: a person or an app posts into a channel, as chat.postMessage; text in Slack mrkdwn"
+    },
+    "chatUpdate": {
+      "effect": "write",
+      "description": "chat-message@1 update: a person or an app changes its own message, as chat.update"
+    },
+    "chatDelete": {
+      "effect": "write",
+      "description": "chat-message@1 delete: a person or an app deletes its own message, channel admins any, as chat.delete"
+    },
+    "openbaseAppRequests": {
+      "effect": "read",
+      "description": "For workspace admins: apps of the workspace that ask for OpenTeams channels or messages and were not added yet"
+    },
+    "addOpenbaseApp": {
+      "effect": "write",
+      "description": "Adds an app of the workspace to OpenTeams with the scopes it may use; members then add it to channels"
     }
   },
   "rules": [
@@ -1776,6 +1804,18 @@
         "slackApi",
         "slackViews.access",
         "slackViews.unique(viewId)"
+      ]
+    },
+    {
+      "id": "R32",
+      "text": "Other apps post, change and delete messages and list channels through chat-message@1 and chat-channel@1, as through Slack's Web API, with two ways in: for a person, the same rights as in OpenTeams itself; for an app acting as itself, only after a workspace admin added it with scopes (which grants it the calls on the platform, closed by default), only in channels members added it to, only its own messages, never once it is switched off, and without a token.",
+      "enforcedBy": [
+        "chatPost",
+        "chatUpdate",
+        "chatDelete",
+        "chatChannels",
+        "addOpenbaseApp",
+        "slackApps.openbaseApp"
       ]
     }
   ],
@@ -2412,8 +2452,68 @@
       "given": "a Slack app with a working token",
       "when": "a colleague tries to change it, an admin gives it a changed manifest, a colleague tries to check its events address and the admin checks it while the address answers without the challenge",
       "then": "the colleague is refused; the name, commands and addresses change and the token keeps working; the check is refused for the colleague and fails for the admin with why, so the address does not count as checked"
+    },
+    {
+      "id": "S51",
+      "rule": "R32",
+      "covers": [
+        "chatPost",
+        "chatUpdate",
+        "chatDelete",
+        "chatChannels"
+      ],
+      "expect": "refused",
+      "given": "an app of the workspace an admin has not added, a public channel and a private channel the person is not in",
+      "when": "the app posts into the public channel; the person, through another app, lists their channels, posts with mrkdwn, changes and deletes the message, and posts into the private channel",
+      "then": "the app is refused and told an admin adds it under Apps; the person posts under their own name in Markdown, changes and deletes it, and is refused in the private channel"
+    },
+    {
+      "id": "S52",
+      "rule": "R32",
+      "covers": [
+        "addOpenbaseApp",
+        "openbaseAppRequests",
+        "slackAppsAdmin"
+      ],
+      "expect": "refused",
+      "given": "an app of the workspace",
+      "when": "an employee adds it, an admin adds an unknown app, asks for a scope OpenTeams does not know, adds it, adds it again and asks for a token",
+      "then": "only the admin adds it, once, with known scopes; it shows as an app of the workspace without a token and no longer as a request"
+    },
+    {
+      "id": "S53",
+      "rule": "R32",
+      "covers": [
+        "chatChannels",
+        "chatPost",
+        "chatUpdate",
+        "chatDelete",
+        "inviteSlackApp",
+        "disableSlackApp"
+      ],
+      "expect": "allowed",
+      "given": "an added app and a channel it is not in",
+      "when": "it posts there, is added, lists its channels, posts, replies in the thread, changes and deletes its messages, tries to change a person's message and posts after it was switched off",
+      "then": "it posts only after it was added, under its own name in Markdown; it changes and deletes only its own messages; once switched off it is refused"
     }
   ],
   "answers": {},
-  "confirmed": true
+  "confirmed": true,
+  "contracts": {
+    "holds": {
+      "chat-channel@1": {
+        "collection": "channels",
+        "consumer": "Apps of the workspace that post into channels, such as a daily code updates note"
+      },
+      "chat-message@1": {
+        "collection": "messages",
+        "consumer": "Apps of the workspace that post, change and delete their own messages in channels"
+      }
+    },
+    "asks": {
+      "meeting@1": {
+        "for": "Starting a meeting for a conversation at the workspace meeting app"
+      }
+    }
+  }
 }

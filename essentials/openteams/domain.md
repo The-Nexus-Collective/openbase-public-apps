@@ -68,6 +68,8 @@ Chat for the workspace, like Slack: public and private channels, direct messages
   - Enforced by: slackCommand, slackAction, slackRespond, dismissEphemeral, ephemerals.access, slackInteractions.access
 - **R31** A Slack app opens a form for a person with the trigger of their command or click, once and only shortly after. Required fields are checked before the form goes to the app; the app answers with errors at fields, a next step, a change or closing; a form the app does not take shows why, and closing reaches the app only when it asked for that.
   - Enforced by: slackSubmitView, slackCloseView, slackApi, slackViews.access, slackViews.unique(viewId)
+- **R32** Other apps post, change and delete messages and list channels through chat-message@1 and chat-channel@1, as through Slack's Web API, with two ways in: for a person, the same rights as in OpenTeams itself; for an app acting as itself, only after a workspace admin added it with scopes (which grants it the calls on the platform, closed by default), only in channels members added it to, only its own messages, never once it is switched off, and without a token.
+  - Enforced by: chatPost, chatUpdate, chatDelete, chatChannels, addOpenbaseApp, slackApps.openbaseApp
 
 ## Scenarios
 
@@ -421,3 +423,30 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When a colleague tries to change it, an admin gives it a changed manifest, a colleague tries to check its events address and the admin checks it while the address answers without the challenge
 - Then the colleague is refused; the name, commands and addresses change and the token keeps working; the check is refused for the colleague and fails for the admin with why, so the address does not count as checked
 - Covers: updateSlackApp, verifySlackApp, slackAppList
+
+### S51 (R32) - refused
+
+- Given an app of the workspace an admin has not added, a public channel and a private channel the person is not in
+- When the app posts into the public channel; the person, through another app, lists their channels, posts with mrkdwn, changes and deletes the message, and posts into the private channel
+- Then the app is refused and told an admin adds it under Apps; the person posts under their own name in Markdown, changes and deletes it, and is refused in the private channel
+- Covers: chatPost, chatUpdate, chatDelete, chatChannels
+
+### S52 (R32) - refused
+
+- Given an app of the workspace
+- When an employee adds it, an admin adds an unknown app, asks for a scope OpenTeams does not know, adds it, adds it again and asks for a token
+- Then only the admin adds it, once, with known scopes; it shows as an app of the workspace without a token and no longer as a request
+- Covers: addOpenbaseApp, openbaseAppRequests, slackAppsAdmin
+
+### S53 (R32)
+
+- Given an added app and a channel it is not in
+- When it posts there, is added, lists its channels, posts, replies in the thread, changes and deletes its messages, tries to change a person's message and posts after it was switched off
+- Then it posts only after it was added, under its own name in Markdown; it changes and deletes only its own messages; once switched off it is refused
+- Covers: chatChannels, chatPost, chatUpdate, chatDelete, inviteSlackApp, disableSlackApp
+
+## Shared data
+
+- Holds **chat-channel@1** in channels, for Apps of the workspace that post into channels, such as a daily code updates note
+- Holds **chat-message@1** in messages, for Apps of the workspace that post, change and delete their own messages in channels
+- Asks for **meeting@1**: Starting a meeting for a conversation at the workspace meeting app

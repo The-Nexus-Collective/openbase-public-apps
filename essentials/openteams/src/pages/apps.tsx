@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAction, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Banner, Button, Dialog, EmptyState, Form, Menu, notify, Page, Progress, Section, Stack, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { SlackAppAdmin } from '../../shared/teams'
+import type { OpenbaseAppRequest, SlackAppAdmin } from '../../shared/teams'
 import { useT } from '../i18n'
 import { errorText } from '../teams'
 
@@ -13,6 +13,8 @@ export function AppsPage() {
   const { t, locale } = useT()
   const me = useMe(app)
   const found = useReadAction<Admin>(app, 'slackAppsAdmin', {}, { collections: ['slackApps', 'appChannels'] })
+  const asking = useReadAction<OpenbaseAppRequest[]>(app, 'openbaseAppRequests', {}, { collections: ['slackApps'] })
+  const allow = useAction(app, 'addOpenbaseApp')
   const add = useAction(app, 'addSlackApp')
   const update = useAction(app, 'updateSlackApp')
   const verify = useAction(app, 'verifySlackApp')
@@ -76,6 +78,15 @@ export function AppsPage() {
       fail(err)
     }
   }
+  const admit = async (r: OpenbaseAppRequest) => {
+    try {
+      await allow.run({ app: r.id })
+      notify({ message: t('appsAllowed', { name: r.name }), tone: 'success' })
+      await Promise.all([found.refresh(), asking.refresh()])
+    } catch (err) {
+      fail(err)
+    }
+  }
   const drop = async (a: SlackAppAdmin) => {
     try {
       await remove.run({ id: a.id })
@@ -106,6 +117,21 @@ export function AppsPage() {
             </Stack>
           </Banner>
         ) : null}
+        {asking.data?.length ? (
+          <Section title={t('appsWorkspaceRequests')} description={t('appsWorkspaceRequestsText')}>
+            <Stack gap="sm">
+              {asking.data.map((r) => (
+                <Stack key={r.id} direction="horizontal" gap="sm" align="center" justify="between">
+                  <Stack gap="xs">
+                    <Text>{r.name}</Text>
+                    <Text tone="muted" size="sm">{`${t('appsScopes')}: ${r.scopes.join(', ')}`}</Text>
+                  </Stack>
+                  <Button variant="primary" loading={allow.loading} onPress={() => void admit(r)}>{t('appsAllow')}</Button>
+                </Stack>
+              ))}
+            </Stack>
+          </Section>
+        ) : null}
         {view.apps.length ? (
           view.apps.map((a) => (
             <Section
@@ -115,9 +141,9 @@ export function AppsPage() {
               actions={
                 <Menu
                   items={[
-                    { id: 'edit', label: t('appsEdit'), icon: 'edit' },
+                    ...(a.openbase ? [] : [{ id: 'edit', label: t('appsEdit'), icon: 'edit' }]),
                     ...(a.eventsUrl ? [{ id: 'verify', label: t('appsVerify'), icon: 'check' }] : []),
-                    { id: 'token', label: t('appsNewToken'), icon: 'key' },
+                    ...(a.openbase ? [] : [{ id: 'token', label: t('appsNewToken'), icon: 'key' }]),
                     ...(a.disabled ? [] : [{ id: 'off', label: t('appsSwitchOff'), icon: 'pause' }]),
                     { id: 'remove', label: t('appsRemove'), icon: 'trash', tone: 'danger' as const },
                   ]}
@@ -133,7 +159,7 @@ export function AppsPage() {
             >
               <Stack gap="xs">
                 <Text tone="muted" size="sm">
-                  {a.disabled ? t('appsOff') : a.verifiedAt ? `${t('appsVerifiedAt')} ${new Date(a.verifiedAt).toLocaleDateString(locale)}` : a.eventsUrl ? t('appsUnverified') : t('appsNoEvents')}
+                  {a.disabled ? t('appsOff') : a.openbase ? t('appsWorkspaceApp') : a.verifiedAt ? `${t('appsVerifiedAt')} ${new Date(a.verifiedAt).toLocaleDateString(locale)}` : a.eventsUrl ? t('appsUnverified') : t('appsNoEvents')}
                 </Text>
                 <Stack direction="horizontal" gap="xs" wrap>
                   {a.origins.map((o) => (

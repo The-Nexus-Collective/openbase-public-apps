@@ -2,6 +2,7 @@ import { createWorker, defineAction, defineTrigger, OpenBaseError, type ActionCo
 import { f, type AppDefinition, type Language, type TriggerEvent } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { slackActions, slackTriggers } from './slack'
+import { openbaseAppActions } from './openbase-apps'
 import { slackAppActions } from './slack-apps'
 import { slackApi } from './slack-api'
 import { reactionEvent, slackEventTriggers } from './slack-events'
@@ -629,6 +630,76 @@ const removeMember = defineAction(
 
 /* ---------- Messages ---------- */
 
+type PostInput = { channel: string; text?: string | null; parent?: string | null; files?: unknown; key?: string | null; alsoInChannel?: boolean | null }
+
+async function postAsPerson(input: PostInput, ctx: Ctx): Promise<Posted> {
+  const c = await channelOf(ctx, input.channel)
+  writable(c)
+  await ensureMember(ctx, c)
+  const typed = text(input.text, MAX_TEXT, 'text')
+  const body = emojify(typed)
+  const files = fileList(input.files)
+  if (!body && !files.length) throw new OpenBaseError(400, 'invalid', 'A message needs text or a file')
+  let parent: MessageRecord | null = null
+  if (input.parent) {
+    parent = await messageOf(ctx, input.parent)
+    if (parent.channel !== c.id) throw new OpenBaseError(400, 'invalid', 'The thread belongs to another channel')
+    if (parent.parent) parent = await messageOf(ctx, parent.parent)
+  }
+  const { people, ...addressed } = mentionsIn(body)
+  const members = await membersOf(ctx, c.id)
+  const reach = new Set(members.map((m) => m.person))
+  const mentions = c.public ? people : people.filter((p) => reach.has(p))
+  const echoed = Boolean(parent && input.alsoInChannel && body)
+  const m = (await ctx.db.collection('messages').insert({
+    channel: c.id,
+    author: ctx.user.id,
+    kind: 'message',
+    text: body,
+    ...(parent ? { parent: parent.id, inThread: true } : {}),
+    ...(echoed ? { alsoInChannel: true } : {}),
+    ...(files.length ? { hasFiles: true } : {}),
+    ...(urlsIn(body).length ? { hasLink: true } : {}),
+    ...(mentions.length ? { mentions } : {}),
+    ...reachFields(addressed, c.kind === 'channel'),
+    ...(input.key ? { key: text(input.key, 80, 'key') } : {}),
+  })) as unknown as MessageRecord
+  const draft = files.length ? await draftOf(ctx, draftKeyOf(c.id, parent?.id)) : null
+  const waiting = await draftRows(ctx, draft)
+  const moved: Attachment[] = []
+  try {
+    for (const file of files) {
+      const row = waiting.find((r) => r.file?.id === file.id && !moved.includes(r))
+      if (row) {
+        await ctx.db.collection('attachments').update(row.id, { message: m.id, draft: null })
+        moved.push(row)
+      } else {
+        await ctx.db.collection('attachments').insert({ message: m.id, channel: c.id, file })
+      }
+    }
+  } catch (err) {
+    for (const r of moved) await ctx.db.collection('attachments').update(r.id, { message: null, draft: r.draft }).catch(() => undefined)
+    for (const r of await ctx.db.collection('attachments').list({ where: { message: m.id }, limit: MAX_FILES * 2 }).catch(() => [])) await ctx.db.collection('attachments').delete(r.id).catch(() => undefined)
+    await ctx.db.collection('messages').delete(m.id).catch(() => undefined)
+    throw err
+  }
+  if (draft && moved.length === waiting.length && (!draft.value?.trim() || draft.value.trim() === typed)) await ctx.db.collection('drafts').delete(draft.id).catch(() => undefined)
+  const now = m.createdAt
+  if (parent) {
+    const me = ctx.user.id
+    await bumpMessage(ctx, parent.id, (root) => ({ lastReplyAt: now, repliers: [me, ...(root.repliers ?? []).filter((p) => p !== me)].slice(0, 10) }))
+  }
+  if (echoed) {
+    const echo = (await ctx.db.collection('messages').insert({ channel: c.id, author: ctx.user.id, kind: 'message', text: body, echo: m.id, echoRoot: parent?.id, ...(urlsIn(body).length ? { hasLink: true } : {}) })) as unknown as MessageRecord
+    await ctx.db.collection('channels').update(c.id, { lastMessageAt: echo.createdAt })
+    await markRead(ctx, c.id, echo.id, echo.createdAt)
+  } else if (!parent) {
+    await ctx.db.collection('channels').update(c.id, { lastMessageAt: now })
+    await markRead(ctx, c.id, m.id, now)
+  }
+  return { id: m.id, channel: c.id, parent: parent?.id ?? null }
+}
+
 const post = defineAction(
   app,
   {
@@ -643,73 +714,7 @@ const post = defineAction(
       alsoInChannel: f.boolean({ description: 'With parent: the reply is also shown in the conversation' }),
     },
   },
-  async (input, ctx): Promise<Posted> => {
-    const c = await channelOf(ctx, input.channel)
-    writable(c)
-    await ensureMember(ctx, c)
-    const typed = text(input.text, MAX_TEXT, 'text')
-    const body = emojify(typed)
-    const files = fileList(input.files)
-    if (!body && !files.length) throw new OpenBaseError(400, 'invalid', 'A message needs text or a file')
-    let parent: MessageRecord | null = null
-    if (input.parent) {
-      parent = await messageOf(ctx, input.parent)
-      if (parent.channel !== c.id) throw new OpenBaseError(400, 'invalid', 'The thread belongs to another channel')
-      if (parent.parent) parent = await messageOf(ctx, parent.parent)
-    }
-    const { people, ...addressed } = mentionsIn(body)
-    const members = await membersOf(ctx, c.id)
-    const reach = new Set(members.map((m) => m.person))
-    const mentions = c.public ? people : people.filter((p) => reach.has(p))
-    const echoed = Boolean(parent && input.alsoInChannel && body)
-    const m = (await ctx.db.collection('messages').insert({
-      channel: c.id,
-      author: ctx.user.id,
-      kind: 'message',
-      text: body,
-      ...(parent ? { parent: parent.id, inThread: true } : {}),
-      ...(echoed ? { alsoInChannel: true } : {}),
-      ...(files.length ? { hasFiles: true } : {}),
-      ...(urlsIn(body).length ? { hasLink: true } : {}),
-      ...(mentions.length ? { mentions } : {}),
-      ...reachFields(addressed, c.kind === 'channel'),
-      ...(input.key ? { key: text(input.key, 80, 'key') } : {}),
-    })) as unknown as MessageRecord
-    const draft = files.length ? await draftOf(ctx, draftKeyOf(c.id, parent?.id)) : null
-    const waiting = await draftRows(ctx, draft)
-    const moved: Attachment[] = []
-    try {
-      for (const file of files) {
-        const row = waiting.find((r) => r.file?.id === file.id && !moved.includes(r))
-        if (row) {
-          await ctx.db.collection('attachments').update(row.id, { message: m.id, draft: null })
-          moved.push(row)
-        } else {
-          await ctx.db.collection('attachments').insert({ message: m.id, channel: c.id, file })
-        }
-      }
-    } catch (err) {
-      for (const r of moved) await ctx.db.collection('attachments').update(r.id, { message: null, draft: r.draft }).catch(() => undefined)
-      for (const r of await ctx.db.collection('attachments').list({ where: { message: m.id }, limit: MAX_FILES * 2 }).catch(() => [])) await ctx.db.collection('attachments').delete(r.id).catch(() => undefined)
-      await ctx.db.collection('messages').delete(m.id).catch(() => undefined)
-      throw err
-    }
-    if (draft && moved.length === waiting.length && (!draft.value?.trim() || draft.value.trim() === typed)) await ctx.db.collection('drafts').delete(draft.id).catch(() => undefined)
-    const now = m.createdAt
-    if (parent) {
-      const me = ctx.user.id
-      await bumpMessage(ctx, parent.id, (root) => ({ lastReplyAt: now, repliers: [me, ...(root.repliers ?? []).filter((p) => p !== me)].slice(0, 10) }))
-    }
-    if (echoed) {
-      const echo = (await ctx.db.collection('messages').insert({ channel: c.id, author: ctx.user.id, kind: 'message', text: body, echo: m.id, echoRoot: parent?.id, ...(urlsIn(body).length ? { hasLink: true } : {}) })) as unknown as MessageRecord
-      await ctx.db.collection('channels').update(c.id, { lastMessageAt: echo.createdAt })
-      await markRead(ctx, c.id, echo.id, echo.createdAt)
-    } else if (!parent) {
-      await ctx.db.collection('channels').update(c.id, { lastMessageAt: now })
-      await markRead(ctx, c.id, m.id, now)
-    }
-    return { id: m.id, channel: c.id, parent: parent?.id ?? null }
-  },
+  postAsPerson,
 )
 
 const setDraftFiles = defineAction(
@@ -758,51 +763,55 @@ async function echoOf(ctx: Ctx, reply: string): Promise<MessageRecord | null> {
   return ((await ctx.db.collection('messages').list({ where: { echo: reply }, limit: 1 }))[0] as unknown as MessageRecord | undefined) ?? null
 }
 
+async function editAsPerson(input: { id: string; text: string }, ctx: Ctx): Promise<{ id: string }> {
+  const shown = await messageOf(ctx, input.id)
+  const m = shown.echo ? await messageOf(ctx, shown.echo) : shown
+  if (m.author !== ctx.user.id || m.kind !== 'message' || m.bot || m.from) throw new OpenBaseError(403, 'forbidden', 'Only the author changes a message')
+  const c = await channelOf(ctx, m.channel)
+  writable(c)
+  const body = emojify(text(input.text, MAX_TEXT, 'text'))
+  if (!body && !m.hasFiles) throw new OpenBaseError(400, 'invalid', 'A message needs text or a file; delete it instead')
+  const { people, ...reach } = mentionsIn(body)
+  const hasLink = urlsIn(body).length > 0
+  const addressed = reachFields(reach, c.kind === 'channel')
+  await ctx.db.collection('messages').update(m.id, { text: body, edited: true, mentions: people, everyone: Boolean(addressed.everyone), here: Boolean(addressed.here), hasLink })
+  const echo = m.alsoInChannel ? await echoOf(ctx, m.id) : null
+  if (echo) await ctx.db.collection('messages').update(echo.id, { text: body, edited: true, hasLink })
+  return { id: shown.id }
+}
+
 const editMessage = defineAction(
   app,
   { description: 'Changes the text of one of the person’s own messages', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }), text: f.string({ required: true, maxLength: MAX_TEXT }) } },
-  async (input, ctx) => {
-    const shown = await messageOf(ctx, input.id)
-    const m = shown.echo ? await messageOf(ctx, shown.echo) : shown
-    if (m.author !== ctx.user.id || m.kind !== 'message' || m.bot || m.from) throw new OpenBaseError(403, 'forbidden', 'Only the author changes a message')
-    const c = await channelOf(ctx, m.channel)
-    writable(c)
-    const body = emojify(text(input.text, MAX_TEXT, 'text'))
-    if (!body && !m.hasFiles) throw new OpenBaseError(400, 'invalid', 'A message needs text or a file; delete it instead')
-    const { people, ...reach } = mentionsIn(body)
-    const hasLink = urlsIn(body).length > 0
-    const addressed = reachFields(reach, c.kind === 'channel')
-    await ctx.db.collection('messages').update(m.id, { text: body, edited: true, mentions: people, everyone: Boolean(addressed.everyone), here: Boolean(addressed.here), hasLink })
-    const echo = m.alsoInChannel ? await echoOf(ctx, m.id) : null
-    if (echo) await ctx.db.collection('messages').update(echo.id, { text: body, edited: true, hasLink })
-    return { id: shown.id }
-  },
+  editAsPerson,
 )
+
+async function deleteAsPerson(input: { id: string }, ctx: Ctx): Promise<{ id: string; deleted: true }> {
+  const m = await messageOf(ctx, input.id)
+  const c = await channelOf(ctx, m.channel)
+  if (m.author !== ctx.user.id) await requireAdmin(ctx, c)
+  if (m.echo) {
+    await ctx.db.collection('messages').delete(m.id)
+    const reply = (await ctx.db.collection('messages').get(m.echo).catch(() => null)) as unknown as MessageRecord | null
+    if (reply?.alsoInChannel) await ctx.db.collection('messages').update(reply.id, { alsoInChannel: false })
+    return { id: m.id, deleted: true }
+  }
+  const echo = m.alsoInChannel ? await echoOf(ctx, m.id) : null
+  if (echo) await ctx.db.collection('messages').delete(echo.id)
+  const files = await ctx.db.collection('attachments').list({ where: { message: m.id }, limit: MAX_FILES * 2 })
+  for (const a of files) await ctx.db.collection('attachments').delete(a.id)
+  if (!m.parent && (await ctx.db.collection('messages').count({ parent: m.id })) > 0) {
+    await ctx.db.collection('messages').update(m.id, { deleted: true, text: '', hasFiles: false, reactions: {}, mentions: [], pinned: false, meeting: '', meetingUrl: '' })
+  } else {
+    await ctx.db.collection('messages').delete(m.id)
+  }
+  return { id: m.id, deleted: true }
+}
 
 const deleteMessage = defineAction(
   app,
   { description: 'Deletes a message: the author their own, channel admins any; a message with replies leaves a note so the thread stays', effect: 'write', input: { id: f.string({ required: true, maxLength: 64 }) } },
-  async (input, ctx) => {
-    const m = await messageOf(ctx, input.id)
-    const c = await channelOf(ctx, m.channel)
-    if (m.author !== ctx.user.id) await requireAdmin(ctx, c)
-    if (m.echo) {
-      await ctx.db.collection('messages').delete(m.id)
-      const reply = (await ctx.db.collection('messages').get(m.echo).catch(() => null)) as unknown as MessageRecord | null
-      if (reply?.alsoInChannel) await ctx.db.collection('messages').update(reply.id, { alsoInChannel: false })
-      return { id: m.id, deleted: true }
-    }
-    const echo = m.alsoInChannel ? await echoOf(ctx, m.id) : null
-    if (echo) await ctx.db.collection('messages').delete(echo.id)
-    const files = await ctx.db.collection('attachments').list({ where: { message: m.id }, limit: MAX_FILES * 2 })
-    for (const a of files) await ctx.db.collection('attachments').delete(a.id)
-    if (!m.parent && (await ctx.db.collection('messages').count({ parent: m.id })) > 0) {
-      await ctx.db.collection('messages').update(m.id, { deleted: true, text: '', hasFiles: false, reactions: {}, mentions: [], pinned: false, meeting: '', meetingUrl: '' })
-    } else {
-      await ctx.db.collection('messages').delete(m.id)
-    }
-    return { id: m.id, deleted: true }
-  },
+  deleteAsPerson,
 )
 
 const react = defineAction(
@@ -1210,6 +1219,7 @@ export default createWorker(app, {
     incoming,
     ...slackActions,
     ...slackAppActions,
+    ...openbaseAppActions({ post: postAsPerson, edit: editAsPerson, remove: deleteAsPerson }),
     ...slackInteractiveActions,
     slackApi,
   },

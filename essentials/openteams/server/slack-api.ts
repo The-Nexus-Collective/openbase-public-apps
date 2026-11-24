@@ -259,9 +259,13 @@ export async function idsFor(ctx: Ctx, messages: MessageRecord[]): Promise<Map<s
 
 /** mrkdwn from a Slack app as the Markdown a message keeps: user ids become mentions of the people they stand for. */
 async function textFromSlack(ctx: Ctx, caller: Caller, text: string): Promise<string> {
+  return markdownFromSlack(ctx, text, [...caller.apps.values()])
+}
+
+export async function markdownFromSlack(ctx: Ctx, text: string, apps: SlackAppRecord[]): Promise<string> {
   const users = [...new Set([...text.matchAll(/<@([UW][A-Z0-9]{1,19})(?:\|[^>]*)?>/g)].map((m) => m[1]!))]
   const named = new Map<string, string>()
-  const bots = new Map([...caller.apps.values()].map((a) => [a.botUser, a.name]))
+  const bots = new Map(apps.map((a) => [a.botUser, a.name]))
   const persons = new Map<string, string>()
   for (const u of users) {
     const person = await personOfSlack(ctx, u)
@@ -654,7 +658,7 @@ async function authTest(ctx: Ctx, caller: Caller): Promise<Answer> {
   }
 }
 
-async function dispatch(ctx: Ctx, caller: Caller, method: string, p: Params): Promise<Answer> {
+export async function dispatch(ctx: Ctx, caller: Caller, method: string, p: Params): Promise<Answer> {
   const scope = SCOPES[method]
   if (scope === undefined) throw new SlackError('unknown_method')
   if (scope && scope.includes(':')) requireScope(caller.app, scope)

@@ -112,6 +112,7 @@ export type SlackAppAdmin = SlackAppRow & {
   origins: { origin: string; status: string }[]
   verifiedAt: string | null
   disabled: boolean
+  openbase: boolean
   channels: number
   /** Why the last event did not arrive, until one arrives again. */
   problem: string | null
@@ -119,6 +120,8 @@ export type SlackAppAdmin = SlackAppRow & {
   /** Events still on their way, retries included. */
   pending: number
 }
+
+export type OpenbaseAppRequest = { id: string; name: string; scopes: string[] }
 
 /** What the admin decided for someone of an export without an account here. */
 export type ImportDecision = 'keep' | 'drop'

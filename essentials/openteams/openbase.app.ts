@@ -1,4 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import { chatChannelContract, chatMessageContract } from './contract'
 import type { SystemEvent } from './shared/system'
 import type { ImportPeopleSummary, ImportWaiting, LinkCards, SlackBlocks } from './shared/teams'
 
@@ -219,6 +220,7 @@ export const slackApps = defineCollection({
     disabled: f.boolean({ label: 'Switched off: no events, its token is revoked' }),
     problem: f.string({ maxLength: 300, label: 'Why the last event did not arrive, until one arrives again' }),
     problemAt: f.datetime({ label: 'When an event last did not arrive' }),
+    openbaseApp: f.apps({ label: 'The OpenBase.one app it stands for, granted the chat contracts' }),
   },
 })
 
@@ -345,7 +347,14 @@ export default defineApp({
   color: 'purple',
   category: 'communication',
   collections: { channels, memberships, messages, attachments, states, unread, drafts, saved, imports, importFiles, slackUsers, slackApps, slackCommands, slackSecrets, appChannels, ephemerals, slackDeliveries, slackInteractions, slackViews },
-  formats: { asks: ['meeting@1'] },
+  contracts: {
+    asks: ['meeting@1'],
+    defines: { 'chat-channel@1': chatChannelContract, 'chat-message@1': chatMessageContract },
+    holds: {
+      'chat-channel@1': { collection: 'channels', fields: { name: 'name', topic: 'topic' }, actions: { list: 'chatChannels' }, callers: 'slackApps.openbaseApp' },
+      'chat-message@1': { collection: 'messages', fields: { text: 'text', author: 'author' }, actions: { post: 'chatPost', update: 'chatUpdate', delete: 'chatDelete' }, callers: 'slackApps.openbaseApp' },
+    },
+  },
   services: ['web', 'http'],
   desktop: { name: 'OpenTeams', program: true },
 })

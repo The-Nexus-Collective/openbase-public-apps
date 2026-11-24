@@ -119,6 +119,25 @@ connection that stays open.
 `tests/slack-bolt.test.ts` runs a real Bolt app against OpenTeams: it gets an `app_mention`,
 answers with `say`, answers a command with `respond` and opens a form with `views.open`.
 
+## Apps of the workspace
+
+Other OpenBase.one apps of the workspace post into channels through two contracts OpenTeams
+defines and holds (ADR 0006), aligned with Slack's Web API and run by the same code:
+
+| Contract action | As in Slack | Server action |
+|---|---|---|
+| `chat-channel@1` `list` | `conversations.list`: the channels the app was added to (`channels:read`) | `chatChannels` |
+| `chat-message@1` `post` | `chat.postMessage`, text in mrkdwn, `thread` for a reply (`chat:write`) | `chatPost` |
+| `chat-message@1` `update`, `delete` | `chat.update`, `chat.delete`, only its own messages | `chatUpdate`, `chatDelete` |
+
+Every action is marked `apps: true` and takes two kinds of callers: a person, through the same code
+as OpenTeams' own post, edit and delete with their OpenTeams rights, and an app acting as itself
+(`ctx.user.app`), through the Slack Web API code. Such an app is a `slackApps` record with `openbaseApp` set and no token. `openbaseApp` is an apps field that both held contracts name as `callers`, so the platform lets only added apps through (closed by default); OpenTeams then checks scopes, channels and switched-off itself.
+The Apps page lists the apps of the workspace that ask for the contracts (`openbaseAppRequests`,
+from `ctx.apps.list()`); a workspace admin allows one with scopes (`addOpenbaseApp`), members add
+it to channels as any Slack app, and switching it off or removing it works the same way. Its
+messages carry its name.
+
 ## Desktop
 
 `desktop/` holds the native program for Mac and Windows, one Rust engine drawn in SwiftUI and
