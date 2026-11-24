@@ -371,6 +371,7 @@ export function ModulesPage({ params }: { params: Record<string, string> }) {
       menu={actions.menu(m)}
       quickActions={['details']}
       onMenuSelect={(a) => actions.select(m, a)}
+      path={archived ? undefined : `/modules/${m.id}`}
       onPress={() => open(m)}
     />
   )
@@ -580,6 +581,7 @@ export function ModulePage({ params }: { params: Record<string, string> }) {
         <>
           <Command label={t('changeField', { what: t('cycleMembers') })} shortcut="m" icon="users" group={m.name} onRun={() => setPicking('members')} />
           <Command label={t('changeField', { what: t('status') })} shortcut="s" icon="circle" group={m.name} onRun={() => setPicking('status')} />
+          <Command label={t('copyLink')} shortcut="Mod+Shift+," icon="link" group={m.name} share={{ path: `/modules/${m.id}`, title: m.name }} />
           <Command label={t(m.favorites?.includes(me ?? '') ? 'unstarModule' : 'starModule')} shortcut="Shift+F" icon="star" group={m.name} onRun={() => actions.select(m, m.favorites?.includes(me ?? '') ? 'unstar' : 'star')} />
         </>
       )}

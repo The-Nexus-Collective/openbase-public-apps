@@ -77,7 +77,7 @@ function SpaceArchives({ id }: { id: string }) {
   const narrowed = !!(search.trim() || state || priority || assignee || label || author || lead || member || dates.start || dates.end)
   const groupName = (c: { id: string; name: string }) =>
     c.id === NONE ? (by === 'assignee' ? t('noAssignee') : by === 'label' ? t('noLabel') : by === 'cycle' ? t('noCycle') : by === 'module' ? t('noModule') : t('noCreator')) : by === 'priority' ? t(PRIORITIES[Number(c.id)] ?? 'none') : c.name
-  const item = (r: Row) => <ListItem key={r.id} caption={r.caption} title={r.title} menu={menu(r)} quickActions={['restore']} onMenuSelect={(a) => (a === 'restore' ? restore(r.id) : a === 'delete' ? setDeleting(r) : undefined)} onPress={() => navigate(r.path)} />
+  const item = (r: Row) => <ListItem key={r.id} caption={r.caption} title={r.title} menu={menu(r)} quickActions={['restore']} onMenuSelect={(a) => (a === 'restore' ? restore(r.id) : a === 'delete' ? setDeleting(r) : undefined)} path={r.path} onPress={() => navigate(r.path)} />
   return (
     <Page
       width="full"

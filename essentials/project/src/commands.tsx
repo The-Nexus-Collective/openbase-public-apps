@@ -22,6 +22,10 @@ function AppCommands({ space }: { space: string | null }) {
       <Command label={t('spaces')} shortcut="G P" icon="folder" group={go} onRun={() => navigate('/spaces')} />
       <Command label={t('analytics')} shortcut="G A" icon="chart" group={go} onRun={() => navigate('/analytics')} />
       <Command label={t('drafts')} shortcut="G J" icon="edit" group={go} onRun={() => navigate('/drafts')} />
+      <Command label={t('allTasks')} icon="list" group={go} onRun={() => navigate('/views/tasks/all')} />
+      <Command label={t('viewAssigned')} icon="user" group={go} onRun={() => navigate('/views/tasks/assigned')} />
+      <Command label={t('viewCreated')} icon="edit" group={go} onRun={() => navigate('/views/tasks/created')} />
+      <Command label={t('viewSubscribed')} icon="bell" group={go} onRun={() => navigate('/views/tasks/subscribed')} />
       {here ? (
         <>
           <Command label={t('spaceTasks')} shortcut="G I" icon="list" group={here.name} onRun={() => navigate(`/spaces/${here.id}`)} />

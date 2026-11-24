@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, EmptyState, Filter, FilterBar, Form, List, ListItem, Menu, notify, Page, Select, Stack, Switch, Table, TextField, useNavigate, type FilterValue, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
@@ -339,10 +339,18 @@ const PAGE = 50
 
 const freshWorkspace = () => viewState({ display: { ...viewState(null).display, scope: 'active' } })
 
+function mineOf(value: string | undefined): Mine | '' {
+  if (value === 'all') return ''
+  return MINE.find((m) => m === value) ?? 'assigned'
+}
+
 export function WorkspaceViewsPage({ params }: { params: Record<string, string> }) {
   const { t } = useT()
   const navigate = useNavigate()
-  const [mine, setMine] = useState<Mine | ''>('assigned')
+  const [mine, setMine] = useState<Mine | ''>(mineOf(params.mine))
+  useEffect(() => {
+    if (params.mine) setMine(mineOf(params.mine))
+  }, [params.mine])
   const [active, setActive] = useState<string | null>(params.view ?? null)
   const [view, setView] = useState<ViewState>(freshWorkspace)
   const [inSpace, setInSpace] = useState('')

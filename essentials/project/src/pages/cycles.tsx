@@ -514,6 +514,7 @@ export function CyclesPage({ params }: { params: Record<string, string> }) {
       menu={actions.menu(c)}
       quickActions={['details']}
       onMenuSelect={(a) => actions.select(c, a)}
+      path={archived ? undefined : `/cycles/${c.cycle.id}`}
       onPress={() => open(c)}
     />
   )
@@ -787,6 +788,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
         <Property label={t('progress')} icon="chart" value={`${progressText(progress, points, t)} · ${percent(progress)}%`} />
         {cycle.createdBy ? <Property label={t('modLead')} type="person" value={cycle.createdBy} readOnly /> : null}
       </Properties>
+      <Command label={t('copyLink')} shortcut="Mod+Shift+," icon="link" group={cycle.name} share={{ path: `/cycles/${cycle.id}`, title: cycle.name }} />
       {locked || cycle.archived ? null : <Command label={t(starred ? 'unstarCycle' : 'starCycle')} shortcut="Shift+F" icon="star" group={cycle.name} onRun={() => actions.select(summary, starred ? 'unstar' : 'star')} />}
       {scoped.body}
       <Dialog open={details} side="right" size="lg" modal={false} title={cycle.name} header={<Badge tone={STATUS_TONES[status]}>{label}</Badge>} onClose={() => setDetails(false)}>
