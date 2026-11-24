@@ -130,18 +130,19 @@ export function BoardLayout({ ctx }: { ctx: Context }) {
 function useRows(ctx: Context) {
   const { t } = useT()
   const stageById = new Map(ctx.stages.map((s) => [s.id, s]))
+  const edit = !ctx.space.archived
   const columns: TableColumn[] = [
     { key: 'key', label: t('key'), width: 'sm', hidden: !shows(ctx.display, 'key') },
-    { key: 'title', label: t('title') },
-    { key: 'stage', label: t('stage'), type: 'state', states: stageStates(ctx.stages), hidden: !shows(ctx.display, 'stage') },
-    { key: 'priority', label: t('priority'), type: 'level', levels: priorityLevels(t), sortable: true, hidden: !shows(ctx.display, 'priority') },
-    { key: 'assignees', label: t('assignees'), type: 'people', hidden: !shows(ctx.display, 'assignees') },
+    { key: 'title', label: t('title'), ...(edit ? { editor: { type: 'text' as const } } : {}) },
+    { key: 'stage', label: t('stage'), type: 'state', states: stageStates(ctx.stages), hidden: !shows(ctx.display, 'stage'), ...(edit ? { editor: { type: 'select' as const, options: stageOptions(ctx.stages).map((o) => ({ ...o, value: o.label })) } } : {}) },
+    { key: 'priority', label: t('priority'), type: 'level', levels: priorityLevels(t), sortable: true, hidden: !shows(ctx.display, 'priority'), ...(edit ? { editor: { type: 'select' as const, options: priorityOptions(t) } } : {}) },
+    { key: 'assignees', label: t('assignees'), type: 'people', hidden: !shows(ctx.display, 'assignees'), ...(edit ? { editor: { type: 'people' as const } } : {}) },
     { key: 'labels', label: t('labels'), type: 'tag', colors: Object.fromEntries(ctx.labels.flatMap((l) => (l.color ? [[l.name, l.color]] : []))), hidden: !shows(ctx.display, 'labels') },
     ...(ctx.space.estimates ? [{ key: 'estimate', label: t('estimate'), type: 'tag' as const, hidden: !shows(ctx.display, 'estimate') }] : []),
     ...(ctx.space.cycles ? [{ key: 'cycle', label: t('cycle'), hidden: !shows(ctx.display, 'cycle') }] : []),
     ...(ctx.space.modules ? [{ key: 'modules', label: t('modules'), type: 'tag' as const, hidden: !shows(ctx.display, 'modules') }] : []),
-    { key: 'start', label: t('start'), type: 'date', sortable: true, hidden: !shows(ctx.display, 'start') },
-    { key: 'due', label: t('due'), type: 'date', sortable: true, hidden: !shows(ctx.display, 'due') },
+    { key: 'start', label: t('start'), type: 'date', sortable: true, hidden: !shows(ctx.display, 'start'), ...(edit ? { editor: { type: 'date' as const } } : {}) },
+    { key: 'due', label: t('due'), type: 'date', sortable: true, hidden: !shows(ctx.display, 'due'), ...(edit ? { editor: { type: 'date' as const } } : {}) },
     { key: 'createdAt', label: t('created'), type: 'relative', sortable: true, hidden: !shows(ctx.display, 'created') },
     { key: 'updatedAt', label: t('updated'), type: 'relative', sortable: true, hidden: !shows(ctx.display, 'updated') },
   ]
@@ -223,6 +224,7 @@ function useRowEdits(ctx: Context) {
     if (what === 'estimate' || what === 'cycle') return void attempt(update.run({ id: rowId, ...(value ? { [what]: value } : { clear: [what] }) }), t)
   }
   const change = (id: string, key: string, value: string | string[] | null) => {
+    if (key === 'title' && typeof value === 'string' && value.trim()) return void attempt(update.run({ id, title: value }), t)
     if (key === 'stage' && typeof value === 'string') return void attempt(move.run({ id, stage: value }), t)
     if (key === 'priority') return void attempt(update.run({ id, priority: Number(value ?? 0) }), t)
     if (key === 'assignees') return void attempt(update.run({ id, assignees: Array.isArray(value) ? value : [] }), t)
@@ -260,6 +262,9 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
       onRowAction={({ rowId, actionId }) => edits.run(rowId, actionId, tasks.find((x) => x.task.id === rowId)?.task, me)}
       activeRow={ctx.openId ?? undefined}
       onRowPress={ctx.onOpen}
+      onCellChange={ctx.space.archived ? undefined : ({ rowId, key, value }) => edits.change(rowId, key, key === 'stage' ? (ctx.stages.find((s) => s.name === value)?.id ?? null) : (value as string | string[] | null))}
+      addLabel={t('addTask')}
+      onAdd={add({})}
       {...extra}
     />
   )
