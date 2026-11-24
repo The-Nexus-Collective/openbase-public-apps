@@ -725,6 +725,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         <Canvas<EditorProps, EditorMessage>
           entry="editor"
           fill
+          seamless
           label={page.title}
           document={{ collection: 'pages', record: page.id, field: 'content', file: editing }}
           props={editorProps}
