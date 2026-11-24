@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, Filter, FilterBar, Form, Menu, Page, Switch, Table, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, Filter, FilterBar, Form, List, ListItem, Menu, Page, Switch, Table, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { MINE, TASK_GROUPS, type KeyedTask, type Label, type Mine, type SavedView, type Space } from '../../shared/project'
 import { useT, type Key } from '../i18n'
@@ -153,6 +153,34 @@ export function WorkspaceViewsPage({ params }: { params: Record<string, string> 
         onPageChange={(p) => setPage(p.page)}
         onRowPress={(id) => navigate(`/tasks/${id}`)}
       />
+    </Page>
+  )
+}
+
+export function SpaceViewsPage({ params }: { params: Record<string, string> }) {
+  const { t } = useT()
+  const navigate = useNavigate()
+  const id = params.id ?? ''
+  const space = (useCollection(app, 'spaces', { limit: 500 }).items as unknown as Space[]).find((s) => s.id === id)
+  const views = useSavedViews(id)
+  return (
+    <Page
+      width="full"
+      bar
+      title={t('views')}
+      count={views.data?.views.length}
+      breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, ...(space ? [{ label: space.name, path: `/spaces/${id}` }] : [])]}
+      icon="eye"
+    >
+      {views.data && !views.data.views.length ? (
+        <EmptyState icon="eye" title={t('noViews')} description={t('noViewsText')} />
+      ) : (
+        <List>
+          {(views.data?.views ?? []).map((v) => (
+            <ListItem key={v.id} icon={v.shared ? 'users' : 'eye'} title={v.name} subtitle={v.description ?? undefined} onPress={() => navigate(`/spaces/${id}/views/${v.id}`)} />
+          ))}
+        </List>
+      )}
     </Page>
   )
 }

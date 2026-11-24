@@ -40,7 +40,7 @@ function Summary() {
         ))}
       </Grid>
       <Section title={t('workload')}>
-        <Grid columns={4}>
+        <Grid columns={5}>
           {CATEGORIES.map((c) => (
             <Stat key={c} label={t(CATEGORY_KEYS[c])} value={value(load[c])} />
           ))}

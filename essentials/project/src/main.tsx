@@ -14,7 +14,7 @@ import { SpaceSettingsPage } from './pages/settings'
 import { SpacePage } from './pages/space'
 import { SpacesPage } from './pages/spaces'
 import { TaskPage } from './pages/task'
-import { WorkspaceViewsPage } from './pages/views'
+import { SpaceViewsPage, WorkspaceViewsPage } from './pages/views'
 
 function useNavigation(): AppNavigation {
   const { t } = useT()
@@ -39,6 +39,7 @@ function useNavigation(): AppNavigation {
           children: [
             ...(s.cycles ? [{ title: t('cycles'), path: `/spaces/${s.id}/cycles`, icon: 'refresh' }] : []),
             ...(s.modules ? [{ title: t('modules'), path: `/spaces/${s.id}/modules`, icon: 'layers' }] : []),
+            { title: t('views'), path: `/spaces/${s.id}/views`, icon: 'eye' },
             ...(s.intake ? [{ title: t('intake'), path: `/spaces/${s.id}/intake`, icon: 'inbox' }] : []),
           ],
         })),
@@ -58,6 +59,7 @@ mountApp({
     '/views/:view': { title: 'View', titles: { de: 'Ansicht', pl: 'Widok', nb: 'Visning' }, component: WorkspaceViewsPage },
     '/spaces/:id/cycles': { title: 'Cycles', titles: { de: 'Zyklen', pl: 'Cykle', nb: 'Sykluser' }, component: CyclesPage },
     '/spaces/:id/modules': { title: 'Modules', titles: { de: 'Module', pl: 'Moduły', nb: 'Moduler' }, component: ModulesPage },
+    '/spaces/:id/views': { title: 'Views', titles: { de: 'Ansichten', pl: 'Widoki', nb: 'Visninger' }, component: SpaceViewsPage },
     '/spaces/:id/intake': { title: 'Intake', titles: { de: 'Eingang', pl: 'Zgłoszenia', nb: 'Innboks' }, component: IntakePage },
     '/modules/:id': { title: 'Module', titles: { de: 'Modul', pl: 'Moduł', nb: 'Modul' }, component: ModulePage },
     '/cycles/:id': { title: 'Cycle', titles: { de: 'Zyklus', pl: 'Cykl', nb: 'Syklus' }, component: CyclePage },
