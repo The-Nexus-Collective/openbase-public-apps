@@ -21,10 +21,13 @@ struct WorkspacePane: View {
             .modifier(TitleBarEdge())
             // Back and forward walk the sidebar's places, so they sit over the sidebar, at its
             // right edge where the system can put them (macOS 26), else after the sidebar button.
+            // ToolbarSpacer exists only in the macOS 26 SDK (Swift 6.2); the release builds use an older one.
             .toolbar {
+                #if compiler(>=6.2)
                 if #available(macOS 26, *) {
                     ToolbarSpacer(.flexible)
                 }
+                #endif
                 ToolbarItem(placement: .automatic) {
                     ControlGroup {
                         Button { model.engine.goBack() } label: { Label(L("Back"), systemImage: "chevron.left") }
