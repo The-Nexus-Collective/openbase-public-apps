@@ -25,7 +25,7 @@ final class AppModel {
     /// them now.
     var card: ProfileView?
     /// Whose whole profile the column at the right shows, before a thread or the assistant,
-    /// while `profileOpen`; it stays after closing, so the column slides out with it.
+    /// while `profileOpen`.
     var profile: ProfileView?
     var profileOpen = false
     var notice: String?
@@ -73,11 +73,7 @@ final class AppModel {
                 let next = engine.thread()
                 // Another thread was opened: it takes the column from the profile.
                 if let next, next.root?.id != thread?.root?.id { profileOpen = false }
-                if (thread == nil) != (next == nil) {
-                    withAnimation(Motion.reduced ? .easeOut(duration: 0.15) : .snappy(duration: 0.28)) { assign(\.thread, next) }
-                } else {
-                    assign(\.thread, next)
-                }
+                Motion.instantly { assign(\.thread, next) }
             case .search: assign(\.search, engine.searchResults())
             case .browse: assign(\.browse, engine.browseResults())
             case .people:
@@ -94,11 +90,7 @@ final class AppModel {
             case .assistant:
                 let next = engine.assistant()
                 if next.place == .beside && assistant.place != .beside { profileOpen = false }
-                if (assistant.place == .beside) != (next.place == .beside) {
-                    withAnimation(Motion.reduced ? .easeOut(duration: 0.15) : .snappy(duration: 0.28)) { assign(\.assistant, next) }
-                } else {
-                    assign(\.assistant, next)
-                }
+                Motion.instantly { assign(\.assistant, next) }
                 if let draft = engine.takeAssistantDraft() {
                     NotificationCenter.default.post(name: .assistantDraft, object: draft)
                 }
@@ -124,7 +116,7 @@ final class AppModel {
     func openProfile(_ person: String) {
         guard let known = engine.profile(person: person) else { return }
         // The column opens only when nothing is in it yet; over a thread the profile just takes its place.
-        withAnimation(Motion.reduced ? .easeOut(duration: 0.15) : .snappy(duration: 0.28)) {
+        Motion.instantly {
             profile = known
             profileOpen = true
         }
@@ -134,7 +126,7 @@ final class AppModel {
     /// Closes the profile; the column closes with it unless a thread or the assistant is under it.
     func closeProfile() {
         guard profileOpen else { return }
-        withAnimation(Motion.reduced ? .easeOut(duration: 0.15) : .snappy(duration: 0.28)) { profileOpen = false }
+        Motion.instantly { profileOpen = false }
     }
 
     func say(_ text: String) {

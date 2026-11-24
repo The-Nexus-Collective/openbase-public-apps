@@ -17,6 +17,15 @@ enum Motion {
     static func spring(response: Double = 0.3, damping: Double = 0.7) -> Animation {
         reduced ? .easeOut(duration: 0.15) : .spring(response: response, dampingFraction: damping)
     }
+
+    /// A change shown at once, without the animations the system would add on its own. The
+    /// column at the right (profile, thread, assistant) opens and closes so: sliding, it narrows the
+    /// conversation only at its end, and every message re-wrapping then reads as them jumping.
+    static func instantly(_ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
+    }
 }
 
 /// Grey lines where messages will be, while a conversation loads for the first time.
@@ -79,6 +88,20 @@ struct FollowsPerson: ViewModifier {
                 let g = context.geometry
                 stick = g.contentSize.height - (g.contentOffset.y + g.containerSize.height) < 40
             }
+        } else {
+            content
+        }
+    }
+}
+
+/// While the list follows its newest message, rows that settle or arrive keep the bottom in place
+/// as they come, instead of pushing it out of view until the next scroll brings it back (macOS 15).
+struct KeepsBottom: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 15, *) {
+            content.defaultScrollAnchor(on ? .bottom : nil, for: .sizeChanges)
         } else {
             content
         }

@@ -11,9 +11,10 @@ struct ConversationPane: View {
                 VStack(spacing: 0) {
                     ConversationHeader(conv: conv, title: title(conv), peopleShown: $peopleShown)
                     Divider()
+                    // Another conversation takes the place at once: two lists fading over each
+                    // other, each at its own place, read as the messages jumping.
                     MessageList(conv: conv, thread: false)
                         .id(conv.channel)
-                        .transition(.opacity.animation(.easeOut(duration: 0.16)))
                     if conv.member {
                         Composer(thread: false, placeholder: conv.placeholder, channel: conv.channel, typing: conv.typing, lastMine: conv.lastMine, attachments: conv.attachments, commands: conv.commands)
                     } else {
@@ -57,8 +58,6 @@ struct ConversationHeader: View {
                 }
             }
             .help(conv.topic.isEmpty ? title : "\(title) – \(conv.topic)")
-            .id(conv.channel)
-            .transition(.opacity)
             Spacer(minLength: 12)
             if conv.members > 0 {
                 Button { peopleShown.toggle() } label: {
@@ -106,7 +105,6 @@ struct ConversationHeader: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 48)
-        .animation(.easeOut(duration: 0.16), value: conv.channel)
     }
 }
 
@@ -343,7 +341,7 @@ struct ProfileCard: View {
 
 /// Someone's whole profile in the column at the right, where a thread would be: what the card
 /// shows, larger, and their role in the workspace. Its content keeps one width and its place at
-/// the top left, so nothing in it wraps or travels while the column slides in or out.
+/// the top left, so nothing in it wraps or travels while the column is made wider or narrower.
 struct ProfilePane: View {
     @Environment(AppModel.self) private var model
     let profile: ProfileView
@@ -449,6 +447,7 @@ struct MessageList: View {
     /// The newest message seen at the bottom; what arrived after it while scrolled up is new.
     @State private var seen: String?
     @State private var stick = true
+    @State private var settling: Task<Void, Never>?
 
     private var unseen: Int {
         guard let seen, let i = conv.messages.lastIndex(where: { $0.key == seen }) else { return 0 }
@@ -499,12 +498,23 @@ struct MessageList: View {
                 .scrollTargetLayout()
                 .padding(.bottom, 4)
             }
-            .scrollPosition(id: $position, anchor: .top)
+            // While it follows the newest message the list holds its bottom, so a row that grows or
+            // a narrower column (a thread opens) moves what is above; while the person reads
+            // further up it holds the top, so older messages paged in above move nothing in view.
+            .scrollPosition(id: $position, anchor: stick ? .bottom : .top)
             .defaultScrollAnchor(thread ? .top : .bottom)
             .modifier(FollowsPerson(stick: $stick))
+            .modifier(KeepsBottom(on: stick && !conv.hasNewer))
             .animation(.snappy(duration: 0.22), value: conv.messages.last?.key)
             .animation(.easeOut(duration: 0.2), value: loading)
+            // Only the changes above move the rows. Anything else that comes with an animation
+            // (a change of width, of what is around the list) lays them out at once, else every
+            // row re-wraps in motion, fades its text and pulls the list off its place.
+            .transaction { $0.animation = nil }
             .onChange(of: conv.scroll) { _, target in jump(proxy, target) }
+            // What is held changes with the side: the place at the bottom, or, from the next scroll
+            // on, the message at the top (none until then, so nothing is moved to the top).
+            .onChange(of: stick) { _, now in position = now ? "bottom" : nil }
             .onChange(of: conv.messages.last?.key) { _, last in
                 if (atBottom || stick) && !conv.hasNewer {
                     seen = last
@@ -543,9 +553,17 @@ struct MessageList: View {
 
     private func follow(_ proxy: ScrollViewProxy) {
         guard stick && !conv.hasNewer else { return }
-        // Lazy rows settle their height a frame or two after they appear; scroll once they have.
-        for delay in [0.0, 0.08, 0.25, 0.6] {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { proxy.scrollTo("bottom", anchor: .bottom) }
+        proxy.scrollTo("bottom", anchor: .bottom)
+        // Lazy rows settle their height a frame or two after they appear; scroll again once they
+        // have. A newer call starts over, so a stream of changes ends in one settling, not in late
+        // moves left over from each of them.
+        settling?.cancel()
+        settling = Task { @MainActor in
+            for wait in [80, 170, 350] {
+                try? await Task.sleep(for: .milliseconds(wait))
+                if Task.isCancelled { return }
+                proxy.scrollTo("bottom", anchor: .bottom)
+            }
         }
     }
 
@@ -566,7 +584,9 @@ struct MessageList: View {
                 withAnimation(.snappy) { proxy.scrollTo(key, anchor: .center) }
             } else {
                 stick = true
-                proxy.scrollTo("bottom", anchor: .bottom)
+                // The conversation opens at its newest message already; a scroll on top of that
+                // lands by estimated row heights and moves it away again. A thread opens at its top.
+                if thread || !atBottom { proxy.scrollTo("bottom", anchor: .bottom) }
             }
         }
     }
@@ -717,9 +737,8 @@ struct MessageRow: View, Equatable {
                     .transition(Motion.pop(0.96, anchor: .topTrailing))
             }
         }
-        .onHover { inside in
-            withAnimation(inside ? .easeOut(duration: 0.14).delay(0.05) : .easeOut(duration: 0.1)) { hover = inside }
-        }
+        .animation(hover ? .easeOut(duration: 0.14).delay(0.05) : .easeOut(duration: 0.1), value: hover)
+        .onHover { hover = $0 }
         .opacity(sending ? 0.55 : 1)
         .animation(.easeOut(duration: 0.3), value: sending)
         .help(message.when)
@@ -1051,7 +1070,8 @@ struct ImagePreview: View {
         .brightness(hover ? -0.04 : 0)
         .shadow(color: .black.opacity(hover ? 0.12 : 0), radius: 8, y: 3)
         .animation(.easeOut(duration: 0.22), value: image != nil)
-        .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hover = inside } }
+        .animation(.easeOut(duration: 0.12), value: hover)
+        .onHover { hover = $0 }
         .help(name)
     }
 }
