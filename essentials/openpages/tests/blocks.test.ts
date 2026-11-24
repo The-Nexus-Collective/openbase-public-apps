@@ -19,6 +19,17 @@ const shape = (blocks: Block[]): unknown => blocks.map((b) => ({ type: b.type, p
 const text = (value: string, styles: Record<string, boolean> = {}): Inline => ({ type: 'text', text: value, styles })
 
 describe('blocks and markdown', () => {
+  it('keeps a mention of a person through markdown and back, and reads a bad one as text', () => {
+    const person = '0e5a7000-0000-4000-8000-000000000004'
+    const md = `Ask @[Ola Nordmann](person:${person}) about the *keys*.`
+    const [block] = fromMarkdown(md).blocks
+    expect(block?.content).toEqual([text('Ask '), { type: 'personMention', props: { id: person, label: 'Ola Nordmann' } }, text(' about the '), text('keys', { italic: true }), text('.')])
+    expect(stable(md)).toBe(md)
+    expect(toMarkdown([{ id: 'b1', type: 'paragraph', props: {}, content: [{ type: 'personMention', props: { id: person, label: 'A *bold* name' } }], children: [] }])).toBe(`@[A \\*bold\\* name](person:${person})`)
+    const read = parseEnvelope(JSON.stringify({ v: 1, blocks: [{ id: 'b1', type: 'paragraph', props: {}, content: [{ type: 'personMention', props: { id: 'not-an-id', label: 'Kari' } }, { type: 'personMention', props: { id: person.toUpperCase(), label: 'Ola' } }], children: [] }], provenance: {} }))
+    expect(read?.blocks[0]?.content).toEqual([text('@Kari'), { type: 'personMention', props: { id: person, label: 'Ola' } }])
+  })
+
   it('keeps every kind of block through markdown and back', () => {
     const page = [
       '# Depot',

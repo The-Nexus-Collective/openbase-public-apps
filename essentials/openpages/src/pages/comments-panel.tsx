@@ -1,0 +1,157 @@
+import { useState } from 'react'
+import { useAction } from '@openbase/app-sdk/react'
+import { Banner, Button, Conversation, EmptyState, SegmentedControl, Stack, type ConversationMessage } from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import type { CommentsResult } from '../../server/index'
+import { fill, type Strings } from '../i18n'
+
+type Comment = CommentsResult['comments'][number]
+export type Anchor = { block: string; quote: string }
+
+const HEIGHT = 520
+
+export function threadCounts(comments: Comment[]): { block: string; count: number }[] {
+  const open = new Map<string, number>()
+  for (const c of comments) if (!c.thread && c.block && !c.resolved) open.set(c.block, (open.get(c.block) ?? 0) + 1)
+  return [...open].map(([block, count]) => ({ block, count }))
+}
+
+export function CommentsPanel(props: {
+  t: Strings
+  page: string
+  active: boolean
+  comments: Comment[]
+  refresh: () => Promise<unknown>
+  run: (call: () => Promise<unknown>) => Promise<void>
+  confirm: (input: { text: string; confirm: string; danger?: boolean; run: () => Promise<unknown> }) => void
+  anchor: Anchor | null
+  onAnchorDone: () => void
+  thread: string | null
+  onThread: (id: string | null) => void
+  onShow: (block: string) => void
+}) {
+  const { t, comments, active, run, refresh } = props
+  const [tab, setTab] = useState<'open' | 'resolved'>('open')
+  const [editing, setEditing] = useState<string | undefined>(undefined)
+  const add = useAction(app, 'addComment')
+  const edit = useAction(app, 'editComment')
+  const remove = useAction(app, 'removeComment')
+  const resolve = useAction(app, 'resolveThread')
+
+  const replies = new Map<string, Comment[]>()
+  for (const c of comments) if (c.thread) replies.set(c.thread, [...(replies.get(c.thread) ?? []), c])
+  const roots = comments.filter((c) => !c.thread)
+  const head = props.thread ? (roots.find((c) => c.id === props.thread) ?? null) : null
+
+  const done = (call: () => Promise<unknown>) => run(async () => {
+    await call()
+    await refresh()
+  })
+
+  const message = (c: Comment, root: boolean): ConversationMessage => {
+    const answers = replies.get(c.id) ?? []
+    return {
+      id: c.id,
+      at: c.at,
+      author: c.author ? { person: c.author } : { name: t.someone },
+      text: root && c.quote && !head ? `> ${c.quote.replace(/\n/g, ' ')}\n\n${c.text}` : c.text,
+      mine: c.mine,
+      edited: c.edited,
+      ...(root && !head ? { thread: { count: answers.length, ...(answers.length ? { lastAt: answers.at(-1)!.at, people: [...new Set(answers.map((a) => a.author).filter((a): a is string => Boolean(a)))].reverse() } : {}) } } : {}),
+      ...(c.resolved ? { badges: [{ icon: 'check' as const, label: t.resolvedThreads }] } : c.block ? { badges: [{ icon: 'message' as const, label: t.onBlockShort }] } : {}),
+      menu: [
+        ...(root && c.block ? [{ id: 'show', label: t.showInPage, icon: 'search' as const }] : []),
+        ...(root && c.resolvable && active ? [c.resolved ? { id: 'reopen', label: t.reopen, icon: 'restore' as const } : { id: 'resolve', label: t.resolve, icon: 'check' as const }] : []),
+        ...(c.mine && active ? [{ id: 'edit', label: t.edit, icon: 'edit' as const }] : []),
+        ...(c.removable ? [{ id: 'delete', label: t.removeComment, icon: 'trash' as const, tone: 'danger' as const }] : []),
+      ],
+    }
+  }
+
+  const onMenu = ({ messageId, actionId }: { messageId: string; actionId: string }) => {
+    const c = comments.find((x) => x.id === messageId)
+    if (!c) return
+    if (actionId === 'show' && c.block) props.onShow(c.block)
+    if (actionId === 'resolve' || actionId === 'reopen') {
+      void done(() => resolve.run({ id: c.id, resolved: actionId === 'resolve' }))
+      if (actionId === 'resolve' && head?.id === c.id) props.onThread(null)
+    }
+    if (actionId === 'edit') setEditing(messageId)
+    if (actionId === 'delete') {
+      props.confirm({
+        text: !c.thread && (replies.get(c.id) ?? []).length ? t.removeThreadConfirm : t.removeCommentConfirm,
+        confirm: t.removeComment,
+        danger: true,
+        run: async () => {
+          await done(() => remove.run({ id: messageId }))
+          if (head?.id === messageId) props.onThread(null)
+        },
+      })
+    }
+  }
+
+  const common = {
+    label: t.comments,
+    height: HEIGHT,
+    mentions: true,
+    editing,
+    onMessageMenu: onMenu,
+    onEdit: ({ messageId, value }: { messageId: string; value: string }) => {
+      setEditing(undefined)
+      void done(() => edit.run({ id: messageId, text: value }))
+    },
+    onEditCancel: () => setEditing(undefined),
+  }
+
+  if (head) {
+    return (
+      <Stack gap="sm">
+        <Button icon="back" variant="ghost" onPress={() => props.onThread(null)}>
+          {t.backToThreads}
+        </Button>
+        {head.quote ? <Banner tone="info">{fill(t.onBlock, { quote: head.quote })}</Banner> : null}
+        <Conversation
+          {...common}
+          head={message(head, true)}
+          messages={(replies.get(head.id) ?? []).map((c) => message(c, false))}
+          placeholder={t.replyPlaceholder}
+          composer={props.active}
+          draftKey={`reply:${head.id}`}
+          onSend={({ value }) => void done(() => add.run({ page: props.page, text: value, thread: head.id }))}
+        />
+      </Stack>
+    )
+  }
+
+  const shown = roots.filter((c) => (tab === 'resolved' ? c.resolved : !c.resolved))
+  const anchor = props.anchor
+  return (
+    <Stack gap="sm">
+      <SegmentedControl
+        label={t.comments}
+        value={tab}
+        options={[
+          { value: 'open', label: t.openThreads },
+          { value: 'resolved', label: t.resolvedThreads },
+        ]}
+        onChange={(v) => setTab(v === 'resolved' ? 'resolved' : 'open')}
+      />
+      {anchor ? <Banner tone="info">{anchor.quote ? fill(t.onBlock, { quote: anchor.quote }) : t.onBlockShort}</Banner> : null}
+      {!shown.length && !anchor ? <EmptyState icon="message" title={tab === 'resolved' ? t.noResolved : t.noThreads} /> : null}
+      <Conversation
+        {...common}
+        messages={shown.map((c) => message(c, true))}
+        threads
+        placeholder={anchor ? t.threadPlaceholder : t.commentPlaceholder}
+        composer={props.active && tab === 'open'}
+        draftKey={anchor ? `block:${anchor.block}` : `page:${props.page}`}
+        onOpenThread={(messageId) => props.onThread(messageId)}
+        onSend={({ value }) => {
+          const at = anchor
+          void done(() => add.run({ page: props.page, text: value, ...(at ? { block: at.block, quote: at.quote } : {}) }))
+          if (at) props.onAnchorDone()
+        }}
+      />
+    </Stack>
+  )
+}

@@ -1,10 +1,53 @@
+import type { Block } from '../shared/blocks/types'
+import { readEnvelope } from './content'
 import { forbidden, notFound, pageById, refused, type Ctx, type PageState } from './engine'
 
 const LIST_MAX = 500
 const MENTIONS_MAX = 20
 const MENTION = /@\[[^\]\n]{0,200}\]\(person:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/gi
 
-export type CommentView = { id: string; author: string | null; text: string; at: string; edited: boolean; mine: boolean; removable: boolean }
+export type CommentView = {
+  id: string
+  author: string | null
+  text: string
+  at: string
+  edited: boolean
+  mine: boolean
+  removable: boolean
+  block: string | null
+  quote: string | null
+  thread: string | null
+  resolved: boolean
+  resolvedBy: string | null
+  resolvable: boolean
+}
+
+const BLOCK = /^[A-Za-z0-9_-]{1,64}$/
+const QUOTE_MAX = 300
+const REMOVED_BATCH = 500
+const REMOVED_ROUNDS = 40
+
+const words = (text: string) => text.replace(/\s+/g, ' ').trim()
+
+function blockText(blocks: Block[], id: string): string | null {
+  for (const b of blocks) {
+    if (b.id === id) {
+      const inline = Array.isArray(b.content) ? b.content : b.content ? b.content.rows.flatMap((r) => r.cells.flatMap((c) => c.content)) : []
+      return words(inline.map((n) => (n.type === 'text' ? n.text : n.type === 'link' ? n.content.map((c) => c.text).join('') : n.props.label)).join(''))
+    }
+    const inside = blockText(b.children, id)
+    if (inside !== null) return inside
+  }
+  return null
+}
+
+async function quoteOf(ctx: Ctx, page: PageState, block: string, given: string | null | undefined): Promise<string | null> {
+  const envelope = await readEnvelope(ctx.files, page.content?.id)
+  const text = envelope ? blockText(envelope.blocks, block) : null
+  if (!text) return null
+  const wanted = words(given ?? '')
+  return (wanted && text.includes(wanted) ? wanted : text).slice(0, QUOTE_MAX) || null
+}
 
 export const mentionsIn = (text: string): string[] => [...new Set([...text.matchAll(MENTION)].map((m) => m[1]!.toLowerCase()))].slice(0, MENTIONS_MAX)
 
@@ -52,20 +95,60 @@ export async function listComments(ctx: Ctx, pageId: string): Promise<{ comments
   return {
     comments: rows.slice(0, LIST_MAX).map((c) => {
       const mine = c.author === ctx.user.id
-      return { id: c.id, author: c.author ?? null, text: c.text, at: c.createdAt, edited: c.edited === true, mine, removable: mine || writes }
+      const root = !c.thread
+      return {
+        id: c.id,
+        author: c.author ?? null,
+        text: c.text,
+        at: c.createdAt,
+        edited: c.edited === true,
+        mine,
+        removable: mine || writes,
+        block: c.block ?? null,
+        quote: c.quote ?? null,
+        thread: c.thread ?? null,
+        resolved: root && c.resolved === true,
+        resolvedBy: root ? (c.resolvedBy ?? null) : null,
+        resolvable: root && (mine || writes),
+      }
     }),
     truncated: rows.length > LIST_MAX,
   }
 }
 
-export async function addComment(ctx: Ctx, input: { page: string; text: string }): Promise<{ id: string }> {
+async function rootOf(ctx: Ctx, id: string, page: string) {
+  const root = await ctx.db.collection('comments').get(id)
+  if (!root || root.page !== page) throw notFound('Thread')
+  if (root.thread) throw refused('not_a_thread', 'Reply to the first comment of a thread')
+  return root
+}
+
+export async function addComment(ctx: Ctx, input: { page: string; text: string; block?: string | null; quote?: string | null; thread?: string | null }): Promise<{ id: string }> {
   const page = await readable(ctx, input.page)
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page takes no comments')
   const text = cleanText(input.text)
   const mentions = await members(ctx, mentionsIn(text))
-  const made = await ctx.db.collection('comments').insert({ page: page.id, author: ctx.user.id, text, mentions, edited: false })
+  const root = input.thread ? await rootOf(ctx, input.thread, page.id) : null
+  const block = root ? (root.block ?? null) : input.block?.trim() || null
+  if (block && !BLOCK.test(block)) throw refused('bad_block', 'A thread names a block of the page by its id')
+  const quote = !root && block ? await quoteOf(ctx, page, block, input.quote) : null
+  const made = await ctx.db.collection('comments').insert({ page: page.id, author: ctx.user.id, text, mentions, edited: false, block, quote, thread: root?.id ?? null })
   await tell(ctx, page, made.id, mentions, text)
   return { id: made.id }
+}
+
+export async function resolveThread(ctx: Ctx, input: { id: string; resolved: boolean }): Promise<{ id: string; resolved: boolean }> {
+  const root = await ctx.db.collection('comments').get(input.id)
+  if (!root) throw notFound('Thread')
+  if (root.thread) throw refused('not_a_thread', 'Only a thread is resolved, through its first comment')
+  const page = await readable(ctx, root.page)
+  if (page.status !== 'active') throw refused('page_archived', 'Comments on a deleted page stay as they are')
+  if (root.author !== ctx.user.id && !(await ctx.db.collection('pages').can(page.id)).write) {
+    throw forbidden('Only the person who started a thread, or someone who may change the page, resolves it')
+  }
+  if ((root.resolved === true) === input.resolved) return { id: root.id, resolved: input.resolved }
+  await ctx.db.collection('comments').update(root.id, { resolved: input.resolved, resolvedBy: input.resolved ? ctx.user.id : null }, { expectedVersion: root.version })
+  return { id: root.id, resolved: input.resolved }
 }
 
 export async function editComment(ctx: Ctx, input: { id: string; text: string }): Promise<{ id: string }> {
@@ -84,8 +167,20 @@ export async function editComment(ctx: Ctx, input: { id: string; text: string })
 export async function removeComment(ctx: Ctx, id: string): Promise<{ id: string; removed: true }> {
   const comment = await ctx.db.collection('comments').get(id)
   if (!comment) throw notFound('Comment')
-  if (comment.author !== ctx.user.id && !(await ctx.db.collection('pages').can(comment.page)).write) {
+  const writes = (await ctx.db.collection('pages').can(comment.page)).write
+  if (comment.author !== ctx.user.id && !writes) {
     throw forbidden('Only the person who wrote a comment, or someone who may change the page, removes it')
+  }
+  if (!comment.thread) {
+    const col = ctx.db.collection('comments')
+    if (!writes && (await col.count({ thread: comment.id })) !== (await col.count({ thread: comment.id, author: ctx.user.id }))) {
+      throw forbidden('A thread others answered is removed by someone who may change the page')
+    }
+    for (let round = 0; round < REMOVED_ROUNDS; round++) {
+      const replies = await col.list({ where: { thread: comment.id }, limit: REMOVED_BATCH })
+      for (const reply of replies) await col.delete(reply.id)
+      if (replies.length < REMOVED_BATCH) break
+    }
   }
   await ctx.db.collection('comments').delete(comment.id)
   return { id: comment.id, removed: true }

@@ -406,3 +406,48 @@
   padding: 6px 12px;
   color: var(--ob-muted-foreground, inherit);
 }
+
+.page {
+  position: relative;
+}
+
+.thread-mark {
+  position: absolute;
+  right: 4px;
+  z-index: 2;
+  border: 1px solid var(--bn-colors-border, #d4d4d8);
+  border-radius: 999px;
+  background: var(--bn-colors-editor-background, #fff);
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+
+.block-focus > .bn-block {
+  border-radius: 4px;
+  background: rgba(250, 204, 21, 0.25);
+  transition: background 0.3s;
+}
+
+.person-mention {
+  border-radius: 4px;
+  background: rgba(37, 99, 235, 0.1);
+  color: #2563eb;
+  padding: 0 2px;
+}
+
+.block-comment {
+  position: absolute;
+  right: 56px;
+  z-index: 2;
+  border: 1px solid var(--bn-colors-border, #d4d4d8);
+  border-radius: 999px;
+  background: var(--bn-colors-editor-background, #fff);
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+  padding: 3px 7px;
+  cursor: pointer;
+}

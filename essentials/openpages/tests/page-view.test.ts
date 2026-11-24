@@ -77,6 +77,8 @@ vi.mock('@openbase/app-sdk/react', async () => {
       return { data, loading: false, refreshing: false, error, refresh }
     },
     useClient: () => client,
+    usePeople: () => ({ people: [], byId: new Map(), name: () => '', loading: false, error: null }),
+    usePresence: () => ({ here: [], typing: [], setTyping: () => {} }),
     useMe: () => (h.visitor ? { user: { id: 'visitor', role: 'visitor' }, env: 'live', access: null } : { user: { id: 'p1', role: 'member' }, env: 'live', access: null }),
   }
 })
@@ -89,6 +91,7 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     ({ children }: { children?: unknown }) =>
       e('div', { 'data-el': tag }, children as never)
   return {
+    Avatar: () => null,
     Badge: box('badge'),
     Banner: box('banner'),
     Breadcrumbs: () => null,
@@ -126,10 +129,12 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     PeopleField: () => null,
     RichText: ({ value }: any) => e('div', { 'data-rich': '1' }, value),
     Section: box('section'),
+    SegmentedControl: () => null,
     Select: () => null,
     Stack: box('stack'),
     TeamField: () => null,
     Text: box('text'),
+    Tooltip: box('tooltip'),
     TextField: () => null,
     useNavigate: () => (to: string) => {
       h.navigations.push(to)

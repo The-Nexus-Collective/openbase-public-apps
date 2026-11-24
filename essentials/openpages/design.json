@@ -455,6 +455,34 @@
         "edited": {
           "type": "boolean",
           "label": "Edited"
+        },
+        "block": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Block",
+          "description": "The block of the page a thread is about; empty for a comment on the whole page."
+        },
+        "quote": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Quoted text",
+          "description": "The words of the block the thread was started on, as they read then."
+        },
+        "thread": {
+          "type": "ref",
+          "collection": "comments",
+          "onDelete": "nullify",
+          "label": "Reply to",
+          "description": "The first comment of the thread this one answers; empty on a thread's first comment."
+        },
+        "resolved": {
+          "type": "boolean",
+          "label": "Resolved",
+          "description": "On a thread's first comment: the thread is settled and leaves the open ones."
+        },
+        "resolvedBy": {
+          "type": "person",
+          "label": "Resolved by"
         }
       }
     },
@@ -1117,6 +1145,170 @@
           "label": "Relation 4"
         }
       }
+    },
+    "follows": {
+      "label": "Followed pages",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "unique": [
+        [
+          "person",
+          "page"
+        ]
+      ],
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "on": {
+          "type": "boolean",
+          "required": true,
+          "label": "Following",
+          "description": "False once the person stopped following, so writing or commenting does not make them follow again."
+        }
+      }
+    },
+    "changes": {
+      "label": "Changes waiting to be told",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "page"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "unique": [
+        [
+          "page"
+        ]
+      ],
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "editors": {
+          "type": "people",
+          "label": "Changed by",
+          "description": "Waiting to be told; empty once the followers were told."
+        },
+        "due": {
+          "type": "datetime",
+          "label": "Told at",
+          "description": "When the followers are told about the waiting changes."
+        },
+        "toldAt": {
+          "type": "datetime",
+          "label": "Last told",
+          "description": "When the followers were last told; the next notice waits half an hour from it."
+        }
+      }
+    },
+    "edits": {
+      "label": "Changes of pages",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "page"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "unique": [
+        [
+          "page",
+          "by",
+          "hour"
+        ]
+      ],
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "by": {
+          "type": "person",
+          "label": "Changed by"
+        },
+        "hour": {
+          "type": "string",
+          "required": true,
+          "maxLength": 13,
+          "label": "Hour",
+          "description": "The hour of the changes, as YYYY-MM-DDTHH in UTC: one record per person and hour."
+        },
+        "at": {
+          "type": "datetime",
+          "required": true,
+          "label": "Last change"
+        }
+      }
+    },
+    "mentions": {
+      "label": "Mentions told",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "unique": [
+        [
+          "page",
+          "person"
+        ]
+      ],
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        }
+      }
     }
   },
   "actions": {
@@ -1202,7 +1394,7 @@
     },
     "addComment": {
       "effect": "write",
-      "description": "Comments on a page the person may read; people mentioned are told if they may read the page."
+      "description": "Comments on a page the person may read, on the whole page, on one block of it with the words it is about, or as an answer in a thread; people mentioned are told if they may read the page, and its followers are told quietly."
     },
     "editComment": {
       "effect": "write",
@@ -1307,6 +1499,18 @@
     "setCells": {
       "effect": "write",
       "description": "Sets several property values of one row at once, all or none, e.g. when a row moves in a calendar or timeline."
+    },
+    "resolveThread": {
+      "effect": "write",
+      "description": "Resolves a thread or opens it again; the person who started it or someone who may change the page does."
+    },
+    "follow": {
+      "effect": "write",
+      "description": "Follows a page the person may read, or stops following it."
+    },
+    "updates": {
+      "effect": "read",
+      "description": "Recent changes and comments on the pages the person follows and may still read."
     }
   },
   "rules": [
@@ -1682,6 +1886,71 @@
       "enforcedBy": [
         "databasePreviews",
         "pages.content"
+      ]
+    },
+    {
+      "id": "R53",
+      "text": "A thread starts on one block of a page, keeping words of that block as it was saved, and is answered by replies that sit under its first comment only; an answer opens a resolved thread again; the person who started it or someone who may change the page resolves it or opens it again; a thread others answered is removed only by someone who may change the page, with all its replies.",
+      "enforcedBy": [
+        "addComment",
+        "resolveThread",
+        "removeComment",
+        "comments.thread",
+        "comments.block"
+      ]
+    },
+    {
+      "id": "R54",
+      "text": "People mentioned in the text of a page are told once per page, when a person writes the mention, if they are members and may read the page; a mention inside code does not count, nobody is told about mentioning themselves, and writing the text again or restoring an older version tells nobody twice; the page itself is not changed by telling them.",
+      "enforcedBy": [
+        "mentions.person",
+        "editPage",
+        "revertPage"
+      ]
+    },
+    {
+      "id": "R55",
+      "text": "Making a page, writing it in the editor, editing, renaming or restoring a version of it, or commenting on it follows it, unless the person stopped following it; moving, deleting, bringing back a deleted page and changing its look or options do not; a person follows only pages they may read and sees only their own follows.",
+      "enforcedBy": [
+        "follow",
+        "follows.access",
+        "follows.on",
+        "createPage",
+        "importPage",
+        "duplicatePage",
+        "editPage",
+        "renamePage",
+        "revertPage",
+        "addComment"
+      ]
+    },
+    {
+      "id": "R56",
+      "text": "Followers are told quietly about comments on a page, except its author and the people it mentions; about changes at most once per page in half an hour, each of them about the others who changed it, never about their own changes.",
+      "enforcedBy": [
+        "addComment",
+        "editPage",
+        "renamePage",
+        "changes.editors",
+        "changes.toldAt"
+      ]
+    },
+    {
+      "id": "R57",
+      "text": "Updates list changes and comments by others on the followed pages the person may still read, newest first.",
+      "enforcedBy": [
+        "updates",
+        "edits.access"
+      ]
+    },
+    {
+      "id": "R58",
+      "text": "Comments, follows, waiting notices and told mentions change only through the app's actions; nobody writes them directly, nor signs a comment or resolves a thread in someone else's name.",
+      "enforcedBy": [
+        "comments.writes",
+        "follows.writes",
+        "changes.writes",
+        "mentions.writes"
       ]
     }
   ],
@@ -2725,6 +2994,103 @@
       "given": "a page holding a database, and a private page holding another",
       "when": "a colleague and someone else read the databases inside them",
       "then": "the colleague gets the database with its columns and rows as text, and someone who may not read the private page gets nothing"
+    },
+    {
+      "id": "S123",
+      "rule": "R53",
+      "covers": [
+        "addComment",
+        "resolveThread",
+        "comments"
+      ],
+      "expect": "allowed",
+      "given": "a page with two paragraphs shared with a colleague to view",
+      "when": "the colleague starts threads on both paragraphs, one with words the page never said, and on a block the page does not have; the owner answers, both resolve and reopen; a resolved thread gets an answer",
+      "then": "each thread keeps words of its block (the whole block when the words are not in it, none for a block the page does not have), the answer sits under it and opens it again; someone else's thread is not resolved by a viewer"
+    },
+    {
+      "id": "S124",
+      "rule": "R53",
+      "covers": [
+        "removeComment"
+      ],
+      "expect": "refused",
+      "given": "a thread a viewer started that the owner answered",
+      "when": "the viewer removes the thread, then the owner does",
+      "then": "the viewer is refused and the owner removes the thread with its answers"
+    },
+    {
+      "id": "S125",
+      "rule": "R54",
+      "covers": [
+        "editPage",
+        "revertPage"
+      ],
+      "expect": "allowed",
+      "given": "a page a colleague may change",
+      "when": "the colleague mentions the owner and a non-member, writes the mention again, removes it and adds it back; the owner mentions the colleague inside code, then in text, removes it and restores that version",
+      "then": "the owner is told once and the page is not changed by it; the colleague is told once, not for the code, and not again after the restore"
+    },
+    {
+      "id": "S126",
+      "rule": "R55",
+      "covers": [
+        "follow",
+        "pageView",
+        "createPage",
+        "renamePage",
+        "archivePage",
+        "restorePage",
+        "setPageLook"
+      ],
+      "expect": "refused",
+      "given": "a page with a page inside, a colleague may change",
+      "when": "the owner makes them, the colleague deletes and brings back the page and sets its icon, then comments, stops following, comments and renames it, and someone without access follows it",
+      "then": "the owner follows both, the colleague follows nothing until the comment, the choice to stop stays, and the stranger is refused"
+    },
+    {
+      "id": "S127",
+      "rule": "R56",
+      "covers": [
+        "addComment"
+      ],
+      "expect": "allowed",
+      "given": "a page a colleague follows",
+      "when": "the owner comments, then comments mentioning the colleague",
+      "then": "the colleague is told quietly about the first and once, as a mention, about the second; the owner is not told"
+    },
+    {
+      "id": "S128",
+      "rule": "R56",
+      "covers": [
+        "editPage"
+      ],
+      "expect": "allowed",
+      "given": "a page the owner follows and a colleague may change",
+      "when": "the colleague changes it twice and the followers are told twice; then both change it and the followers are told",
+      "then": "the owner is told once about the colleague's two changes; afterwards the owner is told about the colleague and the colleague about the owner, never about themselves"
+    },
+    {
+      "id": "S129",
+      "rule": "R57",
+      "covers": [
+        "updates"
+      ],
+      "expect": "refused",
+      "given": "a page a colleague follows",
+      "when": "the owner changes and comments on it and the colleague comments too, then the owner stops sharing it",
+      "then": "the colleague's updates list the owner's change and comment and not their own, and nothing of the page once it is no longer shared"
+    },
+    {
+      "id": "S130",
+      "rule": "R58",
+      "covers": [
+        "addComment"
+      ],
+      "expect": "refused",
+      "given": "a comment on a page a colleague may change",
+      "when": "people write comments, follows, waiting notices and told mentions directly, sign a comment as someone else or resolve it in another's name",
+      "then": "every direct write is refused and the comment keeps its author"
     }
   ],
   "answers": {},

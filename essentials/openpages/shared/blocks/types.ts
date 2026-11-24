@@ -2,7 +2,8 @@ export type Styles = Record<string, boolean | string>
 export type StyledText = { type: 'text'; text: string; styles: Styles }
 export type Link = { type: 'link'; href: string; content: StyledText[] }
 export type PageMention = { type: 'pageMention'; props: { slug: string; label: string } }
-export type Inline = StyledText | Link | PageMention
+export type PersonMention = { type: 'personMention'; props: { id: string; label: string } }
+export type Inline = StyledText | Link | PageMention | PersonMention
 
 export type TableCell = { type: 'tableCell'; content: Inline[]; props: Props }
 export type TableContent = { type: 'tableContent'; headerRows?: number; columnWidths?: (number | null)[]; rows: { cells: TableCell[] }[] }

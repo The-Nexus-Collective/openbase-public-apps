@@ -126,6 +126,7 @@ export const assets = defineCollection({
 export const comments = defineCollection({
   label: 'Comments',
   classification: 'internal',
+  writes: 'actions',
   access: { owner: 'author', read: ['owner'], write: ['owner'], inherit: ['page'] },
   fields: {
     page: f.ref('pages', { required: true, label: 'Page' }),
@@ -133,6 +134,11 @@ export const comments = defineCollection({
     text: f.text({ required: true, maxLength: 4_000, label: 'Text', description: 'Markdown; mentions are written as @[Name](person:id).' }),
     mentions: f.people({ label: 'Mentioned' }),
     edited: f.boolean({ label: 'Edited' }),
+    block: f.string({ maxLength: 64, label: 'Block', description: 'The block of the page a thread is about; empty for a comment on the whole page.' }),
+    quote: f.string({ maxLength: 300, label: 'Quoted text', description: 'The words of the block the thread was started on, as they read then.' }),
+    thread: f.ref('comments', { onDelete: 'nullify', label: 'Reply to', description: 'The first comment of the thread this one answers; empty on a thread\'s first comment.' }),
+    resolved: f.boolean({ label: 'Resolved', description: 'On a thread\'s first comment: the thread is settled and leaves the open ones.' }),
+    resolvedBy: f.person({ label: 'Resolved by' }),
   },
 })
 
@@ -162,6 +168,63 @@ export const visits = defineCollection({
   },
 })
 
+
+/** The pages a person follows: told, quietly, when someone else comments on them or changes them. Only that person sees them. */
+export const follows = defineCollection({
+  label: 'Followed pages',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  unique: [['person', 'page']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    person: f.person({ required: true, label: 'Person' }),
+    on: f.boolean({ required: true, label: 'Following', description: 'False once the person stopped following, so writing or commenting does not make them follow again.' }),
+  },
+})
+
+/** People who changed a page since its followers were last told, and when they are told next; the app keeps one per page. */
+export const changes = defineCollection({
+  label: 'Changes waiting to be told',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
+  unique: [['page']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    editors: f.people({ label: 'Changed by', description: 'Waiting to be told; empty once the followers were told.' }),
+    due: f.datetime({ label: 'Told at', description: 'When the followers are told about the waiting changes.' }),
+    toldAt: f.datetime({ label: 'Last told', description: 'When the followers were last told; the next notice waits half an hour from it.' }),
+  },
+})
+
+/** The people a page mentions who were told about it; each is told once per page. */
+export const mentions = defineCollection({
+  label: 'Mentions told',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'] },
+  unique: [['page', 'person']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    person: f.person({ required: true, label: 'Person' }),
+  },
+})
+
+/** Who changed a page within an hour, for the updates of the people following it; whoever reads the page reads them. */
+export const edits = defineCollection({
+  label: 'Changes of pages',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
+  unique: [['page', 'by', 'hour']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    by: f.person({ label: 'Changed by' }),
+    hour: f.string({ required: true, maxLength: 13, label: 'Hour', description: 'The hour of the changes, as YYYY-MM-DDTHH in UTC: one record per person and hour.' }),
+    at: f.datetime({ required: true, label: 'Last change' }),
+  },
+})
 
 /** One row of a database: its title, place and property values except relations, in typed slots the database's schema names; whoever reads the row reads them. */
 export const cells = defineCollection({
@@ -307,5 +370,5 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, cells, relationCells, views },
+  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, edits, cells, relationCells, views },
 })

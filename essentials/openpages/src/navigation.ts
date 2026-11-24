@@ -106,7 +106,7 @@ export function useNavigation(): AppNavigation | null {
     ...(tree.own ? [{ id: 'private', title: t.privateSpace, collapsible: true, movable: true, items: items(own), add: { title: t.newPage, path: `/pages/${tree.own}` } }] : []),
     ...(shared.length ? [{ id: 'shared', title: t.sharedWithMe, collapsible: true, items: items(shared) }] : []),
   ]
-  return { sections, items: [{ title: t.deletedPages, path: '/deleted', icon: 'trash' }], page: '/' }
+  return { sections, items: [{ title: t.updates, path: '/updates', icon: 'bell' }, { title: t.deletedPages, path: '/deleted', icon: 'trash' }], page: '/' }
 }
 
 async function attempt(call: () => Promise<unknown>, done?: string): Promise<void> {

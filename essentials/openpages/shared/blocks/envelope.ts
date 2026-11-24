@@ -13,6 +13,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/
 const SLUG = /^[a-z0-9-]{1,80}$/
+const PERSON = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const UNPAIRED = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
 
 class Unreadable extends Error {}
@@ -62,6 +63,12 @@ function inlineOf(v: unknown): Inline[] {
     if (node.type === 'link' && typeof node.href === 'string') {
       const content = typeof node.content === 'string' ? [{ type: 'text' as const, text: clean(node.content), styles: {} }] : capped<unknown>(node.content, MAX_INLINE).flatMap((n) => textOf(n) ?? [])
       return [{ type: 'link', href: clean(node.href), content }]
+    }
+    if (node.type === 'personMention') {
+      const props = propsOf(node.props)
+      const label = cleanLabel(typeof props.label === 'string' ? props.label : '')
+      if (typeof props.id === 'string' && PERSON.test(props.id)) return [{ type: 'personMention', props: { id: props.id.toLowerCase(), label } }]
+      return label ? [{ type: 'text', text: `@${label}`, styles: {} }] : []
     }
     if (node.type !== 'pageMention') return []
     const props = propsOf(node.props)

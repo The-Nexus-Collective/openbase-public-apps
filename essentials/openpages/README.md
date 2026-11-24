@@ -20,6 +20,11 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `assets` | Pictures and files people placed on a page in the editor | whoever reads the page |
 | `favorites` | The pages a person keeps at hand, in their order | that person only |
 | `visits` | When a person last opened a page, for their recent pages | that person only |
+| `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote`), answers in a thread (`thread`), whether a thread is resolved and by whom | whoever reads the page |
+| `follows` | The pages a person follows, and the ones they stopped following (`on: false`) | that person only |
+| `changes` | One per page: who changed it since its followers were last told, when they are told next (`due`) and when they were last told (`toldAt`) | the app only |
+| `mentions` | The people a page mentions who were told about it, so each is told once per page | the app only |
+| `edits` | Who changed a page within an hour, for the updates of the people following it; kept 90 days | whoever reads the page |
 | `cells` | One row of a database: its title, icon, status and position (kept in step with the row page) and its property values in typed slots | whoever reads the row, and share-link readers of a shared database (no people) |
 | `relationCells` | The relations of one row of a database, kept apart so share links never reach them | whoever reads the row |
 | `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`) | whoever reads the database |
@@ -34,7 +39,7 @@ platform allows whoever may change the page.
   `{ id, type, props, content, children }`, the shape of the BlockNote editor;
   `provenance` keeps source markers a block carries.
 - `pages.body` is the same text as markdown, for search and the assistant. `shared/blocks/markdown.ts` converts both ways: GFM, a
-  `<details>` toggle, `[[slug|label]]` page mentions, `file:<id>` images and
+  `<details>` toggle, `[[slug|label]]` page mentions, `@[Name](person:<id>)` person mentions, `file:<id>` images and
   files, and the `<!-- contrib:<id> -->` source markers.
 - A change through the app writes the file and the body in one update and
   keeps the body as it was handed in. Blocks the change did not touch keep
@@ -232,6 +237,28 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   says: checkboxes, numbers in their currency, addresses, date ranges and
   relations picked by searching the linked database. New database is in the page
   menu and the sidebar entry menu.
+- Comments sit in a panel beside the page, open and resolved apart. Selecting
+  text in the editor offers Comment in its toolbar; people who may only read
+  the page get a 💬 on the block under the pointer. Either starts a thread on
+  that block; the server keeps the selected words only when the saved block
+  says them, else the start of the block. Blocks with open threads carry a
+  marker in the margin that opens them, and Show in the page scrolls to the
+  block. A thread is answered, resolved and opened again in the panel; an
+  answer opens a resolved thread again.
+- `@` in the editor mentions a person as well as a page. People mentioned in
+  a page's text are told once per page (`mentions`), when the text a person
+  wrote is turned into the body, named after that person; a mention inside
+  code does not count, and restoring a version tells nobody twice. A mention
+  in a comment is told when the comment is sent.
+- The page header shows who else has the page open (`usePresence`), and
+  Follow. Making a page, writing in it, editing, renaming or restoring a
+  version, or commenting follows it, unless the person stopped following it;
+  moving, deleting, bringing back and the page look do not. Followers are
+  told quietly about comments, and about changes once per page at most every
+  half hour (one timer per page; the first notice waits five minutes to
+  gather a session), each about the others who changed it. Updates in the
+  navigation lists changes and comments by others on the pages the person
+  follows and may still read.
 - Quick find (Mod+P, and in the command palette) searches titles and what
   pages say, and shows recent pages before anything is typed.
 
@@ -260,7 +287,10 @@ Every action is a described contract, so the assistant can do what the screens d
 | `createShareLink` | write | A link anyone can read the page and the pages inside it with, without signing in; `expiresAt` ends it. Answers the address once. |
 | `revokeShareLink` | write | Ends a share link at once. |
 | `comments` | read | A page's comments, oldest first, with whether the person may remove each. |
-| `addComment` | write | A comment on a page the person may read; `@[Name](person:<id>)` mentions are told if they may read the page. |
+| `addComment` | write | A comment on a page the person may read, on one of its blocks (`block`, `quote`) or answering a thread (`thread`); `@[Name](person:<id>)` mentions are told if they may read the page, followers quietly. |
+| `resolveThread` | write | Resolves a thread or opens it again; the person who started it or someone who may change the page. |
+| `follow` | write | Follows a page the person may read (`on`), or stops following it. |
+| `updates` | read | Recent changes and comments on the pages the person follows and may still read. |
 | `editComment` | write | Changes a comment; its author only. |
 | `removeComment` | write | Removes a comment; its author or someone who may change the page. |
 | `createSpace` | write | A space, with what everyone may do in it. Admins only. |

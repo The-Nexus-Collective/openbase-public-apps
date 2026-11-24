@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FileRef, FileVersion } from '@openbase/app-sdk'
-import { useAction, useClient, useMe, useReadAction } from '@openbase/app-sdk/react'
+import { useAction, useClient, useMe, usePeople, usePresence, useReadAction } from '@openbase/app-sdk/react'
 import {
+  Avatar,
   Badge,
   Banner,
   Breadcrumbs,
   Button,
   Canvas,
   Checkbox,
-  Conversation,
   Dialog,
   EmptyState,
   FileLink,
@@ -29,6 +29,7 @@ import {
   Text,
   TextField,
   Toggle,
+  Tooltip,
   Tree,
   useNavigate,
   useShellContext,
@@ -43,14 +44,15 @@ import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { onMoveRequest } from '../navigation'
 import { QuickFind } from '../quick-find'
 import { errorText, readableMarkdown, useConfirm } from '../shared'
+import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
 import { DatabaseView, RowProperties, type DatabaseTabs } from './database-view'
 import { PageReader } from './page-reader'
 
-const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets', 'favorites'] as const
+const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets', 'favorites', 'follows'] as const
+const PRESENCE_SHOWN = 5
 type ShareLinkRow = { id: string; prefix: string; createdAt: string; expiresAt: string | null; revokedAt: string | null }
 
 const VERSIONS_SHOWN = 50
-const COMMENTS_HEIGHT = 520
 const MARKDOWN = 'text/markdown'
 const RESTORE_WAIT_MS = 20_000
 
@@ -116,10 +118,13 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [dbView, setDbView] = useState<{ page: string; view: string | null }>({ page: id, view: null })
   const [tabs, setTabs] = useState<DatabaseTabs | null>(null)
   const openView = dbView.page === id ? dbView.view : null
-  const addComment = useAction(app, 'addComment')
-  const editComment = useAction(app, 'editComment')
-  const removeComment = useAction(app, 'removeComment')
-  const [editingComment, setEditingComment] = useState<string | undefined>(undefined)
+  const followPage = useAction(app, 'follow')
+  const [anchor, setAnchor] = useState<Anchor | null>(null)
+  const [thread, setThread] = useState<string | null>(null)
+  const [focus, setFocus] = useState<{ block: string; at: number } | null>(null)
+  const members = usePeople(app)
+  const presence = usePresence(app, id ? { collection: 'pages', id } : null)
+  const myId = useMe(app).user?.id ?? null
   const [madeLink, setMadeLink] = useState<string | null>(null)
   const linksOf = useAction<{ links: ShareLinkRow[] }>(app, 'shareLinks')
   const createLink = useAction<{ url: string }>(app, 'createShareLink')
@@ -190,7 +195,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     setRestoring(null)
     setWritable(false)
     setLarge(false)
-    setEditingComment(undefined)
+    setAnchor(null)
+    setThread(null)
+    setFocus(null)
   }, [id])
 
   const sharingOpen = sharing !== null
@@ -222,8 +229,11 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       databases: previews.data?.databases ?? [],
       made,
       failed,
+      people: members.people.map((p) => ({ id: p.id, name: p.name })),
+      threads: threadCounts(comments.data?.comments ?? []),
+      focus,
     }),
-    [nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, failed],
+    [nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, failed, members.people, comments.data, focus],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
 
@@ -236,6 +246,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     )
   }
   const active = page.status === 'active'
+  const others = presence.here.filter((p) => p !== myId)
   const space = page.kind === 'space'
   const own = data.sharing.own && space
   const mayChange = data.access.write
@@ -285,6 +296,16 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     else if (message.type === 'coverFile') void run(async () => setLook.run({ id: page.id, cover: await placed(message.file) }))
     else if (message.type === 'removeCover') void run(() => setLook.run({ id: page.id, removeCover: true }))
     else if (message.type === 'openPage') navigate(`/pages/${message.id}`)
+    else if (message.type === 'comment') {
+      setThread(null)
+      setAnchor({ block: message.block, quote: message.quote })
+      setPanel('comments')
+    } else if (message.type === 'thread') {
+      const open = (comments.data?.comments ?? []).filter((c) => !c.thread && c.block === message.block && !c.resolved)
+      setAnchor(null)
+      setThread(open.length === 1 ? open[0]!.id : null)
+      setPanel('comments')
+    }
     else if (message.type === 'createDatabase') {
       const block = message.block
       setFailed((now) => now.filter((b) => b !== block))
@@ -585,7 +606,18 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         </Button>
       ) : null}
       {panels}
+      {others.length ? (
+        <Tooltip text={t.alsoHere}>
+          <Stack direction="horizontal" gap="xs">
+          {others.slice(0, PRESENCE_SHOWN).map((person) => (
+            <Avatar key={person} person={person} size="sm" status="none" />
+          ))}
+          {others.length > PRESENCE_SHOWN ? <Badge>{`+${others.length - PRESENCE_SHOWN}`}</Badge> : null}
+          </Stack>
+        </Tooltip>
+      ) : null}
       <Toggle icon="star" label={data.favorite ? t.unfavorite : t.favorite} pressed={data.favorite} onChange={(on) => void run(() => favorite.run({ page: page.id, on }))} />
+      <Toggle icon="bell" label={data.following ? t.unfollow : t.follow} pressed={data.following} onChange={(on) => void run(() => followPage.run({ page: page.id, on }))} />
       {phone && !space && mayChange ? (
         <Button icon="edit" onPress={() => setDraft({ title: page.title, summary: page.summary, body: page.body })}>
           {t.edit}
@@ -636,36 +668,20 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         </Section>
       )}
 
-      <Dialog open={panel === 'comments'} title={t.comments} side="right" modal={false} onClose={() => setPanel(null)}>
-        <Conversation
-          label={t.comments}
-          height={COMMENTS_HEIGHT}
-          messages={(comments.data?.comments ?? []).map((c) => ({
-            id: c.id,
-            at: c.at,
-            author: c.author ? { person: c.author } : { name: t.someone },
-            text: c.text,
-            mine: c.mine,
-            edited: c.edited,
-            menu: [
-              ...(c.mine && active ? [{ id: 'edit', label: t.edit, icon: 'edit' as const }] : []),
-              ...(c.removable ? [{ id: 'delete', label: t.removeComment, icon: 'trash' as const, tone: 'danger' as const }] : []),
-            ],
-          }))}
-          placeholder={t.commentPlaceholder}
-          mentions
-          composer={active}
-          editing={editingComment}
-          onSend={({ value }) => void run(() => addComment.run({ page: page.id, text: value }).then(() => comments.refresh()))}
-          onMessageMenu={({ messageId, actionId }) => {
-            if (actionId === 'edit') setEditingComment(messageId)
-            if (actionId === 'delete') confirm({ text: t.removeCommentConfirm, confirm: t.removeComment, danger: true, run: () => run(() => removeComment.run({ id: messageId }).then(() => comments.refresh())) })
-          }}
-          onEdit={({ messageId, value }) => {
-            setEditingComment(undefined)
-            void run(() => editComment.run({ id: messageId, text: value }).then(() => comments.refresh()))
-          }}
-          onEditCancel={() => setEditingComment(undefined)}
+      <Dialog open={panel === 'comments'} title={t.comments} side="right" modal={false} onClose={() => { setPanel(null); setAnchor(null) }}>
+        <CommentsPanel
+          t={t}
+          page={page.id}
+          active={active}
+          comments={comments.data?.comments ?? []}
+          refresh={comments.refresh}
+          run={(call) => run(call)}
+          confirm={confirm}
+          anchor={anchor}
+          onAnchorDone={() => setAnchor(null)}
+          thread={thread}
+          onThread={setThread}
+          onShow={(block) => setFocus({ block, at: Date.now() })}
         />
       </Dialog>
 

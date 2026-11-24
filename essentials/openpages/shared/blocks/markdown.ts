@@ -4,6 +4,7 @@ import { LIST_ITEMS, type Block, type Inline, type Link, type Props, type Proven
 const MARKER = /<!--\s*contrib:([0-9a-f-]{36})\s*-->/gi
 const MENTION = /\[\[([a-z0-9-]{1,80})(?:\|([^[\]\n]{1,200}))?\]\]/g
 const SLUG = /^[a-z0-9-]{1,80}$/
+const PERSON_HREF = /^person:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 const DETAILS_OPEN = /^<details>\s*<summary>([\s\S]*?)<\/summary>$/
 const DETAILS_CLOSE = /^<\/details>$/
 const LITERAL = '\uE000'
@@ -242,6 +243,13 @@ function withMentions(nodes: Inline[]): Inline[] {
   const out: Inline[] = []
   for (const node of nodes) {
     if (node.type === 'link') {
+      const person = PERSON_HREF.exec(node.href)?.[1]
+      const before = out.at(-1)
+      if (person && before?.type === 'text' && before.text.endsWith('@')) {
+        before.text = before.text.slice(0, -1)
+        out.push({ type: 'personMention', props: { id: person.toLowerCase(), label: cleanLabel(node.content.map((n) => literal(n.text)).join('')) } })
+        continue
+      }
       out.push({ ...node, content: node.content.map((n) => ({ ...n, text: literal(n.text) })) })
       continue
     }
@@ -288,7 +296,7 @@ function inlineOf(tokens: Token[] = [], base: Styles = {}): { content: Inline[];
         const link = t as Tokens.Link | Tokens.Image
         const inner = t.type === 'link' ? inlineOf((t as Tokens.Link).tokens, styles) : { content: [plain(unescaped(link.text) || link.href, { ...styles })], ids: [] }
         ids.push(...inner.ids)
-        const content = inner.content.flatMap((n): StyledText[] => (n.type === 'text' ? [n] : n.type === 'link' ? n.content : [plain(n.props.label || n.props.slug, { ...styles })]))
+        const content = inner.content.flatMap((n): StyledText[] => (n.type === 'text' ? [n] : n.type === 'link' ? n.content : n.type === 'personMention' ? [plain(`@${n.props.label}`, { ...styles })] : [plain(n.props.label || n.props.slug, { ...styles })]))
         out.push({ type: 'link', href: link.href, content })
       } else if (t.type === 'html') {
         const found = markersIn(t.raw)
@@ -535,6 +543,10 @@ function inlineText(content: Block['content'], shape: 'lines' | 'line' | 'cell' 
       const said = node.content.map((n) => styled({ ...n, text: n.text.replace(/\s*[\r\n]\s*/g, ' ') }, table)).join('')
       const to = table ? target(node.href).replace(/\|/g, '\\|') : target(node.href)
       piece = opens(node.href) ? (bare(node) ?? `[${said}](${to})`) : said
+    } else if (node.type === 'personMention') {
+      const label = cleanLabel(node.props.label)
+      const id = PERSON_HREF.exec(`person:${node.props.id}`)?.[1]
+      piece = id ? `@[${labelText(label || 'someone')}](person:${id.toLowerCase()})` : escapeText(label ? `@${label}` : '', table)
     } else if (node.type === 'pageMention') {
       const label = cleanLabel(node.props.label)
       if (!SLUG.test(node.props.slug)) piece = escapeText(label || node.props.slug, table)

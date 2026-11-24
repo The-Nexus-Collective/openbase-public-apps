@@ -24,7 +24,8 @@ import {
   type Ctx,
   type PageState,
 } from './engine'
-import { addComment, editComment, listComments, removeComment } from './comments'
+import { addComment, editComment, listComments, removeComment, resolveThread } from './comments'
+import { autoFollow, changedBy, following, isPerson, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, updatesOf } from './follow'
 import { duplicatePage, favoritesOf, isFavorite, recentOf, setFavorite, setLook, setOptions, visit } from './look'
 import { addProperty, addRow, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView } from './database'
 import { searchPages } from './search'
@@ -139,6 +140,7 @@ const pageView = defineAction(
       assets: await assetsOf(ctx, page.id),
       look: await lookOf(ctx, page),
       favorite: await isFavorite(ctx, page.id),
+      following: await following(ctx, page.id),
       revisions: revs.map((r) => ({
         id: r.id,
         number: r.number,
@@ -185,7 +187,9 @@ const editPageAction = defineAction(
     const page = await requirePage(ctx, input.id)
     if (page.status !== 'active') throw new OpenBaseError(409, 'conflict', 'An archived page cannot be edited', ['page_archived'])
     if (!input.body.trim()) throw invalid('The page needs a body', ['body'])
-    return editPage(ctx, page, { title: str(input.title, 300), summary: str(input.summary, 2_000), body: input.body })
+    const edited = await editPage(ctx, page, { title: str(input.title, 300), summary: str(input.summary, 2_000), body: input.body })
+    await quietly(() => changedBy(ctx, edited, ctx.user.id))
+    return edited
   },
 )
 
@@ -254,7 +258,9 @@ const renamePageAction = defineAction(
   async (input, ctx) => {
     const title = str(input.title, 300)
     if (!title) throw invalid('The page needs a title', ['title'])
-    return renamePage(ctx, await requirePage(ctx, input.id), title)
+    const renamed = await renamePage(ctx, await requirePage(ctx, input.id), title)
+    await quietly(() => changedBy(ctx, renamed, ctx.user.id))
+    return renamed
   },
 )
 
@@ -290,7 +296,9 @@ const createPageAction = defineAction(
   async (input, ctx) => {
     const title = str(input.title, 300)
     if (!title) throw invalid('The page needs a title', ['title'])
-    return newPage(ctx, { parent: input.parent, title })
+    const made = await newPage(ctx, { parent: input.parent, title })
+    await quietly(() => autoFollow(ctx, made.id, ctx.user.id))
+    return made
   },
 )
 
@@ -308,6 +316,7 @@ const importPageAction = defineAction(
   async (input, ctx) => {
     if (!input.file.trim()) throw invalid('Pick a file', ['file'])
     const page = await importFile(ctx, { parent: input.parent, file: input.file.trim() })
+    await quietly(() => autoFollow(ctx, page.id, ctx.user.id))
     return { id: page.id, slug: page.slug, title: page.title }
   },
 )
@@ -364,11 +373,47 @@ const addCommentAction = defineAction(
   app,
   {
     description:
-      'Comments on a page the person may read. Mention someone as @[Name](person:<id>) and they are told, if they may read the page. A deleted page takes no comments.',
+      'Comments on a page the person may read. Mention someone as @[Name](person:<id>) and they are told, if they may read the page. `block` starts a thread about one block of the page, `quote` keeps the words it is about; `thread` answers the thread that starts with that comment. People following the page are told quietly. A deleted page takes no comments.',
     effect: 'write',
-    input: { page: f.ref('pages', { required: true }), text: f.text({ required: true, maxLength: 4_000 }) },
+    input: {
+      page: f.ref('pages', { required: true }),
+      text: f.text({ required: true, maxLength: 4_000 }),
+      block: f.string({ maxLength: 64 }),
+      quote: f.string({ maxLength: 1_000 }),
+      thread: f.ref('comments'),
+    },
   },
-  async (input, ctx) => addComment(ctx, { page: input.page, text: input.text }),
+  async (input, ctx) => addComment(ctx, { page: input.page, text: input.text, block: input.block ?? null, quote: input.quote ?? null, thread: input.thread ?? null }),
+)
+
+const resolveThreadAction = defineAction(
+  app,
+  {
+    description: 'Resolves a thread, or opens it again: the person who started it or someone who may change the page does. `id` is the first comment of the thread.',
+    effect: 'write',
+    input: { id: f.ref('comments', { required: true }), resolved: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => resolveThread(ctx, { id: input.id, resolved: input.resolved }),
+)
+
+const followAction = defineAction(
+  app,
+  {
+    description: 'Follows a page, or stops following it: a follower is told quietly when someone else comments on the page or changes it. Writing or commenting on a page follows it, unless the person stopped following it.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), on: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => setFollow(ctx, input.page, input.on),
+)
+
+const updatesAction = defineAction(
+  app,
+  {
+    description: 'Recent changes and comments on the pages the person follows and may still read, newest first.',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => updatesOf(ctx),
 )
 
 const editCommentAction = defineAction(
@@ -447,7 +492,12 @@ const revertPageAction = defineAction(
     effect: 'write',
     input: { page: f.ref('pages', { required: true }), number: f.number({ required: true, integer: true, min: 0 }) },
   },
-  async (input, ctx) => revertPage(ctx, await requirePage(ctx, input.page), input.number),
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.page)
+    const reverted = await revertPage(ctx, page, input.number)
+    if (!reverted.archived) await quietly(async () => changedBy(ctx, (await pageById(ctx, page.id)) ?? page, ctx.user.id))
+    return reverted
+  },
 )
 
 const setPageLookAction = defineAction(
@@ -496,6 +546,7 @@ const duplicatePageAction = defineAction(
     const title = str(input.title, 300)
     if (!title) throw invalid('The copy needs a title', ['title'])
     const copy = await duplicatePage(ctx, await requirePage(ctx, input.id), { title, children: input.children === true })
+    await quietly(() => autoFollow(ctx, copy.id, ctx.user.id))
     return { id: copy.id, title: copy.title }
   },
 )
@@ -512,7 +563,9 @@ const createDatabaseAction = defineAction(
   async (input, ctx) => {
     const title = str(input.title, 300)
     if (!title) throw invalid('The database needs a title', ['title'])
-    return createDatabase(ctx, { parent: input.parent, title })
+    const made = await createDatabase(ctx, { parent: input.parent, title })
+    await quietly(() => autoFollow(ctx, made.id, ctx.user.id))
+    return made
   },
 )
 
@@ -725,12 +778,59 @@ const EXTRACT_DELAY_MS = 30_000
 
 const pageChanged = defineTrigger(
   app,
-  { on: { collection: 'pages', event: 'updated' }, as: 'app', description: 'Notices a page whose content was saved without its text' },
+  {
+    on: { collection: 'pages', event: 'updated' },
+    as: 'app',
+    description: 'Writes the text of a page whose content was saved without it, keeps who changed it for its followers, and tells people newly mentioned on it',
+  },
   async (event, ctx) => {
     if (event.kind !== 'record') return
     const page = await pageById(ctx, event.recordId)
-    if (!page?.content || page.content.id === page.extractedFrom) return
-    await ctx.timers.set({ trigger: 'extract', key: `extract:${page.id}`, at: new Date(Date.now() + EXTRACT_DELAY_MS), data: { page: page.id } })
+    if (!page) return
+    const person = (await isPerson(ctx, event.by)) ? event.by! : null
+    if (page.content && page.content.id !== page.extractedFrom) {
+      await ctx.timers.set({ trigger: 'extract', key: `extract:${page.id}`, at: new Date(Date.now() + EXTRACT_DELAY_MS), data: { page: page.id, by: person } })
+      if (person) await quietly(() => changedBy(ctx, page, person))
+      return
+    }
+    if (person) await tellMentioned(ctx, page, person)
+  },
+)
+
+const pageCreated = defineTrigger(
+  app,
+  { on: { collection: 'pages', event: 'created' }, as: 'app', description: 'Tells people mentioned on a new page' },
+  async (event, ctx) => {
+    if (event.kind !== 'record' || !(await isPerson(ctx, event.by))) return
+    const page = await pageById(ctx, event.recordId)
+    if (page) await tellMentioned(ctx, page, event.by)
+  },
+)
+
+async function quietly(call: () => Promise<unknown>): Promise<void> {
+  try {
+    await call()
+  } catch (err) {
+    console.error('openpages: keeping a change for followers failed', err)
+  }
+}
+
+const commentAdded = defineTrigger(
+  app,
+  { on: { collection: 'comments', event: 'created' }, as: 'app', description: 'The person commenting follows the page; its other followers are told quietly' },
+  async (event, ctx) => {
+    if (event.kind !== 'record') return
+    await tellCommentFollowers(ctx, event.recordId)
+  },
+)
+
+const tellFollowersTrigger = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Tells the followers of a page, at most once in half an hour, who changed it' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const id = (event.data as { page?: unknown } | null)?.page
+    if (typeof id === 'string') await tellFollowers(ctx, id)
   },
 )
 
@@ -739,8 +839,11 @@ const extractContent = defineTrigger(
   { on: { timer: true }, as: 'app', description: 'Writes the text, summary and links of a page from its saved content' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const id = (event.data as { page?: unknown } | null)?.page
-    if (typeof id === 'string') await extract(ctx, id)
+    const data = event.data as { page?: unknown; by?: unknown } | null
+    if (typeof data?.page !== 'string') return
+    if ((await extract(ctx, data.page)) !== 'done' || typeof data.by !== 'string') return
+    const page = await pageById(ctx, data.page)
+    if (page) await tellMentioned(ctx, page, data.by)
   },
 )
 
@@ -749,6 +852,7 @@ export type RevisionResult = Awaited<ReturnType<typeof revision>>
 export type TreeResult = Awaited<ReturnType<typeof treeAction>>
 export type EnterResult = Awaited<ReturnType<typeof enterAction>>
 export type CommentsResult = Awaited<ReturnType<typeof commentsAction>>
+export type UpdatesResult = Awaited<ReturnType<typeof updatesAction>>
 export type PagesResult = Awaited<ReturnType<typeof recentAction>>
 export type QueryViewResult = Awaited<ReturnType<typeof queryViewAction>>
 export type RowResult = Awaited<ReturnType<typeof rowAction>>
@@ -771,6 +875,9 @@ export default createWorker(app, {
     createPage: createPageAction,
     importPage: importPageAction,
     comments: commentsAction,
+    resolveThread: resolveThreadAction,
+    follow: followAction,
+    updates: updatesAction,
     shareLinks: shareLinksAction,
     createShareLink: createShareLinkAction,
     revokeShareLink: revokeShareLinkAction,
@@ -803,5 +910,5 @@ export default createWorker(app, {
     updateView: updateViewAction,
     deleteView: deleteViewAction,
   },
-  triggers: { pageChanged, extract: extractContent },
+  triggers: { pageChanged, pageCreated, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent },
 })

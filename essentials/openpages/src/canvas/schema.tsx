@@ -14,6 +14,17 @@ export const PageMention = createReactInlineContentSpec(
   },
 )
 
+export const PersonMention = createReactInlineContentSpec(
+  { type: 'personMention', propSchema: { id: { default: '' }, label: { default: '' } }, content: 'none' },
+  {
+    render: ({ inlineContent }) => (
+      <span className="person-mention" data-person={inlineContent.props.id}>
+        @{inlineContent.props.label}
+      </span>
+    ),
+  },
+)
+
 export const CALLOUT_EMOJI = '💡'
 
 const callout = createReactBlockSpec(
@@ -45,7 +56,7 @@ export const schema = BlockNoteSchema.create({
     bookmark: bookmark(),
     database: database(),
   },
-  inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention },
+  inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, personMention: PersonMention },
 })
 
 export type PageEditor = typeof schema.BlockNoteEditor

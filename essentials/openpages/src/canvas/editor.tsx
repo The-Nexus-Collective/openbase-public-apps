@@ -6,10 +6,19 @@ import { syntaxHighlighter } from '@blocknote/code-block'
 import { de, en, no, pl } from '@blocknote/core/locales'
 import { blocksToYDoc, withCollaboration } from '@blocknote/core/yjs'
 import { BlockNoteView } from '@blocknote/mantine'
-import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
+import {
+  FormattingToolbar,
+  FormattingToolbarController,
+  getDefaultReactSlashMenuItems,
+  getFormattingToolbarItems,
+  SuggestionMenuController,
+  useBlockNoteEditor,
+  useComponentsContext,
+  useCreateBlockNote,
+} from '@blocknote/react'
 import type { FileRef } from '@openbase/app-sdk'
 import type { CanvasComponentProps, CanvasDocument } from '@openbase/app-sdk/canvas'
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import * as Y from 'yjs'
 import { parseEnvelope, serializeEnvelope } from '../../shared/blocks/envelope'
 import { toMarkdown } from '../../shared/blocks/markdown'
@@ -26,6 +35,9 @@ import { WordsContext, wordsFor, type Words } from './words'
 
 export type EditorProps = {
   pages: { slug: string; title: string }[]
+  people?: { id: string; name: string }[]
+  threads?: { block: string; count: number }[]
+  focus?: { block: string; at: number } | null
   restore: { file: string; at: number } | null
   head: Head
   fullWidth: boolean
@@ -39,6 +51,8 @@ export type EditorMessage =
   | HeadMessage
   | { type: 'createDatabase'; block: string }
   | { type: 'openPage'; id: string }
+  | { type: 'comment'; block: string; quote: string }
+  | { type: 'thread'; block: string }
   | { type: 'open'; slug: string }
   | { type: 'asset'; file: FileRef }
   | { type: 'missing' }
@@ -58,6 +72,7 @@ const UNREADABLE = {
   pl: 'Tej strony nie da się odczytać. Przywróć wcześniejszą wersję z historii.',
 }
 let restoredAt = 0
+const FOCUS_MS = 2_000
 
 const language = <T,>(locale: string, table: Record<string, T> & { en: T }): T => table[locale.slice(0, 2).toLowerCase()] ?? table.en
 
@@ -191,6 +206,17 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
     [props?.databases, props?.failed],
   )
   const editable = document.writable && !(layout?.locked ?? false)
+  const frame = useRef<HTMLDivElement>(null)
+  const focus = props?.focus ?? null
+  useEffect(() => {
+    if (!focus) return
+    const node = frame.current?.querySelector<HTMLElement>(`[data-node-type="blockContainer"][data-id="${CSS.escape(focus.block)}"]`)
+    if (!node) return
+    node.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    node.classList.add('block-focus')
+    const timer = setTimeout(() => node.classList.remove('block-focus'), FOCUS_MS)
+    return () => clearTimeout(timer)
+  }, [focus?.block, focus?.at])
   const enter = () => {
     const first = (editor.document as { id: string }[])[0]
     if (first) editor.setTextCursorPosition(first.id, 'start')
@@ -200,7 +226,9 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
   return (
     <WordsContext.Provider value={words}>
       <InlineContext.Provider value={inline}>
-        <div className={`page${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}`} onClick={follow}>
+        <div ref={frame} className={`page${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}`} onClick={follow}>
+          <ThreadMarks frame={frame} editor={editor} threads={props?.threads ?? []} label={words.threads} onOpen={(block) => host.current.emit({ type: 'thread', block })} />
+          {editable ? null : <BlockComment frame={frame} label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote })} />}
           {layout ? (
             <PageHead
               head={{ ...layout.head, mayChange: layout.head.mayChange && editable }}
@@ -211,16 +239,31 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
               onEnter={enter}
             />
           ) : null}
-          <BlockNoteView editor={editor} editable={editable} theme={context.theme} emojiPicker={false} slashMenu={false}>
+          <BlockNoteView editor={editor} editable={editable} theme={context.theme} emojiPicker={false} slashMenu={false} formattingToolbar={false}>
+            <FormattingToolbarController
+              formattingToolbar={() => (
+                <FormattingToolbar>
+                  {[...getFormattingToolbarItems(), <CommentButton key="comment" label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote })} />]}
+                </FormattingToolbar>
+              )}
+            />
             <SuggestionMenuController triggerCharacter="/" getItems={async (query) => filterSuggestionItems(slashItems(editor, words, (block) => host.current.emit({ type: 'createDatabase', block })), query)} />
             <SuggestionMenuController
               triggerCharacter="@"
               getItems={async (query) =>
                 filterSuggestionItems(
-                  (host.current.props?.pages ?? []).map((page) => ({
-                    title: page.title,
-                    onItemClick: () => editor.insertInlineContent([{ type: 'pageMention', props: { slug: page.slug, label: page.title } }, ' ']),
-                  })),
+                  [
+                    ...(host.current.props?.people ?? []).map((person) => ({
+                      title: person.name,
+                      group: words.people,
+                      onItemClick: () => editor.insertInlineContent([{ type: 'personMention', props: { id: person.id, label: person.name } }, ' ']),
+                    })),
+                    ...(host.current.props?.pages ?? []).map((page) => ({
+                      title: page.title,
+                      group: words.pages,
+                      onItemClick: () => editor.insertInlineContent([{ type: 'pageMention', props: { slug: page.slug, label: page.title } }, ' ']),
+                    })),
+                  ],
                   query,
                 ).slice(0, 20)
               }
@@ -229,6 +272,92 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
         </div>
       </InlineContext.Provider>
     </WordsContext.Provider>
+  )
+}
+
+function CommentButton({ label, onComment }: { label: string; onComment: (block: string, quote: string) => void }) {
+  const Components = useComponentsContext()
+  const editor = useBlockNoteEditor()
+  if (!Components) return null
+  return (
+    <Components.FormattingToolbar.Button
+      mainTooltip={label}
+      label={label}
+      icon={<span aria-hidden>💬</span>}
+      onClick={() => {
+        const block = editor.getTextCursorPosition().block.id
+        onComment(block, editor.getSelectedText().replace(/\s+/g, ' ').trim().slice(0, 300))
+      }}
+    />
+  )
+}
+
+function BlockComment({ frame, label, onComment }: { frame: RefObject<HTMLDivElement | null>; label: string; onComment: (block: string, quote: string) => void }) {
+  const [hovered, setHovered] = useState<{ block: string; top: number; quote: string } | null>(null)
+  useEffect(() => {
+    const root = frame.current
+    if (!root) return
+    const move = (event: Event) => {
+      const node = (event.target as HTMLElement).closest<HTMLElement>('[data-node-type="blockContainer"][data-id]')
+      if (!node || !root.contains(node)) return
+      const block = node.dataset.id!
+      const content = node.querySelector<HTMLElement>('.bn-block-content')
+      setHovered((now) => (now?.block === block ? now : { block, top: node.getBoundingClientRect().top - root.getBoundingClientRect().top, quote: (content?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) }))
+    }
+    root.addEventListener('mouseover', move)
+    return () => root.removeEventListener('mouseover', move)
+  }, [frame])
+  if (!hovered) return null
+  return (
+    <button
+      type="button"
+      className="block-comment"
+      style={{ top: hovered.top }}
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.stopPropagation()
+        onComment(hovered.block, hovered.quote)
+      }}
+    >
+      💬+
+    </button>
+  )
+}
+
+type Mark = { block: string; count: number; top: number }
+
+function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObject<HTMLDivElement | null>; editor: PageEditor; threads: { block: string; count: number }[]; label: string; onOpen: (block: string) => void }) {
+  const [marks, setMarks] = useState<Mark[]>([])
+  useEffect(() => {
+    const place = () => {
+      const root = frame.current
+      if (!root) return
+      const base = root.getBoundingClientRect().top
+      setMarks(
+        threads.flatMap((t) => {
+          const node = root.querySelector<HTMLElement>(`[data-node-type="blockContainer"][data-id="${CSS.escape(t.block)}"]`)
+          return node ? [{ block: t.block, count: t.count, top: node.getBoundingClientRect().top - base }] : []
+        }),
+      )
+    }
+    place()
+    const stop = editor.onChange(place)
+    const observer = new ResizeObserver(place)
+    if (frame.current) observer.observe(frame.current)
+    return () => {
+      stop?.()
+      observer.disconnect()
+    }
+  }, [frame, editor, threads])
+  return (
+    <>
+      {marks.map((m) => (
+        <button key={m.block} type="button" className="thread-mark" style={{ top: m.top }} aria-label={`${label}: ${m.count}`} onClick={(e) => { e.stopPropagation(); onOpen(m.block) }}>
+          💬 {m.count}
+        </button>
+      ))}
+    </>
   )
 }
 
