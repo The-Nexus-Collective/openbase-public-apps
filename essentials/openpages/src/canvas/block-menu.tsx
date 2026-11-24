@@ -16,7 +16,7 @@ import {
 import type { PartialBlock } from '@blocknote/core'
 import type { Words } from './words'
 
-type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void }
+type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void }
 type AnyBlock = { id: string; type: string; props: Record<string, unknown>; content: unknown; children: AnyBlock[] }
 
 export const copyOf = (block: AnyBlock): PartialBlock => ({ type: block.type, props: block.props, content: block.content, children: block.children.map(copyOf) }) as PartialBlock
@@ -68,7 +68,16 @@ function Action({ children, run, hidden }: { children: string; run: (block: AnyB
   )
 }
 
-function BlockMenu({ words, onComment, onAi }: Hooks) {
+export function textOf(content: unknown): string {
+  if (!Array.isArray(content)) return ''
+  return content
+    .map((item: { type?: string; text?: string; content?: unknown; props?: { label?: string } }) =>
+      typeof item.text === 'string' ? item.text : item.type === 'link' ? textOf(item.content) : (item.props?.label ?? ''),
+    )
+    .join('')
+}
+
+function BlockMenu({ words, onComment, onAi, onPage }: Hooks) {
   const editor = useBlockNoteEditor()
   const dictionary = useDictionary()
   return (
@@ -76,6 +85,12 @@ function BlockMenu({ words, onComment, onAi }: Hooks) {
       <TurnInto label={words.turnInto} />
       <Action hidden={(block) => block.type === 'database' || block.type === 'subpage'} run={(block) => editor.insertBlocks([copyOf(block)], block.id, 'after')}>
         {words.duplicate}
+      </Action>
+      <Action
+        hidden={(block) => !Array.isArray(block.content) || block.type === 'table'}
+        run={(block) => onPage(block.id, textOf(block.content).replace(/\s+/g, ' ').trim().slice(0, 300), block.children.length ? editor.blocksToMarkdownLossy(block.children as never) : '')}
+      >
+        {words.turnIntoPage}
       </Action>
       <Action run={(block) => onComment(block.id)}>{words.comment}</Action>
       <Action run={(block) => onAi(block.id)}>{words.ai}</Action>

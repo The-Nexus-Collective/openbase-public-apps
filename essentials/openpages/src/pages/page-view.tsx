@@ -133,6 +133,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [exporting, setExporting] = useState<Exporting | null>(null)
   const [picking, setPicking] = useState(false)
   const [made, setMade] = useState<{ block: string; page: string; title: string } | null>(null)
+  const [turned, setTurned] = useState<{ block: string; page: string; title: string } | null>(null)
   const [aiAsk, setAiAsk] = useState<AiAsk | null>(null)
   const [aiInsert, setAiInsert] = useState<{ page: string; block: string; text: string; at: number; replace: AiRange | null } | null>(null)
   const [failed, setFailed] = useState<string[]>([])
@@ -259,6 +260,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       locked: page?.locked ?? false,
       databases: previews.data?.databases ?? [],
       made,
+      turned,
       failed,
       aiInsert,
       people: members.people.map((p) => ({ id: p.id, name: p.name })),
@@ -268,7 +270,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       synced: synced.data?.synced ?? [],
       templates: (templates.data?.templates ?? []).map(({ id: tid, title, icon }) => ({ id: tid, title, icon })),
     }),
-    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, failed, aiInsert, members.people, comments.data, focus],
+    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, turned, failed, aiInsert, members.people, comments.data, focus],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
 
@@ -360,6 +362,20 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           setMade({ block, page: created.id, title: t.untitledDatabase })
         } catch (err) {
           setFailed((now) => [...now, block])
+          void notify(errorText(err, t))
+        }
+      })()
+    }
+    else if (message.type === 'blockToPage') {
+      const { block, body } = message
+      const title = message.title || t.untitled
+      void (async () => {
+        try {
+          const created = await createPage.run({ parent: page.id, title })
+          if (body.trim()) await edit.run({ id: created.id, body })
+          setTurned({ block, page: created.id, title })
+          void loadTree.run({}).then(setTree, () => {})
+        } catch (err) {
           void notify(errorText(err, t))
         }
       })()

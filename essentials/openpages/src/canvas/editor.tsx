@@ -49,6 +49,7 @@ export type EditorProps = {
   locked: boolean
   databases?: InlineDatabase[]
   made?: { block: string; page: string; title: string } | null
+  turned?: { block: string; page: string; title: string } | null
   aiInsert?: { page: string; block: string; text: string; at: number; replace?: { from: number; to: number; text: string } | null } | null
   failed?: string[]
   page?: string
@@ -61,6 +62,7 @@ export type EditorMessage =
   | { type: 'syncedNeeded'; page: string; block: string }
   | { type: 'createDatabase'; block: string }
   | { type: 'createSubpage'; block: string }
+  | { type: 'blockToPage'; block: string; title: string; body: string }
   | { type: 'openPage'; id: string }
   | { type: 'comment'; block: string; quote: string; at: number | null }
   | { type: 'ai'; block: string; selection: string; anchor: { from: number; to: number; text: string } | null }
@@ -231,6 +233,12 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
     const target = editor.getBlock(made.block)
     if (target && (target.type === 'database' || target.type === 'subpage') && !target.props.page) editor.updateBlock(target, { props: { page: made.page, title: made.title } })
   }, [editor, made?.block, made?.page])
+  const turned = props?.turned ?? null
+  useEffect(() => {
+    if (!turned) return
+    const target = editor.getBlock(turned.block)
+    if (target && target.type !== 'subpage') editor.replaceBlocks([target], [{ type: 'subpage', props: { page: turned.page, title: turned.title } }])
+  }, [editor, turned?.block, turned?.page])
   const inline = useMemo(
     () => ({
       databases: props?.databases ?? [],
@@ -270,6 +278,7 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
         words,
         onComment: (block) => host.current.emit({ type: 'comment', block, quote: '', at: null }),
         onAi: (block) => host.current.emit({ type: 'ai', block, selection: '', anchor: null }),
+        onPage: (block, title, body) => host.current.emit({ type: 'blockToPage', block, title, body }),
       }),
     [words],
   )

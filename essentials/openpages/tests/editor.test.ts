@@ -4,7 +4,7 @@ import { blocksToYDoc, yDocToBlocks } from '@blocknote/core/yjs'
 import { describe, expect, it } from 'vitest'
 import { parseEnvelope, serializeEnvelope } from '../shared/blocks/envelope'
 import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
-import { copyOf } from '../src/canvas/block-menu'
+import { copyOf, textOf } from '../src/canvas/block-menu'
 import { FRAGMENT, schema } from '../src/canvas/schema'
 
 const PAGE = [
@@ -49,5 +49,15 @@ describe('duplicating a block', () => {
     expect(b!.id).not.toBe(a!.id)
     expect(b!.children[0]!.id).not.toBe(a!.children[0]!.id)
     expect(toMarkdown(editor.document as never)).toBe('- Keys at the lodge\n  - Blue for staff\n- Keys at the lodge\n  - Blue for staff')
+  })
+})
+
+describe('turning a block into a page', () => {
+  it('takes the title from the block\'s text, links and mentions included', () => {
+    const editor = BlockNoteEditor.create({ schema })
+    editor.replaceBlocks(editor.document, fromMarkdown('Plan for **the** [harbour](https://example.com) trip').blocks as never)
+    expect(textOf(editor.document[0]!.content)).toBe('Plan for the harbour trip')
+    expect(textOf([{ type: 'personMention', props: { id: 'p1', label: 'Ada' }, content: undefined }])).toBe('Ada')
+    expect(textOf(undefined)).toBe('')
   })
 })
