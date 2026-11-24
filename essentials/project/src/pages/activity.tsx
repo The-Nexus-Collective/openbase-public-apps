@@ -2,13 +2,15 @@ import { useState, type ReactNode } from 'react'
 import { useReadAction } from '@openbase/app-sdk/react'
 import { Button, List, ListItem, Menu, Section, Tabs, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { PRIORITIES, type Activity, type ActivityField, type TaskDetail } from '../../shared/project'
+import { PRIORITIES, type Activity, type ActivityField, type IntakeStatus, type RelationView, type TaskDetail } from '../../shared/project'
 import { useT, type Key, type T } from '../i18n'
 import { useLastView } from '../project'
 
 type Tab = 'all' | 'changes' | 'comments'
+const INTAKE_KEYS: Record<IntakeStatus, Key> = { pending: 'intakePending', snoozed: 'intakeSnoozed', declined: 'intakeDeclined', duplicate: 'intakeDuplicate' }
+const RELATION_KEYS: Record<RelationView, Key> = { blocks: 'relBlocks', blockedBy: 'relBlockedBy', relates: 'relRelates', duplicates: 'relDuplicates', duplicatedBy: 'relDuplicatedBy' }
 
-const FIELD_KEYS: Record<Exclude<ActivityField, 'created' | 'archived'>, Key> = {
+const FIELD_KEYS: Record<Exclude<ActivityField, 'created' | 'archived' | 'intake' | 'relation' | 'link' | 'attachment'>, Key> = {
   title: 'title',
   description: 'description',
   stage: 'stage',
@@ -34,6 +36,10 @@ export function sentence(a: Activity, t: T): string {
   if (a.field === 'created') return t('actCreated')
   if (a.field === 'archived') return t(a.to ? 'actArchived' : 'actRestored')
   if (a.field === 'description') return t('actDescription')
+  if (a.field === 'intake') return a.to ? t('actIntake', { to: t(INTAKE_KEYS[a.to as IntakeStatus] ?? 'intake') }) : t('actAccepted')
+  if (a.field === 'relation') return t('actRelated', { kind: t(RELATION_KEYS[a.from as RelationView] ?? 'relRelates'), to: a.to ?? '' })
+  if (a.field === 'link') return t('actLinked', { to: a.to ?? '' })
+  if (a.field === 'attachment') return t('actAttached', { to: a.to ?? '' })
   const what = t(FIELD_KEYS[a.field])
   const from = value(a.field, a.from, t)
   const to = value(a.field, a.to, t)
@@ -51,7 +57,7 @@ function kindOf(field: ActivityField): ActivityFilter {
   return field === 'stage' ? 'state' : field === 'assignees' ? 'assignee' : 'updates'
 }
 
-export function ActivitySection({ detail, comments }: { detail: TaskDetail; comments: ReactNode }) {
+export function ActivitySection({ detail, comments, composer }: { detail: TaskDetail; comments: ReactNode; composer?: ReactNode }) {
   const { t, locale } = useT()
   const last = useLastView<Prefs>('taskActivity')
   const [own, setOwn] = useState<Prefs | null>(null)
@@ -98,6 +104,7 @@ export function ActivitySection({ detail, comments }: { detail: TaskDetail; comm
           { value: 'changes', label: t('changes') },
         ]}
       />
+      {tab === 'all' && prefs.order === 'desc' ? composer : null}
       {tab === 'comments' ? (
         comments
       ) : rows.length || activity.loading ? (
@@ -109,6 +116,7 @@ export function ActivitySection({ detail, comments }: { detail: TaskDetail; comm
       ) : (
         <Text tone="muted">{t('noActivity')}</Text>
       )}
+      {tab === 'all' && prefs.order === 'asc' ? composer : null}
     </Section>
   )
 }

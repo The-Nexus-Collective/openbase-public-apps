@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Button, Dialog, EmptyState, Form, List, ListItem, notify, Page, Properties, Property, RichTextField, Select, Stack, Switch, Text, TextField, useNavigate, type ListItemProperty } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
@@ -21,10 +21,24 @@ function changed(v: NewTask): boolean {
   return !!(v.title.trim() || v.description.trim() || v.stage || v.priority || v.due || v.start || v.type || v.labels?.length || v.assignees?.length || v.cycle || v.modules?.length || v.estimate || v.parent)
 }
 
-export function NewTaskDialog({ space, value, onChange, onClose, spaces, onSpace, onCreated }: { space: Space; value: NewTask | null; onChange: (v: NewTask) => void; onClose: () => void; spaces?: Space[]; onSpace?: (id: string) => void; onCreated?: (id: string) => void }) {
+export function NewTaskDialog({ space: given, value, onChange, onClose, spaces, onSpace, onCreated }: { space: Space; value: NewTask | null; onChange: (v: NewTask) => void; onClose: () => void; spaces?: Space[]; onSpace?: (id: string) => void; onCreated?: (id: string) => void }) {
   const { t } = useT()
   const navigate = useNavigate()
   const { me, drafts } = useDrafts()
+  const writable = (useCollection(app, 'spaces', { where: { archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 200 }).items as unknown as Space[])
+  const [picked, setPicked] = useState<Space | null>(null)
+  useEffect(() => {
+    if (value === null) setPicked(null)
+  }, [value === null])
+  const space = !onSpace && picked ? picked : given
+  const choices = spaces ?? writable
+  const chooseSpace = (id: string) => {
+    if (onSpace) return onSpace(id)
+    const next = writable.find((s) => s.id === id)
+    if (!next || !value) return
+    setPicked(next)
+    onChange({ ...value, stage: '', type: '', template: '', values: {}, cycle: '', modules: [], estimate: '', parent: '' })
+  }
   const create = useAction<{ id: string; key: string }>(app, 'createTask')
   const stages = useCollection(app, 'stages', { where: { space: space.id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
   const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
@@ -125,7 +139,7 @@ export function NewTaskDialog({ space, value, onChange, onClose, spaces, onSpace
       >
         <Form onSubmit={submit}>
           <Stack direction="horizontal" gap="sm" wrap>
-            {spaces && onSpace ? <Select label={t('space')} value={space.id} options={spaces.map((s) => ({ value: s.id, label: s.name, icon: s.icon ?? 'folder' }))} onChange={onSpace} /> : null}
+            {choices.length > 1 ? <Select label={t('space')} value={space.id} options={choices.map((s) => ({ value: s.id, label: s.name, icon: s.icon ?? 'folder' }))} onChange={chooseSpace} /> : null}
             {templates.length ? <Select label={t('template')} value={v.template ?? ''} options={[{ value: '', label: t('blankTask') }, ...templates.map((x) => ({ value: x.id, label: x.name }))]} onChange={fromTemplate} /> : null}
             {types.length ? <Select label={t('type')} value={v.type ?? ''} options={[{ value: '', label: t('noType') }, ...types.map((x) => ({ value: x.id, label: x.name, icon: x.icon ?? undefined }))]} onChange={(type) => onChange({ ...v, type, values: {} })} /> : null}
           </Stack>
@@ -258,6 +272,7 @@ export function DraftsPage() {
       void attempt(drafts.insert({ ...fields, person: me }), t)
     }
     else if (id === 'publish') publish(d)
+    else if (id.startsWith('space:')) void attempt(drafts.update(d.id, { space: id.slice(6), stage: null, type: null, values: null, cycle: null, modules: null, estimate: null, parent: null }), t)
     else setDeleting(d.id)
   }
   const chips = (d: Draft, space: Space | undefined): ListItemProperty[] => [
@@ -306,6 +321,7 @@ export function DraftsPage() {
                   { id: 'edit', label: t('edit'), icon: 'edit', disabled: !space },
                   { id: 'copy', label: t('makeCopy'), icon: 'copy' },
                   { id: 'publish', label: t('publishDraft'), icon: 'send', disabled: !d.title?.trim() || !space || !!space.archived },
+                  ...(writable.length > 1 ? [{ id: 'move', label: t('moveToSpace'), icon: 'folder' as const, items: writable.filter((s) => s.id !== d.space).map((s) => ({ id: `space:${s.id}`, label: s.name })) }] : []),
                   { type: 'separator' },
                   { id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' },
                 ]}

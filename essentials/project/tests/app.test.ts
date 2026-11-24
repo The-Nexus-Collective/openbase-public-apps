@@ -1370,4 +1370,21 @@ describe('Plane parity', () => {
     expect(await found(COLLEAGUE)).toEqual(['Asked at once', 'Talked about'])
     expect(await found([MEMBER, COLLEAGUE])).toEqual(['Asked at once', 'Asked later', 'Talked about'])
   })
+
+  it('[S122] the activity of a task tells who accepted it from intake, related it to another task and added a link', async () => {
+    const s = await space(employee())
+    await employee().action('updateSpace', { id: s.id, intake: true })
+    const asked = (await colleague().action('submitRequest', { space: s.id, title: 'Please fix' })) as { id: string }
+    await employee().action('triageRequest', { id: asked.id, decision: 'accept' })
+    const other = await task(employee(), { space: s.id, title: 'Other' })
+    await employee().action('relate', { task: asked.id, other: other.id, kind: 'blocks' })
+    await employee().action('addLink', { task: asked.id, url: 'https://example.com/spec', title: 'Spec' })
+    const { entries } = (await employee().action('taskActivity', { id: asked.id })) as { entries: Activity[] }
+    const extra = entries.filter((e) => ['intake', 'relation', 'link'].includes(e.field)).map((e) => [e.actor, e.field, e.from, e.to])
+    expect(extra).toEqual([
+      [EMPLOYEE, 'intake', 'pending', null],
+      [EMPLOYEE, 'relation', 'blocks', `${other.key} Other`],
+      [EMPLOYEE, 'link', null, 'Spec'],
+    ])
+  })
 })

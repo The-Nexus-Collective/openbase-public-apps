@@ -2623,7 +2623,7 @@ const ACTIVITY = 300
 const taskActivity = defineAction(
   app,
   {
-    description: `What happened to a task, oldest first, up to the last ${ACTIVITY} changes: who created it and who changed its title, description, stage, assignees, priority, labels, estimate, cycle, dates, parent, space or archive state, with the value before and after by name`,
+    description: `What happened to a task, oldest first, up to the last ${ACTIVITY} changes: who created it and who changed its title, description, stage, assignees, priority, labels, estimate, cycle, dates, parent, space, archive or intake state, with the value before and after by name, and who related it to another task, added a link or attached a file`,
     effect: 'read',
     input: { id: f.string({ required: true }) },
   },
@@ -2663,7 +2663,19 @@ const taskActivity = defineAction(
         entries.push({ ...base, field, from: show(field, before[field]), to: show(field, after[field]) })
       }
     }
-    return { entries }
+    const [related, links, files] = await Promise.all([
+      relatedTo(ctx, task),
+      ctx.db.collection('links').list({ where: { task: task.id }, limit: MAX_LINKS }),
+      ctx.db.collection('attachments').list({ where: { task: task.id }, limit: 100 }),
+    ])
+    const relations = (await ctx.db.collection('relations').list({ where: { or: [{ task: task.id }, { other: task.id }] }, limit: MAX_RELATIONS * 2 })) as unknown as Array<{ id: string; createdAt?: string; createdBy?: string | null }>
+    for (const r of related) {
+      const row = relations.find((x) => x.id === r.id)
+      if (row?.createdAt) entries.push({ at: row.createdAt, actor: row.createdBy ?? null, viaAgent: false, field: 'relation', from: r.kind, to: `${r.key} ${r.task.title}` })
+    }
+    for (const l of links as unknown as Link[]) entries.push({ at: l.createdAt, actor: l.createdBy ?? null, viaAgent: false, field: 'link', from: null, to: l.title || l.url })
+    for (const a of files as unknown as Array<{ createdAt?: string; createdBy?: string | null; file?: FileRef | null }>) if (a.createdAt) entries.push({ at: a.createdAt, actor: a.createdBy ?? null, viaAgent: false, field: 'attachment', from: null, to: a.file?.name ?? null })
+    return { entries: entries.sort((a, b) => a.at.localeCompare(b.at)).slice(-ACTIVITY) }
   },
 )
 

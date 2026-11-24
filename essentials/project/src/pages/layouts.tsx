@@ -22,6 +22,7 @@ export type Context = {
   onOpen: (id: string) => void
   onShowGroup: (by: GroupBy, id: string) => void
   onCreate: (patch: Partial<NewTask>) => void
+  within?: { by: 'cycle' | 'module'; id: string }
 }
 
 const shows = (d: Display, p: Prop) => d.props.includes(p)
@@ -161,7 +162,7 @@ export function BoardLayout({ ctx }: { ctx: Context }) {
       addLabel={t('addTask')}
       activeCard={ctx.openId ?? undefined}
       columns={columns.map((c) => ({ id: c.id, title: groupTitle(d.by, c, t), state: c.stage ? CATEGORY_STATES[c.stage.category] : undefined, count: c.total, hasMore: c.total > c.tasks.length, cards: c.tasks.map(card) }))}
-      cardMenu={space.archived ? [] : edits.menu.filter((m) => 'id' in m && ['link', 'newtab', 'duplicate', 'archive', 'delete'].includes(m.id))}
+      cardMenu={edits.menu.filter((m) => 'id' in m && ['edit', 'link', 'newtab', 'duplicate', 'remove', 'archive', 'delete'].includes(m.id))}
       onMove={({ cardId, from, to, before, after }) => {
         const task = columns.flatMap((c) => c.tasks).find((x) => x.task.id === cardId)?.task
         if (d.by === 'stage') return void attempt(move.run({ id: cardId, stage: to, ...(before ? { before } : after ? { after } : {}) }), t).then((ok) => void (ok || data.refresh()))
@@ -305,22 +306,27 @@ function useRowEdits(ctx: Context) {
   const copy = useAction<{ id: string; key: string }>(app, 'copyTask')
   const removal = useDeleteTask()
   const open = ctx.cycles.filter((c) => !c.completedAt)
+  const link: MenuEntry[] = [
+    { id: 'newtab', label: t('openInNewTab'), icon: 'external', openInNewTab: '/tasks/{id}' },
+    { id: 'link', label: t('copyLink'), icon: 'link', share: { path: '/tasks/{id}' } },
+  ]
   const menu: MenuEntry[] = ctx.space.archived
-    ? []
+    ? link
     : [
+        { id: 'edit', label: t('edit'), icon: 'edit' },
         { id: 'stage', label: t('stage'), icon: 'layout', items: ctx.stages.map((s) => ({ id: `stage:${s.id}`, label: s.name })) },
         { id: 'priority', label: t('priority'), icon: 'chevron-up', items: PRIORITIES.map((p, i) => ({ id: `priority:${i}`, label: t(p) })).reverse() },
         { id: 'me', label: t('assignToMe'), icon: 'user' },
         ...(ctx.space.estimates ? [{ id: 'estimate', label: t('estimate'), items: [...ctx.estimates.map((e) => ({ id: `estimate:${e.id}`, label: estimateText(e, t)! })), { id: 'estimate:', label: t('none') }] }] : []),
         ...(ctx.space.cycles ? [{ id: 'cycle', label: t('cycle'), icon: 'calendar' as const, items: [...open.map((c) => ({ id: `cycle:${c.id}`, label: c.name })), { id: 'cycle:', label: t('noCycle') }] }] : []),
         { type: 'separator' as const },
-        { id: 'link', label: t('copyLink'), icon: 'link', share: { path: '/tasks/{id}' } },
-        { id: 'newtab', label: t('openInNewTab'), icon: 'external', openInNewTab: '/tasks/{id}' },
+        ...link,
         { id: 'duplicate', label: t('makeCopy'), icon: 'copy' },
+        ...(ctx.within ? [{ id: 'remove', label: t(ctx.within.by === 'cycle' ? 'removeFromCycle' : 'removeFromModule'), icon: 'x' as const }] : []),
         { id: 'archive', label: t('archive'), icon: 'archive' },
         { id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' },
       ]
-  const bulkMenu = menu.filter((m) => !('id' in m) || !['duplicate', 'delete', 'link', 'newtab'].includes(m.id))
+  const bulkMenu = menu.filter((m) => !('id' in m) || !['edit', 'duplicate', 'delete', 'link', 'newtab'].includes(m.id))
   const closed = (task: Task) => task.state === 'done' || task.state === 'cancelled'
   const menuFor = (task: Task, key: string): MenuEntry[] =>
     menu
@@ -330,6 +336,8 @@ function useRowEdits(ctx: Context) {
     const [what, value] = actionId.split(':') as [string, string | undefined]
     if (what === 'duplicate') return void copy.run({ id: rowId }).then((made) => void notify({ message: t('taskCreated', { key: made.key }), tone: 'success' }), (err: unknown) => void attempt(Promise.reject(err), t))
     if (what === 'delete') return removal.ask(rowId, key ?? task?.title ?? '')
+    if (what === 'edit') return ctx.onOpen(rowId)
+    if (what === 'remove' && ctx.within) return void attempt(update.run(ctx.within.by === 'cycle' ? { id: rowId, clear: ['cycle'] } : { id: rowId, modules: (task?.modules ?? []).filter((m) => m !== ctx.within!.id) }), t)
     if (what === 'stage') return void attempt(move.run({ id: rowId, stage: value }), t)
     if (what === 'archive') return void attempt(archive.run({ id: rowId, archived: true }), t)
     if (what === 'me') return me && task && void attempt(update.run({ id: rowId, assignees: [...new Set([...(task.assignees ?? []), me])] }), t)

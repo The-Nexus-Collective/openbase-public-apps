@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useAction, useCollection, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Avatar, Badge, Banner, Button, Card, Chart, Dialog, Disclosure, EmptyState, Filter, FilterBar, Form, Grid, Link, List, ListItem, Menu, Page, Progress as Bar, Properties, Property, Section, Select, Stack, Tabs, Text, TextField, Toggle, useNavigate, type FilterValue, type IconName, type ListItemProperty, type MenuEntry, type StateGroup, type Tone } from '@openbase/app-sdk/ui'
+import { Avatar, Badge, Banner, Button, Card, Chart, Command, Dialog, Disclosure, EmptyState, Filter, FilterBar, Form, Grid, Link, List, ListItem, Menu, Page, Progress as Bar, Properties, Property, Section, Select, Stack, Tabs, Text, TextField, Toggle, useNavigate, type FilterValue, type IconName, type ListItemProperty, type MenuEntry, type StateGroup, type Tone } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { CYCLE_STATUSES, NONE, type Category, type Cycle, type CycleDetail, type CycleList, type CycleStatus, type CycleSummary, type KeyedTask, type Label, type Member, type Progress, type Space, type Stage, type WorkspaceCycles } from '../../shared/project'
 import { useT, type Key, type T } from '../i18n'
@@ -698,8 +698,9 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
   const [completing, setCompleting] = useState(false)
   const [to, setTo] = useState('')
   const [details, setDetails] = useState(false)
+  const me = useMe(app).user?.id
   const locked = !data || !!data.space.archived || !data.space.cycles
-  const scoped = useScoped(data?.space, 'cycle', id, !locked && data?.status !== 'completed' && !data?.cycle.archived)
+  const scoped = useScoped(data?.space, 'cycle', id, !locked && data?.status !== 'completed' && !data?.cycle.archived, data?.status === 'completed')
   const actions = useCycleActions({ all: others.data?.cycles ?? [], locked, onGone: () => data && navigate(`/spaces/${data.space.id}/cycles`) })
   if (!data) {
     return (
@@ -732,6 +733,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
     setDetails(false)
   }
   const label = t(STATUS_KEYS[status])
+  const starred = !!me && !!cycle.favorites?.includes(me)
   return (
     <Page
       width="full"
@@ -774,6 +776,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
         <Property label={t('progress')} icon="chart" value={`${progressText(progress, points, t)} · ${percent(progress)}%`} />
         {cycle.createdBy ? <Property label={t('modLead')} type="person" value={cycle.createdBy} readOnly /> : null}
       </Properties>
+      {locked || cycle.archived ? null : <Command label={t(starred ? 'unstarCycle' : 'starCycle')} shortcut="Shift+F" icon="star" group={cycle.name} onRun={() => actions.select(summary, starred ? 'unstar' : 'star')} />}
       {scoped.body}
       <Dialog open={details} side="right" size="lg" modal={false} title={cycle.name} header={<Badge tone={STATUS_TONES[status]}>{label}</Badge>} onClose={() => setDetails(false)}>
         {details ? <CycleDetails detail={data} onFilter={filterFromStats} onTask={(task) => scoped.open(task)} /> : null}

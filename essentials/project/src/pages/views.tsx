@@ -5,7 +5,7 @@ import app from '../../openbase.app'
 import { MINE, SPACE_ICONS, TASK_GROUPS, type KeyedTask, type Label, type Member, type Mine, type SavedView, type Space } from '../../shared/project'
 import { useT, type Key } from '../i18n'
 import { attempt, LAYOUTS, priorityLevels, priorityOptions, taskQuery, viewState, type Layout, type Prop, type Scope, type ViewState } from '../project'
-import { TaskBody, TaskHeader, TaskToolbar, useTask } from './task'
+import { TaskBody, TaskHeader, TaskToolbar, useDeleteTask, useTask } from './task'
 
 export function useSavedViews(space: string | null) {
   return useReadAction<{ views: SavedView[] }>(app, 'listViews', space ? { space } : { workspace: true }, { collections: ['savedViews'] })
@@ -346,6 +346,25 @@ export function WorkspaceViewsPage({ params }: { params: Record<string, string> 
   const query = Object.fromEntries(Object.entries(taskQuery('', view)).filter(([k]) => k !== 'space'))
   const list = useReadAction<{ tasks: KeyedTask[]; total: number }>(app, 'findTasks', { ...query, ...(mine ? { mine } : {}), ...(inSpace ? { space: inSpace } : {}), limit: PAGE, offset: (page - 1) * PAGE }, { collections: ['tasks'] })
   const open = useTask(peek)
+  const copy = useAction<{ id: string; key: string }>(app, 'copyTask')
+  const archive = useAction(app, 'archiveTask')
+  const removal = useDeleteTask()
+  const rowMenu: MenuEntry[] = [
+    { id: 'edit', label: t('edit'), icon: 'edit' },
+    { id: 'duplicate', label: t('makeCopy'), icon: 'copy' },
+    { id: 'newtab', label: t('openInNewTab'), icon: 'external', openInNewTab: '/tasks/{id}' },
+    { id: 'link', label: t('copyLink'), icon: 'link', share: { path: '/tasks/{id}' } },
+    { id: 'archive', label: t('archive'), icon: 'archive' },
+    { type: 'separator' },
+    { id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' },
+  ]
+  const onRow = (id: string, action: string) => {
+    const row = list.data?.tasks.find((x) => x.task.id === id)
+    if (action === 'edit') setPeek(id)
+    else if (action === 'duplicate') void copy.run({ id }).then((made) => void notify({ message: t('taskCreated', { key: made.key }), tone: 'success' }), (err: unknown) => void attempt(Promise.reject(err), t))
+    else if (action === 'archive') void attempt(archive.run({ id, archived: true }), t)
+    else if (action === 'delete') removal.ask(id, row?.key ?? '')
+  }
   const f = view.filters
   const props = view.display.props
   const set = (patch: Partial<ViewState['filters']>) => {
@@ -433,7 +452,11 @@ export function WorkspaceViewsPage({ params }: { params: Record<string, string> 
         total={list.data?.total ?? 0}
         onPageChange={(p) => setPage(p.page)}
         onRowPress={setPeek}
+        rowPath="/tasks/{id}"
+        rowMenu={rowMenu}
+        onRowAction={({ rowId, actionId }) => onRow(rowId, actionId)}
       />
+      {removal.dialog}
       <Dialog open={peek !== null} side="right" size="lg" modal={false} title={open.data?.task.title ?? ''} toolbar={open.data ? <TaskToolbar detail={open.data} onGone={() => setPeek(null)} /> : null} header={open.data ? <TaskHeader detail={open.data} /> : null} onClose={() => setPeek(null)}>
         {open.data ? <TaskBody detail={open.data} /> : null}
       </Dialog>

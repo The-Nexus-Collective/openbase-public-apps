@@ -1,9 +1,9 @@
-import { useState, type ReactElement } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
 import { TypeProperties, useTypes } from './types'
 import { useAction, useCollection, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Banner, Button, Command, Conversation, Dialog, Disclosure, EmptyState, FileLink, Form, List, ListItem, Menu, Page, Popover, Progress, Properties, Property, RichText, RichTextField, Section, Stack, Text, TextField, UploadButton, useNavigate, type ListItemProperty, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { CATEGORIES, CLOSED, cycleStatus, PRIORITIES, taskKey, type Category, type Cycle, type DescriptionVersion, type FileRef, type KeyedTask, type Label, type Module, type Space, type Stage, type Task, type TaskDetail, type TaskList } from '../../shared/project'
+import { CATEGORIES, CLOSED, cycleStatus, PRIORITIES, TASK_KEY, taskKey, type Category, type Cycle, type DescriptionVersion, type FileRef, type KeyedTask, type Label, type Module, type Space, type Stage, type Task, type TaskDetail, type TaskList } from '../../shared/project'
 import { useT, type Key } from '../i18n'
 import { ActivitySection } from './activity'
 import { EMPTY_TASK, NewTaskDialog, type NewTask } from './drafts'
@@ -93,17 +93,17 @@ export function TaskMenu({ detail, onGone, inToolbar }: { detail: TaskDetail; on
   const subscribed = !!me && (task.subscribers ?? []).includes(me)
   const others = (spaces.items as unknown as Space[]).filter((s) => s.id !== task.space)
   const items: MenuEntry[] = [
-    ...(inToolbar ? [] : [{ id: 'subscribe', label: t(subscribed ? 'unsubscribe' : 'subscribe'), icon: 'bell' as const }]),
-    { id: 'copy', label: t('copyKey'), icon: 'copy', copy: key },
-    { id: 'newtab', label: t('openInNewTab'), icon: 'external', openInNewTab: `/tasks/${task.id}` },
-    ...(inToolbar ? [] : [{ id: 'share', label: t('share'), icon: 'share' as const, share: { path: `/tasks/${task.id}`, title: `${key} ${task.title}` } }]),
-    { type: 'separator' },
-    ...(detail.space.archived ? [] : [{ id: 'rename', label: t('rename'), icon: 'edit' as const }]),
     ...(detail.space.archived ? [] : [{ id: 'duplicate', label: t('makeCopy'), icon: 'copy' as const }]),
-    { id: 'history', label: t('descriptionHistory'), icon: 'history' },
-    ...(others.length && !task.parent && !detail.subtasks.length ? [{ id: 'move', label: t('moveToSpace'), icon: 'folder', items: others.map((s) => ({ id: `space:${s.id}`, label: s.name })) }] : []),
+    { id: 'newtab', label: t('openInNewTab'), icon: 'external', openInNewTab: `/tasks/${task.id}` },
     ...(task.archived || task.state === 'done' || task.state === 'cancelled' ? [{ id: 'archive', label: t(task.archived ? 'unarchive' : 'archive'), icon: 'archive' as const }] : []),
     { id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' },
+    { type: 'separator' },
+    ...(inToolbar ? [] : [{ id: 'subscribe', label: t(subscribed ? 'unsubscribe' : 'subscribe'), icon: 'bell' as const }]),
+    { id: 'copy', label: t('copyKey'), icon: 'copy', copy: key },
+    ...(inToolbar ? [] : [{ id: 'share', label: t('share'), icon: 'share' as const, share: { path: `/tasks/${task.id}`, title: `${key} ${task.title}` } }]),
+    ...(detail.space.archived ? [] : [{ id: 'rename', label: t('rename'), icon: 'edit' as const }]),
+    { id: 'history', label: t('descriptionHistory'), icon: 'history' },
+    ...(others.length && !task.parent && !detail.subtasks.length ? [{ id: 'move', label: t('moveToSpace'), icon: 'folder', items: others.map((s) => ({ id: `space:${s.id}`, label: s.name })) }] : []),
   ]
   const rename = () => title?.trim() && title.length <= 300 && void attempt(update.run({ id: task.id, title }), t).then((ok) => ok && setTitle(null))
   const select = (id: string) => {
@@ -218,6 +218,7 @@ export function TaskBody({ detail, onOpen, onGone }: { detail: TaskDetail; onOpe
   const [history, setHistory] = useState(false)
   const [dropping, setDropping] = useState<{ id: string; name: string } | null>(null)
   const [parentQuery, setParentQuery] = useState('')
+  const [mentionQuery, setMentionQuery] = useState('')
   const [sub, setSub] = useState<SubView>(SUB_VIEW)
   const [showDetails, setShowDetails] = useState(true)
   const [showStructure, setShowStructure] = useState(true)
@@ -228,6 +229,8 @@ export function TaskBody({ detail, onOpen, onGone }: { detail: TaskDetail; onOpe
   const versions = useReadAction<{ versions: DescriptionVersion[] }>(app, 'descriptionHistory', task.description ? { id: task.id } : null, { collections: ['tasks'] }).data?.versions ?? []
   const lastEdit = versions[0]
   const parentFinds = useReadAction<TaskList>(app, 'listTasks', !locked && !detail.subtasks.length ? { space: space.id, topLevel: true, group: 'all', limit: 20, ...(parentQuery.trim() ? { title: parentQuery.trim().slice(0, 100) } : {}) } : null, { collections: ['tasks'] }).data?.tasks ?? []
+  const mentionable = useReadAction<TaskList>(app, 'listTasks', locked ? null : { space: space.id, group: 'all', limit: 20, ...(mentionQuery.trim() ? { title: mentionQuery.trim().slice(0, 100) } : {}) }, { collections: ['tasks'] }).data?.tasks ?? []
+  const taskSuggestions = [{ trigger: '@', items: mentionable.filter((x) => x.task.id !== task.id).map((x) => ({ id: x.task.id, label: `${x.key} ${x.task.title}`, icon: 'document' as const, insert: `[${x.key}](/tasks/${x.task.id})` })) }]
   const people = usePeople(app, { ids: [...new Set([lastEdit?.actor, task.author, ...detail.subtasks.flatMap((s) => s.assignees ?? [])].filter((x): x is string => !!x))] })
   const set = (patch: Record<string, unknown>) => void attempt(update.run({ id: task.id, ...patch }), t)
   const doneStage = stages.find((s) => s.category === 'done')
@@ -422,7 +425,7 @@ export function TaskBody({ detail, onOpen, onGone }: { detail: TaskDetail; onOpe
         }
       >
         {description !== null ? (
-          <RichTextField value={description} onChange={setDescription} mentions collection="attachments" field="file" minRows={6} autoFocus />
+          <RichTextField value={description} onChange={setDescription} mentions suggestions={taskSuggestions} onSuggest={({ query }) => setMentionQuery(query)} collection="attachments" field="file" minRows={6} autoFocus />
         ) : task.description ? (
           <RichText value={task.description} />
         ) : (
@@ -586,6 +589,7 @@ export function TaskBody({ detail, onOpen, onGone }: { detail: TaskDetail; onOpe
       </Section>
       <ActivitySection
         detail={detail}
+        composer={locked ? null : <RichTextField placeholder={t('writeComment')} mentions suggestions={taskSuggestions} onSuggest={({ query }) => setMentionQuery(query)} collection="attachments" field="file" submitLabel={t('comments')} onSubmit={send} />}
         comments={
         <Conversation
           messages={detail.comments.map((c) => ({
@@ -603,6 +607,8 @@ export function TaskBody({ detail, onOpen, onGone }: { detail: TaskDetail; onOpe
           composer={!locked}
           placeholder={t('writeComment')}
           mentions
+          suggestions={taskSuggestions}
+          onSuggest={({ query }) => setMentionQuery(query)}
           collection="attachments"
           field="file"
           reactions={!locked}
@@ -725,14 +731,21 @@ export function TaskPanel({ openId, read, onClose, onOpen }: { openId: string | 
 export function TaskPage({ params }: { params: Record<string, string> }) {
   const { t } = useT()
   const navigate = useNavigate()
-  const task = useTask(params.id ?? null)
+  const raw = params.id ?? ''
+  const keyed = TASK_KEY.test(raw.toUpperCase())
+  const found = useReadAction<{ id: string }>(app, 'findTask', keyed ? { key: raw } : null, { collections: ['tasks'] })
+  const task = useTask(keyed ? (found.data?.id ?? null) : raw || null)
   const [peek, setPeek] = useState<string | null>(null)
   const peeked = useTask(peek)
   const detail = task.data
-  if (!detail) {
+  const request = detail?.task.intake ? detail : null
+  useEffect(() => {
+    if (request) navigate(`/spaces/${request.space.id}/intake`, { replace: true })
+  }, [request?.task.id])
+  if (!detail || request) {
     return (
       <Page title={t('task')}>
-        {task.loading ? null : (
+        {task.loading || found.loading || request ? null : (
           <Stack gap="md" align="center">
             <EmptyState icon="search" title={t('taskMissing')} description={t('taskMissingText')} />
             <Button onPress={() => navigate('/my')}>{t('viewOtherTasks')}</Button>
@@ -742,7 +755,7 @@ export function TaskPage({ params }: { params: Record<string, string> }) {
     )
   }
   return (
-    <Page title={detail.task.title} subtitle={`${detail.key} · ${detail.stage.name}`} breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: detail.space.name, path: `/spaces/${detail.space.id}` }, { label: detail.key }]} onRefresh={task.refresh} actions={<TaskToolbar detail={detail} page onGone={() => navigate(`/spaces/${detail.space.id}`)} />}>
+    <Page title={detail.task.title} subtitle={`${detail.key} · ${detail.stage.name}`} breadcrumbs={[{ label: detail.space.name, path: `/spaces/${detail.space.id}/overview` }, { label: t('spaceTasks'), path: `/spaces/${detail.space.id}/items` }, { label: detail.key }]} onRefresh={task.refresh} actions={<TaskToolbar detail={detail} page onGone={() => navigate(`/spaces/${detail.space.id}`)} />}>
       <TaskBody detail={detail} onOpen={(id) => (id === detail.task.id ? setPeek(null) : setPeek(id))} />
       <TaskPanel openId={peek} read={peeked} onClose={() => setPeek(null)} onOpen={setPeek} />
     </Page>

@@ -30,7 +30,7 @@ export type Scoped = {
   open: (task: string) => void
 }
 
-export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: string, canAdd: boolean): Scoped {
+export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: string, canAdd: boolean, readOnly = false): Scoped {
   const { t } = useT()
   const me = useMe(app).user?.id
   const sid = space?.id ?? ''
@@ -117,7 +117,8 @@ export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: 
   const barShown = searching ?? Boolean(f.search || filtered)
   const shownProps = PROPS.filter((p) => (p !== 'estimate' || space.estimates) && (p !== 'cycle' || space.cycles) && (p !== 'modules' || space.modules))
   const ctx: Context = {
-    space,
+    space: readOnly ? { ...space, archived: true } : space,
+    within: { by, id },
     stages,
     labels,
     cycles,

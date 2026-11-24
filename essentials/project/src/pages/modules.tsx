@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Avatar, Badge, Button, Card, Dialog, Disclosure, EmptyState, Filter, FilterBar, Form, Grid, Link, List, ListItem, Menu, Page, PeopleField, Properties, Property, Progress, Section, Select, Stack, Text, TextField, Timeline, Toggle, useNavigate, type IconName, type ListItemProperty, type MenuEntry, type StateGroup, type Tone } from '@openbase/app-sdk/ui'
+import { Avatar, Badge, Button, Card, Command, Dialog, Disclosure, EmptyState, Filter, FilterBar, Form, Grid, Link, List, ListItem, Menu, Page, PeopleField, Properties, Property, Progress, Section, Select, Stack, Text, TextField, Timeline, Toggle, useNavigate, type IconName, type ListItemProperty, type MenuEntry, type StateGroup, type Tone } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { MODULE_STATUSES, type Member, type Module, type ModuleDetail, type ModuleLink, type ModuleStatus, type ModuleSummary, type Space } from '../../shared/project'
 import { useT, type Key, type T } from '../i18n'
@@ -523,6 +523,8 @@ export function ModulePage({ params }: { params: Record<string, string> }) {
   const data = useReadAction<ModuleDetail>(app, 'moduleDetail', { id }, { collections: ['modules', 'tasks'] })
   const update = useAction(app, 'updateModule')
   const [details, setDetails] = useState(false)
+  const [picking, setPicking] = useState<'status' | 'members' | null>(null)
+  const me = useMe(app).user?.id
   const d = data.data
   const locked = !d || !!d.space.archived || !!d.module.archived
   const scoped = useScoped(d?.space, 'module', id, !locked)
@@ -574,6 +576,19 @@ export function ModulePage({ params }: { params: Record<string, string> }) {
         <Property label={t('modLead')} type="person" value={m.lead ?? ''} readOnly={locked} onChange={(v) => void attempt(update.run({ id: m.id, ...(v ? { lead: v } : { clear: ['lead'] }) }), t)} />
         <Property label={t('progress')} icon="chart" value={`${t('doneOf', { done: p.done, total: p.total })} · ${pct(p)}%`} />
       </Properties>
+      {locked ? null : (
+        <>
+          <Command label={t('changeField', { what: t('cycleMembers') })} shortcut="m" icon="users" group={m.name} onRun={() => setPicking('members')} />
+          <Command label={t('changeField', { what: t('status') })} shortcut="s" icon="circle" group={m.name} onRun={() => setPicking('status')} />
+          <Command label={t(m.favorites?.includes(me ?? '') ? 'unstarModule' : 'starModule')} shortcut="Shift+F" icon="star" group={m.name} onRun={() => actions.select(m, m.favorites?.includes(me ?? '') ? 'unstar' : 'star')} />
+        </>
+      )}
+      <Dialog open={picking !== null} title={t('changeField', { what: t(picking === 'members' ? 'cycleMembers' : 'status') })} size="sm" onClose={() => setPicking(null)} actions={<Button onPress={() => setPicking(null)}>{t('close')}</Button>}>
+        <Properties>
+          {picking === 'status' ? <Property label={t('status')} type="select" value={m.status} options={statusOptions(t)} onChange={(v) => void attempt(update.run({ id: m.id, status: v }), t)} /> : null}
+          {picking === 'members' ? <Property label={t('cycleMembers')} type="people" value={m.members ?? []} onChange={(v) => void attempt(update.run({ id: m.id, ...(Array.isArray(v) && v.length ? { members: v } : { clear: ['members'] }) }), t)} /> : null}
+        </Properties>
+      </Dialog>
       {scoped.body}
       <Dialog open={details} side="right" size="lg" modal={false} title={m.name} header={<Badge tone={STATUS_TONES[m.status]}>{t(STATUS_KEYS[m.status])}</Badge>} onClose={() => setDetails(false)}>
         {details ? <ModuleDetails detail={d} onFilter={filterFromStats} onTask={(task) => scoped.open(task)} /> : null}
