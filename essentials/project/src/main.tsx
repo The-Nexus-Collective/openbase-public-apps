@@ -49,7 +49,7 @@ function useNavigation(): AppNavigation {
 
 mountApp({
   pages: {
-    '/': { title: 'My tasks', titles: { de: 'Meine Aufgaben', pl: 'Moje zadania', nb: 'Mine oppgaver' }, icon: 'check', component: MyTasksPage },
+    '/': { title: 'Your work', titles: { de: 'Meine Arbeit', pl: 'Moja praca', nb: 'Mitt arbeid' }, icon: 'user', component: MyTasksPage },
     '/spaces': { title: 'Spaces', titles: { de: 'Bereiche', pl: 'Przestrzenie', nb: 'Områder' }, icon: 'folder', component: SpacesPage },
     '/labels': { title: 'Labels', titles: { de: 'Labels', pl: 'Etykiety', nb: 'Etiketter' }, icon: 'tag', component: LabelsPage },
     '/spaces/:id': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
