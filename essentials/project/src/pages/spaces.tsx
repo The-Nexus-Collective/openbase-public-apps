@@ -34,9 +34,11 @@ function SpaceCard({ space, people, onOpen }: { space: Space; people: string[]; 
           {people.slice(0, FACES).map((p) => (
             <Avatar key={p} person={p} size="sm" />
           ))}
-          <Text tone="muted" size="xs">
-            {t('members', { n: people.length })}
-          </Text>
+          {people.length > FACES ? (
+            <Text tone="muted" size="xs">
+              +{people.length - FACES}
+            </Text>
+          ) : null}
         </Stack>
       </Stack>
     </Card>
