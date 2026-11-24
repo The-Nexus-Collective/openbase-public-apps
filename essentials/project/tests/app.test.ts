@@ -1078,6 +1078,29 @@ describe('cycles', () => {
     expect(b.id).toBeTruthy()
   })
 
+  it('[S100] an existing task gets, changes and loses its parent: a top-level task of its space, never itself, and not when it has subtasks', async () => {
+    const s = await space(employee())
+    const other = await space(employee())
+    const parent = await task(employee(), { space: s.id, title: 'Parent' })
+    const next = await task(employee(), { space: s.id, title: 'Next parent' })
+    const loose = await task(employee(), { space: s.id, title: 'Loose' })
+    const elsewhere = await task(employee(), { space: other.id, title: 'Elsewhere' })
+    const parentOf = async (id: string) => ((await employee().collection('tasks').get(id)) as unknown as Task).parent ?? null
+    await employee().action('updateTask', { id: loose.id, parent: parent.id })
+    expect(await parentOf(loose.id)).toBe(parent.id)
+    expect(((await employee().action('taskDetail', { id: parent.id })) as TaskDetail).subtasks.map((x) => x.id)).toEqual([loose.id])
+    await employee().action('updateTask', { id: loose.id, parent: next.id })
+    expect(await parentOf(loose.id)).toBe(next.id)
+    expect(await failure(employee().action('updateTask', { id: loose.id, parent: loose.id }))).toMatchObject({ code: 'invalid' })
+    expect(await failure(employee().action('updateTask', { id: loose.id, parent: elsewhere.id }))).toMatchObject({ code: 'invalid' })
+    const grand = await task(employee(), { space: s.id, title: 'Grandchild' })
+    expect(await failure(employee().action('updateTask', { id: grand.id, parent: loose.id }))).toMatchObject({ code: 'conflict' })
+    expect(await failure(employee().action('updateTask', { id: next.id, parent: parent.id }))).toMatchObject({ code: 'conflict' })
+    await employee().action('updateTask', { id: loose.id, clear: ['parent'] })
+    expect(await parentOf(loose.id)).toBeNull()
+    expect(((await employee().action('taskActivity', { id: loose.id })) as { entries: Activity[] }).entries.filter((e) => e.field === 'parent').map((e) => [e.from, e.to])).toEqual([[null, 'Parent'], ['Parent', 'Next parent'], ['Next parent', null]])
+  })
+
   it('[S53] people react to tasks and comments, tasks are copied, earlier descriptions come back, and tasks export as CSV or JSON', async () => {
     const s = await space(employee())
     const t = await task(employee(), { space: s.id, title: 'Ship, "fast"', description: 'First', priority: 3, assignees: [COLLEAGUE] })

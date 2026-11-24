@@ -216,6 +216,6 @@ export type BoardColumn = { id: string; name: string; stage?: Stage; color?: str
 export type BoardLane = { id: string; name: string; columns: BoardColumn[] }
 export type Board = { space: Space; by: GroupBy; columns: BoardColumn[]; lanes?: BoardLane[] }
 export type ReactionSum = { comment: string | null; emoji: string; count: number; mine: boolean; people: string[] }
-export type TaskDetail = { task: Task; key: string; space: Space; stage: Stage; parent: Task | null; subtasks: Task[]; comments: Comment[]; attachments: Array<{ id: string; file?: FileRef | null }>; relations: Related[]; links: Link[]; reactions: ReactionSum[] }
+export type TaskDetail = { task: Task; key: string; space: Space; stage: Stage; parent: Task | null; subtasks: Task[]; comments: Comment[]; attachments: Array<{ id: string; createdAt?: string; createdBy?: string | null; file?: FileRef | null }>; relations: Related[]; links: Link[]; reactions: ReactionSum[] }
 export type DescriptionVersion = { at: string; actor: string | null; text: string | null }
 export type PrivateSpace = { space: string; members: Array<{ person: string; role: 'admin' | 'member' }> }

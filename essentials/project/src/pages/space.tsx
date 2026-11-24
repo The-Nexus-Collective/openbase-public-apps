@@ -8,7 +8,7 @@ import { attempt, CATEGORY_KEYS, LAYOUTS, listOf, PROPS, priorityOptions, stageO
 import { AnalyticsDialog } from './analytics'
 import { EMPTY_TASK, NewTaskDialog, type NewTask } from './drafts'
 import { BoardLayout, CalendarLayout, firstRead, ListLayout, TimelineLayout, type Context } from './layouts'
-import { TaskBody, TaskHeader, TaskToolbar, useTask } from './task'
+import { TaskPanel, useTask } from './task'
 import { useSavedViews, ViewsMenu } from './views'
 
 const PREFETCH_AFTER_MS = 800
@@ -252,9 +252,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
       ) : null}
       {d.layout === 'calendar' ? <CalendarLayout ctx={ctx} /> : null}
       {d.layout === 'timeline' ? <TimelineLayout ctx={ctx} /> : null}
-      <Dialog open={openId !== null} side="right" size="lg" modal={false} title={open.data?.task.title ?? ''} toolbar={open.data ? <TaskToolbar detail={open.data} onGone={() => setOpenId(null)} /> : null} header={open.data ? <TaskHeader detail={open.data} /> : null} onClose={() => setOpenId(null)}>
-        {open.data ? <TaskBody detail={open.data} /> : null}
-      </Dialog>
+      <TaskPanel openId={openId} read={open} onClose={() => setOpenId(null)} onOpen={setOpenId} />
       <AnalyticsDialog open={analytics} query={ctx.query} onClose={() => setAnalytics(false)} />
       <NewTaskDialog space={space} value={creating} onChange={setCreating} onClose={() => setCreating(null)} />
     </Page>

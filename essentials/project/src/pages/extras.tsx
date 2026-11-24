@@ -32,7 +32,22 @@ export function DescriptionHistory({ detail, open, onClose }: { detail: TaskDeta
   const when = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
   const pick = shown === null ? null : versions[shown]
   return (
-    <Dialog open={open} title={t('descriptionHistory')} size="lg" onClose={onClose} actions={pick && !detail.space.archived ? <Button variant="primary" onPress={() => void attempt(update.run({ id: detail.task.id, ...(pick.text ? { description: pick.text } : { clear: ['description'] }) }), t).then((ok) => ok && onClose())}>{t('restoreVersion')}</Button> : null}>
+    <Dialog
+      open={open}
+      title={t('descriptionHistory')}
+      size="lg"
+      onClose={onClose}
+      actions={
+        pick && shown !== null ? (
+          <>
+            <Button icon="chevron-left" label={t('olderVersion')} disabled={shown >= versions.length - 1} onPress={() => setShown(shown + 1)} />
+            <Button icon="chevron-right" label={t('newerVersion')} disabled={shown === 0} onPress={() => setShown(shown - 1)} />
+            <Button icon="copy" label={t('copyMarkdown')} disabled={!pick.text} copy={pick.text ?? ''} />
+            {detail.space.archived ? null : <Button variant="primary" onPress={() => void attempt(update.run({ id: detail.task.id, ...(pick.text ? { description: pick.text } : { clear: ['description'] }) }), t).then((ok) => ok && onClose())}>{t('restoreVersion')}</Button>}
+          </>
+        ) : null
+      }
+    >
       <List>
         {versions.map((v, i) => (
           <ListItem key={`${v.at}${i}`} title={when(v.at)} person={v.actor ?? undefined} subtitle={i === 0 ? t('currentVersion') : undefined} selected={i === shown} onPress={() => setShown(i)} />

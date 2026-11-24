@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
 import { useReadAction } from '@openbase/app-sdk/react'
-import { List, ListItem, Section, Tabs } from '@openbase/app-sdk/ui'
+import { Button, List, ListItem, Menu, Section, Tabs, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { PRIORITIES, type Activity, type ActivityField, type TaskDetail } from '../../shared/project'
 import { useT, type Key, type T } from '../i18n'
+import { useLastView } from '../project'
 
 type Tab = 'all' | 'changes' | 'comments'
 
@@ -40,19 +41,57 @@ export function sentence(a: Activity, t: T): string {
   return from === null ? t('actSet', { what, to }) : t('actChanged', { what, from, to })
 }
 
+const FILTERS = ['updates', 'comments', 'state', 'assignee'] as const
+type ActivityFilter = (typeof FILTERS)[number]
+const FILTER_KEYS: Record<ActivityFilter, Key> = { updates: 'actUpdates', comments: 'comments', state: 'stage', assignee: 'assignees' }
+type Prefs = { tab: Tab; order: 'asc' | 'desc'; filters: ActivityFilter[] }
+const DEFAULT_PREFS: Prefs = { tab: 'comments', order: 'asc', filters: [...FILTERS] }
+
+function kindOf(field: ActivityField): ActivityFilter {
+  return field === 'stage' ? 'state' : field === 'assignees' ? 'assignee' : 'updates'
+}
+
 export function ActivitySection({ detail, comments }: { detail: TaskDetail; comments: ReactNode }) {
   const { t, locale } = useT()
-  const [tab, setTab] = useState<Tab>('comments')
+  const last = useLastView<Prefs>('taskActivity')
+  const [own, setOwn] = useState<Prefs | null>(null)
+  const prefs: Prefs = { ...DEFAULT_PREFS, ...(own ?? last.saved) }
+  const change = (patch: Partial<Prefs>) => {
+    const next = { ...prefs, ...patch }
+    setOwn(next)
+    last.save(next)
+  }
+  const tab = prefs.tab
+  const offered = FILTERS.filter((f) => tab === 'all' || f !== 'comments')
+  const on = offered.filter((f) => prefs.filters.includes(f))
+  const shown = on.length ? on : offered
+  const toggle = (f: ActivityFilter) => {
+    const next = shown.includes(f) ? shown.filter((x) => x !== f) : [...shown, f]
+    if (next.length) change({ filters: [...prefs.filters.filter((x) => !offered.includes(x)), ...next] })
+  }
   const activity = useReadAction<{ entries: Activity[] }>(app, 'taskActivity', tab === 'comments' ? null : { id: detail.task.id }, { collections: ['tasks'] })
   const when = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
-  const changes = (activity.data?.entries ?? []).map((a, i) => ({ id: `a${i}`, at: a.at, person: a.actor ?? undefined, title: sentence(a, t), agent: a.viaAgent }))
-  const said = detail.comments.map((c) => ({ id: c.id, at: c.createdAt, person: c.author ?? undefined, title: t('actCommented', { text: c.text.replace(/\s+/g, ' ').slice(0, 120) }), agent: !!c.viaAgent }))
-  const rows = (tab === 'all' ? [...changes, ...said] : changes).sort((a, b) => b.at.localeCompare(a.at))
+  const changes = (activity.data?.entries ?? []).filter((a) => shown.includes(kindOf(a.field))).map((a, i) => ({ id: `a${i}`, at: a.at, person: a.actor ?? undefined, title: sentence(a, t), agent: a.viaAgent }))
+  const said = tab === 'all' && shown.includes('comments') ? detail.comments.map((c) => ({ id: c.id, at: c.createdAt, person: c.author ?? undefined, title: t('actCommented', { text: c.text.replace(/\s+/g, ' ').slice(0, 120) }), agent: !!c.viaAgent })) : []
+  const rows = [...changes, ...said].sort((a, b) => (prefs.order === 'asc' ? a.at.localeCompare(b.at) : b.at.localeCompare(a.at)))
+  const narrowed = shown.length < offered.length
   return (
-    <Section title={t('activity')}>
+    <Section
+      title={t('activity')}
+      actions={
+        tab === 'comments' ? null : (
+          <>
+            <Menu size="sm" icon="filter" tooltip={t('filters')} variant={narrowed ? 'secondary' : 'ghost'} items={offered.map((f) => ({ id: f, label: t(FILTER_KEYS[f]), checked: shown.includes(f) }))} onSelect={(f) => toggle(f as ActivityFilter)} />
+            <Button size="sm" variant="ghost" icon="sort" onPress={() => change({ order: prefs.order === 'asc' ? 'desc' : 'asc' })}>
+              {t(prefs.order === 'asc' ? 'oldestFirst' : 'newestFirst')}
+            </Button>
+          </>
+        )
+      }
+    >
       <Tabs
         value={tab}
-        onChange={(v) => setTab(v as Tab)}
+        onChange={(v) => change({ tab: v as Tab })}
         tabs={[
           { value: 'comments', label: t('comments'), count: detail.comments.length },
           { value: 'all', label: t('all') },
@@ -61,12 +100,14 @@ export function ActivitySection({ detail, comments }: { detail: TaskDetail; comm
       />
       {tab === 'comments' ? (
         comments
-      ) : (
+      ) : rows.length || activity.loading ? (
         <List>
           {rows.map((r) => (
             <ListItem key={r.id} title={r.title} person={r.person} meta={when(r.at)} marker={r.agent ? 'sparkles' : undefined} markerLabel={r.agent ? t('viaAgent') : undefined} />
           ))}
         </List>
+      ) : (
+        <Text tone="muted">{t('noActivity')}</Text>
       )}
     </Section>
   )

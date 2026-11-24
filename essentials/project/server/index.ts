@@ -819,7 +819,7 @@ const createTask = defineAction(
 const updateTask = defineAction(
   app,
   {
-    description: 'Changes the title, description, assignees, priority, labels, estimate, cycle, modules, start or due date, work item type or custom property values of a task. Name a field in clear to empty it (assignees, start, due, description, estimate, cycle, type). New assignees are told',
+    description: 'Changes the title, description, assignees, priority, labels, estimate, cycle, modules, start or due date, parent, work item type or custom property values of a task. Name a field in clear to empty it (assignees, start, due, description, estimate, cycle, type, parent). The parent is a top-level task of the same space, and a task with subtasks gets none. New assignees are told',
     effect: 'write',
     input: {
       id: f.string({ required: true }),
@@ -833,6 +833,7 @@ const updateTask = defineAction(
       modules: f.json({ description: 'Ids of all modules the task is in afterwards' }),
       start: f.date(),
       due: f.date(),
+      parent: f.string({ description: 'Id of the task this one becomes a subtask of' }),
       type: f.string({ description: 'Id of a work item type of the space; values of properties the new type lacks are dropped' }),
       values: f.json({ description: 'Values to set by property id; empty or null removes one' }),
       clear: f.json({ description: 'Fields to empty, e.g. ["assignees", "due"]' }),
@@ -842,8 +843,16 @@ const updateTask = defineAction(
     const task = await taskOf(ctx, input.id)
     const space = await editable(ctx, task.space)
     const clear = Array.isArray(input.clear) ? (input.clear as unknown[]) : []
-    const clearable = ['assignees', 'start', 'due', 'description', 'estimate', 'cycle', 'type']
+    const clearable = ['assignees', 'start', 'due', 'description', 'estimate', 'cycle', 'type', 'parent']
     if (clear.some((c) => typeof c !== 'string' || !clearable.includes(c))) throw invalid(`clear names ${clearable.join(', ')}`)
+    const parent = clear.includes('parent') ? null : input.parent && input.parent !== task.parent ? input.parent : undefined
+    if (parent) {
+      if (parent === task.id) throw invalid('A task is not its own parent')
+      const above = await taskOf(ctx, parent)
+      if (above.space !== task.space) throw invalid('A subtask is in the space of its parent')
+      if (above.parent) throw conflict('A subtask cannot have subtasks of its own')
+      if (await ctx.db.collection('tasks').count({ parent: task.id })) throw conflict('A task with subtasks cannot become a subtask')
+    }
     const estimate = clear.includes('estimate') ? null : input.estimate ? await estimateIn(ctx, space, input.estimate) : undefined
     const cycle = clear.includes('cycle') ? null : input.cycle && input.cycle !== task.cycle ? await cycleIn(ctx, space, input.cycle) : undefined
     const assignees = clear.includes('assignees') ? null : input.assignees != null ? await peopleIn(ctx, input.assignees) : undefined
@@ -867,6 +876,7 @@ const updateTask = defineAction(
       ...(input.modules != null ? { modules: await modulesIn(ctx, space, input.modules) } : {}),
       ...(start !== undefined ? { start } : {}),
       ...(due !== undefined ? { due } : {}),
+      ...(parent !== undefined ? { parent } : {}),
     }
     const next = (await ctx.db.collection('tasks').update(task.id, patch, { expectedVersion: task.version })) as unknown as Task
     if (added.length) await tell(ctx, next, taskKey(space.key, next.number), added, 'A task was assigned to you', 'assigned')
