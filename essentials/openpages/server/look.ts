@@ -57,7 +57,10 @@ function relinked(blocks: Block[], files: Map<string, string>): Block[] {
   })
 }
 
-async function copyInto(ctx: Ctx, from: PageState, to: PageState): Promise<PageState> {
+export type Transform = (blocks: Block[]) => Block[]
+export type Filled = { blocks: Transform; text: (text: string) => string }
+
+export async function copyInto(ctx: Ctx, from: PageState, to: PageState, filled?: Filled): Promise<PageState> {
   const assets = ctx.db.collection('assets')
   const records = new Map<string, string>()
   const files = new Map<string, string>()
@@ -71,8 +74,8 @@ async function copyInto(ctx: Ctx, from: PageState, to: PageState): Promise<PageS
   const envelope = await readEnvelope(ctx.files, from.content?.id)
   let page = to
   if (envelope) {
-    const copied = { ...envelope, blocks: relinked(envelope.blocks, files) }
-    page = (await commit(ctx, page, { envelope: copied, summary: from.summary }, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: `Copied from "${from.title}"` })).page
+    const copied = { ...envelope, blocks: filled ? filled.blocks(relinked(envelope.blocks, files)) : relinked(envelope.blocks, files) }
+    page = (await commit(ctx, page, { envelope: copied, summary: filled ? filled.text(from.summary) : from.summary }, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: `Copied from "${from.title}"` })).page
   }
   const look = {
     icon: from.icon,
@@ -108,10 +111,10 @@ async function subtree(ctx: Ctx, root: string): Promise<Below[]> {
   return out
 }
 
-async function copyOne(ctx: Ctx, { from, under, position }: Copying, title: string): Promise<PageState> {
+async function copyOne(ctx: Ctx, { from, under, position }: Copying, title: string, filled?: Filled): Promise<PageState> {
   const made = await newPage(ctx, { parent: under, title })
   const placed = position === null ? made : pageState(await ctx.db.collection('pages').update(made.id, { position }))
-  return copyInto(ctx, from, placed)
+  return copyInto(ctx, from, placed, filled)
 }
 
 async function placeOf(ctx: Ctx, page: PageState): Promise<string> {
@@ -133,11 +136,15 @@ export async function duplicatePage(ctx: Ctx, page: PageState, input: { title: s
   const siblings = await siblingsIn(ctx, under)
   const next = siblings[siblings.findIndex((r) => r.id === page.id) + 1]
   const position = await placeBefore(ctx, siblings, next?.id ?? null)
-  const copy = await copyOne(ctx, { from: page, under, position }, input.title)
+  return copyTree(ctx, page, below, { under, position, title: input.title })
+}
+
+async function copyTree(ctx: Ctx, page: PageState, below: Below[], at: { under: string; position: number | null; title: string; filled?: Filled; titled?: (title: string) => string }): Promise<PageState> {
+  const copy = await copyOne(ctx, { from: page, under: at.under, position: at.position }, at.title, at.filled)
   const copies = new Map([[page.id, copy.id]])
   try {
     for (const { from, children } of below) {
-      for (const { page: child, position: at } of children) copies.set(child.id, (await copyOne(ctx, { from: child, under: copies.get(from)!, position: at }, child.title)).id)
+      for (const { page: child, position } of children) copies.set(child.id, (await copyOne(ctx, { from: child, under: copies.get(from)!, position }, at.titled ? at.titled(child.title) : child.title, at.filled)).id)
     }
   } catch (err) {
     const left = await pageById(ctx, copy.id)
@@ -145,6 +152,12 @@ export async function duplicatePage(ctx: Ctx, page: PageState, input: { title: s
     throw err
   }
   return copy
+}
+
+export async function pageFromTemplate(ctx: Ctx, template: PageState, input: { parent: string; title: string; children: boolean; filled: Filled; titled: (title: string) => string }): Promise<PageState> {
+  const below = input.children ? await subtree(ctx, template.id) : []
+  if (below.some((b) => b.children.some((c) => c.page.kind === 'database' || c.page.kind === 'row'))) throw refused('database_not_copied', 'Databases and their rows are not copied yet; use the template without the pages inside it')
+  return copyTree(ctx, template, below, { under: input.parent, position: null, title: input.title, filled: input.filled, titled: input.titled })
 }
 
 const linkOf = (page: PageState): PageLink => ({ id: page.id, title: page.title, icon: page.icon })

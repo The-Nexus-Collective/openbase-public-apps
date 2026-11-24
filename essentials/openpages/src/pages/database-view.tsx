@@ -208,6 +208,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const [search, setSearch] = useState('')
   const query = useReadAction<QueryViewResult>(app, 'queryView', { database, ...(viewId ? { view: viewId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }, { collections: WATCHED })
   const addRow = useAction<{ id: string }>(app, 'addRow')
+  const rowTemplates = useReadAction<{ templates: { id: string; title: string; icon: string | null }[]; defaultTemplate: string | null }>(app, 'rowTemplates', { database }, { collections: ['pages'] })
+  const setDefault = useAction(app, 'setDefaultTemplate')
   const addProperty = useAction(app, 'addProperty')
   const deleteProperty = useAction(app, 'deleteProperty')
   const createView = useAction<{ id: string }>(app, 'createView')
@@ -258,7 +260,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
 
   const saveRow = async () => {
     if (!newRow?.trim()) return
-    await act(() => addRow.run({ database, title: newRow.trim() }))
+    const today = new Date()
+    const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+    await act(() => addRow.run({ database, title: newRow.trim(), today: day }))
     setNewRow(null)
   }
 
@@ -305,6 +309,21 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     ...(data.views.length > 1 && view.id ? [{ id: 'delete-view', label: t.deleteView, icon: 'trash', tone: 'danger' as const }] : []),
   ]
   const propertyMenu: MenuEntry[] = properties.map((p) => ({ id: `delete:${p.id}`, label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }))
+
+  const templates = rowTemplates.data?.templates ?? []
+  const preset = rowTemplates.data?.defaultTemplate ?? null
+  const templateMenu: MenuEntry[] = [
+    ...templates.map((tpl) => ({ id: `use:${tpl.id}`, label: `${tpl.icon ? `${tpl.icon} ` : ''}${tpl.title}`, icon: 'copy' })),
+    ...(templates.length ? [{ type: 'separator' as const }] : []),
+    { id: 'default:', label: t.noDefaultTemplate, checked: preset === null },
+    ...templates.map((tpl) => ({ id: `default:${tpl.id}`, label: fill(t.defaultTemplateIs, { title: tpl.title }), checked: preset === tpl.id })),
+  ]
+  const onTemplateMenu = (id: string) => {
+    const today = new Date()
+    const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+    if (id.startsWith('use:')) void act(() => addRow.run({ database, template: id.slice(4), today: day }).then((made) => setPeek(made.id)))
+    if (id.startsWith('default:')) void act(() => setDefault.run({ database, ...(id.length > 8 ? { template: id.slice(8) } : {}) }).then(() => rowTemplates.refresh()))
+  }
 
   const onViewMenu = (id: string) => {
     if (id === 'new-table') setNaming({ type: 'table', name: t.viewTable })
@@ -416,6 +435,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
             {t.newRow}
           </Button>
         ) : null}
+        {writable && templates.length ? <Menu label={t.newRowFromTemplate} icon="copy" items={templateMenu} onSelect={onTemplateMenu} /> : null}
       </Stack>
 
       <FilterBar search={search} searchPlaceholder={t.searchRows} onSearchChange={setSearch} onClear={writable ? () => changeView({ filters: [] }) : undefined}>

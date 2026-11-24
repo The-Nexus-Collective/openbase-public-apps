@@ -37,6 +37,7 @@ export type PageState = {
   fullWidth: boolean
   smallText: boolean
   locked: boolean
+  template: boolean
 }
 
 export function pageState(r: PageRecord): PageState {
@@ -64,6 +65,7 @@ export function pageState(r: PageRecord): PageState {
     fullWidth: r.fullWidth === true,
     smallText: r.smallText === true,
     locked: r.locked === true,
+    template: r.template === true,
   }
 }
 
@@ -92,7 +94,7 @@ export async function syncRow(ctx: Ctx, r: PageRecord): Promise<void> {
   if (r.kind !== 'row') return
   const [cell] = await ctx.db.collection('cells').list({ where: { page: r.id }, limit: 1 })
   const now = cell ? await ctx.db.collection('pages').get(r.id) : null
-  if (cell && now) await ctx.db.collection('cells').update(cell.id, { title: now.title, icon: now.icon ?? null, status: now.status, position: now.position ?? 0 })
+  if (cell && now) await ctx.db.collection('cells').update(cell.id, { title: now.title, icon: now.icon ?? null, status: now.status, position: now.position ?? 0, template: now.template === true ? true : null })
 }
 
 export const slugsFor = (base: string) => [base, ...Array.from({ length: 3 }, () => `${base.slice(0, 75)}-${crypto.randomUUID().slice(0, 4)}`)]

@@ -39,7 +39,7 @@ import {
 import app from '../../openbase.app'
 import type { CommentsResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
 import type { EditorMessage, EditorProps } from '../canvas/editor'
-import type { InlineDatabase } from '../canvas/blocks'
+import type { InlineDatabase, SyncedView, TemplateChoice } from '../canvas/blocks'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { onMoveRequest } from '../navigation'
 import { QuickFind } from '../quick-find'
@@ -47,19 +47,22 @@ import { errorText, readableMarkdown, useConfirm } from '../shared'
 import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
 import { DatabaseView, RowProperties, type DatabaseTabs } from './database-view'
 import { PageReader } from './page-reader'
+import { pack, type ExportFormat } from '../exporting'
+import { useNotionImport } from '../import-notion'
+import type { Exported } from '../../server/exporting'
 
 const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets', 'favorites', 'follows'] as const
 const PRESENCE_SHOWN = 5
 type ShareLinkRow = { id: string; prefix: string; createdAt: string; expiresAt: string | null; revokedAt: string | null }
 
 const VERSIONS_SHOWN = 50
-const MARKDOWN = 'text/markdown'
 const RESTORE_WAIT_MS = 20_000
 
 type Everyone = 'none' | 'view' | 'edit'
 type ShareDraft = { viewers: string[]; viewerTeams: string[]; editors: string[]; editorTeams: string[]; everyone: Everyone }
 type Panel = 'comments' | 'history' | 'details'
 type Copying = { title: string; children: boolean }
+type Exporting = { format: ExportFormat; children: boolean }
 
 export function PageView({ params }: { params: Record<string, string> }) {
   const t = useStrings()
@@ -104,7 +107,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const createPage = useAction<{ id: string }>(app, 'createPage')
   const createDatabase = useAction<{ id: string }>(app, 'createDatabase')
   const importPage = useAction<{ id: string }>(app, 'importPage')
-  const readPage = useAction<{ markdown: string }>(app, 'readPage')
   const setLook = useAction(app, 'setPageLook')
   const setOptions = useAction(app, 'setPageOptions')
   const duplicate = useAction<{ id: string }>(app, 'duplicatePage')
@@ -113,6 +115,15 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const move = useAction(app, 'movePage')
   const comments = useReadAction<CommentsResult>(app, 'comments', id ? { page: id } : null, { collections: ['comments'] })
   const previews = useReadAction<{ databases: InlineDatabase[] }>(app, 'databasePreviews', id ? { page: id } : null, { collections: ['pages', 'cells', 'views'] })
+  const [needed, setNeeded] = useState<{ page: string; block: string }[]>([])
+  const synced = useReadAction<{ synced: SyncedView[] }>(app, 'syncedBlocks', id ? { page: id, extra: needed } : null, { collections: ['pages'] })
+  const templates = useReadAction<{ templates: (TemplateChoice & { space: string | null })[] }>(app, 'templates', {}, { collections: ['pages'] })
+  const fromTemplate = useAction<{ id: string }>(app, 'fromTemplate')
+  const setTemplate = useAction(app, 'setTemplate')
+  const exportPages = useAction<Exported>(app, 'exportPages')
+  const notion = useNotionImport()
+  const [exporting, setExporting] = useState<Exporting | null>(null)
+  const [picking, setPicking] = useState(false)
   const [made, setMade] = useState<{ block: string; database: string; title: string } | null>(null)
   const [failed, setFailed] = useState<string[]>([])
   const [dbView, setDbView] = useState<{ page: string; view: string | null }>({ page: id, view: null })
@@ -198,6 +209,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     setAnchor(null)
     setThread(null)
     setFocus(null)
+    setNeeded([])
   }, [id])
 
   const sharingOpen = sharing !== null
@@ -232,8 +244,11 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       people: members.people.map((p) => ({ id: p.id, name: p.name })),
       threads: threadCounts(comments.data?.comments ?? []),
       focus,
+      page: id,
+      synced: synced.data?.synced ?? [],
+      templates: (templates.data?.templates ?? []).map(({ id: tid, title, icon }) => ({ id: tid, title, icon })),
     }),
-    [nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, failed, members.people, comments.data, focus],
+    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, failed, members.people, comments.data, focus],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
 
@@ -320,9 +335,25 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         }
       })()
     }
-    else if (restoring?.at === message.at) {
+    else if (message.type === 'syncedNeeded') {
+      const ref = { page: message.page, block: message.block }
+      setNeeded((now) => (now.some((r) => r.page === ref.page && r.block === ref.block) ? now : [...now, ref].slice(-20)))
+    } else if (message.type === 'fromTemplate') void startFromTemplate(message.template, page.id)
+    else if (message.type === 'restored' && restoring?.at === message.at) {
       setRestoring(null)
       void notify(message.ok ? t.reverted : t.versionFailed)
+    }
+  }
+
+  const startFromTemplate = async (template: string, parent: string) => {
+    try {
+      const today = new Date()
+      const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+      const made = await fromTemplate.run({ template, parent, today: day })
+      void notify(t.fromTemplateMade)
+      navigate(`/pages/${made.id}`)
+    } catch (err) {
+      void notify(errorText(err, t))
     }
   }
 
@@ -358,12 +389,38 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   }
 
   const exportPage = async () => {
+    if (!exporting) return
     try {
-      const { markdown } = await readPage.run({ page: page.id })
-      const target = await saveFileDialog({ name: `${page.title.replace(/[\\/:*?"<>|]/g, '-').slice(0, 120)}.md`, title: t.exportTitle })
+      const exported = await exportPages.run({ page: page.id, children: exporting.children })
+      const packed = await pack(exported, exporting.format, async (file) => new Uint8Array(await (await client.files.download(file)).arrayBuffer()))
+      const target = await saveFileDialog({ name: packed.name, title: t.exportTitle })
       if (!target) return
-      await client.files.save(new Blob([markdown], { type: MARKDOWN }), target)
+      const copy = new Uint8Array(packed.bytes.byteLength)
+      copy.set(packed.bytes)
+      await client.files.save(new Blob([copy.buffer], { type: packed.type }), target)
+      setExporting(null)
       void notify(t.exported)
+    } catch (err) {
+      void notify(errorText(err, t))
+    }
+  }
+
+  const imported = async (done: Awaited<ReturnType<typeof notion.start>>) => {
+    if (!done) return
+    if (done.phase === 'done') {
+      notion.clear()
+      void notify(fill(t.notionImported, { count: String(done.made) }))
+      if (done.skipped?.length) void notify(fill(t.notionSkipped, { names: done.skipped.join(', ') }))
+    }
+    await view.refresh()
+  }
+  const importNotion = async () => imported(await notion.start(page.id))
+  const goOn = async (id: string) => imported(await notion.resume(id))
+  const dropImport = async (id: string) => {
+    try {
+      await notion.discard(id)
+      void notify(t.notionDiscarded)
+      await view.refresh()
     } catch (err) {
       void notify(errorText(err, t))
     }
@@ -434,7 +491,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'inside') setInside('')
     if (choice === 'database') void newDatabase()
     if (choice === 'import') void bringIn()
-    if (choice === 'export') void exportPage()
+    if (choice === 'export') setExporting({ format: 'markdown', children: false })
+    if (choice === 'notion') void importNotion()
+    if (choice === 'template') void run(() => setTemplate.run({ page: page.id, on: !page.template }), page.template ? t.templateOff : t.templateOn)
+    if (choice === 'fromTemplate') setPicking(true)
     if (choice === 'share') openSharing()
     if (choice === 'rename') setRenaming(page.title)
     if (choice === 'details') setPanel('details')
@@ -450,6 +510,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const pageMenu: MenuEntry[] = space
     ? [
         { id: 'import', label: t.importFile, icon: 'upload' },
+        ...(mayChange ? [{ id: 'notion', label: t.importNotion, icon: 'upload' }, { id: 'fromTemplate', label: t.newFromTemplate, icon: 'copy' }] : []),
         ...(mayChange ? [{ id: 'database', label: t.newDatabase, icon: 'sheet' }] : []),
         { id: 'details', label: t.pageDetails, icon: 'list' },
         { id: 'history', label: t.history, icon: 'history' },
@@ -463,14 +524,16 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
               { id: 'smallText', label: t.smallText, icon: 'type', checked: page.smallText },
               { id: 'lock', label: t.lockPage, icon: 'lock', checked: page.locked },
               { type: 'separator' as const },
-              ...(page.kind === 'database' ? [] : [{ id: 'inside', label: t.newPage, icon: 'add' }, { id: 'database', label: t.newDatabase, icon: 'sheet' }]),
+              ...(page.kind === 'database' || page.kind === 'row' ? [] : [{ id: 'inside', label: t.newPage, icon: 'add' }, { id: 'fromTemplate', label: t.newFromTemplate, icon: 'copy' }, { id: 'database', label: t.newDatabase, icon: 'sheet' }]),
+              ...(page.kind === 'database' ? [] : [{ id: 'template', label: page.kind === 'row' ? t.rowTemplate : t.useAsTemplate, icon: 'copy', checked: page.template }]),
               ...(page.kind === 'database' || page.kind === 'row' ? [] : [{ id: 'duplicate', label: t.duplicate, icon: 'copy' }]),
               ...(page.kind === 'row' ? [] : [{ id: 'move', label: t.moveTo, icon: 'arrow-right' }]),
             ]
           : []),
         { id: 'link', label: t.copyPageLink, icon: 'link', share: { path: `/pages/${page.id}`, title: page.title } },
-        { id: 'export', label: t.exportMarkdown, icon: 'download' },
+        { id: 'export', label: t.exportPage, icon: 'download' },
         ...(mayChange ? [{ id: 'import', label: t.importFile, icon: 'upload' }] : []),
+        ...(mayChange && page.kind !== 'database' && page.kind !== 'row' ? [{ id: 'notion', label: t.importNotion, icon: 'upload' }] : []),
         { id: 'details', label: t.pageDetails, icon: 'list' },
         ...(editing || !mayChange ? [] : [{ id: 'rename', label: t.rename, icon: 'edit' }]),
         ...(mayChange ? [{ type: 'separator' as const }, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const }] : []),
@@ -844,6 +907,86 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
             {data.children.length ? <Checkbox label={t.withChildren} checked={copying.children} onChange={(on) => setCopying({ ...copying, children: on })} /> : null}
           </Form>
         ) : null}
+      </Dialog>
+
+      <Dialog
+        open={exporting !== null}
+        title={t.exportPage}
+        onClose={() => setExporting(null)}
+        actions={
+          <>
+            <Button variant="ghost" onPress={() => setExporting(null)}>
+              {t.cancel}
+            </Button>
+            <Button variant="primary" loading={exportPages.loading} onPress={() => void exportPage()}>
+              {t.exportSave}
+            </Button>
+          </>
+        }
+      >
+        {exporting ? (
+          <Form onSubmit={() => void exportPage()}>
+            <Select
+              label={t.exportFormat}
+              value={exporting.format}
+              options={[
+                { value: 'markdown', label: t.exportAsMarkdown },
+                { value: 'html', label: t.exportAsHtml },
+              ]}
+              onChange={(value) => setExporting({ ...exporting, format: value === 'html' ? 'html' : 'markdown' })}
+            />
+            {data.children.length ? <Checkbox label={t.withChildren} checked={exporting.children} onChange={(on) => setExporting({ ...exporting, children: on })} /> : null}
+            <Text tone="muted">{t.exportPdfHint}</Text>
+          </Form>
+        ) : null}
+      </Dialog>
+
+      <Dialog open={picking} title={t.newFromTemplate} onClose={() => setPicking(false)}>
+        {(templates.data?.templates ?? []).length ? (
+          <List>
+            {(templates.data?.templates ?? []).map((tpl) => (
+              <ListItem
+                key={tpl.id}
+                icon="document"
+                title={`${tpl.icon ? `${tpl.icon} ` : ''}${tpl.title}`}
+                onPress={() => {
+                  setPicking(false)
+                  void startFromTemplate(tpl.id, page.id)
+                }}
+              />
+            ))}
+          </List>
+        ) : (
+          <EmptyState title={t.noTemplates} description={t.noTemplatesHint} />
+        )}
+      </Dialog>
+
+      <Dialog open={notion.progress !== null && notion.progress.phase !== 'done' && notion.progress.phase !== 'failed'} title={t.importNotion} onClose={() => {}}>
+        {notion.progress ? <Text>{fill(t.notionProgress, { made: String(notion.progress.made), filled: String(notion.progress.filled), total: String(notion.progress.total) })}</Text> : null}
+      </Dialog>
+
+      <Dialog
+        open={notion.progress?.phase === 'failed'}
+        title={t.notionFailed}
+        onClose={() => notion.clear()}
+        actions={
+          <>
+            {notion.progress?.id && notion.progress.made ? (
+              <Button variant="danger" onPress={() => void dropImport(notion.progress!.id!)}>
+                {t.notionDiscard}
+              </Button>
+            ) : null}
+            {notion.progress?.id && notion.progress.resumable ? (
+              <Button variant="primary" onPress={() => void goOn(notion.progress!.id!)}>
+                {t.notionResume}
+              </Button>
+            ) : (
+              <Button onPress={() => notion.clear()}>{t.cancel}</Button>
+            )}
+          </>
+        }
+      >
+        <Text>{notion.progress?.error ?? t.notionFailed}</Text>
       </Dialog>
 
       <Dialog

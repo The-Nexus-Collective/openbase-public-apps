@@ -330,6 +330,11 @@ function mediaOf(tokens: Token[] = []): Block | null {
     const link = only as Tokens.Link
     return block(link.title!, { url: link.href, name: unescaped(link.text) })
   }
+  if (only.type === 'link' && (only as Tokens.Link).title === 'synced') {
+    const link = only as Tokens.Link
+    const ref = SYNCED_LINK.exec(link.href)
+    if (ref) return block('synced', { page: ref[1]!, block: ref[2]!, title: unescaped(link.text) })
+  }
   if (only.type === 'link' && (only as Tokens.Link).title === 'database') {
     const link = only as Tokens.Link
     const page = DATABASE_LINK.exec(link.href)?.[1]
@@ -588,6 +593,7 @@ function codeText(b: Block): string {
 
 const FILES = new Set(['image', 'file', 'video', 'audio'])
 const DATABASE_LINK = /^\/pages\/([0-9A-Za-z-]{1,64})$/
+const SYNCED_LINK = /^\/pages\/([0-9A-Za-z-]{1,64})#([A-Za-z0-9_-]{1,64})$/
 const PLAYED = new Set(['video', 'audio'])
 
 const label = (value: unknown) => escapeText(String(value ?? '').replace(/\s+/g, ' ').trim(), false)
@@ -643,6 +649,11 @@ function blockText(b: Block, provenance: Provenance, number: number): string {
     )
   } else if (b.type === 'bookmark') own = after(url && opens(url) ? `[${label(b.props.title) || target(url)}](${target(url)})` : lineStart(label(b.props.title)))
   else if (b.type === 'tableOfContents') own = after('')
+  else if (b.type === 'button') own = ''
+  else if (b.type === 'synced') {
+    const ref = `/pages/${String(b.props.page ?? '')}#${String(b.props.block ?? '')}`
+    own = after(SYNCED_LINK.test(ref) ? `[${label(b.props.title) || 'synced'}](${ref} "synced")` : '')
+  }
   else if (b.type === 'database') {
     const page = String(b.props.page ?? '')
     own = after(DATABASE_LINK.test(`/pages/${page}`) ? `[${label(b.props.title) || 'database'}](/pages/${page} "database")` : '')

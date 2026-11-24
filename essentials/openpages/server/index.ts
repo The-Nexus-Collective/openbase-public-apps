@@ -16,6 +16,7 @@ import {
   notFound,
   pageById,
   pageMarkdown,
+  refused,
   renamePage,
   requireChange,
   requireUnlocked,
@@ -26,10 +27,14 @@ import {
 } from './engine'
 import { addComment, editComment, listComments, removeComment, resolveThread } from './comments'
 import { autoFollow, changedBy, following, isPerson, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, updatesOf } from './follow'
-import { duplicatePage, favoritesOf, isFavorite, recentOf, setFavorite, setLook, setOptions, visit } from './look'
-import { addProperty, addRow, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView } from './database'
+import { duplicatePage, favoritesOf, isFavorite, pageFromTemplate, recentOf, setFavorite, setLook, setOptions, visit } from './look'
+import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, templateById, templatesOf, variablesFor } from './templates'
+import { syncedOf } from './synced'
+import { exportTree } from './exporting'
+import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
+import { addProperty, addRow, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView } from './database'
 import { searchPages } from './search'
-import { enter, importFile, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, tree } from './tree'
+import { enter, importFile, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
 
@@ -622,12 +627,201 @@ const addRowAction = defineAction(
   {
     description: 'Adds a row to a database: a page titled `title`, with property values in `values` ({ propertyId: value }, a date\'s end under "propertyId:end"), before the row `before` or last. The person needs to be allowed to change the database.',
     effect: 'write',
-    input: { database: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }), values: f.json<Record<string, unknown>>(), before: f.ref('pages') },
+    input: {
+      database: f.ref('pages', { required: true }),
+      title: f.string({ maxLength: 300 }),
+      values: f.json<Record<string, unknown>>(),
+      before: f.ref('pages'),
+      template: f.ref('pages', { description: 'A template row of the database the new row starts from; without it the database\'s default template, if it has one.' }),
+      blank: f.boolean({ description: 'True to start empty even when the database has a default template.' }),
+      today: f.string({ maxLength: 10, description: 'The person\'s date as YYYY-MM-DD, put in for @today in a template.' }),
+    },
   },
   async (input, ctx) => {
-    const title = str(input.title, 300)
-    if (!title) throw invalid('The row needs a title', ['title'])
-    return addRow(ctx, { database: input.database, title, values: input.values ?? null, before: input.before ?? null })
+    const title = str(input.title, 300) ?? ''
+    if (!title && !input.template) {
+      const db = await ctx.db.collection('pages').get(input.database)
+      if (input.blank || !schemaOf(db).defaultTemplate) throw invalid('The row needs a title', ['title'])
+    }
+    const vars = await variablesFor(ctx, input.today)
+    return addRow(ctx, { database: input.database, title, values: input.values ?? null, before: input.before ?? null, template: input.template ?? null, blank: input.blank === true, vars })
+  },
+)
+
+const setTemplateAction = defineAction(
+  app,
+  {
+    description: 'Marks a page as a template people start new pages from, or a row as a template new rows of its database start from (`on` false takes it back). Only someone who may change the page does.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), on: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => {
+    const page = await setTemplate(ctx, await requirePage(ctx, input.page), input.on)
+    return { id: page.id, template: page.template }
+  },
+)
+
+const templatesAction = defineAction(
+  app,
+  {
+    description: 'The page templates the person may read, by title, each with the space it sits in.',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => ({ templates: await templatesOf(ctx) }),
+)
+
+const fromTemplateAction = defineAction(
+  app,
+  {
+    description:
+      'Makes a new page inside `parent` from a template: what it says, its pictures and files, icon and cover, and with `children` the pages inside it. @today becomes `today` (YYYY-MM-DD) and @me the person. The person needs to be allowed to read the template and change the place.',
+    effect: 'write',
+    input: { template: f.ref('pages', { required: true }), parent: f.ref('pages', { required: true }), title: f.string({ maxLength: 300 }), children: f.boolean(), today: f.string({ maxLength: 10 }) },
+  },
+  async (input, ctx) => {
+    const template = await templateById(ctx, input.template)
+    await writableParent(ctx, input.parent)
+    const vars = await variablesFor(ctx, input.today)
+    const title = str(input.title, 300) ?? fillTitle(template.title, vars)
+    const page = await pageFromTemplate(ctx, template, { parent: input.parent, title, children: input.children === true, filled: { blocks: (blocks) => fillBlocks(blocks, vars), text: (text) => fillPlain(text, vars) }, titled: (t) => fillTitle(t, vars) })
+    await quietly(() => autoFollow(ctx, page.id, ctx.user.id))
+    return { id: page.id, title: page.title }
+  },
+)
+
+const rowTemplatesAction = defineAction(
+  app,
+  {
+    description: 'The template rows of a database and which one is its default.',
+    effect: 'read',
+    input: { database: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => {
+    const db = await requirePage(ctx, input.database)
+    if (db.kind !== 'database') throw notFound('Database')
+    const r = await ctx.db.collection('pages').get(db.id)
+    return { templates: await rowTemplatesOf(ctx, db.id), defaultTemplate: schemaOf(r).defaultTemplate ?? null }
+  },
+)
+
+const setDefaultTemplateAction = defineAction(
+  app,
+  {
+    description: 'Sets the template row new rows of a database start from, or none with `template` left out. Only someone who may change the database does.',
+    effect: 'write',
+    input: { database: f.ref('pages', { required: true }), template: f.ref('pages') },
+  },
+  async (input, ctx) => setDefaultTemplate(ctx, { database: input.database, template: input.template ?? null }),
+)
+
+const syncedBlocksAction = defineAction(
+  app,
+  {
+    description:
+      'The synced blocks of a page: blocks it shows from other pages, each with the block as it stands in its page. A block from a page the person may not read, or one that is gone, comes back as missing. `extra` names blocks not yet saved in the page, as [{ page, block }].',
+    effect: 'read',
+    input: { page: f.ref('pages', { required: true }), extra: f.json<{ page: string; block: string }[]>() },
+  },
+  async (input, ctx) => {
+    const extra = Array.isArray(input.extra) ? input.extra.filter((r): r is { page: string; block: string } => !!r && typeof r.page === 'string' && typeof r.block === 'string' && /^[0-9A-Za-z-]{1,64}$/.test(r.page) && /^[A-Za-z0-9_-]{1,64}$/.test(r.block)).slice(0, 20) : []
+    return { synced: await syncedOf(ctx, await requirePage(ctx, input.page), extra) }
+  },
+)
+
+const exportPagesAction = defineAction(
+  app,
+  {
+    description: 'A page as Markdown to save: with `children` also every page inside it (up to 200), databases as CSV, and the pictures and files they show as files to download. Links between exported pages point at each other.',
+    effect: 'read',
+    input: { page: f.ref('pages', { required: true }), children: f.boolean() },
+  },
+  async (input, ctx) => exportTree(ctx, await requirePage(ctx, input.page), input.children === true),
+)
+
+const importState = (r: ImportRecord) => ({ id: r.id, phase: r.phase, total: r.total ?? 0, made: r.made ?? 0, filled: r.filled ?? 0, error: r.error ?? null, resumable: r.phase === 'failed' && !!r.failedIn, skipped: r.skipped ?? [] })
+
+const imports = (ctx: Ctx) => ctx.db.collection('imports')
+
+async function importById(ctx: Ctx, id: string): Promise<ImportRecord> {
+  const record = (await imports(ctx).get(id)) as unknown as ImportRecord | null
+  if (!record) throw notFound('Import')
+  return record
+}
+
+const startImportAction = defineAction(
+  app,
+  {
+    description: 'Starts bringing in a Notion export (the .zip of Markdown and CSV, uploaded into `imports.archive`) as pages inside `parent`. The import starts in `planning`; `runImport` then checks the whole archive, works out the pages and brings them in step by step. The person needs to be allowed to change the place.',
+    effect: 'write',
+    input: { parent: f.ref('pages', { required: true }), archive: f.string({ required: true, maxLength: 64 }) },
+  },
+  async (input, ctx) => {
+    requireImportable(await writableParent(ctx, input.parent))
+    return importState((await imports(ctx).insert({ person: ctx.user.id, parent: input.parent, archive: input.archive, phase: 'planning', made: 0, filled: 0 } as never)) as unknown as ImportRecord)
+  },
+)
+
+const runImportAction = defineAction(
+  app,
+  {
+    description: 'Takes the next step of an import: first checks the archive and works out its pages, then makes up to twenty pages per step, then fills up to ten with their text, pictures and links. Call it again until `phase` is done or failed. One step runs at a time; a call while one runs answers the state as it is.',
+    effect: 'write',
+    input: { import: f.ref('imports', { required: true }) },
+  },
+  async (input, ctx) => {
+    const record = await importById(ctx, input.import)
+    if (record.phase !== 'planning' && record.phase !== 'creating' && record.phase !== 'filling') return importState(record)
+    const held = await holdLease(ctx, record)
+    if (!held) return importState(record)
+    const budget = budgetOf(held)
+    const save = (patch: Record<string, unknown>) => imports(ctx).update(held.id, { ...patch, running: null, unpacked: budget.bytes, read: budget.input } as never) as unknown as Promise<ImportRecord>
+    try {
+      if (held.phase === 'planning') {
+        const { total, plan, archive, skipped } = await prepare(ctx, held)
+        return importState(await save({ phase: 'creating', total, plan, archive, skipped }))
+      }
+      const plan = await planOf(ctx, held)
+      if (held.phase === 'creating') {
+        const { made, done } = await createStep(ctx, held, plan)
+        return importState(await save({ made, phase: done ? 'filling' : 'creating' }))
+      }
+      const { filled, done } = await fillStep(ctx, held, plan, budget)
+      return importState(await save({ filled, phase: done ? 'done' : 'filling' }))
+    } catch (err) {
+      const { error, resumable } = failureOf(err)
+      return importState(await save({ phase: 'failed', error, failedIn: resumable ? held.phase : null }))
+    }
+  },
+)
+
+const resumeImportAction = defineAction(
+  app,
+  {
+    description: 'Lets an import that stopped part way go on from where it stopped; `runImport` then takes the next step. An archive that was refused does not go on.',
+    effect: 'write',
+    input: { import: f.ref('imports', { required: true }) },
+  },
+  async (input, ctx) => {
+    const record = await importById(ctx, input.import)
+    if (record.phase !== 'failed' || !record.failedIn) throw refused('not_resumable', 'This import cannot go on; bring the archive in again')
+    return importState((await imports(ctx).update(record.id, { phase: record.failedIn, error: null, failedIn: null }, { expectedVersion: record.version })) as unknown as ImportRecord)
+  },
+)
+
+const discardImportAction = defineAction(
+  app,
+  {
+    description: 'Deletes the pages an import made, with the pages inside them, and ends the import. They go to the deleted pages, from where they can be brought back.',
+    effect: 'write',
+    input: { import: f.ref('imports', { required: true }) },
+  },
+  async (input, ctx) => {
+    const record = await importById(ctx, input.import)
+    if (record.phase === 'discarded') return { ...importState(record), deleted: 0 }
+    if (record.running && Date.parse(record.running) > Date.now() - 120_000) throw refused('busy', 'A step of this import is under way; try again in a moment')
+    const deleted = await discard(ctx, record)
+    return { ...importState((await imports(ctx).update(record.id, { phase: 'discarded', running: null })) as unknown as ImportRecord), deleted }
   },
 )
 
@@ -905,6 +1099,17 @@ export default createWorker(app, {
     row: rowAction,
     queryView: queryViewAction,
     databasePreviews: databasePreviewsAction,
+    setTemplate: setTemplateAction,
+    templates: templatesAction,
+    fromTemplate: fromTemplateAction,
+    rowTemplates: rowTemplatesAction,
+    setDefaultTemplate: setDefaultTemplateAction,
+    syncedBlocks: syncedBlocksAction,
+    exportPages: exportPagesAction,
+    startImport: startImportAction,
+    runImport: runImportAction,
+    resumeImport: resumeImportAction,
+    discardImport: discardImportAction,
     setCells: setCellsAction,
     createView: createViewAction,
     updateView: updateViewAction,

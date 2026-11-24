@@ -207,6 +207,11 @@
           "type": "json",
           "label": "Properties",
           "description": "On a database: its properties, each with its type and the slot of `cells` it keeps its values in."
+        },
+        "template": {
+          "type": "boolean",
+          "label": "Template",
+          "description": "True on a page people start new pages from, or on a row new rows of its database start from; empty everywhere else."
         }
       },
       "unique": [
@@ -994,6 +999,11 @@
         "person4": {
           "type": "people",
           "label": "People 4"
+        },
+        "template": {
+          "type": "boolean",
+          "label": "Template",
+          "description": "True when the row page is a template of its database; views leave it out."
         }
       }
     },
@@ -1309,6 +1319,162 @@
           "label": "Person"
         }
       }
+    },
+    "imports": {
+      "label": "Imports",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "parent": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Into"
+        },
+        "archive": {
+          "type": "file",
+          "accept": [
+            "application/zip",
+            "application/x-zip-compressed"
+          ],
+          "maxSizeMb": 25,
+          "label": "Archive"
+        },
+        "phase": {
+          "type": "enum",
+          "values": [
+            "planning",
+            "creating",
+            "filling",
+            "done",
+            "failed",
+            "discarded"
+          ],
+          "required": true,
+          "label": "Phase"
+        },
+        "total": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Pages in the archive"
+        },
+        "made": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Pages made"
+        },
+        "filled": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Pages filled"
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Why it stopped"
+        },
+        "plan": {
+          "type": "file",
+          "accept": [
+            "application/json"
+          ],
+          "maxSizeMb": 5,
+          "label": "Plan"
+        },
+        "failedIn": {
+          "type": "enum",
+          "values": [
+            "planning",
+            "creating",
+            "filling"
+          ],
+          "label": "Stopped while"
+        },
+        "running": {
+          "type": "datetime",
+          "label": "Step started"
+        },
+        "unpacked": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Bytes unpacked"
+        },
+        "read": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Bytes read"
+        },
+        "skipped": {
+          "type": "json",
+          "label": "Files left out"
+        }
+      }
+    },
+    "importItems": {
+      "label": "Imported pages",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "import"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "unique": [
+        [
+          "import",
+          "key"
+        ]
+      ],
+      "fields": {
+        "import": {
+          "type": "ref",
+          "collection": "imports",
+          "required": true,
+          "label": "Import"
+        },
+        "key": {
+          "type": "string",
+          "required": true,
+          "maxLength": 64,
+          "label": "Key"
+        },
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "label": "Page"
+        },
+        "filled": {
+          "type": "boolean",
+          "label": "Filled"
+        }
+      }
     }
   },
   "actions": {
@@ -1466,7 +1632,7 @@
     },
     "addRow": {
       "effect": "write",
-      "description": "Adds a row page to a database with property values."
+      "description": "Adds a row page to a database with property values, starting from a template row or the database's default template unless asked to start empty."
     },
     "setCell": {
       "effect": "write",
@@ -1511,6 +1677,50 @@
     "updates": {
       "effect": "read",
       "description": "Recent changes and comments on the pages the person follows and may still read."
+    },
+    "setTemplate": {
+      "effect": "write",
+      "description": "Marks a page or a row as a template, or takes it back."
+    },
+    "templates": {
+      "effect": "read",
+      "description": "The page templates the person may read."
+    },
+    "fromTemplate": {
+      "effect": "write",
+      "description": "Makes a new page from a template inside a place the person may change, with @today and @me put in."
+    },
+    "rowTemplates": {
+      "effect": "read",
+      "description": "The template rows of a database and its default template."
+    },
+    "setDefaultTemplate": {
+      "effect": "write",
+      "description": "Sets or clears the template row new rows of a database start from."
+    },
+    "syncedBlocks": {
+      "effect": "read",
+      "description": "The blocks a page shows from other pages, as they stand in their pages; missing where the person may not read the source."
+    },
+    "exportPages": {
+      "effect": "read",
+      "description": "A page and on request the pages inside it as Markdown, databases as CSV, with their pictures and files."
+    },
+    "startImport": {
+      "effect": "write",
+      "description": "Starts bringing in a Notion export into a place the person may change; the archive is checked in the first step."
+    },
+    "runImport": {
+      "effect": "write",
+      "description": "Takes the next step of an import: checks the archive and works out its pages, then makes pages, then fills them with their text, pictures and links."
+    },
+    "resumeImport": {
+      "effect": "write",
+      "description": "Lets an import that stopped part way go on from where it stopped."
+    },
+    "discardImport": {
+      "effect": "write",
+      "description": "Deletes the pages an import made and ends it."
     }
   },
   "rules": [
@@ -1951,6 +2161,54 @@
         "follows.writes",
         "changes.writes",
         "mentions.writes"
+      ]
+    },
+    {
+      "id": "R59",
+      "text": "A page made from a template copies what the template says, its pictures and look, with @today and @me put in; only someone who may read the template and change the place makes one, and the copy is not a template itself.",
+      "enforcedBy": [
+        "fromTemplate",
+        "setTemplate",
+        "pages.template"
+      ]
+    },
+    {
+      "id": "R60",
+      "text": "A template row of a database is left out of its views and exports; new rows start from it when it is named or is the database's default, unless asked to start empty.",
+      "enforcedBy": [
+        "addRow",
+        "setDefaultTemplate",
+        "queryView",
+        "cells.template"
+      ]
+    },
+    {
+      "id": "R61",
+      "text": "A synced block shows a block of another page as it stands there, only to people who may read that page; to anyone else it is missing, the same as a block that is gone.",
+      "enforcedBy": [
+        "syncedBlocks"
+      ]
+    },
+    {
+      "id": "R62",
+      "text": "An export holds only pages the person may read, with the rows of its databases, links between exported pages kept, synced blocks only where the person may read their source, the pictures and files they show under names that never clash, and table cells that a spreadsheet would run as formulas written as text.",
+      "enforcedBy": [
+        "exportPages"
+      ]
+    },
+    {
+      "id": "R63",
+      "text": "An import brings a Notion export only into a place the person may change. It refuses archives that name files outside themselves, hold too many files, have files sharing their bytes, damaged files, tables with too many rows or columns, or unpack to more than their caps, counted while unpacking and never taken from the archive's own headers; what an import unpacks and reads is counted over all its steps. Only the person who started it sees it. One step runs at a time and each page is made once, also when a step is retried; an import that stopped goes on from where it stopped, and what it made can be deleted.",
+      "enforcedBy": [
+        "discardImport",
+        "importItems.access",
+        "imports.access",
+        "imports.read",
+        "imports.running",
+        "imports.unpacked",
+        "resumeImport",
+        "runImport",
+        "startImport"
       ]
     }
   ],
@@ -3091,6 +3349,104 @@
       "given": "a comment on a page a colleague may change",
       "when": "people write comments, follows, waiting notices and told mentions directly, sign a comment as someone else or resolve it in another's name",
       "then": "every direct write is refused and the comment keeps its author"
+    },
+    {
+      "id": "S131",
+      "rule": "R59",
+      "covers": [
+        "fromTemplate",
+        "templates",
+        "setTemplate"
+      ],
+      "expect": "allowed",
+      "given": "a page in the workspace space marked as a template, with @today and @me in its title and text",
+      "when": "a colleague makes a page from it in their private space",
+      "then": "the page has the date and the colleague in place of @today and @me, sits in the private space and is no template"
+    },
+    {
+      "id": "S132",
+      "rule": "R59",
+      "covers": [
+        "fromTemplate",
+        "setTemplate"
+      ],
+      "expect": "refused",
+      "given": "a template in someone's private space and a page that is no template",
+      "when": "a colleague makes a page from them, or from a template into a place they may not change, or takes the private one back",
+      "then": "each is refused as not found"
+    },
+    {
+      "id": "S133",
+      "rule": "R60",
+      "covers": [
+        "addRow",
+        "setDefaultTemplate",
+        "rowTemplates",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a database with a template row holding a status and text",
+      "when": "rows are added from it, by default and empty",
+      "then": "views leave the template out, rows from it carry its status and text, an empty row has none, and only a template row becomes the default"
+    },
+    {
+      "id": "S134",
+      "rule": "R61",
+      "covers": [
+        "syncedBlocks"
+      ],
+      "expect": "allowed",
+      "given": "a page showing a block of someone's private page",
+      "when": "its writer and a colleague read its synced blocks",
+      "then": "the writer sees the block, the colleague sees it as missing, as with a block that is not there"
+    },
+    {
+      "id": "S135",
+      "rule": "R62",
+      "covers": [
+        "exportPages"
+      ],
+      "expect": "allowed",
+      "given": "a page with a page and a database inside it, a picture and a link",
+      "when": "it is exported with the pages inside it",
+      "then": "the files are laid out as folders, the link points at the exported page, the picture is a file, the database a CSV without its template rows, and a page someone may not read is refused"
+    },
+    {
+      "id": "S136",
+      "rule": "R63",
+      "covers": [
+        "startImport",
+        "runImport"
+      ],
+      "expect": "allowed",
+      "given": "a Notion export with a page inside a page, a picture, and a database with rows",
+      "when": "a colleague brings it into their private space",
+      "then": "the pages sit inside each other, links and pictures work, and the database has select, number, date, checkbox and multi-select properties with the rows' values and text"
+    },
+    {
+      "id": "S137",
+      "rule": "R63",
+      "covers": [
+        "startImport",
+        "runImport"
+      ],
+      "expect": "refused",
+      "given": "archives that name a file outside themselves, one whose headers say a file is small while it unpacks to tens of megabytes, one in several parts, one with a table of two hundred thousand columns, and one with no pages",
+      "when": "they are brought in, or brought into a place the person may not change",
+      "then": "each import stops as failed or is refused, and nobody else sees the imports"
+    },
+    {
+      "id": "S138",
+      "rule": "R63",
+      "covers": [
+        "runImport",
+        "resumeImport",
+        "discardImport"
+      ],
+      "expect": "allowed",
+      "given": "an import of thirty pages whose place is deleted after its first step",
+      "when": "the step stops, the place comes back and the import goes on with two steps running at the same time each round, and then its pages are deleted",
+      "then": "it stopped as one that can go on, each page is made once with its text, and deleting takes all thirty; someone else cannot delete it and a deleted import does not go on"
     }
   ],
   "answers": {},

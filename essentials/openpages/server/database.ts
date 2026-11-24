@@ -3,6 +3,8 @@ import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import { SLOTS, type ViewLayout, type cells, type relationCells, type DatabaseProperty, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
 import { archivePage, canWrite, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, type Ctx, type PageState } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
+import { copyInto } from './look'
+import { fillBlocks, fillPlain, fillTitle, type Variables } from './templates'
 
 type CellRecord = RecordOf<typeof cells>
 type RelationRecord = RecordOf<typeof relationCells>
@@ -16,7 +18,7 @@ const ROWS_MAX = 2_000
 const PEOPLE_MAX = 20
 const RELATIONS_MAX = 50
 const OPTIONS_MAX = 50
-const FILTERS_MAX = 18
+const FILTERS_MAX = 17
 const CONDITIONS_MAX = 20
 const OR_MAX = 10
 const SCHEMA_TRIES = 10
@@ -35,11 +37,12 @@ const invalid = (message: string, issues: string[] = []) => new OpenBaseError(42
 const newId = (prefix: string) => `${prefix}${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`
 
 export function schemaOf(page: { schema?: unknown } | null | undefined): DatabaseSchema {
-  const raw = (page?.schema ?? null) as { properties?: unknown; clearing?: unknown } | null
+  const raw = (page?.schema ?? null) as { properties?: unknown; clearing?: unknown; defaultTemplate?: unknown } | null
   const list = Array.isArray(raw?.properties) ? raw.properties : []
   return {
     properties: list.filter((p): p is DatabaseProperty => !!p && typeof p === 'object' && typeof (p as DatabaseProperty).id === 'string' && typeof (p as DatabaseProperty).slot === 'string'),
     clearing: Array.isArray(raw?.clearing) ? raw.clearing.filter((s): s is string => typeof s === 'string') : [],
+    ...(typeof raw?.defaultTemplate === 'string' ? { defaultTemplate: raw.defaultTemplate } : {}),
   }
 }
 
@@ -228,14 +231,45 @@ export async function deleteProperty(ctx: Ctx, input: { database: string; proper
   return { deleted: gone.id }
 }
 
-export async function addRow(ctx: Ctx, input: { database: string; title: string; values?: Record<string, unknown> | null; before?: string | null }): Promise<{ id: string }> {
+async function rowTemplate(ctx: Ctx, database: PageState, id: string | null, given: boolean): Promise<PageState | null> {
+  if (!id) return null
+  const tpl = await pageById(ctx, id)
+  const fits = !!tpl && tpl.kind === 'row' && tpl.parent === database.id && tpl.template && tpl.status === 'active'
+  if (!fits && given) throw notFound('Template')
+  return fits ? tpl : null
+}
+
+async function templateValues(ctx: Ctx, schema: DatabaseSchema, tpl: PageState): Promise<Record<string, unknown>> {
+  const [cell] = await ctx.db.collection('cells').list({ where: { page: tpl.id }, limit: 1 })
+  const [rel] = await ctx.db.collection('relationCells').list({ where: { page: tpl.id }, limit: 1 })
+  const values = valuesOf(schema, cell ?? null, rel ?? null)
+  const out: Record<string, unknown> = {}
+  for (const p of schema.properties) {
+    const v = values[p.id]
+    if (v === null || v === undefined || v === false || (Array.isArray(v) && !v.length)) continue
+    if (p.type === 'date' && typeof v === 'object' && !Array.isArray(v)) {
+      out[p.id] = v.start
+      if (v.end) out[`${p.id}:end`] = v.end
+    } else if (p.type === 'relation' && Array.isArray(v)) {
+      const readable = (await Promise.all(v.map(async (r) => ((await pageById(ctx, r))?.status === 'active' ? r : null)))).filter((r): r is string => !!r)
+      if (readable.length) out[p.id] = readable
+    } else out[p.id] = v
+  }
+  return out
+}
+
+export async function addRow(ctx: Ctx, input: { database: string; title: string; values?: Record<string, unknown> | null; before?: string | null; template?: string | null; blank?: boolean; vars?: Variables }): Promise<{ id: string }> {
   const { page, schema } = await databaseById(ctx, input.database)
   if (page.status !== 'active') throw refused('page_archived', 'The database is deleted')
   if (!(await canWrite(ctx, page.id))) throw forbidden('You may not add rows to this database')
   requireUnlocked(page)
-  const written = input.values ? await valuesPatch(ctx, schema, input.values) : emptyWrite()
+  const tpl = input.blank ? null : await rowTemplate(ctx, page, input.template ?? schema.defaultTemplate ?? null, !!input.template)
+  const vars = input.vars
+  const values = { ...(tpl ? await templateValues(ctx, schema, tpl) : {}), ...(input.values ?? {}) }
+  const written = Object.keys(values).length ? await valuesPatch(ctx, schema, values) : emptyWrite()
   const position = await rowPosition(ctx, page.id, input.before ?? null)
-  const row = await insertNew(ctx, input.title, { parent: page.id, kind: 'row', position })
+  const title = input.title || (tpl ? (vars ? fillTitle(tpl.title, vars) : tpl.title) : '')
+  const row = await insertNew(ctx, title, { parent: page.id, kind: 'row', position })
   try {
     await ctx.db.collection('cells').insert({ page: row.id, database: page.id, title: row.title, status: 'active', position, ...written.cells } as never)
     if (Object.keys(written.relations).length) await ctx.db.collection('relationCells').insert({ page: row.id, database: page.id, ...written.relations } as never)
@@ -244,7 +278,16 @@ export async function addRow(ctx: Ctx, input: { database: string; title: string;
     throw err
   }
   await keepOwned(ctx, page.id, row.id, written.owners)
+  if (tpl) await copyInto(ctx, tpl, row, vars ? { blocks: (blocks) => fillBlocks(blocks, vars), text: (text) => fillPlain(text, vars) } : undefined)
   return { id: row.id }
+}
+
+export async function setDefaultTemplate(ctx: Ctx, input: { database: string; template: string | null }): Promise<{ defaultTemplate: string | null }> {
+  if (input.template) {
+    const tpl = await pageById(ctx, input.template)
+    if (!tpl || tpl.kind !== 'row' || tpl.parent !== input.database || !tpl.template || tpl.status !== 'active') throw notFound('Template')
+  }
+  return withSchema(ctx, input.database, ({ schema }) => ({ schema: { ...schema, defaultTemplate: input.template }, result: { defaultTemplate: input.template } }))
 }
 
 async function cellOf(ctx: Ctx, row: PageState): Promise<CellRecord> {
@@ -518,7 +561,7 @@ function propertyFor(schema: DatabaseSchema, id: string): DatabaseProperty {
 }
 
 function compile(schema: DatabaseSchema, database: string, filters: ViewFilter[], search: string): Compiled {
-  const where: Where = { database, status: 'active' }
+  const where: Where = { database, status: 'active', template: null }
   const extra: Compiled['extra'] = []
   for (const filter of filters) {
     const prop = schema.properties.find((p) => p.id === filter.property) ?? (filter.property === 'title' ? TITLE : null)
@@ -935,4 +978,32 @@ export async function previewsOf(ctx: Ctx, page: PageState): Promise<DatabasePre
     total,
     truncated,
   }))
+}
+
+const csvCell = (raw: string) => {
+  const v = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
+  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v
+}
+
+export async function databaseCsv(ctx: Ctx, id: string): Promise<string> {
+  const { page, schema } = await databaseById(ctx, id)
+  const fetched: CellRecord[] = []
+  for (let offset = 0; offset < ROWS_MAX; offset += ROWS_PAGE) {
+    const batch = await ctx.db.collection('cells').list({ where: { database: page.id, status: 'active', template: null } as never, orderBy: { field: 'position', direction: 'asc' }, limit: ROWS_PAGE, offset })
+    fetched.push(...batch)
+    if (batch.length < ROWS_PAGE) break
+  }
+  const relations = new Map<string, RelationRecord>()
+  if (schema.properties.some((p) => p.type === 'relation')) {
+    const ids = fetched.map((c) => c.page)
+    for (let i = 0; i < ids.length; i += IN_MAX) {
+      for (const r of await ctx.db.collection('relationCells').list({ where: { database: page.id, page: { in: ids.slice(i, i + IN_MAX) } }, limit: IN_MAX })) relations.set(r.page, r)
+    }
+  }
+  const rows: ViewRow[] = fetched.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null, values: valuesOf(schema, c, relations.get(c.page) ?? null) }))
+  const people = [...new Set(rows.flatMap((r) => schema.properties.filter((p) => p.type === 'person').flatMap((p) => (r.values[p.id] as string[] | null) ?? [])))]
+  const names = new Map((people.length ? await ctx.people.list({ ids: people }) : []).map((p) => [p.id, p.name]))
+  const linked = await linkedTitles(ctx, schema, rows)
+  const lines = [['Title', ...schema.properties.map((p) => p.name)], ...rows.map((r) => [r.title, ...schema.properties.map((p) => previewText(p, r.values[p.id] ?? null, linked, names))])]
+  return lines.map((l) => l.map(csvCell).join(',')).join('\r\n')
 }

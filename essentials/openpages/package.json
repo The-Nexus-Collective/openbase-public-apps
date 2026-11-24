@@ -17,6 +17,7 @@
     "@mantine/core": "8.3.11",
     "@mantine/hooks": "8.3.11",
     "@openbase/app-sdk": "file:../../packages/app-sdk",
+    "fflate": "0.8.3",
     "marked": "15.0.12",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

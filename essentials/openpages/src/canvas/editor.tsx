@@ -29,7 +29,7 @@ import { PageHead, type Head, type HeadMessage } from './head'
 import { guardStore } from './guard'
 import { RoomProvider } from './provider'
 import { bindSaving } from './saving'
-import { InlineContext, type InlineDatabase } from './blocks'
+import { InlineContext, ReuseContext, rememberSynced, type InlineDatabase, type SyncedView, type TemplateChoice } from './blocks'
 import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
 import { WordsContext, wordsFor, type Words } from './words'
 
@@ -46,9 +46,14 @@ export type EditorProps = {
   databases?: InlineDatabase[]
   made?: { block: string; database: string; title: string } | null
   failed?: string[]
+  page?: string
+  synced?: SyncedView[]
+  templates?: TemplateChoice[]
 }
 export type EditorMessage =
   | HeadMessage
+  | { type: 'fromTemplate'; template: string }
+  | { type: 'syncedNeeded'; page: string; block: string }
   | { type: 'createDatabase'; block: string }
   | { type: 'openPage'; id: string }
   | { type: 'comment'; block: string; quote: string }
@@ -205,6 +210,16 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
     }),
     [props?.databases, props?.failed],
   )
+  const reuse = useMemo(
+    () => ({
+      synced: props?.synced ?? [],
+      templates: props?.templates ?? [],
+      need: (ref: { page: string; block: string }) => host.current.emit({ type: 'syncedNeeded', ...ref }),
+      open: (id: string) => host.current.emit({ type: 'openPage', id }),
+      fromTemplate: (template: string) => host.current.emit({ type: 'fromTemplate', template }),
+    }),
+    [props?.synced, props?.templates],
+  )
   const editable = document.writable && !(layout?.locked ?? false)
   const frame = useRef<HTMLDivElement>(null)
   const focus = props?.focus ?? null
@@ -226,6 +241,7 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
   return (
     <WordsContext.Provider value={words}>
       <InlineContext.Provider value={inline}>
+      <ReuseContext.Provider value={reuse}>
         <div ref={frame} className={`page${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}`} onClick={follow}>
           <ThreadMarks frame={frame} editor={editor} threads={props?.threads ?? []} label={words.threads} onOpen={(block) => host.current.emit({ type: 'thread', block })} />
           {editable ? null : <BlockComment frame={frame} label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote })} />}
@@ -243,11 +259,27 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
             <FormattingToolbarController
               formattingToolbar={() => (
                 <FormattingToolbar>
-                  {[...getFormattingToolbarItems(), <CommentButton key="comment" label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote })} />]}
+                  {[
+                    ...getFormattingToolbarItems(),
+                    <CommentButton key="comment" label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote })} />,
+                    ...(host.current.props?.page ? [<CopySyncedButton key="synced" label={words.copySynced} done={words.copiedSynced} page={host.current.props.page} />] : []),
+                  ]}
                 </FormattingToolbar>
               )}
             />
-            <SuggestionMenuController triggerCharacter="/" getItems={async (query) => filterSuggestionItems(slashItems(editor, words, (block) => host.current.emit({ type: 'createDatabase', block })), query)} />
+            <SuggestionMenuController
+              triggerCharacter="/"
+              getItems={async (query) =>
+                filterSuggestionItems(
+                  slashItems(editor, words, {
+                    createDatabase: (block) => host.current.emit({ type: 'createDatabase', block }),
+                    templates: host.current.props?.templates ?? [],
+                    fromTemplate: (template) => host.current.emit({ type: 'fromTemplate', template }),
+                  }),
+                  query,
+                )
+              }
+            />
             <SuggestionMenuController
               triggerCharacter="@"
               getItems={async (query) =>
@@ -270,6 +302,7 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
             />
           </BlockNoteView>
         </div>
+      </ReuseContext.Provider>
       </InlineContext.Provider>
     </WordsContext.Provider>
   )
@@ -361,7 +394,30 @@ function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObje
   )
 }
 
-function slashItems(editor: PageEditor, words: Words, createDatabase: (block: string) => void) {
+type SlashHooks = { createDatabase: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void }
+
+function CopySyncedButton({ label, done, page }: { label: string; done: string; page: string }) {
+  const Components = useComponentsContext()
+  const editor = useBlockNoteEditor()
+  const [copied, setCopied] = useState(false)
+  if (!Components) return null
+  return (
+    <Components.FormattingToolbar.Button
+      mainTooltip={copied ? done : label}
+      label={label}
+      icon={<span aria-hidden>⟳</span>}
+      onClick={() => {
+        const block = editor.getTextCursorPosition().block.id
+        rememberSynced({ page, block })
+        void navigator.clipboard?.writeText(`/pages/${page}#${block}`).catch(() => null)
+        setCopied(true)
+      }}
+    />
+  )
+}
+
+function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
+  const { createDatabase } = hooks
   const own = [
     {
       title: words.callout,
@@ -398,6 +454,30 @@ function slashItems(editor: PageEditor, words: Words, createDatabase: (block: st
         createDatabase(placed.id)
       },
     },
+    {
+      title: words.synced,
+      subtext: words.syncedHint,
+      aliases: ['synced', 'sync', 'mirror', 'shared block'],
+      group: words.other,
+      icon: <span aria-hidden>⟳</span>,
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'synced' }),
+    },
+    {
+      title: words.button,
+      subtext: words.buttonHint,
+      aliases: ['button', 'template button', 'repeat'],
+      group: words.other,
+      icon: <span aria-hidden>＋</span>,
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'button', props: { label: words.button } }),
+    },
+    ...hooks.templates.slice(0, 20).map((t) => ({
+      title: `${words.fromTemplate}: ${t.title}`,
+      subtext: t.title,
+      aliases: ['template', t.title],
+      group: words.templates,
+      icon: <span aria-hidden>{t.icon ?? '📄'}</span>,
+      onItemClick: () => hooks.fromTemplate(t.id),
+    })),
   ]
   return [...getDefaultReactSlashMenuItems(editor), ...own]
 }

@@ -11,7 +11,7 @@ export const SPACE_ACCESS = ['none', 'view', 'edit'] as const
 export type PropertyType = (typeof PROPERTY_TYPES)[number]
 export type SelectChoice = { id: string; label: string; color: string | null }
 export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null }
-export type DatabaseSchema = { properties: DatabaseProperty[]; clearing?: string[] }
+export type DatabaseSchema = { properties: DatabaseProperty[]; clearing?: string[]; defaultTemplate?: string | null }
 export type FilterOp = 'is' | 'contains' | 'empty' | 'filled' | 'gt' | 'gte' | 'lt' | 'lte' | 'before' | 'after' | 'has'
 export type ViewFilter = { property: string; op: FilterOp; value?: string | number | boolean | string[] | null }
 export type ViewSort = { property: string; direction: 'asc' | 'desc' }
@@ -63,6 +63,7 @@ export const pages = defineCollection({
     smallText: f.boolean({ label: 'Small text' }),
     locked: f.boolean({ label: 'Locked', description: 'The page opens for reading; whoever may change it unlocks it to write.' }),
     schema: f.json<DatabaseSchema>({ label: 'Properties', description: 'On a database: its properties, each with its type and the slot of `cells` it keeps its values in.' }),
+    template: f.boolean({ label: 'Template', description: 'True on a page people start new pages from, or on a row new rows of its database start from; empty everywhere else.' }),
   },
 })
 
@@ -242,6 +243,7 @@ export const cells = defineCollection({
     icon: f.string({ maxLength: 16, label: 'Icon', description: 'The emoji of the row page.' }),
     status: f.enum(['active', 'archived'], { required: true, label: 'Status', description: 'Whether the row page is deleted.' }),
     position: f.number({ label: 'Position', description: 'The order of the row page in its database, lowest first.' }),
+    template: f.boolean({ label: 'Template', description: 'True when the row page is a template of its database; views leave it out.' }),
     text1: f.string({ maxLength: 2_000, label: 'Text 1' }),
     text2: f.string({ maxLength: 2_000, label: 'Text 2' }),
     text3: f.string({ maxLength: 2_000, label: 'Text 3' }),
@@ -363,6 +365,45 @@ export const views = defineCollection({
   },
 })
 
+/** A Notion export a person brings in as pages: the uploaded archive and how far the import got; only that person sees it. */
+export const imports = defineCollection({
+  label: 'Imports',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    parent: f.ref('pages', { required: true, label: 'Into', description: 'The space or page the imported pages go into.' }),
+    archive: f.file({ accept: ['application/zip', 'application/x-zip-compressed'], maxSizeMb: 25, label: 'Archive', description: 'The exported .zip, Markdown and CSV.' }),
+    plan: f.file({ accept: ['application/json'], maxSizeMb: 5, label: 'Plan', description: 'The pages the archive holds and where each goes, worked out once when the import starts.' }),
+    phase: f.enum(['planning', 'creating', 'filling', 'done', 'failed', 'discarded'], { required: true, label: 'Phase' }),
+    failedIn: f.enum(['planning', 'creating', 'filling'], { label: 'Stopped while', description: 'The step an import stopped in when it can go on from there; empty when the archive itself was refused.' }),
+    running: f.datetime({ label: 'Step started', description: 'When the step under way started; one step runs at a time.' }),
+    unpacked: f.number({ integer: true, min: 0, label: 'Bytes unpacked', description: 'What the steps bringing in text and files unpacked so far; the import stops past the cap.' }),
+    read: f.number({ integer: true, min: 0, label: 'Bytes read', description: 'How much of the archive those steps read so far.' }),
+    skipped: f.json<string[]>({ label: 'Files left out', description: 'Up to twenty paths the archive held twice; the first of each was taken.' }),
+    total: f.number({ integer: true, min: 0, label: 'Pages in the archive' }),
+    made: f.number({ integer: true, min: 0, label: 'Pages made' }),
+    filled: f.number({ integer: true, min: 0, label: 'Pages filled' }),
+    error: f.string({ maxLength: 500, label: 'Why it stopped' }),
+  },
+})
+
+/** Which page each file of an import became, so a later step finds it and links between pages resolve. */
+export const importItems = defineCollection({
+  label: 'Imported pages',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'], inherit: ['import'] },
+  unique: [['import', 'key']],
+  fields: {
+    import: f.ref('imports', { required: true, label: 'Import' }),
+    key: f.string({ required: true, maxLength: 64, label: 'Key', description: 'The id the export gave the page, or a hash of its path.' }),
+    page: f.ref('pages', { label: 'Page', description: 'Empty while the page is being made.' }),
+    filled: f.boolean({ label: 'Filled', description: 'True once its text and files are in.' }),
+  },
+})
+
 export default defineApp({
   name: 'OpenPages',
   description: 'Pages in spaces, written together in a block editor, shared with people, teams or a link.',
@@ -370,5 +411,5 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, edits, cells, relationCells, views },
+  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, edits, cells, relationCells, views, imports, importItems },
 })

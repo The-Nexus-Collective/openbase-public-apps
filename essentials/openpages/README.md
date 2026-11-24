@@ -210,6 +210,80 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   `[Title](/pages/<id> "database")`.
 - Formulas, rollups and editing relations in a table cell come later.
 
+### Templates, synced blocks, buttons
+
+- Any page can be marked a template (`setTemplate`, page menu "Use as
+  template"). "New page from template" in the page menu, the slash menu and
+  template buttons make a page from it with `fromTemplate` inside a place the
+  person may change: what it says, its own copies of its pictures, its look,
+  and on request the pages inside it. `@today` becomes the person's date and
+  `@me` a mention of them, in the title, text and summary. The copy is no
+  template.
+- A row marked as a template is a template of its database: views and CSV
+  exports leave it out (`cells.template`), "New row from template" starts a
+  row from it with its values and text, and `setDefaultTemplate` makes it the
+  one every new row starts from unless `addRow` is asked for `blank`.
+- A synced block (`/Synced block`) shows one block of another page; the
+  host page keeps only the source's page and block ids, never its title or
+  text. In the
+  source page "Copy as synced block" in the formatting toolbar keeps the
+  block's link; the synced block takes it, or a pasted
+  `/pages/<id>#<block>`. `syncedBlocks` returns the blocks as they stand in
+  their pages, re-read as the person: a source they may not read, or one that
+  is gone, is the same "missing" either way. It is read-only where it is
+  shown; "Edit at the source" opens the page. In markdown it is
+  `[synced](/pages/<id>#<block> "synced")`.
+- A button (`/Button`) either adds the blocks indented under it after
+  itself, with new ids, or makes a page from a template inside this page.
+  "Set up" shows its blocks and settings; set up, they are hidden. Buttons
+  and their blocks have no markdown form, so they stay where they are when a
+  page changes as text, and stay out of search.
+- Side-by-side columns are not built: BlockNote's multi-column package is
+  GPL-3.0 or commercial.
+
+### Export and import
+
+- Export (page menu) saves a page as Markdown or HTML; with the pages inside
+  it (up to 200), a `.zip` of folders. A database comes as CSV with its rows
+  as pages in its folder, template rows left out. Synced blocks are written
+  out as their source block where the person may read it and left out
+  otherwise. Pictures and files sit in the folder of their page under names
+  that never clash with a page, a folder or another file, and names made only
+  of dots become "Untitled". Links between exported pages point at each
+  other. HTML escapes any HTML the text holds; a CSV cell that starts with
+  `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading
+  `'` so spreadsheets do not run it. There is no PDF: BlockNote's PDF
+  exporter is GPL-3.0 or commercial and the platform renders none, so export
+  HTML and print it.
+- "Import a Notion export" takes the `.zip` Notion's "Markdown & CSV" export
+  makes, up to 25 MB; an archive holding one part `.zip` is read as that
+  part, one holding several is refused (bring in each part). The client
+  uploads it into `imports.archive`; `startImport` records the import as
+  `planning`. The first `runImport` step reads the archive's own index,
+  refuses files whose bytes overlap, unpacks every file once in 8 KB slices
+  and counts what comes out: a file past 20 MB or 200 times its packed size,
+  more than 100 MB in all, more than 3,000 files or 500 pages, a table with
+  more than 77 columns or a line past 200,000 characters, a file whose CRC
+  does not match, a path outside the archive, or a locked file stops it as
+  failed. Sizes the archive states about itself are never used, and the
+  input read is counted too. Paths lose invisible and direction-changing
+  characters; of two paths that then match, the first is taken and the
+  other reported. The pages it holds are worked out then and kept as
+  `imports.plan`; later steps unpack only the files they need, with what
+  they unpack and read counted on the import over all steps.
+- `runImport` takes one step at a time (a second call while a step runs
+  answers the state as it is): twenty pages made, then ten filled with text,
+  pictures and links. Each page is claimed in `importItems` before it is
+  made, so a retried step reuses it. Pages keep their nesting, a CSV becomes
+  a database whose property types are guessed (select, multi-select, number,
+  date, checkbox, URL, else text), its rows take the CSV's values and the
+  text of their Markdown files, links between pages become `[[slug]]` and
+  pictures and files become page files. Titles lose control characters.
+  An import that stopped in a step goes on with `resumeImport`;
+  `discardImport` deletes the pages it made. Only the person who started an
+  import sees it. A step that stops between making a page and claiming it
+  can leave that one page behind.
+
 ### Screens
 
 - Opening the app goes to the last page the person opened, or to their
@@ -309,7 +383,18 @@ Every action is a described contract, so the assistant can do what the screens d
 | `addProperty` | write | A property of a type, in the first free slot of that type. |
 | `changeProperty` | write | Renames a property or changes its options or number format; a removed option is taken off every row. |
 | `deleteProperty` | write | Deletes a property with its values and takes it out of every view. |
-| `addRow` | write | A row page with property values. |
+| `addRow` | write | A row page with property values, from a template row, the default template, or `blank`. |
+| `setTemplate` | write | Marks a page or row as a template, or takes it back. |
+| `templates` | read | The page templates the person may read. |
+| `fromTemplate` | write | A page made from a template, with @today and @me put in. |
+| `rowTemplates` | read | A database's template rows and its default. |
+| `setDefaultTemplate` | write | The template row new rows start from, or none. |
+| `syncedBlocks` | read | The blocks a page shows from other pages; missing where the person may not read them. |
+| `exportPages` | read | A page and the pages inside it as Markdown, databases as CSV, and the files they show. |
+| `startImport` | write | Starts bringing in a Notion export after checking the archive. |
+| `runImport` | write | The next step of an import, one at a time. |
+| `resumeImport` | write | Lets an import that stopped part way go on. |
+| `discardImport` | write | Deletes the pages an import made and ends it. |
 | `setCell` | write | One property value of a row, checked against its type. |
 | `setCells` | write | Several values of one row at once, all or none. |
 | `row` | read | A row's properties and values, and its database. |

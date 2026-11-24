@@ -227,3 +227,195 @@ export function DatabaseBlock({ block }: RenderProps) {
     </div>
   )
 }
+
+export type SyncedView = { page: string; block: string; title: string; icon: string | null; blocks: unknown[]; writable: boolean } | { page: string; block: string; missing: true }
+export type TemplateChoice = { id: string; title: string; icon: string | null }
+
+export const ReuseContext = createContext<{
+  synced: SyncedView[]
+  templates: TemplateChoice[]
+  need: (ref: { page: string; block: string }) => void
+  open: (id: string) => void
+  fromTemplate: (id: string) => void
+}>({ synced: [], templates: [], need: () => {}, open: () => {}, fromTemplate: () => {} })
+
+export const SYNCED_KEY = 'openpages.syncedBlock'
+const BLOCK_LINK = /\/pages\/([0-9A-Za-z-]{1,64})#([A-Za-z0-9_-]{1,64})/
+
+type ViewInline = { type: string; text?: string; styles?: Record<string, unknown>; content?: ViewInline[]; props?: { label?: string } }
+type ViewBlock = { id: string; type: string; props: Record<string, unknown>; content?: ViewInline[] | { type: string }; children: ViewBlock[] }
+
+function InlineView({ nodes }: { nodes: ViewInline[] }) {
+  return (
+    <>
+      {nodes.map((n, i) => {
+        if (n.type === 'link') return <InlineView key={i} nodes={n.content ?? []} />
+        if (n.type === 'pageMention' || n.type === 'personMention') return <span key={i} className={n.type === 'pageMention' ? 'page-mention' : 'person-mention'}>{n.type === 'personMention' ? '@' : ''}{n.props?.label ?? ''}</span>
+        const s = n.styles ?? {}
+        let node: ReactNode = n.text ?? ''
+        if (s.code) node = <code>{node}</code>
+        if (s.bold) node = <strong>{node}</strong>
+        if (s.italic) node = <em>{node}</em>
+        if (s.underline) node = <u>{node}</u>
+        if (s.strike) node = <s>{node}</s>
+        return <span key={i}>{node}</span>
+      })}
+    </>
+  )
+}
+
+export function BlockView({ block }: { block: ViewBlock }) {
+  const inline = Array.isArray(block.content) ? <InlineView nodes={block.content} /> : null
+  const below = block.children.length ? (
+    <div className="synced-children">
+      {block.children.map((c) => (
+        <BlockView key={c.id} block={c} />
+      ))}
+    </div>
+  ) : null
+  let own: ReactNode
+  if (block.type === 'heading') {
+    const level = Math.min(Math.max(Number(block.props.level) || 1, 1), 3)
+    own = level === 1 ? <h1>{inline}</h1> : level === 2 ? <h2>{inline}</h2> : <h3>{inline}</h3>
+  } else if (block.type === 'bulletListItem') own = <p className="synced-item">• {inline}</p>
+  else if (block.type === 'numberedListItem') own = <p className="synced-item">– {inline}</p>
+  else if (block.type === 'checkListItem') own = <p className="synced-item">{block.props.checked === true ? '☑' : '☐'} {inline}</p>
+  else if (block.type === 'quote') own = <blockquote>{inline}</blockquote>
+  else if (block.type === 'callout') own = <p className="callout">{String(block.props.emoji ?? '')} {inline}</p>
+  else if (block.type === 'codeBlock') own = <pre><code>{inline}</code></pre>
+  else if (block.type === 'divider') own = <hr />
+  else own = inline ? <p>{inline}</p> : null
+  return (
+    <>
+      {own}
+      {below}
+    </>
+  )
+}
+
+function readCopied(): { page: string; block: string } | null {
+  try {
+    const raw = window.localStorage.getItem(SYNCED_KEY)
+    const v = raw ? (JSON.parse(raw) as { page?: unknown; block?: unknown }) : null
+    return v && typeof v.page === 'string' && typeof v.block === 'string' ? { page: v.page, block: v.block } : null
+  } catch {
+    return null
+  }
+}
+
+export function rememberSynced(ref: { page: string; block: string }): void {
+  try {
+    window.localStorage.setItem(SYNCED_KEY, JSON.stringify(ref))
+  } catch {
+    return
+  }
+}
+
+export function SyncedBlock({ block, editor }: RenderProps) {
+  const words = useWords()
+  const { synced, need, open } = useContext(ReuseContext)
+  const [draft, setDraft] = useState('')
+  const page = block.props.page ?? ''
+  const id = block.props.block ?? ''
+  const shown = synced.find((s) => s.page === page && s.block === id)
+  useEffect(() => {
+    if (page && id && !shown) need({ page, block: id })
+  }, [page, id, !!shown])
+  if (!page || !id) {
+    if (!editor.isEditable) return <div className="synced synced-note" contentEditable={false} />
+    const copied = readCopied()
+    const take = (event: KeyboardEvent<HTMLInputElement>) => {
+      if (event.key !== 'Enter') return
+      event.preventDefault()
+      const m = BLOCK_LINK.exec(draft.trim())
+      if (m) editor.updateBlock(block, { props: { page: m[1]!, block: m[2]! } })
+    }
+    return (
+      <div className="synced synced-note" contentEditable={false}>
+        <input className="bookmark-input" value={draft} placeholder={words.syncedPaste} aria-label={words.synced} onChange={(e) => setDraft(e.target.value)} onKeyDown={take} />
+        {copied ? (
+          <button type="button" className="head-button" onClick={() => editor.updateBlock(block, { props: { page: copied.page, block: copied.block } })}>
+            {words.syncedUseCopied}
+          </button>
+        ) : null}
+      </div>
+    )
+  }
+  if (!shown) return <div className="synced synced-note" contentEditable={false}>{words.syncedLoading}</div>
+  if ('missing' in shown) return <div className="synced synced-note" contentEditable={false}>{words.syncedMissing}</div>
+  return (
+    <div className="synced" contentEditable={false}>
+      <div className="synced-head">
+        <span>{words.syncedFrom.replace('{title}', `${shown.icon ? `${shown.icon} ` : ''}${shown.title || words.untitled}`)}</span>
+        <button type="button" className="head-button" onClick={() => open(shown.page)}>
+          {words.openSource}
+        </button>
+      </div>
+      <div className="synced-body">
+        {(shown.blocks as ViewBlock[]).map((b) => (
+          <BlockView key={b.id} block={b} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+type ButtonEditor = Editor & {
+  getBlock(id: string): { id: string; children: unknown[] } | undefined
+  insertBlocks(blocks: unknown[], at: { id: string }, placement: 'before' | 'after'): void
+}
+
+function withoutIds(blocks: unknown[]): unknown[] {
+  return (blocks as { id?: string; children?: unknown[] }[]).map(({ id: _id, children, ...rest }) => ({ ...rest, children: withoutIds(children ?? []) }))
+}
+
+export function TemplateButton({ block, editor }: RenderProps) {
+  const words = useWords()
+  const { templates, fromTemplate } = useContext(ReuseContext)
+  const ed = editor as ButtonEditor
+  const open = block.props.open === 'true'
+  const mode = block.props.mode === 'page' ? 'page' : 'insert'
+  const press = () => {
+    if (mode === 'page') {
+      if (block.props.template) fromTemplate(block.props.template)
+      return
+    }
+    if (!editor.isEditable) return
+    const now = ed.getBlock(block.id)
+    if (now?.children.length) ed.insertBlocks(withoutIds(now.children), now, 'after')
+  }
+  return (
+    <div className="template-button" data-open={open ? 'true' : 'false'} contentEditable={false}>
+      <button type="button" className="template-button-press" onClick={press} disabled={mode === 'page' ? !block.props.template : !editor.isEditable}>
+        ＋ {block.props.label || words.button}
+      </button>
+      {editor.isEditable ? (
+        <button type="button" className="head-button" onClick={() => editor.updateBlock(block, { props: { open: open ? 'false' : 'true' } })}>
+          {open ? words.buttonDone : words.buttonSetUp}
+        </button>
+      ) : null}
+      {open && editor.isEditable ? (
+        <div className="template-button-setup">
+          <input className="bookmark-title" value={block.props.label} aria-label={words.buttonLabel} placeholder={words.buttonLabel} onChange={(e) => editor.updateBlock(block, { props: { label: e.target.value } })} />
+          <select value={mode} aria-label={words.button} onChange={(e) => editor.updateBlock(block, { props: { mode: e.target.value } })}>
+            <option value="insert">{words.buttonInsert}</option>
+            <option value="page">{words.buttonPage}</option>
+          </select>
+          {mode === 'page' ? (
+            <select value={block.props.template ?? ''} aria-label={words.templates} onChange={(e) => editor.updateBlock(block, { props: { template: e.target.value } })}>
+              <option value="">{words.buttonNoTemplate}</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.icon ? `${t.icon} ` : ''}
+                  {t.title}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="template-button-hint">{words.buttonBlocksHint}</span>
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
+}

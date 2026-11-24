@@ -169,3 +169,22 @@ describe('blocks and markdown', () => {
     expect(toMarkdown(loose!.blocks, loose!.provenance)).toBe(`**ok**\n<!-- contrib:${A} -->`)
   })
 })
+
+describe('synced blocks and buttons in markdown', () => {
+  it('writes a synced block as a link to its source block and reads it back', () => {
+    const synced: Block = { id: A, type: 'synced', props: { page: 'p1', block: 'b-2', title: 'On-call' }, children: [] }
+    const text = toMarkdown([synced])
+    expect(text).toBe('[On-call](/pages/p1#b-2 "synced")')
+    expect(fromMarkdown(text).blocks[0]).toMatchObject({ type: 'synced', props: { page: 'p1', block: 'b-2', title: 'On-call' } })
+    expect(toMarkdown([{ ...synced, props: { page: '../x', block: 'b', title: 't' } }])).toBe('')
+    expect(fromMarkdown('[x](/pages/../evil#b "synced")').blocks[0]?.type).not.toBe('synced')
+  })
+
+  it('leaves a button and the blocks it adds out of the text', () => {
+    const inside: Block = { id: B, type: 'paragraph', props: {}, content: [{ type: 'text', text: 'Snippet', styles: {} }], children: [] }
+    const button: Block = { id: A, type: 'button', props: { label: 'Add', mode: 'insert', template: '', open: 'false' }, children: [inside] }
+    expect(toMarkdown([button])).toBe('')
+    const kept = carryOver({ v: 1, blocks: [button], provenance: {} }, { v: 1, ...fromMarkdown('New text') })
+    expect(kept.blocks.find((b) => b.type === 'button')?.children[0]?.id).toBe(B)
+  })
+})

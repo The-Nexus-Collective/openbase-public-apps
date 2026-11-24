@@ -1,0 +1,453 @@
+import type { FileRef } from '@openbase/app-sdk'
+import { ARCHIVE_LIMITS, BadArchive, entriesOf, inflate, INVISIBLE, parseCsv, textOf, type Budget, type Entry, type Limits } from './archive'
+import { addProperty, addRow, createDatabase, databaseById } from './database'
+import { archivePage, editPage, isConflict, pageById, refused, type Ctx, type PageState } from './engine'
+import type { DatabaseProperty, PropertyType } from '../openbase.app'
+import { newPage } from './tree'
+import { bodyFits, fitBody, sha256 } from './wiki'
+
+const ID = /\s([0-9a-f]{32})$/
+const CREATE_BATCH = 20
+const FILL_BATCH = 10
+const FILES_PER_PAGE = 50
+const PLAN_BYTES = 4_000_000
+const LEASE_MS = 120_000
+const DAY = /^\d{4}-\d{2}-\d{2}/
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+const LONG_DATE = /^([A-Za-z]+) (\d{1,2}), (\d{4})/
+const URL = /^https?:\/\/[^\s]+$/i
+const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf' }
+
+export type PlannedKind = 'page' | 'database' | 'row'
+export type Planned = { key: string; kind: PlannedKind; title: string; parent: string | null; md: string | null; dir: string; columns?: string[]; values?: Record<string, string> }
+export type Plan = { items: Planned[]; links: Record<string, string> }
+
+const stem = (path: string) => path.replace(/\.[^./]+$/, '')
+const dirOf = (path: string) => path.split('/').slice(0, -1).join('/')
+const nameOf = (path: string) => path.split('/').at(-1) ?? path
+const titleText = (text: string) => text.replace(INVISIBLE, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300) || 'Untitled'
+
+function titled(name: string): { title: string; id: string | null } {
+  const m = ID.exec(name)
+  return m ? { title: titleText(name.slice(0, m.index)), id: m[1]! } : { title: titleText(name), id: null }
+}
+
+function headingOf(md: string): string | null {
+  const first = md.split('\n').find((l) => l.trim() !== '')
+  return first?.startsWith('# ') ? titleText(first.slice(2)) : null
+}
+
+export async function planArchive(texts: Map<string, string>, limits: Limits = ARCHIVE_LIMITS): Promise<Plan> {
+  const items: Planned[] = []
+  const byKey = new Map<string, Planned>()
+  const used = new Set<string>()
+  const add = (item: Planned) => {
+    if (items.length >= limits.pages) throw new BadArchive('too_many_pages', `The archive holds more than ${limits.pages} pages`)
+    items.push(item)
+    byKey.set(item.key, item)
+  }
+  const keyFor = async (id: string | null, path: string) => {
+    const key = id && !used.has(id) ? id : await sha256(path)
+    used.add(key)
+    return key
+  }
+  const tables = new Map<string, string>()
+  for (const path of texts.keys()) {
+    if (!path.toLowerCase().endsWith('.csv')) continue
+    const base = stem(path).replace(/_all$/, '')
+    if (!tables.has(base) || path.endsWith('_all.csv')) tables.set(base, path)
+  }
+  const owners = new Map<string, { key: string; kind: PlannedKind }>()
+  const rowsByTitle = new Map<string, Map<string, Planned[]>>()
+  for (const [base, path] of tables) {
+    const [head, ...body] = parseCsv(texts.get(path)!, { rows: limits.pages - items.length + 1, columns: limits.columns, cellChars: limits.cellChars, lineChars: limits.lineChars })
+    if (!head?.length) continue
+    const key = await keyFor(titled(nameOf(base)).id, base)
+    owners.set(base, { key, kind: 'database' })
+    add({ key, kind: 'database', title: titled(nameOf(base)).title, parent: null, md: null, dir: dirOf(base), columns: head.map((c) => c.trim()) })
+    const titles = new Map<string, Planned[]>()
+    rowsByTitle.set(key, titles)
+    for (const [i, r] of body.entries()) {
+      const row: Planned = { key: await keyFor(null, `${path}#${i}`), kind: 'row', title: titleText(r[0] ?? ''), parent: key, md: null, dir: base, values: Object.fromEntries(head.map((c, j) => [c.trim(), r[j] ?? ''])) }
+      add(row)
+      titles.set(row.title, [...(titles.get(row.title) ?? []), row])
+    }
+  }
+  for (const [path, text] of texts) {
+    if (!path.toLowerCase().endsWith('.md')) continue
+    const base = stem(path)
+    if (tables.has(base)) continue
+    const { title, id } = titled(nameOf(base))
+    const db = owners.get(dirOf(path))
+    if (db?.kind === 'database') {
+      const row = rowsByTitle.get(db.key)?.get(title)?.find((r) => r.md === null)
+      if (row) row.md = path
+      else add({ key: await keyFor(id, base), kind: 'row', title, parent: db.key, md: path, dir: base, values: {} })
+      continue
+    }
+    const key = await keyFor(id, base)
+    owners.set(base, { key, kind: 'page' })
+    add({ key, kind: 'page', title: headingOf(text) ?? title, parent: null, md: path, dir: dirOf(path) })
+  }
+  if (!items.length) throw new BadArchive('nothing_to_import', 'The archive holds no Markdown or CSV files')
+  for (const item of items) {
+    if (item.kind === 'row') continue
+    const own = owners.get(item.dir)
+    if (own && own.key !== item.key && own.kind !== 'database') item.parent = own.key
+  }
+  const depths = new Map<string, number>()
+  const depth = (item: Planned, seen = new Set<string>()): number => {
+    const known = depths.get(item.key)
+    if (known !== undefined) return known
+    const up = item.parent ? byKey.get(item.parent) : undefined
+    const d = up && !seen.has(item.key) ? depth(up, seen.add(item.key)) + 1 : 0
+    depths.set(item.key, d)
+    return d
+  }
+  const ordered = [...items].sort((a, b) => depth(a) - depth(b) || (a.kind === 'row' ? 1 : 0) - (b.kind === 'row' ? 1 : 0))
+  const links: Record<string, string> = {}
+  for (const [base, o] of owners) links[base] = o.key
+  for (const item of items) if (item.kind === 'row' && item.md) links[stem(item.md)] = item.key
+  return { items: ordered, links }
+}
+
+export type ImportRecord = {
+  id: string
+  version: number
+  parent: string
+  archive: FileRef | null
+  plan?: FileRef | null
+  phase: 'planning' | 'creating' | 'filling' | 'done' | 'failed' | 'discarded'
+  total?: number | null
+  made?: number | null
+  filled?: number | null
+  error?: string | null
+  failedIn?: 'planning' | 'creating' | 'filling' | null
+  running?: string | null
+  unpacked?: number | null
+  read?: number | null
+  skipped?: string[] | null
+}
+
+type Opened = { bytes: Uint8Array; entries: Map<string, Entry> }
+
+const asBytes = (b: unknown) => (b instanceof Uint8Array ? b : new Uint8Array(b as ArrayBuffer))
+const isText = (path: string) => /\.(md|csv)$/i.test(path)
+
+const opened = (bytes: Uint8Array) => {
+  const listed = entriesOf(bytes)
+  return { bytes, entries: new Map(listed.entries.map((e) => [e.path, e])), skipped: listed.skipped }
+}
+
+async function readArchive(ctx: Ctx, file: FileRef): Promise<Opened & { skipped: string[] }> {
+  return opened(asBytes((await ctx.files.read(file.id)).bytes))
+}
+
+export async function prepare(ctx: Ctx, record: ImportRecord): Promise<{ total: number; plan: FileRef; archive: FileRef; skipped: string[] }> {
+  if (!record.archive) throw new BadArchive('no_archive', 'The import has no archive')
+  let archive = record.archive
+  let open = await readArchive(ctx, archive)
+  const budget: Budget = { bytes: 0, input: 0 }
+  const listed = [...open.entries.values()]
+  if (!listed.some((e) => isText(e.path))) {
+    const parts = listed.filter((e) => e.path.toLowerCase().endsWith('.zip'))
+    if (parts.length > 1) throw new BadArchive('several_parts', 'The export comes in several parts; bring each part in on its own')
+    if (parts.length === 1) {
+      const inner = inflate(open.bytes, parts[0]!, budget)
+      open = opened(inner)
+      budget.input = 0
+      archive = await ctx.files.upload({ collection: 'imports', field: 'archive', name: nameOf(parts[0]!.path).slice(0, 200), contentType: 'application/zip' }, inner)
+    }
+  }
+  const texts = new Map<string, string>()
+  for (const entry of open.entries.values()) {
+    const keep = isText(entry.path)
+    const bytes = inflate(open.bytes, entry, budget, ARCHIVE_LIMITS, keep)
+    if (keep) texts.set(entry.path, textOf(bytes))
+  }
+  const plan = await planArchive(texts)
+  const json = JSON.stringify(plan)
+  if (json.length > PLAN_BYTES) throw new BadArchive('archive_too_large', 'The archive holds more than can be brought in at once')
+  const ref = await ctx.files.upload({ collection: 'imports', field: 'plan', name: 'plan.json', contentType: 'application/json' }, json)
+  return { total: plan.items.length, plan: ref, archive, skipped: open.skipped.slice(0, 20) }
+}
+
+export async function planOf(ctx: Ctx, record: ImportRecord): Promise<Plan> {
+  if (!record.plan) throw new BadArchive('no_plan', 'The import was not prepared')
+  return JSON.parse((await ctx.files.readText(record.plan.id)).text) as Plan
+}
+
+export function dateOf(value: string): string | null {
+  const v = value.trim().split(' → ')[0]!.trim()
+  if (DAY.test(v)) return v.slice(0, 10)
+  const m = LONG_DATE.exec(v)
+  if (!m) return null
+  const month = MONTHS.indexOf(m[1]!.toLowerCase())
+  if (month < 0) return null
+  return `${m[3]}-${String(month + 1).padStart(2, '0')}-${m[2]!.padStart(2, '0')}`
+}
+
+const numberOf = (v: string) => {
+  const t = v.trim().replace(/[€$%\s]/g, '').replace(/,(?=\d{3}\b)/g, '')
+  return t !== '' && Number.isFinite(Number(t)) ? Number(t) : null
+}
+
+export function guessType(values: string[]): { type: PropertyType; options?: string[] } {
+  const filled = values.map((v) => v.trim()).filter(Boolean)
+  if (!filled.length) return { type: 'text' }
+  if (filled.every((v) => v === 'Yes' || v === 'No')) return { type: 'checkbox' }
+  if (filled.every((v) => numberOf(v) !== null)) return { type: 'number' }
+  if (filled.every((v) => dateOf(v) !== null)) return { type: 'date' }
+  if (filled.every((v) => URL.test(v))) return { type: 'url' }
+  const tokens = filled.flatMap((v) => v.split(', ').map((t) => t.trim()).filter(Boolean))
+  const distinct = [...new Set(tokens)]
+  if (filled.some((v) => v.includes(', ')) && distinct.length <= 50 && distinct.every((t) => t.length <= 50) && tokens.length > distinct.length) return { type: 'multi', options: distinct }
+  const kinds = [...new Set(filled)]
+  if (kinds.length <= 50 && kinds.length < filled.length && kinds.every((t) => t.length <= 50)) return { type: 'select', options: kinds }
+  return { type: 'text' }
+}
+
+function cellValue(prop: DatabaseProperty, raw: string): { value: unknown; end?: string } | null {
+  const v = raw.trim()
+  if (!v) return null
+  switch (prop.type) {
+    case 'checkbox':
+      return { value: v === 'Yes' }
+    case 'number': {
+      const n = numberOf(v)
+      return n === null ? null : { value: n }
+    }
+    case 'date': {
+      const start = dateOf(v)
+      const endText = v.split(' → ')[1]
+      const end = endText ? dateOf(endText) : null
+      return start ? { value: start, ...(end && end >= start ? { end } : {}) } : null
+    }
+    case 'url':
+      return URL.test(v) ? { value: v } : null
+    case 'select': {
+      const o = (prop.options ?? []).find((x) => x.label === v)
+      return o ? { value: o.id } : null
+    }
+    case 'multi': {
+      const ids = v.split(', ').map((t) => (prop.options ?? []).find((x) => x.label === t.trim())?.id).filter((x): x is string => !!x)
+      return ids.length ? { value: ids } : null
+    }
+    case 'text':
+      return { value: v.slice(0, 2_000) }
+    default:
+      return null
+  }
+}
+
+async function makeDatabase(ctx: Ctx, item: Planned, parent: string, rows: Planned[]): Promise<string> {
+  const { id } = await createDatabase(ctx, { parent, title: item.title })
+  for (const column of (item.columns ?? []).slice(1)) {
+    if (!column) continue
+    const guess = guessType(rows.map((r) => r.values?.[column] ?? ''))
+    for (const t of guess.type === 'text' ? [guess] : [guess, { type: 'text' as const }]) {
+      try {
+        await addProperty(ctx, { database: id, name: titleText(column).slice(0, 100), type: t.type, options: 'options' in t ? t.options?.map((label) => ({ label })) : undefined })
+        break
+      } catch (err) {
+        const issues = (err as { issues?: unknown }).issues
+        if (!Array.isArray(issues) || !issues.some((i) => i === 'no_free_slot' || i === 'too_many_properties' || i === 'name_taken')) throw err
+      }
+    }
+  }
+  return id
+}
+
+async function makeRow(ctx: Ctx, item: Planned, database: string): Promise<string> {
+  const { schema } = await databaseById(ctx, database)
+  const values: Record<string, unknown> = {}
+  for (const prop of schema.properties) {
+    const raw = item.values?.[prop.name]
+    if (raw === undefined) continue
+    const v = cellValue(prop, raw)
+    if (!v) continue
+    values[prop.id] = v.value
+    if (v.end) values[`${prop.id}:end`] = v.end
+  }
+  try {
+    return (await addRow(ctx, { database, title: item.title, values, blank: true })).id
+  } catch {
+    return (await addRow(ctx, { database, title: item.title, blank: true })).id
+  }
+}
+
+type Claim = { id: string; page: string | null; filled: boolean }
+
+async function claimsOf(ctx: Ctx, id: string): Promise<Map<string, Claim>> {
+  const out = new Map<string, Claim>()
+  for (let offset = 0; ; offset += 500) {
+    const batch = await ctx.db.collection('importItems').list({ where: { import: id }, limit: 500, offset })
+    for (const r of batch) out.set(r.key, { id: r.id, page: r.page ?? null, filled: r.filled === true })
+    if (batch.length < 500) break
+  }
+  return out
+}
+
+async function claim(ctx: Ctx, record: ImportRecord, key: string, filled: boolean): Promise<Claim> {
+  const col = ctx.db.collection('importItems')
+  try {
+    const made = await col.insert({ import: record.id, key, filled })
+    return { id: made.id, page: null, filled }
+  } catch (err) {
+    if (!isConflict(err)) throw err
+    const [have] = await col.list({ where: { import: record.id, key }, limit: 1 })
+    if (!have) throw err
+    return { id: have.id, page: have.page ?? null, filled: have.filled === true }
+  }
+}
+
+export async function createStep(ctx: Ctx, record: ImportRecord, plan: Plan): Promise<{ made: number; done: boolean }> {
+  const claims = await claimsOf(ctx, record.id)
+  const children = new Map<string, Planned[]>()
+  for (const item of plan.items) if (item.parent) children.set(item.parent, [...(children.get(item.parent) ?? []), item])
+  let count = 0
+  for (const item of plan.items) {
+    if (claims.get(item.key)?.page) continue
+    if (count === CREATE_BATCH) return { made: [...claims.values()].filter((c) => c.page).length, done: false }
+    const parent = item.parent ? claims.get(item.parent)?.page : record.parent
+    if (!parent) continue
+    const held = claims.get(item.key) ?? (await claim(ctx, record, item.key, !item.md))
+    let page: string
+    if (item.kind === 'database') page = await makeDatabase(ctx, item, parent, children.get(item.key) ?? [])
+    else if (item.kind === 'row') page = await makeRow(ctx, item, parent)
+    else page = (await newPage(ctx, { parent, title: item.title })).id
+    await ctx.db.collection('importItems').update(held.id, { page })
+    claims.set(item.key, { ...held, page })
+    count++
+  }
+  return { made: [...claims.values()].filter((c) => c.page).length, done: true }
+}
+
+function withoutHead(md: string, row: boolean): string {
+  const lines = md.split('\n')
+  let i = 0
+  while (i < lines.length && lines[i]!.trim() === '') i++
+  if (lines[i]?.startsWith('# ')) i++
+  if (row) {
+    while (i < lines.length && lines[i]!.trim() === '') i++
+    while (i < lines.length && /^[^:\n]{1,100}: /.test(lines[i]!)) i++
+  }
+  return lines.slice(i).join('\n').trim()
+}
+
+function resolve(from: string, href: string): string | null {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('#') || href.startsWith('/')) return null
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(href.split('#')[0]!)
+  } catch {
+    return null
+  }
+  const parts = [...dirOf(from).split('/').filter(Boolean)]
+  for (const seg of decoded.split('/')) {
+    if (seg === '..') {
+      if (!parts.length) return null
+      parts.pop()
+    } else if (seg && seg !== '.') parts.push(seg)
+  }
+  return parts.join('/')
+}
+
+const LINK = /(!?)\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g
+
+async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, archive: Opened, budget: Budget, claims: Map<string, Claim>): Promise<string> {
+  const entry = archive.entries.get(item.md!)
+  if (!entry) return ''
+  const body = withoutHead(textOf(inflate(archive.bytes, entry, budget, FILL_LIMITS)), item.kind === 'row')
+  const uploads = new Map<string, string>()
+  const swaps = new Map<string, string>()
+  for (const m of body.matchAll(LINK)) {
+    const [all, bang, text, href] = m as unknown as [string, string, string, string]
+    if (swaps.has(all)) continue
+    const target = resolve(item.md!, href)
+    if (!target) continue
+    const key = plan.links[stem(target).replace(/_all$/, '')]
+    const to = key ? claims.get(key)?.page : undefined
+    if (to) {
+      const linked = await pageById(ctx, to)
+      if (linked) swaps.set(all, `[[${linked.slug}${text ? `|${text.replace(/[|\]]/g, ' ')}` : ''}]]`)
+      continue
+    }
+    const file = archive.entries.get(target)
+    if (!file || uploads.size >= FILES_PER_PAGE) {
+      swaps.set(all, text)
+      continue
+    }
+    let id = uploads.get(target)
+    if (!id) {
+      const ext = (target.split('.').at(-1) ?? '').toLowerCase()
+      const ref = await ctx.files.upload({ collection: 'assets', field: 'file', name: nameOf(target).slice(0, 200), contentType: IMAGE_TYPES[ext] ?? 'application/octet-stream' }, inflate(archive.bytes, file, budget, FILL_LIMITS))
+      await ctx.db.collection('assets').insert({ page: page.id, file: ref })
+      id = ref.id
+      uploads.set(target, id)
+    }
+    swaps.set(all, bang ? `![${text}](file:${id})` : `[${text || nameOf(target)}](file:${id})`)
+  }
+  const swapped = body.replace(LINK, (all) => swaps.get(all) ?? all)
+  return bodyFits(swapped) ? swapped : fitBody(swapped)
+}
+
+export const budgetOf = (record: ImportRecord): Budget => ({ bytes: record.unpacked ?? 0, input: record.read ?? 0 })
+
+const FILL_LIMITS: Limits = { ...ARCHIVE_LIMITS, packedBytes: ARCHIVE_LIMITS.packedBytes * 2 }
+
+export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budget: Budget): Promise<{ filled: number; done: boolean }> {
+  const claims = await claimsOf(ctx, record.id)
+  const filledCount = () => [...claims.values()].filter((c) => c.filled).length
+  let archive: Opened | null = null
+  let count = 0
+  for (const item of plan.items) {
+    const at = claims.get(item.key)
+    if (!at?.page || at.filled || !item.md) continue
+    if (count === FILL_BATCH) return { filled: filledCount(), done: false }
+    archive ??= await readArchive(ctx, record.archive!)
+    const page = await pageById(ctx, at.page)
+    if (page && page.status === 'active') {
+      const body = await filledBody(ctx, page, item, plan, archive, budget, claims)
+      if (body.trim()) await editPage(ctx, page, { body })
+    }
+    await ctx.db.collection('importItems').update(at.id, { filled: true })
+    at.filled = true
+    count++
+  }
+  return { filled: filledCount(), done: true }
+}
+
+export async function holdLease(ctx: Ctx, record: ImportRecord): Promise<ImportRecord | null> {
+  if (record.running && Date.parse(record.running) > Date.now() - LEASE_MS) return null
+  try {
+    return (await ctx.db.collection('imports').update(record.id, { running: new Date().toISOString() }, { expectedVersion: record.version })) as unknown as ImportRecord
+  } catch (err) {
+    if (isConflict(err)) return null
+    throw err
+  }
+}
+
+export async function discard(ctx: Ctx, record: ImportRecord): Promise<number> {
+  const claims = await claimsOf(ctx, record.id)
+  const made = new Set([...claims.values()].map((c) => c.page).filter((p): p is string => !!p))
+  let archived = 0
+  for (const id of made) {
+    const page = await pageById(ctx, id)
+    if (!page || page.status !== 'active' || (page.parent && made.has(page.parent))) continue
+    await archivePage(ctx, page)
+    archived++
+  }
+  return archived
+}
+
+export function failureOf(err: unknown): { error: string; resumable: boolean } {
+  if (err instanceof BadArchive) return { error: err.message, resumable: false }
+  if (err instanceof Error && 'issues' in err) return { error: err.message.slice(0, 500), resumable: true }
+  console.error('openpages: an import step failed', err)
+  return { error: 'The import stopped; try again', resumable: true }
+}
+
+export function requireImportable(parent: PageState): void {
+  if (parent.kind === 'database' || parent.kind === 'row') throw refused('not_a_place', 'Pages are not brought into a database or a row')
+}
