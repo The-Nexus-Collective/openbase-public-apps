@@ -1,7 +1,8 @@
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { mountApp, useNavigate, type AppNavigation, type MenuEntry, type NavigationEvent, type NavItem } from '@openbase/app-sdk/ui'
+import { mountApp, type PageDefinition, useNavigate, type AppNavigation, type MenuEntry, type NavigationEvent, type NavItem } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import { placeOrder, rankBetween, type Cycle, type FavoritePlace, type Member, type Module, type SavedView, type Space } from '../shared/project'
+import { withCommands } from './commands'
 import { useT } from './i18n'
 import { attempt } from './project'
 import { WorkspaceAnalyticsPage } from './pages/analytics'
@@ -165,8 +166,7 @@ function onNavigation(e: NavigationEvent) {
   else if (e.type === 'move') nav.move?.(e)
 }
 
-mountApp({
-  pages: {
+const PAGES: Record<string, PageDefinition> = {
     '/': { title: 'Home', titles: { de: 'Start', pl: 'Start', nb: 'Hjem' }, icon: 'home', component: HomePage },
     '/my': { title: 'Your work', titles: { de: 'Meine Arbeit', pl: 'Moja praca', nb: 'Mitt arbeid' }, icon: 'user', component: MyTasksPage },
     '/spaces': { title: 'Spaces', titles: { de: 'Bereiche', pl: 'Przestrzenie', nb: 'Områder' }, icon: 'folder', component: SpacesPage },
@@ -197,7 +197,10 @@ mountApp({
     '/favorites/:id': { title: 'Folder', titles: { de: 'Ordner', pl: 'Folder', nb: 'Mappe' }, component: FavoriteFolderPage },
     '/people/:id': { title: 'Profile', titles: { de: 'Profil', pl: 'Profil', nb: 'Profil' }, component: PersonPage },
     '/tasks/:id': { title: 'Task', titles: { de: 'Aufgabe', pl: 'Zadanie', nb: 'Oppgave' }, component: TaskPage },
-  },
+}
+
+mountApp({
+  pages: Object.fromEntries(Object.entries(PAGES).map(([path, page]) => [path, { ...page, component: withCommands(page.component, path.startsWith('/spaces/:id')) }])),
   navigation: useNavigation,
   onNavigation,
   surfaces: { 'project.panel': ProjectPanel },

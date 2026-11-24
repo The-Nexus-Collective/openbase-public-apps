@@ -372,6 +372,9 @@ export function TaskBody({ detail, onOpen, onGone }: { detail: TaskDetail; onOpe
           {PICK_KEYS.map(([p, key]) => (fields[p] ? <Command key={p} label={t('changeField', { what: t(PICK_LABELS[p]) })} shortcut={key} group={detail.key} onRun={() => setPicking(p)} /> : null))}
           <Command label={t(subscribed ? 'unsubscribe' : 'subscribe')} shortcut="Shift+S" icon="bell" group={detail.key} disabled={!me} onRun={() => void attempt(subscribe.run({ id: task.id, on: !subscribed }), t)} />
           <Command label={t('delete')} shortcut="Mod+Backspace" icon="trash" group={detail.key} onRun={() => removal.ask(task.id, detail.key)} />
+          <Command label={t('copyKey')} shortcut="Mod+." icon="copy" group={detail.key} copy={detail.key} />
+          <Command label={t('copyName')} shortcut="Mod+Shift+'" icon="copy" group={detail.key} copy={task.title} />
+          <Command label={t('copyLink')} shortcut="Mod+Shift+," icon="link" group={detail.key} share={{ path: `/tasks/${task.id}`, title: `${detail.key} ${task.title}` }} />
         </>
       )}
       <Stack direction="horizontal" gap="xs" align="center" wrap>
