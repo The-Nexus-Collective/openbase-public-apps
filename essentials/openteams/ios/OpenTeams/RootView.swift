@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @AppStorage(Appearance.key) private var appearance = Appearance.automatic
 
     var body: some View {
         @Bindable var model = model
@@ -34,7 +35,11 @@ struct RootView: View {
         .sheet(item: $model.profile) { ProfileSheet(profile: $0).environment(model) }
         .sheet(isPresented: $model.editingStatus) { StatusSheet().environment(model) }
         .task { Tour.run(model) }
-        .onAppear { if model.account.phase != .starting { Metrics.firstFrame() } }
+        .onAppear {
+            appearance.apply()
+            if model.account.phase != .starting { Metrics.firstFrame() }
+        }
+        .onChange(of: appearance) { _, new in new.apply() }
     }
 }
 
@@ -111,7 +116,7 @@ struct AlertBanner: View {
         Button { model.openBanner() } label: {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "bubble.left.and.text.bubble.right.fill")
-                    .font(.system(size: 17))
+                    .font(.body)
                     .foregroundStyle(Color.accentColor)
                     .frame(width: 32, height: 32)
                     .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))

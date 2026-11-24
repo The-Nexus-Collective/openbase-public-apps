@@ -81,8 +81,11 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
             composer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             composer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             composer.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
-            jump.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            // The trailing corner, where lines end; centred it sat on the text being read.
+            jump.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -14),
             jump.bottomAnchor.constraint(equalTo: composer.topAnchor, constant: -12),
+            jump.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            jump.widthAnchor.constraint(greaterThanOrEqualToConstant: 44),
         ])
         composer.sent = { [weak self] in self?.followAfterSending() }
         composer.edit = { [weak self] in self?.editLast() }
@@ -387,15 +390,17 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
 
     private func menu(for message: MessageView) -> UIMenu {
         let engine = model.engine
-        let reactions = quickReactions().map { emoji in
+        // A small-element row holds four; a fifth and sixth would fall into rows of their own.
+        let reactions = quickReactions().prefix(4).map { emoji in
             UIAction(title: emoji) { _ in
                 Haptics.pick()
                 engine.react(message: message.id, emoji: emoji)
             }
         }
-        var more = reactions
-        more.append(UIAction(title: L("More"), image: UIImage(systemName: "face.smiling")) { [weak self] _ in self?.pickEmoji(for: message) })
-        let react = UIMenu(options: .displayInline, preferredElementSize: .small, children: more)
+        let react = UIMenu(options: .displayInline, preferredElementSize: .small, children: Array(reactions))
+        let more = UIMenu(options: .displayInline, children: [
+            UIAction(title: L("More"), image: UIImage(systemName: "face.smiling")) { [weak self] _ in self?.pickEmoji(for: message) },
+        ])
 
         var actions: [UIMenuElement] = []
         if !thread {
@@ -418,7 +423,7 @@ final class MessagesController: UIViewController, UICollectionViewDelegate, UICo
                 self?.confirmDelete(message)
             })
         }
-        return UIMenu(children: [react, UIMenu(options: .displayInline, children: actions), UIMenu(options: .displayInline, children: own)])
+        return UIMenu(children: [react, more, UIMenu(options: .displayInline, children: actions), UIMenu(options: .displayInline, children: own)])
     }
 
     private func pickEmoji(for message: MessageView) {

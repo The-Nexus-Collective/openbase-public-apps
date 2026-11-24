@@ -278,5 +278,11 @@ extension MessageView {
 
 extension ConversationView {
     var direct: Bool { kind == .direct || kind == .group }
-    var heading: String { direct ? title : "#\(title)" }
+    /// The name in words: `#name` for a public channel; a private one is drawn with its lock
+    /// (`headingText`), so it is the bare name here.
+    var heading: String { direct || kind == .private ? title : "#\(title)" }
+    /// The name as drawn in titles: a private channel shows its lock, as the lists do.
+    var headingText: Text {
+        kind == .private ? Text("\(Image(systemName: "lock.fill")) \(Text(verbatim: title))") : Text(verbatim: heading)
+    }
 }

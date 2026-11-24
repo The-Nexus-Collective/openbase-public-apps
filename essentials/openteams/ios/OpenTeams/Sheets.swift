@@ -7,15 +7,23 @@ struct SearchSheet: View {
     let inTab: Bool
     @State private var query = ""
     @State private var here = false
+    @State private var focusedOnce = false
+    @FocusState private var focused: Bool
 
     var body: some View {
         NavigationStack {
             List {
-                if model.conversation != nil {
+                // Only where search was opened from a conversation: the tab is reached from
+                // anywhere, and the conversation last open may be long closed.
+                if !inTab && model.conversation != nil {
                     Toggle(L("Only in the open conversation"), isOn: $here)
                 }
                 if let error = model.search.error {
                     Text(error).foregroundStyle(.secondary)
+                }
+                if query.isEmpty && model.search.hits.isEmpty && model.search.error == nil {
+                    ContentUnavailableView(L("Search messages"), systemImage: "magnifyingglass", description: Text(L("Finds words in the channels and direct messages you can read.")))
+                        .listRowSeparator(.hidden)
                 }
                 if !query.isEmpty && !model.search.busy && model.search.hits.isEmpty && model.search.error == nil {
                     ContentUnavailableView.search(text: query)
@@ -35,6 +43,13 @@ struct SearchSheet: View {
                 if model.search.busy { ProgressView().padding(.top, 8) }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search messages"))
+            .searchFocused($focused)
+            // Ready to type the first time it opens; coming back later keeps what was there.
+            .onAppear {
+                guard !focusedOnce else { return }
+                focusedOnce = true
+                focused = true
+            }
             .navigationTitle(L("Search"))
             .navigationBarTitleDisplayMode(inTab ? .large : .inline)
             .toolbar {

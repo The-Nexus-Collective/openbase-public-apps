@@ -23,7 +23,7 @@ struct ConversationScreen: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                if let conv { TitleView(conv: conv, thread: thread, me: model.account.person?.id) { members = true } }
+                if let conv { TitleView(conv: conv, parent: thread ? model.conversation : nil, me: model.account.person?.id) { members = true } }
             }
             if !thread, let conv {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -63,11 +63,16 @@ struct ConversationScreen: View {
     }
 }
 
+/// The title beside the back button, lead-aligned for every kind so a short and a long name
+/// start in the same place. A thread names the conversation it belongs to.
 private struct TitleView: View {
     let conv: ConversationView
-    let thread: Bool
+    /// The conversation a thread belongs to; nil outside a thread.
+    let parent: ConversationView?
     let me: String?
     let tap: () -> Void
+
+    private var thread: Bool { parent != nil }
 
     var body: some View {
         Button(action: tap) {
@@ -76,17 +81,19 @@ private struct TitleView: View {
                     Avatar(person: person, size: 28)
                         .overlay(alignment: .bottomTrailing) { if person.statusEmoji.isEmpty { Presence(online: person.online, size: 10) } }
                 }
-                VStack(alignment: other != nil && !thread ? .leading : .center, spacing: 0) {
-                    Text(thread ? L("Thread") : conv.heading)
-                        .font(.headline)
-                        .lineLimit(1)
-                    Text(subtitle)
+                VStack(alignment: .leading, spacing: 0) {
+                    Group {
+                        if thread { Text(L("Thread")) } else { conv.headingText }
+                    }
+                    .font(.headline)
+                    .lineLimit(1)
+                    subtitle
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }
-            .frame(maxWidth: 230)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(.plain)
         .accessibilityHint(L("Shows the members"))
@@ -98,10 +105,10 @@ private struct TitleView: View {
         return conv.people.first { $0.id != me } ?? conv.people.first
     }
 
-    private var subtitle: String {
-        if thread { return conv.heading }
-        if let person = other { return person.online ? L("Active") : L("Away") }
-        return L(count: Int(conv.members), "%@ members")
+    private var subtitle: Text {
+        if let parent { return parent.headingText }
+        if let person = other { return Text(person.online ? L("Active") : L("Away")) }
+        return Text(L(count: Int(conv.members), "%@ members"))
     }
 }
 

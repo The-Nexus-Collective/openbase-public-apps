@@ -59,7 +59,7 @@ struct StatusSheet: View {
                         }
                     }
                     if custom {
-                        DatePicker(L("Until"), selection: $at, in: Date()...Date().addingTimeInterval(365 * 86400), displayedComponents: [.date, .hourAndMinute])
+                        DatePicker(L("Date and time"), selection: $at, in: Date()...Date().addingTimeInterval(365 * 86400), displayedComponents: [.date, .hourAndMinute])
                     }
                 }
                 if let current, !current.text.isEmpty || !current.emoji.isEmpty || current.busy {
@@ -82,6 +82,8 @@ struct StatusSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        // The system's glass lets the messages behind show through the rows of the form.
+        .presentationBackground(Color(uiColor: .systemGroupedBackground))
         .onAppear(perform: fill)
     }
 

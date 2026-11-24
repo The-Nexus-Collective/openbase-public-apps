@@ -115,6 +115,9 @@ The iPhone and iPad app is built for the feel of a native messenger, not of a we
   message sent before its files are up shows at once and is posted when they are. Coming back to the front resumes the live connection from where it stopped and sends
   what waits.
 - **Share extension**: *Teilen* from any app into a conversation, on the same store (App Group).
+- **Appearance**: light, dark or as the system, chosen under *You* and in the menu of the person;
+  the choice is set on the app's windows, so UIKit screens and sheets follow. Text follows the
+  system's text size, Home included.
 
 The demo tour in the simulator (`screens.sh ios-simulator`) keeps screenshots and writes the time
 from start to first frame and the late frames while it scrolls through the open conversation to `tour.txt`.

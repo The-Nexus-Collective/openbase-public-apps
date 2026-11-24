@@ -58,7 +58,6 @@
 "No direct messages yet" = "No direct messages yet";
 "None new" = "None new";
 "Not signed in" = "Not signed in";
-"Notifications" = "Notifications";
 "Offline" = "Offline";
 "Offline – messages go out as soon as you are connected" = "Offline – messages go out as soon as you are connected";
 "Only in the open conversation" = "Only in the open conversation";
@@ -139,3 +138,10 @@
 "%@ (optional)" = "%@ (optional)";
 "OpenTeams cannot show this field yet." = "OpenTeams cannot show this field yet.";
 "Time" = "Time";
+"Appearance" = "Appearance";
+"Automatic" = "Automatic";
+"Light" = "Light";
+"Dark" = "Dark";
+"Notification settings" = "Notification settings";
+"Date and time" = "Date and time";
+"Finds words in the channels and direct messages you can read." = "Finds words in the channels and direct messages you can read.";

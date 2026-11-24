@@ -192,7 +192,7 @@ struct ConversationStart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(conv.heading).font(.title2.weight(.bold))
+            conv.headingText.font(.title2.weight(.bold))
             Text(conv.direct ? L("This is the beginning of your direct messages.") : L("This is the beginning of %1$@. %2$@", conv.heading, conv.topic))
                 .foregroundStyle(.secondary)
         }
@@ -362,8 +362,8 @@ enum RichText {
             case .strike: part.strikethroughStyle = .single
             case .code, .codeBlock:
                 part.font = .system(.callout, design: .monospaced)
-                part.backgroundColor = Color.primary.opacity(0.07)
-                part.foregroundColor = Color.pink
+                // The text's own colour on a tint: red and pink already mean new, error and delete.
+                part.backgroundColor = Color.primary.opacity(0.08)
             case .quote:
                 part = AttributedString("▍ ")
                 part.foregroundColor = Color.secondary.opacity(0.6)

@@ -58,7 +58,6 @@
 "No direct messages yet" = "Ingen direktemeldinger ennå";
 "None new" = "Ingen nye";
 "Not signed in" = "Ikke logget inn";
-"Notifications" = "Varsler";
 "Offline" = "Frakoblet";
 "Offline – messages go out as soon as you are connected" = "Frakoblet – meldinger sendes så snart du er tilkoblet";
 "Only in the open conversation" = "Bare i den åpne samtalen";
@@ -139,3 +138,10 @@
 "%@ (optional)" = "%@ (valgfritt)";
 "OpenTeams cannot show this field yet." = "OpenTeams kan ikke vise dette feltet ennå.";
 "Time" = "Klokkeslett";
+"Appearance" = "Utseende";
+"Automatic" = "Automatisk";
+"Light" = "Lys";
+"Dark" = "Mørk";
+"Notification settings" = "Varslingsinnstillinger";
+"Date and time" = "Dato og klokkeslett";
+"Finds words in the channels and direct messages you can read." = "Finner ord i kanalene og direktemeldingene du kan lese.";

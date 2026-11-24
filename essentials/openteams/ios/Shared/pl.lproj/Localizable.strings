@@ -58,7 +58,6 @@
 "No direct messages yet" = "Brak wiadomości prywatnych";
 "None new" = "Brak nowych";
 "Not signed in" = "Nie zalogowano";
-"Notifications" = "Powiadomienia";
 "Offline" = "Offline";
 "Offline – messages go out as soon as you are connected" = "Offline – wiadomości zostaną wysłane, gdy wróci połączenie";
 "Only in the open conversation" = "Tylko w otwartej rozmowie";
@@ -139,3 +138,10 @@
 "%@ (optional)" = "%@ (opcjonalnie)";
 "OpenTeams cannot show this field yet." = "OpenTeams nie może jeszcze wyświetlić tego pola.";
 "Time" = "Godzina";
+"Appearance" = "Wygląd";
+"Automatic" = "Automatycznie";
+"Light" = "Jasny";
+"Dark" = "Ciemny";
+"Notification settings" = "Ustawienia powiadomień";
+"Date and time" = "Data i godzina";
+"Finds words in the channels and direct messages you can read." = "Znajduje słowa w kanałach i wiadomościach prywatnych, które możesz czytać.";

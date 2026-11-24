@@ -253,9 +253,6 @@ struct HomeList: View {
         .refreshable { model.engine.wake() }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(headerColor, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { WorkspaceButton(drawer: $drawer, title: title) }
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1) }
@@ -266,11 +263,6 @@ struct HomeList: View {
 
     private var title: String {
         model.sidebar.workspace.isEmpty ? "OpenTeams" : model.sidebar.workspace
-    }
-
-    private var headerColor: Color {
-        let current = model.account.workspaces.first { $0.id == model.account.current }
-        return Color(rgb: current?.color ?? 0x4F46E5).mix(with: .black, by: 0.45)
     }
 
     private var groups: [RowGroup] {
@@ -314,16 +306,18 @@ private struct SectionHeader: View {
 
 private struct AddRow: View {
     let title: String
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 26
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "plus")
-                .font(.system(size: 17, weight: .medium))
-                .frame(width: 26)
-            Text(title).font(.system(size: 17))
+                .font(.body.weight(.medium))
+                .frame(width: iconWidth)
+            Text(title).font(.body)
             Spacer()
         }
-        .foregroundStyle(.secondary)
+        // Set here, not inherited: as a menu's label the row would otherwise be drawn paler.
+        .foregroundStyle(Color.accentColor)
         .padding(.vertical, 6)
         .contentShape(Rectangle())
     }
@@ -362,6 +356,7 @@ private struct Tile: View {
     let detail: String
     let lit: Bool
     let action: () -> Void
+    @ScaledMetric(relativeTo: .subheadline) private var width: CGFloat = 112
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -371,7 +366,7 @@ private struct Tile: View {
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: icon)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.body.weight(.semibold))
                     .foregroundStyle(lit ? Color.accentColor : Color.primary)
                     .overlay(alignment: .topTrailing) {
                         if lit { Circle().fill(Color.accentColor).frame(width: 7, height: 7).offset(x: 5, y: -3) }
@@ -382,7 +377,7 @@ private struct Tile: View {
                 }
             }
             .lineLimit(1)
-            .frame(width: 112, alignment: .leading)
+            .frame(width: width, alignment: .leading)
             .padding(12)
             .background(shape.fill(lit ? Color.accentColor.opacity(0.12) : Color(uiColor: .secondarySystemBackground)))
             .overlay(shape.strokeBorder(Color.primary.opacity(lit ? 0.16 : 0.07)))
@@ -458,7 +453,7 @@ struct WorkspaceButton: View {
                 }
                 Text(title)
                     .font(.title3.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                     .frame(maxWidth: 230, alignment: .leading)
             }
@@ -479,9 +474,10 @@ struct YouMenu: View {
             if let me = model.account.person {
                 Section(me.name) {
                     Button { model.editingStatus = true } label: { StatusButtonLabel() }
-                    Button { openNotificationSettings() } label: { Label(L("Notifications"), systemImage: "bell.badge") }
+                    Button { openNotificationSettings() } label: { NotificationSettingsLabel() }
                 }
             }
+            AppearancePicker()
             if !model.demo {
                 Button(role: .destructive) { model.engine.signOut() } label: {
                     Label(L("Sign out"), systemImage: "rectangle.portrait.and.arrow.right")
@@ -504,6 +500,14 @@ func openNotificationSettings() {
     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
 }
 
+/// The way to the system's notification settings for the app. A plain bell, not one with a dot:
+/// it leads out of the app, it does not hold anything new.
+struct NotificationSettingsLabel: View {
+    var body: some View {
+        Label(L("Notification settings"), systemImage: "bell")
+    }
+}
+
 struct Presence: View {
     let online: Bool
     var size: CGFloat = 9
@@ -517,20 +521,21 @@ struct Presence: View {
     }
 }
 
-/// The count of something new; it pops briefly when the count rises.
+/// The count of something new, red as the tab badges and the desktop apps draw it; it pops
+/// briefly when the count rises.
 struct Badge: View {
     let count: UInt32
-    var tint: Color = .accentColor
     @State private var bump = false
+    @ScaledMetric(relativeTo: .caption) private var side: CGFloat = 20
 
     var body: some View {
         Text(count > 99 ? "99+" : "\(count)")
-            .font(.system(size: 12, weight: .bold))
+            .font(.caption.weight(.bold))
             .monospacedDigit()
             .foregroundStyle(.white)
             .padding(.horizontal, 6)
-            .frame(minWidth: 20, minHeight: 20)
-            .background(tint, in: Capsule())
+            .frame(minWidth: side, minHeight: side)
+            .background(Color.red, in: Capsule())
             .contentTransition(.numericText())
             .scaleEffect(bump ? 1.25 : 1)
             .animation(.snappy(duration: 0.2), value: count)
@@ -550,14 +555,16 @@ struct HomeRow: View {
     let row: RowView
     let selected: Bool
     let open: () -> Void
+    @ScaledMetric(relativeTo: .body) private var icon: CGFloat = 24
 
     var body: some View {
         Button(action: open) {
             HStack(spacing: 12) {
-                RowIcon(row: row, size: 24).frame(width: 26)
+                RowIcon(row: row, size: icon).frame(width: icon + 2)
+                // Weight alone tells unread from read: a paler read row would fall under 4.5:1.
                 Text(row.title)
-                    .font(.system(size: 17, weight: bold ? .semibold : .regular))
-                    .foregroundStyle(bold || selected ? Color.primary : Color.secondary)
+                    .font(.body.weight(bold ? .semibold : .regular))
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if row.muted {
@@ -686,7 +693,7 @@ private struct DirectRow: View {
                 RowIcon(row: row, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.title)
-                        .font(.system(size: 17, weight: unread ? .semibold : .regular))
+                        .font(.body.weight(unread ? .semibold : .regular))
                         .lineLimit(1)
                     Text(subtitle)
                         .font(.subheadline)
@@ -750,7 +757,7 @@ struct YouView: View {
                             WorkspaceTile(workspace: w, size: 32)
                             Text(w.name).foregroundStyle(.primary)
                             Spacer()
-                            if w.attention > 0 { Badge(count: w.attention, tint: .red) }
+                            if w.attention > 0 { Badge(count: w.attention) }
                             if w.id == model.account.current {
                                 Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Color.accentColor)
                             }
@@ -760,7 +767,14 @@ struct YouView: View {
             }
             Section {
                 Button { model.editingStatus = true } label: { StatusButtonLabel() }
-                Button { openNotificationSettings() } label: { Label(L("Notifications"), systemImage: "bell.badge") }
+                Button { openNotificationSettings() } label: {
+                    HStack {
+                        NotificationSettingsLabel()
+                        Spacer()
+                        Image(systemName: "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                }
+                AppearancePicker()
             }
             if !model.demo {
                 Section {
@@ -849,7 +863,7 @@ struct WorkspaceDrawer: View {
                     close()
                     model.editingStatus = true
                 }
-                DrawerAction(icon: "bell.badge", title: L("Notifications"), destructive: false) { openNotificationSettings() }
+                DrawerAction(icon: "bell", title: L("Notification settings"), destructive: false) { openNotificationSettings() }
                 if !model.demo {
                     DrawerAction(icon: "rectangle.portrait.and.arrow.right", title: L("Sign out"), destructive: true) {
                         close()
@@ -882,7 +896,7 @@ private struct WorkspaceEntry: View {
                         }
                     }
                     .overlay(alignment: .topTrailing) {
-                        if workspace.attention > 0 { Badge(count: workspace.attention, tint: .red).offset(x: 8, y: -6) }
+                        if workspace.attention > 0 { Badge(count: workspace.attention).offset(x: 8, y: -6) }
                     }
                 Text(workspace.name)
                     .font(.headline)

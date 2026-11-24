@@ -29,7 +29,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
     private let field = UIView()
     private let attach = UIButton(type: .system)
     private let input = InputTextView()
-    private let send = UIButton(type: .system)
+    private let send = RoomyButton(type: .system)
     private let join = UIButton(type: .system)
     private var inputHeight: NSLayoutConstraint!
 
@@ -725,6 +725,16 @@ final class AttachmentChip: UIView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+}
+
+/// A button that takes touches 44 points around its middle however small it is drawn, so the
+/// composer row keeps its height.
+final class RoomyButton: UIButton {
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        let dx = min(0, (bounds.width - 44) / 2)
+        let dy = min(0, (bounds.height - 44) / 2)
+        return bounds.insetBy(dx: dx, dy: dy).contains(point)
+    }
 }
 
 /// The composer's text view: a placeholder, Return on a hardware keyboard, ↑ to edit the last
