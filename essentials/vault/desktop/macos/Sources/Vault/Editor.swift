@@ -10,6 +10,8 @@ struct ItemEditor: View {
     @State private var scanning = false
     @State private var scanProblem: String?
     @State private var scanDenied = false
+    @State private var passwordShown = false
+    @State private var generating = false
 
     init(editor: EditorView) {
         self.editor = editor
@@ -32,13 +34,31 @@ struct ItemEditor: View {
                 if draft.kind == .login {
                     Section("Credentials") {
                         TextField("Username", text: $draft.username)
-                        SecureField("Password", text: $draft.password)
+                        LabeledContent("Password") {
+                            HStack(spacing: 6) {
+                                Group {
+                                    if passwordShown {
+                                        TextField("Password", text: $draft.password).font(.body.monospaced())
+                                    } else {
+                                        SecureField("Password", text: $draft.password)
+                                    }
+                                }
+                                .labelsHidden()
+                                IconButton(symbol: passwordShown ? "eye.slash" : "eye", label: passwordShown ? "Hide password" : "Show password") {
+                                    passwordShown.toggle()
+                                }
+                            }
+                        }
                         HStack {
                             Button("Copy password") { model.copied(draft.password) }
                                 .disabled(draft.password.isEmpty)
-                            Button("Generate password") {
-                                if let password = generatePassword() { draft.password = password }
-                            }
+                            Button("Generate Password…") { generating = true }
+                                .popover(isPresented: $generating, arrowEdge: .bottom) {
+                                    GeneratorPopover { password in
+                                        draft.password = password
+                                        generating = false
+                                    }
+                                }
                         }
                         TextField("Website", text: $draft.url)
                     }

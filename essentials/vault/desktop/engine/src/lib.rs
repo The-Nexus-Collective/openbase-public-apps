@@ -13,6 +13,9 @@ mod fake;
 mod fill;
 #[cfg(test)]
 mod fill_tests;
+mod generator;
+#[cfg(test)]
+mod generator_tests;
 #[cfg(feature = "e2e")]
 mod http;
 mod import;

@@ -228,6 +228,8 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
         favorite: false,
         editable: listed.editable && read_only.is_none(),
         read_only,
+        created: listed.created,
+        modified: listed.modified,
     };
     let Some(c) = contents else { return view };
     view.kind = item_kind(c.kind);
@@ -705,7 +707,7 @@ impl Space {
         view.selected = self.selected.clone();
         view.items = items.into_iter().map(|l| ItemRow { vault: l.vault, id: l.item, title: l.title, detail: l.detail }).collect();
         view.item = self.item.clone().map(|mut item| {
-            item.one_time = self.totp.as_ref().and_then(|t| t.code(now())).map(|(code, remaining)| OneTimeCode { code, remaining });
+            item.one_time = self.totp.as_ref().and_then(|t| t.code(now()).map(|(code, remaining)| OneTimeCode { code, remaining, period: t.period }));
             item
         });
         view.editor = self.editor.clone();

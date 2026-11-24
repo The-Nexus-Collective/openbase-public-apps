@@ -198,6 +198,8 @@ impl VaultBackend for Fake {
                 key_id: save.key_id.clone(),
                 key_version: vault.key_version,
                 payload: save.payload.clone(),
+                created_at: None,
+                updated_at: None,
             },
         };
         let vault = state.touch(&vault);
@@ -495,6 +497,8 @@ impl VaultBackend for Fake {
                 key_id: row.key_id.clone(),
                 key_version,
                 payload: row.payload.clone(),
+                created_at: None,
+                updated_at: None,
             };
             state.items.insert(id.clone(), item);
             written.push(Written { id, version: 1 });

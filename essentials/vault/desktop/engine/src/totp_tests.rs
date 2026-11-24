@@ -1,4 +1,3 @@
-use crate::crypto::generate_password;
 use crate::totp::{Algorithm, link, parse};
 
 const SHA1: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
@@ -50,16 +49,6 @@ fn refuses_what_the_web_refuses() {
     ] {
         assert!(parse(&value).is_none(), "{value}");
     }
-}
-
-#[test]
-fn generated_passwords_use_the_web_alphabet_and_length() {
-    let first = generate_password(24).unwrap();
-    assert_eq!(first.len(), 24);
-    assert!(first.chars().all(|c| "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%*-_=+".contains(c)));
-    assert_ne!(*first, *generate_password(24).unwrap());
-    assert!(generate_password(15).is_err());
-    assert!(generate_password(129).is_err());
 }
 
 #[test]

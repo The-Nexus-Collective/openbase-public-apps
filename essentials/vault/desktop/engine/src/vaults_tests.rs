@@ -90,7 +90,10 @@ impl World {
         let payload = sealed(key, &key_id, 1, &contents);
         let mut state = self.fake.state();
         let id = state.id("item");
-        state.items.insert(id.clone(), ItemRecord { id: id.clone(), version: 1, vault: vault.into(), key_id, key_version: 1, payload });
+        state.items.insert(
+            id.clone(),
+            ItemRecord { id: id.clone(), version: 1, vault: vault.into(), key_id, key_version: 1, payload, created_at: None, updated_at: None },
+        );
         id
     }
 
@@ -481,6 +484,38 @@ fn a_draft_edits_known_fields_and_keeps_everything_else() {
             "type": "", "urls": [], "totp": "", "tags": [], "sections": []
         })
     );
+}
+
+#[test]
+fn the_item_view_carries_the_server_timestamps() {
+    let record: ItemRecord = serde_json::from_value(json!({
+        "id": "i", "version": 2, "vault": "v", "keyId": "k", "keyVersion": 1, "payload": "p",
+        "createdAt": "2026-11-01T09:00:00.000Z", "updatedAt": "2026-11-20T17:30:00.000Z", "createdBy": "someone"
+    }))
+    .unwrap();
+    assert_eq!(record.created_at.as_deref(), Some("2026-11-01T09:00:00.000Z"));
+    assert_eq!(record.updated_at.as_deref(), Some("2026-11-20T17:30:00.000Z"));
+
+    let world = world();
+    let (vault, key) = world.vault(&world.me, &[], "Personal");
+    let item = world.put(&vault, &key, login("Bank", "ana", "pw"));
+    let bare = world.put(&vault, &key, login("Shop", "ana", "pw"));
+    {
+        let mut state = world.fake.state();
+        let stored = state.items.get_mut(&item).unwrap();
+        stored.created_at = record.created_at.clone();
+        stored.updated_at = record.updated_at.clone();
+    }
+    let mut session = world.session();
+    let mut vaults = world.vaults(Store::memory());
+    vaults.load(&mut session, &vault).unwrap();
+    let access = vaults.vaults(&mut session).pop();
+    let (listed, contents) = vaults.item(&mut session, &vault, &item).unwrap();
+    let view = item_view(listed, contents.as_ref(), &[], access.as_ref());
+    assert_eq!((view.created.as_deref(), view.modified.as_deref()), (Some("2026-11-01T09:00:00.000Z"), Some("2026-11-20T17:30:00.000Z")));
+    let (listed, contents) = vaults.item(&mut session, &vault, &bare).unwrap();
+    let view = item_view(listed, contents.as_ref(), &[], access.as_ref());
+    assert_eq!((view.created, view.modified), (None, None));
 }
 
 #[test]

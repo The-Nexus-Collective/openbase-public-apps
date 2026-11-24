@@ -73,6 +73,8 @@ pub struct Listed {
     pub title: String,
     pub detail: String,
     pub editable: bool,
+    pub created: Option<String>,
+    pub modified: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,7 +120,8 @@ fn listed(vault: &str, id: &str, entry: &Entry, editable: bool) -> Listed {
         Entry::Unsupported(_, title) => (title.clone(), String::new(), false),
         Entry::Damaged(_) => ("Damaged item".into(), String::new(), false),
     };
-    Listed { vault: vault.into(), item: id.into(), title, detail, editable }
+    let (Entry::Item(record, _) | Entry::Unsupported(record, _) | Entry::Damaged(record)) = entry;
+    Listed { vault: vault.into(), item: id.into(), title, detail, editable, created: record.created_at.clone(), modified: record.updated_at.clone() }
 }
 
 pub(crate) fn found(contents: &Contents, query: &str) -> bool {

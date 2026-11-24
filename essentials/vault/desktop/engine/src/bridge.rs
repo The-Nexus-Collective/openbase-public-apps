@@ -6,10 +6,11 @@ use zeroize::Zeroizing;
 
 use crate::admin::{self, Act};
 use crate::core::{self, Command, Input, Shared};
+use crate::generator::{self, Recipe};
 use crate::importer::ImportAct;
 use crate::sealing::{VAULT_COLORS, VAULT_ICONS};
 use crate::watchtower::WatchtowerView;
-use crate::{crypto, totp};
+use crate::{strength, totp};
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Config {
@@ -105,6 +106,7 @@ pub struct SectionView {
 pub struct OneTimeCode {
     pub code: String,
     pub remaining: u64,
+    pub period: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -127,6 +129,8 @@ pub struct ItemView {
     pub favorite: bool,
     pub editable: bool,
     pub read_only: Option<String>,
+    pub created: Option<String>,
+    pub modified: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -595,8 +599,13 @@ pub fn vault_icons() -> Vec<String> {
 }
 
 #[uniffi::export]
-pub fn generate_password() -> Option<String> {
-    crypto::generate_password(24).ok().map(|p| p.to_string())
+pub fn generate_password(recipe: Recipe) -> Option<String> {
+    generator::generate(&recipe).map(|p| p.to_string())
+}
+
+#[uniffi::export]
+pub fn password_strength(password: String) -> u8 {
+    strength::score(&Zeroizing::new(password))
 }
 
 #[uniffi::export]

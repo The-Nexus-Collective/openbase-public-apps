@@ -68,6 +68,7 @@ sed -e "s/@NAME@/$name/g" -e "s/@BUNDLE@/$bundle/g" -e "s/@VERSION@/$version/g" 
   "$here/packaging/macos/AutoFill-Info.plist.in" >"$appex/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist" "$appex/Contents/Info.plist"
 "${PYTHON:-python3}" "$sdk/third-party.py" "$engine" vault-engine aarch64-apple-darwin >"$app/Contents/Resources/THIRD-PARTY-LICENSES.txt"
+printf '\nEFF Large Wordlist for Passphrases, by the Electronic Frontier Foundation (https://www.eff.org/dice)\nLicensed under CC BY 3.0 US (https://creativecommons.org/licenses/by/3.0/us/)\n' >>"$app/Contents/Resources/THIRD-PARTY-LICENSES.txt"
 
 if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
   team="$(security cms -D -i "$OPENBASE_SIGN_MAC_PROFILE_VAULT" | plutil -extract Entitlements.com\\.apple\\.developer\\.team-identifier raw -o - -)"

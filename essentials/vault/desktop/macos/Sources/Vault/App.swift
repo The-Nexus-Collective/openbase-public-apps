@@ -27,6 +27,25 @@ struct VaultApp: App {
                 Button("Lock") { model.engine.lock() }
                     .keyboardShortcut("l", modifiers: .command)
                     .disabled(model.screen.state != .unlocked)
+                Divider()
+                Button("Password Generator…") { model.showGenerator() }
+                    .keyboardShortcut("g", modifiers: [.command, .option])
+            }
+            CommandMenu("Item") {
+                let item = model.screen.state == .unlocked ? model.screen.item : nil
+                Button("Copy Username") { model.copy(.username) }
+                    .keyboardShortcut("c", modifiers: [.command, .shift])
+                    .disabled(item?.username == nil)
+                Button("Copy Password") { model.copy(.password) }
+                    .keyboardShortcut("c", modifiers: [.command, .option])
+                    .disabled(item?.hasPassword != true)
+                Button("Copy One-Time Code") { model.copy(.totp) }
+                    .keyboardShortcut("c", modifiers: [.command, .control])
+                    .disabled(item?.oneTime == nil)
+                Divider()
+                Button("Show Password in Large Type") { model.largeType() }
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
+                    .disabled(item?.hasPassword != true)
             }
             CommandGroup(after: .appInfo) {
                 if model.account.phase == .ready {
@@ -59,6 +78,7 @@ struct MenuBarMenu: View {
             model.openMain = openWindow
             model.showMain()
         }
+        Button("Password Generator…") { model.showGenerator() }
         if model.screen.state == .unlocked {
             Button("Lock") { model.engine.lock() }
         }

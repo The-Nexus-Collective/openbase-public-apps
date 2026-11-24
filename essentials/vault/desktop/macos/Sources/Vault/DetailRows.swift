@@ -1,0 +1,105 @@
+import SwiftUI
+
+struct DetailRow<Value: View, Actions: View>: View {
+    let label: String
+    let copy: () -> Void
+    let value: Value
+    let actions: Actions
+    @State private var hovering = false
+    @State private var copied = false
+    @State private var serial = 0
+
+    init(label: String, copy: @escaping () -> Void, @ViewBuilder value: () -> Value, @ViewBuilder actions: () -> Actions) {
+        self.label = label
+        self.copy = copy
+        self.value = value()
+        self.actions = actions()
+    }
+
+    var body: some View {
+        LabeledContent(label) {
+            HStack(spacing: 6) {
+                value
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: copyValue)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Copies \(label)")
+                ZStack(alignment: .trailing) {
+                    HStack(spacing: 4) {
+                        actions
+                        IconButton(symbol: "doc.on.doc", label: "Copy \(label)", action: copyValue)
+                    }
+                    .opacity(hovering && !copied ? 1 : 0)
+                    if copied {
+                        Text("Copied").font(.caption.weight(.semibold)).foregroundStyle(.green).transition(.opacity)
+                    }
+                }
+            }
+        }
+        .onHover { hovering = $0 }
+    }
+
+    private func copyValue() {
+        copy()
+        serial += 1
+        let current = serial
+        withAnimation(.snappy) { copied = true }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.2))
+            if serial == current { withAnimation(.snappy) { copied = false } }
+        }
+    }
+}
+
+extension DetailRow where Actions == EmptyView {
+    init(label: String, copy: @escaping () -> Void, @ViewBuilder value: () -> Value) {
+        self.init(label: label, copy: copy, value: value) { EmptyView() }
+    }
+}
+
+struct CountdownRing: View {
+    let remaining: UInt64
+    let period: UInt64
+
+    var body: some View {
+        let fraction = period > 0 ? Double(remaining) / Double(period) : 0
+        ZStack {
+            Circle().stroke(Color.secondary.opacity(0.25), lineWidth: 2.5)
+            Circle()
+                .trim(from: 0, to: fraction)
+                .stroke(remaining <= 5 ? Color.orange : Color.accentColor, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 15, height: 15)
+        .animation(remaining >= period ? nil : .linear(duration: 1), value: remaining)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(remaining) seconds left")
+    }
+}
+
+struct ItemDates: View {
+    let created: String?
+    let modified: String?
+
+    private static func parse(_ text: String?) -> Date? {
+        guard let text else { return nil }
+        let precise = ISO8601DateFormatter()
+        precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return precise.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+    }
+
+    var body: some View {
+        if let modified = Self.parse(modified) {
+            LabeledContent("Last modified", value: modified.formatted(date: .long, time: .shortened))
+        }
+        if let created = Self.parse(created) {
+            LabeledContent("Created", value: created.formatted(date: .long, time: .shortened))
+        }
+    }
+}
+
+func groupedCode(_ code: String) -> String {
+    let half = code.count / 2
+    return "\(code.prefix(half)) \(code.dropFirst(half))"
+}

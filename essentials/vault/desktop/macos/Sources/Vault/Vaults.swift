@@ -149,38 +149,31 @@ struct ItemDetail: View {
                     Text(item.itemType).foregroundStyle(.secondary)
                 }
                 if let username = item.username {
-                    LabeledContent("Username") {
-                        HStack {
-                            Text(username).textSelection(.enabled).lineLimit(1)
-                            Spacer()
-                            Button("Copy") { model.engine.copy(vault: item.vault, item: item.id, field: .username) }
-                        }
+                    DetailRow(label: "Username", copy: { model.engine.copy(vault: item.vault, item: item.id, field: .username) }) {
+                        Text(username).lineLimit(1)
                     }
                 }
                 if item.hasPassword {
-                    SecretRow(label: "Password", value: item.password, field: .password, item: item)
+                    SecretRow(label: "Password", value: item.password, field: .password, item: item, largeType: true)
                 }
                 if let otp = item.oneTime {
-                    LabeledContent("One-time code") {
-                        HStack {
-                            Text("\(otp.code.prefix(3)) \(otp.code.dropFirst(3)) · \(otp.remaining)s")
-                                .font(.body.monospacedDigit())
-                            Spacer()
-                            Button("Copy") { model.engine.copy(vault: item.vault, item: item.id, field: .totp) }
+                    DetailRow(label: "One-time code", copy: { model.engine.copy(vault: item.vault, item: item.id, field: .totp) }) {
+                        HStack(spacing: 8) {
+                            Text(groupedCode(otp.code))
+                                .font(.title3.monospacedDigit().weight(.medium))
+                                .foregroundStyle(otp.remaining <= 5 ? Color.orange : Color.primary)
+                            CountdownRing(remaining: otp.remaining, period: otp.period)
                         }
                     }
                 } else if item.hasTotp {
                     Text("This one-time password secret is not in a supported format.").foregroundStyle(.secondary)
                 }
                 ForEach(Array(item.links.enumerated()), id: \.offset) { _, link in
-                    LabeledContent(link.label) {
-                        HStack {
-                            Text(link.url).textSelection(.enabled).lineLimit(1)
-                            Spacer()
-                            if let url = URL(string: link.url), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-                                Button("Open") { NSWorkspace.shared.open(url) }
-                            }
-                            Button("Copy") { model.copied(link.url) }
+                    DetailRow(label: link.label, copy: { model.copied(link.url) }) {
+                        Text(link.url).lineLimit(1).truncationMode(.middle)
+                    } actions: {
+                        if let url = URL(string: link.url), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                            IconButton(symbol: "arrow.up.forward.square", label: "Open \(link.label)") { NSWorkspace.shared.open(url) }
                         }
                     }
                 }
@@ -199,12 +192,8 @@ struct ItemDetail: View {
                         if field.concealed {
                             SecretRow(label: field.label, value: field.value, field: .concealed(section: section.index, field: field.index), item: item)
                         } else {
-                            LabeledContent(field.label) {
-                                HStack {
-                                    Text(field.value ?? "").textSelection(.enabled)
-                                    Spacer()
-                                    Button("Copy") { model.copied(field.value ?? "") }
-                                }
+                            DetailRow(label: field.label, copy: { model.copied(field.value ?? "") }) {
+                                Text(field.value ?? "")
                             }
                         }
                     }
@@ -217,7 +206,7 @@ struct ItemDetail: View {
                     HStack {
                         Text("Notes")
                         Spacer()
-                        Button("Copy") { model.copied(item.notes) }.textCase(nil)
+                        IconButton(symbol: "doc.on.doc", label: "Copy notes") { model.copied(item.notes) }
                     }
                 }
             }
@@ -230,6 +219,13 @@ struct ItemDetail: View {
                 Section {
                     Label(readOnly, systemImage: "lock").foregroundStyle(.secondary)
                 }
+            }
+            if item.created != nil || item.modified != nil {
+                Section {
+                    ItemDates(created: item.created, modified: item.modified)
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -254,17 +250,23 @@ struct SecretRow: View {
     let value: String?
     let field: Field
     let item: ItemView
+    var largeType = false
 
     var body: some View {
-        LabeledContent(label) {
-            HStack {
-                Text(value ?? "••••••••••••")
+        DetailRow(label: label, copy: { model.engine.copy(vault: item.vault, item: item.id, field: field) }) {
+            if let value {
+                Text(PasswordText.coloured(value))
                     .font(.body.monospaced())
-                    .textSelection(.enabled)
-                    .lineLimit(1)
-                Spacer()
-                Button(value == nil ? "Show" : "Hide") { model.engine.reveal(field: field, shown: value == nil) }
-                Button("Copy") { model.engine.copy(vault: item.vault, item: item.id, field: field) }
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("••••••••••••").font(.body.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+            }
+        } actions: {
+            IconButton(symbol: value == nil ? "eye" : "eye.slash", label: value == nil ? "Show \(label)" : "Hide \(label)") {
+                model.engine.reveal(field: field, shown: value == nil)
+            }
+            if largeType {
+                IconButton(symbol: "textformat.size", label: "Show in Large Type") { model.largeType() }
             }
         }
     }

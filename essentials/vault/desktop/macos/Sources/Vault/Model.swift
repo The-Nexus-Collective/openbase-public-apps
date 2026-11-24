@@ -30,6 +30,9 @@ final class AppModel {
     @ObservationIgnored private var pendingLink: (url: String, link: OtpAuth)?
     @ObservationIgnored private var quickAccess: QuickAccess?
     @ObservationIgnored var openMain: OpenWindowAction?
+    @ObservationIgnored private var generator: GeneratorPanel?
+    @ObservationIgnored private let largeTypePanel = LargeType()
+    @ObservationIgnored private var largeTypeWanted: String?
     private var noticeSerial = 0
 
     init() {
@@ -140,6 +143,39 @@ final class AppModel {
         }
     }
 
+    func showGenerator() {
+        let generator = self.generator ?? GeneratorPanel(model: self)
+        self.generator = generator
+        generator.show()
+    }
+
+    func copy(_ field: Field) {
+        guard screen.state == .unlocked, let item = screen.item else { return }
+        engine.copy(vault: item.vault, item: item.id, field: field)
+    }
+
+    func largeType() {
+        guard screen.state == .unlocked, let item = screen.item, item.hasPassword else { return }
+        if let password = item.password {
+            largeTypePanel.show(password)
+        } else {
+            largeTypeWanted = item.id
+            engine.reveal(field: .password, shown: true)
+        }
+    }
+
+    private func showWantedLargeType() {
+        guard let wanted = largeTypeWanted else { return }
+        guard screen.state == .unlocked, let item = screen.item, item.id == wanted else {
+            largeTypeWanted = nil
+            return
+        }
+        guard let password = item.password else { return }
+        largeTypeWanted = nil
+        largeTypePanel.show(password)
+        engine.reveal(field: .password, shown: false)
+    }
+
     var workspaceName: String {
         account.workspaces.first { $0.id == account.current }?.name ?? ""
     }
@@ -160,6 +196,8 @@ final class AppModel {
         }
         let screen = engine.screen()
         if self.screen != screen { self.screen = screen }
+        if screen.state != .unlocked { largeTypePanel.close() }
+        showWantedLargeType()
         let quick = engine.quick()
         if self.quick != quick { self.quick = quick }
         let watchtower = engine.watchtower()
