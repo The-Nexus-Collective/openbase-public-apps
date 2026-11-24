@@ -165,6 +165,7 @@ export type Task = {
   id: string
   version: number
   createdAt: string
+  updatedAt?: string
   createdBy?: string | null
   space: string
   number?: string | null

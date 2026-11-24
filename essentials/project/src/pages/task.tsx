@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { TypeProperties, useTypes } from './types'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Banner, Button, Command, Conversation, EmptyState, FileLink, List, ListItem, Menu, Page, Properties, Property, RichText, RichTextField, Section, Stack, Text, UploadButton, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Badge, Banner, Button, Command, Conversation, Dialog, Disclosure, EmptyState, FileLink, Form, List, ListItem, Menu, Page, Properties, Property, RichText, RichTextField, Section, Stack, Text, TextField, UploadButton, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { CLOSED, cycleStatus, PRIORITIES, type Cycle, type FileRef, type Label, type Module, type Space, type Stage, type TaskDetail } from '../../shared/project'
 import { useT } from '../i18n'
@@ -24,8 +24,10 @@ export function TaskMenu({ detail, onGone, inToolbar }: { detail: TaskDetail; on
   const archive = useAction(app, 'archiveTask')
   const move = useAction(app, 'moveToSpace')
   const copy = useAction(app, 'copyTask')
+  const update = useAction(app, 'updateTask')
   const navigate = useNavigate()
   const [history, setHistory] = useState(false)
+  const [title, setTitle] = useState<string | null>(null)
   const { task, key } = detail
   const subscribed = !!me && (task.subscribers ?? []).includes(me)
   const others = (spaces.items as unknown as Space[]).filter((s) => s.id !== task.space)
@@ -34,6 +36,7 @@ export function TaskMenu({ detail, onGone, inToolbar }: { detail: TaskDetail; on
     { id: 'copy', label: t('copyKey'), icon: 'copy', copy: key },
     ...(inToolbar ? [] : [{ id: 'share', label: t('share'), icon: 'share' as const, share: { path: `/tasks/${task.id}`, title: `${key} ${task.title}` } }]),
     { type: 'separator' },
+    ...(detail.space.archived ? [] : [{ id: 'rename', label: t('rename'), icon: 'edit' as const }]),
     { id: 'duplicate', label: t('makeCopy'), icon: 'copy' },
     { id: 'history', label: t('descriptionHistory'), icon: 'history' },
     ...(others.length && !task.parent && !detail.subtasks.length ? [{ id: 'move', label: t('moveToSpace'), icon: 'folder', items: others.map((s) => ({ id: `space:${s.id}`, label: s.name })) }] : []),
@@ -44,18 +47,36 @@ export function TaskMenu({ detail, onGone, inToolbar }: { detail: TaskDetail; on
     else if (id === 'archive') void attempt(archive.run({ id: task.id, archived: !task.archived }), t).then((ok) => ok && !task.archived && onGone?.())
     else if (id.startsWith('space:')) void attempt(move.run({ id: task.id, space: id.slice(6) }), t)
     else if (id === 'history') setHistory(true)
+    else if (id === 'rename') setTitle(task.title)
     else if (id === 'duplicate') void copy.run({ id: task.id }).then((made) => navigate(`/tasks/${(made as { id: string }).id}`), (err: unknown) => void attempt(Promise.reject(err), t))
   }
   return (
     <>
       {inToolbar ? <Menu size="sm" icon="more" tooltip={t('task')} variant="ghost" items={items} onSelect={select} /> : <Menu icon="more" label={t('task')} variant="ghost" items={items} onSelect={select} />}
       <DescriptionHistory detail={detail} open={history} onClose={() => setHistory(false)} />
+      <Dialog
+        open={title !== null}
+        title={t('rename')}
+        onClose={() => setTitle(null)}
+        actions={
+          <>
+            <Button onPress={() => setTitle(null)}>{t('cancel')}</Button>
+            <Button variant="primary" loading={update.loading} disabled={!title?.trim()} onPress={() => title?.trim() && void attempt(update.run({ id: task.id, title }), t).then((ok) => ok && setTitle(null))}>
+              {t('save')}
+            </Button>
+          </>
+        }
+      >
+        <Form onSubmit={() => title?.trim() && void attempt(update.run({ id: task.id, title }), t).then((ok) => ok && setTitle(null))}>
+          <TextField label={t('title')} value={title ?? ''} onChange={setTitle} autoFocus required />
+        </Form>
+      </Dialog>
     </>
   )
 }
 
 export function TaskBody({ detail }: { detail: TaskDetail }) {
-  const { t } = useT()
+  const { t, locale } = useT()
   const me = useMe(app).user?.id
   const navigate = useNavigate()
   const { task, space, stage } = detail
@@ -75,6 +96,10 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
   const deleteComment = useAction(app, 'deleteComment')
   const react = useAction(app, 'react')
   const [description, setDescription] = useState<string | null>(null)
+  const [subtasksOpen, setSubtasksOpen] = useState(false)
+  const [asks, setAsks] = useState({ relation: 0, link: 0 })
+  const [showDetails, setShowDetails] = useState(true)
+  const [showStructure, setShowStructure] = useState(true)
   const [editing, setEditing] = useState<string>()
   const locked = !!space.archived
   const set = (patch: Record<string, unknown>) => void attempt(update.run({ id: task.id, ...patch }), t)
@@ -95,29 +120,12 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
         </>
       )}
       <TaskReactions detail={detail} locked={locked} />
-      <Properties>
-        <Property label={t('title')} icon="text" value={task.title} readOnly={locked} onChange={(v) => String(v).trim() && set({ title: v })} />
+      <Properties layout="inline">
         <Property label={t('stage')} icon="circle" type="select" value={stage.id} options={stageOptions(stages)} readOnly={locked} onChange={(v) => void attempt(move.run({ id: task.id, stage: v }), t)} />
-        <Property label={t('assignees')} icon="users" type="people" value={task.assignees ?? []} readOnly={locked} onChange={(v) => set(Array.isArray(v) && v.length ? { assignees: v } : { clear: ['assignees'] })} />
         <Property label={t('priority')} icon="chart" type="select" value={String(task.priority)} options={priorityOptions(t)} readOnly={locked} onChange={(v) => set({ priority: Number(v) })} />
-        <Property label={t('labels')} icon="tag" type="multi-select" value={task.labels ?? []} options={labels.map((l) => ({ value: l.id, label: l.name, color: l.color ?? undefined }))} readOnly={locked} onChange={(v) => set({ labels: v })} />
-        {space.estimates ? (
-          <Property label={t('estimate')} icon="hash" type="select" value={task.estimate ?? ''} options={[{ value: '', label: t('none') }, ...estimates.map((e) => ({ value: e.id, label: estimateText(e, t)! }))]} readOnly={locked} onChange={(v) => set(v ? { estimate: v } : { clear: ['estimate'] })} />
-        ) : null}
-        {space.cycles ? (
-          <Property label={t('cycle')} icon="refresh" type="select" value={task.cycle ?? ''} options={[{ value: '', label: t('noCycle') }, ...cycles.map((c) => ({ value: c.id, label: c.name }))]} readOnly={locked} onChange={(v) => set(v ? { cycle: v } : { clear: ['cycle'] })} />
-        ) : null}
-        {space.modules ? (
-          <Property label={t('modules')} icon="layers" type="multi-select" value={task.modules ?? []} options={modules.map((m) => ({ value: m.id, label: m.name }))} readOnly={locked} onChange={(v) => set({ modules: v })} />
-        ) : null}
+        <Property label={t('assignees')} icon="users" type="people" value={task.assignees ?? []} readOnly={locked} onChange={(v) => set(Array.isArray(v) && v.length ? { assignees: v } : { clear: ['assignees'] })} />
         <Property label={t('start')} icon="calendar" type="date" value={task.start ?? ''} readOnly={locked} onChange={(v) => set(v ? { start: v } : { clear: ['start'] })} />
         <Property label={t('due')} icon="clock" type="date" value={task.due ?? ''} readOnly={locked} onChange={(v) => set(v ? { due: v } : { clear: ['due'] })} />
-        {typed.types.length || task.type ? (
-          <Property label={t('type')} icon="layers" type="select" value={task.type ?? ''} options={[{ value: '', label: t('noType') }, ...typed.types.map((x) => ({ value: x.id, label: x.name, icon: x.icon ?? undefined }))]} readOnly={locked} onChange={(v) => set(v ? { type: v } : { clear: ['type'] })} />
-        ) : null}
-        <TypeProperties fields={typed.fieldsOf(task.type)} values={task.values ?? {}} readOnly={locked} onChange={(id, value) => set({ values: { [id]: value } })} />
-        <Property label={t('space')} icon="folder" type="link" value={space.name} onPress={() => navigate(`/spaces/${space.id}`)} />
-        {detail.parent ? <Property label={t('parent')} icon="arrow-left" type="link" value={detail.parent.title} onPress={() => navigate(`/tasks/${detail.parent!.id}`)} /> : null}
       </Properties>
       <Section
         title={t('description')}
@@ -146,7 +154,23 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
           <Text tone="muted">{t('noDescription')}</Text>
         )}
       </Section>
-      {!task.parent ? (
+      {locked ? null : (
+        <Stack direction="horizontal" gap="xs" wrap>
+          {!task.parent ? (
+            <Button size="sm" variant="secondary" icon="add" onPress={() => setSubtasksOpen(true)}>
+              {t('addSubtask')}
+            </Button>
+          ) : null}
+          <Button size="sm" variant="secondary" icon="gantt" onPress={() => setAsks((a) => ({ ...a, relation: a.relation + 1 }))}>
+            {t('addRelation')}
+          </Button>
+          <Button size="sm" variant="secondary" icon="link" onPress={() => setAsks((a) => ({ ...a, link: a.link + 1 }))}>
+            {t('addLink')}
+          </Button>
+          <UploadButton size="sm" variant="secondary" icon="paperclip" label={t('attach')} collection="attachments" field="file" multiple onUpload={(files: FileRef[]) => void attempt(attach.run({ task: task.id, files }), t)} />
+        </Stack>
+      )}
+      {!task.parent && (detail.subtasks.length || subtasksOpen) ? (
         <Section title={t('subtasks')}>
           <List addLabel={t('addSubtask')} onAdd={locked ? undefined : (title) => void attempt(create.run({ space: space.id, title, parent: task.id }), t)}>
             {detail.subtasks.map((s) => (
@@ -162,17 +186,47 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
           </List>
         </Section>
       ) : null}
-      <RelationsSection detail={detail} locked={locked} />
-      <LinksSection detail={detail} locked={locked} />
-      <Section title={t('attachments')} actions={locked ? null : <UploadButton size="sm" variant="ghost" icon="paperclip" label={t('attach')} collection="attachments" field="file" multiple onUpload={(files: FileRef[]) => void attempt(attach.run({ task: task.id, files }), t)} />}>
-        <List>
-          {detail.attachments.map((a) =>
-            a.file ? (
-              <ListItem key={a.id} title={a.file.name} icon="document" actions={<FileLink file={a.file} collection="attachments" record={a.id} field="file" />} menu={locked ? undefined : [{ id: 'remove', label: t('remove'), icon: 'trash', tone: 'danger' }]} onMenuSelect={() => void attempt(detach.run({ id: a.id }), t)} />
-            ) : null,
-          )}
-        </List>
-      </Section>
+      <RelationsSection detail={detail} locked={locked} request={asks.relation} />
+      <LinksSection detail={detail} locked={locked} request={asks.link} />
+      {detail.attachments.length ? (
+        <Section title={t('attachments')} actions={locked ? null : <UploadButton size="sm" variant="ghost" icon="paperclip" label={t('attach')} collection="attachments" field="file" multiple onUpload={(files: FileRef[]) => void attempt(attach.run({ task: task.id, files }), t)} />}>
+          <List>
+            {detail.attachments.map((a) =>
+              a.file ? (
+                <ListItem key={a.id} title={a.file.name} icon="document" actions={<FileLink file={a.file} collection="attachments" record={a.id} field="file" />} menu={locked ? undefined : [{ id: 'remove', label: t('remove'), icon: 'trash', tone: 'danger' }]} onMenuSelect={() => void attempt(detach.run({ id: a.id }), t)} />
+              ) : null,
+            )}
+          </List>
+        </Section>
+      ) : null}
+      <Disclosure title={t('details')} open={showDetails} onToggle={setShowDetails}>
+        <Properties>
+          <Property label={t('labels')} icon="tag" type="multi-select" value={task.labels ?? []} options={labels.map((l) => ({ value: l.id, label: l.name, color: l.color ?? undefined }))} readOnly={locked} onChange={(v) => set({ labels: v })} />
+          {typed.types.length || task.type ? (
+            <Property label={t('type')} icon="layers" type="select" value={task.type ?? ''} options={[{ value: '', label: t('noType') }, ...typed.types.map((x) => ({ value: x.id, label: x.name, icon: x.icon ?? undefined }))]} readOnly={locked} onChange={(v) => set(v ? { type: v } : { clear: ['type'] })} />
+          ) : null}
+          <TypeProperties fields={typed.fieldsOf(task.type)} values={task.values ?? {}} readOnly={locked} onChange={(id, value) => set({ values: { [id]: value } })} />
+          {space.estimates ? (
+            <Property label={t('estimate')} icon="hash" type="select" value={task.estimate ?? ''} options={[{ value: '', label: t('none') }, ...estimates.map((e) => ({ value: e.id, label: estimateText(e, t)! }))]} readOnly={locked} onChange={(v) => set(v ? { estimate: v } : { clear: ['estimate'] })} />
+          ) : null}
+          {detail.parent ? <Property label={t('parent')} icon="arrow-left" type="link" value={detail.parent.title} onPress={() => navigate(`/tasks/${detail.parent!.id}`)} /> : null}
+        </Properties>
+      </Disclosure>
+      <Disclosure title={t('spaceStructure')} open={showStructure} onToggle={setShowStructure}>
+        <Properties>
+          <Property label={t('space')} icon="folder" type="link" value={space.name} onPress={() => navigate(`/spaces/${space.id}`)} />
+          {space.cycles ? (
+            <Property label={t('cycle')} icon="refresh" type="select" value={task.cycle ?? ''} options={[{ value: '', label: t('noCycle') }, ...cycles.map((c) => ({ value: c.id, label: c.name }))]} readOnly={locked} onChange={(v) => set(v ? { cycle: v } : { clear: ['cycle'] })} />
+          ) : null}
+          {space.modules ? (
+            <Property label={t('modules')} icon="layers" type="multi-select" value={task.modules ?? []} options={modules.map((m) => ({ value: m.id, label: m.name }))} readOnly={locked} onChange={(v) => set({ modules: v })} />
+          ) : null}
+        </Properties>
+      </Disclosure>
+      <Text tone="muted" size="xs">
+        {t('createdOn', { date: new Date(task.createdAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })}
+        {task.updatedAt ? ` · ${t('updatedOn', { date: new Date(task.updatedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })}` : ''}
+      </Text>
       <ActivitySection
         detail={detail}
         comments={
