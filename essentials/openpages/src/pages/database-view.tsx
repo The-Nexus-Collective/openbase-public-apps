@@ -128,7 +128,7 @@ function column(p: DatabaseProperty, editable: boolean): TableColumn {
     return editable ? { ...base, editor } : { ...base, type: 'tag', colors: Object.fromEntries((p.options ?? []).filter((o) => o.color).map((o) => [o.label, COLOR_HEX[o.color!]!])) }
   }
   const shown: TableColumn =
-    p.type === 'number' ? { ...base, type: 'number', align: 'end' } : p.type === 'person' ? { ...base, type: 'people' } : p.type === 'checkbox' ? { ...base, type: 'checkbox' } : p.type === 'url' ? { ...base, type: 'url' } : p.type === 'date' ? { ...base, type: 'date' } : base
+    p.type === 'number' ? { ...base, type: 'number', align: 'end' } : p.type === 'person' ? { ...base, type: 'people' } : p.type === 'checkbox' ? { ...base, type: 'checkbox' } : p.type === 'url' ? { ...base, type: 'url' } : p.type === 'email' ? { ...base, type: 'email' } : p.type === 'phone' ? { ...base, type: 'phone' } : p.type === 'date' ? { ...base, type: 'date' } : base
   if (!editable) return shown
   const editor = p.type === 'person' ? 'people' : p.type === 'email' || p.type === 'phone' ? 'text' : p.type
   return { ...shown, editor: { type: editor as 'text' | 'number' | 'url' | 'date' | 'checkbox' | 'people' } }
