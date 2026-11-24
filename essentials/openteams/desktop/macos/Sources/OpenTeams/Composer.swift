@@ -4,12 +4,14 @@ import UniformTypeIdentifiers
 
 /// Where the person writes, in Markdown as the web writes it. Return sends, Shift-Return starts a
 /// new line; `@` suggests people, whose names stay readable here and become mentions when the
-/// message is sent. Aa shows the formatting bar; files come from +, ⌘O, paste or drop.
+/// message is sent, and in a channel `@channel` and `@here`. Aa shows the formatting bar; files come from +, ⌘O, paste or drop.
 struct Composer: View {
     @Environment(AppModel.self) private var model
     let thread: Bool
     let placeholder: String
     let channel: String
+    /// Whether it is a channel, where `@channel` and `@here` are offered, or a direct message.
+    let kind: RowKind
     let typing: String?
     /// The person's newest message here, which ↑ in the empty composer edits.
     let lastMine: String?
@@ -20,6 +22,7 @@ struct Composer: View {
     @State private var alsoInChannel = false
     @State private var mentions: [String: PersonView] = [:]
     @State private var candidates: [PersonView] = []
+    @State private var everyone: [EveryoneMention] = []
     @State private var choice = 0
     @State private var picking = false
     @State private var focused = false
@@ -33,8 +36,8 @@ struct Composer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if !candidates.isEmpty {
-                MentionList(people: candidates, choice: choice) { pick($0) }
+            if offered > 0 {
+                MentionList(people: candidates, everyone: everyone, choice: choice, pick: pick, pickEveryone: pick)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             } else if !slash.isEmpty {
                 CommandList(commands: slash) { text = $0.command + " " }
@@ -133,7 +136,7 @@ struct Composer: View {
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 6)
-        .animation(.snappy(duration: 0.15), value: candidates)
+        .animation(.snappy(duration: 0.15), value: offered)
         .onAppear {
             restore(channel)
             editor.focus()
@@ -165,6 +168,8 @@ struct Composer: View {
         .onDisappear { keep(channel) }
     }
 
+    /// The people and then the mentions of the whole channel offered after `@`.
+    private var offered: Int { candidates.count + everyone.count }
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     /// The commands that start with what follows `/`, while the first word is typed.
     private var slash: [CommandView] {
@@ -179,36 +184,37 @@ struct Composer: View {
     private func key(_ key: EditorKey) -> Bool {
         switch key {
         case .send(let newline):
-            if !candidates.isEmpty {
-                pick(candidates[min(choice, candidates.count - 1)])
+            if offered > 0 {
+                choose(choice)
                 return true
             }
             if newline { return false }
             send()
             return true
         case .tab:
-            if candidates.isEmpty, let first = slash.first {
+            if offered == 0, let first = slash.first {
                 text = first.command + " "
                 return true
             }
-            guard !candidates.isEmpty else { return false }
-            pick(candidates[min(choice, candidates.count - 1)])
+            guard offered > 0 else { return false }
+            choose(choice)
             return true
         case .down:
-            guard !candidates.isEmpty else { return false }
-            choice = (choice + 1) % candidates.count
+            guard offered > 0 else { return false }
+            choice = (choice + 1) % offered
             return true
         case .up:
             if candidates.isEmpty, text.isEmpty, let lastMine {
                 model.editing = lastMine
                 return true
             }
-            guard !candidates.isEmpty else { return false }
-            choice = (choice + candidates.count - 1) % candidates.count
+            guard offered > 0 else { return false }
+            choice = (choice + offered - 1) % offered
             return true
         case .escape:
-            guard !candidates.isEmpty else { return false }
+            guard offered > 0 else { return false }
             candidates = []
+            everyone = []
             return true
         }
     }
@@ -217,18 +223,38 @@ struct Composer: View {
         model.engine.typed(thread: thread, text: new)
         if let q = mentionQuery(text: new) {
             candidates = model.engine.mentionCandidates(query: q)
+            everyone = everyoneMentions(kind: kind, query: q)
             choice = 0
         } else {
             candidates = []
+            everyone = []
+        }
+    }
+
+    private func choose(_ index: Int) {
+        let at = min(index, offered - 1)
+        if at < candidates.count {
+            pick(candidates[at])
+        } else {
+            pick(everyone[at - candidates.count])
         }
     }
 
     private func pick(_ person: PersonView) {
-        if let at = text.lastIndex(of: "@") {
-            text = String(text[..<at]) + "@\(person.name) "
-        }
+        replaceQuery(with: "@\(person.name) ")
         mentions[person.name] = person
+    }
+
+    private func pick(_ word: EveryoneMention) {
+        replaceQuery(with: word.text + " ")
+    }
+
+    private func replaceQuery(with inserted: String) {
+        if let at = text.lastIndex(of: "@") {
+            text = String(text[..<at]) + inserted
+        }
         candidates = []
+        everyone = []
     }
 
     private func chooseFiles() {
@@ -480,10 +506,13 @@ struct ComposerButton: View {
     }
 }
 
+/// The people after `@`, then in a channel `@channel` and `@here`; `choice` counts across both.
 struct MentionList: View {
     let people: [PersonView]
+    let everyone: [EveryoneMention]
     let choice: Int
     let pick: (PersonView) -> Void
+    let pickEveryone: (EveryoneMention) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -502,9 +531,26 @@ struct MentionList: View {
                 }
                 .buttonStyle(.plain)
             }
+            ForEach(Array(everyone.enumerated()), id: \.element.text) { index, word in
+                Button { pickEveryone(word) } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "megaphone")
+                            .frame(width: 22, height: 22)
+                            .foregroundStyle(.secondary)
+                        Text(word.text).fontWeight(.semibold)
+                        Text(word.about).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(people.count + index == choice ? Color.accentColor.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(4)
-        .frame(maxWidth: 320)
+        .frame(maxWidth: 420)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)

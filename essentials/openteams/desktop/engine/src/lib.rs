@@ -48,7 +48,7 @@ use crate::meet::{Act, JoinChoice, MeetingView};
 use crate::meet_room::{DeviceView, ScreenSourceView, VideoFrame};
 pub use crate::transfer::{Header, NewFile, UploadJob};
 use crate::view::{
-    AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, ProfileView, SearchView, SidebarView, Span,
+    AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, ProfileView, RowKind, SearchView, SidebarView, Span,
 };
 
 uniffi::setup_scaffolding!();
@@ -771,6 +771,31 @@ pub fn markup(spans: Vec<Span>) -> String {
 #[uniffi::export]
 pub fn mention_text(person: PersonView) -> String {
     model::mention(&person.name, &person.id)
+}
+
+/// A mention of a whole channel, offered below the people after `@`.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct EveryoneMention {
+    /// What the composer inserts: `@channel` or `@here`.
+    pub text: String,
+    /// Whom it notifies, in the program's language.
+    pub about: String,
+}
+
+/// `@channel` and `@here` while the word typed after `@` (`query`) may still become one;
+/// none in a direct message, which has nobody more to reach.
+#[uniffi::export]
+pub fn everyone_mentions(kind: RowKind, query: String) -> Vec<EveryoneMention> {
+    if matches!(kind, RowKind::Direct | RowKind::Group) {
+        return Vec::new();
+    }
+    let q = query.to_lowercase();
+    let t = lang::t();
+    [("channel", t.notifies_everyone), ("here", t.notifies_online)]
+        .into_iter()
+        .filter(|(word, _)| word.starts_with(&q))
+        .map(|(word, about)| EveryoneMention { text: format!("@{word}"), about: about.into() })
+        .collect()
 }
 
 /// A channel name as people type it ("Team Nord") in the form channels keep ("team-nord").

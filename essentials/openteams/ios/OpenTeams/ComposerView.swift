@@ -35,6 +35,8 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
 
     private var mentions: [String: PersonView] = [:]
     private var candidates: [PersonView] = []
+    /// `@channel` and `@here`, offered below the people in a channel.
+    private var everyone: [EveryoneMention] = []
     /// The Slack apps' commands shown after `/`, while the first word is typed.
     private var commandsShown: [CommandView] = []
     /// The composer's files as the engine holds them: they upload as soon as they are in.
@@ -340,6 +342,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         if commands != commandsShown {
             commandsShown = commands
             candidates = []
+            everyone = []
             suggestions.arrangedSubviews.forEach { $0.removeFromSuperview() }
             for command in commands {
                 var config = UIButton.Configuration.plain()
@@ -365,13 +368,17 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
         }
         if !commands.isEmpty { return }
         let next: [PersonView]
+        let words: [EveryoneMention]
         if let query = mentionQuery(text: beforeCaret) {
             next = Array(model.engine.mentionCandidates(query: query).prefix(5))
+            words = conv.map { everyoneMentions(kind: $0.kind, query: query) } ?? []
         } else {
             next = []
+            words = []
         }
-        guard next != candidates else { return }
+        guard next != candidates || words != everyone else { return }
         candidates = next
+        everyone = words
         suggestions.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for person in next {
             let button = UIButton(type: .system)
@@ -399,8 +406,34 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
             button.addAction(UIAction { [weak self] _ in self?.pick(person) }, for: .primaryActionTriggered)
             suggestions.addArrangedSubview(button)
         }
+        for word in words {
+            let button = UIButton(type: .system)
+            var config = UIButton.Configuration.plain()
+            config.title = word.text
+            config.subtitle = word.about
+            config.image = UIImage(systemName: "megaphone")
+            config.imagePadding = 10
+            config.titlePadding = 1
+            config.baseForegroundColor = .label
+            config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 6)
+            config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                var a = attributes
+                a.font = .preferredFont(forTextStyle: .body).bold
+                return a
+            }
+            config.subtitleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                var a = attributes
+                a.font = .preferredFont(forTextStyle: .caption1)
+                a.foregroundColor = .secondaryLabel
+                return a
+            }
+            button.configuration = config
+            button.contentHorizontalAlignment = .leading
+            button.addAction(UIAction { [weak self] _ in self?.pick(word) }, for: .primaryActionTriggered)
+            suggestions.addArrangedSubview(button)
+        }
         UIView.animate(withDuration: 0.15) {
-            self.suggestions.isHidden = next.isEmpty
+            self.suggestions.isHidden = next.isEmpty && words.isEmpty
             self.superview?.layoutIfNeeded()
         }
     }
@@ -435,16 +468,24 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
     }
 
     private func pick(_ person: PersonView) {
+        mentions[person.name] = person
+        replaceQuery(with: "@\(person.name) ")
+    }
+
+    private func pick(_ word: EveryoneMention) {
+        replaceQuery(with: word.text + " ")
+    }
+
+    private func replaceQuery(with inserted: String) {
         Haptics.pick()
         let before = beforeCaret
         guard let at = before.lastIndex(of: "@") else { return }
         let after = String((input.text ?? "").dropFirst(before.count))
-        let head = String(before[..<at]) + "@\(person.name) "
+        let head = String(before[..<at]) + inserted
         input.text = head + after
         if let position = input.position(from: input.beginningOfDocument, offset: (head as NSString).length) {
             input.selectedTextRange = input.textRange(from: position, to: position)
         }
-        mentions[person.name] = person
         textChanged(report: true)
     }
 
@@ -473,6 +514,10 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
 
     private func submit(key: Bool) {
         if key, let first = candidates.first {
+            pick(first)
+            return
+        }
+        if key, let first = everyone.first {
             pick(first)
             return
         }

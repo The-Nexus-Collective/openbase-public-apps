@@ -42,6 +42,9 @@ internal sealed class Composer : UserControl
     private readonly Grid frame;
     private readonly Dictionary<string, PersonView> chosen = [];
     private PersonView[] candidates = [];
+    /// `@channel` and `@here`, offered below the people in a channel.
+    private EveryoneMention[] everyone = [];
+    private int Offered => candidates.Length + everyone.Length;
     private AttachmentView[] files = [];
     private string filesShape = "";
 
@@ -71,6 +74,7 @@ internal sealed class Composer : UserControl
         mentions.ItemClick += (_, e) =>
         {
             if (e.ClickedItem is FrameworkElement { Tag: PersonView p }) Pick(p);
+            else if (e.ClickedItem is FrameworkElement { Tag: EveryoneMention w }) Pick(w);
         };
         mentionPanel = new Border
         {
@@ -367,6 +371,8 @@ internal sealed class Composer : UserControl
         engine.Typed(thread, box.Text);
         var q = OpenteamsEngineMethods.MentionQuery(box.Text);
         candidates = q == null ? [] : engine.MentionCandidates(q);
+        var conv = thread ? Model.Current.Thread : Model.Current.Conversation;
+        everyone = q == null || conv == null ? [] : OpenteamsEngineMethods.EveryoneMentions(conv.Kind, q);
         mentions.Items.Clear();
         foreach (var p in candidates)
         {
@@ -375,8 +381,16 @@ internal sealed class Composer : UserControl
             row.Children.Add(new TextBlock { Text = p.Name, VerticalAlignment = VerticalAlignment.Center });
             mentions.Items.Add(row);
         }
-        if (candidates.Length > 0) mentions.SelectedIndex = 0;
-        mentionPanel.Visibility = candidates.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var w in everyone)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Tag = w };
+            row.Children.Add(new Border { Width = 22, Height = 22, Child = Ui.Icon("\uE789", 14) });
+            row.Children.Add(new TextBlock { Text = w.Text, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = w.About, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            mentions.Items.Add(row);
+        }
+        if (Offered > 0) mentions.SelectedIndex = 0;
+        mentionPanel.Visibility = Offered > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// Formats the selection; the text box writes `\r` between lines, the engine reads `\n`, one
@@ -432,25 +446,28 @@ internal sealed class Composer : UserControl
             }
             return;
         }
-        if (candidates.Length > 0)
+        if (Offered > 0)
         {
             switch (e.Key)
             {
                 case VirtualKey.Down:
-                    mentions.SelectedIndex = (mentions.SelectedIndex + 1) % candidates.Length;
+                    mentions.SelectedIndex = (mentions.SelectedIndex + 1) % Offered;
                     e.Handled = true;
                     return;
                 case VirtualKey.Up:
-                    mentions.SelectedIndex = (mentions.SelectedIndex + candidates.Length - 1) % candidates.Length;
+                    mentions.SelectedIndex = (mentions.SelectedIndex + Offered - 1) % Offered;
                     e.Handled = true;
                     return;
                 case VirtualKey.Enter:
                 case VirtualKey.Tab:
-                    Pick(candidates[Math.Max(0, mentions.SelectedIndex)]);
+                    var at = Math.Clamp(mentions.SelectedIndex, 0, Offered - 1);
+                    if (at < candidates.Length) Pick(candidates[at]);
+                    else Pick(everyone[at - candidates.Length]);
                     e.Handled = true;
                     return;
                 case VirtualKey.Escape:
                     candidates = [];
+                    everyone = [];
                     mentionPanel.Visibility = Visibility.Collapsed;
                     e.Handled = true;
                     return;
@@ -501,11 +518,19 @@ internal sealed class Composer : UserControl
 
     private void Pick(PersonView p)
     {
-        var at = box.Text.LastIndexOf('@');
-        if (at >= 0) box.Text = box.Text[..at] + $"@{p.Name} ";
-        box.SelectionStart = box.Text.Length;
         chosen[p.Name] = p;
+        ReplaceQuery($"@{p.Name} ");
+    }
+
+    private void Pick(EveryoneMention w) => ReplaceQuery(w.Text + " ");
+
+    private void ReplaceQuery(string inserted)
+    {
+        var at = box.Text.LastIndexOf('@');
+        if (at >= 0) box.Text = box.Text[..at] + inserted;
+        box.SelectionStart = box.Text.Length;
         candidates = [];
+        everyone = [];
         mentionPanel.Visibility = Visibility.Collapsed;
     }
 

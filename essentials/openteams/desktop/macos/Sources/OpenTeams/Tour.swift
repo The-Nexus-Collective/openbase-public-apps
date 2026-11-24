@@ -64,6 +64,9 @@ enum Tour {
             NotificationCenter.default.post(name: .tourCompose, object: "Danke @Be")
             try? await Task.sleep(for: .seconds(2))
             shot("06-mention", folder)
+            NotificationCenter.default.post(name: .tourCompose, object: "Kurz an alle @h")
+            try? await Task.sleep(for: .seconds(2))
+            shot("06a-everyone", folder)
             NotificationCenter.default.post(name: .tourCompose, object: Self.draft)
             NotificationCenter.default.post(name: .tourFormat, object: true)
             if let picture = Self.picture() { model.engine.attachFile(thread: false, path: picture.path) }

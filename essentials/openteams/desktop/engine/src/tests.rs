@@ -186,6 +186,17 @@ fn helpers_for_the_composer() {
 }
 
 #[test]
+fn a_channel_offers_to_mention_everyone_but_a_direct_message_does_not() {
+    let words = |kind, q: &str| everyone_mentions(kind, q.into()).into_iter().map(|m| m.text).collect::<Vec<_>>();
+    assert_eq!(words(RowKind::Channel, ""), ["@channel", "@here"]);
+    assert_eq!(words(RowKind::Private, "He"), ["@here"]);
+    assert!(words(RowKind::Channel, "ana").is_empty());
+    assert!(words(RowKind::Direct, "").is_empty());
+    assert!(words(RowKind::Group, "h").is_empty());
+    assert_eq!(everyone_mentions(RowKind::Channel, "c".into())[0].about, lang::t().notifies_everyone);
+}
+
+#[test]
 fn a_direct_message_from_someone_else_alerts_while_the_window_is_away() {
     let (engine, rx) = demo();
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
