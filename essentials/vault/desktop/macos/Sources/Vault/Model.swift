@@ -32,7 +32,7 @@ final class AppModel {
     var shortcutProblem: String?
     static weak var shared: AppModel?
     @ObservationIgnored private var pendingLink: (url: String, link: OtpAuth)?
-    @ObservationIgnored private var quickAccess: QuickAccess?
+    @ObservationIgnored private(set) var quickAccess: QuickAccess?
     @ObservationIgnored var openMain: OpenWindowAction?
     @ObservationIgnored private var generator: GeneratorPanel?
     @ObservationIgnored private let largeTypePanel = LargeType()
@@ -262,10 +262,12 @@ final class AppModel {
     func copied(_ text: String) {
         let seconds = Preferences.clipboardSeconds
         Clipboard.write(text, clearAfter: seconds)
+        if quickAccess?.copied(seconds: seconds) == true { return }
         say(seconds > 0 ? "Copied. Vault clears the clipboard in \(Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide)))." : "Copied.")
     }
 
     func say(_ text: String) {
+        quickAccess?.tell(text)
         noticeSerial += 1
         let serial = noticeSerial
         withAnimation(.snappy) { notice = text }

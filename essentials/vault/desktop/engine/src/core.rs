@@ -12,8 +12,8 @@ use crate::admin::{self, Act, Admin, Context};
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
     AccountView, Config, CredentialIdentity, DeletedRow, Draft, EditorView, Field, FieldDraft, FieldView, HistoryView, IdentitySet, ImportView,
-    ItemKind, ItemScope, ItemSort, ItemView, LinkView, Listener, LockState, ManageView, OneTimeCode, Phase, QuickRow, QuickView, ScreenView,
-    SectionDraft, SectionView, TrashView, VaultRow, VaultStatus, VersionRow, WorkspaceView,
+    ItemKind, ItemScope, ItemSort, ItemView, LinkView, Listener, LockState, ManageView, OneTimeCode, Phase, QuickItem, QuickRow, QuickView,
+    ScreenView, SectionDraft, SectionView, TrashView, VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
@@ -35,6 +35,7 @@ pub(crate) mod walkthrough;
 
 pub(crate) const CANCELLED: i32 = -128;
 const QUICK_ROWS: usize = 100;
+const RECENT_ROWS: usize = 10;
 
 pub enum Command {
     Listen(Box<dyn Listener>),
@@ -61,6 +62,7 @@ pub enum Command {
     CancelEdit,
     Delete(String, String),
     Quick(Option<String>),
+    QuickSelect(String, String, String),
     BreachCheck(bool),
     Idle(Duration),
     Prefill(Box<Draft>),
@@ -321,6 +323,25 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
     view.tags = c.tags.clone();
     view.favorite = c.favorite;
     view
+}
+
+fn quick_row(listed: Listed, workspace: &WorkspaceView, names: &BTreeMap<String, String>) -> QuickRow {
+    QuickRow {
+        workspace: workspace.id.clone(),
+        workspace_name: workspace.name.clone(),
+        vault_name: names.get(&listed.vault).cloned().unwrap_or_default(),
+        vault: listed.vault,
+        id: listed.item,
+        title: listed.title,
+        detail: listed.detail,
+        website: listed.website,
+    }
+}
+
+pub(crate) fn remember<T: PartialEq>(recent: &mut Vec<T>, used: T) {
+    recent.retain(|r| *r != used);
+    recent.insert(0, used);
+    recent.truncate(RECENT_ROWS);
 }
 
 pub fn keychain_message(code: i32) -> String {
@@ -792,20 +813,22 @@ impl Space {
     fn quick(&mut self, query: &str, workspace: &WorkspaceView) -> Vec<QuickRow> {
         let Some(session) = self.session.as_mut() else { return Vec::new() };
         let names: BTreeMap<String, String> = self.vaults.vaults(session).into_iter().map(|v| (v.id, v.name)).collect();
-        self.vaults
-            .search(session, query.trim())
-            .into_iter()
-            .map(|l| QuickRow {
-                workspace: workspace.id.clone(),
-                workspace_name: workspace.name.clone(),
-                vault_name: names.get(&l.vault).cloned().unwrap_or_default(),
-                vault: l.vault,
-                id: l.item,
-                title: l.title,
-                detail: l.detail,
-                website: l.website,
-            })
-            .collect()
+        self.vaults.search(session, query.trim()).into_iter().map(|l| quick_row(l, workspace, &names)).collect()
+    }
+
+    fn quick_recent(&mut self, vault: &str, item: &str, workspace: &WorkspaceView) -> Option<QuickRow> {
+        let session = self.session.as_mut()?;
+        let (listed, contents) = self.vaults.item(session, vault, item)?;
+        contents.as_ref()?;
+        let names: BTreeMap<String, String> = self.vaults.vaults(session).into_iter().map(|v| (v.id, v.name)).collect();
+        Some(quick_row(listed, workspace, &names))
+    }
+
+    fn quick_item(&mut self, vault: &str, item: &str) -> Option<ItemView> {
+        let session = self.session.as_mut()?;
+        let (listed, contents) = self.vaults.item(session, vault, item)?;
+        let access = self.vaults.vaults(session).into_iter().find(|v| v.id == vault);
+        Some(item_view(listed, contents.as_ref(), &[], access.as_ref()))
     }
 
     fn identities(&mut self) -> Option<Vec<CredentialIdentity>> {
@@ -977,6 +1000,8 @@ struct Core {
     unavailable: Option<String>,
     spaces: BTreeMap<String, Space>,
     quick: Option<String>,
+    quick_selected: Option<(String, String, String)>,
+    recent: Vec<(String, String, String)>,
     notify: bool,
     watch: Watchtower,
     watchtower: WatchtowerView,
@@ -1035,6 +1060,8 @@ impl Core {
             unavailable: None,
             spaces: BTreeMap::new(),
             quick: None,
+            quick_selected: None,
+            recent: Vec::new(),
             notify: false,
             watch: Watchtower::new(ranges, done),
             watchtower: WatchtowerView::default(),
@@ -1258,15 +1285,7 @@ impl Core {
                     space.reopen();
                 }
             }
-            Command::Copy(workspace, vault, item, field) => match self.space_for(workspace).map(|space| space.copy(&vault, &item, field)) {
-                Some(Ok(value)) => {
-                    if let Some(listener) = &self.listener {
-                        listener.clipboard(value.to_string());
-                    }
-                }
-                Some(Err(e)) => self.say(e),
-                None => {}
-            },
+            Command::Copy(workspace, vault, item, field) => self.copy(workspace, vault, item, field),
             Command::Confirm(vault) => {
                 if let Some(Err(e)) = self.space().map(|space| space.confirm(&vault)) {
                     self.say(e);
@@ -1305,9 +1324,12 @@ impl Core {
                     for space in self.spaces.values_mut() {
                         space.touch();
                     }
+                } else {
+                    self.quick_selected = None;
                 }
                 self.quick = query;
             }
+            Command::QuickSelect(workspace, vault, item) => self.quick_selected = Some((workspace, vault, item)),
             Command::BreachCheck(enabled) => self.watch.enabled = enabled,
             Command::Idle(idle) => self.set_idle(idle),
             Command::Prefill(draft) => {
@@ -1434,6 +1456,21 @@ impl Core {
         }
     }
 
+    fn copy(&mut self, workspace: Option<String>, vault: String, item: String, field: Field) {
+        match self.space_for(workspace.clone()).map(|space| space.copy(&vault, &item, field)) {
+            Some(Ok(value)) => {
+                if let Some(tenant) = workspace.or_else(|| self.current.clone()) {
+                    remember(&mut self.recent, (tenant, vault, item));
+                }
+                if let Some(listener) = &self.listener {
+                    listener.clipboard(value.to_string());
+                }
+            }
+            Some(Err(e)) => self.say(e),
+            None => {}
+        }
+    }
+
     fn space_for(&mut self, workspace: Option<String>) -> Option<&mut Space> {
         match workspace {
             Some(tenant) => self.spaces.get_mut(&tenant),
@@ -1469,19 +1506,31 @@ impl Core {
 
     fn quick_view(&mut self) -> QuickView {
         let Some(query) = self.quick.clone() else { return QuickView::default() };
-        let mut view = QuickView { query, items: Vec::new(), locked: Vec::new() };
+        let mut view = QuickView { query, ..QuickView::default() };
         if self.phase != Phase::Ready {
             return view;
         }
-        for w in self.desktop.workspaces() {
-            let workspace = WorkspaceView { id: w.tenant_id, name: w.name };
+        let workspaces: Vec<WorkspaceView> = self.desktop.workspaces().into_iter().map(|w| WorkspaceView { id: w.tenant_id, name: w.name }).collect();
+        for workspace in &workspaces {
             match self.spaces.get_mut(&workspace.id).filter(|space| space.session.is_some()) {
-                Some(space) => view.items.extend(space.quick(&view.query, &workspace)),
-                None => view.locked.push(workspace),
+                Some(space) => view.items.extend(space.quick(&view.query, workspace)),
+                None => view.locked.push(workspace.clone()),
             }
         }
         view.items.sort_by_key(|row| row.title.to_lowercase());
         view.items.truncate(QUICK_ROWS);
+        if view.query.trim().is_empty() {
+            for (tenant, vault, item) in &self.recent {
+                let Some(workspace) = workspaces.iter().find(|w| &w.id == tenant) else { continue };
+                if let Some(row) = self.spaces.get_mut(tenant).and_then(|space| space.quick_recent(vault, item, workspace)) {
+                    view.recent.push(row);
+                }
+            }
+        }
+        if let Some((tenant, vault, item)) = &self.quick_selected {
+            view.selected =
+                self.spaces.get_mut(tenant).and_then(|space| space.quick_item(vault, item)).map(|item| QuickItem { workspace: tenant.clone(), item });
+        }
         view
     }
 
@@ -1501,6 +1550,8 @@ impl Core {
             space.forget();
         }
         self.spaces.clear();
+        self.recent.clear();
+        self.quick_selected = None;
         self.current = None;
         self.unavailable = None;
         self.phase = Phase::SignedOut;

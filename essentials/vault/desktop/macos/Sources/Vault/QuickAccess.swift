@@ -8,10 +8,22 @@ final class QuickPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
 
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if onKey?(event) == true { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, onKey?(event) == true { return }
         super.sendEvent(event)
     }
+}
+
+struct QuickField: Identifiable {
+    let id: Int
+    let field: Field
+    let label: String
+    let value: String
 }
 
 @Observable
@@ -20,9 +32,17 @@ final class QuickAccess: NSObject, NSWindowDelegate {
     @ObservationIgnored private let model: AppModel
     @ObservationIgnored private var panel: QuickPanel?
     @ObservationIgnored private var hotKey: EventHotKeyRef?
+    @ObservationIgnored private var pending: String?
+    @ObservationIgnored private var serial = 0
+    @ObservationIgnored private var prompted = false
     var query = ""
     var selection = 0
     var focus = 0
+    var detail = false
+    var detailSelection = 0
+    var message: String?
+    var unlocking: WorkspaceView?
+    var password = ""
 
     init(model: AppModel) {
         self.model = model
@@ -47,12 +67,65 @@ final class QuickAccess: NSObject, NSWindowDelegate {
         return RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, id, GetApplicationEventTarget(), 0, &hotKey) == noErr
     }
 
-    var rows: [QuickRow] { model.quick.items }
+    var visible: Bool { panel?.isVisible == true }
 
-    var selected: QuickRow? { rows.indices.contains(selection) ? rows[selection] : nil }
+    var showsRecent: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty && !model.quick.recent.isEmpty }
+
+    var recentCount: Int { showsRecent ? model.quick.recent.count : 0 }
+
+    var rows: [QuickRow] {
+        guard showsRecent else { return model.quick.items }
+        let recent = model.quick.recent
+        return recent + model.quick.items.filter { row in !recent.contains { $0.workspace == row.workspace && $0.vault == row.vault && $0.id == row.id } }
+    }
+
+    var selected: QuickRow? {
+        let rows = rows
+        return rows.indices.contains(selection) ? rows[selection] : nil
+    }
+
+    var selectedKey: String {
+        selected.map { "\($0.workspace)/\($0.vault)/\($0.id)" } ?? ""
+    }
+
+    var item: ItemView? {
+        guard let row = selected, let picked = model.quick.selected,
+              picked.workspace == row.workspace, picked.item.vault == row.vault, picked.item.id == row.id else { return nil }
+        return picked.item
+    }
+
+    var fields: [QuickField] {
+        guard let item else { return [] }
+        var list: [(Field, String, String)] = []
+        if let username = item.username { list.append((.username, "Username", username)) }
+        if item.hasPassword { list.append((.password, "Password", "••••••••")) }
+        if item.hasTotp { list.append((.totp, "One-time code", "••• •••")) }
+        for section in item.sections {
+            for field in section.fields {
+                list.append((.concealed(section: section.index, field: field.index), field.label.isEmpty ? section.title : field.label, field.value ?? "••••••••"))
+            }
+        }
+        return list.enumerated().map { QuickField(id: $0.offset, field: $0.element.0, label: $0.element.1, value: $0.element.2) }
+    }
+
+    var primary: Field {
+        guard let item else { return .password }
+        if item.hasPassword { return .password }
+        if item.hasTotp { return .totp }
+        return item.username == nil ? .password : .username
+    }
+
+    static func name(_ field: Field) -> String {
+        switch field {
+        case .username: "Username"
+        case .password: "Password"
+        case .totp: "One-time code"
+        case .concealed: "Field"
+        }
+    }
 
     func toggle() {
-        if panel?.isVisible == true { hide() } else { show() }
+        if visible { hide() } else { show() }
     }
 
     func show() {
@@ -60,6 +133,11 @@ final class QuickAccess: NSObject, NSWindowDelegate {
         self.panel = panel
         query = ""
         selection = 0
+        detail = false
+        message = nil
+        pending = nil
+        unlocking = nil
+        password = ""
         focus += 1
         model.engine.quickSearch(query: "")
         if let screen = NSScreen.main {
@@ -70,19 +148,63 @@ final class QuickAccess: NSObject, NSWindowDelegate {
     }
 
     func hide() {
+        serial += 1
+        pending = nil
+        unlocking = nil
+        password = ""
         panel?.orderOut(nil)
         model.engine.quickSearch(query: nil)
     }
 
     func search(_ text: String) {
         selection = 0
+        detail = false
+        message = nil
         model.engine.quickSearch(query: text)
     }
 
-    func copy(_ field: Field) {
+    func select(_ index: Int) {
+        guard index != selection else { return }
+        selection = index
+        detail = false
+        message = nil
+    }
+
+    func loadSelected() {
         guard let row = selected else { return }
+        model.engine.quickSelect(workspace: row.workspace, vault: row.vault, item: row.id)
+    }
+
+    func copy(_ field: Field, label: String? = nil) {
+        guard let row = selected else { return }
+        pending = label ?? Self.name(field)
+        message = nil
         model.engine.quickCopy(workspace: row.workspace, vault: row.vault, item: row.id, field: field)
-        hide()
+    }
+
+    func copied(seconds: Int) -> Bool {
+        guard let label = pending, visible else { return false }
+        pending = nil
+        message = seconds > 0 ? "\(label) copied, clears in \(seconds) s" : "\(label) copied"
+        serial += 1
+        let current = serial
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(900))
+            if self.serial == current { self.hide() }
+        }
+        return true
+    }
+
+    func tell(_ text: String) {
+        guard visible else { return }
+        pending = nil
+        message = text
+    }
+
+    func showDetail(_ shown: Bool) {
+        guard selected != nil else { return }
+        detail = shown
+        detailSelection = 0
     }
 
     func open() {
@@ -95,28 +217,93 @@ final class QuickAccess: NSObject, NSWindowDelegate {
     }
 
     func unlock(_ workspace: WorkspaceView) {
-        hide()
-        model.engine.selectWorkspace(id: workspace.id)
-        model.showMain()
+        unlocking = workspace
+        password = ""
+        message = nil
+        prompted = false
+        if model.account.current != workspace.id { model.engine.selectWorkspace(id: workspace.id) }
+        promptTouchId()
+    }
+
+    var unlockReady: Bool {
+        guard let unlocking else { return false }
+        return model.account.current == unlocking.id
+    }
+
+    var unlockBusy: Bool { unlockReady && model.screen.state == .unlocking }
+
+    var canTouchId: Bool { unlockReady && model.screen.touchId && model.screen.quickUnlock }
+
+    func promptTouchId() {
+        guard !prompted, unlockReady, model.biometrics, canTouchId, model.screen.state == .locked else { return }
+        prompted = true
+        model.engine.quickUnlock()
+    }
+
+    func submitUnlock() {
+        guard unlockReady, !password.isEmpty, !unlockBusy else { return }
+        model.engine.unlock(password: password)
+        password = ""
+    }
+
+    func lockedChanged() {
+        let locked = model.quick.locked
+        if let unlocking, !locked.contains(where: { $0.id == unlocking.id }) {
+            self.unlocking = nil
+            password = ""
+            focus += 1
+            if visible { panel?.makeKeyAndOrderFront(nil) }
+            return
+        }
+        guard unlocking == nil, visible, !locked.isEmpty, locked.count == model.account.workspaces.count else { return }
+        if let first = locked.first(where: { $0.id == model.account.current }) ?? locked.first { unlock(first) }
+    }
+
+    private func move(_ delta: Int) {
+        if detail {
+            detailSelection = min(max(detailSelection + delta, 0), max(fields.count - 1, 0))
+        } else {
+            select(min(max(selection + delta, 0), max(rows.count - 1, 0)))
+        }
+    }
+
+    private func enter() {
+        if detail, fields.indices.contains(detailSelection) {
+            let field = fields[detailSelection]
+            copy(field.field, label: field.label)
+        } else {
+            copy(primary)
+        }
     }
 
     private func key(_ event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function])
-        if modifiers == .command {
-            switch event.charactersIgnoringModifiers?.lowercased() {
-            case "c": copy(.username)
-            case "t": copy(.totp)
-            case "o": open()
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function, .capsLock])
+        let code = Int(event.keyCode)
+        if unlocking != nil {
+            guard code == kVK_Escape, modifiers.isEmpty else { return false }
+            hide()
+            return true
+        }
+        if modifiers.contains(.command) {
+            let letter = event.charactersIgnoringModifiers?.lowercased()
+            switch (modifiers.subtracting(.command), letter, code) {
+            case ([], "c", _), ([.shift], "c", _): copy(.username)
+            case ([.option], "c", _): copy(.password)
+            case ([.control], "c", _), ([], "t", _): copy(.totp)
+            case ([], "o", _): open()
+            case ([], _, kVK_RightArrow) where !detail && selected != nil: showDetail(true)
+            case ([], _, kVK_LeftArrow) where detail: showDetail(false)
             default: return false
             }
             return true
         }
-        guard modifiers.isEmpty else { return false }
-        switch Int(event.keyCode) {
-        case kVK_Escape: hide()
-        case kVK_DownArrow: selection = min(selection + 1, max(rows.count - 1, 0))
-        case kVK_UpArrow: selection = max(selection - 1, 0)
-        case kVK_Return, kVK_ANSI_KeypadEnter: copy(.password)
+        switch (modifiers, code) {
+        case ([], kVK_Escape): if detail { showDetail(false) } else { hide() }
+        case ([], kVK_DownArrow): move(1)
+        case ([], kVK_UpArrow): move(-1)
+        case ([], kVK_Tab): showDetail(true)
+        case ([.shift], kVK_Tab): showDetail(false)
+        case ([], kVK_Return), ([], kVK_ANSI_KeypadEnter): enter()
         default: return false
         }
         return true
@@ -124,7 +311,7 @@ final class QuickAccess: NSObject, NSWindowDelegate {
 
     private func makePanel() -> QuickPanel {
         let panel = QuickPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 640, height: 420),
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 440),
             styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView],
             backing: .buffered,
             defer: true
@@ -146,7 +333,8 @@ final class QuickAccess: NSObject, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
-        if panel?.isVisible == true { hide() }
+        guard visible, unlocking == nil else { return }
+        hide()
     }
 }
 
@@ -164,63 +352,216 @@ struct QuickAccessView: View {
                     .textFieldStyle(.plain)
                     .font(.title3)
                     .focused($focused)
+                    .disabled(quick.unlocking != nil)
                     .onChange(of: quick.query) { _, text in quick.search(text) }
             }
             .padding(14)
             Divider()
-            ScrollViewReader { proxy in
-                List {
-                    ForEach(Array(model.quick.items.enumerated()), id: \.offset) { index, row in
-                        QuickRowView(row: row, selected: index == quick.selection)
-                            .id(index)
-                            .contentShape(Rectangle())
-                            .onTapGesture(count: 2) { quick.selection = index; quick.copy(.password) }
-                            .onTapGesture { quick.selection = index }
-                    }
-                    ForEach(model.quick.locked, id: \.id) { workspace in
-                        Button { quick.unlock(workspace) } label: {
-                            Label("Unlock \(workspace.name)", systemImage: "lock")
-                        }
-                        .buttonStyle(.link)
-                    }
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .onChange(of: quick.selection) { _, index in proxy.scrollTo(index) }
-                .overlay {
-                    if model.quick.items.isEmpty && model.quick.locked.isEmpty {
-                        Text(quick.query.isEmpty ? "No items" : "No matching items").foregroundStyle(.secondary)
-                    }
-                }
+            if let workspace = quick.unlocking {
+                QuickUnlockView(workspace: workspace)
+            } else {
+                results
             }
             Divider()
-            HStack(spacing: 14) {
-                Text("↩ Copy password")
-                Text("⌘C Username")
-                Text("⌘T One-time code")
+            footer
+        }
+        .frame(width: 640, height: 440)
+        .background(.regularMaterial)
+        .onAppear { focused = true }
+        .onChange(of: quick.focus) { focused = true }
+        .onChange(of: quick.selectedKey, initial: true) { quick.loadSelected() }
+        .onChange(of: model.quick.locked, initial: true) { quick.lockedChanged() }
+    }
+
+    private var results: some View {
+        let rows = quick.rows
+        let recent = quick.recentCount
+        return ScrollViewReader { proxy in
+            List {
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    if recent > 0 && (index == 0 || index == recent) {
+                        Text(index == 0 ? "Recent" : "All items")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .listRowSeparator(.hidden)
+                    }
+                    QuickRowView(row: row, selected: index == quick.selection, workspaces: model.account.workspaces.count)
+                        .id(index)
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) {
+                            quick.select(index)
+                            quick.copy(quick.primary)
+                        }
+                        .onTapGesture { quick.select(index) }
+                    if index == quick.selection && quick.detail {
+                        QuickDetailView()
+                            .id("detail")
+                            .listRowSeparator(.hidden)
+                    }
+                }
+                ForEach(model.quick.locked, id: \.id) { workspace in
+                    Button { quick.unlock(workspace) } label: {
+                        Label("Unlock \(workspace.name)", systemImage: "lock")
+                    }
+                    .buttonStyle(.link)
+                    .listRowSeparator(.hidden)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .onChange(of: quick.selection) { _, index in proxy.scrollTo(index) }
+            .onChange(of: quick.detail) { _, shown in if shown { withAnimation { proxy.scrollTo("detail") } } }
+            .overlay {
+                if rows.isEmpty && model.quick.locked.isEmpty {
+                    VStack(spacing: 6) {
+                        Image(systemName: quick.query.isEmpty ? "tray" : "magnifyingglass")
+                            .font(.title)
+                        Text(quick.query.isEmpty ? "Your vaults have no items yet" : "No items match “\(quick.query)”")
+                    }
+                    .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 14) {
+            if let message = quick.message {
+                Text(message)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer()
+            } else if quick.unlocking != nil {
+                Text("↩ Unlock")
+                Spacer()
+                Text("esc Close")
+            } else if quick.detail {
+                Text("↑↓ Field")
+                Text("↩ Copy field")
+                Text("⇧⇥ Back")
+                Text("⌘O Open")
+                Spacer()
+                Text("esc Back")
+            } else {
+                Text("↩ Copy \(QuickAccess.name(quick.primary).lowercased())")
+                Text("⇧⌘C Username")
+                Text("⌥⌘C Password")
+                Text("⌃⌘C Code")
+                Text("⇥ Details")
                 Text("⌘O Open")
                 Spacer()
                 Text("esc Close")
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
         }
-        .frame(width: 640, height: 420)
-        .background(.regularMaterial)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+}
+
+struct QuickDetailView: View {
+    @Environment(QuickAccess.self) private var quick
+
+    var body: some View {
+        let fields = quick.fields
+        VStack(alignment: .leading, spacing: 2) {
+            if fields.isEmpty {
+                Text(quick.item == nil ? "Loading…" : "This item has nothing to copy")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 4)
+            }
+            ForEach(fields) { field in
+                let chosen = field.id == quick.detailSelection
+                HStack(spacing: 10) {
+                    Text(field.label)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 120, alignment: .leading)
+                        .lineLimit(1)
+                    Text(field.value)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "doc.on.doc")
+                        .foregroundStyle(.secondary)
+                        .opacity(chosen ? 1 : 0)
+                }
+                .padding(.vertical, 4)
+                .padding(.horizontal, 8)
+                .background(chosen ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    quick.detailSelection = field.id
+                    quick.copy(field.field, label: field.label)
+                }
+                .toolTip("Copy \(field.label)")
+            }
+        }
+        .padding(.leading, 34)
+    }
+}
+
+struct QuickUnlockView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(QuickAccess.self) private var quick
+    let workspace: WorkspaceView
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        @Bindable var quick = quick
+        VStack(spacing: 12) {
+            Spacer()
+            Image(systemName: "lock.fill")
+                .font(.system(size: 32))
+                .foregroundStyle(.secondary)
+            Text("Unlock \(workspace.name)")
+                .font(.headline)
+            SecureField("Master password", text: $quick.password)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 260)
+                .focused($focused)
+                .disabled(!quick.unlockReady || quick.unlockBusy)
+                .onSubmit { quick.submitUnlock() }
+            if quick.unlockReady, let problem = model.screen.problem {
+                Text(problem)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 360)
+            }
+            HStack(spacing: 12) {
+                if quick.unlockBusy { ProgressView().controlSize(.small) }
+                Button("Unlock") { quick.submitUnlock() }
+                    .disabled(quick.password.isEmpty || !quick.unlockReady || quick.unlockBusy)
+                if quick.canTouchId {
+                    Button { model.engine.quickUnlock() } label: {
+                        Label("Unlock with Touch ID", systemImage: "touchid")
+                    }
+                    .disabled(quick.unlockBusy)
+                }
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { focused = true }
-        .onChange(of: quick.focus) { focused = true }
+        .onChange(of: quick.unlockReady) { _, ready in
+            if ready { focused = true }
+            quick.promptTouchId()
+        }
+        .onChange(of: model.screen.touchId) { quick.promptTouchId() }
+        .onChange(of: model.screen.quickUnlock) { quick.promptTouchId() }
     }
 }
 
 struct QuickRowView: View {
     let row: QuickRow
     let selected: Bool
+    let workspaces: Int
 
     var body: some View {
         HStack(spacing: 10) {
-            ItemIcon(title: row.title, website: row.website, size: 24)
+            ItemIcon(title: row.title, website: row.website, size: 26)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title).lineLimit(1)
                 if !row.detail.isEmpty {
@@ -228,7 +569,7 @@ struct QuickRowView: View {
                 }
             }
             Spacer()
-            Text("\(row.workspaceName) · \(row.vaultName)")
+            Text(workspaces > 1 ? "\(row.workspaceName) · \(row.vaultName)" : row.vaultName)
                 .font(.caption)
                 .foregroundStyle(selected ? .white.opacity(0.85) : .secondary)
                 .lineLimit(1)

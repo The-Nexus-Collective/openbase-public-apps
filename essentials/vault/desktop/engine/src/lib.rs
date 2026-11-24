@@ -42,6 +42,8 @@ mod matching;
 #[cfg(test)]
 mod matching_tests;
 mod onepux;
+#[cfg(test)]
+mod quick_tests;
 mod sealing;
 mod session;
 #[cfg(test)]

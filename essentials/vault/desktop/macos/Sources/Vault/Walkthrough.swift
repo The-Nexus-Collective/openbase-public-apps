@@ -1,5 +1,6 @@
 #if VAULT_WALKTHROUGH
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 
 @MainActor
@@ -158,8 +159,7 @@ enum Walkthrough {
 
         await step(model, "password generator", until: { !panels().isEmpty }) { model.showGenerator() }
         await step(model, "close password generator", until: { panels().isEmpty }) { panels().forEach { $0.close() } }
-        await step(model, "Quick Access", until: { !model.quick.items.isEmpty && !panels().isEmpty }) { model.toggleQuickAccess() }
-        await step(model, "close Quick Access", until: { model.quick.items.isEmpty }) { model.toggleQuickAccess() }
+        await quickAccess(model)
 
         let tiles = { model.icons.requested > 0 && model.icons.pending == 0 && model.icons.images.isEmpty }
         await step(model, "website icons fall back to tiles offline", until: tiles) {}
@@ -179,6 +179,69 @@ enum Walkthrough {
             model.engine.unlock(password: password)
         }
         await step(model, "watchtower All issues after unlock", until: { model.watch == .all }) { model.selectSidebar(WatchFilter.all.tag) }
+        await lockedQuickAccess(model)
+    }
+
+    private static func press(_ code: Int, _ characters: String, _ flags: NSEvent.ModifierFlags = []) {
+        guard let panel = panels().first,
+              let event = NSEvent.keyEvent(
+                  with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                  windowNumber: panel.windowNumber, context: nil, characters: characters, charactersIgnoringModifiers: characters,
+                  isARepeat: false, keyCode: UInt16(code)
+              )
+        else { return }
+        panel.sendEvent(event)
+    }
+
+    private static func quickAccess(_ model: AppModel) async {
+        guard let quick = model.quickAccess else { fail(model, "Quick Access is missing") }
+        let titles = { quick.rows.map(\.title) }
+        await step(model, "Quick Access with recent items", until: { !panels().isEmpty && !model.quick.items.isEmpty && model.quick.recent.first?.title == "Intranet" && quick.recentCount == 1 }) {
+            model.toggleQuickAccess()
+        }
+        await step(model, "Quick Access: down arrow", until: { quick.selection == 1 }) { press(kVK_DownArrow, "\u{F701}", [.numericPad, .function]) }
+        await step(model, "Quick Access: up arrow", until: { quick.selection == 0 }) { press(kVK_UpArrow, "\u{F700}", [.numericPad, .function]) }
+        await step(model, "Quick Access: no matches", until: { model.quick.query == "zzzz-nothing" && model.quick.items.isEmpty && quick.rows.isEmpty }) {
+            quick.query = "zzzz-nothing"
+        }
+        await step(model, "Quick Access: search github", until: { model.quick.query == "github" && titles().first == "GitHub" && quick.selection == 0 }) {
+            quick.query = "github"
+        }
+        await step(model, "Quick Access: Tab shows the detail row", until: { quick.detail && quick.fields.count >= 2 }) { press(kVK_Tab, "\t") }
+        await step(model, "Quick Access: next field", until: { quick.detailSelection == 1 }) { press(kVK_DownArrow, "\u{F701}", [.numericPad, .function]) }
+        await step(model, "Quick Access: copy a field", until: { quick.message?.contains("copied") == true }) { press(kVK_Return, "\r") }
+        await step(model, "Quick Access closes after copying", until: { panels().isEmpty }) {}
+
+        await step(model, "Quick Access again", until: { !panels().isEmpty && model.quick.recent.first?.title == "GitHub" }) { model.toggleQuickAccess() }
+        await step(model, "Quick Access: search github again", until: { titles().first == "GitHub" && quick.item?.title == "GitHub" }) { quick.query = "github" }
+        await step(model, "Quick Access: Command-Right shows the detail row", until: { quick.detail }) { press(kVK_RightArrow, "\u{F703}", [.command, .numericPad, .function]) }
+        await step(model, "Quick Access: Escape hides the detail row", until: { !quick.detail && !panels().isEmpty }) { press(kVK_Escape, "\u{1B}") }
+        await step(model, "Quick Access: Option-Command-C copies the password", until: { quick.message?.hasPrefix("Password copied") == true }) {
+            press(kVK_ANSI_C, "c", [.command, .option])
+        }
+        await step(model, "Quick Access closes after the password", until: { panels().isEmpty }) {}
+
+        await step(model, "Quick Access to open an item", until: { !panels().isEmpty && !model.quick.items.isEmpty }) { model.toggleQuickAccess() }
+        await step(model, "Quick Access: search bank", until: { titles().first == "Bank" }) { quick.query = "bank" }
+        await step(model, "Quick Access: Command-O opens Bank", until: { panels().isEmpty && model.screen.item?.title == "Bank" }) {
+            press(kVK_ANSI_O, "o", [.command])
+        }
+
+        await step(model, "Quick Access to close", until: { !panels().isEmpty && !model.quick.items.isEmpty }) { model.toggleQuickAccess() }
+        await step(model, "Quick Access: Escape closes", until: { panels().isEmpty && model.quick.items.isEmpty }) { press(kVK_Escape, "\u{1B}") }
+    }
+
+    private static func lockedQuickAccess(_ model: AppModel) async {
+        guard let quick = model.quickAccess else { fail(model, "Quick Access is missing") }
+        await step(model, "lock for Quick Access", until: { model.screen.state == .locked }) { model.engine.lock() }
+        await step(model, "Quick Access asks to unlock", until: { !panels().isEmpty && quick.unlocking != nil && quick.unlockReady }) { model.toggleQuickAccess() }
+        await step(model, "Quick Access: unlock and search", until: { quick.unlocking == nil && !model.quick.items.isEmpty && !panels().isEmpty }) {
+            quick.password = password
+            quick.submitUnlock()
+        }
+        await step(model, "Quick Access: close after unlock", until: { panels().isEmpty }) { press(kVK_Escape, "\u{1B}") }
+        let open = await settled { model.screen.state == .unlocked && !model.screen.syncing && model.screen.vaults.count == 3 }
+        if !open { fail(model, "the workspace did not stay unlocked after Quick Access") }
     }
 
     private static func sidebar(_ model: AppModel, total: Int) async {

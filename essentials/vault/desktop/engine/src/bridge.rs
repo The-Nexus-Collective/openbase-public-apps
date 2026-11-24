@@ -224,11 +224,19 @@ pub struct QuickRow {
     pub website: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct QuickItem {
+    pub workspace: String,
+    pub item: ItemView,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
 pub struct QuickView {
     pub query: String,
     pub items: Vec<QuickRow>,
+    pub recent: Vec<QuickRow>,
     pub locked: Vec<WorkspaceView>,
+    pub selected: Option<QuickItem>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -593,6 +601,10 @@ impl Engine {
 
     pub fn quick_search(&self, query: Option<String>) {
         self.send(Command::Quick(query));
+    }
+
+    pub fn quick_select(&self, workspace: String, vault: String, item: String) {
+        self.send(Command::QuickSelect(workspace, vault, item));
     }
 
     pub fn quick_copy(&self, workspace: String, vault: String, item: String, field: Field) {
