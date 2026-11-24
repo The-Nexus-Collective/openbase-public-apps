@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Page, PeopleField, Section, SegmentedControl, Select, Sortable, SortableItem, Stack, Switch, Text, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Banner, Button, ColorField, Dialog, EmptyState, Form, List, ListItem, Page, PeopleField, Section, SegmentedControl, Select, Sortable, SortableItem, Stack, Switch, Text, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { CATEGORIES, ESTIMATE_PRESETS, MAX_ESTIMATES, type Category, type Estimate, type EstimateKind, type Member, type Space, type Stage, type TaskList } from '../../shared/project'
+import { CATEGORIES, ESTIMATE_PRESETS, MAX_ESTIMATES, SPACE_COLORS, SPACE_ICONS, type Category, type SpaceColor, type Estimate, type EstimateKind, type Member, type Space, type Stage, type TaskList } from '../../shared/project'
 import { useT, type Key } from '../i18n'
 import { attempt, CATEGORY_KEYS, stageOptions } from '../project'
+
+const SWATCHES: Record<SpaceColor, string> = { gray: '#6b7280', red: '#ef4444', orange: '#f97316', amber: '#f59e0b', green: '#22c55e', teal: '#14b8a6', blue: '#3b82f6', indigo: '#6366f1', violet: '#8b5cf6', pink: '#ec4899' }
 
 function Stages({ space, stages }: { space: string; stages: Stage[] }) {
   const { t } = useT()
@@ -216,6 +218,13 @@ export function SpaceSettingsPage({ params }: { params: Record<string, string> }
           <Form onSubmit={() => void attempt(update.run({ id: space.id, name: name ?? space.name, description: description ?? space.description ?? '' }), t)}>
             <TextField label={t('name')} value={name ?? space.name} onChange={setName} disabled={!!space.archived} />
             <TextField label={t('description')} value={description ?? space.description ?? ''} onChange={setDescription} multiline disabled={!!space.archived} />
+            <Stack direction="horizontal" gap="sm" wrap>
+              <Select label={t('spaceIcon')} value={space.icon ?? 'folder'} disabled={!!space.archived} options={SPACE_ICONS.map((i) => ({ value: i, label: i, icon: i }))} onChange={(icon) => void attempt(update.run({ id: space.id, icon }), t)} />
+              <ColorField label={t('spaceColor')} value={SWATCHES[space.color ?? 'blue']} swatches={Object.values(SWATCHES)} disabled={!!space.archived} onChange={(hex) => {
+                const color = SPACE_COLORS.find((c) => SWATCHES[c] === hex.toLowerCase())
+                if (color) void attempt(update.run({ id: space.id, color }), t)
+              }} />
+            </Stack>
             <Button type="submit" variant="primary" disabled={!changed || !(name ?? space.name).trim()} loading={update.loading}>
               {t('save')}
             </Button>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Avatar, Badge, Button, Card, Dialog, EmptyState, Form, Grid, Icon, List, ListItem, Page, Section, Stack, Switch, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Avatar, Badge, Button, Card, Dialog, EmptyState, FilterBar, Form, Grid, Icon, List, ListItem, Page, Section, Stack, Switch, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { PrivateSpace, Space } from '../../shared/project'
 import { useT } from '../i18n'
@@ -13,19 +13,20 @@ function keyFrom(name: string): string {
 
 const FACES = 4
 
-function SpaceCard({ space, people, onOpen }: { space: Space; people: string[]; onOpen: () => void }) {
+function SpaceCard({ space, people, starred, onOpen }: { space: Space; people: string[]; starred: boolean; onOpen: () => void }) {
   const { t } = useT()
   const mark = space.archived ? 'archive' : space.open ? null : 'lock'
   return (
     <Card onPress={onOpen} label={space.name}>
       <Stack gap="sm">
         <Stack direction="horizontal" gap="sm" align="center">
-          <Icon name="folder" tone="muted" />
+          <Icon name={space.icon ?? 'folder'} tone="muted" />
           <Text weight="semibold" truncate>
             {space.name}
           </Text>
           <Badge>{space.key}</Badge>
           {mark ? <Icon name={mark} tone="muted" size="sm" /> : null}
+          {starred ? <Icon name="star-filled" tone="warning" size="sm" /> : null}
         </Stack>
         <Text tone="muted" size="sm" truncate>
           {space.description || t('noDescription')}
@@ -77,7 +78,10 @@ function PrivateSpaces() {
 export function SpacesPage() {
   const { t } = useT()
   const navigate = useNavigate()
-  const admin = useMe(app).access?.isAdmin === true
+  const me = useMe(app)
+  const admin = me.access?.isAdmin === true
+  const [show, setShow] = useState<'all' | 'favorites'>('all')
+  const [search, setSearch] = useState('')
   const spaces = useCollection(app, 'spaces', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 })
   const create = useAction<{ id: string }>(app, 'createSpace')
   const [creating, setCreating] = useState(false)
@@ -86,7 +90,9 @@ export function SpacesPage() {
   const [description, setDescription] = useState('')
   const [secret, setSecret] = useState(false)
   const [problem, setProblem] = useState('')
-  const items = spaces.items as unknown as Space[]
+  const all = spaces.items as unknown as Space[]
+  const starred = (s: Space) => !!me.user && !!s.favorites?.includes(me.user.id)
+  const items = all.filter((s) => (show === 'all' || starred(s)) && (!search.trim() || `${s.name} ${s.key}`.toLowerCase().includes(search.trim().toLowerCase())))
   const memberships = useCollection(app, 'members', { limit: 2000 }).items as unknown as Array<{ space: string; person: string }>
   const peopleOf = (s: Space) => [...new Set([...s.owners, ...memberships.filter((m) => m.space === s.id).map((m) => m.person)])]
   const submit = () =>
@@ -106,6 +112,9 @@ export function SpacesPage() {
     <Page
       title={t('spaces')}
       onRefresh={spaces.refresh}
+      views={[{ value: 'all', label: t('all') }, { value: 'favorites', label: t('favorites') }]}
+      view={show}
+      onViewChange={(v) => setShow(v as 'all' | 'favorites')}
       actions={
         <>
           {admin ? <Button variant="ghost" icon="upload" onPress={() => navigate('/import')}>{t('jiraImport')}</Button> : null}
@@ -113,10 +122,12 @@ export function SpacesPage() {
         </>
       }
     >
-      {!spaces.loading && !items.length ? <EmptyState icon="folder" title={t('noSpaces')} description={t('noSpacesText')} /> : null}
+      {all.length > 6 ? <FilterBar search={search} searchPlaceholder={t('searchSpaces')} onSearchChange={setSearch} /> : null}
+      {!spaces.loading && !all.length ? <EmptyState icon="folder" title={t('noSpaces')} description={t('noSpacesText')} /> : null}
+      {all.length && !items.length ? <EmptyState icon={show === 'favorites' ? 'star' : 'search'} title={t(show === 'favorites' && !search ? 'noFavoriteSpaces' : 'nothingFound')} description={show === 'favorites' && !search ? t('noFavoriteSpacesText') : undefined} /> : null}
       <Grid columns={3} gap="md">
         {items.map((s) => (
-          <SpaceCard key={s.id} space={s} people={peopleOf(s)} onOpen={() => navigate(`/spaces/${s.id}`)} />
+          <SpaceCard key={s.id} space={s} people={peopleOf(s)} starred={starred(s)} onOpen={() => navigate(`/spaces/${s.id}`)} />
         ))}
       </Grid>
       <PrivateSpaces />

@@ -1,5 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
-import { CATEGORIES, ESTIMATE_KINDS, INTAKE_STATUSES, MODULE_STATUSES, RELATION_KINDS } from './shared/project'
+import { CATEGORIES, ESTIMATE_KINDS, INTAKE_STATUSES, MODULE_STATUSES, RELATION_KINDS, SPACE_COLORS, SPACE_ICONS } from './shared/project'
 
 export const spaces = defineCollection({
   label: 'Spaces',
@@ -21,6 +21,9 @@ export const spaces = defineCollection({
     intake: f.boolean({ label: 'People send requests to the space, which its members accept or decline' }),
     autoArchive: f.number({ integer: true, min: 1, max: 12, label: 'Months after which closed tasks are archived; empty: never' }),
     autoClose: f.number({ integer: true, min: 1, max: 12, label: 'Months without changes after which open tasks are cancelled; empty: never' }),
+    icon: f.enum(SPACE_ICONS, { label: 'Icon shown for the space; empty: a folder' }),
+    color: f.enum(SPACE_COLORS, { label: 'Colour behind the icon' }),
+    favorites: f.people({ label: 'Who keeps it among their favourites in the navigation' }),
   },
 })
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { rankBetween, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Stage, type Task, type TaskDetail, type TaskList } from '../shared/project'
+import { rankBetween, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList } from '../shared/project'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -856,6 +856,21 @@ describe('cycles', () => {
     await employee().collection('stickies').delete(note.id)
     await employee().collection('quickLinks').delete(link.id)
     expect(await employee().collection('stickies').get(note.id)).toBeNull()
+  })
+
+  it('[S57] each person keeps their own favourite spaces, and admins give a space an icon and a colour', async () => {
+    const s = await space(employee())
+    await employee().action('favoriteSpace', { id: s.id, on: true })
+    await colleague().action('favoriteSpace', { id: s.id, on: true })
+    await colleague().action('favoriteSpace', { id: s.id, on: false })
+    expect(((await employee().collection('spaces').get(s.id)) as unknown as Space).favorites).toEqual([EMPLOYEE])
+    await employee().action('updateSpace', { id: s.id, icon: 'code', color: 'teal' })
+    expect(await employee().collection('spaces').get(s.id)).toMatchObject({ icon: 'code', color: 'teal' })
+    expect(await failure(employee().action('updateSpace', { id: s.id, icon: 'not-an-icon' }))).toMatchObject({ status: 400 })
+    expect(await failure(colleague().action('updateSpace', { id: s.id, color: 'red' }))).toMatchObject({ code: 'forbidden' })
+    await employee().action('updateSpace', { id: s.id, icon: '', color: '' })
+    const cleared = (await employee().collection('spaces').get(s.id)) as unknown as Space
+    expect([cleared.icon ?? null, cleared.color ?? null]).toEqual([null, null])
   })
 
   it('[S53] people react to tasks and comments, tasks are copied, earlier descriptions come back, and tasks export as CSV or JSON', async () => {

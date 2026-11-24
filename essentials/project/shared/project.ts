@@ -127,7 +127,11 @@ export function mentionsIn(text: string): string[] {
 }
 
 export type FileRef = { id: string; name: string; size: number; contentType: string }
-export type Space = { id: string; version: number; name: string; key: string; description?: string | null; open?: boolean | null; archived?: boolean | null; owners: string[]; project?: string | null; estimates?: EstimateKind | null; cycles?: boolean | null; modules?: boolean | null; intake?: boolean | null; autoArchive?: number | null; autoClose?: number | null }
+export const SPACE_ICONS = ['folder', 'briefcase', 'code', 'globe', 'chart', 'users', 'star', 'sparkles', 'building', 'document', 'image', 'mail', 'map', 'gift', 'ticket', 'message', 'monitor', 'layers', 'home', 'plane'] as const
+export const SPACE_COLORS = ['gray', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'indigo', 'violet', 'pink'] as const
+export type SpaceIcon = (typeof SPACE_ICONS)[number]
+export type SpaceColor = (typeof SPACE_COLORS)[number]
+export type Space = { id: string; version: number; name: string; key: string; icon?: SpaceIcon | null; color?: SpaceColor | null; favorites?: string[] | null; description?: string | null; open?: boolean | null; archived?: boolean | null; owners: string[]; project?: string | null; estimates?: EstimateKind | null; cycles?: boolean | null; modules?: boolean | null; intake?: boolean | null; autoArchive?: number | null; autoClose?: number | null }
 export type Cycle = { id: string; version: number; createdBy?: string | null; space: string; name: string; description?: string | null; start?: string | null; end?: string | null; completedAt?: string | null; archived?: boolean | null; transferred?: boolean | null }
 export type Module = { id: string; version: number; createdBy?: string | null; space: string; name: string; description?: string | null; status: ModuleStatus; lead?: string | null; members?: string[] | null; start?: string | null; target?: string | null; archived?: boolean | null }
 export type ModuleSummary = { module: Module; progress: Progress }

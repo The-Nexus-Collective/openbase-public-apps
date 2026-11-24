@@ -1,8 +1,9 @@
-import { useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { mountApp, type AppNavigation } from '@openbase/app-sdk/ui'
+import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
+import { mountApp, type AppNavigation, type NavigationEvent, type NavItem } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import type { SavedView, Space } from '../shared/project'
 import { useT } from './i18n'
+import { attempt } from './project'
 import { ArchivesPage } from './pages/archives'
 import { DraftsPage } from './pages/drafts'
 import { CyclePage, CyclesPage, WorkspaceCyclesPage } from './pages/cycles'
@@ -19,26 +20,24 @@ import { SpacesPage } from './pages/spaces'
 import { TaskPage } from './pages/task'
 import { SpaceViewsPage, WorkspaceViewsPage } from './pages/views'
 
+let star: ((id: string, on: boolean) => void) | null = null
+
 function useNavigation(): AppNavigation {
   const { t } = useT()
   const spaces = useCollection(app, 'spaces', { where: { archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 200 }).items as unknown as Space[]
   const me = useMe(app).user?.id
+  const favorite = useAction(app, 'favoriteSpace')
+  star = (id, on) => void attempt(favorite.run({ id, on }), t)
   const favorites = (useReadAction<{ views: SavedView[] }>(app, 'listViews', me ? { favorites: true } : null, { collections: ['savedViews'] }).data?.views ?? [])
-  return {
-    sections: [
-      ...(favorites.length
-        ? [{ id: 'views', title: t('views'), collapsible: true, items: favorites.map((v) => ({ title: v.name, path: v.space ? `/spaces/${v.space}/views/${v.id}` : `/views/${v.id}`, icon: 'star', page: v.space ? '/spaces' : '/views' })) }]
-        : []),
-      {
-        id: 'spaces',
-        title: t('spaces'),
-        collapsible: true,
-        items: spaces.map((s) => ({
-          title: s.name,
-          path: `/spaces/${s.id}`,
-          icon: 'folder',
-          page: '/spaces',
-          ...(s.open ? {} : { marker: 'lock', markerLabel: t('privateMark') }),
+  const starred = spaces.filter((s) => !!me && s.favorites?.includes(me))
+  const item = (s: Space, where: string): NavItem => ({
+    title: s.name,
+    path: `/spaces/${s.id}`,
+    ...(s.icon ? { avatar: { color: s.color ?? 'blue', icon: s.icon } } : { icon: 'folder' }),
+    ...(s.open ? {} : { marker: 'lock', markerLabel: t('privateMark') }),
+    menu: [starred.includes(s) ? { id: 'unstar', label: t('unstarSpace'), icon: 'star-filled' } : { id: 'star', label: t('starSpace'), icon: 'star' }],
+    ...(where === 'spaces'
+      ? {
           children: [
             ...(s.cycles ? [{ title: t('cycles'), path: `/spaces/${s.id}/cycles`, icon: 'refresh' }] : []),
             ...(s.modules ? [{ title: t('modules'), path: `/spaces/${s.id}/modules`, icon: 'layers' }] : []),
@@ -46,10 +45,22 @@ function useNavigation(): AppNavigation {
             { title: t('archives'), path: `/spaces/${s.id}/archives`, icon: 'archive' },
             ...(s.intake ? [{ title: t('intake'), path: `/spaces/${s.id}/intake`, icon: 'inbox' }] : []),
           ],
-        })),
-      },
+        }
+      : {}),
+  })
+  const views = favorites.map((v) => ({ title: v.name, path: v.space ? `/spaces/${v.space}/views/${v.id}` : `/views/${v.id}`, icon: 'star', page: v.space ? '/spaces' : '/views' }))
+  return {
+    sections: [
+      ...(starred.length || views.length ? [{ id: 'favorites', title: t('favorites'), collapsible: true, items: [...starred.map((s) => item(s, 'favorites')), ...views] }] : []),
+      { id: 'spaces', title: t('spaces'), collapsible: true, items: spaces.map((s) => item(s, 'spaces')) },
     ],
   }
+}
+
+function onNavigation(e: NavigationEvent) {
+  if (e.type !== 'menu' || !star) return
+  const id = /^\/spaces\/([^/?]+)/.exec(e.path)?.[1]
+  if (id && (e.entry === 'star' || e.entry === 'unstar')) star(id, e.entry === 'star')
 }
 
 mountApp({
@@ -76,5 +87,6 @@ mountApp({
     '/tasks/:id': { title: 'Task', titles: { de: 'Aufgabe', pl: 'Zadanie', nb: 'Oppgave' }, component: TaskPage },
   },
   navigation: useNavigation,
+  onNavigation,
   surfaces: { 'project.panel': ProjectPanel },
 })

@@ -12,6 +12,10 @@ import {
   cycleStatus,
   DEFAULT_STAGES,
   ESTIMATE_KINDS,
+  SPACE_COLORS,
+  SPACE_ICONS,
+  type SpaceColor,
+  type SpaceIcon,
   GROUP_BYS,
   GROUP_STATES,
   INTAKE_STATUSES,
@@ -221,11 +225,13 @@ const updateSpace = defineAction(
   {
     description: 'Changes the name, the description, who sees a space (everyone in the workspace or only its members), whether it plans in cycles, groups work in modules, takes requests in intake, and after how many months closed tasks are archived and untouched open ones cancelled; for admins of the space',
     effect: 'write',
-    input: { id: f.string({ required: true }), name: f.string({ maxLength: 80 }), description: f.text({ maxLength: 2000 }), private: f.boolean(), cycles: f.boolean(), modules: f.boolean(), intake: f.boolean(), autoArchive: f.number({ integer: true, min: 0, max: 12, description: 'Months; 0: never' }), autoClose: f.number({ integer: true, min: 0, max: 12, description: 'Months; 0: never' }) },
+    input: { id: f.string({ required: true }), name: f.string({ maxLength: 80 }), description: f.text({ maxLength: 2000 }), private: f.boolean(), cycles: f.boolean(), modules: f.boolean(), intake: f.boolean(), autoArchive: f.number({ integer: true, min: 0, max: 12, description: 'Months; 0: never' }), autoClose: f.number({ integer: true, min: 0, max: 12, description: 'Months; 0: never' }), icon: f.string({ description: `One of ${SPACE_ICONS.join(', ')}; empty: none` }), color: f.string({ description: `One of ${SPACE_COLORS.join(', ')}; empty: none` }) },
   },
   async (input, ctx) => {
     const space = await spaceOf(ctx, input.id)
     await requireSpaceAdmin(ctx, space)
+    if (input.icon && !(SPACE_ICONS as readonly string[]).includes(input.icon)) throw invalid(`icon is one of ${SPACE_ICONS.join(', ')}`)
+    if (input.color && !(SPACE_COLORS as readonly string[]).includes(input.color)) throw invalid(`color is one of ${SPACE_COLORS.join(', ')}`)
     writable(space)
     const patch = {
       ...(input.name != null ? { name: trimmed(input.name, 'name') } : {}),
@@ -236,8 +242,20 @@ const updateSpace = defineAction(
       ...(input.intake != null ? { intake: input.intake || null } : {}),
       ...(input.autoArchive != null ? { autoArchive: input.autoArchive || null } : {}),
       ...(input.autoClose != null ? { autoClose: input.autoClose || null } : {}),
+      ...(input.icon != null ? { icon: (input.icon || null) as SpaceIcon | null } : {}),
+      ...(input.color != null ? { color: (input.color || null) as SpaceColor | null } : {}),
     }
     return ctx.db.collection('spaces').update(space.id, patch, { expectedVersion: space.version })
+  },
+)
+
+const favoriteSpace = defineAction(
+  app,
+  { description: 'Keeps a space among the person\'s favourites at the top of the navigation, or takes it out', effect: 'write', input: { id: f.string({ required: true }), on: f.boolean({ required: true }) } },
+  async (input, ctx) => {
+    const space = await spaceOf(ctx, input.id)
+    const rest = (space.favorites ?? []).filter((p) => p !== ctx.user.id)
+    return ctx.db.collection('spaces').update(space.id, { favorites: input.on ? [...rest, ctx.user.id] : rest.length ? rest : null })
   },
 )
 
@@ -1885,6 +1903,7 @@ export default createWorker(app, {
     ...jiraActions,
     createSpace,
     updateSpace,
+    favoriteSpace,
     attachSpace,
     archiveSpace,
     setMember,

@@ -68,8 +68,10 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const [analytics, setAnalytics] = useState(false)
   const open = useTask(openId)
   const exportTasks = useAction(app, 'exportTasks')
+  const favorite = useAction(app, 'favoriteSpace')
   const client = useClient(app)
   if (!space) return <Page title={t('space')}>{spaceRead.loading ? null : <EmptyState icon="search" title={t('notFound')} description={t('notFoundText')} />}</Page>
+  const starred = !!me && !!space.favorites?.includes(me)
   const d = view.display
   const f = view.filters
   const setDisplay = (patch: Partial<Display>) => setView((v) => ({ ...v, display: { ...v.display, ...patch } }))
@@ -183,10 +185,12 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
               ...(space.intake ? [{ id: 'intake', label: t('intake'), icon: 'inbox' as const }] : []),
               { id: 'export', label: t('exportTasks'), icon: 'download', items: [{ id: 'export:csv', label: 'CSV' }, { id: 'export:json', label: 'JSON' }] },
               { id: 'settings', label: t('settings'), icon: 'settings' },
+              starred ? { id: 'unstar', label: t('unstarSpace'), icon: 'star-filled' } : { id: 'star', label: t('starSpace'), icon: 'star' },
               { id: 'share', label: t('share'), icon: 'share', share: { path: `/spaces/${space.id}`, title: space.name } },
             ]}
             onSelect={(a) => {
               if (a.startsWith('export:')) void exportAs(a.slice(7) as 'csv' | 'json')
+              else if (a === 'star' || a === 'unstar') void attempt(favorite.run({ id: space.id, on: a === 'star' }), t)
               else if (a !== 'share') navigate(`/spaces/${space.id}/${a}`)
             }}
           />
