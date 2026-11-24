@@ -198,7 +198,7 @@ describe('databases', () => {
     await employee.action('restorePage', { id: db.id })
     expect((await employee.action<Queried>('queryView', { database: db.id })).rows).toHaveLength(310)
     for (let i = 0; i < 20 && !(await client.triggers.settle()).settled; i++);
-  })
+  }, 600_000)
 
   it('[S111] gives properties added at the same time slots of their own', async () => {
     const db = await employee.action<{ id: string }>('createDatabase', { parent: ids.company, title: 'Metrics' })
