@@ -5,7 +5,7 @@ import app from '../../openbase.app'
 import { Identity, type LockedProfile } from '../crypto/vault'
 import { VaultSession } from '../crypto/session'
 import { installSession, lockReason, lockSession, sessionGeneration } from '../session-state'
-import { MIN_MASTER_PASSWORD, masterStrength, type Strength } from '../strength'
+import { MIN_MASTER_PASSWORD, STRENGTH_TEXT, masterStrength } from '../strength'
 import { canCreate, unlockFailure } from '../screen'
 import { useT, type Key } from '../i18n'
 
@@ -17,7 +17,6 @@ const FACTS: Array<[Key, Key]> = [
   ['factDevice', 'factDeviceText'],
   ['factReset', 'factResetText'],
 ]
-const STRENGTH: Record<Strength['label'], Key> = { 'Too short': 'strengthTooShort', Weak: 'strengthWeak', Fair: 'strengthFair', Strong: 'strengthStrong' }
 
 type Profile = { data: LockedProfile | null | undefined; loading: boolean; error?: { message: string } | null }
 
@@ -78,7 +77,7 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
             <TextField label={t('masterPassword')} type="password" autoFocus value={password} onChange={(value) => { setWrong(false); setPassword(value) }} disabled={profile.loading} error={wrong ? t('wrongPassword') : undefined} description={existing ? undefined : t('masterHint', { n: MIN_MASTER_PASSWORD })} />
             {!existing && !!password && <Stack gap="xs">
               <Progress value={strength.score} max={3} tone={strength.tone} label={t('passwordStrength')} />
-              <Stack direction="horizontal" justify="between"><Text size="sm" tone={strength.tone}>{t(STRENGTH[strength.label])}</Text><Text size="sm" tone="muted">{t('characters', { n: [...password].length })}</Text></Stack>
+              <Stack direction="horizontal" justify="between"><Text size="sm" tone={strength.tone}>{t(STRENGTH_TEXT[strength.label])}</Text><Text size="sm" tone="muted">{t('characters', { n: [...password].length })}</Text></Stack>
             </Stack>}
           </Stack>
           {!existing && <TextField label={t('typeAgain')} type="password" value={confirmation} onChange={setConfirmation} disabled={busy} error={mismatch ? t('passwordsDiffer') : undefined} />}

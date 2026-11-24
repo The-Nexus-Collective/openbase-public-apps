@@ -1,6 +1,10 @@
+import type { Key } from './i18n'
+
 export const MIN_MASTER_PASSWORD = 14
 export const MIN_PASSWORD = 10
 export type Strength = { score: 0 | 1 | 2 | 3; label: 'Too short' | 'Weak' | 'Fair' | 'Strong'; tone: 'danger' | 'warning' | 'success' }
+
+export const STRENGTH_TEXT: Record<Strength['label'], Key> = { 'Too short': 'strengthTooShort', Weak: 'strengthWeak', Fair: 'strengthFair', Strong: 'strengthStrong' }
 
 const POOLS: Array<[RegExp, number]> = [[/[a-z]/, 26], [/[A-Z]/, 26], [/[0-9]/, 10], [/[^a-zA-Z0-9]/, 33]]
 const WORD_BITS = 10

@@ -2,7 +2,7 @@ import { afterEach, beforeAll, expect, it } from 'vitest'
 import type { ShellContext } from '@openbase/app-sdk/ui'
 import { Identity, VaultKey, type LockedProfile } from '../../src/crypto/vault'
 import { VaultSession } from '../../src/crypto/session'
-import { currentSession, installSession, lockReason, lockSession, sessionGeneration, shellChanged, subscribeSession } from '../../src/session-state'
+import { currentSession, installSession, lockReason, lockSession, sessionGeneration, shellChanged, subscribeSession, trustedKeys } from '../../src/session-state'
 const password = new TextEncoder().encode('shell lifecycle test password')
 let profile: LockedProfile
 const context = { locale: 'en', theme: 'light', user: { id: 'alice', role: 'member' }, env: 'live', secureInput: true, foreground: true } as ShellContext
@@ -63,4 +63,14 @@ it('shows no lock notice to the next person after the signed-in person changes',
   expect(currentSession()).toBeNull()
   expect(lockReason()).toBeNull()
   shellChanged(context)
+})
+it('forgets the owner keys the person checked when Vault locks or a new session starts', async () => {
+  await unlocked()
+  trustedKeys().set('bob', 'key')
+  lockSession()
+  expect(trustedKeys().size).toBe(0)
+  await unlocked()
+  trustedKeys().set('bob', 'key')
+  await unlocked()
+  expect(trustedKeys().has('bob')).toBe(false)
 })

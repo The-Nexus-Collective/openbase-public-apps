@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import sodium from 'libsodium-wrappers-sumo'
-import { Identity, VaultKey, VaultCryptoError, generatePassword, publicKeyFingerprint, MAX_ITEM_BYTES } from '../../src/crypto/vault'
+import { Identity, VaultKey, VaultCryptoError, publicKeyFingerprint, MAX_ITEM_BYTES } from '../../src/crypto/vault'
 
 const bytes = (s: string) => new TextEncoder().encode(s)
 const password = bytes('correct horse battery staple')
@@ -127,13 +127,6 @@ it('refuses master passwords outside the allowed length', async () => {
   expect(accented.profile.personId).toBe('alice')
   await expect(Identity.create('alice', new Uint8Array(1025).fill(97))).rejects.toThrow(/master password length/)
   await expect(Identity.unlock(alice.profile, 'alice', new Uint8Array(0))).rejects.toThrow(/master password length/)
-})
-it('generates bounded passwords using the secure generator', async () => {
-  const first = await generatePassword()
-  expect(first).toHaveLength(24)
-  expect(await generatePassword()).not.toBe(first)
-  await expect(generatePassword(15)).rejects.toThrow()
-  await expect(generatePassword(129)).rejects.toThrow()
 })
 it('fingerprints public keys consistently', async () => {
   expect(await publicKeyFingerprint(alice.identity.publicKey)).toMatch(/^[a-f0-9]{64}$/)

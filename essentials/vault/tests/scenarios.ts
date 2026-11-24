@@ -4,6 +4,7 @@ import { TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import type { RecordOf } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { Identity, VaultKey, type LockedProfile } from '../src/crypto/vault'
+import { readDeleted, readVersions, restoredPayload, restoredVersion } from '../src/recover'
 
 type Api = ReturnType<typeof createClient<typeof app.collections>>
 type Vault = RecordOf<typeof app.collections.vaults>
@@ -167,6 +168,25 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     await alice.action('deleteItem', { vault: shared.id, expectedVersion: shared.version, item: bin.id, expectedItemVersion: bin.version }); await refresh()
     binned = (await alice.action<{ items: Deleted[] }>('listDeletedItems', { vault: shared.id })).items.find((i) => i.id === bin.id)!
     await alice.action('deleteItem', { vault: shared.id, expectedVersion: shared.version, item: back.id, expectedItemVersion: back.version }); await refresh()
+  })
+  it('[S20] the web client restores a deleted item and an earlier version with its own recover code', async () => {
+    const keyId = crypto.randomUUID()
+    const first = (await bob.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId, keyVersion: 1, payload: envelope(key, { title: 'Printer', kind: 'login', username: 'admin', password: 'one', url: '', notes: '', sections: [{ title: 'Extra', collapsed: true, fields: [{ label: 'PIN', value: '1', concealed: true, kind: 'pin' }] }] }, keyId) })).results[1]; await refresh()
+    const second = (await bob.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId, keyVersion: 1, payload: envelope(key, { title: 'Printer', kind: 'login', username: 'admin', password: 'two', url: '', notes: '' }, keyId, 2), item: first.id, expectedItemVersion: 1 })).results[1]; await refresh()
+    await bob.action('deleteItem', { vault: shared.id, expectedVersion: shared.version, item: second.id, expectedItemVersion: second.version }); await refresh()
+    const gone = (await bob.action<{ items: Deleted[] }>('listDeletedItems', { vault: shared.id })).items.find((i) => i.id === second.id)!
+    expect(readDeleted(key, shared, shared.id, gone)).toMatchObject({ title: 'Printer', password: 'two' })
+    const back = (await bob.action<{ results: [Vault, Item] }>('restoreItem', { vault: shared.id, expectedVersion: shared.version, item: gone.id, keyId, expectedItemVersion: gone.version, payload: restoredPayload(key, shared, shared.id, gone) })).results[1]; await refresh()
+    const history = async (current: Item) => readVersions(() => key, shared, current, (await viewer.action<{ versions: Version[] }>('itemHistory', { vault: shared.id, item: current.id })).versions)
+    const before = await history(back)
+    expect(before.rows.map((r) => [r.version, r.current, r.contents.password, r.passwordChanged])).toEqual([[5, true, 'two', false], [2, false, 'two', true], [1, false, 'one', false]])
+    expect(before.unreadable).toBe(0)
+    const { versions } = await viewer.action<{ versions: Version[] }>('itemHistory', { vault: shared.id, item: back.id })
+    const oldest = versions.find((v) => v.version === 1)!
+    const restored = (await bob.action<{ results: [Vault, Item] }>('saveItem', { vault: shared.id, expectedVersion: shared.version, keyId, keyVersion: 1, payload: restoredVersion(key, key, shared, back, oldest), item: back.id, expectedItemVersion: back.version })).results[1]; await refresh()
+    const after = await history(restored)
+    expect(after.rows[0]).toMatchObject({ version: 6, current: true, passwordChanged: true, contents: { password: 'one', sections: [{ title: 'Extra', collapsed: true, fields: [{ label: 'PIN', value: '1', concealed: true, kind: 'pin' }] }] } })
+    await bob.action('deleteItem', { vault: shared.id, expectedVersion: shared.version, item: restored.id, expectedItemVersion: restored.version }); await refresh()
   })
   it('[S13] imports encrypted items in atomic batches and pages through them', { timeout: 90_000 }, async () => {
     const before = shared.version

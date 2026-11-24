@@ -258,20 +258,3 @@ export async function publicKeyFingerprint(publicKey: string): Promise<string> {
   await ready()
   return bytesToHex(blake2b(decode(publicKey, KEY_BYTES), { dkLen: 32 }))
 }
-export async function generatePassword(length = 24): Promise<string> {
-  await ready()
-  if (!Number.isSafeInteger(length) || length < 16 || length > 128) throw new VaultCryptoError('Password length must be 16–128')
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%*-_=+'
-  // Rejection sampling avoids modulo bias for this non-power-of-two alphabet.
-  const limit = 256 - (256 % alphabet.length)
-  let password = ''
-  while (password.length < length) {
-    const random = randomBytes(128)
-    for (const byte of random) {
-      if (byte < limit) password += alphabet[byte % alphabet.length]
-      if (password.length === length) break
-    }
-    wipe(random)
-  }
-  return password
-}

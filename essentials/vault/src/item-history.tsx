@@ -1,0 +1,98 @@
+import { useEffect, useState } from 'react'
+import { createClient } from '@openbase/app-sdk/client'
+import { Badge, Banner, Button, Card, Dialog, EmptyState, Progress, Stack, Text } from '@openbase/app-sdk/ui'
+import type { RecordOf } from '@openbase/app-sdk'
+import app from '../openbase.app'
+import { currentSession } from './session-state'
+import { readVersions, restoredVersion, type SavedVersion, type VersionRow } from './recover'
+import type { Contents } from './item'
+import type { T } from './i18n'
+
+type Vault = RecordOf<typeof app.collections.vaults>
+type Item = RecordOf<typeof app.collections.items>
+const api = createClient(app)
+const HIDDEN = '••••••••'
+
+function Value({ label, value, concealed, t, touch }: { label: string; value: string; concealed?: boolean; t: T; touch: () => void }) {
+  return <Stack direction="horizontal" justify="between" align="center">
+    <Stack gap="xs" grow><Text size="sm" tone="muted">{label}</Text><Text>{concealed ? HIDDEN : value}</Text></Stack>
+    <Button size="sm" icon="copy" copy={value} onPress={touch}>{t('copy')}</Button>
+  </Stack>
+}
+
+function Fields({ c, t, touch }: { c: Contents; t: T; touch: () => void }) {
+  return <Stack>
+    {c.username && <Value label={t('username')} value={c.username} t={t} touch={touch} />}
+    {c.password && <Value label={t('password')} value={c.password} concealed t={t} touch={touch} />}
+    {[...(c.url ? [{ label: t('website'), url: c.url }] : []), ...c.urls].filter((l) => l.url).map((l, i) => <Value key={`url-${i}`} label={l.label || t('website')} value={l.url} t={t} touch={touch} />)}
+    {c.sections.flatMap((s, i) => s.fields.filter((f) => f.value).map((f, j) => <Value key={`field-${i}-${j}`} label={[s.title, f.label].filter(Boolean).join(' · ') || t('details')} value={f.value} concealed={f.concealed} t={t} touch={touch} />))}
+    {c.notes && <Value label={t('notes')} value={c.notes} t={t} touch={touch} />}
+    {c.tags.length > 0 && <Stack gap="xs"><Text size="sm" tone="muted">{t('tags')}</Text><Text>{c.tags.join(', ')}</Text></Stack>}
+  </Stack>
+}
+
+export function ItemHistory({ vault, item, canEdit, onClose, onRestored, touch, t, locale, name }: {
+  vault: Vault | undefined
+  item: Item | null
+  canEdit: boolean
+  onClose: () => void
+  onRestored: (vault: Vault, record: Item) => void
+  touch: () => void
+  t: T
+  locale: string
+  name: (person: string) => string
+}) {
+  const [saved, setSaved] = useState<SavedVersion[]>([])
+  const [read, setRead] = useState<{ rows: VersionRow[]; unreadable: number } | null>(null)
+  const [open, setOpen] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [done, setDone] = useState(false)
+  useEffect(() => {
+    setRead(null); setOpen(null); setError('')
+    if (!vault || !item) { setDone(false); return }
+    let current = true
+    void api.action<{ versions: SavedVersion[] }>('itemHistory', { vault: vault.id, item: item.id }).then(({ versions }) => {
+      const session = currentSession()
+      if (!current || !session) return
+      setSaved(versions)
+      setRead(readVersions((n) => { try { return session.vault(vault.keyId, n) } catch { return null } }, vault, item, versions))
+    }).catch((e: unknown) => { if (current) setError(e instanceof Error ? e.message : t('somethingWrong')) })
+    return () => { current = false }
+  }, [vault?.id, item?.id, item?.version])
+  async function restore(version: number) {
+    const session = currentSession()
+    const from = saved.find((s) => s.version === version)
+    if (!session || !vault || !item || !from || busy) return
+    setBusy(true); setError(''); touch()
+    try {
+      const payload = restoredVersion(session.vault(vault.keyId, from.keyVersion), session.vault(vault.keyId, vault.keyVersion), vault, item, from)
+      const { results: [updated, record] } = await api.action<{ results: [Vault, Item] }>('saveItem', { vault: vault.id, expectedVersion: vault.version, keyId: item.keyId, keyVersion: vault.keyVersion, payload, item: item.id, expectedItemVersion: item.version })
+      setDone(true)
+      onRestored(updated, record)
+    } catch (e) { setError(e instanceof Error ? e.message : t('somethingWrong')) } finally { setBusy(false) }
+  }
+  const date = (at: string) => new Date(at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  return <Dialog open={!!item} title={t('itemHistory')} description={read?.rows[0]?.contents.title} size="lg" onClose={() => { setDone(false); onClose() }}>
+    <Stack gap="lg">
+      {error && <Banner tone="danger">{error}</Banner>}
+      {done && <Banner tone="success">{t('restoredVersion')}</Banner>}
+      {!read && !error && <Progress label={t('loading')} />}
+      {read && !read.rows.length && <EmptyState icon="history" title={t('noVersions')} />}
+      {read?.rows.map((row) => <Card key={row.version}><Stack gap="sm">
+        <Stack direction="horizontal" justify="between" align="start" wrap>
+          <Stack gap="xs"><Text weight="semibold">{date(row.at)}</Text><Text size="sm" tone="muted">{t('savedBy', { name: row.actor ? name(row.actor) : t('someone') })}</Text></Stack>
+          <Stack direction="horizontal" gap="xs">{row.current && <Badge tone="info">{t('current')}</Badge>}{row.passwordChanged && <Badge tone="warning">{t('passwordChanged')}</Badge>}</Stack>
+        </Stack>
+        <Text>{row.contents.title}</Text>
+        {[row.contents.username, row.contents.url].filter(Boolean).map((line, i) => <Text key={i} size="sm" tone="muted" truncate>{line}</Text>)}
+        {open === row.version && <Fields c={row.contents} t={t} touch={touch} />}
+        <Stack direction="horizontal" wrap>
+          <Button size="sm" icon={open === row.version ? 'eye-off' : 'eye'} onPress={() => { touch(); setOpen(open === row.version ? null : row.version) }}>{open === row.version ? t('hideFields') : t('showFields')}</Button>
+          {row.contents.password && <Button size="sm" icon="copy" copy={row.contents.password} onPress={touch}>{t('copyPassword')}</Button>}
+          {canEdit && !row.current && <Button size="sm" icon="restore" loading={busy} onPress={() => void restore(row.version)}>{t('restoreVersion')}</Button>}
+        </Stack>
+      </Stack></Card>)}
+      {!!read?.unreadable && <Text size="sm" tone="muted">{read.unreadable === 1 ? t('unreadableOne') : t('unreadableMany', { n: read.unreadable })}</Text>}
+      {read && !canEdit && <Text size="sm" tone="muted">{t('historyReadOnly')}</Text>}
+    </Stack>
+  </Dialog>
+}

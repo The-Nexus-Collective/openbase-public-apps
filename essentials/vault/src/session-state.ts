@@ -6,12 +6,14 @@ let generation = 0
 let locking = false
 let person: string | null = null
 let labels: Record<string, VaultLabel> = {}
+let trusted = new Map<string, string>()
 export type LockReason = 'idle' | 'away'
 let reason: LockReason | null = null
 const listeners = new Set<() => void>()
 export const sessionGeneration = () => generation
 export const currentSession = () => session && !session.locked ? session : null
 export const vaultLabels = () => labels
+export const trustedKeys = () => trusted
 export const lockReason = () => reason
 export function subscribeSession(listener: () => void): () => void { listeners.add(listener); return () => { listeners.delete(listener) } }
 export function lockSession(why?: LockReason): void {
@@ -22,6 +24,7 @@ export function lockSession(why?: LockReason): void {
   session = null
   old?.lock()
   labels = {}
+  trusted = new Map()
   locking = false
   generation++
   listeners.forEach((listener) => listener())
@@ -31,6 +34,7 @@ export function installSession(next: VaultSession): void {
   session = next
   reason = null
   labels = {}
+  trusted = new Map()
   generation++
   listeners.forEach((listener) => listener())
 }
