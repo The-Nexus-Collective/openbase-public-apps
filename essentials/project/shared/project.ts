@@ -9,7 +9,7 @@ export const MAX_STAGES = 20
 export const MAX_ASSIGNEES = 20
 export const OPEN: readonly Category[] = ['started', 'todo', 'backlog']
 export const TASK_GROUPS = ['active', 'backlog', 'closed', 'all'] as const
-export const GROUP_BYS = ['stage', 'priority', 'assignee', 'label', 'cycle', 'module', 'estimate', 'none'] as const
+export const GROUP_BYS = ['stage', 'priority', 'assignee', 'label', 'cycle', 'module', 'estimate', 'author', 'none'] as const
 export type GroupBy = (typeof GROUP_BYS)[number]
 export const ORDER_KEYS = ['rank', 'priority', 'createdAt', 'updatedAt', 'start', 'due'] as const
 export type OrderKey = (typeof ORDER_KEYS)[number]
@@ -195,6 +195,7 @@ export type Task = {
   archived?: boolean | null
   subscribers?: string[] | null
   author?: string | null
+  mentioned?: string[] | null
   intake?: IntakeStatus | null
   snoozedUntil?: string | null
   duplicateOf?: string | null

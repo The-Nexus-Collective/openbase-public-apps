@@ -747,6 +747,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
       onViewChange={scoped.onViewChange}
       actions={
         <>
+          <Menu size="sm" icon="chevron-down" tooltip={t('cycles')} variant="ghost" items={(others.data?.cycles ?? []).map((c) => ({ id: c.cycle.id, label: c.cycle.name, checked: c.cycle.id === cycle.id }))} onSelect={(c) => c !== cycle.id && navigate(`/cycles/${c}`)} />
           {status === 'upcoming' && !locked ? <Button size="sm" loading={start.loading} onPress={() => void attempt(start.run({ id: cycle.id }), t)}>{t('startNow')}</Button> : null}
           {status === 'active' && !locked ? <Button size="sm" variant="secondary" onPress={() => setCompleting(true)}>{t('completeCycle')}</Button> : null}
           {scoped.actions}

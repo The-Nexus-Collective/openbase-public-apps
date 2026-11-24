@@ -81,12 +81,12 @@ export type Scope = TaskGroup | 'archived' | ''
 export type Display = { layout: Layout; by: GroupBy; sub: GroupBy; order: OrderKey; direction: '' | 'asc' | 'desc'; empty: boolean; subtasks: boolean; props: Prop[]; scope: Scope }
 export type Multi = string | string[]
 export type Range = { from?: string; to?: string } | null
-export type Filters = { search: string; stage: Multi; state: Multi; assignee: Multi; author: Multi; priority: Multi; label: Multi; cycle: Multi; module: Multi; type: string; start: Range; due: Range; created: Range; updated: Range }
+export type Filters = { search: string; stage: Multi; state: Multi; assignee: Multi; author: Multi; mention: Multi; priority: Multi; label: Multi; cycle: Multi; module: Multi; type: string; start: Range; due: Range; created: Range; updated: Range }
 export const listOf = (v: Multi | null | undefined): string[] => (Array.isArray(v) ? v.filter(Boolean) : v ? [v] : [])
 export type ViewState = { display: Display; filters: Filters }
 
 export const DEFAULT_DISPLAY: Display = { layout: 'board', by: 'stage', sub: 'none', order: 'rank', direction: '', empty: true, subtasks: true, props: ['key', 'stage', 'assignees', 'priority', 'labels', 'estimate', 'due', 'updated'], scope: '' }
-export const NO_FILTERS: Filters = { search: '', stage: '', state: '', assignee: '', author: '', priority: '', label: '', cycle: '', module: '', type: '', start: null, due: null, created: null, updated: null }
+export const NO_FILTERS: Filters = { search: '', stage: '', state: '', assignee: '', author: '', mention: '', priority: '', label: '', cycle: '', module: '', type: '', start: null, due: null, created: null, updated: null }
 
 export function viewState(saved: Partial<ViewState> | null | undefined): ViewState {
   const display = { ...DEFAULT_DISPLAY, ...saved?.display }
@@ -106,6 +106,7 @@ export function taskQuery(space: string, v: ViewState): Record<string, unknown> 
     ...multi('state', listOf(f.state)),
     ...(listOf(f.assignee).includes(NONE) ? { unassigned: true } : multi('assignee', listOf(f.assignee))),
     ...multi('author', listOf(f.author)),
+    ...multi('mention', listOf(f.mention)),
     ...(listOf(f.priority).length ? { priority: listOf(f.priority).length === 1 ? Number(listOf(f.priority)[0]) : listOf(f.priority).map(Number) } : {}),
     ...multi('label', listOf(f.label)),
     ...multi('cycle', listOf(f.cycle)),

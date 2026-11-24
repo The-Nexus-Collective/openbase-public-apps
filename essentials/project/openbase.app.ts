@@ -210,6 +210,7 @@ export const tasks = defineCollection({
     archived: f.boolean({ label: 'Archived: off the board and the lists, still found by search' }),
     subscribers: f.people({ label: 'Who is told about changes' }),
     author: f.person({ label: 'Who created the task' }),
+    mentioned: f.people({ label: 'People mentioned in its description or comments' }),
     intake: f.enum(INTAKE_STATUSES, { label: 'A request in intake: pending, snoozed, declined or duplicate; empty: a task' }),
     snoozedUntil: f.date({ label: 'The day a snoozed request comes back' }),
     duplicateOf: f.ref('tasks', { onDelete: 'nullify', label: 'The task a request repeats' }),

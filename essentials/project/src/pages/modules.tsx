@@ -526,6 +526,7 @@ export function ModulePage({ params }: { params: Record<string, string> }) {
   const d = data.data
   const locked = !d || !!d.space.archived || !!d.module.archived
   const scoped = useScoped(d?.space, 'module', id, !locked)
+  const siblings = useCollection(app, 'modules', { where: { space: d?.space.id ?? '', archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 100 }).items as unknown as Module[]
   const actions = useModuleActions({ locked: !d || !!d.space.archived, onGone: () => d && navigate(`/spaces/${d.space.id}/modules`) })
   if (!d) {
     return (
@@ -560,6 +561,7 @@ export function ModulePage({ params }: { params: Record<string, string> }) {
       onViewChange={scoped.onViewChange}
       actions={
         <>
+          <Menu size="sm" icon="chevron-down" tooltip={t('modules')} variant="ghost" items={siblings.map((x) => ({ id: x.id, label: x.name, checked: x.id === m.id }))} onSelect={(x) => x !== m.id && navigate(`/modules/${x}`)} />
           {scoped.actions}
           <Button size="sm" variant="ghost" icon="layout" label={t('details')} onPress={() => setDetails(!details)} />
           <Menu size="sm" icon="more" tooltip={t('module')} variant="ghost" items={actions.menu(m)} onSelect={(a) => actions.select(m, a)} />

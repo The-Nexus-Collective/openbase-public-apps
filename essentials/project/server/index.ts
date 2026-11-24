@@ -195,6 +195,11 @@ function idList(value: unknown, name: string, max: number): string[] {
   return [...new Set(value as string[])]
 }
 
+async function peopleNamed(ctx: Ctx, text: string): Promise<string[]> {
+  const named = mentionsIn(text).slice(0, 50)
+  return named.length ? (await ctx.people.list({ ids: named, limit: 50 })).map((p) => p.id) : []
+}
+
 async function peopleIn(ctx: Ctx, value: unknown): Promise<string[]> {
   const people = idList(value, 'assignees', MAX_ASSIGNEES)
   if (!people.length) return people
@@ -989,6 +994,7 @@ const createTask = defineAction(
       if (parent.parent) throw conflict('A subtask cannot have subtasks of its own')
     }
     const me = ctx.user.id
+    const named = input.description ? await peopleNamed(ctx, input.description) : []
     const task = (await ranked(async () => ctx.db.collection('tasks').insert({
       space: space.id,
       title: trimmed(input.title, 'title'),
@@ -999,6 +1005,7 @@ const createTask = defineAction(
       subscribers: [...new Set([me, ...assignees])],
       author: me,
       ...(input.description ? { description: input.description } : {}),
+      ...(named.length ? { mentioned: named } : {}),
       ...(assignees.length ? { assignees } : {}),
       ...(input.start ? { start: input.start } : {}),
       ...(input.due ? { due: input.due } : {}),
@@ -1065,10 +1072,12 @@ const updateTask = defineAction(
     const type = clear.includes('type') ? null : input.type ? (await typeIn(ctx, space, input.type)).id : (task.type ?? null)
     if (input.values != null && !type) throw invalid('values need a type')
     const typed = type !== (task.type ?? null) || input.values != null ? { type, values: await valuesFor(ctx, type, task.values ?? {}, input.values) } : {}
+    const named = input.description != null ? await peopleNamed(ctx, input.description) : []
     const patch = {
       ...typed,
       ...(input.title != null ? { title: trimmed(input.title, 'title') } : {}),
       ...(clear.includes('description') ? { description: null } : input.description != null ? { description: input.description } : {}),
+      ...(named.some((p) => !(task.mentioned ?? []).includes(p)) ? { mentioned: [...new Set([...(task.mentioned ?? []), ...named])].slice(0, 200) } : {}),
       ...(assignees !== undefined ? { assignees: assignees?.length ? assignees : null } : {}),
       ...(added.some((p) => !(task.subscribers ?? []).includes(p)) ? { subscribers: [...new Set([...(task.subscribers ?? []), ...added])] } : {}),
       ...(input.priority != null ? { priority: input.priority } : {}),
@@ -1218,11 +1227,12 @@ const addComment = defineAction(
     const task = await taskOf(ctx, input.task)
     const space = await editable(ctx, task.space)
     const text = trimmed(input.text, 'text')
-    const named = mentionsIn(text).slice(0, 50)
-    const mentioned = named.length ? (await ctx.people.list({ ids: named, limit: 50 })).map((p) => p.id) : []
+    const mentioned = await peopleNamed(ctx, text)
     const comment = await ctx.db.collection('comments').insert({ task: task.id, author: ctx.user.id, text, ...(mentioned.length ? { mentions: mentioned } : {}), ...(ctx.user.agent ? { viaAgent: true } : {}) })
     const subscribers = [...new Set([...(task.subscribers ?? []), ctx.user.id, ...mentioned])].slice(0, 200)
-    if (subscribers.length !== (task.subscribers ?? []).length) await ctx.db.collection('tasks').update(task.id, { subscribers })
+    const mentions = [...new Set([...(task.mentioned ?? []), ...mentioned])].slice(0, 200)
+    const grown = { ...(subscribers.length !== (task.subscribers ?? []).length ? { subscribers } : {}), ...(mentions.length !== (task.mentioned ?? []).length ? { mentioned: mentions } : {}) }
+    if (Object.keys(grown).length) await ctx.db.collection('tasks').update(task.id, grown)
     const key = taskKey(space.key, task.number)
     await tell(ctx, task, key, mentioned, 'You were mentioned in a comment', 'mentioned')
     await tell(ctx, task, key, subscribers.filter((p) => !mentioned.includes(p)), 'New comment on a task', 'commented')
@@ -1757,6 +1767,7 @@ const FILTERS = {
   assignee: f.json({ description: 'A person id, or a list of them (assigned to any of)' }),
   unassigned: f.boolean(),
   author: f.json({ description: 'Who created the task: a person id or a list of them' }),
+  mention: f.json({ description: 'A person id, or a list of them: tasks that mention any of them in the description or a comment' }),
   priority: f.json({ description: '0–4, or a list of them (any of)' }),
   label: f.json({ description: 'Id of a label, or a list of them (any of)' }),
   cycle: f.json({ description: 'Id of a cycle, or a list of them (any of)' }),
@@ -1768,7 +1779,7 @@ const FILTERS = {
   direction: f.enum(['asc', 'desc'] as const, { description: 'Reverses the usual direction of orderBy when it differs' }),
 }
 
-type FilterInput = { group?: TaskGroup | null; stage?: unknown; state?: unknown; title?: string | null; dueFrom?: string | null; dueBy?: string | null; startFrom?: string | null; startBy?: string | null; createdFrom?: string | null; createdUntil?: string | null; updatedFrom?: string | null; updatedUntil?: string | null; dated?: boolean | null; assignee?: unknown; unassigned?: boolean | null; author?: unknown; priority?: unknown; label?: unknown; cycle?: unknown; module?: unknown; type?: string | null; topLevel?: boolean | null; archived?: boolean | null }
+type FilterInput = { group?: TaskGroup | null; stage?: unknown; state?: unknown; title?: string | null; dueFrom?: string | null; dueBy?: string | null; startFrom?: string | null; startBy?: string | null; createdFrom?: string | null; createdUntil?: string | null; updatedFrom?: string | null; updatedUntil?: string | null; dated?: boolean | null; assignee?: unknown; unassigned?: boolean | null; author?: unknown; mention?: unknown; priority?: unknown; label?: unknown; cycle?: unknown; module?: unknown; type?: string | null; topLevel?: boolean | null; archived?: boolean | null }
 
 function anyOf(value: unknown, name: string, check: (v: unknown) => boolean): unknown[] {
   if (value == null || value === '') return []
@@ -1809,6 +1820,7 @@ function taskWhere(space: Space | null, input: FilterInput): Where {
     ...(input.dated ? { or: [{ start: { empty: false } }, { due: { empty: false } }] } : {}),
     ...(input.unassigned ? { assignees: { empty: true } } : pick('assignees', anyOf(input.assignee, 'assignee', isId))),
     ...pick('author', anyOf(input.author, 'author', isId)),
+    ...pick('mentioned', anyOf(input.mention, 'mention', isId)),
     ...(priorities.length === 1 ? { priority: priorities[0] as number } : priorities.length ? { priority: { in: priorities as number[] } } : {}),
     ...pick('labels', anyOf(input.label, 'label', isId)),
     ...pick('cycle', anyOf(input.cycle, 'cycle', isId)),
@@ -1868,12 +1880,13 @@ async function groupsOf(ctx: Ctx, space: Space, by: GroupBy, where: Where, state
     return [...modules.map((m) => ({ id: m.id, name: m.name, where: { modules: m.id } })), none('', { modules: { empty: true } })]
   }
   const sample = (await ctx.db.collection('tasks').list({ where, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 500 })) as unknown as Task[]
-  if (by === 'assignee') {
+  if (by === 'assignee' || by === 'author') {
     const members = ((await ctx.db.collection('members').list({ where: { space: space.id }, limit: 200 })) as unknown as Member[]).map((m) => m.person)
-    const ids = [...new Set([...members, ...sample.flatMap((t) => t.assignees ?? [])])].slice(0, GROUPS)
+    const ids = [...new Set([...members, ...sample.flatMap((t) => (by === 'author' ? (t.author ? [t.author] : []) : (t.assignees ?? [])))])].slice(0, GROUPS)
     const people = new Map<string, string>()
     for (let i = 0; i < ids.length; i += 50) for (const p of await ctx.people.list({ ids: ids.slice(i, i + 50), limit: 50 })) people.set(p.id, p.name)
-    return [...ids.filter((id) => people.has(id)).sort((a, b) => people.get(a)!.localeCompare(people.get(b)!)).map((id) => ({ id, name: people.get(id)!, where: { assignees: id } })), none('', { assignees: { empty: true } })]
+    const field = by === 'author' ? 'author' : 'assignees'
+    return [...ids.filter((id) => people.has(id)).sort((a, b) => people.get(a)!.localeCompare(people.get(b)!)).map((id) => ({ id, name: people.get(id)!, where: { [field]: id } })), none('', by === 'author' ? { author: null } : { assignees: { empty: true } })]
   }
   const used = new Set(sample.flatMap((t) => t.labels ?? []))
   const labels = ((await ctx.db.collection('labels').list({ orderBy: { field: 'name', direction: 'asc' }, limit: 500 })) as unknown as Label[]).filter((l) => used.has(l.id)).slice(0, GROUPS)
@@ -1985,7 +1998,7 @@ const workspaceAnalytics = defineAction(
 const board = defineAction(
   app,
   {
-    description: `Tasks of a space in groups: by stage (the default), priority, assignee, label, cycle, estimate or none, each with its first tasks (${COLUMN} unless limit says fewer) and how many it has, optionally split into lanes by a second field. Takes the filters of listTasks. Without group it leaves out backlog stages and tasks closed more than ${BOARD_DAYS} days ago; archived tasks are left out unless asked for`,
+    description: `Tasks of a space in groups: by stage (the default), priority, assignee, label, cycle, module, estimate, author or none, each with its first tasks (${COLUMN} unless limit says fewer) and how many it has, optionally split into lanes by a second field. Takes the filters of listTasks. Without group it leaves out backlog stages and tasks closed more than ${BOARD_DAYS} days ago; archived tasks are left out unless asked for`,
     effect: 'read',
     input: {
       space: f.string({ required: true }),

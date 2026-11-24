@@ -1341,3 +1341,33 @@ describe('spaces in the navigation and the spaces list', () => {
     expect(((await employee().collection('spaces').get(other.id)) as unknown as Space).favorites).toEqual([EMPLOYEE])
   })
 })
+
+describe('Plane parity', () => {
+  it('[S120] the board groups tasks by who created them, in lanes too, and the archive groups archived tasks the same way', async () => {
+    const s = await space(employee())
+    await employee().action('setMember', { space: s.id, person: COLLEAGUE, role: 'member' })
+    await task(employee(), { space: s.id, title: 'Mine', priority: 2 })
+    const theirs = await task(colleague(), { space: s.id, title: 'Theirs', priority: 4, stage: stageNamed(s, 'Done').id })
+    const grouped = async (input: Record<string, unknown>) => (await employee().action('board', { space: s.id, ...input })) as Board
+    const names = (b: Board) => Object.fromEntries(b.columns.map((c) => [c.name || c.id, c.tasks.map((x) => x.task.title)]))
+    expect(names(await grouped({ by: 'author' }))).toEqual({ [TEST_PEOPLE.employee.name]: ['Mine'], [TEST_PEOPLE.colleague.name]: ['Theirs'] })
+    const lanes = await grouped({ by: 'priority', sub: 'author' })
+    expect(Object.fromEntries(lanes.lanes!.map((l) => [l.name, l.columns.map((c) => c.id)]))).toEqual({ [TEST_PEOPLE.colleague.name]: ['4'], [TEST_PEOPLE.employee.name]: ['2'] })
+    await employee().action('archiveTask', { id: theirs.id, archived: true })
+    expect(names(await grouped({ by: 'author', archived: true, group: 'all' }))).toEqual({ [TEST_PEOPLE.colleague.name]: ['Theirs'] })
+  })
+
+  it('[S121] tasks are found by whom they mention, in the description from creation or a change and in comments', async () => {
+    const s = await space(employee())
+    const at = (id: string, name: string) => `@[${name}](person:${id})`
+    await task(employee(), { space: s.id, title: 'Asked at once', description: `Please ${at(COLLEAGUE, TEST_PEOPLE.colleague.name)}` })
+    const later = await task(employee(), { space: s.id, title: 'Asked later' })
+    await employee().action('updateTask', { id: later.id, description: `Now ${at(MEMBER, TEST_PEOPLE.member.name)}` })
+    const talked = await task(employee(), { space: s.id, title: 'Talked about' })
+    await employee().action('addComment', { task: talked.id, text: `Look ${at(COLLEAGUE, TEST_PEOPLE.colleague.name)}` })
+    await task(employee(), { space: s.id, title: 'Quiet' })
+    const found = async (mention: unknown) => ((await employee().action('listTasks', { space: s.id, mention })) as TaskList).tasks.map((x) => x.task.title).sort()
+    expect(await found(COLLEAGUE)).toEqual(['Asked at once', 'Talked about'])
+    expect(await found([MEMBER, COLLEAGUE])).toEqual(['Asked at once', 'Asked later', 'Talked about'])
+  })
+})
