@@ -22,6 +22,10 @@ if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ] && [ -z "${OPENBASE_SIGN_MAC_PROFILE
   echo "signing Vault needs its provisioning profile in OPENBASE_SIGN_MAC_PROFILE_VAULT" >&2
   exit 1
 fi
+if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ] && [ -z "${OPENBASE_SIGN_MAC_PROFILE_VAULT_AUTOFILL:-}" ]; then
+  echo "signing Vault needs the AutoFill extension's provisioning profile in OPENBASE_SIGN_MAC_PROFILE_VAULT_AUTOFILL" >&2
+  exit 1
+fi
 if [ -n "${OPENBASE_SIGN_MAC_NOTARY_PROFILE:-}" ] && [ -z "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
   echo "notarizing needs OPENBASE_SIGN_MAC_IDENTITY" >&2
   exit 1
@@ -44,28 +48,46 @@ lipo -create -output "$universal/libvault_engine.a" \
   "$bin/aarch64-apple-darwin/release/libvault_engine.a" "$bin/x86_64-apple-darwin/release/libvault_engine.a"
 (cd "$engine" && cargo run --locked --release --features bindgen --bin uniffi-bindgen -- generate \
   --library "$bin/aarch64-apple-darwin/release/libvault_engine.dylib" --language swift --out-dir "$work")
-mkdir -p "$here/macos/Sources/Vault/Engine"
 cp "$work/vault_engineFFI.h" "$here/macos/Sources/vault_engineFFI/"
-cp "$work/vault_engine.swift" "$here/macos/Sources/Vault/Engine/"
+for target in Vault VaultAutoFill; do
+  mkdir -p "$here/macos/Sources/$target/Engine"
+  cp "$work/vault_engine.swift" "$here/macos/Sources/$target/Engine/"
+done
 VAULT_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$here/macos"
-product="$(VAULT_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$here/macos" --show-bin-path)/Vault"
+products="$(VAULT_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$here/macos" --show-bin-path)"
 
 app="$stage/$name.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$product" "$app/Contents/MacOS/$name"
+appex="$app/Contents/PlugIns/VaultAutoFill.appex"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$appex/Contents/MacOS"
+cp "$products/Vault" "$app/Contents/MacOS/$name"
+cp "$products/VaultAutoFill" "$appex/Contents/MacOS/VaultAutoFill"
 sed -e "s/@NAME@/$name/g" -e "s/@BUNDLE@/$bundle/g" -e "s/@VERSION@/$version/g" \
   -e "s/@BUILD_SHA@/$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo local)/g" \
   "$here/packaging/macos/Info.plist.in" >"$app/Contents/Info.plist"
+sed -e "s/@NAME@/$name/g" -e "s/@BUNDLE@/$bundle/g" -e "s/@VERSION@/$version/g" \
+  "$here/packaging/macos/AutoFill-Info.plist.in" >"$appex/Contents/Info.plist"
+plutil -lint "$app/Contents/Info.plist" "$appex/Contents/Info.plist"
 "${PYTHON:-python3}" "$sdk/third-party.py" "$engine" vault-engine aarch64-apple-darwin >"$app/Contents/Resources/THIRD-PARTY-LICENSES.txt"
 
 if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
   team="$(security cms -D -i "$OPENBASE_SIGN_MAC_PROFILE_VAULT" | plutil -extract Entitlements.com\\.apple\\.developer\\.team-identifier raw -o - -)"
   cp "$OPENBASE_SIGN_MAC_PROFILE_VAULT" "$app/Contents/embedded.provisionprofile"
+  cp "$OPENBASE_SIGN_MAC_PROFILE_VAULT_AUTOFILL" "$appex/Contents/embedded.provisionprofile"
   sed -e "s/@TEAM@/$team/g" -e "s/@BUNDLE@/$bundle/g" "$here/macos/Vault.entitlements" >"$work/entitlements.plist"
+  sed -e "s/@TEAM@/$team/g" -e "s/@BUNDLE@/$bundle/g" "$here/macos/VaultAutoFill.entitlements" >"$work/autofill.plist"
+  codesign --force --options runtime --timestamp --entitlements "$work/autofill.plist" --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$appex"
   codesign --force --options runtime --timestamp --entitlements "$work/entitlements.plist" --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$app"
-  codesign --verify --strict --verbose=2 "$app"
+  codesign --verify --strict --deep --verbose=2 "$app"
+  "$here/packaging/macos/check.sh" "$app" "$bundle" "$team"
 else
+  cat >"$work/sandbox.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>com.apple.security.app-sandbox</key><true/></dict></plist>
+PLIST
+  codesign --force --sign - --entitlements "$work/sandbox.plist" "$appex"
   codesign --force --sign - "$app"
+  "$here/packaging/macos/check.sh" "$app" "$bundle"
 fi
 
 ln -s /Applications "$stage/Applications"

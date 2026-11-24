@@ -24,5 +24,18 @@ let package = Package(
                 .linkedFramework("AuthenticationServices"),
             ]
         ),
+        .executableTarget(
+            name: "VaultAutoFill",
+            dependencies: ["vault_engineFFI"],
+            path: "Sources/VaultAutoFill",
+            linkerSettings: [
+                .unsafeFlags(["-L", engineLib, "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"]),
+                .linkedFramework("Security"),
+                .linkedFramework("SystemConfiguration"),
+                .linkedFramework("CoreFoundation"),
+                .linkedFramework("LocalAuthentication"),
+                .linkedFramework("AuthenticationServices"),
+            ]
+        ),
     ]
 )

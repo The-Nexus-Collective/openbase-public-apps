@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+app="${1:?Vault.app}"
+bundle="${2:?bundle id}"
+team="${3:-}"
+appex="$app/Contents/PlugIns/VaultAutoFill.appex"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+fail() {
+  echo "check: $*" >&2
+  exit 1
+}
+
+value() {
+  /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null || true
+}
+
+test -x "$app/Contents/MacOS/$(value "$app/Contents/Info.plist" CFBundleExecutable)" || fail "the app has no executable"
+test -d "$appex" || fail "the app has no PlugIns/VaultAutoFill.appex"
+test -x "$appex/Contents/MacOS/VaultAutoFill" || fail "the extension has no executable"
+info="$appex/Contents/Info.plist"
+[ "$(value "$info" CFBundleIdentifier)" = "$bundle.autofill" ] || fail "the extension's bundle id is not $bundle.autofill"
+[ "$(value "$info" CFBundlePackageType)" = "XPC!" ] || fail "the extension is not an XPC! bundle"
+[ "$(value "$info" NSExtension:NSExtensionPointIdentifier)" = com.apple.authentication-services-credential-provider-ui ] ||
+  fail "the extension point is not the credential provider"
+[ "$(value "$info" NSExtension:NSExtensionAttributes:ASCredentialProviderExtensionCapabilities:ProvidesPasswords)" = true ] ||
+  fail "the extension does not provide passwords"
+[ "$(value "$info" NSExtension:NSExtensionAttributes:ASCredentialProviderExtensionCapabilities:ProvidesOneTimeCodes)" = true ] ||
+  fail "the extension does not provide one-time codes"
+archs="$(lipo -archs "$appex/Contents/MacOS/VaultAutoFill")"
+[[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "the extension is not universal ($archs)"
+
+codesign --verify --strict --deep "$app" || fail "the signature does not verify"
+for b in "$appex" "$app"; do
+  plist="$work/$(basename "$b").plist"
+  codesign -d --entitlements - --xml "$b" >"$plist" 2>/dev/null || : >"$plist"
+  [ -s "$plist" ] || plutil -create xml1 "$plist"
+done
+ext="$work/VaultAutoFill.appex.plist"
+main="$work/$(basename "$app").plist"
+[ "$(value "$ext" com.apple.security.app-sandbox)" = true ] || fail "the extension is not sandboxed"
+[ -z "$(value "$ext" com.apple.security.network.client)" ] || fail "the extension may use the network"
+
+if [ -z "$team" ]; then
+  for f in "$ext" "$main"; do
+    for key in keychain-access-groups com.apple.security.application-groups com.apple.developer.authentication-services.autofill-credential-provider; do
+      [ -z "$(value "$f" "$key")" ] || fail "an unsigned build carries the restricted entitlement $key"
+    done
+  done
+  echo "check: unsigned Vault.app with VaultAutoFill.appex is well formed"
+  exit 0
+fi
+
+for b in "$appex" "$app"; do
+  test -f "$b/Contents/embedded.provisionprofile" || fail "$(basename "$b") has no embedded provisioning profile"
+done
+expect() {
+  [ "$(value "$1" "$2")" = "$3" ] || fail "$(basename "$1" .plist) has $2 = '$(value "$1" "$2")', expected '$3'"
+}
+expect "$ext" com.apple.application-identifier "$team.$bundle.autofill"
+expect "$main" com.apple.application-identifier "$team.$bundle"
+for f in "$ext" "$main"; do
+  expect "$f" com.apple.developer.team-identifier "$team"
+  expect "$f" com.apple.developer.authentication-services.autofill-credential-provider true
+  expect "$f" com.apple.security.application-groups:0 group.one.openbase.vault
+  expect "$f" keychain-access-groups:0 "$team.$bundle"
+done
+echo "check: signed Vault.app and VaultAutoFill.appex carry the AutoFill, app group and keychain entitlements"
