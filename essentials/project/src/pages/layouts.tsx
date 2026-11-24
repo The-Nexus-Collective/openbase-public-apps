@@ -338,6 +338,8 @@ export function TimelineLayout({ ctx }: { ctx: Context }) {
     if (by === 'module') return ctx.modules.find((m) => m.id === task.modules?.[0])?.name ?? t('noModule')
     return undefined
   }
+  const stageOrder = new Map(ctx.stages.map((s, i) => [s.id, i]))
+  const rank = (task: Task): number => (ctx.display.by === 'stage' ? (stageOrder.get(task.stage) ?? stageOrder.size) : ctx.display.by === 'priority' ? -task.priority : 0)
   return (
     <Timeline
       label={ctx.space.name}
@@ -346,7 +348,7 @@ export function TimelineLayout({ ctx }: { ctx: Context }) {
       onScaleChange={setScale}
       editable={!ctx.space.archived}
       activeRow={ctx.openId ?? undefined}
-      rows={(list.data?.tasks ?? []).map(({ task, key }) => ({ id: task.id, title: task.title, caption: key, start: task.start ?? undefined, end: task.due ?? undefined, tone: CATEGORY_TONES[task.state], person: task.assignees?.[0], group: group(task) }))}
+      rows={[...(list.data?.tasks ?? [])].sort((a, b) => rank(a.task) - rank(b.task)).map(({ task, key }) => ({ id: task.id, title: task.title, caption: key, start: task.start ?? undefined, end: task.due ?? undefined, tone: CATEGORY_TONES[task.state], person: task.assignees?.[0], group: group(task) }))}
       onRowPress={ctx.onOpen}
       onMove={({ id, start, end }) => void attempt(update.run({ id, start, due: end }), t)}
     />
