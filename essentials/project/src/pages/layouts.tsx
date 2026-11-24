@@ -207,6 +207,8 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
   const { columns, row } = useRows(ctx)
   const edits = useRowEdits(ctx)
   const chips = useChips(ctx)
+  const create = useAction(app, 'createTask')
+  const add = (patch: Record<string, unknown>) => (ctx.space.archived ? undefined : (title: string) => void attempt(create.run({ space: ctx.space.id, title, ...patch }), t))
   const [collapsed, setCollapsed] = useState<string[]>([])
   const touches = (change: { record?: Record<string, unknown> }) => !change.record || change.record.space === ctx.space.id
   const list = useReadAction<TaskList>(app, 'listTasks', grouped ? null : { ...ctx.query, limit, offset: spreadsheet ? (page - 1) * PAGE : 0 }, { collections: ['tasks'], touches })
@@ -228,8 +230,8 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
       {...extra}
     />
   )
-  const rows = (tasks: KeyedTask[]) => (
-    <List>
+  const rows = (tasks: KeyedTask[], onAdd?: (title: string) => void) => (
+    <List addLabel={t('addTask')} onAdd={onAdd}>
       {tasks.map(({ task, key }) => (
         <ListItem
           key={task.id}
@@ -249,7 +251,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
     if (!list.data.tasks.length) return <EmptyState icon="check" title={t('noTasks')} />
     return (
       <Stack gap="md">
-        {rows(list.data.tasks)}
+        {rows(list.data.tasks, add({}))}
         {list.data.total > list.data.tasks.length ? (
           <Button variant="ghost" onPress={() => setPage(page + 1)}>
             {t('showMore')}
@@ -272,7 +274,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
           onToggle={(open) => setCollapsed((cur) => (open ? cur.filter((id) => id !== c.id) : [...cur, c.id]))}
           actions={c.total > c.tasks.length ? <Button size="sm" variant="ghost" onPress={() => ctx.onShowGroup(d.by, c.id)}>{t('showAll')}</Button> : null}
         >
-          {c.tasks.length > 0 && rows(c.tasks)}
+          {(c.tasks.length > 0 || !ctx.space.archived) && rows(c.tasks, add(groupPatch(d.by, c.id)))}
         </Disclosure>
       ))}
     </Stack>
