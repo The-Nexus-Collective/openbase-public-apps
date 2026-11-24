@@ -5,6 +5,7 @@ import app from '../../openbase.app'
 import { CATEGORIES, ESTIMATE_PRESETS, MAX_ESTIMATES, SPACE_COLORS, SPACE_ICONS, type Category, type SpaceColor, type Estimate, type EstimateKind, type Member, type Space, type Stage, type TaskList } from '../../shared/project'
 import { useT, type Key } from '../i18n'
 import { attempt, CATEGORY_KEYS, stageOptions } from '../project'
+import { Templates } from './templates'
 import { TaskTypes } from './types'
 
 const SWATCHES: Record<SpaceColor, string> = { gray: '#6b7280', red: '#ef4444', orange: '#f97316', amber: '#f59e0b', green: '#22c55e', teal: '#14b8a6', blue: '#3b82f6', indigo: '#6366f1', violet: '#8b5cf6', pink: '#ec4899' }
@@ -244,6 +245,7 @@ export function SpaceSettingsPage({ params }: { params: Record<string, string> }
       {admin && !space.archived ? <Stages space={space.id} stages={stages} /> : null}
       {admin && !space.archived ? <Estimates space={space} /> : null}
       {admin && !space.archived ? <TaskTypes space={space.id} /> : null}
+      {admin && !space.archived ? <Templates space={space.id} /> : null}
       <Members space={space.id} owners={space.owners} admin={admin} />
     </Page>
   )

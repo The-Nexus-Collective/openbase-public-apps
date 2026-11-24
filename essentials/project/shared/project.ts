@@ -159,6 +159,8 @@ export type FieldOption = { id: string; label: string }
 export type TaskType = { id: string; version: number; space: string; name: string; icon?: SpaceIcon | null; description?: string | null; position: number }
 export type TaskField = { id: string; version: number; space: string; taskType: string; name: string; kind: FieldKind; options?: FieldOption[] | null; position: number }
 export type FieldValue = string | string[]
+export const MAX_TEMPLATES = 50
+export type TaskTemplate = { id: string; version: number; space: string; name: string; title?: string | null; description?: string | null; type?: string | null; priority?: number | null; labels?: string[] | null; assignees?: string[] | null; values?: Record<string, FieldValue> | null }
 export type Task = {
   id: string
   version: number

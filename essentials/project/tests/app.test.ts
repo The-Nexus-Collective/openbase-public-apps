@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { rankBetween, type TaskField, type TaskType, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList, type Analytics } from '../shared/project'
+import { rankBetween, type TaskTemplate, type TaskField, type TaskType, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList, type Analytics } from '../shared/project'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -945,6 +945,23 @@ describe('cycles', () => {
     await employee().action('removeTaskType', { id: bug.id })
     expect(await employee().collection('taskTypes').get(bug.id)).toBeNull()
     expect(await employee().collection('taskFields').get(severity.id)).toBeNull()
+  })
+
+  it('[S62] admins keep task templates with a type and its property values, checked like a task', async () => {
+    const s = await space(employee())
+    const bug = (await employee().action('addTaskType', { space: s.id, name: 'Bug' })) as unknown as TaskType
+    const severity = (await employee().action('addTaskField', { taskType: bug.id, name: 'Severity', kind: 'select', options: ['Low', 'High'] })) as unknown as TaskField
+    const high = severity.options!.find((o) => o.label === 'High')!.id
+    expect(await failure(colleague().action('saveTemplate', { space: s.id, name: 'Mine' }))).toMatchObject({ code: 'forbidden' })
+    expect(await failure(employee().action('saveTemplate', { space: s.id, name: 'Loose', values: { [severity.id]: high } }))).toMatchObject({ status: 400 })
+    expect(await failure(employee().action('saveTemplate', { space: s.id, name: 'Wrong', type: bug.id, values: { [severity.id]: 'nope' } }))).toMatchObject({ status: 400 })
+    const made = (await employee().action('saveTemplate', { space: s.id, name: 'Bug report', title: 'Bug: ', type: bug.id, priority: 3, assignees: [COLLEAGUE], values: { [severity.id]: high } })) as unknown as TaskTemplate
+    expect(made).toMatchObject({ name: 'Bug report', title: 'Bug: ', type: bug.id, priority: 3, assignees: [COLLEAGUE], values: { [severity.id]: high } })
+    const changed = (await employee().action('saveTemplate', { space: s.id, id: made.id, name: 'Crash report', type: bug.id })) as unknown as TaskTemplate
+    expect([changed.name, changed.title ?? null, changed.values ?? null]).toEqual(['Crash report', null, null])
+    expect((await colleague().collection('taskTemplates').list({ where: { space: s.id } })).length).toBe(1)
+    await employee().action('removeTemplate', { id: made.id })
+    expect(await employee().collection('taskTemplates').get(made.id)).toBeNull()
   })
 
   it('[S53] people react to tasks and comments, tasks are copied, earlier descriptions come back, and tasks export as CSV or JSON', async () => {

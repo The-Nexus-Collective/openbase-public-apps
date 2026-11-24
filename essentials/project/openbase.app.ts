@@ -117,6 +117,24 @@ export const taskFields = defineCollection({
   },
 })
 
+export const taskTemplates = defineCollection({
+  label: 'Task templates',
+  classification: 'internal',
+  access: { read: ['app'], write: ['app'], inherit: ['space'] },
+  unique: [['space', 'name']],
+  fields: {
+    space: f.ref('spaces', { required: true, label: 'Space' }),
+    name: f.string({ required: true, maxLength: 60, label: 'Name of the template, e.g. Bug report' }),
+    title: f.string({ maxLength: 300, label: 'Title the new task starts with' }),
+    description: f.text({ maxLength: 50000, label: 'Description the new task starts with, Markdown' }),
+    type: f.ref('taskTypes', { onDelete: 'nullify', label: 'Work item type of the new task' }),
+    priority: f.number({ integer: true, min: 0, max: 4, label: 'Priority of the new task' }),
+    labels: f.json({ label: 'Label ids of the new task' }),
+    assignees: f.people({ label: 'Who the new task is assigned to' }),
+    values: f.json({ label: 'Custom property values of the new task, by property id' }),
+  },
+})
+
 export const estimates = defineCollection({
   label: 'Estimate values',
   classification: 'internal',
@@ -396,5 +414,5 @@ export default defineApp({
   surfaces: { 'project.panel': { title: 'Tasks' } },
   services: ['http'],
   roles: {},
-  collections: { spaces, members, stages, taskTypes, taskFields, cycles, modules, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, quickLinks, stickies, recents, jiraSites, jiraImports, jiraPeople, jiraFiles },
+  collections: { spaces, members, stages, taskTypes, taskFields, taskTemplates, cycles, modules, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, quickLinks, stickies, recents, jiraSites, jiraImports, jiraPeople, jiraFiles },
 })

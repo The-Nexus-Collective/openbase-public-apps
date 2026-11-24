@@ -18,6 +18,8 @@ import {
   MAX_FIELDS,
   MAX_OPTIONS,
   MAX_TYPES,
+  MAX_TEMPLATES,
+  type TaskTemplate,
   type FieldOption,
   type FieldValue,
   type TaskField,
@@ -679,6 +681,63 @@ const removeTaskField = defineAction(
     if (!field) throw notFound('property')
     await adminOfType(ctx, field.taskType)
     await ctx.db.collection('taskFields').delete(field.id)
+    return { deleted: true }
+  },
+)
+
+const saveTemplate = defineAction(
+  app,
+  {
+    description: `Adds a task template to a space or changes one (with id): a name and what a new task starts with (title, description, type, priority, labels, assignees, custom property values). Up to ${MAX_TEMPLATES} per space; for admins of the space`,
+    effect: 'write',
+    input: {
+      space: f.string({ required: true }),
+      id: f.string({ description: 'The template to change; empty: a new one' }),
+      name: f.string({ required: true, maxLength: 60 }),
+      title: f.string({ maxLength: 300 }),
+      description: f.text({ maxLength: 50000 }),
+      type: f.string({ description: 'Id of a work item type of the space' }),
+      priority: f.number({ integer: true, min: 0, max: 4 }),
+      labels: f.json({ description: 'Ids of labels' }),
+      assignees: f.json({ description: 'Person ids' }),
+      values: f.json({ description: 'Custom property values by property id' }),
+    },
+  },
+  async (input, ctx) => {
+    const space = await spaceOf(ctx, input.space)
+    await requireSpaceAdmin(ctx, space)
+    writable(space)
+    const type = input.type ? (await typeIn(ctx, space, input.type)).id : null
+    if (input.values != null && !type) throw invalid('values need a type')
+    const fields = {
+      name: trimmed(input.name, 'name'),
+      title: input.title?.trim() ? input.title : null,
+      description: input.description || null,
+      type,
+      priority: input.priority || null,
+      labels: input.labels != null && idList(input.labels, 'labels', 100).length ? idList(input.labels, 'labels', 100) : null,
+      assignees: input.assignees != null && (await peopleIn(ctx, input.assignees)).length ? await peopleIn(ctx, input.assignees) : null,
+      values: type ? await valuesFor(ctx, type, {}, input.values) : null,
+    }
+    if (input.id) {
+      const before = (await ctx.db.collection('taskTemplates').get(input.id)) as unknown as TaskTemplate | null
+      if (!before || before.space !== space.id) throw notFound('template')
+      return ctx.db.collection('taskTemplates').update(before.id, fields, { expectedVersion: before.version })
+    }
+    if ((await ctx.db.collection('taskTemplates').count({ space: space.id })) >= MAX_TEMPLATES) throw conflict(`A space has at most ${MAX_TEMPLATES} templates`)
+    return ctx.db.collection('taskTemplates').insert({ space: space.id, ...fields })
+  },
+)
+
+const removeTemplate = defineAction(
+  app,
+  { description: 'Removes a task template; tasks made from it stay as they are. For admins of the space', effect: 'write', input: { id: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const template = (await ctx.db.collection('taskTemplates').get(input.id)) as unknown as TaskTemplate | null
+    if (!template) throw notFound('template')
+    const space = await spaceOf(ctx, template.space)
+    await requireSpaceAdmin(ctx, space)
+    await ctx.db.collection('taskTemplates').delete(template.id)
     return { deleted: true }
   },
 )
@@ -2147,6 +2206,8 @@ export default createWorker(app, {
     ...jiraActions,
     createSpace,
     updateSpace,
+    saveTemplate,
+    removeTemplate,
     addTaskType,
     updateTaskType,
     removeTaskType,
