@@ -11,11 +11,14 @@ import {
   CLOSED,
   cycleStatus,
   DEFAULT_STAGES,
+  ANALYTICS_SPLIT,
+  ANALYTICS_X,
   ESTIMATE_KINDS,
   SPACE_COLORS,
   SPACE_ICONS,
   type SpaceColor,
   type SpaceIcon,
+  type Analytics,
   GROUP_BYS,
   GROUP_STATES,
   INTAKE_STATUSES,
@@ -1134,7 +1137,9 @@ const workspaceCycles = defineAction(
     const spaces = ((await ctx.db.collection('spaces').list({ where: { archived: null }, limit: 500 })) as unknown as Space[]).filter((s) => s.cycles)
     if (!spaces.length) return { cycles: [] }
     const bySpace = new Map(spaces.map((s) => [s.id, s]))
-    const rows = (await ctx.db.collection('cycles').list({ where: { space: { in: [...bySpace.keys()] }, archived: null }, orderBy: { field: 'start', direction: 'desc' }, limit: 200 })) as unknown as Cycle[]
+    const rows: Cycle[] = []
+    for (const ids of chunks([...bySpace.keys()], IN_MAX)) rows.push(...((await ctx.db.collection('cycles').list({ where: { space: { in: ids }, archived: null }, orderBy: { field: 'start', direction: 'desc' }, limit: 200 })) as unknown as Cycle[]))
+    rows.sort((a, b) => (b.start ?? '').localeCompare(a.start ?? '')).splice(200)
     const progress = new Map<string, Progress>()
     for (const space of spaces) {
       const ids = rows.filter((c) => c.space === space.id).map((c) => c.id)
@@ -1272,6 +1277,64 @@ async function groupsOf(ctx: Ctx, space: Space, by: GroupBy, where: Where, state
   const labels = ((await ctx.db.collection('labels').list({ orderBy: { field: 'name', direction: 'asc' }, limit: 500 })) as unknown as Label[]).filter((l) => used.has(l.id)).slice(0, GROUPS)
   return [...labels.map((l) => ({ id: l.id, name: l.name, color: l.color ?? null, where: { labels: l.id } })), none('', { labels: { empty: true } })]
 }
+
+const SCALAR = { space: 'space', state: 'state', priority: 'priority' } as const
+const IN_MAX = 50
+
+function chunks<T>(items: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size))
+}
+
+const workspaceAnalytics = defineAction(
+  app,
+  {
+    description: `Counts of tasks across every space the person reads (archived tasks and spaces and intake requests left out): along x by space, state, priority, assignee or label (up to ${GROUPS} groups, the most used assignees and labels), optionally split by state or priority. Only open tasks (backlog, to do, in progress) when open is set`,
+    effect: 'read',
+    input: { x: f.enum(ANALYTICS_X, { required: true }), split: f.enum(ANALYTICS_SPLIT), open: f.boolean() },
+  },
+  async (input, ctx): Promise<Analytics> => {
+    const spaces = (await ctx.db.collection('spaces').list({ where: { archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 500 })) as unknown as Space[]
+    const scope: Where = { archived: null, intake: null, ...(input.open ? { state: { in: [...OPEN] } } : {}) }
+    const parts = chunks(spaces.map((s) => s.id), IN_MAX).map((ids): Where => ({ ...scope, space: { in: ids } }))
+    const count = async (extra: Where) => (await Promise.all(parts.map((w) => ctx.db.collection('tasks').count({ ...w, ...extra })))).reduce((a, b) => a + b, 0)
+    const balance = async (groupBy: string[], extra: Where) => (await Promise.all(parts.map((w) => ctx.db.collection('tasks').balance({ sum: ['priority'], groupBy, where: { ...w, ...extra } })))).flat()
+    const split = input.split ?? 'none'
+    const splits = split === 'state' ? CATEGORIES.map((c) => ({ id: c, name: c })) : split === 'priority' ? [4, 3, 2, 1, 0].map((n) => ({ id: String(n), name: PRIORITIES[n]! })) : [{ id: NONE, name: '' }]
+    if (!spaces.length) return { x: [], split: splits, values: splits.map(() => []), total: 0 }
+    let xs: Array<{ id: string; name: string; where?: Where }>
+    if (input.x === 'space') xs = spaces.map((s) => ({ id: s.id, name: s.name }))
+    else if (input.x === 'state') xs = CATEGORIES.map((c) => ({ id: c, name: c }))
+    else if (input.x === 'priority') xs = [4, 3, 2, 1, 0].map((n) => ({ id: String(n), name: PRIORITIES[n]! }))
+    else {
+      const sample = (await ctx.db.collection('tasks').list({ where: scope, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 500 })) as unknown as Task[]
+      const used = new Map<string, number>()
+      for (const t of sample) for (const id of (input.x === 'assignee' ? t.assignees : t.labels) ?? []) used.set(id, (used.get(id) ?? 0) + 1)
+      const ids = [...used.keys()].sort((a, b) => used.get(b)! - used.get(a)!).slice(0, GROUPS)
+      const names = new Map<string, string>()
+      if (input.x === 'assignee') for (let i = 0; i < ids.length; i += 50) for (const p of await ctx.people.list({ ids: ids.slice(i, i + 50), limit: 50 })) names.set(p.id, p.name)
+      else for (const l of (await ctx.db.collection('labels').list({ limit: 500 })) as unknown as Label[]) names.set(l.id, l.name)
+      const field = input.x === 'assignee' ? 'assignees' : 'labels'
+      xs = [...ids.filter((id) => names.has(id)).map((id) => ({ id, name: names.get(id)!, where: { [field]: id } })), { id: NONE, name: '', where: { [field]: { empty: true } } }]
+    }
+    const values = splits.map(() => xs.map(() => 0))
+    const add = (xi: number, splitId: string, count: number) => {
+      const si = split === 'none' ? 0 : splits.findIndex((s) => s.id === splitId)
+      if (xi >= 0 && si >= 0) values[si]![xi]! += count
+    }
+    const by = split === 'none' ? [] : [SCALAR[split]]
+    const axis = input.x
+    if (axis === 'space' || axis === 'state' || axis === 'priority') {
+      const rows = await balance([SCALAR[axis], ...by], {})
+      for (const row of rows) add(xs.findIndex((x) => x.id === String(row.group[SCALAR[axis]])), split === 'none' ? NONE : String(row.group[SCALAR[split as 'state' | 'priority']]), row.count)
+    } else {
+      for (const [xi, x] of xs.entries()) {
+        if (!by.length) add(xi, NONE, await count(x.where ?? {}))
+        else for (const row of await balance(by, x.where ?? {})) add(xi, String(row.group[SCALAR[split as 'state' | 'priority']]), row.count)
+      }
+    }
+    return { x: xs.map(({ id, name }) => ({ id, name })), split: splits, values, total: await count({}) }
+  },
+)
 
 const board = defineAction(
   app,
@@ -1925,6 +1988,7 @@ export default createWorker(app, {
     deleteCycle,
     archiveCycle,
     listCycles,
+    workspaceAnalytics,
     workspaceCycles,
     cycleDetail,
     createModule,

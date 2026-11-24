@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { rankBetween, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList } from '../shared/project'
+import { rankBetween, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList, type Analytics } from '../shared/project'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -871,6 +871,23 @@ describe('cycles', () => {
     await employee().action('updateSpace', { id: s.id, icon: '', color: '' })
     const cleared = (await employee().collection('spaces').get(s.id)) as unknown as Space
     expect([cleared.icon ?? null, cleared.color ?? null]).toEqual([null, null])
+  })
+
+  it('[S58] workspace analytics count tasks per space split by priority, and leave out spaces the person does not read', async () => {
+    const a = await space(employee())
+    const hidden = await space(employee(), { private: true })
+    await task(employee(), { space: a.id, title: 'Urgent one', priority: 4 })
+    await task(employee(), { space: a.id, title: 'Urgent two', priority: 4 })
+    await task(employee(), { space: a.id, title: 'Low one', priority: 1 })
+    await task(employee(), { space: hidden.id, title: 'Secret', priority: 4 })
+    const mine = (await employee().action('workspaceAnalytics', { x: 'space', split: 'priority' })) as Analytics
+    const at = mine.x.findIndex((g) => g.id === a.id)
+    const column = (p: string) => mine.values[mine.split.findIndex((s) => s.id === p)]![at]
+    expect([column('4'), column('1'), column('0')]).toEqual([2, 1, 0])
+    expect(mine.x.some((g) => g.id === hidden.id)).toBe(true)
+    const theirs = (await colleague().action('workspaceAnalytics', { x: 'space' })) as Analytics
+    expect(theirs.x.some((g) => g.id === hidden.id)).toBe(false)
+    expect(theirs.values[0]![theirs.x.findIndex((g) => g.id === a.id)]).toBe(3)
   })
 
   it('[S53] people react to tasks and comments, tasks are copied, earlier descriptions come back, and tasks export as CSV or JSON', async () => {
