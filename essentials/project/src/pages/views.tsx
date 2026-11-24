@@ -106,7 +106,9 @@ export function WorkspaceViewsPage({ params }: { params: Record<string, string> 
   return (
     <Page
       title={chosen?.name ?? t('views')}
-      width="wide"
+      width="full"
+      bar
+      count={list.data?.total}
       icon="eye"
       views={[...MINE.map((m) => ({ value: m, label: t(MINE_KEYS[m]) })), { value: '', label: t('all') }]}
       view={chosen ? undefined : mine}

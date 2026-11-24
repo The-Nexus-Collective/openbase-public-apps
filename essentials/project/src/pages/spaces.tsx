@@ -116,14 +116,18 @@ export function SpacesPage({ creatingAtStart }: { params?: Record<string, string
   return (
     <Page
       title={t('spaces')}
+      width="full"
+      bar
+      icon="folder"
+      count={all.length}
       onRefresh={spaces.refresh}
       views={[{ value: 'all', label: t('all') }, { value: 'favorites', label: t('favorites') }]}
       view={show}
       onViewChange={(v) => setShow(v as 'all' | 'favorites')}
       actions={
         <>
-          {admin ? <Button variant="ghost" icon="upload" onPress={() => navigate('/import')}>{t('jiraImport')}</Button> : null}
-          <Button variant="primary" icon="add" onPress={() => setCreating(true)}>{t('newSpace')}</Button>
+          {admin ? <Button size="sm" variant="ghost" icon="upload" onPress={() => navigate('/import')}>{t('jiraImport')}</Button> : null}
+          <Button size="sm" variant="primary" icon="add" onPress={() => setCreating(true)}>{t('newSpace')}</Button>
         </>
       }
     >

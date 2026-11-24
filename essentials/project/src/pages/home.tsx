@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useCollection, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Card, Dialog, EmptyState, Form, Grid, Icon, Link, List, ListItem, Menu, Page, Section, Stack, Text, TextField, useNavigate, type IconName } from '@openbase/app-sdk/ui'
+import { Button, Card, Dialog, EmptyState, Form, Grid, Heading, Icon, Link, List, ListItem, Menu, Page, Section, Stack, Text, TextField, useNavigate, type IconName } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { taskKey, type KeyedTask, type QuickLink, type Recent as Visit, type Space, type Sticky, type Task } from '../../shared/project'
 import { useT, type Key } from '../i18n'
@@ -169,9 +169,13 @@ export function HomePage() {
   const now = new Date()
   const first = name.split(' ')[0]
   return (
-    <Page title={first ? `${t(greeting(now.getHours()))}, ${first}` : t(greeting(now.getHours()))} subtitle={now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })} width="wide" icon="home">
+    <Page title={t('home')} width="full" bar icon="home">
       {me ? (
         <Stack gap="lg">
+          <Stack gap="xs" align="center">
+            <Heading>{first ? `${t(greeting(now.getHours()))}, ${first}` : t(greeting(now.getHours()))}</Heading>
+            <Text tone="muted">{now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
+          </Stack>
           <QuickLinks me={me} />
           <Recent me={me} />
           <Stickies me={me} />

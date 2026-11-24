@@ -40,6 +40,7 @@ function useNavigation(): AppNavigation {
     ...(where === 'spaces'
       ? {
           children: [
+            { title: t('spaceTasks'), path: `/spaces/${s.id}/items`, icon: 'list' },
             ...(s.cycles ? [{ title: t('cycles'), path: `/spaces/${s.id}/cycles`, icon: 'refresh' }] : []),
             ...(s.modules ? [{ title: t('modules'), path: `/spaces/${s.id}/modules`, icon: 'layers' }] : []),
             { title: t('views'), path: `/spaces/${s.id}/views`, icon: 'eye' },
@@ -72,6 +73,7 @@ mountApp({
     '/spaces': { title: 'Spaces', titles: { de: 'Bereiche', pl: 'Przestrzenie', nb: 'Områder' }, icon: 'folder', component: SpacesPage },
     '/labels': { title: 'Labels', titles: { de: 'Labels', pl: 'Etykiety', nb: 'Etiketter' }, icon: 'tag', component: LabelsPage },
     '/spaces/:id': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
+    '/spaces/:id/items': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
     '/spaces/:id/views/:view': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
     '/views': { title: 'Views', titles: { de: 'Ansichten', pl: 'Widoki', nb: 'Visninger' }, icon: 'eye', component: WorkspaceViewsPage },
     '/new': { title: 'New task', titles: { de: 'Neue Aufgabe', pl: 'Nowe zadanie', nb: 'Ny oppgave' }, component: NewTaskPage, nav: false },

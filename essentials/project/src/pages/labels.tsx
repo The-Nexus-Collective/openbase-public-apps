@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useCollection } from '@openbase/app-sdk/react'
-import { Button, ColorField, Dialog, EmptyState, Form, List, ListItem, Page, Select, TextField } from '@openbase/app-sdk/ui'
+import { Button, ColorField, Dialog, EmptyState, Form, List, ListItem, Page, Select, Text, TextField } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Label } from '../../shared/project'
 import { useT } from '../i18n'
@@ -23,7 +23,7 @@ export function LabelsPage() {
   }
   const parents = groups.filter((g) => g.id !== draft?.id && !items.some((l) => l.parent === draft?.id))
   return (
-    <Page title={t('labels')} subtitle={t('deleteLabelText')} actions={<Button variant="primary" icon="add" onPress={() => setDraft({ id: null, name: '', color: LABEL_COLORS[0]!, parent: '' })}>{t('newLabel')}</Button>}>
+    <Page title={t('labels')} width="full" bar icon="tag" actions={<Button size="sm" variant="primary" icon="add" onPress={() => setDraft({ id: null, name: '', color: LABEL_COLORS[0]!, parent: '' })}>{t('newLabel')}</Button>}>
       {!labels.loading && !items.length ? <EmptyState icon="tag" title={t('noLabels')} description={t('noLabelsText')} /> : null}
       <List>
         {ordered.map((l) => (
@@ -41,6 +41,7 @@ export function LabelsPage() {
           />
         ))}
       </List>
+      {items.length ? <Text tone="muted" size="sm">{t('deleteLabelText')}</Text> : null}
       <Dialog
         open={draft !== null}
         title={draft?.id ? t('edit') : t('newLabel')}

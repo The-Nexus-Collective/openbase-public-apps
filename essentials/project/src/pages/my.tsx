@@ -92,7 +92,8 @@ function WorkTabs({ title, icon, person }: { title: string; icon: 'user'; person
   return (
     <Page
       title={title}
-      width="wide"
+      width="full"
+      bar
       icon={icon}
       views={[{ value: 'summary', label: t('summary') }, ...MINE.map((m) => ({ value: m, label: t(person ? THEIR_KEYS[m] : MINE_KEYS[m]) }))]}
       view={tab}
