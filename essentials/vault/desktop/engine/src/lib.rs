@@ -2,6 +2,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod admin;
+mod autofill;
 mod backend;
 mod bridge;
 mod core;
@@ -9,6 +10,9 @@ mod crypto;
 mod device;
 #[cfg(test)]
 mod fake;
+mod fill;
+#[cfg(test)]
+mod fill_tests;
 #[cfg(feature = "e2e")]
 mod http;
 mod import;
@@ -22,6 +26,9 @@ mod local;
 mod manage;
 #[cfg(test)]
 mod manage_tests;
+mod matching;
+#[cfg(test)]
+mod matching_tests;
 mod onepux;
 mod sealing;
 mod session;
@@ -64,5 +71,5 @@ pub use crate::sealing::{
     MAX_BATCH, MAX_BATCH_CHARS, VAULT_COLORS, VAULT_ICONS, VaultAvatar, VaultLabel, default_avatar, name_context, read_label, seal, seal_label,
 };
 pub use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
-pub use crate::store::Store;
+pub use crate::store::{CachedProfile, Store};
 pub use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults};

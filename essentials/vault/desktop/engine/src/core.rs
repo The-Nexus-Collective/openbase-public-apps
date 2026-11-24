@@ -11,21 +11,23 @@ use zeroize::Zeroizing;
 use crate::admin::{self, Act, Admin, Context};
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
-    AccountView, Config, Draft, EditorView, Field, FieldDraft, FieldView, ImportView, ItemKind, ItemRow, ItemView, LinkView, Listener, LockState,
-    ManageView, OneTimeCode, Phase, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, VaultRow, VaultStatus, WorkspaceView,
+    AccountView, Config, CredentialIdentity, Draft, EditorView, Field, FieldDraft, FieldView, IdentitySet, ImportView, ItemKind, ItemRow, ItemView,
+    LinkView, Listener, LockState, ManageView, OneTimeCode, Phase, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, VaultRow, VaultStatus,
+    WorkspaceView,
 };
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
 use crate::importer::{ImportAct, Importer};
 use crate::item::{Contents, Kind};
 use crate::local::Local;
+use crate::matching;
 use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
 use crate::store::Store;
 use crate::totp::{self, Totp};
 use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults};
 use crate::watchtower::{Assessed, Pwned, WatchRow, Watchtower, WatchtowerView};
 
-const CANCELLED: i32 = -128;
+pub(crate) const CANCELLED: i32 = -128;
 const QUICK_ROWS: usize = 100;
 
 pub enum Command {
@@ -72,6 +74,7 @@ pub struct Views {
     pub manage: Option<ManageView>,
     pub importing: Option<ImportView>,
     pub notice: Option<String>,
+    pub identities: Vec<IdentitySet>,
 }
 
 impl Default for Views {
@@ -84,6 +87,7 @@ impl Default for Views {
             manage: None,
             importing: None,
             notice: None,
+            identities: Vec::new(),
         }
     }
 }
@@ -115,7 +119,7 @@ fn screen(state: LockState) -> ScreenView {
     }
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
@@ -319,6 +323,7 @@ impl Actions for Client {
 
 struct Space {
     scope: Scope,
+    name: String,
     client: Arc<AppClient>,
     backend: Arc<dyn VaultBackend>,
     vaults: Vaults<Local>,
@@ -392,7 +397,9 @@ impl Space {
         })?;
         self.vaults.device.check_sign_in(&self.scope, binding).map_err(crypto_message)?;
         self.quick = self.vaults.device.quick_unlock_enabled(&self.scope).unwrap_or(false);
-        Session::new(identity, idle, clock).map_err(crypto_message)
+        let session = Session::new(identity, idle, clock).map_err(crypto_message)?;
+        let _ = self.vaults.store.keep_profile(&self.scope, &self.name, &profile);
+        Ok(session)
     }
 
     fn quick_unlock(&mut self, binding: Option<&str>, idle: Duration, clock: Arc<dyn Clock>) -> Result<Session, Option<String>> {
@@ -400,10 +407,12 @@ impl Space {
         let profile = profile(self.backend.as_ref()).map_err(Some)?;
         let outcome = self.vaults.device.quick_unlock(&self.scope, &profile, binding, idle, clock);
         self.quick = self.vaults.device.quick_unlock_enabled(&self.scope).unwrap_or(false);
-        outcome.map_err(|e| match e {
+        let session = outcome.map_err(|e| match e {
             Error::Keychain(CANCELLED) => None,
             e => Some(crypto_message(e)),
-        })
+        })?;
+        let _ = self.vaults.store.keep_profile(&self.scope, &self.name, &profile);
+        Ok(session)
     }
 
     fn set_quick_unlock(&mut self, enabled: bool, binding: Option<&str>) -> Result<(), String> {
@@ -552,6 +561,27 @@ impl Space {
                 detail: l.detail,
             })
             .collect()
+    }
+
+    fn identities(&mut self) -> Option<Vec<CredentialIdentity>> {
+        let session = self.session.as_mut()?;
+        if session.locked() {
+            return None;
+        }
+        let logins = self.vaults.logins(session);
+        let found = matching::identities(&self.scope.workspace, logins.iter().map(|(l, c)| (l.vault.as_str(), l.item.as_str(), *c)));
+        Some(
+            found
+                .into_iter()
+                .map(|i| CredentialIdentity {
+                    host: i.host,
+                    username: i.username,
+                    record: i.record,
+                    has_password: i.has_password,
+                    has_one_time_code: i.has_one_time_code,
+                })
+                .collect(),
+        )
     }
 
     fn assess(&mut self, watch: &Watchtower, tenant: &str, out: &mut Vec<Assessed>) {
@@ -828,6 +858,7 @@ impl Core {
         let quick = vaults.device.quick_unlock_enabled(&scope).unwrap_or(false);
         Ok(Space {
             scope,
+            name: name.into(),
             client,
             backend,
             vaults,
@@ -979,11 +1010,15 @@ impl Core {
                     space.editor = None;
                 }
             }
-            Command::Delete(vault, item) => {
-                if let Some(Err(e)) = self.space().map(|space| space.delete(&vault, &item)) {
-                    self.say(e);
+            Command::Delete(vault, item) => match self.space().map(|space| space.delete(&vault, &item)) {
+                Some(Err(e)) => self.say(e),
+                Some(Ok(())) => {
+                    if let Some(tenant) = self.current.clone() {
+                        self.offer_identities(&tenant);
+                    }
                 }
-            }
+                None => {}
+            },
             Command::Manage(act) => self.manage(act),
             Command::Import(act) => self.import(act),
             Command::Quick(query) => {
@@ -1077,6 +1112,18 @@ impl Core {
         if let Some(space) = self.space() {
             space.save(draft);
         }
+        if let Some(tenant) = self.current.clone() {
+            self.offer_identities(&tenant);
+        }
+    }
+
+    fn offer_identities(&mut self, tenant: &str) {
+        let Some(identities) = self.spaces.get_mut(tenant).and_then(Space::identities) else { return };
+        let mut views = self.shared.views();
+        views.identities.retain(|set| set.workspace != tenant);
+        views.identities.push(IdentitySet { workspace: tenant.into(), identities });
+        drop(views);
+        self.notify = true;
     }
 
     fn quick_view(&mut self) -> QuickView {
@@ -1178,8 +1225,9 @@ impl Core {
         let synced = space.sync();
         space.syncing = false;
         self.recheck(false);
-        if let Err(e) = synced {
-            self.say(format!("{e} Showing the copy on this Mac."));
+        match synced {
+            Ok(()) => self.offer_identities(tenant),
+            Err(e) => self.say(format!("{e} Showing the copy on this Mac.")),
         }
     }
 

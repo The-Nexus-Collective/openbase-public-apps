@@ -1,14 +1,23 @@
 use std::path::Path;
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::backend::{ItemRecord, VaultGrants};
+use crate::crypto::LockedProfile;
 use crate::device::Scope;
 
 pub struct Store {
     db: Connection,
+    read_only: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CachedProfile {
+    pub scope: Scope,
+    pub name: String,
+    pub profile: LockedProfile,
 }
 
 const SCHEMA: &str = "
@@ -22,6 +31,9 @@ CREATE TABLE IF NOT EXISTS items (
 CREATE TABLE IF NOT EXISTS revisions (
     workspace TEXT NOT NULL, person TEXT NOT NULL, vault_key TEXT NOT NULL, item_key TEXT NOT NULL, revision INTEGER NOT NULL,
     digest TEXT NOT NULL, PRIMARY KEY (workspace, person, vault_key, item_key)
+);
+CREATE TABLE IF NOT EXISTS profiles (
+    workspace TEXT NOT NULL PRIMARY KEY, person TEXT NOT NULL, name TEXT NOT NULL, body TEXT NOT NULL
 );
 ";
 
@@ -47,6 +59,12 @@ impl Store {
         Store::with(db)
     }
 
+    pub fn open_read_only(path: &Path) -> rusqlite::Result<Store> {
+        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        db.busy_timeout(std::time::Duration::from_secs(3))?;
+        Ok(Store { db, read_only: true })
+    }
+
     #[allow(clippy::expect_used)]
     pub fn memory() -> Store {
         Store::with(Connection::open_in_memory().expect("an in-memory database")).expect("the schema")
@@ -57,7 +75,7 @@ impl Store {
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "synchronous", "NORMAL")?;
         db.execute_batch(SCHEMA)?;
-        Ok(Store { db })
+        Ok(Store { db, read_only: false })
     }
 
     pub fn vault(&self, scope: &Scope, id: &str) -> rusqlite::Result<Option<VaultGrants>> {
@@ -74,6 +92,18 @@ impl Store {
         let mut stmt = self.db.prepare_cached("SELECT body FROM vaults WHERE workspace = ?1 AND person = ?2 ORDER BY id")?;
         let bodies = stmt.query_map(params![scope.workspace, scope.person], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
         bodies.iter().map(|body| parse(body)).collect()
+    }
+
+    pub fn item(&self, scope: &Scope, vault: &str, id: &str) -> rusqlite::Result<Option<ItemRecord>> {
+        let body = self
+            .db
+            .query_row(
+                "SELECT body FROM items WHERE workspace = ?1 AND person = ?2 AND vault = ?3 AND id = ?4",
+                params![scope.workspace, scope.person, vault, id],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?;
+        body.map(|body| parse(&body)).transpose()
     }
 
     pub fn items(&self, scope: &Scope, vault: &str) -> rusqlite::Result<Vec<ItemRecord>> {
@@ -129,12 +159,34 @@ impl Store {
     }
 
     pub fn mark(&self, scope: &Scope, vault_key: &str, item_key: &str, revision: u64, digest: &str) -> rusqlite::Result<()> {
+        if self.read_only {
+            return Ok(());
+        }
         self.db.execute(
             "INSERT INTO revisions (workspace, person, vault_key, item_key, revision, digest) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT (workspace, person, vault_key, item_key) DO UPDATE SET revision = ?5, digest = ?6",
             params![scope.workspace, scope.person, vault_key, item_key, revision as i64, digest],
         )?;
         Ok(())
+    }
+
+    pub fn keep_profile(&self, scope: &Scope, name: &str, profile: &LockedProfile) -> rusqlite::Result<()> {
+        self.db.execute(
+            "INSERT INTO profiles (workspace, person, name, body) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (workspace) DO UPDATE SET person = ?2, name = ?3, body = ?4",
+            params![scope.workspace, scope.person, name, json(profile)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn profiles(&self) -> rusqlite::Result<Vec<CachedProfile>> {
+        let mut stmt = self.db.prepare_cached("SELECT workspace, person, name, body FROM profiles ORDER BY name, workspace")?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        rows.into_iter()
+            .map(|(workspace, person, name, body)| Ok(CachedProfile { scope: Scope { workspace, person }, name, profile: parse(&body)? }))
+            .collect()
     }
 
     pub fn forget(&mut self, scope: &Scope, vault: &str) -> rusqlite::Result<()> {
@@ -148,12 +200,13 @@ impl Store {
         let tx = self.db.transaction()?;
         tx.execute("DELETE FROM vaults WHERE workspace = ?1 AND person = ?2", params![scope.workspace, scope.person])?;
         tx.execute("DELETE FROM items WHERE workspace = ?1 AND person = ?2", params![scope.workspace, scope.person])?;
+        tx.execute("DELETE FROM profiles WHERE workspace = ?1 AND person = ?2", params![scope.workspace, scope.person])?;
         tx.commit()
     }
 
     pub fn remove_workspace(&mut self, workspace: &str) -> rusqlite::Result<()> {
         let tx = self.db.transaction()?;
-        for table in ["vaults", "items", "revisions"] {
+        for table in ["vaults", "items", "revisions", "profiles"] {
             tx.execute(&format!("DELETE FROM {table} WHERE workspace = ?1"), params![workspace])?;
         }
         tx.commit()

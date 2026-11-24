@@ -330,6 +330,21 @@ pub struct ImportView {
     pub problem: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CredentialIdentity {
+    pub host: String,
+    pub username: String,
+    pub record: String,
+    pub has_password: bool,
+    pub has_one_time_code: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct IdentitySet {
+    pub workspace: String,
+    pub identities: Vec<CredentialIdentity>,
+}
+
 #[uniffi::export(callback_interface)]
 pub trait Listener: Send + Sync {
     fn changed(&self);
@@ -390,6 +405,10 @@ impl Engine {
 
     pub fn take_notice(&self) -> Option<String> {
         self.shared.views().notice.take()
+    }
+
+    pub fn take_identities(&self) -> Vec<IdentitySet> {
+        std::mem::take(&mut self.shared.views().identities)
     }
 
     pub fn sign_in(&self) {

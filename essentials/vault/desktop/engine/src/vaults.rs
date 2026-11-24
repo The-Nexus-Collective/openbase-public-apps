@@ -121,11 +121,30 @@ fn listed(vault: &str, id: &str, entry: &Entry, editable: bool) -> Listed {
     Listed { vault: vault.into(), item: id.into(), title, detail, editable }
 }
 
-fn found(contents: &Contents, query: &str) -> bool {
+pub(crate) fn found(contents: &Contents, query: &str) -> bool {
     [&contents.title, &contents.username, &contents.url]
         .into_iter()
         .chain(contents.urls.iter().map(|link| &link.url))
         .any(|text| text.to_lowercase().contains(query))
+}
+
+fn vault_access(held: &VaultGrants) -> Result<VaultAccess, Error> {
+    let grants = held
+        .grants
+        .iter()
+        .map(|g| {
+            let wrapped_key = serde_json::from_str(&g.wrapped_key).map_err(|_| Error::Crypto)?;
+            Ok(Grant { key_version: g.key_version, sender: g.sender.clone(), wrapped_key })
+        })
+        .collect::<Result<Vec<Grant>, Error>>()?;
+    Ok(VaultAccess {
+        key_id: held.vault.key_id.clone(),
+        owner: held.vault.owner.clone(),
+        key_version: held.vault.key_version,
+        pending_key_version: held.vault.pending_key_version,
+        sender_public_key: held.sender_public_key.clone(),
+        grants,
+    })
 }
 
 fn envelope_digest(envelope: &Ciphertext) -> Result<String, Error> {
@@ -209,23 +228,7 @@ impl<S: DeviceStore> Vaults<S> {
 
     fn accept(&mut self, session: &mut Session, held: VaultGrants, items: &[ItemRecord]) -> Result<Access, VaultError> {
         let vault = &held.vault;
-        let grants = held
-            .grants
-            .iter()
-            .map(|g| {
-                let wrapped_key = serde_json::from_str(&g.wrapped_key).map_err(|_| Error::Crypto)?;
-                Ok(Grant { key_version: g.key_version, sender: g.sender.clone(), wrapped_key })
-            })
-            .collect::<Result<Vec<Grant>, Error>>()?;
-        let access = VaultAccess {
-            key_id: vault.key_id.clone(),
-            owner: vault.owner.clone(),
-            key_version: vault.key_version,
-            pending_key_version: vault.pending_key_version,
-            sender_public_key: held.sender_public_key.clone(),
-            grants,
-        };
-        let outcome = self.device.open_vault(&self.scope, session, &access)?;
+        let outcome = self.device.open_vault(&self.scope, session, &vault_access(&held)?)?;
         if outcome != Access::Opened {
             self.open.remove(&vault.id);
             return Ok(outcome);
@@ -244,6 +247,22 @@ impl<S: DeviceStore> Vaults<S> {
         }
         self.open.insert(vault.id.clone(), Opened { held, name: label.name, avatar: label.avatar, entries });
         Ok(Access::Opened)
+    }
+
+    pub fn one(&mut self, session: &mut Session, vault: &str, item: &str) -> Result<Contents, VaultError> {
+        let held = self.store.vault(&self.scope, vault)?.ok_or(VaultError::NotFound)?;
+        match self.device.open_vault(&self.scope, session, &vault_access(&held)?)? {
+            Access::Opened => {}
+            _ => return Err(VaultError::Refused("Open Vault for Mac to check who shared this vault first".into())),
+        }
+        let record = self.store.item(&self.scope, vault, item)?.ok_or(VaultError::NotFound)?;
+        if record.vault != vault || (record.key_version != held.vault.key_version && Some(record.key_version) != held.vault.pending_key_version) {
+            return Err(Error::Inconsistent.into());
+        }
+        match self.read(session.vault(&held.vault.key_id, record.key_version)?, &held.vault, record)? {
+            Entry::Item(_, contents) => Ok(*contents),
+            _ => Err(VaultError::Refused("Vault for Mac can't read this item".into())),
+        }
     }
 
     fn read(&self, key: &VaultKey, vault: &VaultRecord, record: ItemRecord) -> Result<Entry, VaultError> {

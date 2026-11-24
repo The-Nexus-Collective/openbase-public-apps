@@ -71,11 +71,16 @@ fn identity_context(scope: &Scope, stamp: &str, binding: &str) -> Result<String,
 
 pub struct Device<S: DeviceStore> {
     store: S,
+    read_only: bool,
 }
 
 impl<S: DeviceStore> Device<S> {
     pub fn new(store: S) -> Device<S> {
-        Device { store }
+        Device { store, read_only: false }
+    }
+
+    pub fn read_only(store: S) -> Device<S> {
+        Device { store, read_only: true }
     }
 
     fn trust(&self, scope: &Scope) -> Result<Trust, Error> {
@@ -86,6 +91,9 @@ impl<S: DeviceStore> Device<S> {
     }
 
     fn save(&self, scope: &Scope, trust: &Trust) -> Result<(), Error> {
+        if self.read_only {
+            return Ok(());
+        }
         self.store.write(scope, Slot::Trust, &serde_json::to_vec(trust).map_err(|_| Error::Crypto)?)
     }
 
@@ -138,7 +146,18 @@ impl<S: DeviceStore> Device<S> {
         Ok(())
     }
 
+    pub fn binding(&self, scope: &Scope) -> Result<Option<String>, Error> {
+        Ok(self.trust(scope)?.binding)
+    }
+
+    pub fn profile_matches(&self, scope: &Scope, profile: &LockedProfile) -> Result<bool, Error> {
+        Ok(self.trust(scope)?.profile.is_none_or(|stamp| profile_stamp(profile).is_ok_and(|current| current == stamp)))
+    }
+
     pub fn forget_unlock(&self, scope: &Scope) -> Result<(), Error> {
+        if self.read_only {
+            return Ok(());
+        }
         self.store.delete(scope, Slot::UnlockKey)?;
         self.store.delete(scope, Slot::Identity)?;
         let mut trust = self.trust(scope)?;

@@ -16,18 +16,18 @@ use crate::session_tests::{ManualClock, MemoryStore, PASSWORD, Person, person};
 use crate::store::Store;
 use crate::vaults::{Secret, VaultError, Vaults};
 
-struct World {
-    fake: Arc<Fake>,
-    me: Person,
-    clock: Arc<ManualClock>,
-    trust: MemoryStore,
+pub(crate) struct World {
+    pub(crate) fake: Arc<Fake>,
+    pub(crate) me: Person,
+    pub(crate) clock: Arc<ManualClock>,
+    pub(crate) trust: MemoryStore,
 }
 
-fn scope() -> Scope {
+pub(crate) fn scope() -> Scope {
     Scope { workspace: "w".into(), person: "me".into() }
 }
 
-fn world() -> World {
+pub(crate) fn world() -> World {
     let me = person("me");
     let fake = Arc::new(Fake::default());
     fake.state().me = "me".into();
@@ -36,15 +36,15 @@ fn world() -> World {
 }
 
 impl World {
-    fn session(&self) -> Session {
+    pub(crate) fn session(&self) -> Session {
         Session::new(Identity::unlock(&self.me.profile, "me", PASSWORD).unwrap(), DEFAULT_IDLE, self.clock.clone()).unwrap()
     }
 
-    fn vaults(&self, store: Store) -> Vaults<&MemoryStore> {
+    pub(crate) fn vaults(&self, store: Store) -> Vaults<&MemoryStore> {
         Vaults::new(scope(), self.fake.clone(), store, Device::new(&self.trust))
     }
 
-    fn vault(&self, owner: &Person, members: &[(&Person, &str)], name: &str) -> (String, VaultKey) {
+    pub(crate) fn vault(&self, owner: &Person, members: &[(&Person, &str)], name: &str) -> (String, VaultKey) {
         let key_id = random_uuid().unwrap();
         let key = VaultKey::create(&key_id, 1).unwrap();
         let label = VaultLabel { name: name.into(), avatar: VaultAvatar { color: "blue".into(), icon: "lock".into() } };
@@ -85,7 +85,7 @@ impl World {
         (id, key)
     }
 
-    fn put(&self, vault: &str, key: &VaultKey, contents: Value) -> String {
+    pub(crate) fn put(&self, vault: &str, key: &VaultKey, contents: Value) -> String {
         let key_id = random_uuid().unwrap();
         let payload = sealed(key, &key_id, 1, &contents);
         let mut state = self.fake.state();
@@ -94,7 +94,7 @@ impl World {
         id
     }
 
-    fn reseal(&self, item: &str, key: &VaultKey, contents: Value) {
+    pub(crate) fn reseal(&self, item: &str, key: &VaultKey, contents: Value) {
         let mut state = self.fake.state();
         let mut record = state.items[item].clone();
         record.version += 1;
