@@ -12,14 +12,15 @@ use crate::admin::{self, Act, Admin, Context};
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
     AccountView, Config, CredentialIdentity, DeletedRow, Draft, EditorView, Field, FieldDraft, FieldView, HistoryView, IdentitySet, ImportView,
-    ItemKind, ItemRow, ItemView, LinkView, Listener, LockState, ManageView, OneTimeCode, Phase, QuickRow, QuickView, ScreenView, SectionDraft,
-    SectionView, TrashView, VaultRow, VaultStatus, VersionRow, WorkspaceView,
+    ItemKind, ItemScope, ItemSort, ItemView, LinkView, Listener, LockState, ManageView, OneTimeCode, Phase, QuickRow, QuickView, ScreenView,
+    SectionDraft, SectionView, TrashView, VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
 use crate::history::{Removed, Version};
 use crate::importer::{ImportAct, Importer};
 use crate::item::{Contents, Field as ItemField, Kind, Section};
+use crate::listing::{self, Showing};
 use crate::local::Local;
 use crate::matching;
 use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
@@ -46,6 +47,9 @@ pub enum Command {
     SetQuickUnlock(bool),
     Lock,
     SelectVault(String),
+    SelectScope(ItemScope),
+    Sort(ItemSort),
+    Favorite(String, String, bool),
     Search(String),
     OpenItem(String, String),
     Reveal(Field, bool),
@@ -132,6 +136,9 @@ fn screen(state: LockState) -> ScreenView {
         syncing: false,
         vaults: Vec::new(),
         selected: None,
+        scope: None,
+        tags: Vec::new(),
+        adds_to: None,
         query: String::new(),
         items: Vec::new(),
         item: None,
@@ -393,6 +400,7 @@ struct Space {
     outcomes: BTreeMap<String, Result<Access, VaultError>>,
     owners: BTreeMap<String, String>,
     selected: Option<String>,
+    collection: Option<ItemScope>,
     query: String,
     item: Option<ItemView>,
     shown: Vec<Field>,
@@ -694,17 +702,38 @@ impl Space {
         Ok(Zeroizing::new(code.0))
     }
 
+    fn vault_rows(&mut self) -> Vec<VaultRow> {
+        let Some(session) = self.session.as_mut() else { return Vec::new() };
+        let mut rows: Vec<VaultRow> = self
+            .vaults
+            .vaults(session)
+            .into_iter()
+            .map(|v| VaultRow { id: v.id, name: v.name, status: VaultStatus::Open, editable: v.editable })
+            .collect();
+        rows.sort_by_key(|row| row.name.to_lowercase());
+        rows
+    }
+
+    fn adds_to(&self, rows: &[VaultRow]) -> Option<String> {
+        match &self.collection {
+            Some(_) => rows.iter().find(|row| row.editable).map(|row| row.id.clone()),
+            None => self.selected.clone().filter(|selected| rows.iter().any(|row| &row.id == selected && row.editable)),
+        }
+    }
+
     fn edit(&mut self, target: Option<(String, String)>) {
-        let Some(session) = self.session.as_mut() else { return };
         let (vault, item, contents) = match target {
-            Some((vault, item)) => match self.vaults.item(session, &vault, &item) {
+            Some((vault, item)) => match self.session.as_mut().and_then(|session| self.vaults.item(session, &vault, &item)) {
                 Some((listed, Some(contents))) if listed.editable => (vault, Some(item), contents),
                 _ => return,
             },
-            None => match self.selected.clone() {
-                Some(vault) if self.vaults.vaults(session).iter().any(|v| v.id == vault && v.editable) => (vault, None, blank()),
-                _ => return,
-            },
+            None => {
+                let rows = self.vault_rows();
+                match self.adds_to(&rows) {
+                    Some(vault) => (vault, None, blank()),
+                    None => return,
+                }
+            }
         };
         self.editor = Some(EditorView { vault, item, draft: draft(&contents), saving: false, problem: None });
     }
@@ -739,6 +768,13 @@ impl Space {
                 self.reopen();
             }
         }
+    }
+
+    fn favorite(&mut self, vault: &str, item: &str, favorite: bool) -> Result<(), String> {
+        let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
+        let saved = self.vaults.edit(session, vault, item, |contents| contents.favorite = favorite).map_err(|e| message(&e));
+        self.reopen();
+        saved.map(|_| ())
     }
 
     fn delete(&mut self, vault: &str, item: &str) -> Result<(), String> {
@@ -886,34 +922,37 @@ impl Space {
         let _ = self.vaults.store.sign_out(&self.scope);
     }
 
-    fn view(&mut self, touch_id: bool) -> ScreenView {
+    fn view(&mut self, touch_id: bool, sort: ItemSort) -> ScreenView {
         let mut view = screen(self.state.clone());
         view.touch_id = touch_id;
         view.quick_unlock = self.quick;
         view.problem = self.problem.clone();
         view.syncing = self.syncing;
         view.query = self.query.clone();
-        let Some(session) = self.session.as_mut() else { return view };
-        let mut rows: Vec<VaultRow> = self
-            .vaults
-            .vaults(session)
-            .into_iter()
-            .map(|v| VaultRow { id: v.id, name: v.name, status: VaultStatus::Open, editable: v.editable })
-            .collect();
-        rows.sort_by_key(|row| row.name.to_lowercase());
+        if self.session.is_none() {
+            return view;
+        }
+        let mut rows = self.vault_rows();
         if !self.selected.as_ref().is_some_and(|selected| rows.iter().any(|row| &row.id == selected) || self.outcomes.contains_key(selected)) {
             self.selected = rows.first().map(|row| row.id.clone());
         }
-        let mut items = match (&self.selected, self.query.trim()) {
-            (_, query) if !query.is_empty() => self.vaults.search(session, query),
-            (Some(vault), _) => self.vaults.items(session, vault),
-            (None, _) => Vec::new(),
+        view.adds_to = self.adds_to(&rows);
+        let names: BTreeMap<String, String> = rows.iter().map(|row| (row.id.clone(), row.name.clone())).collect();
+        let query = self.query.trim().to_lowercase();
+        let showing = match &self.collection {
+            _ if !query.is_empty() => Showing::Search(query),
+            Some(scope) => Showing::Scope(scope),
+            None => Showing::Vault(self.selected.as_deref()),
         };
-        items.sort_by_key(|listed| listed.title.to_lowercase());
+        if let Some(session) = self.session.as_mut() {
+            let entries = self.vaults.entries(session);
+            view.tags = listing::tags(entries.iter().filter_map(|(_, contents)| *contents));
+            view.items = listing::list(entries, &names, &showing, sort);
+        }
         rows.extend(self.outcomes.iter().map(|(id, outcome)| self.row(id, outcome)));
         view.vaults = rows;
-        view.selected = self.selected.clone();
-        view.items = items.into_iter().map(|l| ItemRow { vault: l.vault, id: l.item, title: l.title, detail: l.detail }).collect();
+        view.scope = self.collection.clone();
+        view.selected = if self.collection.is_some() { None } else { self.selected.clone() };
         view.item = self.item.clone().map(|mut item| {
             item.one_time = self.totp.as_ref().and_then(|t| t.code(now()).map(|(code, remaining)| OneTimeCode { code, remaining, period: t.period }));
             item
@@ -940,6 +979,7 @@ struct Core {
     notify: bool,
     watch: Watchtower,
     watchtower: WatchtowerView,
+    sort: ItemSort,
 }
 
 pub fn spawn(config: Config, inbox: Sender<Input>, rx: Receiver<Input>, shared: Arc<Shared>) {
@@ -997,6 +1037,7 @@ impl Core {
             notify: false,
             watch: Watchtower::new(ranges, done),
             watchtower: WatchtowerView::default(),
+            sort: ItemSort::default(),
         }
     }
 
@@ -1084,6 +1125,7 @@ impl Core {
             outcomes: BTreeMap::new(),
             owners: BTreeMap::new(),
             selected: None,
+            collection: None,
             query: String::new(),
             item: None,
             shown: Vec::new(),
@@ -1167,10 +1209,27 @@ impl Core {
                 if let Some(space) = self.space() {
                     space.touch();
                     space.selected = Some(vault);
+                    space.collection = None;
                     space.trash = None;
                     space.item = None;
                     space.totp = None;
                     space.shown.clear();
+                }
+            }
+            Command::SelectScope(scope) => {
+                if let Some(space) = self.space() {
+                    space.touch();
+                    space.collection = Some(scope);
+                    space.trash = None;
+                    space.item = None;
+                    space.totp = None;
+                    space.shown.clear();
+                }
+            }
+            Command::Sort(sort) => self.sort = sort,
+            Command::Favorite(vault, item, favorite) => {
+                if let Some(Err(e)) = self.space().map(|space| space.favorite(&vault, &item, favorite)) {
+                    self.say(e);
                 }
             }
             Command::Search(query) => {
@@ -1544,8 +1603,9 @@ impl Core {
         if let Some(reason) = &self.unavailable {
             return screen(LockState::Unavailable { reason: reason.clone() });
         }
+        let sort = self.sort;
         match self.space() {
-            Some(space) => space.view(touch_id),
+            Some(space) => space.view(touch_id, sort),
             None => screen(LockState::Loading),
         }
     }

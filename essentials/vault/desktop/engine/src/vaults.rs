@@ -385,6 +385,26 @@ impl<S: DeviceStore> Vaults<S> {
             .collect()
     }
 
+    pub fn entries(&mut self, session: &mut Session) -> Vec<(Listed, Option<&Contents>)> {
+        if !self.unlocked(session) {
+            return Vec::new();
+        }
+        let me = &self.scope.person;
+        self.open
+            .iter()
+            .flat_map(|(vault, opened)| {
+                let can = editable(&opened.held.vault, me);
+                opened.entries.iter().map(move |(id, entry)| {
+                    let contents = match entry {
+                        Entry::Item(_, contents) => Some(contents.as_ref()),
+                        _ => None,
+                    };
+                    (listed(vault, id, entry, can), contents)
+                })
+            })
+            .collect()
+    }
+
     pub fn search(&mut self, session: &mut Session, query: &str) -> Vec<Listed> {
         if !self.unlocked(session) {
             return Vec::new();

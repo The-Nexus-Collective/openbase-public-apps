@@ -63,16 +63,20 @@ enum Walkthrough {
         if !ready { fail(model, "the seeded workspace did not open") }
         log("unlocked with \(model.screen.vaults.map(\.name).joined(separator: ", "))")
 
+        var total = 0
         for vault in model.screen.vaults {
             await step(model, "vault \(vault.name)", until: { model.screen.selected == vault.id && model.watch == nil && model.trash == nil }) {
                 model.selectSidebar(vault.id)
             }
+            total += model.screen.items.count
             for row in model.screen.items {
                 await step(model, "item \(row.title)", until: { model.screen.item?.id == row.id }) {
                     model.engine.openItem(vault: row.vault, item: row.id)
                 }
             }
         }
+
+        await sidebar(model, total: total)
 
         if !model.breachCheck { model.setBreachCheck(true) }
         let checked = await settled { model.watchtower.breachCheck && model.watchtower.checking == 0 && !model.watchtower.breached.isEmpty }
@@ -167,6 +171,56 @@ enum Walkthrough {
             model.engine.unlock(password: password)
         }
         await step(model, "watchtower All issues after unlock", until: { model.watch == .all }) { model.selectSidebar(WatchFilter.all.tag) }
+    }
+
+    private static func sidebar(_ model: AppModel, total: Int) async {
+        let titles = { model.screen.items.map(\.title) }
+        let vaults = { Set(model.screen.items.map(\.vaultName)).count }
+        await step(model, "All Items", until: { model.screen.scope == .all && model.screen.selected == nil && titles().count == total && vaults() == 3 }) {
+            model.selectSidebar(ItemScope.all.sidebarTag)
+        }
+        let orders: [(SortBy, Bool, [String])] = [
+            (.title, true, ["Bank", "Cloud Console"]),
+            (.title, false, ["Wi-Fi", "Streaming"]),
+            (.created, true, ["GitHub", "Bank"]),
+            (.created, false, ["Recipes", "Streaming"]),
+            (.modified, true, ["GitHub", "Email"]),
+            (.modified, false, ["Bank", "Recipes"]),
+            (.title, true, ["Bank", "Cloud Console"]),
+        ]
+        for (by, ascending, first) in orders {
+            let order = ItemSort(by: by, ascending: ascending)
+            await step(model, "sort by \(by.title) \(ascending ? "ascending" : "descending")", until: { model.sort == order && Array(titles().prefix(2)) == first }) {
+                model.setSort(order)
+            }
+        }
+        await step(model, "new item from All Items", until: { model.screen.editor != nil && model.screen.editor?.vault == model.screen.addsTo }) {
+            model.engine.newItem()
+        }
+        await step(model, "cancel the new item", until: { model.screen.editor == nil }) { model.engine.cancelEdit() }
+
+        await step(model, "Favorites", until: { model.screen.scope == .favorites && titles() == ["Bank", "GitHub", "Streaming"] }) {
+            model.selectSidebar(ItemScope.favorites.sidebarTag)
+        }
+        guard let work = model.screen.tags.first(where: { $0.name == "work" }) else { fail(model, "no work tag") }
+        let tag = ItemScope.tag(name: work.name)
+        await step(model, "tag work", until: { model.screen.scope == tag && titles().count == Int(work.count) && vaults() == 2 }) {
+            model.selectSidebar(tag.sidebarTag)
+        }
+        guard let intranet = model.screen.items.first(where: { $0.title == "Intranet" }) else { fail(model, "the work tag lacks Intranet") }
+        let favorite = { model.screen.items.first { $0.id == intranet.id }?.favorite }
+        await step(model, "context menu: Add to Favorites", until: { favorite() == true }) { model.toggleFavorite(intranet) }
+        await step(model, "Favorites with Intranet", until: { model.screen.scope == .favorites && titles().contains("Intranet") }) {
+            model.selectSidebar(ItemScope.favorites.sidebarTag)
+        }
+        guard let added = model.screen.items.first(where: { $0.id == intranet.id }) else { fail(model, "Intranet is not a favorite") }
+        await step(model, "context menu: Remove from Favorites", until: { !titles().contains("Intranet") }) { model.toggleFavorite(added) }
+        await step(model, "back to tag work", until: { model.screen.scope == tag && favorite() == false }) { model.selectSidebar(tag.sidebarTag) }
+        await step(model, "context menu: Copy Password", until: { model.notice?.hasPrefix("Copied") == true }) { model.copy(.password, of: intranet) }
+        await step(model, "context menu: Edit", until: { model.screen.editor?.item == intranet.id }) {
+            model.engine.editItem(vault: intranet.vault, item: intranet.id)
+        }
+        await step(model, "cancel the edit", until: { model.screen.editor == nil }) { model.engine.cancelEdit() }
     }
 }
 #endif

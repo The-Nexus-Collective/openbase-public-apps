@@ -6,15 +6,16 @@ struct VaultsPane: View {
 
     var body: some View {
         let selection = Binding<String?>(
-            get: { model.watch?.tag ?? (model.trash != nil ? RecentlyDeleted.tag : model.screen.selected) },
+            get: { model.watch?.tag ?? (model.trash != nil ? RecentlyDeleted.tag : model.screen.scope?.sidebarTag ?? model.screen.selected) },
             set: { id in
                 guard let id else { return }
-                Log.info("sidebar \(id == RecentlyDeleted.tag || id.hasPrefix(WatchFilter.tagPrefix) ? id : "vault")")
+                Log.info("sidebar \(id == RecentlyDeleted.tag || id.hasPrefix(WatchFilter.tagPrefix) ? id : ItemScope(sidebarTag: id)?.kind ?? "vault")")
                 model.selectSidebar(id)
             }
         )
         NavigationSplitView {
             List(selection: selection) {
+                ScopeSidebar()
                 WatchtowerSidebar()
                 Section("Vaults") {
                     ForEach(model.screen.vaults, id: \.id) { row in
@@ -22,6 +23,7 @@ struct VaultsPane: View {
                             .contextMenu { VaultMenu(row: row) }
                     }
                 }
+                TagSidebar()
                 Section {
                     RecentlyDeletedSidebar()
                 }
@@ -62,6 +64,8 @@ struct VaultsPane: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if model.screen.syncing { ProgressView().controlSize(.small) }
+                SortMenu()
+                    .help("Sort items")
                 Button { model.engine.newItem() } label: { Label("New item", systemImage: "plus") }
                     .help("New item (⌘N)")
                     .disabled(!model.canAddItem)
@@ -81,7 +85,12 @@ extension AppModel {
         }
         if trash != nil { engine.hideDeleted() }
         watch = WatchFilter(tag: id)
-        if watch == nil, id != screen.selected { engine.selectVault(id: id) }
+        if watch != nil { return }
+        if let scope = ItemScope(sidebarTag: id) {
+            if scope != screen.scope { engine.selectItems(scope: scope) }
+        } else if id != screen.selected {
+            engine.selectVault(id: id)
+        }
     }
 }
 
@@ -137,6 +146,13 @@ struct VaultContent: View {
 struct ItemList: View {
     @Environment(AppModel.self) private var model
     let searching: Bool
+    @State private var deleting: ItemRow?
+
+    private var place: Bool { searching || model.screen.scope != nil }
+
+    private func caption(_ row: ItemRow) -> String {
+        ([row.detail, place ? row.vaultName : ""] as [String]).filter { !$0.isEmpty }.joined(separator: " · ")
+    }
 
     var body: some View {
         let selection = Binding<ItemRow?>(
@@ -146,6 +162,8 @@ struct ItemList: View {
         if model.screen.items.isEmpty {
             if searching {
                 ContentUnavailableView.search(text: model.screen.query)
+            } else if let scope = model.screen.scope {
+                ContentUnavailableView(scope.empty.title, systemImage: scope.empty.symbol, description: Text(scope.empty.description))
             } else {
                 ContentUnavailableView("No items", systemImage: "key", description: Text("Items you add in Vault show here."))
             }
@@ -153,11 +171,16 @@ struct ItemList: View {
             List(model.screen.items, id: \.self, selection: selection) { row in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.title).lineLimit(1)
-                    if !row.detail.isEmpty {
-                        Text(row.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    let caption = caption(row)
+                    if !caption.isEmpty {
+                        Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 .padding(.vertical, 2)
+                .contextMenu { ItemMenu(row: row) { deleting = row } }
+            }
+            .deleteConfirmation(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
+                if let row = deleting { model.engine.deleteItem(vault: row.vault, item: row.id) }
             }
         }
     }

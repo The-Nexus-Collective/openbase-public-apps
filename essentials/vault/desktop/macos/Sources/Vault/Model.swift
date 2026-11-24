@@ -18,6 +18,7 @@ final class AppModel {
     var quick: QuickView
     var watchtower: WatchtowerView
     var breachCheck: Bool
+    var sort: ItemSort
     var watch: WatchFilter?
     var manage: ManageView?
     var creatingVault = false
@@ -50,11 +51,13 @@ final class AppModel {
         quick = engine.quick()
         watchtower = engine.watchtower()
         breachCheck = Self.loadBreachCheck()
+        sort = Self.loadSort()
         engine.setBreachCheck(enabled: breachCheck)
         manage = engine.manage()
         importing = engine.importing()
         trash = engine.trash()
         history = engine.history()
+        engine.sortItems(sort: sort)
         bridge.model = self
         engine.listen(listener: bridge)
         observe()
@@ -134,11 +137,11 @@ final class AppModel {
     private func prefillPending() {
         guard let pending = pendingLink, account.phase == .ready, screen.state == .unlocked, screen.editor == nil else { return }
         pendingLink = nil
-        guard let vault = canAddItem ? screen.selected : screen.vaults.first(where: \.editable)?.id else {
+        guard let vault = screen.addsTo ?? screen.vaults.first(where: \.editable)?.id else {
             say("None of your vaults in \(workspaceName) lets you add items.")
             return
         }
-        if vault != screen.selected { engine.selectVault(id: vault) }
+        if screen.scope == nil, vault != screen.selected { engine.selectVault(id: vault) }
         engine.newItemFrom(draft: Draft(
             title: pending.link.issuer, kind: .login, username: pending.link.account, password: "", url: "",
             urls: [], totp: pending.url, sections: [], notes: "", tags: [], favorite: false
@@ -194,7 +197,7 @@ final class AppModel {
     }
 
     var canAddItem: Bool {
-        screen.vaults.first { $0.id == screen.selected }?.editable ?? false
+        screen.addsTo != nil
     }
 
     var canManage: Bool {
@@ -202,7 +205,7 @@ final class AppModel {
     }
 
     private func trace() {
-        let line = "account \(account.phase) screen \(screen.state) item \(screen.item != nil) editor \(screen.editor != nil) manage \(manage != nil) import \(importing != nil) deleted \(trash != nil) history \(history != nil) watchtower \(watch?.rawValue ?? "-")"
+        let line = "account \(account.phase) screen \(screen.state) item \(screen.item != nil) editor \(screen.editor != nil) manage \(manage != nil) import \(importing != nil) deleted \(trash != nil) history \(history != nil) watchtower \(watch?.rawValue ?? "-") scope \(screen.scope?.kind ?? "-")"
         if line != traced {
             traced = line
             Log.info(line)

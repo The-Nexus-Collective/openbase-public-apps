@@ -30,6 +30,12 @@ impl State {
         self.serial += 1;
         format!("{prefix}-{:04}", self.serial)
     }
+
+    pub fn stamp(&mut self) -> String {
+        self.serial += 1;
+        let s = self.serial;
+        format!("2026-11-24T{:02}:{:02}:{:02}.000Z", (s / 3600) % 24, (s / 60) % 60, s % 60)
+    }
 }
 
 #[derive(Default)]
@@ -204,18 +210,22 @@ impl VaultBackend for Fake {
                 if item.vault != vault.id || item.key_id != save.key_id || Some(item.version) != save.expected_item_version {
                     return Err(conflict());
                 }
-                ItemRecord { version: item.version + 1, key_version: vault.key_version, payload: save.payload.clone(), ..item }
+                let updated_at = Some(state.stamp());
+                ItemRecord { version: item.version + 1, key_version: vault.key_version, payload: save.payload.clone(), updated_at, ..item }
             }
-            None => ItemRecord {
-                id: state.id("item"),
-                version: 1,
-                vault: vault.id.clone(),
-                key_id: save.key_id.clone(),
-                key_version: vault.key_version,
-                payload: save.payload.clone(),
-                created_at: None,
-                updated_at: None,
-            },
+            None => {
+                let at = Some(state.stamp());
+                ItemRecord {
+                    id: state.id("item"),
+                    version: 1,
+                    vault: vault.id.clone(),
+                    key_id: save.key_id.clone(),
+                    key_version: vault.key_version,
+                    payload: save.payload.clone(),
+                    created_at: at.clone(),
+                    updated_at: at,
+                }
+            }
         };
         let vault = state.touch(&vault);
         state.items.insert(item.id.clone(), item.clone());

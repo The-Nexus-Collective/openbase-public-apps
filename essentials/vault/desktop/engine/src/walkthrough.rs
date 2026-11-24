@@ -97,6 +97,7 @@ fn space(core: &Core) -> Result<(Space, Session), String> {
         outcomes: BTreeMap::new(),
         owners: BTreeMap::from([(PERSON.to_string(), NAME.to_string())]),
         selected: None,
+        collection: None,
         query: String::new(),
         item: None,
         shown: Vec::new(),
@@ -144,7 +145,7 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
             ..login("GitHub", "walker", "kV7pQ2xM9wL4zN8rT3yB6cF1", "https://github.com/login")
         },
     )?;
-    vaults.create(session, &personal, login("Bank", "walker@example.com", BREACHED, "https://bank.example.com"))?;
+    let bank = vaults.create(session, &personal, login("Bank", "walker@example.com", BREACHED, "https://bank.example.com"))?;
     vaults.create(session, &personal, login("Email", "walker@example.com", REUSED, "https://mail.example.com"))?;
     vaults.create(session, &personal, login("Home Router", "admin", "admin", "http://192.168.1.1"))?;
     vaults.create(
@@ -156,7 +157,7 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
         },
     )?;
     vaults.create(session, &personal, note("Passport", "Number P1234567, renew in 2031."))?;
-    vaults.create(session, &work, login("Intranet", "walker", REUSED, "http://intranet.example.com"))?;
+    vaults.create(session, &work, Contents { tags: vec!["work".into()], ..login("Intranet", "walker", REUSED, "http://intranet.example.com") })?;
     vaults.create(
         session,
         &work,
@@ -169,6 +170,7 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
                 ),
                 section("", &[("Account", "123456789012", false)]),
             ],
+            tags: vec!["work".into(), "cloud".into()],
             ..login("Cloud Console", "walker", "Rm4#tY8!vQ2@pL6$", "https://signin.example.com")
         },
     )?;
@@ -180,8 +182,13 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
     })?;
     let gone = vaults.create(session, &work, login("Old Build Server", "ci", "Jt5$Wm8#Kp2&", "https://build.example.com"))?;
     vaults.delete(session, &work, &gone)?;
-    vaults.create(session, &family, login("Streaming", "family@example.com", "1234", "https://stream.example.com"))?;
+    vaults.create(
+        session,
+        &family,
+        Contents { favorite: true, tags: vec!["family".into()], ..login("Streaming", "family@example.com", "1234", "https://stream.example.com") },
+    )?;
     vaults.create(session, &family, note("Recipes", "Grandma's pierogi: flour, water, potatoes, cheese."))?;
+    vaults.edit(session, &personal, &bank, |c| c.favorite = true)?;
     Ok(())
 }
 
@@ -192,7 +199,7 @@ mod tests {
     use std::time::Duration;
 
     use super::start;
-    use crate::bridge::LockState;
+    use crate::bridge::{ItemScope, ItemSort, LockState, SortBy};
     use crate::core::{Command, Input, Recover, Shared};
 
     #[test]
@@ -216,5 +223,53 @@ mod tests {
         assert!(titles(&views.watchtower.weak).contains(&"Home Router".to_string()));
         assert_eq!(titles(&views.watchtower.unsecured).len(), 2);
         assert_eq!(views.trash.as_ref().map(|t| t.rows.iter().map(|r| r.title.clone()).collect::<Vec<_>>()), Some(vec!["Old Build Server".into()]));
+    }
+
+    #[test]
+    fn walkthrough_sidebar_lists_all_items_favorites_and_tags_in_every_sort_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let mut send = |command| {
+            core.handle(Input::Cmd(command));
+            core.publish();
+            shared.views().screen.clone()
+        };
+        let titles = |screen: &crate::bridge::ScreenView| screen.items.iter().map(|r| r.title.clone()).collect::<Vec<_>>();
+
+        let all = send(Command::SelectScope(ItemScope::All));
+        assert_eq!(all.selected, None);
+        assert_eq!(all.items.len(), 11);
+        assert_eq!(all.items.iter().map(|r| r.vault_name.as_str()).collect::<std::collections::BTreeSet<_>>().len(), 3);
+        assert_eq!(all.adds_to.as_deref(), all.vaults.first().map(|v| v.id.as_str()));
+        let tags: Vec<(String, u32)> = all.tags.iter().map(|t| (t.name.clone(), t.count)).collect();
+        assert_eq!(tags, [("cloud".into(), 1), ("code".into(), 1), ("family".into(), 1), ("work".into(), 3)]);
+
+        let favorites = send(Command::SelectScope(ItemScope::Favorites));
+        assert_eq!(titles(&favorites), ["Bank", "GitHub", "Streaming"]);
+        let work = send(Command::SelectScope(ItemScope::Tag { name: "work".into() }));
+        assert_eq!(titles(&work), ["Cloud Console", "GitHub", "Intranet"]);
+
+        send(Command::SelectScope(ItemScope::All));
+        for (by, ascending, first) in [
+            (SortBy::Title, false, "Wi-Fi"),
+            (SortBy::Created, true, "GitHub"),
+            (SortBy::Created, false, "Recipes"),
+            (SortBy::Modified, true, "GitHub"),
+            (SortBy::Modified, false, "Bank"),
+            (SortBy::Title, true, "Bank"),
+        ] {
+            let sorted = send(Command::Sort(ItemSort { by, ascending }));
+            assert_eq!(sorted.items.first().map(|r| r.title.as_str()), Some(first), "{by:?} ascending {ascending}");
+        }
+
+        let bank = all.items.iter().find(|r| r.title == "Bank").unwrap().clone();
+        send(Command::Favorite(bank.vault.clone(), bank.id.clone(), false));
+        let favorites = send(Command::SelectScope(ItemScope::Favorites));
+        assert_eq!(titles(&favorites), ["GitHub", "Streaming"]);
+
+        let vault = send(Command::SelectVault(bank.vault.clone()));
+        assert_eq!((vault.scope, vault.selected.as_deref(), vault.adds_to.as_deref()), (None, Some(bank.vault.as_str()), Some(bank.vault.as_str())));
     }
 }

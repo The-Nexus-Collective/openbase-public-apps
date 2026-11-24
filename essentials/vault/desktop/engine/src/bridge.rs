@@ -70,9 +70,48 @@ pub struct VaultRow {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ItemRow {
     pub vault: String,
+    pub vault_name: String,
     pub id: String,
     pub title: String,
     pub detail: String,
+    pub favorite: bool,
+    pub editable: bool,
+    pub has_username: bool,
+    pub has_password: bool,
+    pub has_totp: bool,
+    pub website: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum ItemScope {
+    All,
+    Favorites,
+    Tag { name: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TagRow {
+    pub name: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SortBy {
+    Title,
+    Modified,
+    Created,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct ItemSort {
+    pub by: SortBy,
+    pub ascending: bool,
+}
+
+impl Default for ItemSort {
+    fn default() -> ItemSort {
+        ItemSort { by: SortBy::Title, ascending: true }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -199,6 +238,9 @@ pub struct ScreenView {
     pub syncing: bool,
     pub vaults: Vec<VaultRow>,
     pub selected: Option<String>,
+    pub scope: Option<ItemScope>,
+    pub tags: Vec<TagRow>,
+    pub adds_to: Option<String>,
     pub query: String,
     pub items: Vec<ItemRow>,
     pub item: Option<ItemView>,
@@ -493,6 +535,18 @@ impl Engine {
 
     pub fn select_vault(&self, id: String) {
         self.send(Command::SelectVault(id));
+    }
+
+    pub fn select_items(&self, scope: ItemScope) {
+        self.send(Command::SelectScope(scope));
+    }
+
+    pub fn sort_items(&self, sort: ItemSort) {
+        self.send(Command::Sort(sort));
+    }
+
+    pub fn set_favorite(&self, vault: String, item: String, favorite: bool) {
+        self.send(Command::Favorite(vault, item, favorite));
     }
 
     pub fn search(&self, query: String) {

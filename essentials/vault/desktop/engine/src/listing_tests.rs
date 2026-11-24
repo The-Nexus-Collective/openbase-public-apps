@@ -1,0 +1,158 @@
+use std::collections::BTreeMap;
+
+use serde_json::{Value, json};
+
+use crate::bridge::{ItemScope, ItemSort, SortBy, TagRow};
+use crate::listing::{Showing, list, tags};
+use crate::session::Session;
+use crate::session_tests::{MemoryStore, person};
+use crate::store::Store;
+use crate::vaults::Vaults;
+use crate::vaults_tests::{World, world};
+
+fn item(title: &str, favorite: bool, tags: &[&str]) -> Value {
+    json!({ "title": title, "kind": "login", "username": "", "password": "pw", "url": "", "notes": "", "favorite": favorite, "tags": tags })
+}
+
+struct Seeded {
+    world: World,
+    personal: String,
+    work: String,
+    ids: BTreeMap<String, String>,
+}
+
+fn seeded() -> Seeded {
+    let world = world();
+    let (personal, personal_key) = world.vault(&world.me, &[], "Personal");
+    let (work, work_key) = world.vault(&world.me, &[], "Work");
+    let mut ids = BTreeMap::new();
+    for (vault, key, contents) in [
+        (&personal, &personal_key, item("Bank", true, &["money", "Home"])),
+        (&personal, &personal_key, item("Wi-Fi", false, &["home "])),
+        (&work, &work_key, item("Cloud", true, &["work", "money", "money"])),
+        (&work, &work_key, item("Archive", false, &[])),
+    ] {
+        let title = contents["title"].as_str().unwrap_or_default().to_string();
+        ids.insert(title, world.put(vault, key, contents));
+    }
+    Seeded { world, personal, work, ids }
+}
+
+fn opened(seeded: &Seeded) -> (Session, Vaults<&MemoryStore>) {
+    let mut session = seeded.world.session();
+    let mut vaults = seeded.world.vaults(Store::memory());
+    vaults.load(&mut session, &seeded.personal).unwrap();
+    vaults.load(&mut session, &seeded.work).unwrap();
+    (session, vaults)
+}
+
+fn names(seeded: &Seeded) -> BTreeMap<String, String> {
+    BTreeMap::from([(seeded.personal.clone(), "Personal".into()), (seeded.work.clone(), "Work".into())])
+}
+
+fn shown(seeded: &Seeded, showing: &Showing, sort: ItemSort) -> Vec<(String, String)> {
+    let (mut session, mut vaults) = opened(seeded);
+    list(vaults.entries(&mut session), &names(seeded), showing, sort).into_iter().map(|row| (row.title, row.vault_name)).collect()
+}
+
+fn titles(seeded: &Seeded, showing: &Showing, sort: ItemSort) -> Vec<String> {
+    shown(seeded, showing, sort).into_iter().map(|(title, _)| title).collect()
+}
+
+fn pairs(rows: &[(&str, &str)]) -> Vec<(String, String)> {
+    rows.iter().map(|(a, b)| ((*a).into(), (*b).into())).collect()
+}
+
+#[test]
+fn all_items_lists_every_open_vault_and_names_each_row_s_vault() {
+    let seeded = seeded();
+    assert_eq!(
+        shown(&seeded, &Showing::Scope(&ItemScope::All), ItemSort::default()),
+        pairs(&[("Archive", "Work"), ("Bank", "Personal"), ("Cloud", "Work"), ("Wi-Fi", "Personal")])
+    );
+}
+
+#[test]
+fn a_selected_vault_lists_only_its_own_items() {
+    let seeded = seeded();
+    assert_eq!(titles(&seeded, &Showing::Vault(Some(&seeded.personal)), ItemSort::default()), ["Bank", "Wi-Fi"]);
+    assert!(titles(&seeded, &Showing::Vault(None), ItemSort::default()).is_empty());
+}
+
+#[test]
+fn favorites_list_favorite_items_across_vaults() {
+    let seeded = seeded();
+    assert_eq!(shown(&seeded, &Showing::Scope(&ItemScope::Favorites), ItemSort::default()), pairs(&[("Bank", "Personal"), ("Cloud", "Work")]));
+}
+
+#[test]
+fn a_tag_lists_its_items_across_vaults_ignoring_surrounding_spaces() {
+    let seeded = seeded();
+    let money = ItemScope::Tag { name: "money".into() };
+    assert_eq!(titles(&seeded, &Showing::Scope(&money), ItemSort::default()), ["Bank", "Cloud"]);
+    let home = ItemScope::Tag { name: "home".into() };
+    assert_eq!(titles(&seeded, &Showing::Scope(&home), ItemSort::default()), ["Wi-Fi"]);
+}
+
+#[test]
+fn tags_are_counted_once_per_item_and_sorted_without_regard_to_case() {
+    let seeded = seeded();
+    let (mut session, mut vaults) = opened(&seeded);
+    let entries = vaults.entries(&mut session);
+    let row = |name: &str, count: u32| TagRow { name: name.into(), count };
+    assert_eq!(tags(entries.iter().filter_map(|(_, contents)| *contents)), [row("Home", 1), row("home", 1), row("money", 2), row("work", 1)]);
+}
+
+#[test]
+fn search_spans_every_vault() {
+    let seeded = seeded();
+    assert_eq!(shown(&seeded, &Showing::Search("a".into()), ItemSort::default()), pairs(&[("Archive", "Work"), ("Bank", "Personal")]));
+}
+
+#[test]
+fn items_sort_by_title_modified_or_created_in_either_direction_with_undated_items_last() {
+    let seeded = seeded();
+    {
+        let mut state = seeded.world.fake.state();
+        for (title, created, modified) in [
+            ("Bank", "2026-01-01T00:00:00.000Z", "2026-03-01T00:00:00.000Z"),
+            ("Cloud", "2026-02-01T00:00:00.000Z", "2026-02-15T00:00:00.000Z"),
+            ("Wi-Fi", "2026-01-15T00:00:00.000Z", "2026-04-01T00:00:00.000Z"),
+        ] {
+            let record = state.items.get_mut(&seeded.ids[title]).unwrap();
+            record.created_at = Some(created.into());
+            record.updated_at = Some(modified.into());
+        }
+    }
+    let all = Showing::Scope(&ItemScope::All);
+    let sorted = |by, ascending| titles(&seeded, &all, ItemSort { by, ascending });
+    assert_eq!(sorted(SortBy::Title, true), ["Archive", "Bank", "Cloud", "Wi-Fi"]);
+    assert_eq!(sorted(SortBy::Title, false), ["Wi-Fi", "Cloud", "Bank", "Archive"]);
+    assert_eq!(sorted(SortBy::Created, true), ["Bank", "Wi-Fi", "Cloud", "Archive"]);
+    assert_eq!(sorted(SortBy::Created, false), ["Cloud", "Wi-Fi", "Bank", "Archive"]);
+    assert_eq!(sorted(SortBy::Modified, true), ["Cloud", "Bank", "Wi-Fi", "Archive"]);
+    assert_eq!(sorted(SortBy::Modified, false), ["Wi-Fi", "Bank", "Cloud", "Archive"]);
+}
+
+#[test]
+fn rows_say_what_can_be_copied_opened_and_changed() {
+    let world = world();
+    let owner = person("owner");
+    let (shared, key) = world.vault(&owner, &[(&world.me, "viewer")], "Shared");
+    world.put(
+        &shared,
+        &key,
+        json!({ "title": "Site", "kind": "login", "username": "", "password": "pw", "url": "", "notes": "", "totp": "JBSWY3DPEHPK3PXP",
+            "urls": [{ "label": "Admin", "url": "https://admin.example.com" }] }),
+    );
+    let (mine, my_key) = world.vault(&world.me, &[], "Mine");
+    world.put(&mine, &my_key, json!({ "title": "Note", "kind": "note", "username": "", "password": "", "url": "", "notes": "hi" }));
+    let mut session = world.session();
+    let mut vaults = world.vaults(Store::memory());
+    vaults.load(&mut session, &shared).unwrap();
+    vaults.confirm(&mut session, &shared).unwrap();
+    vaults.load(&mut session, &mine).unwrap();
+    let rows = list(vaults.entries(&mut session), &BTreeMap::new(), &Showing::Scope(&ItemScope::All), ItemSort::default());
+    let flags: Vec<_> = rows.iter().map(|r| (r.title.as_str(), r.has_username, r.has_password, r.has_totp, r.website.as_str(), r.editable)).collect();
+    assert_eq!(flags, [("Note", false, false, false, "", true), ("Site", false, true, true, "https://admin.example.com", false)]);
+}
