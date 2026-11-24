@@ -252,7 +252,7 @@ export function DatabaseBlock({ block }: RenderProps) {
           </tbody>
         </table>
       ) : (
-        <p className="contents-empty">{words.noRows}</p>
+        <p className="inline-database-note">{words.noRows}</p>
       )}
       {more > 0 ? <p className="inline-database-more">{words.moreRows.replace('{n}', String(more))}</p> : null}
     </div>
