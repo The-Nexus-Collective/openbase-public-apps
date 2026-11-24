@@ -46,6 +46,20 @@ async function blocksOf(page: string): Promise<{ id: string }[]> {
   return JSON.parse(await (await employee.files.download(content.id)).text()).blocks
 }
 
+describe('threads on words', () => {
+  it('[S150] keeps the words a thread is about and where they start, and falls back to the whole block when they are not there', async () => {
+    const page = await sharedPage('Quick Words')
+    await employee.action('editPage', { id: page, body: 'The quick fox and the quick dog.' })
+    const [block] = await blocksOf(page)
+    const second = 'The quick fox and the '.length
+    await colleague.action('addComment', { page, text: 'Which one?', block: block!.id, quote: 'quick', offset: second + 2 })
+    await colleague.action('addComment', { page, text: 'This?', block: block!.id, quote: 'slow cat' })
+    const listed = (await colleague.action<{ comments: { text: string; quote: string | null; offset: number | null }[] }>('comments', { page })).comments
+    expect(listed.find((c) => c.text === 'Which one?')).toMatchObject({ quote: 'quick', offset: second })
+    expect(listed.find((c) => c.text === 'This?')).toMatchObject({ quote: 'The quick fox and the quick dog.', offset: null })
+  })
+})
+
 describe('threads on blocks', () => {
   it('[S123] starts a thread on a block with words of that block, answers it, and lets its author or someone who may change the page resolve it', async () => {
     const page = await sharedPage('Stage Plan Threads')

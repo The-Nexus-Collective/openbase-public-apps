@@ -526,3 +526,20 @@
 [data-node-type='blockContainer']:has(> .bn-block-content .template-button[data-open='false']) > [data-node-type='blockGroup'] {
   display: none;
 }
+
+::highlight(thread-quote) {
+  background-color: rgba(250, 204, 21, 0.35);
+}
+
+.selection-comment {
+  position: absolute;
+  z-index: 5;
+  padding: 2px 8px;
+  border: 1px solid var(--bn-colors-border, #e5e7eb);
+  border-radius: 6px;
+  background: var(--bn-colors-menu-background, #fff);
+  color: var(--bn-colors-menu-text, inherit);
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}

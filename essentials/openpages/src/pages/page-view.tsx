@@ -46,7 +46,7 @@ import { onMoveRequest } from '../navigation'
 import { QuickFind } from '../quick-find'
 import { errorText, readableMarkdown, useConfirm } from '../shared'
 import { PublishSection } from './publish-section'
-import { AiDialog, type AiAsk } from './ai-dialog'
+import { AiDialog, type AiAsk, type AiRange } from './ai-dialog'
 import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
 import { DatabaseView, RowProperties, type DatabaseTabs } from './database-view'
 import { PageReader } from './page-reader'
@@ -129,7 +129,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [picking, setPicking] = useState(false)
   const [made, setMade] = useState<{ block: string; database: string; title: string } | null>(null)
   const [aiAsk, setAiAsk] = useState<AiAsk | null>(null)
-  const [aiInsert, setAiInsert] = useState<{ page: string; block: string; text: string; at: number } | null>(null)
+  const [aiInsert, setAiInsert] = useState<{ page: string; block: string; text: string; at: number; replace: AiRange | null } | null>(null)
   const [failed, setFailed] = useState<string[]>([])
   const [dbView, setDbView] = useState<{ page: string; view: string | null }>({ page: id, view: null })
   const [tabs, setTabs] = useState<DatabaseTabs | null>(null)
@@ -326,10 +326,14 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     else if (message.type === 'coverFile') void run(async () => setLook.run({ id: page.id, cover: await placed(message.file) }))
     else if (message.type === 'removeCover') void run(() => setLook.run({ id: page.id, removeCover: true }))
     else if (message.type === 'openPage') navigate(`/pages/${message.id}`)
-    else if (message.type === 'ai') setAiAsk({ block: message.block, selection: message.selection })
+    else if (message.type === 'ai') setAiAsk({ block: message.block, selection: message.selection, anchor: message.anchor })
+    else if (message.type === 'aiDropped') void notify(t.aiNotInserted)
+    else if (message.type === 'aiPlaced') {
+      if (!message.replaced) void notify(t.aiNotReplaced)
+    }
     else if (message.type === 'comment') {
       setThread(null)
-      setAnchor({ block: message.block, quote: message.quote })
+      setAnchor({ block: message.block, quote: message.quote, at: message.at ?? null })
       setPanel('comments')
     } else if (message.type === 'thread') {
       const open = (comments.data?.comments ?? []).filter((c) => !c.thread && c.block === message.block && !c.resolved)
@@ -752,8 +756,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         page={page.id}
         ask={aiAsk}
         onClose={() => setAiAsk(null)}
-        onInsert={(block, text) => {
-          setAiInsert({ page: page.id, block, text, at: Date.now() })
+        onInsert={(block, text, replace) => {
+          setAiInsert({ page: page.id, block, text, at: Date.now(), replace })
           setAiAsk(null)
         }}
       />
@@ -909,6 +913,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           </>
         }
       >
+        {tree?.web?.includes(page.id) ? <Banner tone="warning">{t.webPlaceNew}</Banner> : null}
         <Form onSubmit={() => void addInside()}>
           <TextField label={t.title} value={inside ?? ''} onChange={setInside} required />
         </Form>
@@ -1033,6 +1038,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           </>
         }
       >
+        {moving && tree?.web?.includes(moving) && page.parent !== moving ? <Banner tone="warning">{t.webPlaceMove}</Banner> : null}
         <Tree label={t.moveTo} items={moveTargets(nodes, page.id, t, tree?.own ?? null)} selected={moving ?? undefined} onSelect={(to) => setMoving(to)} />
       </Dialog>
 

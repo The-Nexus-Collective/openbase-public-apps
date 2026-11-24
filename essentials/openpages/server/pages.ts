@@ -8,8 +8,9 @@ const SITEMAP_MAX = 1_000
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
 const SAFE_HREF = /^(https?:|mailto:|#|\/p\/[a-z0-9-]{1,80}$)/i
+const PICTURE = /^file:([0-9A-Za-z-]{1,64})$/
 
-export function htmlOfMarkdown(markdown: string, url: (path: string) => string): string {
+export function htmlOfMarkdown(markdown: string, url: (path: string) => string, pictures: ReadonlySet<string> = new Set()): string {
   const marked = new Marked({
     gfm: true,
     renderer: {
@@ -18,7 +19,10 @@ export function htmlOfMarkdown(markdown: string, url: (path: string) => string):
         const target = SAFE_HREF.test(href) ? (href.startsWith('/p/') ? url(href) : href) : '#'
         return `<a href="${esc(target)}"${title ? ` title="${esc(title)}"` : ''}>${this.parser.parseInline(tokens)}</a>`
       },
-      image: () => '',
+      image({ href, text }) {
+        const id = PICTURE.exec(href)?.[1]
+        return id && pictures.has(id) ? `<img src="${esc(url(`/api/_files/${id}`))}" alt="${esc(text)}" loading="lazy">` : ''
+      },
     },
   })
   return marked.parse(markdown, { async: false }) as string
@@ -37,6 +41,6 @@ export const pages = definePages(app, async (req, ctx): Promise<PageResult> => {
   const title = `${page.icon ? `${page.icon} ` : ''}${page.title}`
   return {
     head: `<title>${esc(title)}</title><meta name="description" content="${esc(page.description ?? '')}"><meta property="og:title" content="${esc(page.title)}"><meta property="og:description" content="${esc(page.description ?? '')}"><link rel="canonical" href="${esc(ctx.url(req.path))}">`,
-    body: `<article><h1>${esc(title)}</h1>${htmlOfMarkdown(page.body ?? '', (path) => ctx.url(path))}</article>`,
+    body: `<article><h1>${esc(title)}</h1>${htmlOfMarkdown(page.body ?? '', (path) => ctx.url(path), new Set((page.copies ?? '').split('\n').filter(Boolean)))}</article>`,
   }
 })

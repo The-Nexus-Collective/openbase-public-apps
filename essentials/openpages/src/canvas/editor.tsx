@@ -30,13 +30,14 @@ import { guardStore } from './guard'
 import { RoomProvider } from './provider'
 import { bindSaving } from './saving'
 import { InlineContext, ReuseContext, rememberSynced, type InlineDatabase, type SyncedView, type TemplateChoice } from './blocks'
+import { markQuotes, selectionAnchor, type TextAnchor } from './anchors'
 import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
 import { WordsContext, wordsFor, type Words } from './words'
 
 export type EditorProps = {
   pages: { slug: string; title: string }[]
   people?: { id: string; name: string }[]
-  threads?: { block: string; count: number }[]
+  threads?: { block: string; count: number; quotes?: { quote: string; at: number | null }[] }[]
   focus?: { block: string; at: number } | null
   restore: { file: string; at: number } | null
   head: Head
@@ -45,7 +46,7 @@ export type EditorProps = {
   locked: boolean
   databases?: InlineDatabase[]
   made?: { block: string; database: string; title: string } | null
-  aiInsert?: { page: string; block: string; text: string; at: number } | null
+  aiInsert?: { page: string; block: string; text: string; at: number; replace?: { from: number; to: number; text: string } | null } | null
   failed?: string[]
   page?: string
   synced?: SyncedView[]
@@ -57,8 +58,10 @@ export type EditorMessage =
   | { type: 'syncedNeeded'; page: string; block: string }
   | { type: 'createDatabase'; block: string }
   | { type: 'openPage'; id: string }
-  | { type: 'comment'; block: string; quote: string }
-  | { type: 'ai'; block: string; selection: string }
+  | { type: 'comment'; block: string; quote: string; at: number | null }
+  | { type: 'ai'; block: string; selection: string; anchor: { from: number; to: number; text: string } | null }
+  | { type: 'aiPlaced'; at: number; replaced: boolean }
+  | { type: 'aiDropped'; at: number }
   | { type: 'thread'; block: string }
   | { type: 'open'; slug: string }
   | { type: 'asset'; file: FileRef }
@@ -204,7 +207,14 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
     const key = `${aiInsert.page}:${aiInsert.at}`
     if (inserted.current.has(key)) return
     inserted.current.add(key)
+    if (!document.writable || props?.locked) {
+      host.current.emit({ type: 'aiDropped', at: aiInsert.at })
+      return
+    }
     const target = editor.getBlock(aiInsert.block)
+    const replaced = aiInsert.replace && target ? replaceRange(editor, aiInsert.block, aiInsert.replace, aiInsert.text) : false
+    if (aiInsert.replace) host.current.emit({ type: 'aiPlaced', at: aiInsert.at, replaced })
+    if (replaced) return
     const blocks = editor.tryParseMarkdownToBlocks(aiInsert.text)
     if (!blocks.length) return
     if (target) editor.insertBlocks(blocks, target, 'after')
@@ -259,7 +269,8 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
       <ReuseContext.Provider value={reuse}>
         <div ref={frame} className={`page${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}`} onClick={follow}>
           <ThreadMarks frame={frame} editor={editor} threads={props?.threads ?? []} label={words.threads} onOpen={(block) => host.current.emit({ type: 'thread', block })} />
-          {editable ? null : <BlockComment frame={frame} label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote })} />}
+          {editable ? null : <BlockComment frame={frame} label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote, at: null })} />}
+          {editable ? null : <SelectionComment frame={frame} label={words.comment} onComment={(anchor) => host.current.emit({ type: 'comment', ...anchor })} />}
           {layout ? (
             <PageHead
               head={{ ...layout.head, mayChange: layout.head.mayChange && editable }}
@@ -276,8 +287,8 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
                 <FormattingToolbar>
                   {[
                     ...getFormattingToolbarItems(),
-                    <CommentButton key="comment" label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote })} />,
-                    <AiButton key="ai" label={words.ai} onAsk={(block, selection) => host.current.emit({ type: 'ai', block, selection })} />,
+                    <CommentButton key="comment" label={words.comment} frame={frame} onComment={(anchor) => host.current.emit({ type: 'comment', ...anchor })} />,
+                    <AiButton key="ai" label={words.ai} onAsk={(block, selection, anchor) => host.current.emit({ type: 'ai', block, selection, anchor })} />,
                     ...(host.current.props?.page ? [<CopySyncedButton key="synced" label={words.copySynced} done={words.copiedSynced} page={host.current.props.page} />] : []),
                   ]}
                 </FormattingToolbar>
@@ -289,7 +300,7 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
                 filterSuggestionItems(
                   slashItems(editor, words, {
                     createDatabase: (block) => host.current.emit({ type: 'createDatabase', block }),
-                    ai: (block) => host.current.emit({ type: 'ai', block, selection: '' }),
+                    ai: (block) => host.current.emit({ type: 'ai', block, selection: '', anchor: null }),
                     templates: host.current.props?.templates ?? [],
                     fromTemplate: (template) => host.current.emit({ type: 'fromTemplate', template }),
                   }),
@@ -325,7 +336,7 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
   )
 }
 
-function AiButton({ label, onAsk }: { label: string; onAsk: (block: string, selection: string) => void }) {
+function AiButton({ label, onAsk }: { label: string; onAsk: (block: string, selection: string, range: AiRange | null) => void }) {
   const Components = useComponentsContext()
   const editor = useBlockNoteEditor()
   if (!Components) return null
@@ -334,12 +345,15 @@ function AiButton({ label, onAsk }: { label: string; onAsk: (block: string, sele
       mainTooltip={label}
       label={label}
       icon={<span aria-hidden>✨</span>}
-      onClick={() => onAsk(editor.getTextCursorPosition().block.id, editor.getSelectedText().slice(0, 8_000))}
+      onClick={() => {
+        const block = editor.getTextCursorPosition().block.id
+        onAsk(block, editor.getSelectedText().slice(0, 8_000), selectedRange(editor as PageEditor, block))
+      }}
     />
   )
 }
 
-function CommentButton({ label, onComment }: { label: string; onComment: (block: string, quote: string) => void }) {
+function CommentButton({ label, frame, onComment }: { label: string; frame: RefObject<HTMLDivElement | null>; onComment: (anchor: TextAnchor) => void }) {
   const Components = useComponentsContext()
   const editor = useBlockNoteEditor()
   if (!Components) return null
@@ -349,11 +363,93 @@ function CommentButton({ label, onComment }: { label: string; onComment: (block:
       label={label}
       icon={<span aria-hidden>💬</span>}
       onClick={() => {
-        const block = editor.getTextCursorPosition().block.id
-        onComment(block, editor.getSelectedText().replace(/\s+/g, ' ').trim().slice(0, 300))
+        const anchor = frame.current ? selectionAnchor(frame.current) : null
+        onComment(anchor ?? { block: editor.getTextCursorPosition().block.id, quote: editor.getSelectedText().replace(/\s+/g, ' ').trim().slice(0, 300), at: null })
       }}
     />
   )
+}
+
+function SelectionComment({ frame, label, onComment }: { frame: RefObject<HTMLDivElement | null>; label: string; onComment: (anchor: TextAnchor) => void }) {
+  const [shown, setShown] = useState<{ anchor: TextAnchor; top: number; left: number } | null>(null)
+  useEffect(() => {
+    const root = frame.current
+    if (!root) return
+    const check = () => {
+      const anchor = selectionAnchor(root)
+      const sel = root.ownerDocument.getSelection()
+      if (!anchor || !sel?.rangeCount) {
+        setShown(null)
+        return
+      }
+      const box = sel.getRangeAt(0).getBoundingClientRect()
+      const base = root.getBoundingClientRect()
+      setShown({ anchor, top: box.top - base.top - 36, left: Math.max(0, box.left - base.left) })
+    }
+    const doc = root.ownerDocument
+    doc.addEventListener('selectionchange', check)
+    return () => doc.removeEventListener('selectionchange', check)
+  }, [frame])
+  if (!shown) return null
+  return (
+    <button
+      type="button"
+      className="selection-comment"
+      style={{ top: shown.top, left: shown.left }}
+      aria-label={label}
+      title={label}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={(e) => {
+        e.stopPropagation()
+        onComment(shown.anchor)
+        setShown(null)
+      }}
+    >
+      💬 {label}
+    </button>
+  )
+}
+
+type AiRange = { from: number; to: number; text: string }
+
+function blockContent(editor: PageEditor, blockId: string): { start: number; node: import('prosemirror-model').Node } | null {
+  let found: { start: number; node: import('prosemirror-model').Node } | null = null
+  editor.prosemirrorState.doc.descendants((node, pos) => {
+    if (found) return false
+    if (node.type.name === 'blockContainer' && node.attrs.id === blockId) {
+      const content = node.firstChild
+      if (content?.isTextblock) found = { start: pos + 2, node: content }
+      return false
+    }
+    return true
+  })
+  return found
+}
+
+function selectedRange(editor: PageEditor, blockId: string): AiRange | null {
+  const { $from, $to, empty } = editor.prosemirrorState.selection
+  if (empty || $from.parent !== $to.parent || !$from.parent.isTextblock) return null
+  const content = blockContent(editor, blockId)
+  if (!content || content.node !== $from.parent) return null
+  return { from: $from.parentOffset, to: $to.parentOffset, text: $from.parent.textBetween($from.parentOffset, $to.parentOffset) }
+}
+
+function replaceRange(editor: PageEditor, blockId: string, range: AiRange, text: string): boolean {
+  const content = blockContent(editor, blockId)
+  if (!content || range.to > content.node.content.size || range.from >= range.to) return false
+  if (content.node.textBetween(range.from, range.to) !== range.text) return false
+  let plain = true
+  content.node.nodesBetween(range.from, range.to, (child) => {
+    if (!child.isText) plain = false
+  })
+  if (!plain) return false
+  const [first, ...rest] = text.trim().split(/\n{2,}/)
+  editor.transact((tr) => {
+    tr.insertText((first ?? '').replace(/\s+/g, ' '), content.start + range.from, content.start + range.to)
+  })
+  const more = rest.length ? editor.tryParseMarkdownToBlocks(rest.join('\n\n')) : []
+  if (more.length) editor.insertBlocks(more, blockId, 'after')
+  return true
 }
 
 function BlockComment({ frame, label, onComment }: { frame: RefObject<HTMLDivElement | null>; label: string; onComment: (block: string, quote: string) => void }) {
@@ -391,12 +487,15 @@ function BlockComment({ frame, label, onComment }: { frame: RefObject<HTMLDivEle
 
 type Mark = { block: string; count: number; top: number }
 
-function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObject<HTMLDivElement | null>; editor: PageEditor; threads: { block: string; count: number }[]; label: string; onOpen: (block: string) => void }) {
+function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObject<HTMLDivElement | null>; editor: PageEditor; threads: { block: string; count: number; quotes?: { quote: string; at: number | null }[] }[]; label: string; onOpen: (block: string) => void }) {
   const [marks, setMarks] = useState<Mark[]>([])
   useEffect(() => {
+    let unmark = () => {}
     const place = () => {
       const root = frame.current
       if (!root) return
+      unmark()
+      unmark = markQuotes(root, threads.map((t) => ({ block: t.block, quotes: t.quotes ?? [] })))
       const base = root.getBoundingClientRect().top
       setMarks(
         threads.flatMap((t) => {
@@ -412,6 +511,7 @@ function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObje
     return () => {
       stop?.()
       observer.disconnect()
+      unmark()
     }
   }, [frame, editor, threads])
   return (

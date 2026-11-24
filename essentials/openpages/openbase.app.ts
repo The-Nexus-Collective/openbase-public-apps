@@ -143,6 +143,7 @@ export const comments = defineCollection({
     edited: f.boolean({ label: 'Edited' }),
     block: f.string({ maxLength: 64, label: 'Block', description: 'The block of the page a thread is about; empty for a comment on the whole page.' }),
     quote: f.string({ maxLength: 300, label: 'Quoted text', description: 'The words of the block the thread was started on, as they read then.' }),
+    offset: f.number({ integer: true, min: 0, label: 'Where the words start', description: 'Where the quoted words started in the block\'s text when the thread began; empty when the thread is about the whole block.' }),
     thread: f.ref('comments', { onDelete: 'nullify', label: 'Reply to', description: 'The first comment of the thread this one answers; empty on a thread\'s first comment.' }),
     resolved: f.boolean({ label: 'Resolved', description: 'On a thread\'s first comment: the thread is settled and leaves the open ones.' }),
     resolvedBy: f.person({ label: 'Resolved by' }),
@@ -428,6 +429,8 @@ export const published = defineCollection({
     live: f.boolean({ label: 'On the web', description: 'Members and visitors with the address read the page while this is true.' }),
     indexed: f.boolean({ label: 'Found by search engines' }),
     listed: f.boolean({ label: 'Listed', description: 'On the web and found by search engines: visitors may list it.' }),
+    picture: f.file({ accept: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], maxSizeMb: 10, label: 'Picture', description: 'Where copies of the pictures of the page are uploaded; the text holds them, so visitors who read the page see them.' }),
+    copies: f.text({ maxLength: 2_000, label: 'Pictures shown', description: 'The ids of the copies of pictures the text shows, one a line; the page drawn for search engines shows only these.' }),
   },
 })
 
@@ -446,6 +449,23 @@ export const publications = defineCollection({
     parent: f.string({ maxLength: 64, label: 'Place', description: 'Where the page sat when it was published; a move takes it off the web.' }),
     chain: f.refs('pages', { label: 'Pages above', description: 'The page and the pages above it when it was published.' }),
     sharing: f.string({ maxLength: 64, label: 'Sharing', description: 'A fingerprint of who could read the page and the pages above it when it was published; a change takes it off the web.' }),
+    inside: f.boolean({ label: 'With the pages inside', description: 'The page was published with the pages inside it, so pages made or moved into it later go on the web too.' }),
+    pictures: f.text({ maxLength: 4_000, label: 'Pictures', description: 'Which picture of the page each copy on the web was made from, one pair of file ids a line.' }),
+    size: f.number({ integer: true, min: 0, label: 'Pages published together', description: 'On the page published first: how many pages went on the web with it, kept to add pages one at a time.' }),
+  },
+})
+
+/** Pages under a page on the web that wait for a title before they go on the web too, and pages taken off the web when they moved or their sharing changed, which stay off until someone publishes them again. */
+export const webHolds = defineCollection({
+  label: 'Pages held off the web',
+  classification: 'internal',
+  writes: 'actions',
+  unique: [['page']],
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    by: f.person({ label: 'Made or moved by', description: 'Who made or moved the page in, credited as its publisher once it goes on the web.' }),
+    taken: f.boolean({ label: 'Taken off', description: 'The page was taken off the web; it goes on again only when someone publishes it.' }),
   },
 })
 
@@ -481,7 +501,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, edits, cells, relationCells, views, imports, importItems, published, publications, settings, aiCalls },
+  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, edits, cells, relationCells, views, imports, importItems, published, publications, webHolds, settings, aiCalls },
   services: ['ai'],
   models: [AI_MODEL],
   site: { sitemaps: ['sitemap.xml'] },

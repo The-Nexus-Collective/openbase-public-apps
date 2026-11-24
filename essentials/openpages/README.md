@@ -20,7 +20,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `assets` | Pictures and files people placed on a page in the editor | whoever reads the page |
 | `favorites` | The pages a person keeps at hand, in their order | that person only |
 | `visits` | When a person last opened a page, for their recent pages | that person only |
-| `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote`), answers in a thread (`thread`), whether a thread is resolved and by whom | whoever reads the page |
+| `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote` and where they start in the block's text in `offset`), answers in a thread (`thread`), whether a thread is resolved and by whom | whoever reads the page |
 | `follows` | The pages a person follows, and the ones they stopped following (`on: false`) | that person only |
 | `changes` | One per page: who changed it since its followers were last told, when they are told next (`due`) and when they were last told (`toldAt`) | the app only |
 | `mentions` | The people a page mentions who were told about it, so each is told once per page | the app only |
@@ -258,7 +258,14 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
 - What visitors read is a `published` record per page: title, icon and a
   Markdown text written from the page without mentions of people, comments,
   HTML comments, page files, links to pages that are not published or the
-  ids of pages; of a database only the properties its first view shows,
+  ids of pages, keeping only copies of the pictures the page shows (at most
+  20, 10 MB each, png, jpeg, gif or webp), uploaded into `published` and held
+  by its text, so exactly its readers open them; `publications.pictures`
+  keeps which picture each copy came from, so a copy is made once. Only
+  pictures the text shows count, not those in HTML comments or code; the
+  page for search engines draws only the copies `published.copies` lists,
+  and pictures written in a database's cells stay text. Of a
+  database only the properties its first view shows,
   without people and relations, cut to fit. Visitors list only pages search
   engines may find (`listed`) and open others by their exact address
   through `publishedPage`; members read every page on the web, the same as
@@ -279,15 +286,37 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   it off the web (`unpublishPage`): every page published with it goes off at
   once, and a timer running as the app deletes them (`dropPublished`). Pages
   left on the web lose their links to pages taken off; admins see every page on the web at
-  `/published`. Pictures are not shown on the web yet, and pages added
-  inside a published page appear after publishing again.
+  `/published`.
+- A page made in a page published with the pages inside it
+  (`publications.inside`), or moved into one from outside it, goes on the
+  web with the pages inside it as the app (`pageCreated`, and the
+  `extendPublished` timer `movePage` sets), once its title is not the
+  default one: an untitled page waits in `webHolds` until it is named. The
+  pages it brings are counted first; when they would take the published
+  pages past 50, none go and whoever added them is told. Pages added at the
+  same time are held apart by the version of the first publication, whose
+  `size` keeps the count. Whoever made or moved the page in is its
+  publisher and may take it, and the pages inside it, off alone; they and
+  the publisher of the page above are told. The sidebar, the move dialog
+  and the new page dialogs say so first (`tree` lists those places as
+  `web`). A page the guard took off the web, because it moved or its
+  sharing changed, is marked `taken` in `webHolds` and stays off, also when
+  it moves back, until someone publishes it again. While publishing is off
+  for members, nothing goes on the web that way. Only the new publications
+  are sealed, so a pending or failed guard is never covered by a new
+  baseline; `pageChanged` writes nothing again while its guard fails, and
+  fails itself so it runs again.
 - `writeWithAi` continues, summarizes, improves, translates or answers a
   question about a page with a model (`ai` service), from the page the
   person may read and the text they selected, at most 30 times an hour per
   person (`aiCalls`). It returns the text and
   changes nothing; the editor's ✨ button and the `/AI` slash command open a
-  dialog, and the answer goes below the block only when the person inserts
-  it.
+  dialog, and the answer goes below the block, or in place of the selected
+  words, only when the person accepts it. In place takes the exact range
+  selected in one block; when the words there changed meanwhile, or the
+  range holds a mention or another inline part, the answer goes below and
+  the person is told. A locked page, or one the person may no longer
+  change, takes nothing.
 - On the phone a page is edited as Markdown in a rich text field: headings,
   lists, numbered lists, to-dos and mentions picked from the list;
   `editPage` keeps the blocks Markdown cannot say where they were. A page
@@ -397,10 +426,14 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
 - Comments sit in a panel beside the page, open and resolved apart. Selecting
   text in the editor offers Comment in its toolbar; people who may only read
   the page get a 💬 on the block under the pointer. Either starts a thread on
-  that block; the server keeps the selected words only when the saved block
-  says them, else the start of the block. Blocks with open threads carry a
-  marker in the margin that opens them, and Show in the page scrolls to the
-  block. A thread is answered, resolved and opened again in the panel; an
+  that block; selecting words while reading offers Comment over them too.
+  The server keeps the selected words and where they start (`offset`,
+  nearest where they were selected) only when the saved block says them,
+  else the start of the block with no place. The editor marks the words of
+  open threads by finding them again in their block, nearest that place, and
+  keeps them out of the content file; words no longer in the block leave the
+  thread on the whole block. Blocks with open threads carry a marker in the
+  margin that opens them, and Show in the page scrolls to the block. A thread is answered, resolved and opened again in the panel; an
   answer opens a resolved thread again.
 - `@` in the editor mentions a person as well as a page. People mentioned in
   a page's text are told once per page (`mentions`), when the text a person

@@ -6,14 +6,20 @@ import type { CommentsResult } from '../../server/index'
 import { fill, type Strings } from '../i18n'
 
 type Comment = CommentsResult['comments'][number]
-export type Anchor = { block: string; quote: string }
+export type Anchor = { block: string; quote: string; at: number | null }
 
 const HEIGHT = 520
 
-export function threadCounts(comments: Comment[]): { block: string; count: number }[] {
-  const open = new Map<string, number>()
-  for (const c of comments) if (!c.thread && c.block && !c.resolved) open.set(c.block, (open.get(c.block) ?? 0) + 1)
-  return [...open].map(([block, count]) => ({ block, count }))
+export function threadCounts(comments: Comment[]): { block: string; count: number; quotes: { quote: string; at: number | null }[] }[] {
+  const open = new Map<string, { count: number; quotes: { quote: string; at: number | null }[] }>()
+  for (const c of comments) {
+    if (c.thread || !c.block || c.resolved) continue
+    const now = open.get(c.block) ?? { count: 0, quotes: [] }
+    now.count++
+    if (c.quote && c.offset !== null) now.quotes.push({ quote: c.quote, at: c.offset })
+    open.set(c.block, now)
+  }
+  return [...open].map(([block, v]) => ({ block, ...v }))
 }
 
 export function CommentsPanel(props: {
@@ -148,7 +154,7 @@ export function CommentsPanel(props: {
         onOpenThread={(messageId) => props.onThread(messageId)}
         onSend={({ value }) => {
           const at = anchor
-          void done(() => add.run({ page: props.page, text: value, ...(at ? { block: at.block, quote: at.quote } : {}) }))
+          void done(() => add.run({ page: props.page, text: value, ...(at ? { block: at.block, quote: at.quote, ...(at.at !== null ? { offset: at.at } : {}) } : {}) }))
           if (at) props.onAnchorDone()
         }}
       />

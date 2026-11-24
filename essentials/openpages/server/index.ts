@@ -36,7 +36,7 @@ import { exportTree } from './exporting'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
 import { addProperty, addRow, continueClearing, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
 import { searchPages } from './search'
-import { dropPublished, guardPublished, republishSoon, sealPublished, publicationOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
+import { dropPublished, extendPublished, guardPublished, rewritePublished, waitingPublish, webPlaces, republishSoon, sealPublished, publicationOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
 import { AI_MODES, writeWithAi } from './ai'
 import { pages } from './pages'
 import { enter, importFile, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
@@ -294,11 +294,11 @@ const treeAction = defineAction(
   app,
   {
     description:
-      'The pages the person may read as a tree: every space and page with the page it sits in. Pages shared from a place the person may not read have a parent that is not in the list.',
+      'The pages the person may read as a tree: every space and page with the page it sits in. Pages shared from a place the person may not read have a parent that is not in the list. `web` lists the pages on the web with the pages inside them: a page made or moved into one of them goes on the web too.',
     effect: 'read',
     input: {},
   },
-  async (_input, ctx) => tree(ctx),
+  async (_input, ctx) => ({ ...(await tree(ctx)), web: await webPlaces(ctx) }),
 )
 
 const createPageAction = defineAction(
@@ -388,17 +388,18 @@ const addCommentAction = defineAction(
   app,
   {
     description:
-      'Comments on a page the person may read. Mention someone as @[Name](person:<id>) and they are told, if they may read the page. `block` starts a thread about one block of the page, `quote` keeps the words it is about; `thread` answers the thread that starts with that comment. People following the page are told quietly. A deleted page takes no comments.',
+      'Comments on a page the person may read. Mention someone as @[Name](person:<id>) and they are told, if they may read the page. `block` starts a thread about one block of the page, `quote` keeps the words of it the thread is about and `offset` says where in the text of the block they start, so the same words found twice point at the right ones; `thread` answers the thread that starts with that comment. People following the page are told quietly. A deleted page takes no comments.',
     effect: 'write',
     input: {
       page: f.ref('pages', { required: true }),
       text: f.text({ required: true, maxLength: 4_000 }),
       block: f.string({ maxLength: 64 }),
       quote: f.string({ maxLength: 1_000 }),
+      offset: f.number({ integer: true, min: 0, max: 1_000_000 }),
       thread: f.ref('comments'),
     },
   },
-  async (input, ctx) => addComment(ctx, { page: input.page, text: input.text, block: input.block ?? null, quote: input.quote ?? null, thread: input.thread ?? null }),
+  async (input, ctx) => addComment(ctx, { page: input.page, text: input.text, block: input.block ?? null, quote: input.quote ?? null, offset: input.offset ?? null, thread: input.thread ?? null }),
 )
 
 const resolveThreadAction = defineAction(
@@ -484,7 +485,12 @@ const movePageAction = defineAction(
     effect: 'write',
     input: { id: f.ref('pages', { required: true }), parent: f.ref('pages', { required: true }), before: f.ref('pages') },
   },
-  async (input, ctx) => movePage(ctx, await requirePage(ctx, input.id), input.parent, input.before ?? null),
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.id)
+    const moved = await movePage(ctx, page, input.parent, input.before ?? null)
+    if (page.parent !== input.parent) await ctx.timers.set({ trigger: 'extendPublished', key: `extendPublished:${input.id}:${page.version}`, at: new Date(), data: { page: input.id, by: ctx.user.id, from: page.parent } })
+    return moved
+  },
 )
 
 const sharePageAction = defineAction(
@@ -1122,9 +1128,20 @@ const pageChanged = defineTrigger(
     if (event.kind !== 'record') return
     const page = await pageById(ctx, event.recordId)
     if (!page) return
+    let guardFailed: unknown = null
     if (page.kind === 'row') {
       if (page.parent) await republishSoon(ctx, page.parent)
-    } else if (!(await guardPublished(ctx, page).catch((err) => (console.error('openpages: checking a published page failed', err), false)))) await refreshPublished(ctx, page.id)
+    } else {
+      const gone = await guardPublished(ctx, page).catch((err) => ((guardFailed = err), true))
+      if (!gone) {
+        await refreshPublished(ctx, page.id)
+        await waitingPublish(ctx, page)
+      }
+    }
+    if (guardFailed) {
+      console.error('openpages: checking a published page failed', guardFailed)
+      throw guardFailed
+    }
     const person = (await isPerson(ctx, event.by)) ? event.by! : null
     if (page.content && page.content.id !== page.extractedFrom) {
       await ctx.timers.set({ trigger: 'extract', key: `extract:${page.id}`, at: new Date(Date.now() + EXTRACT_DELAY_MS), data: { page: page.id, by: person } })
@@ -1140,8 +1157,8 @@ const sealPublishedTrigger = defineTrigger(
   { on: { timer: true }, as: 'app', description: 'Keeps where each newly published page sits and how it and every page above it are shared, to take it off the web when that changes' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const root = (event.data as { root?: unknown } | null)?.root
-    if (typeof root === 'string') await sealPublished(ctx, root)
+    const data = (event.data ?? {}) as { root?: unknown; pages?: unknown }
+    if (typeof data.root === 'string') await sealPublished(ctx, data.root, Array.isArray(data.pages) ? data.pages.filter((p): p is string => typeof p === 'string') : null)
   },
 )
 
@@ -1167,11 +1184,33 @@ const republish = defineTrigger(
 
 const pageCreated = defineTrigger(
   app,
-  { on: { collection: 'pages', event: 'created' }, as: 'app', description: 'Tells people mentioned on a new page' },
+  { on: { collection: 'pages', event: 'created' }, as: 'app', description: 'Tells people mentioned on a new page, and puts a new page on the web when the page it is made in was published with the pages inside it' },
   async (event, ctx) => {
-    if (event.kind !== 'record' || !(await isPerson(ctx, event.by))) return
+    if (event.kind !== 'record') return
+    await extendPublished(ctx, event.recordId, { by: (await isPerson(ctx, event.by)) ? event.by : null })
+    if (!(await isPerson(ctx, event.by))) return
     const page = await pageById(ctx, event.recordId)
     if (page) await tellMentioned(ctx, page, event.by)
+  },
+)
+
+const rewritePublishedTrigger = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Writes the pages left on the web again after a page among them was taken off' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const root = (event.data as { root?: unknown } | null)?.root
+    if (typeof root === 'string') await rewritePublished(ctx, root)
+  },
+)
+
+const extendPublishedTrigger = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Puts a page moved into a page published with the pages inside it on the web too' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const data = (event.data ?? {}) as { page?: unknown; by?: unknown; from?: unknown }
+    if (typeof data.page === 'string') await extendPublished(ctx, data.page, { by: typeof data.by === 'string' ? data.by : null, from: typeof data.from === 'string' ? data.from : null })
   },
 )
 
@@ -1309,6 +1348,6 @@ export default createWorker(app, {
     setPublishSettings: setPublishSettingsAction,
     writeWithAi: writeWithAiAction,
   },
-  triggers: { pageChanged, pageCreated, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger },
+  triggers: { pageChanged, pageCreated, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger },
   pages,
 })

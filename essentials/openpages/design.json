@@ -488,6 +488,12 @@
         "resolvedBy": {
           "type": "person",
           "label": "Resolved by"
+        },
+        "offset": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Where the words start"
         }
       }
     },
@@ -1547,6 +1553,22 @@
           "type": "string",
           "maxLength": 40,
           "label": "Published together"
+        },
+        "picture": {
+          "type": "file",
+          "accept": [
+            "image/png",
+            "image/jpeg",
+            "image/gif",
+            "image/webp"
+          ],
+          "maxSizeMb": 10,
+          "label": "Picture"
+        },
+        "copies": {
+          "type": "text",
+          "maxLength": 2000,
+          "label": "Pictures shown"
         }
       }
     },
@@ -1616,6 +1638,21 @@
           "type": "string",
           "maxLength": 64,
           "label": "Sharing"
+        },
+        "inside": {
+          "type": "boolean",
+          "label": "With the pages inside"
+        },
+        "pictures": {
+          "type": "text",
+          "maxLength": 4000,
+          "label": "Pictures"
+        },
+        "size": {
+          "type": "number",
+          "integer": true,
+          "min": 0,
+          "label": "Pages published together"
         }
       }
     },
@@ -1665,6 +1702,43 @@
           "type": "datetime",
           "required": true,
           "label": "Asked at"
+        }
+      }
+    },
+    "webHolds": {
+      "label": "Pages held off the web",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "page"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "unique": [
+        [
+          "page"
+        ]
+      ],
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "by": {
+          "type": "person",
+          "label": "Made or moved by"
+        },
+        "taken": {
+          "type": "boolean",
+          "label": "Taken off"
         }
       }
     }
@@ -1728,7 +1802,7 @@
     },
     "movePage": {
       "effect": "write",
-      "description": "Moves a page, with everything inside it, into another page or space. From then on it follows who may read and change that place. The person needs to be allowed to change both the page and the new place."
+      "description": "Moves a page, with everything inside it, into another page or space. From then on it follows who may read and change that place. The person needs to be allowed to change both the page and the new place. A page moved into a page published with the pages inside it goes on the web too."
     },
     "sharePage": {
       "effect": "write",
@@ -1752,7 +1826,7 @@
     },
     "addComment": {
       "effect": "write",
-      "description": "Comments on a page the person may read, on the whole page, on one block of it with the words it is about, or as an answer in a thread; people mentioned are told if they may read the page, and its followers are told quietly."
+      "description": "Comments on a page the person may read, on the whole page, on one block of it with the words it is about and where they start in the block, or as an answer in a thread; people mentioned are told if they may read the page, and its followers are told quietly."
     },
     "editComment": {
       "effect": "write",
@@ -2454,7 +2528,7 @@
     },
     {
       "id": "R65",
-      "text": "Only someone who may change a page publishes it to the web, and when an admin turned publishing off for members, only admins do. Visitors read a published page and the pages published with it, never people or their names, the ids of pages, comments, files or pages that are not published, and of a database only the properties its first view shows, without people and relations; they list only pages search engines may find, and a page search engines may not find has an address nobody can guess. Members read the same as visitors. Whoever may change the page, who published it and workspace admins take it off the web, at once with the pages published with it. A move of a published page, a change of who may read it or the pages above it, or its deletion takes it off the web and tells who published it; a page that cannot be updated goes off the web too.",
+      "text": "Only someone who may change a page publishes it to the web, and when an admin turned publishing off for members, only admins do. Visitors read a published page and the pages published with it, never people or their names, the ids of pages, comments, files other than copies of the pictures the page shows, or pages that are not published, and of a database only the properties its first view shows, without people and relations; they list only pages search engines may find, and a page search engines may not find has an address nobody can guess. Members read the same as visitors. Whoever may change the page, who published it and workspace admins take it off the web, at once with the pages published with it. A move of a published page, a change of who may read it or the pages above it, or its deletion takes it off the web and tells who published it; a page that cannot be updated goes off the web too.",
       "enforcedBy": [
         "publishPage",
         "unpublishPage",
@@ -2470,7 +2544,7 @@
     },
     {
       "id": "R66",
-      "text": "Writing with AI sends the model only the page the person may read and the text they selected, at most 30 times an hour per person, and changes nothing: the answer goes into the page only when the person inserts it in the editor, once, on the page it was asked on.",
+      "text": "Writing with AI sends the model only the page the person may read and the text they selected, at most 30 times an hour per person, and changes nothing: the answer goes into the page only when the person inserts it below the block, or in place of the exact words they selected when those words still stand there unchanged and hold no mentions or other inline parts, in the editor, once, on the page it was asked on, and only while the page is unlocked and the person may still change it; otherwise in place goes below.",
       "enforcedBy": [
         "writeWithAi"
       ]
@@ -2497,6 +2571,35 @@
       "enforcedBy": [
         "addProperty",
         "changeProperty"
+      ]
+    },
+    {
+      "id": "R70",
+      "text": "A published page shows visitors copies of the pictures the page itself shows, at most 20 of at most 10 MB each, held by the published page; a copy is made once and kept while the picture stays on the page, the published page stops naming it when the picture leaves the page, and the copies go when the page leaves the web. Pictures of other pages and other files are never copied. Only pictures the text shows count, not those in HTML comments or code, and the page drawn for search engines shows only the copies.",
+      "enforcedBy": [
+        "publishPage",
+        "published.access",
+        "publications.access"
+      ]
+    },
+    {
+      "id": "R71",
+      "text": "A page made in or moved into a page that was published with the pages inside it goes on the web with the pages inside it once it has a title other than the default one, when the pages on the web together stay at 50 at most, counted first and held against pages added at the same time; otherwise none of it goes and whoever added it is told. Whoever made or moved it in is its publisher and may take it off alone, and they and the publisher of the page above are told. The screens say so before a page is made or moved there. A page taken off the web because it moved or its sharing changed stays off, also when it moves back, until someone publishes it again; moving pages within the same published pages publishes nothing; nothing goes on the web while an admin has turned publishing off for members, and a page published alone takes no pages along.",
+      "enforcedBy": [
+        "createPage",
+        "movePage",
+        "renamePage",
+        "unpublishPage",
+        "publications.access",
+        "webHolds.access"
+      ]
+    },
+    {
+      "id": "R72",
+      "text": "A thread on words keeps the words as they read in the block and where they started, nearest where the person selected them; when the words are not in the block it is about the whole block. Anyone who may read the page starts one.",
+      "enforcedBy": [
+        "addComment",
+        "comments.access"
       ]
     }
   ],
@@ -3865,6 +3968,51 @@
       "given": "a shared database linked to rows of a database in a person's private space",
       "when": "the person and a colleague read the rolled up sum and titles, and one linked row is deleted",
       "then": "the person sees the sum and the titles, the colleague sees neither, and the sum leaves the deleted row out"
+    },
+    {
+      "id": "S148",
+      "rule": "R70",
+      "covers": [
+        "publishPage",
+        "attachAsset",
+        "editPage",
+        "unpublishPage",
+        "publishedPage"
+      ],
+      "expect": "allowed",
+      "given": "a member's private page with a picture",
+      "when": "the member publishes it, edits it with the picture, removes the picture and takes the page off the web",
+      "then": "the published text names a copy members of the web page may open while the original stays closed, the same copy after the edit, no picture once it is removed, and the copy is gone once the page is off the web"
+    },
+    {
+      "id": "S149",
+      "rule": "R71",
+      "covers": [
+        "publishPage",
+        "createPage",
+        "renamePage",
+        "movePage",
+        "unpublishPage",
+        "setPublishSettings",
+        "publishedPage",
+        "sharePage"
+      ],
+      "expect": "allowed",
+      "given": "a page shared with a colleague who may change it and published with the pages inside it, and a page published alone",
+      "when": "the member makes an untitled page in the first and names it, the colleague makes a page there and takes it off the web, the member moves a page in, moves a published page out and back, makes a page in the one published alone, and one more in the first while publishing is off for members",
+      "then": "the untitled page goes on the web only once named, the colleague's page goes on credited to the colleague who and the member are told and comes off alone, the moved-in page goes on, the page moved out and back stays off, nothing goes on inside the page published alone or while publishing is off"
+    },
+    {
+      "id": "S150",
+      "rule": "R72",
+      "covers": [
+        "addComment",
+        "comments"
+      ],
+      "expect": "allowed",
+      "given": "a shared page whose block says the same word twice",
+      "when": "a colleague starts a thread on the second time the word is said, and one on words the block does not say",
+      "then": "the first keeps the word and where its second time starts, the second keeps the whole block and no place"
     }
   ],
   "answers": {},

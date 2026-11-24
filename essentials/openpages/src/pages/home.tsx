@@ -182,7 +182,10 @@ function Pages({ start }: { start: View }) {
               }}
               onDrop={(detail) => {
                 const dragged = detail.kind === 'items' ? detail.items[0]?.data : null
-                if (typeof dragged === 'string' && detail.id !== SHARED && dragged !== detail.id) void run(() => move.run({ id: dragged, parent: detail.id }), t.moved)
+                if (typeof dragged !== 'string' || detail.id === SHARED || dragged === detail.id) return
+                const go = () => run(() => move.run({ id: dragged, parent: detail.id }), t.moved)
+                if (tree.data?.web?.includes(detail.id)) confirm({ text: t.webPlaceMove, confirm: t.moveTo, run: go })
+                else void go()
               }}
             />
           )}
@@ -204,6 +207,7 @@ function Pages({ start }: { start: View }) {
           </>
         }
       >
+        {creating && creating.kind !== 'space' && tree.data?.web?.includes(creating.parent) ? <Banner tone="warning">{t.webPlaceNew}</Banner> : null}
         {creating ? (
           <Form onSubmit={() => void create()}>
             <TextField label={t.title} value={creating.title} onChange={(title) => setCreating({ ...creating, title })} required />

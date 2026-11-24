@@ -18,9 +18,10 @@ const nav: {
   nodes: Map<string, Node>
   own: string | null
   favorites: Set<string>
+  web: Set<string>
   calls: Record<'createPage' | 'movePage' | 'favorite' | 'archivePage' | 'duplicatePage' | 'createDatabase', Run> | null
   moveRequest: { id: string; listener: ((id: string) => void) | null }
-} = { t: null, navigate: null, nodes: new Map(), own: null, favorites: new Set(), calls: null, moveRequest: { id: '', listener: null } }
+} = { t: null, navigate: null, nodes: new Map(), own: null, favorites: new Set(), web: new Set(), calls: null, moveRequest: { id: '', listener: null } }
 
 export function onMoveRequest(page: string, open: () => void): () => void {
   const listener = (id: string) => {
@@ -74,6 +75,7 @@ export function useNavigation(): AppNavigation | null {
   nav.nodes = new Map(tree.nodes.map((n) => [n.id, n]))
   nav.own = tree.own
   nav.favorites = new Set(favorites.map((p) => p.id))
+  nav.web = new Set(tree.web ?? [])
   const inside = new Map<string, Node[]>()
   const top: Node[] = []
   for (const n of tree.nodes) {
@@ -123,6 +125,7 @@ async function addInside(parent: string): Promise<void> {
   if (!calls || !t) return
   await attempt(async () => {
     const made = (await calls.createPage({ parent, title: t.untitled })) as { id: string }
+    if (nav.web.has(parent)) void notify({ message: t.webPlaceNew, tone: 'warning' })
     navigate?.(`/pages/${made.id}`)
   })
 }
@@ -134,7 +137,13 @@ function moved(e: Extract<NavigationEvent, { type: 'move' }>): void {
   const before = pageOf(e.before)
   const into = pageOf(e.into) ?? (e.section === 'private' ? nav.own : before ? (nav.nodes.get(before)?.parent ?? null) : null)
   if (!into) return
-  void attempt(() => calls.movePage({ id, parent: into, ...(before ? { before } : {}) }), nav.t?.moved)
+  const from = nav.nodes.get(id)?.parent ?? null
+  const move = () => attempt(() => calls.movePage({ id, parent: into, ...(before ? { before } : {}) }), nav.t?.moved)
+  if (!nav.web.has(into) || from === into || (from && nav.web.has(from)) || !nav.t) {
+    void move()
+    return
+  }
+  void notify({ message: nav.t.webPlaceMove, tone: 'warning', action: nav.t.moveTo }).then((answer) => (answer === 'action' ? move() : undefined))
 }
 
 export function onNavigation(e: NavigationEvent): void {

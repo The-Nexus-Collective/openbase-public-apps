@@ -177,6 +177,36 @@ describe('the editor in its canvas', () => {
     })
   })
 
+  describe('writing with AI in place', () => {
+    const page = () => {
+      const bytes = text('Opens at five.')
+      const id = parseEnvelope(new TextDecoder().decode(bytes))!.blocks[0]!.id
+      return { ...fakeDocument(bytes), id }
+    }
+
+    it('replaces the selected words with the answer once accepted', async () => {
+      const { doc, id } = page()
+      const shown = await show(doc, { props: { pages: [], restore: null, page: 'p', aiInsert: { page: 'p', block: id, text: 'at six', at: 1, replace: { from: 6, to: 13, text: 'at five' } } } })
+      await vi.waitFor(() => expect(shown.el.textContent).toContain('Opens at six.'), { timeout: 5_000, interval: 5 })
+      expect(shown.emitted).toContainEqual({ type: 'aiPlaced', at: 1, replaced: true })
+    })
+
+    it('puts nothing into a locked page', async () => {
+      const { doc, id } = page()
+      const shown = await show(doc, { props: { pages: [], restore: null, page: 'p', locked: true, aiInsert: { page: 'p', block: id, text: 'at six', at: 3, replace: null } } })
+      await vi.waitFor(() => expect(shown.emitted).toContainEqual({ type: 'aiDropped', at: 3 }), { timeout: 5_000, interval: 5 })
+      expect(shown.el.textContent).not.toContain('at six')
+    })
+
+    it('puts the answer below when the selected words changed meanwhile', async () => {
+      const { doc, id } = page()
+      const shown = await show(doc, { props: { pages: [], restore: null, page: 'p', aiInsert: { page: 'p', block: id, text: 'At noon instead.', at: 2, replace: { from: 6, to: 13, text: 'at noon' } } } })
+      await vi.waitFor(() => expect(shown.el.textContent).toContain('At noon instead.'), { timeout: 5_000, interval: 5 })
+      expect(shown.el.textContent).toContain('Opens at five.')
+      expect(shown.emitted).toContainEqual({ type: 'aiPlaced', at: 2, replaced: false })
+    })
+  })
+
   it('says a page it has no form for cannot be read, instead of showing nothing', async () => {
     const { doc } = unknownForm()
     const { el } = await show(doc)

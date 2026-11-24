@@ -4,10 +4,11 @@ import { Banner, Button, Dialog, Form, RichText, Section, Select, Text, TextFiel
 import app from '../../openbase.app'
 import type { Strings } from '../i18n'
 
-export type AiAsk = { block: string; selection: string }
+export type AiRange = { from: number; to: number; text: string }
+export type AiAsk = { block: string; selection: string; anchor: AiRange | null }
 type Mode = 'continue' | 'summarize' | 'improve' | 'translate' | 'ask'
 
-export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page: string; ask: AiAsk | null; onClose: () => void; onInsert: (block: string, text: string) => void }) {
+export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page: string; ask: AiAsk | null; onClose: () => void; onInsert: (block: string, text: string, replace: AiRange | null) => void }) {
   const write = useAction<{ text: string }>(app, 'writeWithAi')
   const [mode, setMode] = useState<Mode>('continue')
   const [language, setLanguage] = useState('')
@@ -44,9 +45,14 @@ export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page
             <Button variant="ghost" onPress={onClose}>
               {t.aiDiscard}
             </Button>
-            <Button variant="primary" icon="check" onPress={() => ask && onInsert(ask.block, suggestion)}>
+            <Button variant={ask?.anchor ? 'secondary' : 'primary'} icon="check" onPress={() => ask && onInsert(ask.block, suggestion, null)}>
               {t.aiInsert}
             </Button>
+            {ask?.anchor ? (
+              <Button variant="primary" icon="check" onPress={() => ask.anchor && onInsert(ask.block, suggestion, ask.anchor)}>
+                {t.aiReplace}
+              </Button>
+            ) : null}
           </>
         ) : (
           <>
