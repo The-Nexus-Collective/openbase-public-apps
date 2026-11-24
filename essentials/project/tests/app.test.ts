@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { rankBetween, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type Estimate, type Member, type PrivateSpace, type Stage, type Task, type TaskDetail, type TaskList } from '../shared/project'
+import { rankBetween, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Stage, type Task, type TaskDetail, type TaskList } from '../shared/project'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -611,6 +611,23 @@ describe('cycles', () => {
     expect(await failure(employee().action('completeCycle', { id: now.id }))).toMatchObject({ status: 409 })
     await employee().action('transferCycle', { from: now.id, to: target.id })
     expect(await failure(employee().action('transferCycle', { from: now.id, to: next.id }))).toMatchObject({ status: 409 })
+  })
+
+  it('[S54] the workspace cycles list holds the cycles of every space the person reads, with their space, and none of private spaces they are not in', async () => {
+    const a = await planned()
+    const b = await planned()
+    const hidden = await space(employee(), { private: true })
+    await employee().action('updateSpace', { id: hidden.id, cycles: true })
+    const one = await cycle(a, 'Sprint A', 0, 13)
+    const two = await cycle(b, 'Sprint B', 0, 13)
+    const secret = await cycle(hidden, 'Secret sprint', 0, 13)
+    const mine = ((await employee().action('workspaceCycles', {})) as WorkspaceCycles).cycles
+    expect(mine.find((c) => c.cycle.id === one.id)).toMatchObject({ status: 'active', space: { id: a.id } })
+    expect(mine.find((c) => c.cycle.id === two.id)?.space.id).toBe(b.id)
+    expect(mine.some((c) => c.cycle.id === secret.id)).toBe(true)
+    const theirs = ((await colleague().action('workspaceCycles', {})) as WorkspaceCycles).cycles
+    expect(theirs.some((c) => c.cycle.id === one.id)).toBe(true)
+    expect(theirs.some((c) => c.cycle.id === secret.id)).toBe(false)
   })
 
   it('[S43] progress counts tasks and points done out of all but cancelled ones, and the burn-down shows what was left each day', async () => {

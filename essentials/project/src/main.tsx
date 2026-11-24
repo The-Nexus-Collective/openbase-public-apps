@@ -3,7 +3,8 @@ import { mountApp, type AppNavigation } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
 import type { SavedView, Space } from '../shared/project'
 import { useT } from './i18n'
-import { CyclePage, CyclesPage } from './pages/cycles'
+import { ArchivesPage } from './pages/archives'
+import { CyclePage, CyclesPage, WorkspaceCyclesPage } from './pages/cycles'
 import { IntakePage } from './pages/intake'
 import { JiraPage } from './pages/jira'
 import { LabelsPage } from './pages/labels'
@@ -40,6 +41,7 @@ function useNavigation(): AppNavigation {
             ...(s.cycles ? [{ title: t('cycles'), path: `/spaces/${s.id}/cycles`, icon: 'refresh' }] : []),
             ...(s.modules ? [{ title: t('modules'), path: `/spaces/${s.id}/modules`, icon: 'layers' }] : []),
             { title: t('views'), path: `/spaces/${s.id}/views`, icon: 'eye' },
+            { title: t('archives'), path: `/spaces/${s.id}/archives`, icon: 'archive' },
             ...(s.intake ? [{ title: t('intake'), path: `/spaces/${s.id}/intake`, icon: 'inbox' }] : []),
           ],
         })),
@@ -56,10 +58,12 @@ mountApp({
     '/spaces/:id': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
     '/spaces/:id/views/:view': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
     '/views': { title: 'Views', titles: { de: 'Ansichten', pl: 'Widoki', nb: 'Visninger' }, icon: 'eye', component: WorkspaceViewsPage },
+    '/cycles': { title: 'Cycles', titles: { de: 'Zyklen', pl: 'Cykle', nb: 'Sykluser' }, icon: 'refresh', component: WorkspaceCyclesPage },
     '/views/:view': { title: 'View', titles: { de: 'Ansicht', pl: 'Widok', nb: 'Visning' }, component: WorkspaceViewsPage },
     '/spaces/:id/cycles': { title: 'Cycles', titles: { de: 'Zyklen', pl: 'Cykle', nb: 'Sykluser' }, component: CyclesPage },
     '/spaces/:id/modules': { title: 'Modules', titles: { de: 'Module', pl: 'Moduły', nb: 'Moduler' }, component: ModulesPage },
     '/spaces/:id/views': { title: 'Views', titles: { de: 'Ansichten', pl: 'Widoki', nb: 'Visninger' }, component: SpaceViewsPage },
+    '/spaces/:id/archives': { title: 'Archives', titles: { de: 'Archiv', pl: 'Archiwum', nb: 'Arkiv' }, component: ArchivesPage },
     '/spaces/:id/intake': { title: 'Intake', titles: { de: 'Eingang', pl: 'Zgłoszenia', nb: 'Innboks' }, component: IntakePage },
     '/modules/:id': { title: 'Module', titles: { de: 'Modul', pl: 'Moduł', nb: 'Modul' }, component: ModulePage },
     '/cycles/:id': { title: 'Cycle', titles: { de: 'Zyklus', pl: 'Cykl', nb: 'Syklus' }, component: CyclePage },

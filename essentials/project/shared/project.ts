@@ -135,6 +135,7 @@ export type ModuleDetail = ModuleSummary & { space: Space; tasks: KeyedTask[] }
 export type Progress = { total: number; done: number; points: number; donePoints: number }
 export type CycleSummary = { cycle: Cycle; status: CycleStatus; progress: Progress }
 export type CycleList = { space: Space; cycles: CycleSummary[] }
+export type WorkspaceCycles = { cycles: Array<CycleSummary & { space: Space }> }
 export type Burndown = { days: string[]; tasks: Array<number | null>; points: Array<number | null> }
 export type CycleDetail = CycleSummary & { space: Space; tasks: KeyedTask[]; burndown: Burndown | null; open: number }
 export type Estimate = { id: string; version: number; space: string; name: string; points?: number | null; position: number }

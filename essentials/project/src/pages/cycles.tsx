@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Banner, Button, Chart, Dialog, EmptyState, Form, Grid, List, ListItem, Menu, Page, Progress as Bar, Section, Select, Stack, Stat, Table, Text, TextField, useNavigate, type StateGroup, type Tone } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { CYCLE_STATUSES, type Cycle, type CycleDetail, type CycleList, type CycleStatus, type Progress, type Stage } from '../../shared/project'
+import { CYCLE_STATUSES, type Cycle, type CycleDetail, type CycleList, type CycleStatus, type Progress, type Stage, type WorkspaceCycles } from '../../shared/project'
 import { useT, type Key, type T } from '../i18n'
 import { attempt, estimateText, stageStates, useEstimates } from '../project'
 
@@ -114,6 +114,48 @@ export function CyclesPage({ params }: { params: Record<string, string> }) {
       >
         {draft ? <CycleForm draft={draft} onChange={setDraft} onSubmit={submit} /> : null}
       </Dialog>
+    </Page>
+  )
+}
+
+export function WorkspaceCyclesPage() {
+  const { t } = useT()
+  const navigate = useNavigate()
+  const [tab, setTab] = useState<(typeof CYCLE_STATUSES)[number]>('active')
+  const list = useReadAction<WorkspaceCycles>(app, 'workspaceCycles', {}, { collections: ['cycles', 'tasks', 'spaces'] })
+  const shown = (list.data?.cycles ?? []).filter((c) => c.status === tab || (tab === 'upcoming' && c.status === 'draft'))
+  const ordered = tab === 'upcoming' ? [...shown].sort((a, b) => (a.cycle.start ?? '9999').localeCompare(b.cycle.start ?? '9999')) : shown
+  return (
+    <Page
+      width="full"
+      bar
+      title={t('cycles')}
+      count={shown.length}
+      icon="refresh"
+      onRefresh={list.refresh}
+      views={CYCLE_STATUSES.map((s) => ({ value: s as string, label: t(STATUS_KEYS[s]) }))}
+      view={tab}
+      onViewChange={(v) => setTab(v as (typeof CYCLE_STATUSES)[number])}
+    >
+      {ordered.length ? (
+        <List>
+          {ordered.map(({ cycle, status, progress, space }) => (
+            <ListItem
+              key={cycle.id}
+              title={cycle.name}
+              properties={[
+                { type: 'text', name: t('space'), icon: 'folder', label: space.name },
+                { type: 'state', name: t('status'), state: { group: STATUS_STATES[status], label: t(STATUS_KEYS[status]) } },
+                { type: 'text', name: t('progress'), icon: 'chart', label: `${progressText(progress, space.estimates === 'points', t)} · ${percent(progress)}%` },
+                { type: 'text', name: t('dates'), icon: 'calendar', label: dates(cycle, t) },
+              ]}
+              onPress={() => navigate(`/cycles/${cycle.id}`)}
+            />
+          ))}
+        </List>
+      ) : list.loading ? null : (
+        <EmptyState icon="calendar" title={t('noCycles')} description={t('noCyclesText')} />
+      )}
     </Page>
   )
 }

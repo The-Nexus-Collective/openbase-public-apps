@@ -45,6 +45,7 @@ import {
   type Cycle,
   type CycleDetail,
   type CycleList,
+  type WorkspaceCycles,
   type Category,
   type Comment,
   type DescriptionVersion,
@@ -1104,6 +1105,27 @@ const listCycles = defineAction(
   },
 )
 
+const workspaceCycles = defineAction(
+  app,
+  {
+    description: 'The cycles of every space the person reads that plans in cycles, with their space, status and progress, newest start first, up to 200. Archived cycles and archived spaces are left out',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx): Promise<WorkspaceCycles> => {
+    const spaces = ((await ctx.db.collection('spaces').list({ where: { archived: null }, limit: 500 })) as unknown as Space[]).filter((s) => s.cycles)
+    if (!spaces.length) return { cycles: [] }
+    const bySpace = new Map(spaces.map((s) => [s.id, s]))
+    const rows = (await ctx.db.collection('cycles').list({ where: { space: { in: [...bySpace.keys()] }, archived: null }, orderBy: { field: 'start', direction: 'desc' }, limit: 200 })) as unknown as Cycle[]
+    const progress = new Map<string, Progress>()
+    for (const space of spaces) {
+      const ids = rows.filter((c) => c.space === space.id).map((c) => c.id)
+      for (let i = 0; i < ids.length; i += 50) for (const [k, v] of await progressOf(ctx, space, ids.slice(i, i + 50))) progress.set(k, v)
+    }
+    return { cycles: rows.map((cycle) => ({ cycle, status: cycleStatus(cycle), progress: progress.get(cycle.id)!, space: bySpace.get(cycle.space)! })) }
+  },
+)
+
 function burndown(cycle: Cycle, tasks: Task[], points: Map<string, number>, withPoints: boolean): Burndown | null {
   if (!cycle.start || !cycle.end) return null
   const days: string[] = []
@@ -1884,6 +1906,7 @@ export default createWorker(app, {
     deleteCycle,
     archiveCycle,
     listCycles,
+    workspaceCycles,
     cycleDetail,
     createModule,
     updateModule,
