@@ -180,7 +180,8 @@ fn search_finds_and_reveals_old_messages() {
 fn helpers_for_the_composer() {
     assert_eq!(mention_query("Hallo @an".into()).as_deref(), Some("an"));
     assert_eq!(channel_name("Team Nord".into()), "team-nord");
-    let p = PersonView { id: "p1".into(), name: "Ana".into(), initials: "A".into(), color: 0, online: false, image: None };
+    let p =
+        PersonView { id: "p1".into(), name: "Ana".into(), initials: "A".into(), color: 0, online: false, image: None, status_emoji: String::new() };
     assert_eq!(mention_text(p), "@[Ana](person:p1) ");
     assert_eq!(quick_reactions().len(), 6);
 }
@@ -253,7 +254,10 @@ fn a_profile_shows_how_someone_is_reachable_and_what_they_wrote() {
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
     let chris = until(&engine, &rx, "Chris", |e| e.profile("p-chris".into()));
     assert_eq!((chris.person.name.as_str(), chris.availability.as_str(), chris.me), ("Chris Lindqvist", "Abwesend", false));
-    assert_eq!((chris.status.as_str(), chris.role.as_str()), ("Im Zug nach Hamburg", "Mitglied"));
+    assert_eq!((chris.status.as_str(), chris.role.as_str()), ("🚆 Im Zug nach Hamburg", "Mitglied"));
+    assert_eq!(chris.person.status_emoji, "🚆", "drawn at the corner of the picture");
+    let fatma = until(&engine, &rx, "Fatma", |e| e.profile("p-fatma".into()));
+    assert_eq!((fatma.status.as_str(), fatma.person.status_emoji.as_str()), ("🌴", "🌴"), "an emoji without a text");
     let me = until(&engine, &rx, "the person themselves", |e| e.profile(demo::ME.into()).filter(|p| p.me));
     assert!(me.status.is_empty(), "nothing written");
     assert_eq!(me.role, "Admin");
@@ -267,20 +271,29 @@ fn the_person_sets_a_status_until_a_time_and_clears_it() {
     assert_eq!((first.text.as_str(), first.busy, first.until), ("", false, None));
 
     let eight = jiff::Timestamp::now().as_second() + 3 * 3600;
-    engine.set_status("  Nicht erreichbar  ".into(), true, StatusEnd::At { seconds: eight });
+    engine.set_status("  Nicht erreichbar  ".into(), String::new(), true, StatusEnd::At { seconds: eight });
     let set = until(&engine, &rx, "the status set", |e| e.account().status.filter(|s| s.busy));
-    assert_eq!((set.text.as_str(), set.until), ("Nicht erreichbar", Some(eight)));
+    assert_eq!((set.text.as_str(), set.emoji.as_str(), set.until), ("Nicht erreichbar", "💬", Some(eight)));
     assert!(set.until_label.starts_with("bis "), "{}", set.until_label);
     let me = until(&engine, &rx, "the own card", |e| e.profile(demo::ME.into()).filter(|p| !p.status.is_empty()));
-    assert_eq!((me.status.as_str(), me.availability.as_str()), ("Nicht erreichbar", "Beschäftigt"));
+    assert_eq!((me.status.as_str(), me.availability.as_str()), ("💬 Nicht erreichbar", "Beschäftigt"));
 
-    engine.set_status("Später".into(), false, StatusEnd::At { seconds: jiff::Timestamp::now().as_second() - 60 });
+    let holiday = &status_suggestions()[5];
+    assert_eq!((holiday.emoji.as_str(), holiday.text.as_str(), holiday.end), ("🌴", "Im Urlaub", StatusEnd::Never));
+    engine.set_status(holiday.text.clone(), holiday.emoji.clone(), false, holiday.end);
+    let away = until(&engine, &rx, "the suggestion set", |e| e.account().status.filter(|s| s.emoji == "🌴"));
+    assert_eq!((away.text.as_str(), away.busy, away.until), ("Im Urlaub", false, None));
+    let card = until(&engine, &rx, "the emoji at the own picture", |e| e.account().person.filter(|p| p.status_emoji == "🌴"));
+    assert_eq!(card.name, "Anna Becker");
+
+    engine.set_status("Später".into(), String::new(), false, StatusEnd::At { seconds: jiff::Timestamp::now().as_second() - 60 });
     assert_eq!(until(&engine, &rx, "the refusal", |e| e.take_notice()), "Wähle eine Zeit, die noch kommt.");
 
     engine.clear_status();
-    let cleared = until(&engine, &rx, "the status cleared", |e| e.account().status.filter(|s| !s.busy));
+    let cleared = until(&engine, &rx, "the status cleared", |e| e.account().status.filter(|s| !s.busy && s.emoji.is_empty()));
     assert_eq!((cleared.text.as_str(), cleared.until, cleared.until_label.as_str()), ("", None, ""));
     assert_eq!(status_end_label(StatusEnd::Never), "Bis ich ihn ändere");
+    assert_eq!(status_end_label(StatusEnd::HalfHour), "30 Minuten");
 }
 
 #[test]

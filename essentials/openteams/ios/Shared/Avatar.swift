@@ -66,7 +66,27 @@ struct Avatar: View {
         }
         .frame(width: size, height: size)
         .clipShape(shape)
+        .overlay(alignment: .bottomTrailing) {
+            if !person.statusEmoji.isEmpty { StatusEmoji(emoji: person.statusEmoji, size: size) }
+        }
         .accessibilityLabel(person.name)
+    }
+}
+
+/// The emoji of someone's status over the corner of their picture, in place of the presence dot,
+/// as on the web.
+struct StatusEmoji: View {
+    let emoji: String
+    let size: CGFloat
+
+    var body: some View {
+        let d = max(12, size * 0.5)
+        Text(emoji)
+            .font(.system(size: d * 0.66))
+            .frame(width: d, height: d)
+            .background(Circle().fill(Color(uiColor: .systemBackground)))
+            .offset(x: d * 0.25, y: d * 0.25)
+            .accessibilityHidden(true)
     }
 }
 

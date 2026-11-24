@@ -728,6 +728,7 @@ internal sealed partial class MainWindow : Window
     {
         var g = new Grid { Width = 20, Height = 20 };
         g.Children.Add(Ui.Avatar(p, 18));
+        if (p.StatusEmoji.Length > 0) return g;
         var dot = new Border
         {
             Width = 8,
@@ -780,7 +781,7 @@ internal sealed partial class MainWindow : Window
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Tag = p, Padding = new Thickness(0, 4, 0, 4) };
             var avatar = new Grid();
             avatar.Children.Add(Ui.Avatar(p, 28));
-            avatar.Children.Add(new Border
+            if (p.StatusEmoji.Length == 0) avatar.Children.Add(new Border
             {
                 Width = 9,
                 Height = 9,

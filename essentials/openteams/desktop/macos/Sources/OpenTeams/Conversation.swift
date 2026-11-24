@@ -155,12 +155,14 @@ struct MemberList: View {
                             HStack(spacing: 10) {
                                 Avatar(person: person, size: 26)
                                     .overlay(alignment: .bottomTrailing) {
-                                        Circle()
-                                            .fill(person.online ? Color.green : Color.secondary.opacity(0.5))
-                                            .frame(width: 8, height: 8)
-                                            .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
-                                            .offset(x: 2, y: 2)
-                                            .animation(.easeInOut(duration: 0.4), value: person.online)
+                                        if person.statusEmoji.isEmpty {
+                                            Circle()
+                                                .fill(person.online ? Color.green : Color.secondary.opacity(0.5))
+                                                .frame(width: 8, height: 8)
+                                                .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
+                                                .offset(x: 2, y: 2)
+                                                .animation(.easeInOut(duration: 0.4), value: person.online)
+                                        }
                                     }
                                 Text(person.name).lineLimit(1)
                                 if person.id == me { Text(L("you")).foregroundStyle(.secondary) }

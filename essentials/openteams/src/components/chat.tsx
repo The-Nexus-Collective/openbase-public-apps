@@ -77,7 +77,7 @@ function ProfileDialog({ person, name, me, onClose }: { person: string | undefin
           </Text>
           {role && <Text tone="muted">{role}</Text>}
           <Text tone="muted">{reachable}</Text>
-          {known?.statusText && <Text>{known.statusText}</Text>}
+          {(known?.statusEmoji || known?.statusText) && <Text>{[known.statusEmoji, known.statusText].filter(Boolean).join(' ')}</Text>}
         </Stack>
       )}
     </Dialog>

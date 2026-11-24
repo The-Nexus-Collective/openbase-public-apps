@@ -271,3 +271,5 @@
 "Hide" = "Ausblenden";
 "%@ (optional)" = "%@ (optional)";
 "OpenTeams cannot show this field yet." = "Dieses Feld kann OpenTeams noch nicht anzeigen.";
+"Suggested" = "Vorschläge";
+"Clear" = "Leeren";

@@ -41,6 +41,8 @@ const FACES_AT_ONCE: usize = 4;
 const MAX_ATTACHMENT: u64 = 1024 * 1024 * 1024;
 /// The longest status text the server keeps.
 const STATUS_TEXT_MAX: usize = 100;
+/// The emoji of a status set with a text only.
+const DEFAULT_STATUS_EMOJI: &str = "💬";
 
 pub const ACCOUNT: u16 = 1;
 pub const SIDEBAR: u16 = 1 << 1;
@@ -1163,15 +1165,18 @@ impl Space {
         self.run(|b| Reply::OwnStatus { set: false, got: answer(b.own_status()) });
     }
 
-    /// The person sets their status: the text (none when empty) and busy, both until `end`.
-    pub fn set_status(&mut self, text: &str, busy: bool, end: &crate::StatusEnd) {
+    /// The person sets their status: the text and its emoji (none when empty) and busy, all
+    /// until `end`. A text without an emoji gets 💬, as on the web.
+    pub fn set_status(&mut self, text: &str, emoji: &str, busy: bool, end: &crate::StatusEnd) {
         let until = match time::status_end(end, &jiff::Zoned::now()) {
             Ok(until) => until,
             Err(why) => return self.say(why),
         };
         let text: String = text.trim().chars().take(STATUS_TEXT_MAX).collect();
         let text = (!text.is_empty()).then_some(text);
-        let patch = json!({ "busy": busy, "busyUntil": until.as_ref().filter(|_| busy), "textUntil": until.as_ref().filter(|_| text.is_some()), "text": text });
+        let emoji = Some(emoji.trim()).filter(|e| !e.is_empty()).or(text.as_ref().map(|_| DEFAULT_STATUS_EMOJI)).map(str::to_string);
+        let said = text.is_some() || emoji.is_some();
+        let patch = json!({ "busy": busy, "busyUntil": until.as_ref().filter(|_| busy), "textUntil": until.as_ref().filter(|_| said), "text": text, "emoji": emoji });
         self.run(move |b| Reply::OwnStatus { set: true, got: answer(b.set_own_status(&patch)) });
     }
 
@@ -1182,6 +1187,7 @@ impl Space {
         {
             p.availability = Some(status.availability.clone()).filter(|a| !a.is_empty());
             p.status_text = status.text.clone();
+            p.status_emoji = status.emoji.clone();
             self.dirty |= PEOPLE;
         }
         self.own_status = Some(status);
@@ -1237,7 +1243,7 @@ impl Space {
                         s.put_person(
                             &self.tenant,
                             &p.id,
-                            &json!({ "id": p.id, "name": p.name, "role": p.role, "availability": p.availability, "statusText": p.status_text, "image": p.image }),
+                            &json!({ "id": p.id, "name": p.name, "role": p.role, "availability": p.availability, "statusText": p.status_text, "statusEmoji": p.status_emoji, "image": p.image }),
                         );
                     }
                 });

@@ -74,7 +74,7 @@ private struct TitleView: View {
             HStack(spacing: 8) {
                 if !thread, let person = other {
                     Avatar(person: person, size: 28)
-                        .overlay(alignment: .bottomTrailing) { Presence(online: person.online, size: 10) }
+                        .overlay(alignment: .bottomTrailing) { if person.statusEmoji.isEmpty { Presence(online: person.online, size: 10) } }
                 }
                 VStack(alignment: other != nil && !thread ? .leading : .center, spacing: 0) {
                     Text(thread ? L("Thread") : conv.heading)

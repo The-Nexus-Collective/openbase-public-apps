@@ -330,7 +330,27 @@ struct Avatar: View {
                 }
             }
             .animation(Motion.reduced ? nil : .easeOut(duration: 0.25), value: photo != nil)
+            .overlay(alignment: .bottomTrailing) {
+                if !person.statusEmoji.isEmpty { StatusEmoji(emoji: person.statusEmoji, size: size) }
+            }
             .accessibilityLabel(person.name)
+    }
+}
+
+/// The emoji of someone's status over the corner of their picture, in place of the presence dot,
+/// as on the web.
+struct StatusEmoji: View {
+    let emoji: String
+    let size: CGFloat
+
+    var body: some View {
+        let d = max(12, size * 0.5)
+        Text(emoji)
+            .font(.system(size: d * 0.66))
+            .frame(width: d, height: d)
+            .background(Circle().fill(.background))
+            .offset(x: d * 0.25, y: d * 0.25)
+            .accessibilityHidden(true)
     }
 }
 
@@ -472,17 +492,21 @@ struct SidebarRow: View {
             if let person = row.person {
                 Avatar(person: person, size: 18)
                     .overlay(alignment: .bottomTrailing) {
-                        Circle()
-                            .fill(person.online ? Color.green : Color.secondary.opacity(0.5))
-                            .frame(width: 7, height: 7)
-                            .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
-                            .offset(x: 2, y: 2)
-                            .animation(.easeInOut(duration: 0.4), value: person.online)
+                        if person.statusEmoji.isEmpty { presenceDot(person) }
                     }
             } else {
                 Image(systemName: "person").foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func presenceDot(_ person: PersonView) -> some View {
+        Circle()
+            .fill(person.online ? Color.green : Color.secondary.opacity(0.5))
+            .frame(width: 7, height: 7)
+            .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
+            .offset(x: 2, y: 2)
+            .animation(.easeInOut(duration: 0.4), value: person.online)
     }
 }
 

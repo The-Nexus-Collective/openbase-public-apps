@@ -30,7 +30,9 @@ internal static class Ui
     public static Brush Stroke => Theme("CardStrokeColorDefaultBrush");
     public static Brush Divider => Theme("DividerStrokeColorDefaultBrush");
 
-    public static Border Avatar(PersonView person, double size = 36)
+    /// A person's picture or initials; their status emoji sits over its corner, in place of the
+    /// presence dot, as on the web.
+    public static FrameworkElement Avatar(PersonView person, double size = 36)
     {
         var corner = new CornerRadius(size * 0.28);
         var face = new Grid();
@@ -56,7 +58,29 @@ internal static class Ui
         }
         var avatar = new Border { Width = size, Height = size, CornerRadius = corner, Background = Brush(person.Color), Child = face };
         AutomationProperties.SetName(avatar, person.Name);
-        return avatar;
+        if (person.StatusEmoji.Length == 0) return avatar;
+        var badge = Math.Max(12, size * 0.5);
+        var framed = new Grid { Width = size, Height = size };
+        AutomationProperties.SetName(framed, person.Name);
+        framed.Children.Add(avatar);
+        framed.Children.Add(new Border
+        {
+            Width = badge,
+            Height = badge,
+            CornerRadius = new CornerRadius(badge / 2),
+            Background = Theme("SolidBackgroundFillColorBaseBrush"),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, -badge * 0.25, -badge * 0.25),
+            Child = new TextBlock
+            {
+                Text = person.StatusEmoji,
+                FontSize = badge * 0.66,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        });
+        return framed;
     }
 
     public static Border Badge(uint count)

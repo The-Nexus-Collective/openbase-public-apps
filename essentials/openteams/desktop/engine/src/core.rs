@@ -103,6 +103,7 @@ pub enum Command {
     LoadStatus,
     SetStatus {
         text: String,
+        emoji: String,
         busy: bool,
         end: StatusEnd,
     },
@@ -881,6 +882,7 @@ impl Core {
                     color: view::color_of(if id.is_empty() { name } else { &id }),
                     name: name.clone(),
                     image: space.and_then(|s| s.ctx().faces.get(&id).cloned()),
+                    status_emoji: space.and_then(|s| s.people.get(&id)).map(view::status_emoji).unwrap_or_default(),
                     id,
                     online: true,
                 }
@@ -1006,7 +1008,7 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::OpenNew(name, input) => space.open_new(name, input),
         Command::Meeting => space.start_meeting(),
         Command::LoadStatus => space.load_status(),
-        Command::SetStatus { text, busy, end } => space.set_status(&text, busy, &end),
+        Command::SetStatus { text, emoji, busy, end } => space.set_status(&text, &emoji, busy, &end),
         Command::OpenFile(id, name) => space.open_file(&id, &name),
         Command::Listen(_)
         | Command::SignIn
@@ -1094,6 +1096,7 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) {
                 color: view::color_of(&p.id),
                 online: p.availability.as_deref() == Some("online"),
                 image: ctx.faces.get(&p.id).cloned(),
+                status_emoji: view::status_emoji(p),
             })
             .collect();
     }

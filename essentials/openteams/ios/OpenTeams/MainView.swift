@@ -490,7 +490,7 @@ struct YouMenu: View {
         } label: {
             if let me = model.account.person {
                 Avatar(person: me, size: 30)
-                    .overlay(alignment: .bottomTrailing) { Presence(online: model.account.online, size: 10) }
+                    .overlay(alignment: .bottomTrailing) { if me.statusEmoji.isEmpty { Presence(online: model.account.online, size: 10) } }
             } else {
                 Image(systemName: "person.crop.circle")
             }
@@ -629,7 +629,7 @@ struct RowIcon: View {
         case .direct:
             if let person = row.person {
                 Avatar(person: person, size: size)
-                    .overlay(alignment: .bottomTrailing) { Presence(online: person.online, size: size * 0.38) }
+                    .overlay(alignment: .bottomTrailing) { if person.statusEmoji.isEmpty { Presence(online: person.online, size: size * 0.38) } }
             } else {
                 Image(systemName: "person.fill").foregroundStyle(.secondary)
             }

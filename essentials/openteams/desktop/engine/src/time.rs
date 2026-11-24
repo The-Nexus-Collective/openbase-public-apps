@@ -68,6 +68,7 @@ pub fn status_end(end: &crate::StatusEnd, now: &jiff::Zoned) -> Result<Option<St
     };
     let at = match end {
         StatusEnd::Never => return Ok(None),
+        StatusEnd::HalfHour => now.timestamp().checked_add(jiff::Span::new().minutes(30)).ok(),
         StatusEnd::Hour => now.timestamp().checked_add(jiff::Span::new().hours(1)).ok(),
         StatusEnd::Today => last_second(0),
         // Until Sunday night, the end of the week as the web counts it.

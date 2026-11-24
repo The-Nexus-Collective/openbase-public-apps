@@ -126,6 +126,7 @@ pub struct PushDevice {
 pub enum StatusEnd {
     /// Until they change it.
     Never,
+    HalfHour,
     Hour,
     /// At the end of today.
     Today,
@@ -525,13 +526,13 @@ impl Engine {
 
     /// Sets the person's own status in the workspace in front: what they write (empty for
     /// none), whether they are busy, and until when both last. Others see it at once.
-    pub fn set_status(&self, text: String, busy: bool, end: StatusEnd) {
-        self.send(Command::SetStatus { text, busy, end });
+    pub fn set_status(&self, text: String, emoji: String, busy: bool, end: StatusEnd) {
+        self.send(Command::SetStatus { text, emoji, busy, end });
     }
 
     /// Takes the person's status text and busy away.
     pub fn clear_status(&self) {
-        self.send(Command::SetStatus { text: String::new(), busy: false, end: StatusEnd::Never });
+        self.send(Command::SetStatus { text: String::new(), emoji: String::new(), busy: false, end: StatusEnd::Never });
     }
 
     /// The meeting the person is in or about to go into.
@@ -830,11 +831,38 @@ pub fn status_end_label(end: StatusEnd) -> String {
     let t = lang::t();
     match end {
         StatusEnd::Never => t.status_for_ever.into(),
+        StatusEnd::HalfHour => t.status_for_half_hour.into(),
         StatusEnd::Hour => t.status_for_hour.into(),
         StatusEnd::Today => t.status_for_today.into(),
         StatusEnd::Week => t.status_for_week.into(),
         StatusEnd::At { seconds } => jiff::Timestamp::from_second(seconds).map(|at| time::status_until(&at.to_string())).unwrap_or_default(),
     }
+}
+
+/// A status offered to pick from: its emoji, its text and when it ends.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct StatusSuggestion {
+    pub emoji: String,
+    pub text: String,
+    pub end: StatusEnd,
+}
+
+/// The statuses offered when the person sets theirs, in the program's language; the same as
+/// on the web.
+#[uniffi::export]
+pub fn status_suggestions() -> Vec<StatusSuggestion> {
+    let ends = [
+        ("🗓️", StatusEnd::Hour),
+        ("🚌", StatusEnd::HalfHour),
+        ("🍽️", StatusEnd::Hour),
+        ("🤒", StatusEnd::Today),
+        ("🏡", StatusEnd::Today),
+        ("🌴", StatusEnd::Never),
+    ];
+    ends.into_iter()
+        .zip(lang::t().status_suggestions)
+        .map(|((emoji, end), text)| StatusSuggestion { emoji: emoji.into(), text: text.into(), end })
+        .collect()
 }
 
 /// The reactions offered first, before the full picker.

@@ -51,7 +51,7 @@ enum Tour {
                 try? await Task.sleep(for: .seconds(0.8))
             }
             let eight = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: 8, minute: 0), matchingPolicy: .nextTime) ?? Date()
-            model.engine.setStatus(text: "Nicht erreichbar", busy: true, end: .at(seconds: Int64(eight.timeIntervalSince1970)))
+            model.engine.setStatus(text: "Nicht erreichbar", emoji: "", busy: true, end: .at(seconds: Int64(eight.timeIntervalSince1970)))
             try? await Task.sleep(for: .seconds(1))
             NotificationCenter.default.post(name: .tourStatus, object: false)
             try? await Task.sleep(for: .seconds(1.5))

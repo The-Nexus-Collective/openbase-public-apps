@@ -267,7 +267,7 @@ final class ComposerView: UIView, UITextViewDelegate, PHPickerViewControllerDele
             case .mention, .mentionMe:
                 let name = span.text.hasPrefix("@") ? String(span.text.dropFirst()) : span.text
                 text += "@\(name)"
-                mentions[name] = PersonView(id: span.target, name: name, initials: "", color: 0, online: false, image: nil)
+                mentions[name] = PersonView(id: span.target, name: name, initials: "", color: 0, online: false, image: nil, statusEmoji: "")
             default:
                 text += markup(spans: [span])
             }

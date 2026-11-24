@@ -6,7 +6,8 @@ private let statusEnds: [StatusEnd?] = [.never, .hour, .today, .week, nil]
 
 /// The person's own status as one line: what they wrote, busy, and until when.
 func statusLine(_ status: OwnStatusView) -> String {
-    let what = [status.text, status.busy ? L("Busy") : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    let said = [status.emoji, status.text].filter { !$0.isEmpty }.joined(separator: " ")
+    let what = [said, status.busy ? L("Busy") : ""].filter { !$0.isEmpty }.joined(separator: " · ")
     return [what, status.untilLabel].filter { !$0.isEmpty }.joined(separator: " ")
 }
 
@@ -61,7 +62,7 @@ struct StatusSheet: View {
                         DatePicker(L("Until"), selection: $at, in: Date()...Date().addingTimeInterval(365 * 86400), displayedComponents: [.date, .hourAndMinute])
                     }
                 }
-                if let current, !current.text.isEmpty || current.busy {
+                if let current, !current.text.isEmpty || !current.emoji.isEmpty || current.busy {
                     Section {
                         Button(L("Clear status"), role: .destructive) {
                             model.engine.clearStatus()
@@ -98,7 +99,8 @@ struct StatusSheet: View {
 
     private func save() {
         Haptics.pick()
-        model.engine.setStatus(text: text, busy: busy, end: chosen)
+        // The emoji stays as set on the web or the phone until this sheet can choose one.
+        model.engine.setStatus(text: text, emoji: model.account.status?.emoji ?? "", busy: busy, end: chosen)
         dismiss()
     }
 }

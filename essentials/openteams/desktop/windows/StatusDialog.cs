@@ -14,7 +14,8 @@ internal static class StatusDialog
     /// The person's own status as one line: what they wrote, busy, and until when.
     public static string Line(OwnStatusView status)
     {
-        var what = string.Join(" · ", new[] { status.Text, status.Busy ? L("Busy") : "" }.Where(s => s.Length > 0));
+        var said = string.Join(" ", new[] { status.Emoji, status.Text }.Where(s => s.Length > 0));
+        var what = string.Join(" · ", new[] { said, status.Busy ? L("Busy") : "" }.Where(s => s.Length > 0));
         return string.Join(" ", new[] { what, status.UntilLabel }.Where(s => s.Length > 0));
     }
 
@@ -41,7 +42,7 @@ internal static class StatusDialog
         panel.Children.Add(busy);
         panel.Children.Add(until);
         panel.Children.Add(when);
-        var set = current is { } c && (c.Text.Length > 0 || c.Busy);
+        var set = current is { } c && (c.Text.Length > 0 || c.Emoji.Length > 0 || c.Busy);
         var dialog = new ContentDialog
         {
             Title = L("Set status"),
@@ -56,7 +57,7 @@ internal static class StatusDialog
         {
             case ContentDialogResult.Primary:
                 var chosen = Ends[Math.Max(until.SelectedIndex, 0)] ?? new StatusEnd.At(Chosen(day, time).ToUnixTimeSeconds());
-                model.Engine.SetStatus(text.Text, busy.IsOn, chosen);
+                model.Engine.SetStatus(text.Text, current?.Emoji ?? "", busy.IsOn, chosen);
                 break;
             case ContentDialogResult.Secondary:
                 model.Engine.ClearStatus();

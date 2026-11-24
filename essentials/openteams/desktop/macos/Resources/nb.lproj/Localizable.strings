@@ -271,3 +271,5 @@
 "Hide" = "Skjul";
 "%@ (optional)" = "%@ (valgfritt)";
 "OpenTeams cannot show this field yet." = "OpenTeams kan ikke vise dette feltet ennå.";
+"Suggested" = "Forslag";
+"Clear" = "Tøm";

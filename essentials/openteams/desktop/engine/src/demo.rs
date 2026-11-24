@@ -34,15 +34,16 @@ pub const BARE: &str = "demo-bare";
 pub const DEMO_MEETING: &str = "meeting@1:demo-meet:6c2f4e0a-1d7b-4c55-9a3e-0b8f2d61c7a4";
 pub const BARE_NAME: &str = "Ohne OpenTeams";
 
-/// The sample people: id, name, how they are reachable, the status they wrote and their role.
-const PEOPLE: [(&str, &str, &str, &str, &str); 7] = [
-    (ME, "Anna Becker", "online", "", "admin"),
-    ("p-ben", "Ben Okafor", "online", "", "employee"),
-    ("p-chris", "Chris Lindqvist", "away", "Im Zug nach Hamburg", "employee"),
-    ("p-dana", "Dana Yilmaz", "online", "Heute im Büro", "manager"),
-    ("p-emil", "Emil Šimić", "online", "", "employee"),
-    ("p-fatma", "Fatma Kaya", "away", "", "employee"),
-    ("p-georg", "Georg Brandt", "busy", "Im Kundentermin bis 15 Uhr", "employee"),
+/// The sample people: id, name, how they are reachable, the status they set (emoji, text) and
+/// their role.
+const PEOPLE: [(&str, &str, &str, &str, &str, &str); 7] = [
+    (ME, "Anna Becker", "online", "", "", "admin"),
+    ("p-ben", "Ben Okafor", "online", "", "", "employee"),
+    ("p-chris", "Chris Lindqvist", "away", "🚆", "Im Zug nach Hamburg", "employee"),
+    ("p-dana", "Dana Yilmaz", "online", "🏢", "Heute im Büro", "manager"),
+    ("p-emil", "Emil Šimić", "online", "", "", "employee"),
+    ("p-fatma", "Fatma Kaya", "away", "🌴", "", "employee"),
+    ("p-georg", "Georg Brandt", "busy", "🗓️", "Im Kundentermin bis 15 Uhr", "employee"),
 ];
 
 /// Sample people without a picture, so the initials stay in view.
@@ -754,12 +755,13 @@ impl Demo {
     pub fn people_list() -> Vec<AppPerson> {
         PEOPLE
             .iter()
-            .map(|(id, name, a, status, role)| AppPerson {
+            .map(|(id, name, a, emoji, status, role)| AppPerson {
                 id: (*id).into(),
                 name: (*name).into(),
                 role: Some((*role).into()),
                 availability: Some((*a).into()),
                 status_text: (!status.is_empty()).then(|| (*status).into()),
+                status_emoji: (!emoji.is_empty()).then(|| (*emoji).into()),
                 image: (!FACELESS.contains(id)).then(|| format!("demo:{id}?v=1")),
             })
             .collect()
@@ -908,7 +910,13 @@ impl Backend for Demo {
         let own = self.own.lock().unwrap_or_else(PoisonError::into_inner).clone();
         Ok(Demo::people_list()
             .into_iter()
-            .map(|p| if p.id == ME { AppPerson { availability: Some(own.availability.clone()), status_text: own.text.clone(), ..p } } else { p })
+            .map(|p| {
+                if p.id == ME {
+                    AppPerson { availability: Some(own.availability.clone()), status_text: own.text.clone(), status_emoji: own.emoji.clone(), ..p }
+                } else {
+                    p
+                }
+            })
             .filter(|p| ids.is_empty() || ids.contains(&p.id))
             .filter(|p| q.as_ref().is_none_or(|q| p.name.to_lowercase().contains(q)))
             .take(limit as usize)
@@ -929,8 +937,10 @@ impl Backend for Demo {
         let text = |k: &str| patch.get(k).map(|v| v.as_str().map(str::to_string));
         own.busy = patch.get("busy").and_then(Value::as_bool).unwrap_or(own.busy);
         own.busy_until = if own.busy { text("busyUntil").unwrap_or(own.busy_until.take()) } else { None };
-        own.text = text("text").unwrap_or(own.text.take()).filter(|t| !t.is_empty());
-        own.text_until = if own.text.is_some() { text("textUntil").unwrap_or(own.text_until.take()) } else { None };
+        let was = own.text.take();
+        own.text = text("text").unwrap_or(was.clone()).filter(|t| !t.is_empty());
+        own.emoji = text("emoji").unwrap_or(if own.text == was { own.emoji.take() } else { None }).filter(|e| !e.is_empty());
+        own.text_until = if own.text.is_some() || own.emoji.is_some() { text("textUntil").unwrap_or(own.text_until.take()) } else { None };
         own.availability = if own.busy { "busy" } else { "online" }.into();
         Ok(own.clone())
     }

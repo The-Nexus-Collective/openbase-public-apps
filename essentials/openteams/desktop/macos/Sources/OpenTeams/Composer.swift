@@ -583,7 +583,9 @@ struct EmojiPicker: View {
         ("☀️", "sonne sun"), ("🌧️", "regen rain"), ("❄️", "schnee kalt snow"),
         ("🐢", "langsam schildkröte slow"), ("⚡", "schnell blitz fast"), ("🧠", "klug gehirn brain"),
         ("👌", "ok perfekt"), ("🤞", "daumen drücken fingers crossed"), ("🫡", "jawohl salute"),
-        ("🙃", "ironisch upside down"),
+        ("🙃", "ironisch upside down"), ("🗓️", "meeting termin besprechung"), ("🚌", "unterwegs pendeln commuting bus"),
+        ("🍽️", "mittag essen lunch"), ("🏡", "homeoffice remote zuhause"), ("🌴", "urlaub ferien holiday vacation"),
+        ("🚆", "zug reise train travel"), ("🏢", "büro office"),
     ]
 
     var body: some View {

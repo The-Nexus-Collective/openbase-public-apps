@@ -43,6 +43,8 @@ pub struct AccountView {
 pub struct OwnStatusView {
     /// What they wrote; empty when nothing.
     pub text: String,
+    /// The emoji of their status, set on the web or the phone; empty when none.
+    pub emoji: String,
     pub busy: bool,
     /// When it ends, in seconds since 1970; none while it lasts until they change it.
     pub until: Option<i64>,
@@ -50,15 +52,17 @@ pub struct OwnStatusView {
     pub until_label: String,
 }
 
-/// The status as the server keeps it: the text's end when there is a text, otherwise the end
-/// of being busy.
+/// The status as the server keeps it: the end of the text and emoji when there are, otherwise
+/// the end of being busy.
 pub fn own_status(s: &openbase_desktop::OwnStatus) -> OwnStatusView {
     let text = s.text.as_deref().unwrap_or_default().trim().to_string();
-    let until = if text.is_empty() { s.busy_until.as_deref() } else { s.text_until.as_deref().or(s.busy_until.as_deref()) };
+    let said = !text.is_empty() || s.emoji.as_deref().is_some_and(|e| !e.trim().is_empty());
+    let until = if said { s.text_until.as_deref().or(s.busy_until.as_deref()) } else { s.busy_until.as_deref() };
     OwnStatusView {
         until: until.and_then(|at| at.parse::<jiff::Timestamp>().ok()).map(|t| t.as_second()),
         until_label: until.map(crate::time::status_until).unwrap_or_default(),
         busy: s.busy,
+        emoji: s.emoji.as_deref().unwrap_or_default().to_string(),
         text,
     }
 }
@@ -82,6 +86,9 @@ pub struct PersonView {
     pub online: bool,
     /// Their profile picture on this computer; the initials stand in while there is none.
     pub image: Option<String>,
+    /// The emoji of the status they set ("🌴"), drawn at the corner of their picture in place
+    /// of the presence dot; empty when they set none.
+    pub status_emoji: String,
 }
 
 /// What a click on someone's picture or name shows of them: [`crate::Engine::profile`].
@@ -90,7 +97,7 @@ pub struct ProfileView {
     pub person: PersonView,
     /// How they are reachable ("Online", "Away", "Busy", "Offline"), in the program's language.
     pub availability: String,
-    /// The status they wrote; empty when they wrote none.
+    /// The status they set, its emoji first ("🌴 Im Urlaub"); empty when they set none.
     pub status: String,
     /// Their role in the workspace ("Admin", "Manager", "Member"), in the program's language;
     /// empty while it is not known.
@@ -557,6 +564,11 @@ pub struct Ctx<'a> {
     pub faces: &'a HashMap<String, String>,
 }
 
+/// The emoji of someone's status; empty when they set none.
+pub fn status_emoji(p: &openbase_desktop::AppPerson) -> String {
+    p.status_emoji.as_deref().unwrap_or_default().trim().to_string()
+}
+
 /// Images small enough to show in the conversation.
 pub fn previewable(f: &model::FileRef) -> bool {
     f.content_type.starts_with("image/") && f.content_type != "image/svg+xml" && f.size <= 12 * 1024 * 1024
@@ -577,6 +589,7 @@ impl Ctx<'_> {
             color: color_of(id),
             online,
             image: self.faces.get(id).cloned(),
+            status_emoji: self.people.get(id).map(status_emoji).unwrap_or_default(),
         }
     }
 
@@ -592,7 +605,9 @@ impl Ctx<'_> {
                 _ => t.offline,
             }
             .into(),
-            status: known.and_then(|p| p.status_text.as_deref()).unwrap_or_default().trim().to_string(),
+            status: known
+                .map(|p| format!("{} {}", status_emoji(p), p.status_text.as_deref().unwrap_or_default().trim()).trim().to_string())
+                .unwrap_or_default(),
             role: match known.and_then(|p| p.role.as_deref()) {
                 Some("admin") => t.admin,
                 Some("manager") => t.manager,
