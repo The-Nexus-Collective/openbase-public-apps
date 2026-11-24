@@ -219,7 +219,8 @@ struct QuickRowView: View {
     let selected: Bool
 
     var body: some View {
-        HStack {
+        HStack(spacing: 10) {
+            ItemIcon(title: row.title, website: row.website, size: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title).lineLimit(1)
                 if !row.detail.isEmpty {

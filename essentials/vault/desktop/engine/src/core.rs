@@ -803,6 +803,7 @@ impl Space {
                 id: l.item,
                 title: l.title,
                 detail: l.detail,
+                website: l.website,
             })
             .collect()
     }

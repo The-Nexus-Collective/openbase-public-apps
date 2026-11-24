@@ -161,6 +161,14 @@ enum Walkthrough {
         await step(model, "Quick Access", until: { !model.quick.items.isEmpty && !panels().isEmpty }) { model.toggleQuickAccess() }
         await step(model, "close Quick Access", until: { model.quick.items.isEmpty }) { model.toggleQuickAccess() }
 
+        let tiles = { model.icons.requested > 0 && model.icons.pending == 0 && model.icons.images.isEmpty }
+        await step(model, "website icons fall back to tiles offline", until: tiles) {}
+        await step(model, "website icons off", until: { !model.icons.enabled && model.icons.requested == 0 }) { model.setWebsiteIcons(false) }
+        await step(model, "website icons on", until: { model.icons.enabled && tiles() }) { model.setWebsiteIcons(true) }
+        await step(model, "clear icon cache", until: { model.notice?.hasPrefix("Vault removed the website icons") == true && tiles() }) {
+            model.clearIconCache()
+        }
+
         let before = Set(NSApp.windows.map(ObjectIdentifier.init))
         let opened = { NSApp.windows.filter { !before.contains(ObjectIdentifier($0)) && $0.isVisible && !($0 is NSPanel) } }
         await step(model, "settings", until: { !opened().isEmpty }) { openSettings() }

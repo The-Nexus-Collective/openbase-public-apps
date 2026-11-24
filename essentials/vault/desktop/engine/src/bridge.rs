@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -10,7 +11,7 @@ use crate::generator::{self, Recipe};
 use crate::importer::ImportAct;
 use crate::sealing::{VAULT_COLORS, VAULT_ICONS};
 use crate::watchtower::WatchtowerView;
-use crate::{strength, totp};
+use crate::{icons, strength, totp};
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Config {
@@ -220,6 +221,7 @@ pub struct QuickRow {
     pub id: String,
     pub title: String,
     pub detail: String,
+    pub website: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
@@ -732,6 +734,21 @@ impl Engine {
         core::walkthrough::spawn(data_dir, tx.clone(), rx, Arc::clone(&shared));
         Arc::new(Engine { tx: Mutex::new(tx), shared })
     }
+}
+
+#[uniffi::export]
+pub fn icon_host(website: String) -> Option<String> {
+    icons::host(&website)
+}
+
+#[uniffi::export]
+pub fn website_icon(cache_dir: String, host: String) -> Option<Vec<u8>> {
+    icons::icon(Path::new(&cache_dir), &host)
+}
+
+#[uniffi::export]
+pub fn clear_website_icons(cache_dir: String) {
+    icons::clear(Path::new(&cache_dir));
 }
 
 #[uniffi::export]

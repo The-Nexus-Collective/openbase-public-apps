@@ -21,6 +21,9 @@ mod history;
 mod history_tests;
 #[cfg(feature = "e2e")]
 mod http;
+mod icons;
+#[cfg(test)]
+mod icons_tests;
 mod import;
 #[cfg(test)]
 mod import_tests;

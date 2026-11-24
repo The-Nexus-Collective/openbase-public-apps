@@ -57,7 +57,7 @@ fn order(a: &Listed, b: &Listed, sort: ItemSort) -> Ordering {
     first.then(title).then_with(|| (&a.vault, &a.item).cmp(&(&b.vault, &b.item)))
 }
 
-fn website(contents: &Contents) -> String {
+pub(crate) fn website(contents: &Contents) -> String {
     std::iter::once(&contents.url).chain(contents.urls.iter().map(|link| &link.url)).find(|url| !url.is_empty()).cloned().unwrap_or_default()
 }
 

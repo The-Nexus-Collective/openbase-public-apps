@@ -10,6 +10,7 @@ enum Preferences {
     static let shortcut = "quickAccessShortcut"
     static let fillPasswords = "fillPasswords"
     static let autoFillHint = "autoFillHintShown"
+    static let websiteIcons = "showWebsiteIcons"
 
     static let autoLockChoices: [(Int, String)] = [
         (60, "1 minute"), (5 * 60, "5 minutes"), (10 * 60, "10 minutes"),
@@ -20,7 +21,7 @@ enum Preferences {
     ]
 
     static func register() {
-        UserDefaults.standard.register(defaults: [autoLock: 5 * 60, lockOnSleep: true, clipboard: 90, fillPasswords: true])
+        UserDefaults.standard.register(defaults: [autoLock: 5 * 60, lockOnSleep: true, clipboard: 90, fillPasswords: true, websiteIcons: true])
     }
 
     static var autoLockSeconds: Int {
@@ -33,6 +34,8 @@ enum Preferences {
     static var locksOnSleep: Bool { UserDefaults.standard.bool(forKey: lockOnSleep) }
 
     static var fillsPasswords: Bool { UserDefaults.standard.bool(forKey: fillPasswords) }
+
+    static var showsWebsiteIcons: Bool { UserDefaults.standard.bool(forKey: websiteIcons) }
 }
 
 struct Shortcut: Codable, Equatable {
@@ -109,6 +112,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.lockOnSleep) private var lockOnSleep = true
     @AppStorage(Preferences.clipboard) private var clipboard = 90
     @AppStorage(Preferences.fillPasswords) private var fillPasswords = true
+    @AppStorage(Preferences.websiteIcons) private var websiteIcons = true
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginProblem: String?
 
@@ -133,6 +137,13 @@ struct SettingsView: View {
                     Button("Open AutoFill Settings…") { AutoFillSetup.openSettings() }
                 }
             }
+            Section("Website Icons") {
+                Toggle(isOn: $websiteIcons) {
+                    Text("Show website icons")
+                    Text("Vault downloads each login's icon directly from its website.")
+                }
+                Button("Clear Icon Cache") { model.clearIconCache() }
+            }
             Section("General") {
                 Toggle("Open Vault when you log in", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
                 if let loginProblem {
@@ -155,6 +166,7 @@ struct SettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
         .onChange(of: autoLock) { _, seconds in model.engine.setIdle(seconds: UInt64(seconds)) }
         .onChange(of: fillPasswords) { _, on in model.fillPasswordsChanged(on) }
+        .onChange(of: websiteIcons) { _, on in model.setWebsiteIcons(on) }
         .onAppear { refreshLaunchAtLogin() }
     }
 

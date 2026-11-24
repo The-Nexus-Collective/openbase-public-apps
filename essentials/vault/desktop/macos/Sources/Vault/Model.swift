@@ -9,6 +9,7 @@ import SwiftUI
 final class AppModel {
     let engine: Engine
     let biometrics: Bool
+    let icons: WebsiteIcons
     private let bridge = Bridge()
     private let identities = CredentialIdentities()
     @ObservationIgnored private var workspaceIds: Set<String>?
@@ -42,6 +43,7 @@ final class AppModel {
 
     init() {
         Preferences.register()
+        icons = WebsiteIcons(enabled: Preferences.showsWebsiteIcons)
         engine = Self.makeEngine()
         engine.setIdle(seconds: UInt64(Preferences.autoLockSeconds))
         shortcut = Shortcut.saved
@@ -91,6 +93,7 @@ final class AppModel {
     private func accountChanged() {
         switch account.phase {
         case .signedOut:
+            if workspaceIds != nil { icons.clear() }
             workspaceIds = nil
             identities.clear()
         case .ready:
@@ -102,6 +105,16 @@ final class AppModel {
         case .starting, .signingIn:
             break
         }
+    }
+
+    func setWebsiteIcons(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Preferences.websiteIcons)
+        icons.setEnabled(on)
+    }
+
+    func clearIconCache() {
+        icons.clear()
+        say("Vault removed the website icons it saved.")
     }
 
     func toggleQuickAccess() {

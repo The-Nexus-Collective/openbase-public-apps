@@ -1,6 +1,6 @@
 import SwiftUI
 
-private let tileColors: [UInt32] = [0x2F6FED, 0x7A4DE0, 0x1E9E74, 0xD9822B, 0xC2416B, 0x3B8BA5]
+let tileColors: [UInt32] = [0x2F6FED, 0x7A4DE0, 0x1E9E74, 0xD9822B, 0xC2416B, 0x3B8BA5]
 
 struct WorkspacePane: View {
     @Environment(AppModel.self) private var model

@@ -169,11 +169,14 @@ struct ItemList: View {
             }
         } else {
             List(model.screen.items, id: \.self, selection: selection) { row in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.title).lineLimit(1)
-                    let caption = caption(row)
-                    if !caption.isEmpty {
-                        Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 10) {
+                    ItemIcon(title: row.title, website: row.website)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.title).lineLimit(1)
+                        let caption = caption(row)
+                        if !caption.isEmpty {
+                            Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                 }
                 .padding(.vertical, 2)
@@ -230,9 +233,12 @@ struct ItemDetail: View {
                     Text("Open this item in Vault in the browser to see the rest.").foregroundStyle(.secondary)
                 }
             } header: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(item.title).font(.title2.weight(.semibold)).textCase(nil)
-                    WatchtowerBadges(item: item)
+                HStack(spacing: 12) {
+                    ItemIcon(title: item.title, website: item.links.first { !$0.url.isEmpty }?.url ?? "", size: 44)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(item.title).font(.title2.weight(.semibold)).textCase(nil)
+                        WatchtowerBadges(item: item)
+                    }
                 }
             }
             ForEach(item.sections, id: \.index) { section in
