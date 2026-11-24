@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { TypeProperties, useTypes } from './types'
 import { useAction, useCollection, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Banner, Button, Command, Conversation, Dialog, Disclosure, EmptyState, FileLink, Form, List, ListItem, Menu, Page, Popover, Progress, Properties, Property, RichText, RichTextField, Section, Stack, Text, TextField, UploadButton, useNavigate, type ListItemProperty, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Badge, Banner, Button, Command, Conversation, Dialog, Disclosure, EmptyState, FileLink, Form, List, ListItem, Menu, Page, Popover, Progress, Properties, Property, RichText, RichTextField, Section, Skeleton, Stack, Text, TextField, UploadButton, useNavigate, type ListItemProperty, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { CATEGORIES, CLOSED, cycleStatus, PRIORITIES, TASK_KEY, taskKey, type Category, type Cycle, type DescriptionVersion, type FileRef, type KeyedTask, type Label, type Module, type Space, type Stage, type Task, type TaskDetail, type TaskList } from '../../shared/project'
 import { useT, type Key } from '../i18n'
@@ -430,7 +430,7 @@ export function TaskBody({ detail, onOpen, onGone }: { detail: TaskDetail; onOpe
         {description !== null ? (
           <RichTextField value={description} onChange={setDescription} mentions suggestions={taskSuggestions} onSuggest={({ query }) => setMentionQuery(query)} collection="attachments" field="file" minRows={6} autoFocus />
         ) : task.description ? (
-          <RichText value={task.description} />
+          <RichText value={task.description} clamp={6} />
         ) : (
           <Text tone="muted">{t('noDescription')}</Text>
         )}
@@ -720,7 +720,7 @@ export function TaskPanel({ openId, read, onClose, onOpen }: { openId: string | 
       {detail ? (
         <TaskBody detail={detail} onOpen={onOpen} onGone={onClose} />
       ) : read.loading ? (
-        <Text tone="muted">{t('loading')}</Text>
+        <Skeleton lines={6} />
       ) : (
         <Stack gap="md" align="center">
           <EmptyState icon="search" title={t('taskMissing')} description={t('taskMissingText')} />
@@ -758,7 +758,7 @@ export function TaskPage({ params }: { params: Record<string, string> }) {
     )
   }
   return (
-    <Page title={detail.task.title} subtitle={`${detail.key} · ${detail.stage.name}`} breadcrumbs={[{ label: detail.space.name, path: `/spaces/${detail.space.id}/overview` }, { label: t('spaceTasks'), path: `/spaces/${detail.space.id}/items` }, { label: detail.key }]} onRefresh={task.refresh} actions={<TaskToolbar detail={detail} page onGone={() => navigate(`/spaces/${detail.space.id}`)} />}>
+    <Page title={detail.task.title} documentTitle={`${detail.key} ${detail.task.title}`} subtitle={`${detail.key} · ${detail.stage.name}`} breadcrumbs={[{ label: detail.space.name, path: `/spaces/${detail.space.id}/overview` }, { label: t('spaceTasks'), path: `/spaces/${detail.space.id}/items` }, { label: detail.key }]} onRefresh={task.refresh} actions={<TaskToolbar detail={detail} page onGone={() => navigate(`/spaces/${detail.space.id}`)} />}>
       <TaskBody detail={detail} onOpen={(id) => (id === detail.task.id ? setPeek(null) : setPeek(id))} />
       <TaskPanel openId={peek} read={peeked} onClose={() => setPeek(null)} onOpen={setPeek} />
     </Page>

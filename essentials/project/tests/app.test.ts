@@ -642,7 +642,7 @@ describe('cycles', () => {
     await task(employee(), { space: s.id, title: 'Small', cycle: now.id, estimate: points['1'] })
     await task(employee(), { space: s.id, title: 'Dropped', cycle: now.id, estimate: points['5'], stage: stageNamed(s, 'Cancelled').id })
     const listed = ((await employee().action('listCycles', { space: s.id })) as CycleList).cycles[0]!
-    expect(listed.progress).toEqual({ total: 3, done: 1, points: 9, donePoints: 3 })
+    expect(listed.progress).toEqual({ total: 3, done: 1, points: 9, donePoints: 3, byState: { done: 1, started: 0, todo: 2, backlog: 0 } })
     const detail = (await employee().action('cycleDetail', { id: now.id })) as CycleDetail
     expect(detail.progress).toEqual(listed.progress)
     expect(detail.open).toBe(2)
@@ -802,6 +802,7 @@ describe('cycles', () => {
     expect(await failure(employee().action('createTask', { space: other.id, title: 'Wrong', modules: [checkout.id] }))).toMatchObject({ status: 400 })
     const listed = ((await employee().action('listModules', { space: s.id })) as { modules: ModuleSummary[] }).modules
     expect(listed.map((m) => [m.module.name, m.progress.total, m.progress.done])).toEqual([['Checkout', 2, 1], ['Search', 1, 0]])
+    expect(listed[0]!.progress.byState).toEqual({ done: 1, started: 0, todo: 1, backlog: 0 })
     const detail = (await employee().action('moduleDetail', { id: checkout.id })) as ModuleDetail
     expect(detail.tasks.map((x) => x.task.title).sort()).toEqual(['Drop', 'Pay', 'Ship'])
     expect(await failure(employee().action('updateModule', { id: checkout.id, start: '2027-03-01' }))).toMatchObject({ code: 'invalid' })

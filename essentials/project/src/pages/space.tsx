@@ -171,6 +171,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
       width="full"
       bar
       count={spaceRead.data?.total}
+      countLabel={spaceRead.data ? t('thereAreTasks', { n: spaceRead.data.total }) : undefined}
       icon={viewing ? (viewing.shared ? 'eye' : 'lock') : 'list'}
       views={LAYOUTS.map((l) => ({ value: l, label: t(LAYOUT_KEYS[l]), icon: LAYOUT_ICONS[l] }))}
       view={d.layout}

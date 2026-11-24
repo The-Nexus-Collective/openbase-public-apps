@@ -5,7 +5,7 @@ import app from '../../openbase.app'
 import { MODULE_STATUSES, type Member, type Module, type ModuleDetail, type ModuleLink, type ModuleStatus, type ModuleSummary, type Space } from '../../shared/project'
 import { useT, type Key, type T } from '../i18n'
 import { attempt, type Filters } from '../project'
-import { dateMenu, Description, GroupProgress, inRange, pickDate, rangeOf, WorkStats, type Range } from './cycles'
+import { dateMenu, Description, GroupProgress, inRange, pickDate, rangeOf, stateSegments, statesOf, WorkStats, type Range } from './cycles'
 import { useScoped } from './scoped'
 
 export const STATUS_KEYS: Record<ModuleStatus, Key> = { backlog: 'backlog', planned: 'modPlanned', started: 'inProgress', paused: 'modPaused', completed: 'modCompleted', cancelled: 'cancelled' }
@@ -264,7 +264,7 @@ function ModuleDetails({ detail, onFilter, onTask }: { detail: ModuleDetail; onF
         <Stack gap="md">
           {invalid ? <Text tone="warning">{t('invalidDates')}</Text> : !started ? <Text tone="muted">{t('moduleNotActive')}</Text> : null}
           <Text weight="medium">{`${scope ? Math.round((done / scope) * 100) : 0}% · ${t(byPoints ? 'pointsDoneSummary' : 'tasksDoneSummary', { done, total: scope })}`}</Text>
-          <Progress value={scope ? done / scope : 0} label={t('progress')} tone="success" />
+          <Progress value={done} max={scope || 1} label={t('progress')} tone="success" segments={byPoints ? undefined : stateSegments(statesOf(detail.tasks), t)} />
           <GroupProgress tasks={detail.tasks} onFilter={onFilter ? (state) => onFilter({ state: [state] }) : undefined} />
         </Stack>
       </Disclosure>
@@ -360,7 +360,7 @@ export function ModulesPage({ params }: { params: Record<string, string> }) {
       marker={actions.starred(m) ? 'star-filled' : undefined}
       markerLabel={t('favorites')}
       properties={[
-        { type: 'text', name: t('progress'), icon: 'chart', label: `${t('doneOf', { done: p.done, total: p.total })} · ${pct(p)}%` },
+        { type: 'text', name: t('progress'), icon: 'chart', label: t('doneOf', { done: p.done, total: p.total }) },
         dateChip(m, 'start', t('start')),
         dateChip(m, 'target', t('modTarget')),
         { id: 'status', type: 'state', name: t('status'), state: { group: STATUS_STATES[m.status], tone: m.status === 'paused' ? 'warning' : undefined, label: t(STATUS_KEYS[m.status]) }, value: m.status, ...(editable(m) ? { edit: { type: 'select' as const, options: statusOptions(t) } } : {}) },
@@ -370,6 +370,7 @@ export function ModulesPage({ params }: { params: Record<string, string> }) {
       onPropertyChange={({ id: field, value }) => actions.change(m, field, value)}
       menu={actions.menu(m)}
       quickActions={['details']}
+      actions={<Progress variant="ring" value={p.done} max={p.total || 1} label={t('progress')} segments={stateSegments(p.byState, t)} />}
       onMenuSelect={(a) => actions.select(m, a)}
       path={archived ? undefined : `/modules/${m.id}`}
       onPress={() => open(m)}
@@ -390,7 +391,7 @@ export function ModulesPage({ params }: { params: Record<string, string> }) {
           <Text size="sm" tone="muted">{p.total && p.done !== p.total ? t('tasksDoneOf', { done: p.done, total: p.total }) : t('tasks', { n: p.total })}</Text>
           {m.lead ? <Avatar person={m.lead} size="sm" /> : <Text size="sm" tone="muted">{t('noLead')}</Text>}
         </Stack>
-        <Progress value={p.total ? p.done / p.total : 0} label={`${pct(p)}%`} tone="success" />
+        <Progress value={p.done} max={p.total || 1} label={`${pct(p)}%`} tone="success" segments={stateSegments(p.byState, t)} />
         <Properties layout="inline">
           <Property label={t('dates')} type="date" range value={[m.start ?? '', m.target ?? '']} readOnly={!editable(m)} onChange={(v) => actions.setDates(m, v)} />
           <Property label={t('status')} type="select" value={m.status} options={statusOptions(t)} readOnly={!editable(m)} onChange={(v) => actions.change(m, 'status', v)} />
@@ -556,6 +557,7 @@ export function ModulePage({ params }: { params: Record<string, string> }) {
       title={m.name}
       subtitle={d.space.name}
       count={scoped.count}
+      countLabel={scoped.count === undefined ? undefined : t('thereAreTasks', { n: scoped.count })}
       icon={STATUS_ICONS[m.status]}
       breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: d.space.name, path: `/spaces/${d.space.id}` }, { label: t('modules'), path: `/spaces/${d.space.id}/modules` }]}
       onRefresh={data.refresh}

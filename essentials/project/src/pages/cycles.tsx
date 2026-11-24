@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { useAction, useCollection, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Avatar, Badge, Banner, Button, Card, Chart, Command, Dialog, Disclosure, EmptyState, Filter, FilterBar, Form, Grid, Link, List, ListItem, Menu, Page, Progress as Bar, Properties, Property, Section, Select, Stack, Tabs, Text, TextField, Toggle, useNavigate, type FilterValue, type IconName, type ListItemProperty, type MenuEntry, type StateGroup, type Tone } from '@openbase/app-sdk/ui'
+import { Avatar, Badge, Banner, Button, Card, Chart, Command, Dialog, Disclosure, EmptyState, Filter, FilterBar, Form, Grid, Link, List, ListItem, Menu, Page, Progress as Bar, Properties, Property, Section, Select, Stack, Tabs, Text, TextField, Toggle, useNavigate, type FilterValue, type IconName, type ListItemProperty, type MenuEntry, type ProgressSegment, type StateGroup, type Tone } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { CYCLE_STATUSES, NONE, type Category, type Cycle, type CycleDetail, type CycleList, type CycleStatus, type CycleSummary, type KeyedTask, type Label, type Member, type Progress, type Space, type Stage, type WorkspaceCycles } from '../../shared/project'
+import { CYCLE_STATUSES, NONE, type Category, type Cycle, type CycleDetail, type CycleList, type CycleStatus, type CycleSummary, type KeyedTask, type Label, type Member, type Progress, type ProgressStates, type Space, type Stage, type WorkspaceCycles } from '../../shared/project'
 import { useT, type Key, type T } from '../i18n'
 import { attempt, priorityLevels, useLastView, zoneBadge, type Filters } from '../project'
 import { useScoped } from './scoped'
@@ -81,6 +81,19 @@ export function Description({ text }: { text?: string | null }) {
       ) : null}
     </Stack>
   )
+}
+
+export function stateSegments(states: ProgressStates, t: ReturnType<typeof useT>['t']): ProgressSegment[] {
+  return [
+    { value: states.done, tone: 'success', label: `${t('done')}: ${states.done}` },
+    { value: states.started, tone: 'warning', label: `${t('inProgress')}: ${states.started}` },
+    { value: states.todo, tone: 'muted', label: `${t('todo')}: ${states.todo}` },
+  ]
+}
+
+export function statesOf(tasks: KeyedTask[]): ProgressStates {
+  const count = (state: Category) => tasks.filter((x) => x.task.state === state).length
+  return { done: count('done'), started: count('started'), todo: count('todo'), backlog: count('backlog') }
 }
 
 export function GroupProgress({ tasks, onFilter }: { tasks: KeyedTask[]; onFilter?: (state: Category) => void }) {
@@ -234,7 +247,7 @@ function CycleDetails({ detail, onFilter, onTask }: { detail: CycleDetail; onFil
       </Section>
       <Disclosure title={t('progress')} open={open} onToggle={setOpen}>
         <Stack gap="md">
-          <Bar value={points && progress.points ? progress.donePoints : progress.done} max={(points && progress.points ? progress.points : progress.total) || 1} label={progressText(progress, points, t)} tone="success" />
+          <Bar value={points && progress.points ? progress.donePoints : progress.done} max={(points && progress.points ? progress.points : progress.total) || 1} label={progressText(progress, points, t)} tone="success" segments={points && progress.points ? undefined : stateSegments(progress.byState, t)} />
           <Burndown detail={detail} />
           <GroupProgress tasks={detail.tasks} onFilter={onFilter ? (state) => onFilter({ state: [state] }) : undefined} />
         </Stack>
@@ -441,7 +454,7 @@ function ActiveWidget({ id }: { id: string }) {
         <Section title={t('progress')}>
           {progress.total ? (
             <Stack gap="sm">
-              <Bar value={progress.done} max={progress.total} label={t('closedOf', { done: progress.done, total: progress.total })} tone="success" />
+              <Bar value={progress.done} max={progress.total} label={t('closedOf', { done: progress.done, total: progress.total })} tone="success" segments={stateSegments(progress.byState, t)} />
               <GroupProgress tasks={data.tasks} onFilter={() => navigate(`/cycles/${id}`)} />
             </Stack>
           ) : (
@@ -529,7 +542,7 @@ export function CyclesPage({ params }: { params: Record<string, string> }) {
           <Badge tone={STATUS_TONES[c.status]}>{t(STATUS_KEYS[c.status])}</Badge>
           <Text size="sm" tone="muted">{dates(c.cycle, t)}</Text>
         </Stack>
-        <Bar value={c.progress.done} max={c.progress.total || 1} label={`${progressText(c.progress, points, t)} · ${percent(c.progress)}%`} tone="success" />
+        <Bar value={c.progress.done} max={c.progress.total || 1} label={`${progressText(c.progress, points, t)} · ${percent(c.progress)}%`} tone="success" segments={points && c.progress.points ? undefined : stateSegments(c.progress.byState, t)} />
         {c.cycle.createdBy ? <Avatar person={c.cycle.createdBy} size="sm" /> : null}
       </Stack>
     </Card>
@@ -753,6 +766,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
       title={cycle.name}
       subtitle={`${space.name} · ${dates(cycle, t)}`}
       count={scoped.count}
+      countLabel={scoped.count === undefined ? undefined : t('thereAreTasks', { n: scoped.count })}
       breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }, { label: t('cycles'), path: `/spaces/${space.id}/cycles` }]}
       icon={STATUS_ICONS[status]}
       onRefresh={detail.refresh}

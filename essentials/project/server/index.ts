@@ -86,6 +86,7 @@ import {
   type OrderKey,
   type PrivateSpace,
   type Progress,
+  type ProgressStates,
   type Related,
   type Relation,
   type SavedView,
@@ -1343,8 +1344,17 @@ async function dated(ctx: Ctx, space: string, self: string | null, start: string
   if (clash) throw conflict(`The dates overlap with ${clash.name}`)
 }
 
+function noStates(): ProgressStates {
+  return { done: 0, started: 0, todo: 0, backlog: 0 }
+}
+
+function countState(states: ProgressStates, state: unknown, count: number) {
+  if (state === 'done' || state === 'started' || state === 'todo' || state === 'backlog') states[state] += count
+}
+
 async function progressOf(ctx: Ctx, space: Space, cycles: string[]): Promise<Map<string, Progress>> {
   const sums = new Map<string, [number, number, number, number]>(cycles.map((id) => [id, [0, 0, 0, 0]]))
+  const states = new Map<string, ProgressStates>(cycles.map((id) => [id, noStates()]))
   if (cycles.length) {
     const points = new Map(((await ctx.db.collection('estimates').list({ where: { space: space.id }, limit: MAX_ESTIMATES * 2 })) as unknown as Estimate[]).map((e) => [e.id, e.points ?? 0]))
     const rows = await ctx.db.collection('tasks').balance({ sum: ['priority'], groupBy: ['cycle', 'state', 'estimate'], where: { space: space.id, archived: null, cycle: { in: cycles } } })
@@ -1354,9 +1364,10 @@ async function progressOf(ctx: Ctx, space: Space, cycles: string[]): Promise<Map
       const weight = (space.estimates === 'points' && row.group.estimate ? (points.get(String(row.group.estimate)) ?? 0) : 0) * row.count
       const done = row.group.state === 'done' ? 1 : 0
       sums.set(String(row.group.cycle), [s[0] + row.count, s[1] + done * row.count, s[2] + weight, s[3] + done * weight])
+      countState(states.get(String(row.group.cycle))!, row.group.state, row.count)
     }
   }
-  return new Map([...sums].map(([id, [total, done, points, donePoints]]) => [id, { total, done, points, donePoints }]))
+  return new Map([...sums].map(([id, [total, done, points, donePoints]]) => [id, { total, done, points, donePoints, byState: states.get(id)! }]))
 }
 
 async function modulesIn(ctx: Ctx, space: Space, value: unknown): Promise<string[]> {
@@ -1506,8 +1517,10 @@ const removeModuleLink = defineAction(
 async function moduleProgress(ctx: Ctx, space: Space, module: string, points: Map<string, number>): Promise<Progress> {
   const rows = await ctx.db.collection('tasks').balance({ sum: ['priority'], groupBy: ['state', 'estimate'], where: { modules: module, archived: null } })
   const sums: [number, number, number, number] = [0, 0, 0, 0]
+  const byState = noStates()
   for (const row of rows) {
     if (row.group.state === 'cancelled') continue
+    countState(byState, row.group.state, row.count)
     const weight = (space.estimates === 'points' && row.group.estimate ? (points.get(String(row.group.estimate)) ?? 0) : 0) * row.count
     const done = row.group.state === 'done' ? 1 : 0
     sums[0] += row.count
@@ -1515,7 +1528,7 @@ async function moduleProgress(ctx: Ctx, space: Space, module: string, points: Ma
     sums[2] += weight
     sums[3] += done * weight
   }
-  return { total: sums[0], done: sums[1], points: sums[2], donePoints: sums[3] }
+  return { total: sums[0], done: sums[1], points: sums[2], donePoints: sums[3], byState }
 }
 
 async function pointsOf(ctx: Ctx, space: Space): Promise<Map<string, number>> {
