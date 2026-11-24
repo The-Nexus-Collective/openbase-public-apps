@@ -19,7 +19,7 @@ const nav: {
   own: string | null
   favorites: Set<string>
   web: Set<string>
-  calls: Record<'createPage' | 'movePage' | 'favorite' | 'archivePage' | 'duplicatePage' | 'createDatabase', Run> | null
+  calls: Record<'createPage' | 'openPage' | 'movePage' | 'favorite' | 'archivePage' | 'duplicatePage' | 'createDatabase', Run> | null
   moveRequest: { id: string; listener: ((id: string) => void) | null }
 } = { t: null, navigate: null, nodes: new Map(), own: null, favorites: new Set(), web: new Set(), calls: null, moveRequest: { id: '', listener: null } }
 
@@ -64,6 +64,7 @@ export function useNavigation(): AppNavigation | null {
   const tree = useReadAction<TreeResult>(app, 'tree', member ? {} : null, { collections: ['pages'] }).data
   const favorites = useReadAction<PagesResult>(app, 'favorites', member ? {} : null, { collections: ['favorites', 'pages'] }).data?.pages ?? []
   const createPage = useAction(app, 'createPage')
+  const openPage = useAction(app, 'openPage')
   const movePage = useAction(app, 'movePage')
   const favorite = useAction(app, 'favorite')
   const archivePage = useAction(app, 'archivePage')
@@ -71,7 +72,7 @@ export function useNavigation(): AppNavigation | null {
   const createDatabase = useAction(app, 'createDatabase')
   nav.t = t
   nav.navigate = useNavigate()
-  nav.calls = { createPage: createPage.run, movePage: movePage.run, favorite: favorite.run, archivePage: archivePage.run, duplicatePage: duplicatePage.run, createDatabase: createDatabase.run }
+  nav.calls = { createPage: createPage.run, openPage: openPage.run, movePage: movePage.run, favorite: favorite.run, archivePage: archivePage.run, duplicatePage: duplicatePage.run, createDatabase: createDatabase.run }
   if (!member || !tree) return null
 
   nav.nodes = new Map(tree.nodes.map((n) => [n.id, n]))
@@ -132,6 +133,7 @@ export async function addInside(parent: string, replace = false): Promise<boolea
     const made = (await calls.createPage({ parent, title: t.untitled })) as { id: string }
     ok = true
     added += 1
+    await calls.openPage({ id: made.id }).catch(() => null)
     madeNow.add(made.id)
     if (nav.web.has(parent)) void notify({ message: t.webPlaceNew, tone: 'warning' })
     navigate?.(`/pages/${made.id}`, { replace })

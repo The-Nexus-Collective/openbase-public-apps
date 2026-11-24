@@ -91,6 +91,7 @@ describe('the sidebar', () => {
       { name: 'favorite', input: { page: 'b', on: false } },
       { name: 'duplicatePage', input: { id: 'c', title: 'C (copy)' } },
       { name: 'archivePage', input: { id: 'c' } },
+      { name: 'openPage', input: { id: 'made' } },
     ])
     expect(h.navigations).toEqual(['/pages/c', '/pages/made'])
   })
@@ -102,7 +103,10 @@ describe('the sidebar', () => {
     expect(before).toEqual({ title: 'New page', path: expect.stringMatching(/^\/new\/own\/\d+$/) })
     madeNow.clear()
     await addInside('own', true)
-    expect(h.calls).toEqual([{ name: 'createPage', input: { parent: 'own', title: 'Untitled' } }])
+    expect(h.calls).toEqual([
+      { name: 'createPage', input: { parent: 'own', title: 'Untitled' } },
+      { name: 'openPage', input: { id: 'made' } },
+    ])
     expect(h.navigations).toEqual(['/pages/made'])
     expect(useNavigation()!.sections!.find((s) => s.id === 'private')!.add!.path).not.toBe(before.path)
     expect(madeNow.has('made')).toBe(true)
