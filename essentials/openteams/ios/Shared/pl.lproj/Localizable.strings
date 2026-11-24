@@ -12,10 +12,13 @@
 "Away" = "Nieobecny";
 "Browse" = "Przeglądaj";
 "Browse channels" = "Przeglądaj kanały";
+"Busy" = "Zajęty";
 "Cancel" = "Anuluj";
 "Catch up" = "Nadrób zaległości";
 "Channels" = "Kanały";
 "Channels, direct messages and threads of your workspace." = "Kanały, wiadomości prywatne i wątki Twojego obszaru roboczego.";
+"Choose a time …" = "Wybierz godzinę …";
+"Clear status" = "Usuń status";
 "Collapsed" = "Zwinięte";
 "Copy text" = "Kopiuj tekst";
 "Create" = "Utwórz";
@@ -70,6 +73,7 @@
 "Remove" = "Usuń";
 "Remove %@" = "Usuń %@";
 "Reply in thread" = "Odpowiedz w wątku";
+"Save" = "Zapisz";
 "Search" = "Szukaj";
 "Search channels" = "Szukaj kanałów";
 "Search conversations" = "Szukaj rozmów";
@@ -80,6 +84,7 @@
 "Send again" = "Wyślij ponownie";
 "Send to" = "Wyślij do";
 "Sends as soon as you are connected" = "Zostanie wysłana, gdy wróci połączenie";
+"Set status" = "Ustaw status";
 "Show profile" = "Pokaż profil";
 "Shows the members" = "Pokazuje członków";
 "Sign in to the OpenTeams app first." = "Najpierw zaloguj się w aplikacji OpenTeams.";
@@ -101,9 +106,11 @@
 "Unpin" = "Odepnij";
 "Unread" = "Nieprzeczytane";
 "Unstar" = "Usuń oznaczenie";
+"Until" = "Do";
 "uploading" = "przesyłanie";
 "View in thread" = "Zobacz w wątku";
 "Welcome to OpenTeams" = "Witamy w OpenTeams";
+"What's your status?" = "Jaki jest twój status?";
 "Workspace" = "Obszar roboczy";
 "Workspaces" = "Obszary robocze";
 "Write a direct message" = "Napisz wiadomość prywatną";

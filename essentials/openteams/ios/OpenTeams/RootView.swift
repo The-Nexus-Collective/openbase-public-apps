@@ -32,6 +32,7 @@ struct RootView: View {
         .animation(.snappy(duration: 0.25), value: model.account.phase)
         .quickLookPreview($model.preview)
         .sheet(item: $model.profile) { ProfileSheet(profile: $0).environment(model) }
+        .sheet(isPresented: $model.editingStatus) { StatusSheet().environment(model) }
         .task { Tour.run(model) }
         .onAppear { if model.account.phase != .starting { Metrics.firstFrame() } }
     }

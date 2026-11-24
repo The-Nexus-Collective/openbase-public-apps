@@ -34,6 +34,7 @@
 "Browse channels" = "Bla gjennom kanaler";
 "Browse channels …" = "Bla gjennom kanaler …";
 "Bulleted list (⌘⇧8)" = "Punktliste (⌘⇧8)";
+"Busy" = "Opptatt";
 "By phone" = "Via telefon";
 "Camera" = "Kamera";
 "Camera (⇧⌘O)" = "Kamera (⇧⌘O)";
@@ -44,6 +45,8 @@
 "Chat with %@" = "Chat med %@";
 "Chats" = "Chatter";
 "Chats with %@" = "Chatter med %@";
+"Choose a time …" = "Velg et tidspunkt …";
+"Clear status" = "Fjern status";
 "Close" = "Lukk";
 "Close assistant (⌘J)" = "Lukk assistenten (⌘J)";
 "Close profile" = "Lukk profil";
@@ -163,6 +166,7 @@
 "Send (↩)" = "Send (↩)";
 "Send again" = "Send på nytt";
 "Sends as soon as you are connected" = "Sendes så snart du er tilkoblet";
+"Set status" = "Angi status";
 "Share screen" = "Del skjermen";
 "Share screen (⇧⌘E)" = "Del skjermen (⇧⌘E)";
 "Show" = "Vis";
@@ -218,6 +222,7 @@
 "Unmute" = "Slå på lyd";
 "Unpin" = "Løsne";
 "Unstar" = "Fjern stjerne";
+"Until" = "Til";
 "Upload a file from the computer …" = "Last opp en fil fra datamaskinen …";
 "Upload failed" = "Opplastingen mislyktes";
 "Uploading …" = "Laster opp …";
@@ -228,6 +233,7 @@
 "What can you do for me?" = "Hva kan du gjøre for meg?";
 "What did I miss?" = "Hva har jeg gått glipp av?";
 "What is still open here?" = "Hva er fortsatt åpent her?";
+"What's your status?" = "Hva er statusen din?";
 "With %@ · only visible to you" = "Med %@ · bare synlig for deg";
 "Without access to the microphone the others cannot hear you – allow it in System Settings under Privacy." = "Uten tilgang til mikrofonen hører de andre deg ikke – tillat det i Systeminnstillinger under Personvern.";
 "Writing a reply" = "Skriver et svar";

@@ -9,7 +9,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use openbase_desktop::{ApiError, AppPerson, LiveEvent, PresenceSnapshot, PresenceState, WindowPage, WindowQuery};
+use openbase_desktop::{ApiError, AppPerson, LiveEvent, OwnStatus, PresenceSnapshot, PresenceState, WindowPage, WindowQuery};
 use serde_json::{Value, json};
 
 use crate::assistant::{Assistant, AssistantReply};
@@ -39,6 +39,8 @@ const PREVIEWS_AT_ONCE: usize = 3;
 const FACES_AT_ONCE: usize = 4;
 /// What the app's attachments take (`attachments.file`).
 const MAX_ATTACHMENT: u64 = 1024 * 1024 * 1024;
+/// The longest status text the server keeps.
+const STATUS_TEXT_MAX: usize = 100;
 
 pub const ACCOUNT: u16 = 1;
 pub const SIDEBAR: u16 = 1 << 1;
@@ -105,6 +107,8 @@ pub enum Reply {
     },
     Opened(Answer<String>),
     Meeting(Answer<Meeting>),
+    /// The person's own status; `set` when they changed it, so a failure is said.
+    OwnStatus { set: bool, got: Answer<OwnStatus> },
     /// Where an attachment was put on this computer.
     File(Answer<String>),
     /// An image of a conversation, kept on this computer to show it.
@@ -247,6 +251,8 @@ pub struct Space {
     slack: SlackState,
     slack_due: Option<f64>,
     slack_busy: bool,
+    /// The person's own status here, once read.
+    pub own_status: Option<OwnStatus>,
 }
 
 impl Drop for Space {
@@ -330,6 +336,7 @@ impl Space {
             slack: SlackState::default(),
             slack_due: None,
             slack_busy: false,
+            own_status: None,
         };
         if !space.not_installed
             && let Some(open) = open.filter(|id| space.sidebar.as_ref().is_some_and(|s| s.row(id).is_some()))
@@ -1152,8 +1159,40 @@ impl Space {
         self.run(move |b| Reply::Meeting(answer(b.action("startMeeting", &json!({ "channel": channel }), None).and_then(parse))));
     }
 
+    pub fn load_status(&self) {
+        self.run(|b| Reply::OwnStatus { set: false, got: answer(b.own_status()) });
+    }
+
+    /// The person sets their status: the text (none when empty) and busy, both until `end`.
+    pub fn set_status(&mut self, text: &str, busy: bool, end: &crate::StatusEnd) {
+        let until = match time::status_end(end, &jiff::Zoned::now()) {
+            Ok(until) => until,
+            Err(why) => return self.say(why),
+        };
+        let text: String = text.trim().chars().take(STATUS_TEXT_MAX).collect();
+        let text = (!text.is_empty()).then_some(text);
+        let patch = json!({ "busy": busy, "busyUntil": until.as_ref().filter(|_| busy), "textUntil": until.as_ref().filter(|_| text.is_some()), "text": text });
+        self.run(move |b| Reply::OwnStatus { set: true, got: answer(b.set_own_status(&patch)) });
+    }
+
+    /// The status the server answered, also on the person's own card at once.
+    fn own_status_came(&mut self, status: OwnStatus) {
+        if let Some(me) = self.me.as_deref()
+            && let Some(p) = self.people.get_mut(me)
+        {
+            p.availability = Some(status.availability.clone()).filter(|a| !a.is_empty());
+            p.status_text = status.text.clone();
+            self.dirty |= PEOPLE;
+        }
+        self.own_status = Some(status);
+        self.dirty |= ACCOUNT;
+    }
+
     pub fn receive(&mut self, reply: Reply, now: f64) {
         match reply {
+            Reply::OwnStatus { got: Ok(status), .. } => self.own_status_came(status),
+            Reply::OwnStatus { set: true, got: Err(e) } => self.say(e),
+            Reply::OwnStatus { set: false, got: Err(e) } => log::info!("no own status: {e}"),
             Reply::Assistant(r) => self.assistant_came(r, now),
             Reply::Me(Ok(me)) => {
                 self.installed(true);
@@ -1356,6 +1395,7 @@ impl Space {
         self.slack_due = Some(now);
         self.dirty |= ALL & !NOTICE;
         self.follow();
+        self.load_status();
         self.run(|b| {
             if let Err(e) = b.action("joinMandatory", &json!({}), None) {
                 log::info!("joining the channels everyone is in: {}", why(&e));

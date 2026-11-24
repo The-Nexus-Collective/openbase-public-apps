@@ -148,6 +148,7 @@ struct Banner: View {
 struct RailPane: View {
     @Environment(AppModel.self) private var model
     @State private var accountShown = false
+    @State private var editingStatus = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -168,10 +169,13 @@ struct RailPane: View {
             }
             Spacer()
             if let person = model.account.person {
-                Button { accountShown = true } label: {
+                Button {
+                    editingStatus = false
+                    accountShown = true
+                } label: {
                     Avatar(person: person, size: 32)
                         .overlay(alignment: .bottomTrailing) {
-                            Circle().fill(Color.green).frame(width: 9, height: 9)
+                            Circle().fill(model.account.status?.busy == true ? Color.red : Color.green).frame(width: 9, height: 9)
                                 .overlay(Circle().strokeBorder(.background, lineWidth: 2))
                                 .offset(x: 2, y: 2)
                         }
@@ -179,35 +183,52 @@ struct RailPane: View {
                 .buttonStyle(Springy())
                 .help(person.name)
                 .popover(isPresented: $accountShown, arrowEdge: .trailing) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 10) {
-                            Avatar(person: person, size: 40)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(person.name).font(.headline)
-                                Text(model.sidebar.workspace).font(.caption).foregroundStyle(.secondary)
+                    if editingStatus {
+                        StatusEditor { accountShown = false }
+                    } else {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack(spacing: 10) {
+                                Avatar(person: person, size: 40)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(person.name).font(.headline)
+                                    Text(model.sidebar.workspace).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Button { editingStatus = true } label: {
+                                let line = model.account.status.map(statusLine) ?? ""
+                                Label(line.isEmpty ? L("Set status") : line, systemImage: model.account.status?.busy == true ? "minus.circle" : "face.smiling")
+                                    .lineLimit(2)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help(L("Set status"))
+                            if !model.demo {
+                                Divider()
+                                Button(L("Add workspace")) {
+                                    accountShown = false
+                                    model.engine.addWorkspace()
+                                }
+                                .buttonStyle(.link)
+                                Button(L("Sign out")) {
+                                    accountShown = false
+                                    model.engine.signOut()
+                                }
+                                .buttonStyle(.link)
                             }
                         }
-                        if !model.demo {
-                            Divider()
-                            Button(L("Add workspace")) {
-                                accountShown = false
-                                model.engine.addWorkspace()
-                            }
-                            .buttonStyle(.link)
-                            Button(L("Sign out")) {
-                                accountShown = false
-                                model.engine.signOut()
-                            }
-                            .buttonStyle(.link)
-                        }
+                        .padding(16)
+                        .frame(minWidth: 220, alignment: .leading)
                     }
-                    .padding(16)
-                    .frame(minWidth: 220, alignment: .leading)
                 }
             }
         }
         .padding(.vertical, 12)
         .frame(width: 64)
+        .onReceive(NotificationCenter.default.publisher(for: .tourStatus)) { note in
+            editingStatus = note.object as? Bool ?? false
+            accountShown = note.object != nil
+        }
     }
 }
 

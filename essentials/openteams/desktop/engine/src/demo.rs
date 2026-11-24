@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use openbase_desktop::{ApiError, AppPerson, LiveChange, LiveEvent, PresenceSnapshot, PresenceState, WindowPage, WindowQuery};
+use openbase_desktop::{ApiError, AppPerson, LiveChange, LiveEvent, OwnStatus, PresenceSnapshot, PresenceState, WindowPage, WindowQuery};
 use serde_json::{Value, json};
 
 use openbase_desktop::assistant::{Action, Thread, ThreadSummary};
@@ -228,6 +228,8 @@ impl Dice {
 pub struct Demo {
     world: Arc<Mutex<World>>,
     pub assistant: SampleAssistant,
+    /// The person's own status, as they set it here.
+    own: Mutex<OwnStatus>,
 }
 
 fn at(millis: i64) -> String {
@@ -742,7 +744,7 @@ impl Demo {
         if let Err(e) = spawned {
             log::warn!("no thread for the sample colleague: {e}");
         }
-        Demo { world, assistant: SampleAssistant::new() }
+        Demo { world, assistant: SampleAssistant::new(), own: Mutex::new(OwnStatus { availability: "online".into(), ..OwnStatus::default() }) }
     }
 
     fn world(&self) -> std::sync::MutexGuard<'_, World> {
@@ -903,8 +905,10 @@ impl Backend for Demo {
 
     fn people(&self, ids: &[String], query: Option<&str>, limit: u32) -> Result<Vec<AppPerson>> {
         let q = query.map(str::to_lowercase);
+        let own = self.own.lock().unwrap_or_else(PoisonError::into_inner).clone();
         Ok(Demo::people_list()
             .into_iter()
+            .map(|p| if p.id == ME { AppPerson { availability: Some(own.availability.clone()), status_text: own.text.clone(), ..p } } else { p })
             .filter(|p| ids.is_empty() || ids.contains(&p.id))
             .filter(|p| q.as_ref().is_none_or(|q| p.name.to_lowercase().contains(q)))
             .take(limit as usize)
@@ -913,6 +917,22 @@ impl Backend for Demo {
 
     fn presence(&self, _conn: &str, _collection: &str, _id: &str, _state: PresenceState) -> Result<PresenceSnapshot> {
         Ok(PresenceSnapshot::default())
+    }
+
+    fn own_status(&self) -> Result<OwnStatus> {
+        Ok(self.own.lock().unwrap_or_else(PoisonError::into_inner).clone())
+    }
+
+    /// As the server keeps it: a field left out stays, busy and the text each keep their end.
+    fn set_own_status(&self, patch: &Value) -> Result<OwnStatus> {
+        let mut own = self.own.lock().unwrap_or_else(PoisonError::into_inner);
+        let text = |k: &str| patch.get(k).map(|v| v.as_str().map(str::to_string));
+        own.busy = patch.get("busy").and_then(Value::as_bool).unwrap_or(own.busy);
+        own.busy_until = if own.busy { text("busyUntil").unwrap_or(own.busy_until.take()) } else { None };
+        own.text = text("text").unwrap_or(own.text.take()).filter(|t| !t.is_empty());
+        own.text_until = if own.text.is_some() { text("textUntil").unwrap_or(own.text_until.take()) } else { None };
+        own.availability = if own.busy { "busy" } else { "online" }.into();
+        Ok(own.clone())
     }
 
     fn live(&self, _cursor: Option<u64>, on: &mut dyn FnMut(LiveEvent) -> bool) -> Result<()> {

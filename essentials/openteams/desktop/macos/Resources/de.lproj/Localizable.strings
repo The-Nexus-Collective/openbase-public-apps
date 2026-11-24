@@ -34,6 +34,7 @@
 "Browse channels" = "Kanäle durchsuchen";
 "Browse channels …" = "Kanäle durchsuchen …";
 "Bulleted list (⌘⇧8)" = "Aufzählung (⌘⇧8)";
+"Busy" = "Beschäftigt";
 "By phone" = "Per Telefon";
 "Camera" = "Kamera";
 "Camera (⇧⌘O)" = "Kamera (⇧⌘O)";
@@ -44,6 +45,8 @@
 "Chat with %@" = "Chat mit %@";
 "Chats" = "Chats";
 "Chats with %@" = "Chats mit %@";
+"Choose a time …" = "Zeit wählen …";
+"Clear status" = "Status entfernen";
 "Close" = "Schließen";
 "Close assistant (⌘J)" = "Assistent schließen (⌘J)";
 "Close profile" = "Profil schließen";
@@ -163,6 +166,7 @@
 "Send (↩)" = "Senden (↩)";
 "Send again" = "Erneut senden";
 "Sends as soon as you are connected" = "Wird gesendet, sobald die Verbindung da ist";
+"Set status" = "Status festlegen";
 "Share screen" = "Bildschirm teilen";
 "Share screen (⇧⌘E)" = "Bildschirm teilen (⇧⌘E)";
 "Show" = "Anzeigen";
@@ -218,6 +222,7 @@
 "Unmute" = "Stummschaltung aufheben";
 "Unpin" = "Nicht mehr anheften";
 "Unstar" = "Markierung entfernen";
+"Until" = "Bis";
 "Upload a file from the computer …" = "Datei vom Computer hochladen …";
 "Upload failed" = "Hochladen fehlgeschlagen";
 "Uploading …" = "Wird hochgeladen …";
@@ -228,6 +233,7 @@
 "What can you do for me?" = "Was kannst du für mich tun?";
 "What did I miss?" = "Was habe ich verpasst?";
 "What is still open here?" = "Was ist hier noch offen?";
+"What's your status?" = "Wie ist dein Status?";
 "With %@ · only visible to you" = "Mit %@ · nur für dich sichtbar";
 "Without access to the microphone the others cannot hear you – allow it in System Settings under Privacy." = "Ohne Zugriff aufs Mikrofon hören dich die anderen nicht – erlaube ihn in den Systemeinstellungen unter Datenschutz.";
 "Writing a reply" = "Antwort wird geschrieben";

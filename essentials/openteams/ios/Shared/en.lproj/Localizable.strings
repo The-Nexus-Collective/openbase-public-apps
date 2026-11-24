@@ -12,10 +12,13 @@
 "Away" = "Away";
 "Browse" = "Browse";
 "Browse channels" = "Browse channels";
+"Busy" = "Busy";
 "Cancel" = "Cancel";
 "Catch up" = "Catch up";
 "Channels" = "Channels";
 "Channels, direct messages and threads of your workspace." = "Channels, direct messages and threads of your workspace.";
+"Choose a time …" = "Choose a time …";
+"Clear status" = "Clear status";
 "Collapsed" = "Collapsed";
 "Copy text" = "Copy text";
 "Create" = "Create";
@@ -70,6 +73,7 @@
 "Remove" = "Remove";
 "Remove %@" = "Remove %@";
 "Reply in thread" = "Reply in thread";
+"Save" = "Save";
 "Search" = "Search";
 "Search channels" = "Search channels";
 "Search conversations" = "Search conversations";
@@ -80,6 +84,7 @@
 "Send again" = "Send again";
 "Send to" = "Send to";
 "Sends as soon as you are connected" = "Sends as soon as you are connected";
+"Set status" = "Set status";
 "Show profile" = "Show profile";
 "Shows the members" = "Shows the members";
 "Sign in to the OpenTeams app first." = "Sign in to the OpenTeams app first.";
@@ -101,9 +106,11 @@
 "Unpin" = "Unpin";
 "Unread" = "Unread";
 "Unstar" = "Unstar";
+"Until" = "Until";
 "uploading" = "uploading";
 "View in thread" = "View in thread";
 "Welcome to OpenTeams" = "Welcome to OpenTeams";
+"What's your status?" = "What's your status?";
 "Workspace" = "Workspace";
 "Workspaces" = "Workspaces";
 "Write a direct message" = "Write a direct message";

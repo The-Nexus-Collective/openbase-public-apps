@@ -478,6 +478,7 @@ struct YouMenu: View {
         Menu {
             if let me = model.account.person {
                 Section(me.name) {
+                    Button { model.editingStatus = true } label: { StatusButtonLabel() }
                     Button { openNotificationSettings() } label: { Label(L("Notifications"), systemImage: "bell.badge") }
                 }
             }
@@ -730,8 +731,9 @@ struct YouView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(me.name).font(.title3.weight(.semibold))
                             HStack(spacing: 6) {
-                                Circle().fill(model.account.online ? Color.green : Color(uiColor: .systemGray3)).frame(width: 8, height: 8)
-                                Text(model.account.online ? L("Active") : L("Offline")).font(.subheadline).foregroundStyle(.secondary)
+                                let busy = model.account.online && model.account.status?.busy == true
+                                Circle().fill(busy ? Color.red : model.account.online ? Color.green : Color(uiColor: .systemGray3)).frame(width: 8, height: 8)
+                                Text(busy ? L("Busy") : model.account.online ? L("Active") : L("Offline")).font(.subheadline).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -757,6 +759,7 @@ struct YouView: View {
                 }
             }
             Section {
+                Button { model.editingStatus = true } label: { StatusButtonLabel() }
                 Button { openNotificationSettings() } label: { Label(L("Notifications"), systemImage: "bell.badge") }
             }
             if !model.demo {
@@ -838,6 +841,14 @@ struct WorkspaceDrawer: View {
             }
             Divider()
             VStack(spacing: 0) {
+                DrawerAction(
+                    icon: model.account.status?.busy == true ? "minus.circle" : "face.smiling",
+                    title: model.account.status.map(statusLine).flatMap { $0.isEmpty ? nil : $0 } ?? L("Set status"),
+                    destructive: false
+                ) {
+                    close()
+                    model.editingStatus = true
+                }
                 DrawerAction(icon: "bell.badge", title: L("Notifications"), destructive: false) { openNotificationSettings() }
                 if !model.demo {
                     DrawerAction(icon: "rectangle.portrait.and.arrow.right", title: L("Sign out"), destructive: true) {

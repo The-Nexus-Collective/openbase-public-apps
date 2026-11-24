@@ -26,6 +26,8 @@ final class AppModel {
     var found: [PersonView] = []
     /// Whose profile is open, as the engine knows them now.
     var profile: ProfileView?
+    /// "Set status" is open.
+    var editingStatus = false
     var notice: String?
     @ObservationIgnored var noticeSerial = 0
     /// A message from another conversation, shown at the top while the app is in front.

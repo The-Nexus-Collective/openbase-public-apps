@@ -50,6 +50,17 @@ enum Tour {
                 model.closeProfile()
                 try? await Task.sleep(for: .seconds(0.8))
             }
+            let eight = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: 8, minute: 0), matchingPolicy: .nextTime) ?? Date()
+            model.engine.setStatus(text: "Nicht erreichbar", busy: true, end: .at(seconds: Int64(eight.timeIntervalSince1970)))
+            try? await Task.sleep(for: .seconds(1))
+            NotificationCenter.default.post(name: .tourStatus, object: false)
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("05d-account", folder)
+            NotificationCenter.default.post(name: .tourStatus, object: true)
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("05e-status", folder)
+            NotificationCenter.default.post(name: .tourStatus, object: nil)
+            try? await Task.sleep(for: .seconds(0.8))
             NotificationCenter.default.post(name: .tourCompose, object: "Danke @Be")
             try? await Task.sleep(for: .seconds(2))
             shot("06-mention", folder)
@@ -207,4 +218,6 @@ extension Notification.Name {
     static let tourFormat = Notification.Name("OpenTeamsTourFormat")
     static let tourPeople = Notification.Name("OpenTeamsTourPeople")
     static let tourProfile = Notification.Name("OpenTeamsTourProfile")
+    /// The account's popover: `false` shows it, `true` with "Set status", `nil` closes it.
+    static let tourStatus = Notification.Name("OpenTeamsTourStatus")
 }

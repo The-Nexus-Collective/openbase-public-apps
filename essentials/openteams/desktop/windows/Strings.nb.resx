@@ -38,6 +38,7 @@
   <data name="Browse channels" xml:space="preserve"><value>Bla gjennom kanaler</value></data>
   <data name="Browse channels …" xml:space="preserve"><value>Bla gjennom kanaler …</value></data>
   <data name="Bulleted list (Ctrl+Shift+8)" xml:space="preserve"><value>Punktliste (Ctrl+Shift+8)</value></data>
+  <data name="Busy" xml:space="preserve"><value>Opptatt</value></data>
   <data name="By phone" xml:space="preserve"><value>Via telefon</value></data>
   <data name="Camera" xml:space="preserve"><value>Kamera</value></data>
   <data name="Camera (Ctrl+Shift+O)" xml:space="preserve"><value>Kamera (Ctrl+Shift+O)</value></data>
@@ -52,6 +53,8 @@
   <data name="Chat with %@" xml:space="preserve"><value>Chat med %@</value></data>
   <data name="Chats" xml:space="preserve"><value>Chatter</value></data>
   <data name="Chats with %@" xml:space="preserve"><value>Chatter med %@</value></data>
+  <data name="Choose a time …" xml:space="preserve"><value>Velg et tidspunkt …</value></data>
+  <data name="Clear status" xml:space="preserve"><value>Fjern status</value></data>
   <data name="Close" xml:space="preserve"><value>Lukk</value></data>
   <data name="Close assistant (Ctrl+J)" xml:space="preserve"><value>Lukk assistenten (Ctrl+J)</value></data>
   <data name="Close thread" xml:space="preserve"><value>Lukk tråden</value></data>
@@ -163,6 +166,7 @@
   <data name="Send (Enter)" xml:space="preserve"><value>Send (Enter)</value></data>
   <data name="Send again" xml:space="preserve"><value>Send på nytt</value></data>
   <data name="Sends as soon as you are connected" xml:space="preserve"><value>Sendes så snart du er tilkoblet</value></data>
+  <data name="Set status" xml:space="preserve"><value>Angi status</value></data>
   <data name="Share" xml:space="preserve"><value>Del</value></data>
   <data name="Share screen (Ctrl+Shift+E)" xml:space="preserve"><value>Del skjermen (Ctrl+Shift+E)</value></data>
   <data name="Share screen (meeting)" xml:space="preserve"><value>Del skjermen (møte)</value></data>
@@ -214,6 +218,7 @@
   <data name="Unmute" xml:space="preserve"><value>Slå på lyd</value></data>
   <data name="Unpin" xml:space="preserve"><value>Løsne</value></data>
   <data name="Unstar" xml:space="preserve"><value>Fjern stjerne</value></data>
+  <data name="Until" xml:space="preserve"><value>Til</value></data>
   <data name="Upload a file from the computer …" xml:space="preserve"><value>Last opp en fil fra datamaskinen …</value></data>
   <data name="Upload failed" xml:space="preserve"><value>Opplastingen mislyktes</value></data>
   <data name="Uploading …" xml:space="preserve"><value>Laster opp …</value></data>
@@ -224,6 +229,7 @@
   <data name="What did I miss?" xml:space="preserve"><value>Hva har jeg gått glipp av?</value></data>
   <data name="What do you want to share?" xml:space="preserve"><value>Hva vil du dele?</value></data>
   <data name="What is still open here?" xml:space="preserve"><value>Hva er fortsatt åpent her?</value></data>
+  <data name="What's your status?" xml:space="preserve"><value>Hva er statusen din?</value></data>
   <data name="With %@ · only visible to you" xml:space="preserve"><value>Med %@ · bare synlig for deg</value></data>
   <data name="Writing a reply" xml:space="preserve"><value>Skriver et svar</value></data>
   <data name="You" xml:space="preserve"><value>Du</value></data>

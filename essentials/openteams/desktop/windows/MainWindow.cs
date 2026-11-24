@@ -456,6 +456,8 @@ internal sealed partial class MainWindow : Window
             account.Content = Ui.Avatar(person, 32);
             var menu = new MenuFlyout();
             menu.Items.Add(new MenuFlyoutItem { Text = person.Name, IsEnabled = false });
+            var line = a.Status is OwnStatusView status ? StatusDialog.Line(status) : "";
+            AddItem(menu, line.Length > 0 ? line : L("Set status"), a.Status?.Busy == true ? "\uE733" : "\uE76E", () => StatusDialog.Edit(model, root.XamlRoot));
             if (!model.Demo)
             {
                 menu.Items.Add(new MenuFlyoutSeparator());

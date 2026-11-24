@@ -121,6 +121,20 @@ pub struct PushDevice {
     pub label: String,
 }
 
+/// When a status the person sets ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum StatusEnd {
+    /// Until they change it.
+    Never,
+    Hour,
+    /// At the end of today.
+    Today,
+    /// At the end of Sunday.
+    Week,
+    /// At a time they chose, in seconds since 1970.
+    At { seconds: i64 },
+}
+
 #[derive(uniffi::Object)]
 pub struct Engine {
     tx: Mutex<Sender<Input>>,
@@ -504,6 +518,22 @@ impl Engine {
         self.send(Command::Meeting);
     }
 
+    /// Reads the person's own status in the workspace in front again, for `AccountView::status`.
+    pub fn load_status(&self) {
+        self.send(Command::LoadStatus);
+    }
+
+    /// Sets the person's own status in the workspace in front: what they write (empty for
+    /// none), whether they are busy, and until when both last. Others see it at once.
+    pub fn set_status(&self, text: String, busy: bool, end: StatusEnd) {
+        self.send(Command::SetStatus { text, busy, end });
+    }
+
+    /// Takes the person's status text and busy away.
+    pub fn clear_status(&self) {
+        self.send(Command::SetStatus { text: String::new(), busy: false, end: StatusEnd::Never });
+    }
+
     /// The meeting the person is in or about to go into.
     pub fn meeting(&self) -> Option<MeetingView> {
         self.shared.views().meeting.clone()
@@ -766,6 +796,20 @@ pub fn format_text(text: String, start: u32, end: u32, format: format::Format) -
 #[uniffi::export]
 pub fn meeting_reactions() -> Vec<String> {
     meet::REACTIONS.into_iter().map(str::to_string).collect()
+}
+
+/// How a status end reads where the person picks one ("1 hour", "Today"); a chosen time as
+/// "until 08:00".
+#[uniffi::export]
+pub fn status_end_label(end: StatusEnd) -> String {
+    let t = lang::t();
+    match end {
+        StatusEnd::Never => t.status_for_ever.into(),
+        StatusEnd::Hour => t.status_for_hour.into(),
+        StatusEnd::Today => t.status_for_today.into(),
+        StatusEnd::Week => t.status_for_week.into(),
+        StatusEnd::At { seconds } => jiff::Timestamp::from_second(seconds).map(|at| time::status_until(&at.to_string())).unwrap_or_default(),
+    }
 }
 
 /// The reactions offered first, before the full picker.

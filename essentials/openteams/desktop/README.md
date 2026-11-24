@@ -46,6 +46,12 @@ again and redraws the rows whose content changed.
   status of now. What an integration or a
   Slack app posted has no profile, and e-mail addresses are not shown: OpenBase.one gives apps
   none.
+- **Own status**: *Set status* (in the account popover on the Mac, the account menu on Windows,
+  the You menu, page and drawer on the phone) takes a text, *Busy*, and when both end: in an
+  hour, tonight, at the end of Sunday, at a time the person picks (*until 08:00*), or when they
+  change it. It is the person's status in OpenBase.one (`/api/status/me`), the same the profile
+  menu on the web sets, so everyone sees it at once; the engine works out the end in the
+  computer's time zone. On the Mac the dot on the person's picture turns red while they are busy.
 - **A window, not the whole history**: an open conversation keeps at most 300 messages. Scrolling up
   pages older ones in, scrolling down pages them back, and *Zu den neuesten Nachrichten* jumps to
   the end. The message the person reads stays in place while messages above it come or go.

@@ -34,6 +34,33 @@ pub struct AccountView {
     pub online: bool,
     /// Why the workspace in front shows nothing (not installed, unreachable).
     pub problem: Option<String>,
+    /// The person's own status in the workspace in front, once it was read.
+    pub status: Option<OwnStatusView>,
+}
+
+/// The person's own status, as "Set status" shows and changes it.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct OwnStatusView {
+    /// What they wrote; empty when nothing.
+    pub text: String,
+    pub busy: bool,
+    /// When it ends, in seconds since 1970; none while it lasts until they change it.
+    pub until: Option<i64>,
+    /// "until 08:00", in the program's language; empty without an end.
+    pub until_label: String,
+}
+
+/// The status as the server keeps it: the text's end when there is a text, otherwise the end
+/// of being busy.
+pub fn own_status(s: &openbase_desktop::OwnStatus) -> OwnStatusView {
+    let text = s.text.as_deref().unwrap_or_default().trim().to_string();
+    let until = if text.is_empty() { s.busy_until.as_deref() } else { s.text_until.as_deref().or(s.busy_until.as_deref()) };
+    OwnStatusView {
+        until: until.and_then(|at| at.parse::<jiff::Timestamp>().ok()).map(|t| t.as_second()),
+        until_label: until.map(crate::time::status_until).unwrap_or_default(),
+        busy: s.busy,
+        text,
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]

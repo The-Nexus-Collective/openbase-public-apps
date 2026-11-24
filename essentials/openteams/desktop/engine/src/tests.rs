@@ -250,6 +250,29 @@ fn a_profile_shows_how_someone_is_reachable_and_what_they_wrote() {
 }
 
 #[test]
+fn the_person_sets_a_status_until_a_time_and_clears_it() {
+    let (engine, rx) = demo();
+    let first = until(&engine, &rx, "the own status", |e| e.account().status);
+    assert_eq!((first.text.as_str(), first.busy, first.until), ("", false, None));
+
+    let eight = jiff::Timestamp::now().as_second() + 3 * 3600;
+    engine.set_status("  Nicht erreichbar  ".into(), true, StatusEnd::At { seconds: eight });
+    let set = until(&engine, &rx, "the status set", |e| e.account().status.filter(|s| s.busy));
+    assert_eq!((set.text.as_str(), set.until), ("Nicht erreichbar", Some(eight)));
+    assert!(set.until_label.starts_with("bis "), "{}", set.until_label);
+    let me = until(&engine, &rx, "the own card", |e| e.profile(demo::ME.into()).filter(|p| !p.status.is_empty()));
+    assert_eq!((me.status.as_str(), me.availability.as_str()), ("Nicht erreichbar", "Beschäftigt"));
+
+    engine.set_status("Später".into(), false, StatusEnd::At { seconds: jiff::Timestamp::now().as_second() - 60 });
+    assert_eq!(until(&engine, &rx, "the refusal", |e| e.take_notice()), "Wähle eine Zeit, die noch kommt.");
+
+    engine.clear_status();
+    let cleared = until(&engine, &rx, "the status cleared", |e| e.account().status.filter(|s| !s.busy));
+    assert_eq!((cleared.text.as_str(), cleared.until, cleared.until_label.as_str()), ("", None, ""));
+    assert_eq!(status_end_label(StatusEnd::Never), "Bis ich ihn ändere");
+}
+
+#[test]
 fn a_message_sent_before_its_files_are_up_shows_them_at_once_and_delivers_them() {
     let (engine, rx) = demo();
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));

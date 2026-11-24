@@ -34,6 +34,7 @@
 "Browse channels" = "Browse channels";
 "Browse channels …" = "Browse channels …";
 "Bulleted list (⌘⇧8)" = "Bulleted list (⌘⇧8)";
+"Busy" = "Busy";
 "By phone" = "By phone";
 "Camera" = "Camera";
 "Camera (⇧⌘O)" = "Camera (⇧⌘O)";
@@ -44,6 +45,8 @@
 "Chat with %@" = "Chat with %@";
 "Chats" = "Chats";
 "Chats with %@" = "Chats with %@";
+"Choose a time …" = "Choose a time …";
+"Clear status" = "Clear status";
 "Close" = "Close";
 "Close assistant (⌘J)" = "Close assistant (⌘J)";
 "Close profile" = "Close profile";
@@ -163,6 +166,7 @@
 "Send (↩)" = "Send (↩)";
 "Send again" = "Send again";
 "Sends as soon as you are connected" = "Sends as soon as you are connected";
+"Set status" = "Set status";
 "Share screen" = "Share screen";
 "Share screen (⇧⌘E)" = "Share screen (⇧⌘E)";
 "Show" = "Show";
@@ -218,6 +222,7 @@
 "Unmute" = "Unmute";
 "Unpin" = "Unpin";
 "Unstar" = "Unstar";
+"Until" = "Until";
 "Upload a file from the computer …" = "Upload a file from the computer …";
 "Upload failed" = "Upload failed";
 "Uploading …" = "Uploading …";
@@ -228,6 +233,7 @@
 "What can you do for me?" = "What can you do for me?";
 "What did I miss?" = "What did I miss?";
 "What is still open here?" = "What is still open here?";
+"What's your status?" = "What's your status?";
 "With %@ · only visible to you" = "With %@ · only visible to you";
 "Without access to the microphone the others cannot hear you – allow it in System Settings under Privacy." = "Without access to the microphone the others cannot hear you – allow it in System Settings under Privacy.";
 "Writing a reply" = "Writing a reply";

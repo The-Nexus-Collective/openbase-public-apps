@@ -7,7 +7,7 @@ use std::time::Duration;
 use openbase_desktop::assistant::{self, Action, Thread, ThreadSummary};
 use openbase_desktop::meet::{Admission, MeetTarget};
 use openbase_desktop::{
-    ApiError, AppClient, AppPerson, ClientCall, Desktop, LiveEvent, PresenceSnapshot, PresenceState, TurnEvent, WindowContext, WindowPage,
+    ApiError, AppClient, AppPerson, ClientCall, Desktop, LiveEvent, OwnStatus, PresenceSnapshot, PresenceState, TurnEvent, WindowContext, WindowPage,
     WindowQuery, WindowResult,
 };
 use serde_json::Value;
@@ -83,6 +83,16 @@ pub trait Backend: Send + Sync {
         Err(ApiError::NotFound)
     }
     fn meet_control(&self, _target: &MeetTarget, _action: &Value) -> Result<Value> {
+        Err(ApiError::NotFound)
+    }
+
+    // The person's own status in the workspace, the same as in Openbase.one's profile menu.
+
+    fn own_status(&self) -> Result<OwnStatus> {
+        Err(ApiError::NotFound)
+    }
+    /// `{ busy?, busyUntil?, text?, textUntil? }`; answers the status as it is now.
+    fn set_own_status(&self, _patch: &Value) -> Result<OwnStatus> {
         Err(ApiError::NotFound)
     }
 }
@@ -200,6 +210,14 @@ impl Backend for Server {
 
     fn meet_control(&self, target: &MeetTarget, action: &Value) -> Result<Value> {
         self.desktop.call(&self.tenant, |api, t| api.meet_control(t, target, action))
+    }
+
+    fn own_status(&self) -> Result<OwnStatus> {
+        self.desktop.call(&self.tenant, |api, t| api.own_status(t))
+    }
+
+    fn set_own_status(&self, patch: &Value) -> Result<OwnStatus> {
+        self.desktop.call(&self.tenant, |api, t| api.set_own_status(t, patch))
     }
 
     /// The app's word search, which [`AppClient`] does not offer: one app session for the call,

@@ -12,10 +12,13 @@
 "Away" = "Borte";
 "Browse" = "Bla gjennom";
 "Browse channels" = "Bla gjennom kanaler";
+"Busy" = "Opptatt";
 "Cancel" = "Avbryt";
 "Catch up" = "Ta igjen";
 "Channels" = "Kanaler";
 "Channels, direct messages and threads of your workspace." = "Kanaler, direktemeldinger og tråder i arbeidsområdet ditt.";
+"Choose a time …" = "Velg et tidspunkt …";
+"Clear status" = "Fjern status";
 "Collapsed" = "Skjult";
 "Copy text" = "Kopier tekst";
 "Create" = "Opprett";
@@ -70,6 +73,7 @@
 "Remove" = "Fjern";
 "Remove %@" = "Fjern %@";
 "Reply in thread" = "Svar i tråden";
+"Save" = "Lagre";
 "Search" = "Søk";
 "Search channels" = "Søk etter kanaler";
 "Search conversations" = "Søk etter samtaler";
@@ -80,6 +84,7 @@
 "Send again" = "Send på nytt";
 "Send to" = "Send til";
 "Sends as soon as you are connected" = "Sendes så snart du er tilkoblet";
+"Set status" = "Angi status";
 "Show profile" = "Vis profil";
 "Shows the members" = "Viser medlemmene";
 "Sign in to the OpenTeams app first." = "Logg inn i OpenTeams-appen først.";
@@ -101,9 +106,11 @@
 "Unpin" = "Løsne";
 "Unread" = "Uleste";
 "Unstar" = "Fjern stjerne";
+"Until" = "Til";
 "uploading" = "lastes opp";
 "View in thread" = "Vis i tråden";
 "Welcome to OpenTeams" = "Velkommen til OpenTeams";
+"What's your status?" = "Hva er statusen din?";
 "Workspace" = "Arbeidsområde";
 "Workspaces" = "Arbeidsområder";
 "Write a direct message" = "Skriv en direktemelding";

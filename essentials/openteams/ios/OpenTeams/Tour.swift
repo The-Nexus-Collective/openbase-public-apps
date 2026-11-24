@@ -62,6 +62,15 @@ enum Tour {
                 try? await Task.sleep(for: .seconds(1))
             }
 
+            let eight = Calendar.current.nextDate(after: Date(), matching: DateComponents(hour: 8, minute: 0), matchingPolicy: .nextTime) ?? Date()
+            model.engine.setStatus(text: "Nicht erreichbar", busy: true, end: .at(seconds: Int64(eight.timeIntervalSince1970)))
+            try? await Task.sleep(for: .seconds(1))
+            model.editingStatus = true
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("04c-status", folder)
+            model.editingStatus = false
+            try? await Task.sleep(for: .seconds(1))
+
             NotificationCenter.default.post(name: .tourSheet, object: Sheet.search.rawValue)
             try? await Task.sleep(for: .seconds(1.2))
             NotificationCenter.default.post(name: .tourSearch, object: "Release")

@@ -38,6 +38,7 @@
   <data name="Browse channels" xml:space="preserve"><value>Kanäle durchsuchen</value></data>
   <data name="Browse channels …" xml:space="preserve"><value>Kanäle durchsuchen …</value></data>
   <data name="Bulleted list (Ctrl+Shift+8)" xml:space="preserve"><value>Aufzählung (Strg+Umschalt+8)</value></data>
+  <data name="Busy" xml:space="preserve"><value>Beschäftigt</value></data>
   <data name="By phone" xml:space="preserve"><value>Per Telefon</value></data>
   <data name="Camera" xml:space="preserve"><value>Kamera</value></data>
   <data name="Camera (Ctrl+Shift+O)" xml:space="preserve"><value>Kamera (Strg+Umschalt+O)</value></data>
@@ -52,6 +53,8 @@
   <data name="Chat with %@" xml:space="preserve"><value>Chat mit %@</value></data>
   <data name="Chats" xml:space="preserve"><value>Chats</value></data>
   <data name="Chats with %@" xml:space="preserve"><value>Chats mit %@</value></data>
+  <data name="Choose a time …" xml:space="preserve"><value>Zeit wählen …</value></data>
+  <data name="Clear status" xml:space="preserve"><value>Status entfernen</value></data>
   <data name="Close" xml:space="preserve"><value>Schließen</value></data>
   <data name="Close assistant (Ctrl+J)" xml:space="preserve"><value>Assistent schließen (Strg+J)</value></data>
   <data name="Close thread" xml:space="preserve"><value>Thread schließen</value></data>
@@ -163,6 +166,7 @@
   <data name="Send (Enter)" xml:space="preserve"><value>Senden (Enter)</value></data>
   <data name="Send again" xml:space="preserve"><value>Erneut senden</value></data>
   <data name="Sends as soon as you are connected" xml:space="preserve"><value>Wird gesendet, sobald die Verbindung da ist</value></data>
+  <data name="Set status" xml:space="preserve"><value>Status festlegen</value></data>
   <data name="Share" xml:space="preserve"><value>Teilen</value></data>
   <data name="Share screen (Ctrl+Shift+E)" xml:space="preserve"><value>Bildschirm teilen (Strg+Umschalt+E)</value></data>
   <data name="Share screen (meeting)" xml:space="preserve"><value>Bildschirm teilen (Besprechung)</value></data>
@@ -214,6 +218,7 @@
   <data name="Unmute" xml:space="preserve"><value>Stummschaltung aufheben</value></data>
   <data name="Unpin" xml:space="preserve"><value>Nicht mehr anheften</value></data>
   <data name="Unstar" xml:space="preserve"><value>Markierung entfernen</value></data>
+  <data name="Until" xml:space="preserve"><value>Bis</value></data>
   <data name="Upload a file from the computer …" xml:space="preserve"><value>Datei vom Computer hochladen …</value></data>
   <data name="Upload failed" xml:space="preserve"><value>Hochladen fehlgeschlagen</value></data>
   <data name="Uploading …" xml:space="preserve"><value>Wird hochgeladen …</value></data>
@@ -224,6 +229,7 @@
   <data name="What did I miss?" xml:space="preserve"><value>Was habe ich verpasst?</value></data>
   <data name="What do you want to share?" xml:space="preserve"><value>Was möchtest du teilen?</value></data>
   <data name="What is still open here?" xml:space="preserve"><value>Was ist hier noch offen?</value></data>
+  <data name="What's your status?" xml:space="preserve"><value>Wie ist dein Status?</value></data>
   <data name="With %@ · only visible to you" xml:space="preserve"><value>Mit %@ · nur für dich sichtbar</value></data>
   <data name="Writing a reply" xml:space="preserve"><value>Antwort wird geschrieben</value></data>
   <data name="You" xml:space="preserve"><value>Du</value></data>

@@ -25,7 +25,7 @@ use crate::view::{
     self, AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, HitView, PersonView, Phase, ProfileView, SearchView,
     SidebarView, WorkspaceView,
 };
-use crate::{Config, Listener, Topic, Uploader, lang, time};
+use crate::{Config, Listener, StatusEnd, Topic, Uploader, lang, time};
 
 /// How often the person's workspaces are loaded again from the server (one may have been added
 /// or left).
@@ -100,6 +100,12 @@ pub enum Command {
     ShowProfile(String),
     OpenNew(&'static str, Value),
     Meeting,
+    LoadStatus,
+    SetStatus {
+        text: String,
+        busy: bool,
+        end: StatusEnd,
+    },
     OpenAlert(AlertView),
     OpenFile(String, String),
     Assistant(Ask),
@@ -155,7 +161,7 @@ pub struct Views {
 
 impl Default for AccountView {
     fn default() -> AccountView {
-        AccountView { phase: Phase::Starting, person: None, workspaces: Vec::new(), current: None, online: false, problem: None }
+        AccountView { phase: Phase::Starting, person: None, workspaces: Vec::new(), current: None, online: false, problem: None, status: None }
     }
 }
 
@@ -888,6 +894,7 @@ impl Core {
             current: self.current.clone(),
             online: space.is_some_and(|s| s.conn.is_some()),
             problem,
+            status: space.and_then(|s| s.own_status.as_ref()).map(view::own_status),
         }
     }
 
@@ -992,6 +999,8 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::ShowProfile(person) => space.read_again(&person),
         Command::OpenNew(name, input) => space.open_new(name, input),
         Command::Meeting => space.start_meeting(),
+        Command::LoadStatus => space.load_status(),
+        Command::SetStatus { text, busy, end } => space.set_status(&text, busy, &end),
         Command::OpenFile(id, name) => space.open_file(&id, &name),
         Command::Listen(_)
         | Command::SignIn
