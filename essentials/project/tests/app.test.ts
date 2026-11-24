@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { rankBetween, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList, type Analytics } from '../shared/project'
+import { rankBetween, type TaskField, type TaskType, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList, type Analytics } from '../shared/project'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -907,6 +907,44 @@ describe('cycles', () => {
     expect(await failure(employee().collection('recents').insert({ person: EMPLOYEE, kind: 'space', target: s.id, at }))).toMatchObject({ code: 'conflict' })
     expect((await colleague().collection('recents').list({ where: { target: s.id } })).length).toBe(0)
     expect((await employee().collection('recents').list({ where: { target: s.id } })).length).toBe(1)
+  })
+
+  it('[S61] work item types carry custom properties whose values are checked, kept per type and filtered on', async () => {
+    const s = await space(employee())
+    expect(await failure(colleague().action('addTaskType', { space: s.id, name: 'Nope' }))).toMatchObject({ code: 'forbidden' })
+    const bug = (await employee().action('addTaskType', { space: s.id, name: 'Bug', icon: 'code' })) as unknown as TaskType
+    const idea = (await employee().action('addTaskType', { space: s.id, name: 'Idea' })) as unknown as TaskType
+    const severity = (await employee().action('addTaskField', { taskType: bug.id, name: 'Severity', kind: 'select', options: ['Low', 'High'] })) as unknown as TaskField
+    const points = (await employee().action('addTaskField', { taskType: bug.id, name: 'Points', kind: 'number' })) as unknown as TaskField
+    const link = (await employee().action('addTaskField', { taskType: bug.id, name: 'Report', kind: 'url' })) as unknown as TaskField
+    const impact = (await employee().action('addTaskField', { taskType: idea.id, name: 'Impact', kind: 'text' })) as unknown as TaskField
+    const high = severity.options!.find((o) => o.label === 'High')!.id
+    const renamed = (await employee().action('updateTaskField', { id: severity.id, name: 'Priority level', options: [...severity.options!, { label: 'Critical' }] })) as unknown as TaskField
+    expect([renamed.name, renamed.options!.find((o) => o.label === 'High')!.id, renamed.options!.length]).toEqual(['Priority level', high, 3])
+    expect(await failure(employee().action('updateTaskField', { id: points.id, options: ['x'] }))).toMatchObject({ status: 400 })
+    expect(((await employee().action('updateTaskType', { id: idea.id, name: 'Feature', icon: 'sparkles' })) as unknown as TaskType).name).toBe('Feature')
+    const extra = (await employee().action('addTaskField', { taskType: idea.id, name: 'Extra', kind: 'checkbox' })) as unknown as TaskField
+    await employee().action('removeTaskField', { id: extra.id })
+    expect(await employee().collection('taskFields').get(extra.id)).toBeNull()
+    const made = await task(employee(), { space: s.id, title: 'Crash on save', type: bug.id, values: { [severity.id]: high, [points.id]: '3' } })
+    expect(made.task).toMatchObject({ type: bug.id, values: { [severity.id]: high, [points.id]: '3' } })
+    expect(await failure(employee().action('createTask', { space: s.id, title: 'Bad', type: bug.id, values: { [severity.id]: 'nope' } }))).toMatchObject({ status: 400 })
+    expect(await failure(employee().action('createTask', { space: s.id, title: 'Bad', type: bug.id, values: { [impact.id]: 'x' } }))).toMatchObject({ status: 400 })
+    expect(await failure(employee().action('createTask', { space: s.id, title: 'Bad', values: { [points.id]: '1' } }))).toMatchObject({ status: 400 })
+    expect(await failure(employee().action('updateTask', { id: made.id, values: { [link.id]: 'ftp://x' } }))).toMatchObject({ status: 400 })
+    await employee().action('updateTask', { id: made.id, values: { [link.id]: 'https://example.com/r/1', [severity.id]: null } })
+    expect(((await employee().collection('tasks').get(made.id)) as unknown as Task).values).toEqual({ [points.id]: '3', [link.id]: 'https://example.com/r/1' })
+    const copy = (await employee().action('copyTask', { id: made.id })) as { task: Task }
+    expect(copy.task).toMatchObject({ type: bug.id, values: { [points.id]: '3' } })
+    expect(((await employee().action('listTasks', { space: s.id, type: bug.id, group: 'all' })) as TaskList).tasks.map((x) => x.task.id).sort()).toEqual([made.id, copy.task.id].sort())
+    await employee().action('updateTask', { id: made.id, type: idea.id })
+    const moved = (await employee().collection('tasks').get(made.id)) as unknown as Task
+    expect([moved.type, moved.values ?? null]).toEqual([idea.id, null])
+    expect(await failure(employee().action('removeTaskType', { id: bug.id }))).toMatchObject({ code: 'conflict' })
+    await employee().action('updateTask', { id: copy.task.id, clear: ['type'] })
+    await employee().action('removeTaskType', { id: bug.id })
+    expect(await employee().collection('taskTypes').get(bug.id)).toBeNull()
+    expect(await employee().collection('taskFields').get(severity.id)).toBeNull()
   })
 
   it('[S53] people react to tasks and comments, tasks are copied, earlier descriptions come back, and tasks export as CSV or JSON', async () => {

@@ -1,5 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
-import { CATEGORIES, ESTIMATE_KINDS, INTAKE_STATUSES, MODULE_STATUSES, RELATION_KINDS, SPACE_COLORS, SPACE_ICONS } from './shared/project'
+import { CATEGORIES, ESTIMATE_KINDS, FIELD_KINDS, INTAKE_STATUSES, MODULE_STATUSES, RELATION_KINDS, SPACE_COLORS, SPACE_ICONS } from './shared/project'
 
 export const spaces = defineCollection({
   label: 'Spaces',
@@ -88,6 +88,35 @@ export const stages = defineCollection({
   },
 })
 
+export const taskTypes = defineCollection({
+  label: 'Work item types',
+  classification: 'internal',
+  access: { read: ['app'], write: ['app'], inherit: ['space'] },
+  unique: [['space', 'name']],
+  fields: {
+    space: f.ref('spaces', { required: true, label: 'Space' }),
+    name: f.string({ required: true, maxLength: 40, label: 'Name, e.g. Bug' }),
+    icon: f.enum(SPACE_ICONS, { label: 'Icon shown with tasks of the type' }),
+    description: f.text({ maxLength: 500, label: 'What the type is for' }),
+    position: f.number({ required: true, label: 'Order of the types in the space, lowest first' }),
+  },
+})
+
+export const taskFields = defineCollection({
+  label: 'Custom properties',
+  classification: 'internal',
+  access: { read: ['app'], write: ['app'], inherit: ['space'] },
+  unique: [['taskType', 'name']],
+  fields: {
+    space: f.ref('spaces', { required: true, label: 'Space' }),
+    taskType: f.ref('taskTypes', { required: true, label: 'The work item type that has the property' }),
+    name: f.string({ required: true, maxLength: 40, label: 'Name, e.g. Severity' }),
+    kind: f.enum(FIELD_KINDS, { required: true, label: 'Text, number, select, multi-select, date, person, checkbox or url' }),
+    options: f.json({ label: 'The choices of a select or multi-select: [{ id, label }]' }),
+    position: f.number({ required: true, label: 'Order of the properties of the type, lowest first' }),
+  },
+})
+
 export const estimates = defineCollection({
   label: 'Estimate values',
   classification: 'internal',
@@ -146,6 +175,8 @@ export const tasks = defineCollection({
     snoozedUntil: f.date({ label: 'The day a snoozed request comes back' }),
     duplicateOf: f.ref('tasks', { onDelete: 'nullify', label: 'The task a request repeats' }),
     viaAgent: f.boolean({ label: 'Created through an agent acting for the person' }),
+    type: f.ref('taskTypes', { onDelete: 'nullify', label: 'Its work item type; empty: a plain task' }),
+    values: f.json({ label: 'Values of the custom properties of its type, by property id' }),
   },
 })
 
@@ -365,5 +396,5 @@ export default defineApp({
   surfaces: { 'project.panel': { title: 'Tasks' } },
   services: ['http'],
   roles: {},
-  collections: { spaces, members, stages, cycles, modules, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, quickLinks, stickies, recents, jiraSites, jiraImports, jiraPeople, jiraFiles },
+  collections: { spaces, members, stages, taskTypes, taskFields, cycles, modules, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, quickLinks, stickies, recents, jiraSites, jiraImports, jiraPeople, jiraFiles },
 })

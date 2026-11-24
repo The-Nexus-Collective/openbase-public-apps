@@ -5,8 +5,9 @@ import app from '../../openbase.app'
 import type { Draft, Space, Stage } from '../../shared/project'
 import { useT } from '../i18n'
 import { attempt, priorityOptions, stageOptions } from '../project'
+import { useTypes } from './types'
 
-export type NewTask = { title: string; description: string; stage: string; priority: string; due: string; draft?: string }
+export type NewTask = { title: string; description: string; stage: string; priority: string; due: string; type?: string; draft?: string }
 export const EMPTY_TASK: NewTask = { title: '', description: '', stage: '', priority: '', due: '' }
 
 function useDrafts() {
@@ -20,6 +21,7 @@ export function NewTaskDialog({ space, value, onChange, onClose }: { space: Spac
   const create = useAction(app, 'createTask')
   const stages = useCollection(app, 'stages', { where: { space: space.id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
   const [saving, setSaving] = useState(false)
+  const { types } = useTypes(space.id)
   const v = value ?? EMPTY_TASK
   const submit = () =>
     v.title.trim() &&
@@ -31,6 +33,7 @@ export function NewTaskDialog({ space, value, onChange, onClose }: { space: Spac
         ...(v.stage ? { stage: v.stage } : {}),
         ...(v.priority ? { priority: Number(v.priority) } : {}),
         ...(v.due ? { due: v.due } : {}),
+        ...(v.type ? { type: v.type } : {}),
       }),
       t,
     ).then((ok) => {
@@ -69,6 +72,7 @@ export function NewTaskDialog({ space, value, onChange, onClose }: { space: Spac
         <TextField label={t('description')} value={v.description} onChange={(description) => onChange({ ...v, description })} multiline />
         <Select label={t('stage')} value={v.stage} options={stageOptions(stages)} placeholder={stages.find((s) => s.category === 'todo')?.name} onChange={(stage) => onChange({ ...v, stage })} />
         <Select label={t('priority')} value={v.priority} options={priorityOptions(t)} onChange={(priority) => onChange({ ...v, priority })} />
+        {types.length ? <Select label={t('type')} value={v.type ?? ''} options={[{ value: '', label: t('noType') }, ...types.map((x) => ({ value: x.id, label: x.name, icon: x.icon ?? undefined }))]} onChange={(type) => onChange({ ...v, type })} /> : null}
         {v.due ? <TextField label={t('due')} type="date" value={v.due} onChange={(due) => onChange({ ...v, due })} /> : null}
       </Form>
     </Dialog>

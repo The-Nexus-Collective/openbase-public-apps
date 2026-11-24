@@ -14,6 +14,14 @@ import {
   ANALYTICS_SPLIT,
   ANALYTICS_X,
   ESTIMATE_KINDS,
+  FIELD_KINDS,
+  MAX_FIELDS,
+  MAX_OPTIONS,
+  MAX_TYPES,
+  type FieldOption,
+  type FieldValue,
+  type TaskField,
+  type TaskType,
   SPACE_COLORS,
   SPACE_ICONS,
   type SpaceColor,
@@ -517,6 +525,164 @@ async function editable(ctx: Ctx, spaceId: string): Promise<Space> {
   return space
 }
 
+async function typeIn(ctx: Ctx, space: Space, id: string): Promise<TaskType> {
+  const type = (await ctx.db.collection('taskTypes').get(id)) as unknown as TaskType | null
+  if (!type || type.space !== space.id) throw invalid('type names a work item type of the space')
+  return type
+}
+
+async function fieldsOf(ctx: Ctx, type: string): Promise<TaskField[]> {
+  return (await ctx.db.collection('taskFields').list({ where: { taskType: type }, orderBy: { field: 'position', direction: 'asc' }, limit: MAX_FIELDS * 2 })) as unknown as TaskField[]
+}
+
+async function adminOfType(ctx: Ctx, id: string): Promise<{ type: TaskType; space: Space }> {
+  const type = (await ctx.db.collection('taskTypes').get(id)) as unknown as TaskType | null
+  if (!type) throw notFound('work item type')
+  const space = await spaceOf(ctx, type.space)
+  await requireSpaceAdmin(ctx, space)
+  writable(space)
+  return { type, space }
+}
+
+function optionsFrom(value: unknown, before: FieldOption[] = []): FieldOption[] {
+  if (!Array.isArray(value) || value.length > MAX_OPTIONS) throw invalid(`options is a list of up to ${MAX_OPTIONS} choices`)
+  const out: FieldOption[] = []
+  for (const raw of value as unknown[]) {
+    const item = typeof raw === 'string' ? { label: raw } : raw && typeof raw === 'object' ? (raw as { id?: unknown; label?: unknown }) : null
+    const label = typeof item?.label === 'string' ? item.label.trim() : ''
+    if (!label || label.length > 60) throw invalid('every option has a label of up to 60 characters')
+    const id = typeof item?.id === 'string' && before.some((o) => o.id === item.id) ? item.id : crypto.randomUUID().slice(0, 8)
+    if (out.some((o) => o.label === label)) throw invalid(`the option ${label} is there twice`)
+    out.push({ id, label })
+  }
+  return out
+}
+
+async function fieldValue(ctx: Ctx, field: TaskField, raw: unknown): Promise<FieldValue | null> {
+  if (raw == null || raw === '' || (Array.isArray(raw) && !raw.length)) return null
+  const bad = (what: string) => invalid(`${field.name}: ${what}`)
+  const ids = (field.options ?? []).map((o) => o.id)
+  switch (field.kind) {
+    case 'multi-select': {
+      if (!Array.isArray(raw) || raw.some((v) => typeof v !== 'string' || !ids.includes(v))) throw bad('choose from its options')
+      return [...new Set(raw as string[])]
+    }
+    case 'select':
+      if (typeof raw !== 'string' || !ids.includes(raw)) throw bad('choose one of its options')
+      return raw
+    case 'number':
+      if (typeof raw !== 'string' && typeof raw !== 'number') throw bad('a number')
+      if (!Number.isFinite(Number(raw)) || String(raw).trim() === '') throw bad('a number')
+      return String(Number(raw))
+    case 'date':
+      if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw bad('a day as YYYY-MM-DD')
+      return raw
+    case 'checkbox':
+      if (raw !== 'true' && raw !== 'false' && raw !== true && raw !== false) throw bad('true or false')
+      return String(raw)
+    case 'person':
+      if (typeof raw !== 'string') throw bad('a member of the workspace')
+      return (await peopleIn(ctx, [raw]))[0]!
+    case 'url':
+      if (typeof raw !== 'string') throw bad('a web address')
+      return webAddress(raw)
+    default:
+      if (typeof raw !== 'string' || raw.length > 2000) throw bad('text of up to 2000 characters')
+      return raw
+  }
+}
+
+async function valuesFor(ctx: Ctx, type: string | null, current: Record<string, FieldValue>, patch: unknown): Promise<Record<string, FieldValue> | null> {
+  const fields = type ? await fieldsOf(ctx, type) : []
+  const next: Record<string, FieldValue> = Object.fromEntries(Object.entries(current).filter(([id]) => fields.some((f) => f.id === id)))
+  if (patch != null) {
+    if (typeof patch !== 'object' || Array.isArray(patch)) throw invalid('values maps property ids to values')
+    for (const [id, raw] of Object.entries(patch as Record<string, unknown>)) {
+      const field = fields.find((f) => f.id === id)
+      if (!field) throw invalid('values names properties of the task\'s type')
+      const value = await fieldValue(ctx, field, raw)
+      if (value === null) delete next[id]
+      else next[id] = value
+    }
+  }
+  return Object.keys(next).length ? next : null
+}
+
+const addTaskType = defineAction(
+  app,
+  { description: `Adds a work item type such as Bug or Feature to a space, up to ${MAX_TYPES}; its tasks get the custom properties of the type. For admins of the space`, effect: 'write', input: { space: f.string({ required: true }), name: f.string({ required: true, maxLength: 40 }), icon: f.enum(SPACE_ICONS), description: f.text({ maxLength: 500 }) } },
+  async (input, ctx) => {
+    const space = await spaceOf(ctx, input.space)
+    await requireSpaceAdmin(ctx, space)
+    writable(space)
+    const all = (await ctx.db.collection('taskTypes').list({ where: { space: space.id }, orderBy: { field: 'position', direction: 'desc' }, limit: MAX_TYPES + 1 })) as unknown as TaskType[]
+    if (all.length >= MAX_TYPES) throw conflict(`A space has at most ${MAX_TYPES} work item types`)
+    const next = (all[0]?.position ?? 0) + 1
+    return ctx.db.collection('taskTypes').insert({ space: space.id, name: trimmed(input.name, 'name'), position: next, ...(input.icon ? { icon: input.icon } : {}), ...(input.description ? { description: input.description } : {}) })
+  },
+)
+
+const updateTaskType = defineAction(
+  app,
+  { description: 'Renames a work item type or changes its icon or description; for admins of the space', effect: 'write', input: { id: f.string({ required: true }), name: f.string({ maxLength: 40 }), icon: f.enum(SPACE_ICONS), description: f.text({ maxLength: 500 }) } },
+  async (input, ctx) => {
+    const { type } = await adminOfType(ctx, input.id)
+    return ctx.db.collection('taskTypes').update(type.id, { ...(input.name != null ? { name: trimmed(input.name, 'name') } : {}), ...(input.icon ? { icon: input.icon } : {}), ...(input.description != null ? { description: input.description || null } : {}) }, { expectedVersion: type.version })
+  },
+)
+
+const removeTaskType = defineAction(
+  app,
+  { description: 'Removes a work item type and its custom properties once no task has the type any more; for admins of the space', effect: 'write', input: { id: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const { type } = await adminOfType(ctx, input.id)
+    const used = await ctx.db.collection('tasks').count({ type: type.id })
+    if (used) throw conflict(`${used} tasks have this type; give them another type first`)
+    for (const field of await fieldsOf(ctx, type.id)) await ctx.db.collection('taskFields').delete(field.id)
+    await ctx.db.collection('taskTypes').delete(type.id)
+    return { deleted: true }
+  },
+)
+
+const addTaskField = defineAction(
+  app,
+  { description: `Adds a custom property to a work item type, up to ${MAX_FIELDS}: text, number, select or multi-select (with options, a list of labels), date, person, checkbox or url. For admins of the space`, effect: 'write', input: { taskType: f.string({ required: true }), name: f.string({ required: true, maxLength: 40 }), kind: f.enum(FIELD_KINDS, { required: true }), options: f.json({ description: 'For select and multi-select: the choices, e.g. ["Low", "High"]' }) } },
+  async (input, ctx) => {
+    const { type, space } = await adminOfType(ctx, input.taskType)
+    const all = await fieldsOf(ctx, type.id)
+    if (all.length >= MAX_FIELDS) throw conflict(`A work item type has at most ${MAX_FIELDS} properties`)
+    const choice = input.kind === 'select' || input.kind === 'multi-select'
+    const options = choice ? optionsFrom(input.options ?? []) : null
+    const next = (all[all.length - 1]?.position ?? 0) + 1
+    return ctx.db.collection('taskFields').insert({ space: space.id, taskType: type.id, name: trimmed(input.name, 'name'), kind: input.kind, position: next, ...(options ? { options } : {}) })
+  },
+)
+
+const updateTaskField = defineAction(
+  app,
+  { description: 'Renames a custom property or changes the options of a select or multi-select (keep an option\'s id to keep the values that chose it); for admins of the space', effect: 'write', input: { id: f.string({ required: true }), name: f.string({ maxLength: 40 }), options: f.json({ description: 'All choices afterwards: [{ id?, label }] or labels' }) } },
+  async (input, ctx) => {
+    const field = (await ctx.db.collection('taskFields').get(input.id)) as unknown as TaskField | null
+    if (!field) throw notFound('property')
+    await adminOfType(ctx, field.taskType)
+    const choice = field.kind === 'select' || field.kind === 'multi-select'
+    if (input.options != null && !choice) throw invalid('only a select or multi-select has options')
+    return ctx.db.collection('taskFields').update(field.id, { ...(input.name != null ? { name: trimmed(input.name, 'name') } : {}), ...(input.options != null ? { options: optionsFrom(input.options, field.options ?? []) } : {}) }, { expectedVersion: field.version })
+  },
+)
+
+const removeTaskField = defineAction(
+  app,
+  { description: 'Removes a custom property from its work item type; the values tasks had for it are no longer shown. For admins of the space', effect: 'write', input: { id: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const field = (await ctx.db.collection('taskFields').get(input.id)) as unknown as TaskField | null
+    if (!field) throw notFound('property')
+    await adminOfType(ctx, field.taskType)
+    await ctx.db.collection('taskFields').delete(field.id)
+    return { deleted: true }
+  },
+)
+
 const createTask = defineAction(
   app,
   {
@@ -536,10 +702,15 @@ const createTask = defineAction(
       start: f.date(),
       due: f.date(),
       parent: f.string({ description: 'Id of the task this one is a subtask of' }),
+      type: f.string({ description: 'Id of a work item type of the space' }),
+      values: f.json({ description: 'Values of the type\'s custom properties by property id, e.g. {"…": "High"}' }),
     },
   },
   async (input, ctx) => {
     const space = await editable(ctx, input.space)
+    const type = input.type ? (await typeIn(ctx, space, input.type)).id : null
+    if (input.values != null && !type) throw invalid('values need a type')
+    const values = type ? await valuesFor(ctx, type, {}, input.values) : null
     const estimate = input.estimate ? await estimateIn(ctx, space, input.estimate) : null
     const cycle = input.cycle ? await cycleIn(ctx, space, input.cycle) : null
     const assignees = await peopleIn(ctx, input.assignees)
@@ -572,6 +743,8 @@ const createTask = defineAction(
       ...(estimate ? { estimate } : {}),
       ...(cycle ? { cycle } : {}),
       ...(modules.length ? { modules } : {}),
+      ...(type ? { type } : {}),
+      ...(values ? { values } : {}),
       ...closing(null, stage.category),
       ...(ctx.user.agent ? { viaAgent: true } : {}),
     }))) as unknown as Task
@@ -584,7 +757,7 @@ const createTask = defineAction(
 const updateTask = defineAction(
   app,
   {
-    description: 'Changes the title, description, assignees, priority, labels, estimate, cycle, modules, start or due date of a task. Name a field in clear to empty it (assignees, start, due, description, estimate, cycle). New assignees are told',
+    description: 'Changes the title, description, assignees, priority, labels, estimate, cycle, modules, start or due date, work item type or custom property values of a task. Name a field in clear to empty it (assignees, start, due, description, estimate, cycle, type). New assignees are told',
     effect: 'write',
     input: {
       id: f.string({ required: true }),
@@ -598,6 +771,8 @@ const updateTask = defineAction(
       modules: f.json({ description: 'Ids of all modules the task is in afterwards' }),
       start: f.date(),
       due: f.date(),
+      type: f.string({ description: 'Id of a work item type of the space; values of properties the new type lacks are dropped' }),
+      values: f.json({ description: 'Values to set by property id; empty or null removes one' }),
       clear: f.json({ description: 'Fields to empty, e.g. ["assignees", "due"]' }),
     },
   },
@@ -605,7 +780,7 @@ const updateTask = defineAction(
     const task = await taskOf(ctx, input.id)
     const space = await editable(ctx, task.space)
     const clear = Array.isArray(input.clear) ? (input.clear as unknown[]) : []
-    const clearable = ['assignees', 'start', 'due', 'description', 'estimate', 'cycle']
+    const clearable = ['assignees', 'start', 'due', 'description', 'estimate', 'cycle', 'type']
     if (clear.some((c) => typeof c !== 'string' || !clearable.includes(c))) throw invalid(`clear names ${clearable.join(', ')}`)
     const estimate = clear.includes('estimate') ? null : input.estimate ? await estimateIn(ctx, space, input.estimate) : undefined
     const cycle = clear.includes('cycle') ? null : input.cycle && input.cycle !== task.cycle ? await cycleIn(ctx, space, input.cycle) : undefined
@@ -614,7 +789,11 @@ const updateTask = defineAction(
     const start = clear.includes('start') ? null : (input.start ?? undefined)
     const due = clear.includes('due') ? null : (input.due ?? undefined)
     span(start === undefined ? task.start : start, due === undefined ? task.due : due)
+    const type = clear.includes('type') ? null : input.type ? (await typeIn(ctx, space, input.type)).id : (task.type ?? null)
+    if (input.values != null && !type) throw invalid('values need a type')
+    const typed = type !== (task.type ?? null) || input.values != null ? { type, values: await valuesFor(ctx, type, task.values ?? {}, input.values) } : {}
     const patch = {
+      ...typed,
       ...(input.title != null ? { title: trimmed(input.title, 'title') } : {}),
       ...(clear.includes('description') ? { description: null } : input.description != null ? { description: input.description } : {}),
       ...(assignees !== undefined ? { assignees: assignees?.length ? assignees : null } : {}),
@@ -1212,12 +1391,13 @@ const FILTERS = {
   label: f.string(),
   cycle: f.string(),
   module: f.string(),
+  type: f.string({ description: 'Id of a work item type' }),
   topLevel: f.boolean({ description: 'Leave subtasks out' }),
   archived: f.boolean(),
   orderBy: f.enum(ORDER_KEYS),
 }
 
-type FilterInput = { group?: TaskGroup | null; stage?: string | null; state?: Category | null; title?: string | null; dueFrom?: string | null; dueBy?: string | null; dated?: boolean | null; assignee?: string | null; unassigned?: boolean | null; priority?: number | null; label?: string | null; cycle?: string | null; module?: string | null; topLevel?: boolean | null; archived?: boolean | null }
+type FilterInput = { group?: TaskGroup | null; stage?: string | null; state?: Category | null; title?: string | null; dueFrom?: string | null; dueBy?: string | null; dated?: boolean | null; assignee?: string | null; unassigned?: boolean | null; priority?: number | null; label?: string | null; cycle?: string | null; module?: string | null; type?: string | null; topLevel?: boolean | null; archived?: boolean | null }
 
 function taskWhere(space: Space | null, input: FilterInput): Where {
   const due = { ...(input.dueFrom ? { gte: input.dueFrom } : {}), ...(input.dueBy ? { lte: input.dueBy } : {}) }
@@ -1235,6 +1415,7 @@ function taskWhere(space: Space | null, input: FilterInput): Where {
     ...(input.label ? { labels: input.label } : {}),
     ...(input.cycle ? { cycle: input.cycle } : {}),
     ...(input.module ? { modules: input.module } : {}),
+    ...(input.type ? { type: input.type } : {}),
     ...(input.topLevel ? { parent: null } : {}),
   }
 }
@@ -1552,11 +1733,11 @@ const react = defineAction(
   },
 )
 
-const COPIED = ['description', 'labels', 'assignees', 'estimate', 'cycle', 'modules', 'start', 'due', 'parent'] as const
+const COPIED = ['description', 'labels', 'assignees', 'estimate', 'cycle', 'modules', 'start', 'due', 'parent', 'type', 'values'] as const
 
 const copyTask = defineAction(
   app,
-  { description: 'Makes a copy of a task in its space and stage with its title, description, priority, labels, assignees, estimate, cycle, modules, dates and parent; comments and history stay with the original', effect: 'write', input: { id: f.string({ required: true }), title: f.string({ maxLength: 300, description: 'Title of the copy; default: the same' }) } },
+  { description: 'Makes a copy of a task in its space and stage with its title, description, priority, labels, assignees, estimate, cycle, modules, dates, parent, type and custom property values; comments and history stay with the original', effect: 'write', input: { id: f.string({ required: true }), title: f.string({ maxLength: 300, description: 'Title of the copy; default: the same' }) } },
   async (input, ctx) => {
     const task = await taskOf(ctx, input.id)
     const space = await editable(ctx, task.space)
@@ -1966,6 +2147,12 @@ export default createWorker(app, {
     ...jiraActions,
     createSpace,
     updateSpace,
+    addTaskType,
+    updateTaskType,
+    removeTaskType,
+    addTaskField,
+    updateTaskField,
+    removeTaskField,
     favoriteSpace,
     attachSpace,
     archiveSpace,

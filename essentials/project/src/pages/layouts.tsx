@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Menu, Section, SelectionBar, Stack, Table, Timeline, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { NONE, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type Label, type Module, type Space, type Stage, type Task, type TaskList } from '../../shared/project'
+import { NONE, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type Label, type Module, type Space, type Stage, type Task, type TaskList, type TaskType } from '../../shared/project'
 import { useT, type T } from '../i18n'
 import { attempt, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, priorityOptions, stageOptions, stageStates, type Display, type Layout, type Prop } from '../project'
 
@@ -13,6 +13,7 @@ export type Context = {
   cycles: Cycle[]
   modules: Module[]
   estimates: Estimate[]
+  types: TaskType[]
   display: Display
   query: Record<string, unknown>
   openId: string | null
@@ -184,7 +185,9 @@ function useChips(ctx: Context) {
     const stage = stageById.get(task.stage)
     const estimate = estimateText(ctx.estimates.find((e) => e.id === task.estimate), t)
     const cycle = ctx.cycles.find((c) => c.id === task.cycle)?.name
+    const type = task.type ? ctx.types.find((x) => x.id === task.type) : undefined
     return [
+      ...(type ? [{ type: 'text' as const, name: t('type'), label: type.name, icon: type.icon ?? ('document' as const) }] : []),
       ...(on('stage') && stage ? [{ type: 'state' as const, name: t('stage'), state: { group: CATEGORY_STATES[stage.category], label: stage.name }, ...(editable ? { id: 'stage', edit: { type: 'select' as const, options: stages }, value: task.stage } : {}) }] : []),
       ...(on('priority') && (task.priority > 0 || editable) ? [{ type: 'level' as const, name: t('priority'), level: levels[String(task.priority)]!, ...(editable ? { id: 'priority', edit: { type: 'select' as const, options: priorities }, value: String(task.priority) } : {}) }] : []),
       ...(on('assignees') && (task.assignees?.length || editable) ? [{ type: 'people' as const, name: t('assignees'), people: task.assignees ?? [], ...(editable ? { id: 'assignees', edit: { type: 'people' as const } } : {}) }] : []),

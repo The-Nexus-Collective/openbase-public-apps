@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { TypeProperties, useTypes } from './types'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { Badge, Banner, Button, Command, Conversation, EmptyState, FileLink, List, ListItem, Menu, Page, Properties, Property, RichText, RichTextField, Section, Stack, Text, UploadButton, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
@@ -63,6 +64,7 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
   const estimates = useEstimates(space)
   const cycles = (useCollection(app, 'cycles', { where: { space: space.cycles ? space.id : '' }, orderBy: { field: 'start', direction: 'desc' }, limit: 100 }).items as unknown as Cycle[]).filter((c) => c.id === task.cycle || (!c.archived && cycleStatus(c) !== 'completed'))
   const modules = useCollection(app, 'modules', { where: { space: space.modules ? space.id : '', archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 100 }).items as unknown as Module[]
+  const typed = useTypes(space.id)
   const update = useAction(app, 'updateTask')
   const move = useAction(app, 'moveTask')
   const create = useAction(app, 'createTask')
@@ -110,6 +112,10 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
         ) : null}
         <Property label={t('start')} icon="calendar" type="date" value={task.start ?? ''} readOnly={locked} onChange={(v) => set(v ? { start: v } : { clear: ['start'] })} />
         <Property label={t('due')} icon="clock" type="date" value={task.due ?? ''} readOnly={locked} onChange={(v) => set(v ? { due: v } : { clear: ['due'] })} />
+        {typed.types.length || task.type ? (
+          <Property label={t('type')} icon="layers" type="select" value={task.type ?? ''} options={[{ value: '', label: t('noType') }, ...typed.types.map((x) => ({ value: x.id, label: x.name, icon: x.icon ?? undefined }))]} readOnly={locked} onChange={(v) => set(v ? { type: v } : { clear: ['type'] })} />
+        ) : null}
+        <TypeProperties fields={typed.fieldsOf(task.type)} values={task.values ?? {}} readOnly={locked} onChange={(id, value) => set({ values: { [id]: value } })} />
         <Property label={t('space')} icon="folder" type="link" value={space.name} onPress={() => navigate(`/spaces/${space.id}`)} />
         {detail.parent ? <Property label={t('parent')} icon="arrow-left" type="link" value={detail.parent.title} onPress={() => navigate(`/tasks/${detail.parent!.id}`)} /> : null}
       </Properties>

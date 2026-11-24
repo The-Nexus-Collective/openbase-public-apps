@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { prefetchReadAction, useAction, useClient, useCollection, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Command, Dialog, EmptyState, Filter, FilterBar, Menu, Page, Popover, saveFileDialog, Select, Stack, Switch, Text, Toggle, useNavigate, type IconName, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { GROUP_BYS, NONE, ORDER_KEYS, TASK_GROUPS, type Cycle, type GroupBy, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList } from '../../shared/project'
+import { GROUP_BYS, NONE, ORDER_KEYS, TASK_GROUPS, type Cycle, type GroupBy, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList, type TaskType } from '../../shared/project'
 import { useT, type Key } from '../i18n'
 import { attempt, LAYOUTS, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, useVisit, viewState, type Display, type Filters, type Layout, type Prop, type Scope, type ViewState } from '../project'
 import { AnalyticsDialog } from './analytics'
@@ -62,6 +62,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const cycles = useCollection(app, 'cycles', { where: { space: id, archived: null }, orderBy: { field: 'start', direction: 'desc' }, limit: 100 }).items as unknown as Cycle[]
   const modules = useCollection(app, 'modules', { where: { space: id, archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 100 }).items as unknown as Module[]
   const estimates = useEstimates(space)
+  const types = useCollection(app, 'taskTypes', { where: { space: id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as TaskType[]
   const memberships = useCollection(app, 'members', { where: { space: id }, limit: 500 }).items as unknown as Array<{ person: string }>
   const memberIds = [...new Set([...(space?.owners ?? []), ...memberships.map((m) => m.person)])]
   const people = usePeople(app, { ids: memberIds })
@@ -87,6 +88,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     ...(labels.length ? [{ id: 'label', label: t('labels'), items: check('label', labels.map((l) => ({ value: l.id, label: l.name })), f.label) }] : []),
     ...(space.cycles && cycles.length ? [{ id: 'cycle', label: t('cycle'), items: check('cycle', cycles.map((c) => ({ value: c.id, label: c.name })), f.cycle) }] : []),
     ...(space.modules && modules.length ? [{ id: 'module', label: t('modules'), items: check('module', modules.map((m) => ({ value: m.id, label: m.name })), f.module) }] : []),
+    ...(types.length ? [{ id: 'type', label: t('type'), items: check('type', types.map((x) => ({ value: x.id, label: x.name, icon: x.icon ?? undefined })), f.type) }] : []),
   ]
   const onFilter = (entry: string) => {
     const at = entry.indexOf(':')
@@ -96,7 +98,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     const current = (f as unknown as Record<string, string>)[key]
     setFilters({ [key]: current === value ? '' : value })
   }
-  const filtered = Boolean(d.scope || f.stage || f.assignee || f.priority || f.label || f.cycle || f.module)
+  const filtered = Boolean(d.scope || f.stage || f.assignee || f.priority || f.label || f.cycle || f.module || f.type)
   const shownProps = PROPS.filter((p) => (p !== 'estimate' || space.estimates) && (p !== 'cycle' || space.cycles) && (p !== 'modules' || space.modules))
   const groupOptions = (values: readonly GroupBy[]) => values.map((g) => ({ value: g, label: t(GROUP_KEYS[g]) }))
   const displayPanel = (
@@ -127,6 +129,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     cycles,
     modules,
     estimates,
+    types,
     display: d,
     query: taskQuery(space.id, view),
     openId,
@@ -212,6 +215,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           {f.assignee ? <Filter id="assignee" label={t('assignees')} value={f.assignee} options={[...memberIds.map((p) => ({ value: p, label: people.name(p) })), { value: NONE, label: t('noAssignee') }]} onChange={(v) => setFilters({ assignee: String(v ?? '') })} /> : null}
           {f.priority ? <Filter id="priority" label={t('priority')} value={f.priority} options={priorityOptions(t)} onChange={(v) => setFilters({ priority: String(v ?? '') })} /> : null}
           {f.label ? <Filter id="label" label={t('labels')} value={f.label} searchable options={labels.map((l) => ({ value: l.id, label: l.name }))} onChange={(v) => setFilters({ label: String(v ?? '') })} /> : null}
+          {f.type ? <Filter id="type" label={t('type')} value={f.type} options={types.map((x) => ({ value: x.id, label: x.name }))} onChange={(v) => setFilters({ type: String(v ?? '') })} /> : null}
           {f.module ? <Filter id="module" label={t('modules')} value={f.module} options={modules.map((m) => ({ value: m.id, label: m.name }))} onChange={(v) => setFilters({ module: String(v ?? '') })} /> : null}
           {f.cycle ? <Filter id="cycle" label={t('cycle')} value={f.cycle} options={cycles.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => setFilters({ cycle: String(v ?? '') })} /> : null}
         </FilterBar>

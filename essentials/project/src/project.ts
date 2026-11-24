@@ -79,11 +79,11 @@ export const PROPS = ['key', 'stage', 'assignees', 'priority', 'labels', 'estima
 export type Prop = (typeof PROPS)[number]
 export type Scope = TaskGroup | 'archived' | ''
 export type Display = { layout: Layout; by: GroupBy; sub: GroupBy; order: OrderKey; empty: boolean; subtasks: boolean; props: Prop[]; scope: Scope }
-export type Filters = { search: string; stage: string; assignee: string; priority: string; label: string; cycle: string; module: string }
+export type Filters = { search: string; stage: string; assignee: string; priority: string; label: string; cycle: string; module: string; type: string }
 export type ViewState = { display: Display; filters: Filters }
 
 export const DEFAULT_DISPLAY: Display = { layout: 'board', by: 'stage', sub: 'none', order: 'rank', empty: true, subtasks: true, props: ['key', 'stage', 'assignees', 'priority', 'labels', 'estimate', 'due', 'updated'], scope: '' }
-export const NO_FILTERS: Filters = { search: '', stage: '', assignee: '', priority: '', label: '', cycle: '', module: '' }
+export const NO_FILTERS: Filters = { search: '', stage: '', assignee: '', priority: '', label: '', cycle: '', module: '', type: '' }
 
 export function viewState(saved: Partial<ViewState> | null | undefined): ViewState {
   const display = { ...DEFAULT_DISPLAY, ...saved?.display }
@@ -102,6 +102,7 @@ export function taskQuery(space: string, v: ViewState): Record<string, unknown> 
     ...(f.label ? { label: f.label } : {}),
     ...(f.cycle ? { cycle: f.cycle } : {}),
     ...(f.module ? { module: f.module } : {}),
+    ...(f.type ? { type: f.type } : {}),
     ...(d.subtasks ? {} : { topLevel: true }),
     ...(d.order !== 'rank' ? { orderBy: d.order } : {}),
   }

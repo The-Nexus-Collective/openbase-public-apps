@@ -150,6 +150,15 @@ export type CycleDetail = CycleSummary & { space: Space; tasks: KeyedTask[]; bur
 export type Estimate = { id: string; version: number; space: string; name: string; points?: number | null; position: number }
 export type Member = { id: string; version: number; space: string; person: string; role: 'admin' | 'member' }
 export type Stage = { id: string; version: number; space: string; name: string; category: Category; position: number }
+export const FIELD_KINDS = ['text', 'number', 'select', 'multi-select', 'date', 'person', 'checkbox', 'url'] as const
+export type FieldKind = (typeof FIELD_KINDS)[number]
+export const MAX_TYPES = 20
+export const MAX_FIELDS = 30
+export const MAX_OPTIONS = 50
+export type FieldOption = { id: string; label: string }
+export type TaskType = { id: string; version: number; space: string; name: string; icon?: SpaceIcon | null; description?: string | null; position: number }
+export type TaskField = { id: string; version: number; space: string; taskType: string; name: string; kind: FieldKind; options?: FieldOption[] | null; position: number }
+export type FieldValue = string | string[]
 export type Task = {
   id: string
   version: number
@@ -178,6 +187,8 @@ export type Task = {
   intake?: IntakeStatus | null
   snoozedUntil?: string | null
   duplicateOf?: string | null
+  type?: string | null
+  values?: Record<string, FieldValue> | null
 }
 export type Relation = { id: string; version: number; task: string; other: string; kind: RelationKind }
 export type Related = { id: string; kind: RelationView; task: Task; key: string }
