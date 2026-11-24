@@ -43,6 +43,20 @@ def wait_until_processed(client: Client, app: str, number: str) -> str | None:
     return None
 
 
+def add_to_group(client: Client, group: dict, build: str, number: str) -> None:
+    for attempt in range(10):
+        try:
+            client.post(f"/v1/betaGroups/{group['id']}/relationships/builds", {"data": [{"type": "builds", "id": build}]})
+            print(f"build {number} is in the group {group['attributes']['name']}")
+            return
+        except HTTPError as e:
+            if e.code != 404 or attempt == 9:
+                print(f"App Store Connect refused build {number} for {group['attributes']['name']} ({e.code}): {e.read().decode(errors='replace')}", file=sys.stderr)
+                raise
+            print(f"build {number} is not ready for {group['attributes']['name']} yet, waiting")
+            time.sleep(30)
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__, file=sys.stderr)
@@ -69,8 +83,7 @@ def main() -> int:
         return 1
 
     for group in groups:
-        client.post(f"/v1/betaGroups/{group['id']}/relationships/builds", {"data": [{"type": "builds", "id": build}]})
-        print(f"build {number} is in the group {group['attributes']['name']}")
+        add_to_group(client, group, build, number)
 
     submitted = client.get(f"/v1/builds/{build}/betaAppReviewSubmission")["data"]
     if submitted:
