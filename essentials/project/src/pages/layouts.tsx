@@ -409,6 +409,7 @@ function useBlocks(ids: string[]): Array<{ from: string; to: string }> {
 export function TimelineLayout({ ctx }: { ctx: Context }) {
   const { t } = useT()
   const update = useAction(app, 'updateTask')
+  const relate = useAction(app, 'relate')
   const [scale, setScale] = useState<'week' | 'month' | 'quarter'>('month')
   const list = useReadAction<TaskList>(app, 'listTasks', timelineInput(ctx), { collections: ['tasks'], touches: (change) => !change.record || change.record.space === ctx.space.id })
   const stageById = new Map(ctx.stages.map((s) => [s.id, s]))
@@ -436,6 +437,7 @@ export function TimelineLayout({ ctx }: { ctx: Context }) {
       activeRow={ctx.openId ?? undefined}
       rows={[...(list.data?.tasks ?? [])].sort((a, b) => rank(a.task) - rank(b.task)).map(({ task, key }) => ({ id: task.id, title: task.title, caption: key, start: task.start ?? undefined, end: task.due ?? undefined, tone: CATEGORY_TONES[task.state], person: task.assignees?.[0], group: group(task) }))}
       links={links}
+      onLink={ctx.space.archived ? undefined : ({ from, to }) => void attempt(relate.run({ task: from, other: to, kind: 'blocks' }), t)}
       onRowPress={ctx.onOpen}
       onMove={({ id, start, end }) => void attempt(update.run({ id, start, due: end }), t)}
     />
