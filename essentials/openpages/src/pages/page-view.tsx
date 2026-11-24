@@ -778,6 +778,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       ) : editing ? (
         <Canvas<EditorProps, EditorMessage>
           entry="editor"
+          autoFocus={justMade}
           fill
           seamless
           label={page.title}
