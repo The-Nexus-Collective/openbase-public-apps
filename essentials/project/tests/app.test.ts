@@ -530,8 +530,10 @@ describe('cycles', () => {
     expect((await statuses(s)).Later).toBe('draft')
   })
 
-  it('[S38] cycles stay off until turned on, need both dates or none, end today or later and never overlap', async () => {
+  it('[S38] a new space plans in cycles until an admin turns them off; cycles need both dates or none, end today or later and never overlap', async () => {
     const s = await space(employee())
+    expect(await employee().collection('spaces').get(s.id)).toMatchObject({ cycles: true, modules: true })
+    await employee().action('updateSpace', { id: s.id, cycles: false })
     expect(await failure(employee().action('createCycle', { space: s.id, name: 'Off' }))).toMatchObject({ status: 409 })
     await employee().action('updateSpace', { id: s.id, cycles: true })
     expect(await failure(employee().action('createCycle', { space: s.id, name: 'Half', start: day(1) }))).toMatchObject({ status: 400 })
@@ -778,6 +780,7 @@ describe('cycles', () => {
 
   it('[S50] modules group tasks of their space across cycles with a status, lead and dates, count progress, and leave tasks when deleted', async () => {
     const s = await space(employee())
+    await employee().action('updateSpace', { id: s.id, modules: false })
     expect(await failure(employee().action('createModule', { space: s.id, name: 'Off' }))).toMatchObject({ status: 409 })
     await employee().action('updateSpace', { id: s.id, modules: true })
     const checkout = (await employee().action('createModule', { space: s.id, name: 'Checkout', lead: COLLEAGUE, members: [MEMBER], start: '2027-01-01', target: '2027-02-01' })) as unknown as Module
@@ -787,7 +790,7 @@ describe('cycles', () => {
     await task(employee(), { space: s.id, title: 'Ship', modules: [checkout.id], stage: stageNamed(s, 'Done').id })
     await task(employee(), { space: s.id, title: 'Drop', modules: [checkout.id], stage: stageNamed(s, 'Cancelled').id })
     const other = await space(employee())
-    expect(await failure(employee().action('createTask', { space: other.id, title: 'Wrong', modules: [checkout.id] }))).toMatchObject({ status: 409 })
+    expect(await failure(employee().action('createTask', { space: other.id, title: 'Wrong', modules: [checkout.id] }))).toMatchObject({ status: 400 })
     const listed = ((await employee().action('listModules', { space: s.id })) as { modules: ModuleSummary[] }).modules
     expect(listed.map((m) => [m.module.name, m.progress.total, m.progress.done])).toEqual([['Checkout', 2, 1], ['Search', 1, 0]])
     const detail = (await employee().action('moduleDetail', { id: checkout.id })) as ModuleDetail

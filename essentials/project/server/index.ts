@@ -209,7 +209,7 @@ function trimmed(value: string | null | undefined, name: string): string {
 const createSpace = defineAction(
   app,
   {
-    description: 'Creates a space for tasks with its key and the usual stages (Backlog, To do, In progress, In review, Done, Cancelled); the person becomes its owner and admin',
+    description: 'Creates a space for tasks with its key and the usual stages (Backlog, To do, In progress, In review, Done, Cancelled), planning in cycles and modules; the person becomes its owner and admin',
     effect: 'write',
     input: {
       name: f.string({ required: true, maxLength: 80 }),
@@ -224,7 +224,7 @@ const createSpace = defineAction(
     const me = ctx.user.id
     const out = await ctx.db.atomic({
       operations: [
-        { op: 'insert', collection: 'spaces', as: 'space', data: { name: trimmed(input.name, 'name'), key, open: input.private !== true, owners: [me], ...(input.description ? { description: input.description } : {}) } },
+        { op: 'insert', collection: 'spaces', as: 'space', data: { name: trimmed(input.name, 'name'), key, open: input.private !== true, owners: [me], cycles: true, modules: true, ...(input.description ? { description: input.description } : {}) } },
         { op: 'insert', collection: 'members', data: { space: { result: 'space' }, person: me, role: 'admin' } },
         ...DEFAULT_STAGES.map((s, i) => ({ op: 'insert' as const, collection: 'stages' as const, data: { space: { result: 'space' }, name: s.name, category: s.category, position: i + 1 } })),
       ],

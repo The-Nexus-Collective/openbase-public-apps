@@ -1,7 +1,7 @@
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { mountApp, type AppNavigation, type NavigationEvent, type NavItem } from '@openbase/app-sdk/ui'
+import { mountApp, useNavigate, type AppNavigation, type MenuEntry, type NavigationEvent, type NavItem } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
-import type { SavedView, Space } from '../shared/project'
+import type { Member, SavedView, Space } from '../shared/project'
 import { useT } from './i18n'
 import { attempt } from './project'
 import { WorkspaceAnalyticsPage } from './pages/analytics'
@@ -14,6 +14,7 @@ import { JiraPage } from './pages/jira'
 import { LabelsPage } from './pages/labels'
 import { ModulePage, ModulesPage } from './pages/modules'
 import { MyTasksPage, PersonPage } from './pages/my'
+import { OverviewPage } from './pages/overview'
 import { ProjectPanel } from './pages/panel'
 import { SpaceSettingsPage } from './pages/settings'
 import { SpacePage } from './pages/space'
@@ -21,30 +22,50 @@ import { NewSpacePage, SpacesPage } from './pages/spaces'
 import { TaskPage } from './pages/task'
 import { SpaceViewsPage, WorkspaceViewsPage } from './pages/views'
 
-let star: ((id: string, on: boolean) => void) | null = null
+const nav: { run: ((space: Space, entry: string) => void) | null; spaces: Space[] } = { run: null, spaces: [] }
 
 function useNavigation(): AppNavigation {
   const { t } = useT()
+  const navigate = useNavigate()
   const spaces = useCollection(app, 'spaces', { where: { archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 200 }).items as unknown as Space[]
   const me = useMe(app).user?.id
+  const mine = useCollection(app, 'members', me ? { where: { person: me }, limit: 500 } : { where: { person: '' }, limit: 1 }).items as unknown as Member[]
   const favorite = useAction(app, 'favoriteSpace')
-  star = (id, on) => void attempt(favorite.run({ id, on }), t)
+  const archive = useAction(app, 'archiveSpace')
+  const leave = useAction(app, 'removeMember')
   const favorites = (useReadAction<{ views: SavedView[] }>(app, 'listViews', me ? { favorites: true } : null, { collections: ['savedViews'] }).data?.views ?? [])
   const starred = spaces.filter((s) => !!me && s.favorites?.includes(me))
+  const admin = (s: Space) => !!me && (s.owners.includes(me) || mine.some((m) => m.space === s.id && m.role === 'admin'))
+  nav.spaces = spaces
+  nav.run = (space, entry) => {
+    if (entry === 'star' || entry === 'unstar') void attempt(favorite.run({ id: space.id, on: entry === 'star' }), t)
+    else if (entry === 'settings' || entry === 'archives') navigate(`/spaces/${space.id}/${entry}`)
+    else if (entry === 'archive') void attempt(archive.run({ id: space.id, archived: true }), t).then((ok) => ok && navigate('/spaces'))
+    else if (entry === 'leave' && me) void attempt(leave.run({ space: space.id, person: me }), t).then((ok) => ok && navigate('/spaces'))
+  }
+  const menu = (s: Space): MenuEntry[] => [
+    { id: 'settings', label: t('settings'), icon: 'settings' },
+    { id: 'link', label: t('copyLink'), icon: 'link', share: { path: `/spaces/${s.id}`, title: s.name } },
+    starred.includes(s) ? { id: 'unstar', label: t('unstarSpace'), icon: 'star-filled' } : { id: 'star', label: t('starSpace'), icon: 'star' },
+    { id: 'archives', label: t('openArchives'), icon: 'archive' },
+    { type: 'separator' },
+    ...(admin(s) ? [{ id: 'archive', label: t('archiveSpace'), icon: 'archive' as const }] : []),
+    ...(me && !s.owners.includes(me) && mine.some((m) => m.space === s.id) ? [{ id: 'leave', label: t('leaveSpace'), icon: 'arrow-right' as const, tone: 'danger' as const }] : []),
+  ]
   const item = (s: Space, where: string): NavItem => ({
     title: s.name,
     path: `/spaces/${s.id}`,
     ...(s.icon ? { avatar: { color: s.color ?? 'blue', icon: s.icon } } : { icon: 'folder' }),
     ...(s.open ? {} : { marker: 'lock', markerLabel: t('privateMark') }),
-    menu: [starred.includes(s) ? { id: 'unstar', label: t('unstarSpace'), icon: 'star-filled' } : { id: 'star', label: t('starSpace'), icon: 'star' }],
+    menu: menu(s),
     ...(where === 'spaces'
       ? {
           children: [
+            { title: t('overview'), path: `/spaces/${s.id}/overview`, icon: 'chart' },
             { title: t('spaceTasks'), path: `/spaces/${s.id}/items`, icon: 'list' },
-            ...(s.cycles ? [{ title: t('cycles'), path: `/spaces/${s.id}/cycles`, icon: 'refresh' }] : []),
-            ...(s.modules ? [{ title: t('modules'), path: `/spaces/${s.id}/modules`, icon: 'layers' }] : []),
+            { title: t('cycles'), path: `/spaces/${s.id}/cycles`, icon: 'refresh' },
+            { title: t('modules'), path: `/spaces/${s.id}/modules`, icon: 'layers' },
             { title: t('views'), path: `/spaces/${s.id}/views`, icon: 'eye' },
-            { title: t('archives'), path: `/spaces/${s.id}/archives`, icon: 'archive' },
             ...(s.intake ? [{ title: t('intake'), path: `/spaces/${s.id}/intake`, icon: 'inbox' }] : []),
           ],
         }
@@ -61,9 +82,10 @@ function useNavigation(): AppNavigation {
 }
 
 function onNavigation(e: NavigationEvent) {
-  if (e.type !== 'menu' || !star) return
+  if (e.type !== 'menu' || !nav.run) return
   const id = /^\/spaces\/([^/?]+)/.exec(e.path)?.[1]
-  if (id && (e.entry === 'star' || e.entry === 'unstar')) star(id, e.entry === 'star')
+  const space = nav.spaces.find((s) => s.id === id)
+  if (space) nav.run(space, e.entry)
 }
 
 mountApp({
@@ -73,6 +95,7 @@ mountApp({
     '/spaces': { title: 'Spaces', titles: { de: 'Bereiche', pl: 'Przestrzenie', nb: 'Områder' }, icon: 'folder', component: SpacesPage },
     '/labels': { title: 'Labels', titles: { de: 'Labels', pl: 'Etykiety', nb: 'Etiketter' }, icon: 'tag', component: LabelsPage },
     '/spaces/:id': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
+    '/spaces/:id/overview': { title: 'Overview', titles: { de: 'Übersicht', pl: 'Przegląd', nb: 'Oversikt' }, component: OverviewPage },
     '/spaces/:id/items': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
     '/spaces/:id/views/:view': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
     '/views': { title: 'Views', titles: { de: 'Ansichten', pl: 'Widoki', nb: 'Visninger' }, icon: 'eye', component: WorkspaceViewsPage },
