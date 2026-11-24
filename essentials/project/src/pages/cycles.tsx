@@ -4,7 +4,7 @@ import { Avatar, Badge, Banner, Button, Card, Chart, Command, Dialog, Disclosure
 import app from '../../openbase.app'
 import { CYCLE_STATUSES, NONE, type Category, type Cycle, type CycleDetail, type CycleList, type CycleStatus, type CycleSummary, type KeyedTask, type Label, type Member, type Progress, type Space, type Stage, type WorkspaceCycles } from '../../shared/project'
 import { useT, type Key, type T } from '../i18n'
-import { attempt, priorityLevels, type Filters } from '../project'
+import { attempt, priorityLevels, useLastView, zoneBadge, type Filters } from '../project'
 import { useScoped } from './scoped'
 
 const STATUS_TONES: Record<CycleStatus, Tone> = { draft: 'neutral', upcoming: 'info', active: 'success', completed: 'neutral' }
@@ -109,7 +109,14 @@ const TAB_EMPTY: Record<StatTab, Key> = { priority: 'noPriorityTasks', states: '
 
 export function WorkStats({ tasks, space, tabs, onFilter, onTask }: { tasks: KeyedTask[]; space: string; tabs: StatTab[]; onFilter?: (patch: Partial<Filters>) => void; onTask?: (id: string) => void }) {
   const { t } = useT()
-  const [tab, setTab] = useState<StatTab>(tabs[0] ?? 'assignees')
+  const remembered = useLastView<{ tab: StatTab }>(`workStats:${tabs.join(',')}`)
+  const [own, setOwn] = useState<StatTab | null>(null)
+  const kept = own ?? remembered.saved?.tab
+  const tab: StatTab = kept && tabs.includes(kept) ? kept : (tabs[0] ?? 'assignees')
+  const setTab = (next: StatTab) => {
+    setOwn(next)
+    remembered.save({ tab: next })
+  }
   const stages = useCollection(app, 'stages', { where: { space }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
   const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
   const counted = tasks.filter((x) => x.task.state !== 'cancelled')
@@ -220,6 +227,7 @@ function CycleDetails({ detail, onFilter, onTask }: { detail: CycleDetail; onFil
           <Property label={t('status')} type="badge" value={label} tones={{ [label]: STATUS_TONES[status] }} />
           <Property label={t('modLead')} type="person" value={cycle.createdBy ?? ''} readOnly />
           <Property label={t('cycleMembers')} type="people" value={members} readOnly />
+          {zoneBadge(space.timezone) ? <Property label={t('spaceTimezone')} icon="globe" value={`${space.timezone} · ${zoneBadge(space.timezone)}`} readOnly /> : null}
           <Property label={t('tasksTotal')} value={t('doneOf', { done: progress.done, total: progress.total })} readOnly />
           {points ? <Property label={t('pointsDone')} value={t('doneOf', { done: progress.donePoints, total: progress.points })} readOnly /> : null}
         </Properties>
@@ -480,6 +488,7 @@ export function CyclesPage({ params }: { params: Record<string, string> }) {
   }
   const admin = !!me && (space.owners.includes(me) || mine[0]?.role === 'admin')
   const points = space.estimates === 'points'
+  const zone = zoneBadge(space.timezone)
   const q = search.trim().toLowerCase()
   const shown = all.filter((c) => (!q || c.cycle.name.toLowerCase().includes(q)) && (archived || !filters.status.length || filters.status.includes(c.status)) && inRange(c.cycle.start, filters.start) && inRange(c.cycle.end, filters.end))
   const filtering = !!q || (!archived && !!filters.status.length) || !!filters.start || !!filters.end
@@ -498,7 +507,9 @@ export function CyclesPage({ params }: { params: Record<string, string> }) {
       properties={[
         { type: 'text', name: t('progress'), icon: 'list', label: `${progressText(c.progress, points, t)} · ${percent(c.progress)}%` },
         { type: 'text', name: t('dates'), icon: 'calendar', label: dates(c.cycle, t) },
+        ...(zone ? [{ type: 'text' as const, name: t('spaceTimezone'), icon: 'globe' as const, label: zone }] : []),
         ...(c.cycle.createdBy ? [{ type: 'people' as const, name: t('modLead'), people: [c.cycle.createdBy] }] : []),
+        ...(c.members?.length ? [{ type: 'people' as const, name: t('cycleMembers'), people: c.members }] : []),
       ] satisfies ListItemProperty[]}
       menu={actions.menu(c)}
       quickActions={['details']}

@@ -29,6 +29,7 @@ export const spaces = defineCollection({
     defaultStage: f.string({ maxLength: 64, label: 'Stage new tasks start in; empty: the first to-do stage' }),
     closeStage: f.string({ maxLength: 64, label: 'Cancelled stage untouched open tasks move to; empty: the first one' }),
     views: f.boolean({ label: 'false: the space keeps no saved views; empty or true: it does' }),
+    timezone: f.string({ maxLength: 64, label: 'Time zone of the space, e.g. Europe/Berlin; empty: none set' }),
   },
 })
 

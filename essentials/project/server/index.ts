@@ -195,6 +195,24 @@ function idList(value: unknown, name: string, max: number): string[] {
   return [...new Set(value as string[])]
 }
 
+function zoned(timezone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: timezone })
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function cycleMembers(ctx: Ctx, cycles: string[]): Promise<Map<string, string[]>> {
+  const found = new Map<string, Set<string>>(cycles.map((id) => [id, new Set<string>()]))
+  for (let i = 0; i < cycles.length; i += 50) {
+    const rows = (await ctx.db.collection('tasks').list({ where: { cycle: { in: cycles.slice(i, i + 50) }, archived: null, assignees: { empty: false } }, limit: 1000 })) as unknown as Task[]
+    for (const task of rows) for (const person of task.assignees ?? []) found.get(task.cycle ?? '')?.add(person)
+  }
+  return new Map([...found].map(([id, people]) => [id, [...people]]))
+}
+
 async function peopleNamed(ctx: Ctx, text: string): Promise<string[]> {
   const named = mentionsIn(text).slice(0, 50)
   return named.length ? (await ctx.people.list({ ids: named, limit: 50 })).map((p) => p.id) : []
@@ -270,7 +288,7 @@ const createSpace = defineAction(
 const updateSpace = defineAction(
   app,
   {
-    description: 'Changes the name, the key, the description, who sees a space (everyone in the workspace or only its members), its lead and default assignee, the stage new tasks start in, whether it plans in cycles, groups work in modules, keeps saved views, takes requests in intake, and after how many months closed tasks are archived and untouched open ones moved to its close stage; for admins of the space',
+    description: 'Changes the name, the key, the description, who sees a space (everyone in the workspace or only its members), its time zone, its lead and default assignee, the stage new tasks start in, whether it plans in cycles, groups work in modules, keeps saved views, takes requests in intake, and after how many months closed tasks are archived and untouched open ones moved to its close stage; for admins of the space',
     effect: 'write',
     input: {
       id: f.string({ required: true }),
@@ -290,11 +308,13 @@ const updateSpace = defineAction(
       defaultAssignee: f.string({ description: 'Person id of a member of the space; empty: none' }),
       defaultStage: f.string({ description: 'Id of a stage of the space; empty: the first to-do stage' }),
       closeStage: f.string({ description: 'Id of a cancelled stage of the space; empty: the first cancelled stage' }),
+      timezone: f.string({ maxLength: 64, description: 'An IANA time zone such as Europe/Berlin; empty: none' }),
     },
   },
   async (input, ctx) => {
     const space = await spaceOf(ctx, input.id)
     await requireSpaceAdmin(ctx, space)
+    if (input.timezone && !zoned(input.timezone)) throw invalid('timezone names a time zone such as Europe/Berlin')
     logo(input)
     writable(space)
     const key = input.key != null ? input.key.trim().toUpperCase() : null
@@ -311,6 +331,7 @@ const updateSpace = defineAction(
       ...(input.defaultAssignee != null ? { defaultAssignee: input.defaultAssignee || null } : {}),
       ...(input.defaultStage != null ? { defaultStage: input.defaultStage || null } : {}),
       ...(input.closeStage != null ? { closeStage: input.closeStage || null } : {}),
+      ...(input.timezone != null ? { timezone: input.timezone || null } : {}),
       ...(input.description != null ? { description: input.description || null } : {}),
       ...(input.private != null ? { open: !input.private } : {}),
       ...(input.cycles != null ? { cycles: input.cycles || null } : {}),
@@ -1665,7 +1686,7 @@ const favoriteCycle = defineAction(
 const listCycles = defineAction(
   app,
   {
-    description: 'The cycles of a space with their status (draft, upcoming, active, completed) and progress: tasks and points done out of all but cancelled ones. Archived cycles only when asked for',
+    description: 'The cycles of a space with their status (draft, upcoming, active, completed), progress (tasks and points done out of all but cancelled ones) and members (who is assigned to their tasks). Archived cycles only when asked for',
     effect: 'read',
     input: { space: f.string({ required: true }), archived: f.boolean() },
   },
@@ -1674,7 +1695,8 @@ const listCycles = defineAction(
     const rows = (await ctx.db.collection('cycles').list({ where: { space: space.id, archived: input.archived ? true : null }, orderBy: { field: 'start', direction: 'desc' }, limit: 200 })) as unknown as Cycle[]
     const progress = new Map<string, Progress>()
     for (let i = 0; i < rows.length; i += 50) for (const [k, v] of await progressOf(ctx, space, rows.slice(i, i + 50).map((c) => c.id))) progress.set(k, v)
-    return { space, cycles: rows.map((cycle) => ({ cycle, status: cycleStatus(cycle), progress: progress.get(cycle.id)! })) }
+    const members = await cycleMembers(ctx, rows.map((c) => c.id))
+    return { space, cycles: rows.map((cycle) => ({ cycle, status: cycleStatus(cycle), progress: progress.get(cycle.id)!, members: members.get(cycle.id) ?? [] })) }
   },
 )
 
@@ -1947,16 +1969,21 @@ const analyticsOverview = defineAction(
 const workspaceAnalytics = defineAction(
   app,
   {
-    description: `Counts of tasks across every space the person reads (archived tasks and spaces and intake requests left out): along x by space, state, priority, assignee or label (up to ${GROUPS} groups, the most used assignees and labels), optionally split by state or priority. Only open tasks (backlog, to do, in progress) when open is set; only the spaces named when spaces is set`,
+    description: `Counts of tasks across every space the person reads (archived tasks and spaces and intake requests left out): along x by space, state, priority, assignee or label (up to ${GROUPS} groups, the most used assignees and labels), optionally split by state or priority. Only open tasks (backlog, to do, in progress) when open is set; only the spaces named when spaces is set. With metric points it sums the estimate points of the tasks instead of counting them`,
     effect: 'read',
-    input: { x: f.enum(ANALYTICS_X, { required: true }), split: f.enum(ANALYTICS_SPLIT), open: f.boolean(), spaces: f.json({ description: 'Ids of spaces to count, e.g. ["…"]; empty: every space' }) },
+    input: { x: f.enum(ANALYTICS_X, { required: true }), split: f.enum(ANALYTICS_SPLIT), open: f.boolean(), spaces: f.json({ description: 'Ids of spaces to count, e.g. ["…"]; empty: every space' }), metric: f.enum(['count', 'points'] as const, { description: 'count (the default) or points: the sum of the estimate points' }) },
   },
   async (input, ctx): Promise<Analytics> => {
     const spaces = await analyticsSpaces(ctx, input.spaces)
     const scope: Where = { archived: null, intake: null, ...(input.open ? { state: { in: [...OPEN] } } : {}) }
     const parts = chunks(spaces.map((s) => s.id), IN_MAX).map((ids): Where => ({ ...scope, space: { in: ids } }))
     const count = async (extra: Where) => (await Promise.all(parts.map((w) => ctx.db.collection('tasks').count({ ...w, ...extra })))).reduce((a, b) => a + b, 0)
-    const balance = async (groupBy: string[], extra: Where) => (await Promise.all(parts.map((w) => ctx.db.collection('tasks').balance({ sum: ['priority'], groupBy, where: { ...w, ...extra } })))).flat()
+    const pointed = input.metric === 'points'
+    const points = new Map<string, number>()
+    if (pointed) for (const part of chunks(spaces.filter((s) => s.estimates === 'points').map((s) => s.id), IN_MAX)) for (const e of (await ctx.db.collection('estimates').list({ where: { space: { in: part } }, limit: 1000 })) as unknown as Estimate[]) points.set(e.id, e.points ?? 0)
+    const rawBalance = async (groupBy: string[], extra: Where) => (await Promise.all(parts.map((w) => ctx.db.collection('tasks').balance({ sum: ['priority'], groupBy, where: { ...w, ...extra } })))).flat()
+    const balance = async (groupBy: string[], extra: Where) => (pointed ? (await rawBalance([...groupBy, 'estimate'], extra)).map((row) => ({ ...row, count: row.count * (points.get(String(row.group.estimate)) ?? 0) })) : rawBalance(groupBy, extra))
+    const measure = async (extra: Where) => (pointed ? (await balance([], extra)).reduce((n, row) => n + row.count, 0) : count(extra))
     const split = input.split ?? 'none'
     const splits = split === 'state' ? CATEGORIES.map((c) => ({ id: c, name: c })) : split === 'priority' ? [4, 3, 2, 1, 0].map((n) => ({ id: String(n), name: PRIORITIES[n]! })) : [{ id: NONE, name: '' }]
     if (!spaces.length) return { x: [], split: splits, values: splits.map(() => []), total: 0 }
@@ -1987,11 +2014,11 @@ const workspaceAnalytics = defineAction(
       for (const row of rows) add(xs.findIndex((x) => x.id === String(row.group[SCALAR[axis]])), split === 'none' ? NONE : String(row.group[SCALAR[split as 'state' | 'priority']]), row.count)
     } else {
       for (const [xi, x] of xs.entries()) {
-        if (!by.length) add(xi, NONE, await count(x.where ?? {}))
+        if (!by.length) add(xi, NONE, await measure(x.where ?? {}))
         else for (const row of await balance(by, x.where ?? {})) add(xi, String(row.group[SCALAR[split as 'state' | 'priority']]), row.count)
       }
     }
-    return { x: xs.map(({ id, name }) => ({ id, name })), split: splits, values, total: await count({}) }
+    return { x: xs.map(({ id, name }) => ({ id, name })), split: splits, values, total: await measure({}) }
   },
 )
 

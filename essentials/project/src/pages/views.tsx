@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, EmptyState, Filter, FilterBar, Form, List, ListItem, Menu, notify, Page, Select, Stack, Switch, Table, TextField, useNavigate, type FilterValue, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { MINE, SPACE_ICONS, TASK_GROUPS, type KeyedTask, type Label, type Member, type Mine, type SavedView, type Space } from '../../shared/project'
+import { CATEGORIES, GROUP_BYS, MINE, SPACE_ICONS, TASK_GROUPS, type KeyedTask, type Label, type Member, type Mine, type SavedView, type Space } from '../../shared/project'
 import { useT, type Key } from '../i18n'
-import { attempt, LAYOUTS, priorityLevels, priorityOptions, taskQuery, viewState, type Layout, type Prop, type Scope, type ViewState } from '../project'
+import { attempt, CATEGORY_KEYS, LAYOUTS, listOf, priorityLevels, priorityOptions, PROPS, taskQuery, viewState, type Layout, type Prop, type Scope, type ViewState } from '../project'
+import { DisplayPanel } from './layouts'
 import { TaskBody, TaskHeader, TaskToolbar, useDeleteTask, useTask } from './task'
 
 export function useSavedViews(space: string | null) {
@@ -46,7 +47,12 @@ function useMayChange(space: string | null) {
 function ViewDialog({ space, draft, onChange, onClose, onSaved }: { space: string | null; draft: Draft | null; onChange: (d: Draft) => void; onClose: () => void; onSaved: (v: SavedView) => void }) {
   const { t } = useT()
   const save = useAction(app, 'saveView')
-  const layout = viewState(draft?.state as Partial<ViewState> | undefined).display.layout
+  const current = viewState(draft?.state as Partial<ViewState> | undefined)
+  const layout = current.display.layout
+  const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
+  const setState = (patch: { display?: Partial<ViewState['display']>; filters?: Partial<ViewState['filters']> }) =>
+    draft && onChange({ ...draft, state: { ...draft.state, display: { ...current.display, ...patch.display }, filters: { ...current.filters, ...patch.filters } } })
+  const listValue = (v: FilterValue) => (Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : [])
   const submit = () =>
     draft?.name.trim() &&
     void save.run({ ...(draft.id ? { id: draft.id } : {}), ...(space ? { space } : {}), name: draft.name, description: draft.description, icon: draft.icon, state: draft.state, shared: draft.shared }).then(
@@ -86,6 +92,19 @@ function ViewDialog({ space, draft, onChange, onClose, onSaved }: { space: strin
               }}
             />
           ) : null}
+          <Stack direction="horizontal" gap="sm" align="center" wrap>
+            {space ? (
+              <DisplayPanel display={current.display} shown={current.display} groupable={GROUP_BYS} props={PROPS} onChange={(display) => setState({ display })} />
+            ) : (
+              <Menu size="sm" icon="sliders" label={t('display')} variant="secondary" items={COLUMNS.map((p) => ({ id: p, label: t(COLUMN_KEYS[p]!), checked: current.display.props.includes(p) }))} onSelect={(p) => setState({ display: { props: current.display.props.includes(p as Prop) ? current.display.props.filter((x) => x !== p) : [...current.display.props, p as Prop] } })} />
+            )}
+          </Stack>
+          <FilterBar collapseAfter={0} onClear={() => setState({ filters: viewState(null).filters })}>
+            <Filter id="state" label={t('stateGroup')} multiple value={listOf(current.filters.state)} options={CATEGORIES.map((c) => ({ value: c, label: t(CATEGORY_KEYS[c]) }))} onChange={(v) => setState({ filters: { state: listValue(v) } })} />
+            <Filter id="priority" label={t('priority')} multiple value={listOf(current.filters.priority)} options={priorityOptions(t)} onChange={(v) => setState({ filters: { priority: listValue(v) } })} />
+            <Filter id="assignee" label={t('assignees')} kind="person" value={listOf(current.filters.assignee)[0] ?? ''} onChange={(v) => setState({ filters: { assignee: typeof v === 'string' ? v : '' } })} />
+            {labels.length ? <Filter id="label" label={t('labels')} multiple searchable value={listOf(current.filters.label)} options={labels.map((l) => ({ value: l.id, label: l.name }))} onChange={(v) => setState({ filters: { label: listValue(v) } })} /> : null}
+          </FilterBar>
           <Switch label={t('shareView')} description={t(space ? 'shareViewSpace' : 'shareViewWorkspace')} checked={draft.shared} onChange={(shared) => onChange({ ...draft, shared })} />
         </Form>
       ) : null}

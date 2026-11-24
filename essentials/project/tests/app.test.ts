@@ -1387,4 +1387,35 @@ describe('Plane parity', () => {
       [EMPLOYEE, 'link', null, 'Spec'],
     ])
   })
+
+  it('[S123] a space keeps a valid time zone, and its cycles list who works on their tasks', async () => {
+    const s = await space(employee())
+    await employee().action('updateSpace', { id: s.id, timezone: 'Europe/Berlin', cycles: true })
+    expect(((await employee().collection('spaces').get(s.id)) as unknown as Space).timezone).toBe('Europe/Berlin')
+    expect(await failure(employee().action('updateSpace', { id: s.id, timezone: 'Mars/Olympus' }))).toMatchObject({ code: 'invalid' })
+    await employee().action('updateSpace', { id: s.id, timezone: '' })
+    expect(((await employee().collection('spaces').get(s.id)) as unknown as Space).timezone ?? null).toBeNull()
+    const cycle = (await employee().action('createCycle', { space: s.id, name: 'Sprint' })) as { id: string }
+    await task(employee(), { space: s.id, title: 'Pair', cycle: cycle.id, assignees: [COLLEAGUE, MEMBER] })
+    await task(employee(), { space: s.id, title: 'Solo', cycle: cycle.id, assignees: [COLLEAGUE] })
+    const listed = ((await employee().action('listCycles', { space: s.id })) as CycleList).cycles.find((c) => c.cycle.id === cycle.id)!
+    expect([...(listed.members ?? [])].sort()).toEqual([COLLEAGUE, MEMBER].sort())
+  })
+
+  it('[S124] workspace analytics sum estimate points instead of counting tasks when asked', async () => {
+    const s = await space(employee())
+    await employee().action('setEstimates', { space: s.id, kind: 'points', values: ['1', '2', '3', '5', '8'] })
+    const point = async (name: string) => ((await employee().collection('estimates').list({ where: { space: s.id, name } })) as unknown as Estimate[])[0]!.id
+    await task(employee(), { space: s.id, title: 'Big', priority: 4, estimate: await point('8') })
+    await task(employee(), { space: s.id, title: 'Small', priority: 4, estimate: await point('2') })
+    await task(employee(), { space: s.id, title: 'Unsized', priority: 1 })
+    const read = async (input: Record<string, unknown>) => (await employee().action('workspaceAnalytics', { spaces: [s.id], ...input })) as Analytics
+    const counted = await read({ x: 'priority' })
+    const summed = await read({ x: 'priority', metric: 'points' })
+    const at = (a: Analytics, p: string) => a.values[0]![a.x.findIndex((g) => g.id === p)]
+    expect([at(counted, '4'), at(counted, '1'), counted.total]).toEqual([2, 1, 3])
+    expect([at(summed, '4'), at(summed, '1'), summed.total]).toEqual([10, 0, 10])
+    const bySpace = await read({ x: 'space', split: 'priority', metric: 'points' })
+    expect(bySpace.values[bySpace.split.findIndex((x) => x.id === '4')]![0]).toBe(10)
+  })
 })

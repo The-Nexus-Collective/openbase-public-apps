@@ -220,7 +220,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
       }
     >
       <Command label={t('newTask')} shortcut="c" icon="add" disabled={!!space.archived} onRun={() => setCreating(EMPTY_TASK)} />
-      <Command label={t('search')} shortcut="/" icon="search" onRun={() => setSearching(true)} />
+      <Command label={t('search')} shortcut="Mod+F" icon="search" onRun={() => setSearching(true)} />
       <Command label={t('analytics')} icon="chart" onRun={() => setAnalytics(true)} />
       {LAYOUTS.map((l) => (
         <Command key={l} label={t(LAYOUT_KEYS[l])} icon={LAYOUT_ICONS[l]} group={t('display')} disabled={d.layout === l} onRun={() => setDisplay({ layout: l })} />

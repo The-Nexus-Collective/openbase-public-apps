@@ -121,6 +121,25 @@ export function taskQuery(space: string, v: ViewState): Record<string, unknown> 
   }
 }
 
+function offsetOf(timeZone?: string): string {
+  const part = new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'shortOffset' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value ?? 'GMT'
+  return part.replace('GMT', 'UTC')
+}
+
+export function zoneBadge(timezone: string | null | undefined): string | null {
+  if (!timezone) return null
+  try {
+    const there = offsetOf(timezone)
+    return there === offsetOf() ? null : there
+  } catch {
+    return null
+  }
+}
+
+export function timezones(): string[] {
+  return (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? []
+}
+
 export function useVisit(kind: 'task' | 'space', target: string | undefined) {
   const me = useMe(app).user?.id
   const seen = useCollection(app, 'recents', me && target ? { where: { person: me, kind, target }, limit: 1 } : { where: { person: '' }, limit: 1 })

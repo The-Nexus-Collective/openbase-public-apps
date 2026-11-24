@@ -100,7 +100,10 @@ function WorkItems({ scope }: { scope: Record<string, unknown> }) {
   const [split, setSplit] = useState<AnalyticsSplit>('state')
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const data = useReadAction<Analytics>(app, 'workspaceAnalytics', { ...scope, x, split: x === split ? 'none' : split, ...(open ? { open: true } : {}) }, { collections: ['tasks', 'spaces', 'labels'] }).data
+  const [peek, setPeek] = useState<string | null>(null)
+  const [metric, setMetric] = useState<'count' | 'points'>('count')
+  const peeked = useReadAction<Analytics>(app, 'workspaceAnalytics', peek ? { spaces: [peek], x: 'assignee', split: 'state' } : null, { collections: ['tasks', 'spaces'] }).data
+  const data = useReadAction<Analytics>(app, 'workspaceAnalytics', { ...scope, x, split: x === split ? 'none' : split, ...(open ? { open: true } : {}), ...(metric === 'points' ? { metric } : {}) }, { collections: ['tasks', 'spaces', 'labels'] }).data
   const states = useReadAction<Analytics>(app, 'workspaceAnalytics', { ...scope, x: 'state' }, { collections: ['tasks', 'spaces'] }).data
   const trend = useReadAction<AnalyticsOverview>(app, 'analyticsOverview', scope, { collections: ['tasks', 'spaces'] }).data?.trend
   const shownSplit = x === split ? 'none' : split
@@ -139,6 +142,7 @@ function WorkItems({ scope }: { scope: Record<string, unknown> }) {
         </Section>
       ) : null}
       <Stack direction="horizontal" gap="sm" wrap align="end">
+        <Select label={t('analyticsMetric')} value={metric} options={[{ value: 'count', label: t('tasksTotal') }, { value: 'points', label: t('estimatePoints') }]} onChange={(v) => setMetric(v as 'count' | 'points')} />
         <Select label={t('analyticsX')} value={x} options={ANALYTICS_X.map((v) => ({ value: v, label: t(X_KEYS[v]) }))} onChange={(v) => setX(v as AnalyticsX)} />
         <Select label={t('analyticsSplit')} value={shownSplit} options={ANALYTICS_SPLIT.filter((v) => v !== x).map((v) => ({ value: v, label: t(SPLIT_KEYS[v]) }))} onChange={(v) => setSplit(v as AnalyticsSplit)} />
         <Switch label={t('openTasksOnly')} checked={open} onChange={setOpen} />
@@ -151,7 +155,16 @@ function WorkItems({ scope }: { scope: Record<string, unknown> }) {
             <Chart type="bar" label={title} height={320} x={labels} series={series} />
           </Section>
           <FilterBar search={search} searchPlaceholder={t('search')} onSearchChange={setSearch} actions={<Button size="sm" variant="ghost" icon="download" onPress={() => void exportCsv()}>{t('exportCsv')}</Button>} />
-          <Table caption={title} columns={columns} rows={rows} />
+          <Table caption={title} columns={columns} rows={rows} onRowPress={x === 'space' ? setPeek : undefined} />
+          <Dialog open={peek !== null} side="right" size="lg" modal={false} title={labels[data.x.findIndex((g) => g.id === peek)] ?? ''} onClose={() => setPeek(null)}>
+            {peeked ? (
+              <Table
+                caption={t('tasksBy', { what: t(X_KEYS.assignee) })}
+                columns={[{ key: 'name', label: t(X_KEYS.assignee) }, ...peeked.split.map((s, i) => ({ key: `s${i}`, label: nameOf('state', s.id, s.name, t), type: 'number' as const }))]}
+                rows={peeked.x.map((g, xi) => ({ id: g.id, name: nameOf('assignee', g.id, g.name, t), ...Object.fromEntries(peeked.split.map((_, i) => [`s${i}`, peeked.values[i]?.[xi] ?? 0])) }))}
+              />
+            ) : null}
+          </Dialog>
         </>
       ) : null}
     </Stack>
