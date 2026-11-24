@@ -75,6 +75,11 @@ export function PageView({ params }: { params: Record<string, string> }) {
   return <MemberPageView params={params} />
 }
 
+function headerTrail(path: { id: string; title: string }[]): { label: string; path?: string }[] {
+  const crumbs = path.map((p) => ({ label: p.title, path: `/pages/${p.id}` }))
+  return crumbs.length > 6 ? [crumbs[0]!, { label: '…' }, ...crumbs.slice(-4)] : crumbs
+}
+
 function moveTargets(nodes: TreeResult['nodes'], from: string, t: Strings, own: string | null): TreeNode[] {
   const known = new Set(nodes.map((n) => n.id))
   const inside = new Map<string, TreeResult['nodes']>()
@@ -706,12 +711,13 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       width={editing || page.kind === 'database' ? 'full' : undefined}
       title={title}
       icon={space ? (data.sharing.private ? 'lock' : 'folder') : page.kind === 'database' ? 'sheet' : 'document'}
+      breadcrumbs={phone ? undefined : headerTrail(data.path)}
       onRefresh={view.refresh}
       actions={actions}
       {...(page.kind === 'database' && tabs ? { views: tabs.views, view: tabs.view, onViewChange: (to: string) => setDbView({ page: page.id, view: to }) } : {})}
     >
       <QuickFind />
-      {data.path.length ? (
+      {phone && data.path.length ? (
         <Breadcrumbs items={[...data.path.map((p) => ({ id: p.id, label: p.title })), { id: page.id, label: title }]} onSelect={(to) => navigate(`/pages/${to}`)} />
       ) : null}
       {active ? null : <Banner tone="warning">{t.pageArchived}</Banner>}
