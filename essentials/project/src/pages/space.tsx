@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
-import { useAction, useClient, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
+import { prefetchReadAction, useAction, useClient, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Command, Dialog, EmptyState, Filter, FilterBar, Form, Menu, Page, saveFileDialog, Select, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { GROUP_BYS, NONE, ORDER_KEYS, TASK_GROUPS, type Cycle, type GroupBy, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList } from '../../shared/project'
 import { useT, type Key } from '../i18n'
 import { attempt, LAYOUTS, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, viewState, type Display, type Filters, type Layout, type Prop, type Scope, type ViewState } from '../project'
-import { BoardLayout, CalendarLayout, ListLayout, TimelineLayout, type Context } from './layouts'
+import { BoardLayout, CalendarLayout, firstRead, ListLayout, TimelineLayout, type Context } from './layouts'
 import { TaskBody, TaskHeader, TaskMenu, useTask } from './task'
 import { useSavedViews, ViewsMenu } from './views'
 
+const PREFETCH_AFTER_MS = 800
 const LAYOUT_KEYS: Record<Layout, Key> = { board: 'board', list: 'layoutList', spreadsheet: 'layoutSpreadsheet', calendar: 'layoutCalendar', timeline: 'layoutTimeline' }
 const GROUP_KEYS: Record<GroupBy, Key> = { stage: 'stage', priority: 'priority', assignee: 'assignees', label: 'labels', cycle: 'cycle', module: 'modules', estimate: 'estimate', none: 'none' }
 const ORDER_LABELS: Record<OrderKey, Key> = { rank: 'orderManual', priority: 'priority', createdAt: 'created', updatedAt: 'updated', start: 'start', due: 'due' }
@@ -39,6 +40,19 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   }, [applied, id, view])
   const spaceRead = useReadAction<TaskList>(app, 'listTasks', id ? { space: id, limit: 1 } : null, { collections: ['spaces'] })
   const space = spaceRead.data?.space as Space | undefined
+  const reading = space && applied === id ? JSON.stringify({ ...view, display: { ...view.display, layout: '' } }) : ''
+  useEffect(() => {
+    if (!reading) return
+    const timer = setTimeout(() => {
+      const at = { query: taskQuery(id, view), display: view.display }
+      for (const layout of LAYOUTS) {
+        if (layout === view.display.layout) continue
+        const { name, input } = firstRead(at, layout)
+        void prefetchReadAction(app, name, input)
+      }
+    }, PREFETCH_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [reading])
   const stages = useCollection(app, 'stages', { where: { space: id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
   const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
   const cycles = useCollection(app, 'cycles', { where: { space: id, archived: null }, orderBy: { field: 'start', direction: 'desc' }, limit: 100 }).items as unknown as Cycle[]

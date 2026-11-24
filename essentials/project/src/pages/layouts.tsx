@@ -4,7 +4,7 @@ import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Sectio
 import app from '../../openbase.app'
 import { NONE, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type Label, type Module, type Space, type Stage, type Task, type TaskList } from '../../shared/project'
 import { useT, type T } from '../i18n'
-import { attempt, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, stageStates, type Display, type Prop } from '../project'
+import { attempt, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, stageStates, type Display, type Layout, type Prop } from '../project'
 
 export type Context = {
   space: Space
@@ -22,6 +22,22 @@ export type Context = {
 }
 
 const shows = (d: Display, p: Prop) => d.props.includes(p)
+
+type Reading = Pick<Context, 'query' | 'display'>
+const boardInput = ({ query, display: d }: Reading) => ({ ...query, by: d.by, ...(d.sub !== 'none' ? { sub: d.sub } : {}), empty: d.empty })
+const groupsInput = ({ query, display: d }: Reading) => ({ ...query, by: d.by, empty: d.empty, limit: GROUP_ROWS })
+const listInput = ({ query }: Reading, limit: number, offset: number) => ({ ...query, limit, offset })
+const calendarInput = ({ query }: Reading, range: { from: string; to: string }) => ({ ...query, dueFrom: range.from, dueBy: range.to, limit: SPAN, orderBy: 'due' })
+const timelineInput = ({ query }: Reading) => ({ ...query, limit: SPAN, orderBy: 'start' })
+const today = () => new Date().toISOString().slice(0, 10)
+
+export function firstRead(at: Reading, layout: Layout): { name: string; input: Record<string, unknown> } {
+  if (layout === 'board') return { name: 'board', input: boardInput(at) }
+  if (layout === 'list' && at.display.by !== 'none') return { name: 'board', input: groupsInput(at) }
+  if (layout === 'list' || layout === 'spreadsheet') return { name: 'listTasks', input: listInput(at, PAGE, 0) }
+  if (layout === 'calendar') return { name: 'listTasks', input: calendarInput(at, monthAround(today())) }
+  return { name: 'listTasks', input: timelineInput(at) }
+}
 
 function groupTitle(by: GroupBy, c: { id: string; name: string }, t: T): string {
   if (c.id === NONE) return by === 'assignee' ? t('noAssignee') : by === 'label' ? t('noLabel') : by === 'cycle' ? t('noCycle') : by === 'module' ? t('noModule') : by === 'estimate' ? t('noEstimate') : t('allTasks')
@@ -66,7 +82,7 @@ function useCards(ctx: Context) {
 export function BoardLayout({ ctx }: { ctx: Context }) {
   const { t } = useT()
   const { display: d, space } = ctx
-  const data = useReadAction<BoardData>(app, 'board', { ...ctx.query, by: d.by, ...(d.sub !== 'none' ? { sub: d.sub } : {}), empty: d.empty }, { collections: ['tasks', 'stages'], touches: (change) => !change.record || change.record.space === space.id })
+  const data = useReadAction<BoardData>(app, 'board', boardInput(ctx), { collections: ['tasks', 'stages'], touches: (change) => !change.record || change.record.space === space.id })
   const move = useAction(app, 'moveTask')
   const update = useAction(app, 'updateTask')
   const create = useAction(app, 'createTask')
@@ -211,8 +227,8 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
   const add = (patch: Record<string, unknown>) => (ctx.space.archived ? undefined : (title: string) => void attempt(create.run({ space: ctx.space.id, title, ...patch }), t))
   const [collapsed, setCollapsed] = useState<string[]>([])
   const touches = (change: { record?: Record<string, unknown> }) => !change.record || change.record.space === ctx.space.id
-  const list = useReadAction<TaskList>(app, 'listTasks', grouped ? null : { ...ctx.query, limit, offset: spreadsheet ? (page - 1) * PAGE : 0 }, { collections: ['tasks'], touches })
-  const groups = useReadAction<BoardData>(app, 'board', grouped ? { ...ctx.query, by: d.by, empty: d.empty, limit: GROUP_ROWS } : null, { collections: ['tasks', 'stages'], touches })
+  const list = useReadAction<TaskList>(app, 'listTasks', grouped ? null : listInput(ctx, limit, spreadsheet ? (page - 1) * PAGE : 0), { collections: ['tasks'], touches })
+  const groups = useReadAction<BoardData>(app, 'board', grouped ? groupsInput(ctx) : null, { collections: ['tasks', 'stages'], touches })
   const sort = ['priority', 'createdAt', 'updatedAt', 'start', 'due'].includes(d.order) ? { key: d.order, direction: d.order === 'start' || d.order === 'due' ? ('asc' as const) : ('desc' as const) } : undefined
   const table = (tasks: KeyedTask[], extra: Record<string, unknown>) => (
     <Table
@@ -300,9 +316,9 @@ const daysBetween = (a: string, b: string) => Math.round((new Date(`${b}T00:00:0
 
 export function CalendarLayout({ ctx }: { ctx: Context }) {
   const { t } = useT()
-  const [range, setRange] = useState(() => monthAround(new Date().toISOString().slice(0, 10)))
+  const [range, setRange] = useState(() => monthAround(today()))
   const update = useAction(app, 'updateTask')
-  const list = useReadAction<TaskList>(app, 'listTasks', { ...ctx.query, dueFrom: range.from, dueBy: range.to, limit: SPAN, orderBy: 'due' }, { collections: ['tasks'], touches: (change) => !change.record || change.record.space === ctx.space.id })
+  const list = useReadAction<TaskList>(app, 'listTasks', calendarInput(ctx, range), { collections: ['tasks'], touches: (change) => !change.record || change.record.space === ctx.space.id })
   const tasks = list.data?.tasks ?? []
   return (
     <Calendar
@@ -328,7 +344,7 @@ export function TimelineLayout({ ctx }: { ctx: Context }) {
   const { t } = useT()
   const update = useAction(app, 'updateTask')
   const [scale, setScale] = useState<'week' | 'month' | 'quarter'>('month')
-  const list = useReadAction<TaskList>(app, 'listTasks', { ...ctx.query, limit: SPAN, orderBy: 'start' }, { collections: ['tasks'], touches: (change) => !change.record || change.record.space === ctx.space.id })
+  const list = useReadAction<TaskList>(app, 'listTasks', timelineInput(ctx), { collections: ['tasks'], touches: (change) => !change.record || change.record.space === ctx.space.id })
   const stageById = new Map(ctx.stages.map((s) => [s.id, s]))
   const group = (task: Task): string | undefined => {
     const by = ctx.display.by
