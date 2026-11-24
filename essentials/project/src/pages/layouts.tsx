@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Menu, Section, SelectionBar, Stack, Table, Timeline, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
+import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Menu, notify, Section, SelectionBar, Stack, Table, Timeline, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { NONE, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type Label, type Module, type Relation, type Space, type Stage, type Task, type TaskList, type TaskType } from '../../shared/project'
 import { useT, type T } from '../i18n'
+import { useDeleteTask } from './task'
 import { attempt, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, priorityOptions, stageOptions, stageStates, type Display, type Layout, type Prop } from '../project'
 
 export type Context = {
@@ -87,7 +88,6 @@ export function BoardLayout({ ctx }: { ctx: Context }) {
   const move = useAction(app, 'moveTask')
   const update = useAction(app, 'updateTask')
   const create = useAction(app, 'createTask')
-  const archive = useAction(app, 'archiveTask')
   const card = useCards(ctx)
   const edits = useRowEdits(ctx)
   const board = (columns: BoardColumn[], lane: { by: GroupBy; id: string } | null) => (
@@ -100,7 +100,7 @@ export function BoardLayout({ ctx }: { ctx: Context }) {
       addLabel={t('addTask')}
       activeCard={ctx.openId ?? undefined}
       columns={columns.map((c) => ({ id: c.id, title: groupTitle(d.by, c, t), state: c.stage ? CATEGORY_STATES[c.stage.category] : undefined, count: c.total, hasMore: c.total > c.tasks.length, cards: c.tasks.map(card) }))}
-      cardMenu={space.archived ? [] : [{ id: 'archive', label: t('archive'), icon: 'archive' }]}
+      cardMenu={space.archived ? [] : edits.menu.filter((m) => 'id' in m && (m.id === 'duplicate' || m.id === 'archive' || m.id === 'delete'))}
       onMove={({ cardId, from, to, before, after }) => {
         const task = columns.flatMap((c) => c.tasks).find((x) => x.task.id === cardId)?.task
         if (d.by === 'stage') return void attempt(move.run({ id: cardId, stage: to, ...(before ? { before } : after ? { after } : {}) }), t).then((ok) => void (ok || data.refresh()))
@@ -111,14 +111,18 @@ export function BoardLayout({ ctx }: { ctx: Context }) {
       onAdd={space.archived ? undefined : ({ columnId, title }) => void attempt(create.run({ space: space.id, title, ...groupPatch(d.by, columnId), ...(lane ? groupPatch(lane.by, lane.id) : {}) }), t)}
       onCardPress={ctx.onOpen}
       onCardPropertyChange={space.archived ? undefined : ({ cardId, id, value }) => edits.change(cardId, id, value)}
-      onCardAction={({ cardId }) => void attempt(archive.run({ id: cardId, archived: true }), t)}
+      onCardAction={({ cardId, actionId }) => {
+        const found = columns.flatMap((c) => c.tasks).find((x) => x.task.id === cardId)
+        edits.run(cardId, actionId, found?.task, undefined, found?.key)
+      }}
       onLoadMore={(columnId) => ctx.onShowGroup(d.by, columnId)}
     />
   )
   if (!data.data) return null
-  if (!data.data.lanes) return board(data.data.columns, null)
+  if (!data.data.lanes) return <>{board(data.data.columns, null)}{edits.dialog}</>
   return (
     <Stack gap="lg">
+      {edits.dialog}
       {data.data.lanes.map((lane) => (
         <Section key={lane.id} title={`${groupTitle(d.sub, lane, t)} · ${lane.columns.reduce((n, c) => n + c.total, 0)}`}>
           {board(lane.columns, { by: d.sub, id: lane.id })}
@@ -206,6 +210,8 @@ function useRowEdits(ctx: Context) {
   const update = useAction(app, 'updateTask')
   const move = useAction(app, 'moveTask')
   const archive = useAction(app, 'archiveTask')
+  const copy = useAction<{ id: string; key: string }>(app, 'copyTask')
+  const removal = useDeleteTask()
   const open = ctx.cycles.filter((c) => !c.completedAt)
   const menu: MenuEntry[] = ctx.space.archived
     ? []
@@ -216,10 +222,20 @@ function useRowEdits(ctx: Context) {
         ...(ctx.space.estimates ? [{ id: 'estimate', label: t('estimate'), items: [...ctx.estimates.map((e) => ({ id: `estimate:${e.id}`, label: estimateText(e, t)! })), { id: 'estimate:', label: t('none') }] }] : []),
         ...(ctx.space.cycles ? [{ id: 'cycle', label: t('cycle'), icon: 'calendar' as const, items: [...open.map((c) => ({ id: `cycle:${c.id}`, label: c.name })), { id: 'cycle:', label: t('noCycle') }] }] : []),
         { type: 'separator' as const },
+        { id: 'duplicate', label: t('makeCopy'), icon: 'copy' },
         { id: 'archive', label: t('archive'), icon: 'archive' },
+        { id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' },
       ]
-  const run = (rowId: string, actionId: string, task: Task | undefined, me: string | undefined) => {
+  const bulkMenu = menu.filter((m) => !('id' in m) || (m.id !== 'duplicate' && m.id !== 'delete'))
+  const closed = (task: Task) => task.state === 'done' || task.state === 'cancelled'
+  const menuFor = (task: Task, key: string): MenuEntry[] => [
+    { id: 'link', label: t('copyLink'), icon: 'link', share: { path: `/tasks/${task.id}`, title: `${key} ${task.title}` } },
+    ...menu.filter((m) => !('id' in m) || m.id !== 'archive' || closed(task)),
+  ]
+  const run = (rowId: string, actionId: string, task: Task | undefined, me: string | undefined, key?: string) => {
     const [what, value] = actionId.split(':') as [string, string | undefined]
+    if (what === 'duplicate') return void copy.run({ id: rowId }).then((made) => void notify({ message: t('taskCreated', { key: made.key }), tone: 'success' }), (err: unknown) => void attempt(Promise.reject(err), t))
+    if (what === 'delete') return removal.ask(rowId, key ?? task?.title ?? '')
     if (what === 'stage') return void attempt(move.run({ id: rowId, stage: value }), t)
     if (what === 'archive') return void attempt(archive.run({ id: rowId, archived: true }), t)
     if (what === 'me') return me && task && void attempt(update.run({ id: rowId, assignees: [...new Set([...(task.assignees ?? []), me])] }), t)
@@ -233,7 +249,7 @@ function useRowEdits(ctx: Context) {
     if (key === 'assignees') return void attempt(update.run({ id, assignees: Array.isArray(value) ? value : [] }), t)
     if (key === 'start' || key === 'due') return void attempt(update.run({ id, ...(value ? { [key]: value } : { clear: [key] }) }), t)
   }
-  return { menu, run, change }
+  return { menu, bulkMenu, menuFor, run, change, dialog: removal.dialog }
 }
 
 export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: Context; me?: string; spreadsheet: boolean; onColumns: (hidden: string[]) => void; onSort: (key: string) => void }) {
@@ -260,9 +276,9 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
     setPicked([])
   }
   const bar =
-    pickedShown.length && edits.menu.length ? (
+    pickedShown.length && edits.bulkMenu.length ? (
       <SelectionBar count={pickedShown.length} label={t('tasksSelected', { n: pickedShown.length })} onClear={() => setPicked([])}>
-        <Menu size="sm" label={t('changeSelected')} items={edits.menu} onSelect={bulk} />
+        <Menu size="sm" label={t('changeSelected')} items={edits.bulkMenu} onSelect={bulk} />
       </SelectionBar>
     ) : null
   const sort = ['priority', 'createdAt', 'updatedAt', 'start', 'due'].includes(d.order) ? { key: d.order, direction: d.order === 'start' || d.order === 'due' ? ('asc' as const) : ('desc' as const) } : undefined
@@ -279,7 +295,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
       selectable={!ctx.space.archived}
       selected={pickedShown}
       onSelectionChange={setPicked}
-      onRowAction={({ rowId, actionId }) => edits.run(rowId, actionId, tasks.find((x) => x.task.id === rowId)?.task, me)}
+      onRowAction={({ rowId, actionId }) => edits.run(rowId, actionId, tasks.find((x) => x.task.id === rowId)?.task, me, tasks.find((x) => x.task.id === rowId)?.key)}
       activeRow={ctx.openId ?? undefined}
       onRowPress={ctx.onOpen}
       onCellChange={ctx.space.archived ? undefined : ({ rowId, key, value }) => edits.change(rowId, key, key === 'stage' ? (ctx.stages.find((s) => s.name === value)?.id ?? null) : (value as string | string[] | null))}
@@ -300,8 +316,8 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
           selectable={!ctx.space.archived}
           checked={picked.includes(task.id)}
           onCheckChange={(on) => toggle(task.id, on)}
-          menu={edits.menu}
-          onMenuSelect={(actionId) => edits.run(task.id, actionId, task, me)}
+          menu={edits.menuFor(task, key)}
+          onMenuSelect={(actionId) => edits.run(task.id, actionId, task, me, key)}
           onPropertyChange={ctx.space.archived ? undefined : ({ id, value }) => edits.change(task.id, id, value)}
           onPress={() => ctx.onOpen(task.id)}
         />
@@ -314,6 +330,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
     return (
       <Stack gap="md">
         {bar}
+        {edits.dialog}
         {rows(list.data.tasks, add({}))}
         {list.data.total > list.data.tasks.length ? (
           <Button variant="ghost" onPress={() => setPage(page + 1)}>
@@ -327,12 +344,14 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
     return list.data ? (
       <Stack gap="md">
         {bar}
+        {edits.dialog}
         {table(list.data.tasks, { caption: t('tasks', { n: list.data.total }), page, pageSize: PAGE, pageSizes: [PAGE], total: list.data.total, onPageChange: (p: { page: number }) => setPage(p.page) })}
       </Stack>
     ) : null
   return (
     <Stack gap="md">
       {bar}
+      {edits.dialog}
       {(groups.data?.columns ?? []).map((c) => (
         <Disclosure
           key={c.id}

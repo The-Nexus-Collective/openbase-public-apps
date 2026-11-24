@@ -16,6 +16,43 @@ export function useTask(id: string | null) {
   return read
 }
 
+export function useDeleteTask(onDone?: (id: string) => void) {
+  const { t } = useT()
+  const remove = useAction(app, 'deleteTask')
+  const [asking, setAsking] = useState<{ id: string; key: string } | null>(null)
+  const dialog = (
+    <Dialog
+      open={asking !== null}
+      title={t('deleteTaskQuestion', { key: asking?.key ?? '' })}
+      description={t('deleteTaskText')}
+      size="sm"
+      onClose={() => setAsking(null)}
+      actions={
+        <>
+          <Button onPress={() => setAsking(null)}>{t('cancel')}</Button>
+          <Button
+            variant="danger"
+            loading={remove.loading}
+            onPress={() => {
+              const target = asking
+              if (!target) return
+              void attempt(remove.run({ id: target.id }), t).then((ok) => {
+                setAsking(null)
+                if (ok) onDone?.(target.id)
+              })
+            }}
+          >
+            {t('delete')}
+          </Button>
+        </>
+      }
+    >
+      {null}
+    </Dialog>
+  )
+  return { ask: (id: string, key: string) => setAsking({ id, key }), dialog }
+}
+
 export function TaskMenu({ detail, onGone, inToolbar }: { detail: TaskDetail; onGone?: () => void; inToolbar?: boolean }) {
   const { t } = useT()
   const me = useMe(app).user?.id
@@ -28,6 +65,7 @@ export function TaskMenu({ detail, onGone, inToolbar }: { detail: TaskDetail; on
   const navigate = useNavigate()
   const [history, setHistory] = useState(false)
   const [title, setTitle] = useState<string | null>(null)
+  const removal = useDeleteTask(() => onGone ? onGone() : navigate('/'))
   const { task, key } = detail
   const subscribed = !!me && (task.subscribers ?? []).includes(me)
   const others = (spaces.items as unknown as Space[]).filter((s) => s.id !== task.space)
@@ -40,7 +78,8 @@ export function TaskMenu({ detail, onGone, inToolbar }: { detail: TaskDetail; on
     { id: 'duplicate', label: t('makeCopy'), icon: 'copy' },
     { id: 'history', label: t('descriptionHistory'), icon: 'history' },
     ...(others.length && !task.parent && !detail.subtasks.length ? [{ id: 'move', label: t('moveToSpace'), icon: 'folder', items: others.map((s) => ({ id: `space:${s.id}`, label: s.name })) }] : []),
-    { id: 'archive', label: t(task.archived ? 'unarchive' : 'archive'), icon: 'archive' },
+    ...(task.archived || task.state === 'done' || task.state === 'cancelled' ? [{ id: 'archive', label: t(task.archived ? 'unarchive' : 'archive'), icon: 'archive' as const }] : []),
+    { id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' },
   ]
   const select = (id: string) => {
     if (id === 'subscribe') void attempt(subscribe.run({ id: task.id, on: !subscribed }), t)
@@ -48,12 +87,14 @@ export function TaskMenu({ detail, onGone, inToolbar }: { detail: TaskDetail; on
     else if (id.startsWith('space:')) void attempt(move.run({ id: task.id, space: id.slice(6) }), t)
     else if (id === 'history') setHistory(true)
     else if (id === 'rename') setTitle(task.title)
+    else if (id === 'delete') removal.ask(task.id, key)
     else if (id === 'duplicate') void copy.run({ id: task.id }).then((made) => navigate(`/tasks/${(made as { id: string }).id}`), (err: unknown) => void attempt(Promise.reject(err), t))
   }
   return (
     <>
       {inToolbar ? <Menu size="sm" icon="more" tooltip={t('task')} variant="ghost" items={items} onSelect={select} /> : <Menu icon="more" label={t('task')} variant="ghost" items={items} onSelect={select} />}
       <DescriptionHistory detail={detail} open={history} onClose={() => setHistory(false)} />
+      {removal.dialog}
       <Dialog
         open={title !== null}
         title={t('rename')}
@@ -101,13 +142,24 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
   const [showDetails, setShowDetails] = useState(true)
   const [showStructure, setShowStructure] = useState(true)
   const [editing, setEditing] = useState<string>()
-  const locked = !!space.archived
+  const locked = !!space.archived || !!task.archived
+  const restore = useAction(app, 'archiveTask')
   const set = (patch: Record<string, unknown>) => void attempt(update.run({ id: task.id, ...patch }), t)
   const doneStage = stages.find((s) => s.category === 'done')
   const todoStage = stages.find((s) => s.category === 'todo')
   return (
     <Stack gap="lg">
-      {locked ? <Banner tone="warning">{t('spaceArchived')}</Banner> : null}
+      {space.archived ? <Banner tone="warning">{t('spaceArchived')}</Banner> : null}
+      {task.archived && !space.archived ? (
+        <Stack direction="horizontal" gap="sm" align="center">
+          <Stack grow>
+            <Banner tone="info">{t('taskArchivedBanner')}</Banner>
+          </Stack>
+          <Button size="sm" icon="undo" loading={restore.loading} onPress={() => void attempt(restore.run({ id: task.id, archived: false }), t)}>
+            {t('restore')}
+          </Button>
+        </Stack>
+      ) : null}
       {locked ? null : (
         <>
           <Command label={t('assignToMe')} shortcut="i" icon="user" group={detail.key} disabled={!me || (task.assignees ?? []).includes(me)} onRun={() => me && set({ assignees: [...(task.assignees ?? []), me] })} />

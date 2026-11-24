@@ -290,7 +290,7 @@ describe('tasks', () => {
   it('[S16] the board leaves out the backlog, archived tasks and tasks closed more than 14 days ago', async () => {
     const s = await space(employee())
     await task(employee(), { space: s.id, title: 'Later', stage: stageNamed(s, 'Backlog').id })
-    const gone = await task(employee(), { space: s.id, title: 'Archived' })
+    const gone = await task(employee(), { space: s.id, title: 'Archived', stage: stageNamed(s, 'Done').id })
     const old = await task(employee(), { space: s.id, title: 'Old', stage: stageNamed(s, 'Done').id })
     await task(employee(), { space: s.id, title: 'Fresh', stage: stageNamed(s, 'Done').id })
     await task(employee(), { space: s.id, title: 'Open' })
@@ -305,7 +305,7 @@ describe('tasks', () => {
     expect(listed.tasks.map((x) => x.task.title).sort()).toEqual(['Fresh', 'Later', 'Old', 'Open'])
     expect(((await employee().action('listTasks', { space: s.id, archived: true })) as TaskList).tasks.map((x) => x.task.title)).toEqual(['Archived'])
     await employee().action('archiveTask', { id: gone.id, archived: false })
-    expect(titles((await employee().action('board', { space: s.id })) as Board, 'To do').sort()).toEqual(['Archived', 'Open'])
+    expect(titles((await employee().action('board', { space: s.id })) as Board, 'Done').sort()).toEqual(['Archived', 'Fresh', 'Old'])
     expect(old.task.closedAt).toBeTruthy()
   })
 
@@ -709,7 +709,7 @@ describe('cycles', () => {
     const s = await space(employee())
     const t = await task(employee(), { space: s.id, title: 'Draft', priority: 1 })
     await colleague().action('updateTask', { id: t.id, title: 'Final', priority: 4, assignees: [MEMBER] })
-    await employee().action('moveTask', { id: t.id, stage: stageNamed(s, 'In progress').id })
+    await employee().action('moveTask', { id: t.id, stage: stageNamed(s, 'Done').id })
     await employee().action('updateTask', { id: t.id, description: 'Why', clear: ['assignees'] })
     await employee().action('archiveTask', { id: t.id, archived: true })
     const { entries } = (await employee().action('taskActivity', { id: t.id })) as { entries: Activity[] }
@@ -718,7 +718,7 @@ describe('cycles', () => {
       [COLLEAGUE, 'title', 'Draft', 'Final'],
       [COLLEAGUE, 'assignees', null, TEST_PEOPLE.member.name],
       [COLLEAGUE, 'priority', '1', '4'],
-      [EMPLOYEE, 'stage', 'To do', 'In progress'],
+      [EMPLOYEE, 'stage', 'To do', 'Done'],
       [EMPLOYEE, 'description', null, null],
       [EMPLOYEE, 'assignees', TEST_PEOPLE.member.name, null],
       [EMPLOYEE, 'archived', null, 'true'],
@@ -965,6 +965,22 @@ describe('cycles', () => {
     expect((await colleague().collection('taskTemplates').list({ where: { space: s.id } })).length).toBe(1)
     await employee().action('removeTemplate', { id: made.id })
     expect(await employee().collection('taskTemplates').get(made.id)).toBeNull()
+  })
+
+  it('[S63] only done or cancelled tasks are archived, and a task is deleted with its comments and relations by who made it or an admin', async () => {
+    const s = await space(employee())
+    const open = await task(employee(), { space: s.id, title: 'Still open' })
+    expect(await failure(employee().action('archiveTask', { id: open.id, archived: true }))).toMatchObject({ code: 'conflict' })
+    const parent = await task(employee(), { space: s.id, title: 'Parent' })
+    const child = await task(employee(), { space: s.id, title: 'Child', parent: parent.id })
+    await employee().action('addComment', { task: parent.id, text: 'A note' })
+    await employee().action('relate', { task: parent.id, other: open.id, kind: 'blocks' })
+    expect(await failure(colleague().action('deleteTask', { id: parent.id }))).toMatchObject({ code: 'forbidden' })
+    await employee().action('deleteTask', { id: parent.id })
+    expect(await employee().collection('tasks').get(parent.id)).toBeNull()
+    expect((await employee().collection('comments').list({ where: { task: parent.id } })).length).toBe(0)
+    expect((await employee().collection('relations').list({ where: { other: open.id } })).length).toBe(0)
+    expect(((await employee().collection('tasks').get(child.id)) as unknown as Task).parent ?? null).toBeNull()
   })
 
   it('[S53] people react to tasks and comments, tasks are copied, earlier descriptions come back, and tasks export as CSV or JSON', async () => {

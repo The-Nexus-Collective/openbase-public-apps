@@ -312,6 +312,15 @@ export const drafts = defineCollection({
     stage: f.string({ maxLength: 64, label: 'Id of the stage it will start in' }),
     priority: f.number({ integer: true, min: 0, max: 4, label: '0 none, 1 low, 2 medium, 3 high, 4 urgent' }),
     due: f.string({ maxLength: 10, label: 'Due date, YYYY-MM-DD' }),
+    start: f.string({ maxLength: 10, label: 'Start date, YYYY-MM-DD' }),
+    assignees: f.people({ label: 'Who will do it' }),
+    labels: f.json({ label: 'Label ids' }),
+    cycle: f.string({ maxLength: 64, label: 'Id of its cycle' }),
+    modules: f.json({ label: 'Module ids' }),
+    estimate: f.string({ maxLength: 64, label: 'Id of its estimate value' }),
+    parent: f.string({ maxLength: 64, label: 'Id of the task it is a subtask of' }),
+    type: f.string({ maxLength: 64, label: 'Id of its work item type' }),
+    values: f.json({ label: 'Custom property values by property id' }),
   },
 })
 

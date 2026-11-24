@@ -948,11 +948,37 @@ const moveToSpace = defineAction(
 
 const archiveTask = defineAction(
   app,
-  { description: 'Archives a task, taking it off the board and the lists while search still finds it, or brings it back', effect: 'write', input: { id: f.string({ required: true }), archived: f.boolean({ required: true }) } },
+  { description: 'Archives a done or cancelled task, taking it off the board and the lists while search still finds it, or brings it back', effect: 'write', input: { id: f.string({ required: true }), archived: f.boolean({ required: true }) } },
   async (input, ctx) => {
     const task = await taskOf(ctx, input.id)
     await editable(ctx, task.space)
+    if (input.archived && task.state !== 'done' && task.state !== 'cancelled') throw conflict('Only done or cancelled tasks are archived')
     return ctx.db.collection('tasks').update(task.id, { archived: input.archived ? true : null }, { expectedVersion: task.version })
+  },
+)
+
+const DEPENDENTS = ['comments', 'attachments', 'links', 'reactions', 'aliases'] as const
+
+const deleteTask = defineAction(
+  app,
+  { description: 'Deletes a task for good with its comments, files, links, reactions and relations; its subtasks stay without a parent. For who created it and admins of the space', effect: 'write', input: { id: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const task = await taskOf(ctx, input.id)
+    const space = await editable(ctx, task.space)
+    if (task.author !== ctx.user.id) await requireSpaceAdmin(ctx, space)
+    for (const name of DEPENDENTS) {
+      for (;;) {
+        const rows = (await ctx.db.collection(name).list({ where: { task: task.id }, limit: 200 })) as unknown as Array<{ id: string }>
+        for (const r of rows) await ctx.db.collection(name).delete(r.id)
+        if (rows.length < 200) break
+      }
+    }
+    for (const where of [{ task: task.id }, { other: task.id }] as Where[]) {
+      for (const r of (await ctx.db.collection('relations').list({ where, limit: 500 })) as unknown as Array<{ id: string }>) await ctx.db.collection('relations').delete(r.id)
+    }
+    for (const sub of (await ctx.db.collection('tasks').list({ where: { parent: task.id }, limit: 500 })) as unknown as Task[]) await ctx.db.collection('tasks').update(sub.id, { parent: null })
+    await ctx.db.collection('tasks').delete(task.id)
+    return { deleted: true }
   },
 )
 
@@ -2250,6 +2276,7 @@ export default createWorker(app, {
     moveTask,
     moveToSpace,
     archiveTask,
+    deleteTask,
     subscribe,
     addComment,
     editComment,

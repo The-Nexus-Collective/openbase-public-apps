@@ -1,15 +1,15 @@
 import { useState } from 'react'
-import { useAction, useCollection, useMe } from '@openbase/app-sdk/react'
-import { Button, Dialog, EmptyState, Form, List, ListItem, Page, Select, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
+import { Badge, Button, Dialog, EmptyState, Form, List, ListItem, notify, Page, Properties, Property, RichTextField, Select, Stack, Switch, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { Draft, FieldValue, Space, Stage } from '../../shared/project'
+import { cycleStatus, type Cycle, type Draft, type FieldValue, type Label, type Module, type Space, type Stage, type TaskList } from '../../shared/project'
 import { useT } from '../i18n'
-import { attempt, priorityOptions, stageOptions } from '../project'
+import { attempt, estimateText, priorityOptions, stageOptions, useEstimates } from '../project'
 import { HomePage } from './home'
 import { useTemplates } from './templates'
-import { useTypes } from './types'
+import { TypeProperties, useTypes } from './types'
 
-export type NewTask = { title: string; description: string; stage: string; priority: string; due: string; type?: string; template?: string; labels?: string[]; assignees?: string[]; values?: Record<string, FieldValue>; draft?: string }
+export type NewTask = { title: string; description: string; stage: string; priority: string; due: string; start?: string; type?: string; template?: string; labels?: string[]; assignees?: string[]; values?: Record<string, FieldValue>; cycle?: string; modules?: string[]; estimate?: string; parent?: string; draft?: string }
 export const EMPTY_TASK: NewTask = { title: '', description: '', stage: '', priority: '', due: '' }
 
 function useDrafts() {
@@ -17,20 +17,32 @@ function useDrafts() {
   return { me, drafts: useCollection(app, 'drafts', me ? { where: { person: me }, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 200 } : { where: { person: '' }, limit: 1 }) }
 }
 
+function changed(v: NewTask): boolean {
+  return !!(v.title.trim() || v.description.trim() || v.stage || v.priority || v.due || v.start || v.type || v.labels?.length || v.assignees?.length || v.cycle || v.modules?.length || v.estimate || v.parent)
+}
+
 export function NewTaskDialog({ space, value, onChange, onClose, spaces, onSpace, onCreated }: { space: Space; value: NewTask | null; onChange: (v: NewTask) => void; onClose: () => void; spaces?: Space[]; onSpace?: (id: string) => void; onCreated?: (id: string) => void }) {
   const { t } = useT()
+  const navigate = useNavigate()
   const { me, drafts } = useDrafts()
-  const create = useAction(app, 'createTask')
+  const create = useAction<{ id: string; key: string }>(app, 'createTask')
   const stages = useCollection(app, 'stages', { where: { space: space.id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
+  const labels = useCollection(app, 'labels', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 }).items as unknown as Label[]
+  const cycles = (useCollection(app, 'cycles', { where: { space: space.cycles ? space.id : '', archived: null }, orderBy: { field: 'start', direction: 'desc' }, limit: 100 }).items as unknown as Cycle[]).filter((c) => cycleStatus(c) !== 'completed')
+  const modules = useCollection(app, 'modules', { where: { space: space.modules ? space.id : '', archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 100 }).items as unknown as Module[]
+  const estimates = useEstimates(space)
+  const parents = useReadAction<TaskList>(app, 'listTasks', value ? { space: space.id, topLevel: true, group: 'all', limit: 200 } : null, { collections: ['tasks'] }).data?.tasks ?? []
   const [saving, setSaving] = useState(false)
-  const { types } = useTypes(space.id)
+  const [more, setMore] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const { types, fieldsOf } = useTypes(space.id)
   const templates = useTemplates(space.id)
+  const v = value ?? EMPTY_TASK
   const fromTemplate = (id: string) => {
     const x = templates.find((tpl) => tpl.id === id)
     if (!x) return onChange({ ...EMPTY_TASK, ...(v.draft ? { draft: v.draft } : {}) })
     onChange({ ...v, template: x.id, title: x.title ?? v.title, description: x.description ?? '', priority: x.priority ? String(x.priority) : '', type: x.type ?? '', labels: x.labels ?? [], assignees: x.assignees ?? [], values: x.values ?? {} })
   }
-  const v = value ?? EMPTY_TASK
   const submit = () =>
     v.title.trim() &&
     void create
@@ -40,62 +52,161 @@ export function NewTaskDialog({ space, value, onChange, onClose, spaces, onSpace
         ...(v.description.trim() ? { description: v.description } : {}),
         ...(v.stage ? { stage: v.stage } : {}),
         ...(v.priority ? { priority: Number(v.priority) } : {}),
+        ...(v.start ? { start: v.start } : {}),
         ...(v.due ? { due: v.due } : {}),
         ...(v.type ? { type: v.type } : {}),
         ...(v.type && v.values && Object.keys(v.values).length ? { values: v.values } : {}),
         ...(v.labels?.length ? { labels: v.labels } : {}),
         ...(v.assignees?.length ? { assignees: v.assignees } : {}),
+        ...(v.cycle ? { cycle: v.cycle } : {}),
+        ...(v.modules?.length ? { modules: v.modules } : {}),
+        ...(v.estimate ? { estimate: v.estimate } : {}),
+        ...(v.parent ? { parent: v.parent } : {}),
       })
       .then(
         (made) => {
           if (v.draft) void drafts.remove(v.draft).catch(() => undefined)
-          if (onCreated && made) onCreated((made as { id: string }).id)
-          else onClose()
+          if (more) return onChange(EMPTY_TASK)
+          if (onCreated) return onCreated(made.id)
+          onClose()
+          void notify({ message: t('taskCreated', { key: made.key }), tone: 'success', action: t('open') }).then((r) => r === 'action' && navigate(`/tasks/${made.id}`))
         },
         (err: unknown) => void attempt(Promise.reject(err), t),
       )
   const saveDraft = () => {
     if (!me) return
-    const fields = { space: space.id, title: v.title, description: v.description || null, stage: v.stage || null, priority: v.priority ? Number(v.priority) : null, due: v.due || null }
+    const fields = {
+      space: space.id,
+      title: v.title,
+      description: v.description || null,
+      stage: v.stage || null,
+      priority: v.priority ? Number(v.priority) : null,
+      due: v.due || null,
+      start: v.start || null,
+      assignees: v.assignees?.length ? v.assignees : null,
+      labels: v.labels?.length ? v.labels : null,
+      cycle: v.cycle || null,
+      modules: v.modules?.length ? v.modules : null,
+      estimate: v.estimate || null,
+      parent: v.parent || null,
+      type: v.type || null,
+      values: v.type && v.values && Object.keys(v.values).length ? v.values : null,
+    }
     setSaving(true)
     void attempt(v.draft ? drafts.update(v.draft, fields) : drafts.insert({ person: me, ...fields }), t).then((ok) => {
       setSaving(false)
-      if (ok) onClose()
+      if (!ok) return
+      setAsking(false)
+      onClose()
+      void notify({ message: t('draftSaved'), tone: 'success' })
     })
   }
+  const discard = () => (changed(v) ? setAsking(true) : onClose())
+  const parent = parents.find((x) => x.task.id === v.parent)
+  const list = (x: string | string[]) => (Array.isArray(x) ? x : x ? [x] : [])
   return (
-    <Dialog
-      open={value !== null}
-      title={t('newTask')}
-      onClose={onClose}
-      actions={
-        <>
-          <Button onPress={onClose}>{t('cancel')}</Button>
-          <Button loading={saving} disabled={!v.title.trim() && !v.description.trim()} onPress={saveDraft}>
-            {t('saveDraft')}
-          </Button>
-          <Button variant="primary" loading={create.loading} disabled={!v.title.trim()} onPress={submit}>
-            {t('create')}
-          </Button>
-        </>
-      }
-    >
-      <Form onSubmit={submit}>
-        {spaces && onSpace ? <Select label={t('space')} value={space.id} options={spaces.map((s) => ({ value: s.id, label: s.name, icon: s.icon ?? 'folder' }))} onChange={onSpace} /> : null}
-        {templates.length ? <Select label={t('template')} value={v.template ?? ''} options={[{ value: '', label: t('blankTask') }, ...templates.map((x) => ({ value: x.id, label: x.name }))]} onChange={fromTemplate} /> : null}
-        <TextField label={t('title')} value={v.title} onChange={(title) => onChange({ ...v, title })} autoFocus required />
-        <TextField label={t('description')} value={v.description} onChange={(description) => onChange({ ...v, description })} multiline />
-        <Select label={t('stage')} value={v.stage} options={stageOptions(stages)} placeholder={stages.find((s) => s.category === 'todo')?.name} onChange={(stage) => onChange({ ...v, stage })} />
-        <Select label={t('priority')} value={v.priority} options={priorityOptions(t)} onChange={(priority) => onChange({ ...v, priority })} />
-        {types.length ? <Select label={t('type')} value={v.type ?? ''} options={[{ value: '', label: t('noType') }, ...types.map((x) => ({ value: x.id, label: x.name, icon: x.icon ?? undefined }))]} onChange={(type) => onChange({ ...v, type, values: {} })} /> : null}
-        {v.due ? <TextField label={t('due')} type="date" value={v.due} onChange={(due) => onChange({ ...v, due })} /> : null}
-      </Form>
-    </Dialog>
+    <>
+      <Dialog
+        open={value !== null && !asking}
+        title={v.draft ? t('editDraft') : t('newTask')}
+        size="lg"
+        dismissible={false}
+        header={parent ? <Badge>{`${t('parent')}: ${parent.key}`}</Badge> : undefined}
+        onClose={discard}
+        actions={
+          <>
+            <Switch label={t('createMore')} checked={more} onChange={setMore} />
+            <Button onPress={discard}>{t('discard')}</Button>
+            <Button variant="primary" loading={create.loading} disabled={!v.title.trim()} onPress={submit}>
+              {t('save')}
+            </Button>
+          </>
+        }
+      >
+        <Form onSubmit={submit}>
+          <Stack direction="horizontal" gap="sm" wrap>
+            {spaces && onSpace ? <Select label={t('space')} value={space.id} options={spaces.map((s) => ({ value: s.id, label: s.name, icon: s.icon ?? 'folder' }))} onChange={onSpace} /> : null}
+            {templates.length ? <Select label={t('template')} value={v.template ?? ''} options={[{ value: '', label: t('blankTask') }, ...templates.map((x) => ({ value: x.id, label: x.name }))]} onChange={fromTemplate} /> : null}
+            {types.length ? <Select label={t('type')} value={v.type ?? ''} options={[{ value: '', label: t('noType') }, ...types.map((x) => ({ value: x.id, label: x.name, icon: x.icon ?? undefined }))]} onChange={(type) => onChange({ ...v, type, values: {} })} /> : null}
+          </Stack>
+          <TextField label={t('title')} value={v.title} onChange={(title) => onChange({ ...v, title })} placeholder={t('title')} autoFocus required />
+          <RichTextField label={t('description')} value={v.description} onChange={(description) => onChange({ ...v, description })} placeholder={t('descriptionPlaceholder')} mentions minRows={4} />
+          <Properties layout="inline">
+            <Property label={t('stage')} icon="circle" type="select" value={v.stage || (stages.find((s) => s.category === 'todo')?.id ?? '')} options={stageOptions(stages)} onChange={(stage) => onChange({ ...v, stage: String(stage) })} />
+            <Property label={t('priority')} icon="chart" type="select" value={v.priority} options={priorityOptions(t)} onChange={(priority) => onChange({ ...v, priority: String(priority) })} />
+            <Property label={t('assignees')} icon="users" type="people" value={v.assignees ?? []} onChange={(x) => onChange({ ...v, assignees: list(x) })} />
+            <Property label={t('labels')} icon="tag" type="multi-select" value={v.labels ?? []} options={labels.map((l) => ({ value: l.id, label: l.name, color: l.color ?? undefined }))} onChange={(x) => onChange({ ...v, labels: list(x) })} />
+            <Property label={t('start')} icon="calendar" type="date" value={v.start ?? ''} onChange={(start) => onChange({ ...v, start: String(start) })} />
+            <Property label={t('due')} icon="clock" type="date" value={v.due} onChange={(due) => onChange({ ...v, due: String(due) })} />
+            {space.cycles ? <Property label={t('cycle')} icon="refresh" type="select" value={v.cycle ?? ''} options={[{ value: '', label: t('noCycle') }, ...cycles.map((c) => ({ value: c.id, label: c.name }))]} onChange={(cycle) => onChange({ ...v, cycle: String(cycle) })} /> : null}
+            {space.modules ? <Property label={t('modules')} icon="layers" type="multi-select" value={v.modules ?? []} options={modules.map((m) => ({ value: m.id, label: m.name }))} onChange={(x) => onChange({ ...v, modules: list(x) })} /> : null}
+            {space.estimates ? <Property label={t('estimate')} icon="hash" type="select" value={v.estimate ?? ''} options={[{ value: '', label: t('none') }, ...estimates.map((e) => ({ value: e.id, label: estimateText(e, t)! }))]} onChange={(estimate) => onChange({ ...v, estimate: String(estimate) })} /> : null}
+            <Property label={t('parent')} icon="arrow-left" type="select" value={v.parent ?? ''} options={[{ value: '', label: t('noParent') }, ...parents.map((x) => ({ value: x.task.id, label: `${x.key} ${x.task.title}` }))]} onChange={(p) => onChange({ ...v, parent: String(p) })} />
+          </Properties>
+          {fieldsOf(v.type).length ? (
+            <Properties>
+              <TypeProperties
+                fields={fieldsOf(v.type)}
+                values={v.values ?? {}}
+                readOnly={false}
+                onChange={(id, value) => {
+                  const values = { ...(v.values ?? {}) }
+                  if (value === null) delete values[id]
+                  else values[id] = value
+                  onChange({ ...v, values })
+                }}
+              />
+            </Properties>
+          ) : null}
+        </Form>
+      </Dialog>
+      <Dialog
+        open={asking}
+        title={t('saveDraftQuestion')}
+        description={t('saveDraftQuestionText')}
+        size="sm"
+        onClose={() => setAsking(false)}
+        actions={
+          <>
+            <Button
+              onPress={() => {
+                setAsking(false)
+                onClose()
+              }}
+            >
+              {t('discard')}
+            </Button>
+            <Button onPress={() => setAsking(false)}>{t('cancel')}</Button>
+            <Button variant="primary" loading={saving} onPress={saveDraft}>
+              {t('saveToDrafts')}
+            </Button>
+          </>
+        }
+      >
+        {null}
+      </Dialog>
+    </>
   )
 }
 
 function fromDraft(d: Draft): NewTask {
-  return { title: d.title ?? '', description: d.description ?? '', stage: d.stage ?? '', priority: d.priority ? String(d.priority) : '', due: d.due ?? '', draft: d.id }
+  return {
+    title: d.title ?? '',
+    description: d.description ?? '',
+    stage: d.stage ?? '',
+    priority: d.priority ? String(d.priority) : '',
+    due: d.due ?? '',
+    start: d.start ?? '',
+    assignees: d.assignees ?? [],
+    labels: d.labels ?? [],
+    cycle: d.cycle ?? '',
+    modules: d.modules ?? [],
+    estimate: d.estimate ?? '',
+    parent: d.parent ?? '',
+    type: d.type ?? '',
+    values: d.values ?? {},
+    draft: d.id,
+  }
 }
 
 export function DraftsPage() {
