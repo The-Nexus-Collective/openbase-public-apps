@@ -4,6 +4,7 @@ import SwiftUI
 
 final class CredentialProviderViewController: ASCredentialProviderViewController {
     private var model: FillModel?
+    private var sizing: NSKeyValueObservation?
 
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 300))
@@ -51,12 +52,22 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     private func start(_ request: FillRequest, want: Want) {
         let model = FillModel(request: request, want: want, finish: { [weak self] outcome in self?.finish(outcome) })
         self.model = model
-        let hosting = NSHostingView(rootView: FillView(model: model))
-        hosting.frame = view.bounds
-        hosting.autoresizingMask = [.width, .height]
+        let hosting = NSHostingController(rootView: FillView(model: model))
+        hosting.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
+        children.forEach { $0.removeFromParent() }
         view.subviews.forEach { $0.removeFromSuperview() }
-        view.addSubview(hosting)
-        preferredContentSize = hosting.fittingSize
+        addChild(hosting)
+        hosting.view.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(hosting.view)
+        NSLayoutConstraint.activate([
+            hosting.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            hosting.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            hosting.view.topAnchor.constraint(equalTo: view.topAnchor),
+            hosting.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        sizing = hosting.observe(\.preferredContentSize, options: [.initial, .new]) { [weak self] hosting, _ in
+            self?.preferredContentSize = hosting.preferredContentSize
+        }
         model.begin()
     }
 
@@ -75,6 +86,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         case .missing:
             cancel(.credentialIdentityNotFound)
         }
+        sizing = nil
         model = nil
     }
 
