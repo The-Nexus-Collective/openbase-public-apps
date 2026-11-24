@@ -32,13 +32,14 @@ export function IntakePage({ params }: { params: Record<string, string> }) {
   return (
     <Page
       width="full"
+      bar
       title={t('intake')}
       subtitle={space?.name}
       breadcrumbs={space ? [{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }] : undefined}
       views={INTAKE_STATUSES.map((s) => ({ value: s, label: t(STATUS_KEYS[s]) }))}
       view={status}
       onViewChange={(v) => setStatus(v as IntakeStatus)}
-      actions={locked ? null : <Button variant="primary" icon="add" onPress={() => setAsking({ title: '', description: '' })}>{t('sendRequest')}</Button>}
+      actions={locked ? null : <Button size="sm" variant="primary" icon="add" onPress={() => setAsking({ title: '', description: '' })}>{t('sendRequest')}</Button>}
     >
       {!data.loading && !data.data?.tasks.length ? <EmptyState icon="check" title={t('noRequests')} description={t('noRequestsText')} /> : null}
       <List>

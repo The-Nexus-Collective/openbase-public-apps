@@ -70,13 +70,14 @@ export function ModulesPage({ params }: { params: Record<string, string> }) {
   return (
     <Page
       width="full"
+      bar
       title={t('modules')}
       subtitle={space?.name}
       breadcrumbs={space ? [{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }] : undefined}
       views={[{ value: 'open', label: t('active') }, { value: 'archived', label: t('archivedTasks') }]}
       view={archived ? 'archived' : 'open'}
       onViewChange={(v) => setArchived(v === 'archived')}
-      actions={space && !space.archived ? <Button variant="primary" icon="add" onPress={() => setDraft(EMPTY)}>{t('newModule')}</Button> : null}
+      actions={space && !space.archived ? <Button size="sm" variant="primary" icon="add" onPress={() => setDraft(EMPTY)}>{t('newModule')}</Button> : null}
     >
       {!data.loading && !data.data?.modules.length ? <EmptyState icon="layout" title={t('noModules')} description={t('noModulesText')} /> : null}
       <List>
@@ -116,6 +117,7 @@ export function ModulePage({ params }: { params: Record<string, string> }) {
   return (
     <Page
       width="full"
+      bar
       title={m.name}
       subtitle={d.space.name}
       breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: d.space.name, path: `/spaces/${d.space.id}` }, { label: t('modules'), path: `/spaces/${d.space.id}/modules` }]}
@@ -123,8 +125,9 @@ export function ModulePage({ params }: { params: Record<string, string> }) {
       actions={
         locked ? null : (
           <Menu
+            size="sm"
             icon="more"
-            label={t('module')}
+            tooltip={t('module')}
             variant="ghost"
             items={[
               { id: 'edit', label: t('edit'), icon: 'edit' },

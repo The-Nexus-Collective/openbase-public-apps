@@ -65,6 +65,7 @@ export function CyclesPage({ params }: { params: Record<string, string> }) {
   return (
     <Page
       width="full"
+      bar
       title={t('cycles')}
       subtitle={space.name}
       breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }]}
@@ -74,7 +75,7 @@ export function CyclesPage({ params }: { params: Record<string, string> }) {
       view={tab}
       onViewChange={(v) => setTab(v as Tab)}
       actions={
-        <Button variant="primary" icon="add" disabled={!space.cycles || !!space.archived} onPress={() => setDraft({ name: '', description: '', start: '', end: '' })}>
+        <Button size="sm" variant="primary" icon="add" disabled={!space.cycles || !!space.archived} onPress={() => setDraft({ name: '', description: '', start: '', end: '' })}>
           {t('newCycle')}
         </Button>
       }
@@ -212,6 +213,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
   return (
     <Page
       width="full"
+      bar
       title={cycle.name}
       subtitle={`${space.name} · ${dates(cycle, t)}`}
       breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }, { label: t('cycles'), path: `/spaces/${space.id}/cycles` }]}
@@ -219,14 +221,16 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
       onRefresh={detail.refresh}
       actions={
         <>
+          <Text size="sm" tone="muted">{dates(cycle, t)}</Text>
           <Badge tone={STATUS_TONES[status]}>{t(STATUS_KEYS[status])}</Badge>
-          {status === 'upcoming' && !locked ? <Button loading={start.loading} onPress={() => void attempt(start.run({ id: cycle.id }), t)}>{t('startNow')}</Button> : null}
-          {status === 'active' && !locked ? <Button variant="primary" onPress={() => setCompleting(true)}>{t('completeCycle')}</Button> : null}
-          {status === 'completed' && !cycle.transferred && data.open > 0 && !locked ? <Button onPress={() => setMoving('')}>{t('transferTasks')}</Button> : null}
+          {status === 'upcoming' && !locked ? <Button size="sm" loading={start.loading} onPress={() => void attempt(start.run({ id: cycle.id }), t)}>{t('startNow')}</Button> : null}
+          {status === 'active' && !locked ? <Button size="sm" variant="primary" onPress={() => setCompleting(true)}>{t('completeCycle')}</Button> : null}
+          {status === 'completed' && !cycle.transferred && data.open > 0 && !locked ? <Button size="sm" onPress={() => setMoving('')}>{t('transferTasks')}</Button> : null}
           {menu.length ? (
             <Menu
+              size="sm"
               icon="more"
-              label={t('cycle')}
+              tooltip={t('cycle')}
               variant="ghost"
               items={menu}
               onSelect={(a) =>
