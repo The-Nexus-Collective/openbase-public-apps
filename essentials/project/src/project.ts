@@ -33,10 +33,10 @@ export function priorityOptions(t: T): SelectOption[] {
 export function priorityLevels(t: T): NonNullable<TableColumn['levels']> {
   return {
     '4': { bars: 3, tone: 'danger', label: t('urgent'), alert: true },
-    '3': { bars: 2, tone: 'warning', label: t('high') },
-    '2': { bars: 1, label: t('medium') },
-    '1': { bars: 0, label: t('low') },
-    '0': { bars: 0, label: '' },
+    '3': { bars: 3, tone: 'warning', label: t('high') },
+    '2': { bars: 2, label: t('medium') },
+    '1': { bars: 1, label: t('low') },
+    '0': { bars: 0, label: t('none') },
   }
 }
 
