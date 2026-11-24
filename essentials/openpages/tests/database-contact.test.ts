@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { as } from './helpers'
+import { as, settle } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; type: string; slot: string }
@@ -34,7 +34,7 @@ describe('email and phone properties', () => {
 })
 
 describe('changing a property type', () => {
-  it('turns text, email and phone into each other with their values, and refuses the rest', async () => {
+  it('turns text, email and phone into each other with their values, and refuses types that do not convert', async () => {
     const { own } = await employee.action<{ own: string }>('enter', {})
     const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Contacts' })).id
     const contact = await employee.action<Property>('addProperty', { database: db, name: 'Contact', type: 'text' })
@@ -49,7 +49,7 @@ describe('changing a property type', () => {
     await expect(employee.action('setCell', { row, property: contact.id, value: 'no address' })).rejects.toMatchObject({ status: 422 })
 
     expect(await employee.action<Property>('changeProperty', { database: db, property: contact.id, type: 'phone' })).toMatchObject({ type: 'phone' })
-    await expect(employee.action('changeProperty', { database: db, property: size.id, type: 'text' })).rejects.toMatchObject({ status: 409 })
+    await expect(employee.action('changeProperty', { database: db, property: size.id, type: 'person' })).rejects.toThrow()
   })
 })
 
@@ -61,5 +61,51 @@ describe('a new database', () => {
     const props = async (db: string) => (await employee.action<{ properties: Property[] }>('queryView', { database: db })).properties
     expect((await props(tagged)).map((p) => [p.type, (p as Property & { name: string }).name])).toEqual([['multi', 'Tags']])
     expect(await props(bare)).toEqual([])
+  })
+})
+
+describe('changing a property into another kind of type', () => {
+  it('moves every value into the new type in steps, refuses edits meanwhile, and makes options from the text', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Inventory' })).id
+    const count = await employee.action<Property>('addProperty', { database: db, name: 'Count', type: 'text' })
+    const kind = await employee.action<Property>('addProperty', { database: db, name: 'Kind', type: 'text' })
+    const rows: string[] = []
+    for (let i = 0; i < 20; i++) {
+      const row = (await employee.action<Made>('addRow', { database: db, title: `Item ${i}` })).id
+      rows.push(row)
+      await employee.action('setCells', { row, values: { [count.id]: i === 3 ? 'several' : String(i), [kind.id]: i % 2 ? 'Tool' : 'Part' } })
+    }
+
+    const [view] = (await employee.action<{ views: { id: string }[] }>('queryView', { database: db })).views
+    await employee.action('updateView', { view: view!.id, filters: [{ property: count.id, op: 'contains', value: '1' }] })
+    const pending = await employee.action<Property>('changeProperty', { database: db, property: count.id, type: 'number' })
+    expect(pending.type).toBe('text')
+    await expect(employee.action('setCell', { row: rows[0], property: count.id, value: '7' })).rejects.toMatchObject({ status: 409 })
+    await settle()
+
+    const values = async () => (await employee.action<{ rows: Row[]; properties: (Property & { options?: { label: string }[] })[] }>('queryView', { database: db }))
+    const after = await values()
+    const counted = after.properties.find((p) => p.id === count.id)!
+    expect(counted.type).toBe('number')
+    expect(counted.slot).toMatch(/^number\d+$/)
+    const byTitle = new Map(after.rows.map((r) => [r.id, r.values[count.id]]))
+    expect(byTitle.get(rows[5]!)).toBe(5)
+    expect(byTitle.get(rows[3]!)).toBeNull()
+    await employee.action('setCell', { row: rows[0], property: count.id, value: 7 })
+    expect((await employee.action<{ rows: Row[] }>('queryView', { database: db, view: view!.id })).rows).toHaveLength(20)
+
+    await employee.action('changeProperty', { database: db, property: kind.id, type: 'select' })
+    await settle()
+    const kinds = (await values()).properties.find((p) => p.id === kind.id)!
+    expect(kinds.type).toBe('select')
+    expect(kinds.options!.map((o) => o.label).sort()).toEqual(['Part', 'Tool'])
+
+    await employee.action('changeProperty', { database: db, property: kind.id, type: 'multi' })
+    await expect(employee.action('changeProperty', { database: db, property: kind.id, options: [] })).rejects.toMatchObject({ status: 409 })
+    await settle()
+    const multi = (await values()).properties.find((p) => p.id === kind.id)!
+    expect(multi.type).toBe('multi')
+    expect(multi.options!.map((o) => o.label).sort()).toEqual(['Part', 'Tool'])
   })
 })

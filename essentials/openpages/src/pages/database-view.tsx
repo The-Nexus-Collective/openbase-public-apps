@@ -35,7 +35,7 @@ import {
   type PageView,
   type TimelineRow,
 } from '@openbase/app-sdk/ui'
-import app, { TEXTLIKE_TYPES, type DatabaseProperty, type PropertyType, type SelectChoice, type ViewFilter, type ViewLayout } from '../../openbase.app'
+import app, { CONVERTIBLE_TYPES, TEXTLIKE_TYPES, type DatabaseProperty, type PropertyType, type SelectChoice, type ViewFilter, type ViewLayout } from '../../openbase.app'
 import type { QueryViewResult, RowResult, TreeResult } from '../../server/index'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
@@ -366,7 +366,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   ]
   const columnMenu = (p: DatabaseProperty): MenuEntry[] =>
     writable
-      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(p.type === 'select' || p.type === 'multi' ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(TEXTLIKE_TYPES.includes(p.type as (typeof TEXTLIKE_TYPES)[number]) ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...sortEntries, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
+      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(p.type === 'select' || p.type === 'multi' ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(CONVERTIBLE_TYPES.includes(p.type as (typeof CONVERTIBLE_TYPES)[number]) ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...sortEntries, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
       : sortEntries
   const placed = [{ key: 'title', label: t.title, sortable: true, menu: sortEntries } as TableColumn, ...shown.map((p) => ({ ...column(p, writable), menu: columnMenu(p) }))]
   const onColumnMenu = ({ key, id }: { key: string; id: string }) => {
@@ -876,7 +876,10 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
           </>
         }
       >
-        <Select label={t.propertyType} value={retyping?.type ?? 'text'} options={TEXTLIKE_TYPES.map((type) => ({ value: type, label: typeLabel(t, type) }))} onChange={(type) => retyping && setRetyping({ ...retyping, type: type as PropertyType })} />
+        <Stack gap="sm">
+          <Select label={t.propertyType} value={retyping?.type ?? 'text'} options={CONVERTIBLE_TYPES.map((type) => ({ value: type, label: typeLabel(t, type) }))} onChange={(type) => retyping && setRetyping({ ...retyping, type: type as PropertyType })} />
+          {retyping && !(TEXTLIKE_TYPES.includes(retyping.type as (typeof TEXTLIKE_TYPES)[number]) && TEXTLIKE_TYPES.includes((properties.find((p) => p.id === retyping.id)?.type ?? 'text') as (typeof TEXTLIKE_TYPES)[number])) ? <Text tone="muted">{t.changeTypeDrops}</Text> : null}
+        </Stack>
       </Dialog>
 
       <Dialog

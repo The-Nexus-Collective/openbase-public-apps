@@ -1,6 +1,6 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
-import app, { PROPERTY_TYPES, SPACE_ACCESS, TEXTLIKE_TYPES, VIEW_TYPES } from '../openbase.app'
+import app, { CONVERTIBLE_TYPES, PROPERTY_TYPES, SPACE_ACCESS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
   assetsOf,
@@ -35,7 +35,7 @@ import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, template
 import { syncedOf } from './synced'
 import { exportTree } from './exporting'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
-import { addProperty, addRow, continueClearing, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
+import { addProperty, addRow, continueClearing, continueConversion, type Conversion, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
 import { searchPages } from './search'
 import { stripComments } from './wiki'
 import { readEnvelope } from './content'
@@ -691,7 +691,7 @@ const addPropertyAction = defineAction(
 const changePropertyAction = defineAction(
   app,
   {
-    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }]; an option left out is taken off every row), its number format (null takes it away), its `formula` or its `rollup`, or its `type` among text, email and phone (they keep their values). Renaming a property rewrites the formulas that name it. Only someone who may change the database does.',
+    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }]; an option left out is taken off every row), its number format (null takes it away), its `formula` or its `rollup`, or its `type` among text, number, date, select, multi, checkbox, url, email and phone: text, email and phone keep their values at once; other changes move every value into the new type, dropping what does not fit, in steps for a large database, and the property refuses edits until done. Renaming a property rewrites the formulas that name it. Only someone who may change the database does.',
     effect: 'write',
     input: {
       database: f.ref('pages', { required: true }),
@@ -701,7 +701,7 @@ const changePropertyAction = defineAction(
       format: f.enum(NUMBER_FORMATS),
       formula: f.string({ maxLength: 1_000 }),
       rollup: f.json(),
-      type: f.enum(TEXTLIKE_TYPES),
+      type: f.enum(CONVERTIBLE_TYPES),
     },
   },
   async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format, formula: input.formula ?? null, rollup: input.rollup ?? null, type: input.type ?? null }),
@@ -1331,12 +1331,13 @@ const extractContent = defineTrigger(
 
 const continueWork = defineTrigger(
   app,
-  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring the pages and rows below a page, and emptying the values of a deleted property or option' },
+  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring the pages and rows below a page, and emptying the values of a deleted property or option, and moving the values of a property into its new type' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = event.data as { cascade?: Cascade; clearing?: Clearing } | null
+    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion } | null
     if (data?.cascade) await cascade(ctx, data.cascade)
     else if (data?.clearing) await continueClearing(ctx, data.clearing)
+    else if (data?.converting) await continueConversion(ctx, data.converting)
   },
 )
 

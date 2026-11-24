@@ -1,10 +1,11 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
-import { ROLLUP_AGGREGATES, SLOTS, TEXTLIKE_TYPES, type Rollup, type StoredType, type ViewLayout, type cells, type relationCells, type DatabaseProperty, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
+import { ROLLUP_AGGREGATES, SLOTS, TEXTLIKE_TYPES, type Rollup, type StoredType, type ViewLayout, type cells, type relationCells, type Converting, type DatabaseProperty, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
 import { fillBlocks, fillPlain, fillTitle, type Variables } from './templates'
+import { CONVERTIBLE, converted } from './convert'
 import { checkFormula, COMPUTED_MAX, computeRows, isCellError, isComputed, renameInFormula, ROLLUP_LINKS, ROLLUP_TARGETS, rollupFits, type CellError, type Linked } from './computed'
 import { FormulaError } from './formula'
 
@@ -38,12 +39,13 @@ const invalid = (message: string, issues: string[] = []) => new OpenBaseError(42
 const newId = (prefix: string) => `${prefix}${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`
 
 export function schemaOf(page: { schema?: unknown } | null | undefined): DatabaseSchema {
-  const raw = (page?.schema ?? null) as { properties?: unknown; clearing?: unknown; defaultTemplate?: unknown } | null
+  const raw = (page?.schema ?? null) as { properties?: unknown; clearing?: unknown; defaultTemplate?: unknown; converting?: unknown } | null
   const list = Array.isArray(raw?.properties) ? raw.properties : []
   return {
     properties: list.filter((p): p is DatabaseProperty => !!p && typeof p === 'object' && typeof (p as DatabaseProperty).id === 'string' && typeof (p as DatabaseProperty).slot === 'string'),
     clearing: Array.isArray(raw?.clearing) ? raw.clearing.filter((s): s is string => typeof s === 'string') : [],
     ...(typeof raw?.defaultTemplate === 'string' ? { defaultTemplate: raw.defaultTemplate } : {}),
+    ...(Array.isArray(raw?.converting) && raw.converting.length ? { converting: raw.converting.filter((c): c is Converting => !!c && typeof c === 'object' && typeof (c as Converting).property === 'string' && typeof (c as Converting).slot === 'string') } : {}),
   }
 }
 
@@ -90,7 +92,7 @@ const slotOf = (type: StoredType) => new RegExp(`^${familyOf(type)}\\d+$`)
 
 function freeSlot(schema: DatabaseSchema, type: StoredType): string | null {
   const family = familyOf(type)
-  const used = new Set([...schema.properties.map((p) => p.slot), ...(schema.clearing ?? [])])
+  const used = new Set([...schema.properties.map((p) => p.slot), ...(schema.clearing ?? []), ...(schema.converting ?? []).map((c) => c.slot)])
   for (let i = 1; i <= SLOTS[family]; i++) if (!used.has(`${family}${i}`)) return `${family}${i}`
   return null
 }
@@ -280,6 +282,13 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
 
 export async function changeProperty(ctx: Ctx, input: { database: string; property: string; name?: string | null; options?: unknown; format?: DatabaseProperty['format'] | null; type?: PropertyType | null } & ComputedInput): Promise<DatabaseProperty> {
   let gone: string[] = []
+  const { schema: was } = await changeableDatabase(ctx, input.database)
+  const current = property(was, input.property)
+  if ((input.options !== undefined && input.options !== null) || input.type) requireSettled(was, current)
+  if (input.type && input.type !== current.type && !(TEXTLIKE.has(current.type) && TEXTLIKE.has(input.type))) {
+    const renamed = input.name ? await changeProperty(ctx, { database: input.database, property: input.property, name: input.name }) : current
+    return startConversion(ctx, input.database, renamed, input.type)
+  }
   if (input.name) requireFreeName(input.name)
   const { schema: first } = await changeableDatabase(ctx, input.database)
   const kind = property(first, input.property).type
@@ -299,10 +308,7 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
     if (input.formula !== undefined && input.formula !== null && before.type === 'formula') next.formula = formulaOf({ ...schema, properties: others }, next, input.formula)
     if (rollup && before.type === 'rollup') next.rollup = rollup
     if (input.options !== undefined && input.options !== null && (before.type === 'select' || before.type === 'multi')) next.options = cleanOptions(input.options, before.options ?? [])
-    if (input.type && input.type !== before.type) {
-      if (!TEXTLIKE.has(before.type) || !TEXTLIKE.has(input.type)) throw refused('type_change', 'Only Text, Email and Phone change into each other')
-      next.type = input.type
-    }
+    if (input.type && input.type !== before.type && TEXTLIKE.has(before.type) && TEXTLIKE.has(input.type)) next.type = input.type
     if (input.format !== undefined && before.type === 'number') {
       if (input.format) next.format = input.format
       else delete next.format
@@ -314,10 +320,127 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
   return next
 }
 
+const STALE_MS = 15 * 60_000
+const live = (c: Converting) => !c.touched || Date.now() - Date.parse(c.touched) < STALE_MS
+const isConverting = (schema: DatabaseSchema, id: string) => (schema.converting ?? []).some((c) => c.property === id && live(c))
+const requireSettled = (schema: DatabaseSchema, prop: DatabaseProperty) => {
+  if (isConverting(schema, prop.id)) throw refused('converting', `${prop.name} is changing its type; try again in a moment`)
+}
+
+async function startConversion(ctx: Ctx, database: string, prop: DatabaseProperty, type: PropertyType): Promise<DatabaseProperty> {
+  if (!CONVERTIBLE.has(prop.type) || !CONVERTIBLE.has(type)) throw refused('type_change', 'This property cannot change into that type')
+  const target = type as StoredType
+  for (let i = 0; i < SCHEMA_TRIES; i++) {
+    const { page, schema } = await changeableDatabase(ctx, database)
+    if (isConverting(schema, prop.id)) throw refused('converting', `${prop.name} is already changing its type`)
+    const stale = (schema.converting ?? []).filter((c) => c.property === prop.id).map((c) => c.slot)
+    const slot = freeSlot(schema, target)
+    if (!slot) throw refused('no_free_slot', `A database has at most ${SLOTS[familyOf(target)]} properties of this kind`)
+    if (!(await clearSlot(ctx, page.id, slot, stepBudget(ctx)))) throw refused('busy', 'The property slot is still being emptied; try again in a moment')
+    const keep = (prop.type === 'select' || prop.type === 'multi') && (type === 'select' || type === 'multi') ? (prop.options ?? []) : []
+    const started = await withSchema(ctx, page.id, ({ schema }) => {
+      if (schema.properties.some((p) => p.slot === slot) || (schema.clearing ?? []).includes(slot) || (schema.converting ?? []).some((c) => c.slot === slot)) return { schema, result: false }
+      return { schema: { ...schema, clearing: [...(schema.clearing ?? []), ...stale], converting: [...(schema.converting ?? []).filter((c) => c.property !== prop.id), { property: prop.id, type, slot, options: keep, after: null, seen: [], touched: new Date().toISOString() }] }, result: true }
+    })
+    if (started) {
+      await continueConversion(ctx, { database: page.id, property: prop.id })
+      return property((await databaseById(ctx, page.id)).schema, prop.id)
+    }
+  }
+  throw refused('busy', 'The database changed at the same time; try again')
+}
+
+export type Conversion = { database: string; property: string }
+
+export async function continueConversion(ctx: Ctx, work: Conversion, step: Step = stepBudget(ctx)): Promise<boolean> {
+  const db = await ctx.db.collection('pages').get(work.database)
+  if (!db || db.kind !== 'database') return true
+  const schema = schemaOf(db)
+  const conv = (schema.converting ?? []).find((c) => c.property === work.property)
+  const prop = schema.properties.find((p) => p.id === work.property)
+  if (!conv || !prop) return true
+  const options = [...conv.options]
+  const addOption = (label: string): string | null => {
+    const found = options.find((o) => o.label.toLowerCase() === label.toLowerCase())
+    if (found) return found.id
+    if (options.length >= OPTIONS_MAX) return null
+    const made = { id: newId('o'), label, color: COLORS[options.length % COLORS.length] ?? null }
+    options.push(made)
+    return made.id
+  }
+  const target = { type: conv.type, slot: conv.slot, options }
+  const col = ctx.db.collection('cells')
+  let after = conv.after
+  let seen = conv.seen
+  let done = false
+  outer: for (;;) {
+    const limit = Math.min(ROWS_PAGE + seen.length, 2_000)
+    const batch = await col.list({ where: { database: db.id, ...(after ? { createdAt: { gte: after } } : {}) } as never, orderBy: { field: 'createdAt', direction: 'asc' }, limit })
+    const fresh = batch.filter((c) => !(c.createdAt === after && seen.includes(c.id)))
+    for (const cell of fresh) {
+      const write = converted(prop, cell as unknown as Record<string, unknown>, target, addOption)
+      if (write) await col.update(cell.id, write as never)
+      seen = cell.createdAt === after ? [...seen, cell.id] : [cell.id]
+      after = cell.createdAt
+      if (write && !spend(step)) break outer
+    }
+    if (batch.length < limit || (!fresh.length && limit >= 2_000)) {
+      done = true
+      break
+    }
+  }
+  if (!done) {
+    await withSchema(ctx, db.id, ({ schema }) => ({ schema: { ...schema, converting: (schema.converting ?? []).map((c) => (c.property === prop.id ? { ...c, after, seen, options, touched: new Date().toISOString() } : c)) }, result: null }))
+    await continueLater(ctx, `convert:${db.id}:${prop.id}`, { converting: work })
+    return false
+  }
+  await withSchema(ctx, db.id, ({ schema }) => {
+    const before = schema.properties.find((p) => p.id === prop.id)
+    if (!before) return { schema: { ...schema, converting: (schema.converting ?? []).filter((c) => c.property !== prop.id) }, result: null }
+    const next: DatabaseProperty = { id: before.id, name: before.name, type: conv.type, slot: conv.slot }
+    if (conv.type === 'select' || conv.type === 'multi') next.options = options
+    return {
+      schema: {
+        ...schema,
+        properties: schema.properties.map((p) => (p.id === prop.id ? next : p)),
+        clearing: [...(schema.clearing ?? []), before.slot],
+        converting: (schema.converting ?? []).filter((c) => c.property !== prop.id),
+      },
+      result: null,
+    }
+  })
+  await fitViews(ctx, db.id, prop.id, conv.type)
+  await continueClearing(ctx, { database: db.id }, step)
+  return true
+}
+
+async function fitViews(ctx: Ctx, database: string, property: string, type: PropertyType): Promise<void> {
+  const left = (await databaseById(ctx, database)).schema.properties
+  for (const view of await ctx.db.collection('views').list({ where: { database }, limit: 100 })) {
+    const filters = (view.query?.filters ?? []).filter((f) => f.property !== property)
+    const groupBy = view.groupBy === property && !GROUPABLE.includes(type) ? null : (view.groupBy ?? null)
+    const keptEnd = view.endBy === property && type !== 'date' ? null : (view.endBy ?? null)
+    const dateBy = view.dateBy === property && type !== 'date' ? (left.find((p) => p.type === 'date' && p.id !== keptEnd)?.id ?? null) : (view.dateBy ?? null)
+    const endBy = dateBy === null ? null : keptEnd
+    if (filters.length !== (view.query?.filters ?? []).length || groupBy !== (view.groupBy ?? null) || dateBy !== (view.dateBy ?? null) || endBy !== (view.endBy ?? null)) {
+      await ctx.db.collection('views').update(view.id, { query: { filters, sorts: view.query?.sorts ?? [] }, groupBy, dateBy, endBy })
+    }
+  }
+}
+
 export async function deleteProperty(ctx: Ctx, input: { database: string; property: string }): Promise<{ deleted: string }> {
   const gone = await withSchema(ctx, input.database, ({ schema }) => {
     const gone = property(schema, input.property)
-    return { schema: { ...schema, properties: schema.properties.filter((p) => p.id !== gone.id), clearing: isComputed(gone) || !gone.slot ? (schema.clearing ?? []) : [...(schema.clearing ?? []), gone.slot] }, result: gone }
+    const half = (schema.converting ?? []).filter((c) => c.property === gone.id).map((c) => c.slot)
+    return {
+      schema: {
+        ...schema,
+        properties: schema.properties.filter((p) => p.id !== gone.id),
+        clearing: [...(schema.clearing ?? []), ...(isComputed(gone) || !gone.slot ? [] : [gone.slot]), ...half],
+        converting: (schema.converting ?? []).filter((c) => c.property !== gone.id),
+      },
+      result: gone,
+    }
   })
   const left = (await databaseById(ctx, input.database)).schema.properties
   for (const view of await ctx.db.collection('views').list({ where: { database: input.database }, limit: 100 })) {
@@ -368,7 +491,8 @@ export async function addRow(ctx: Ctx, input: { database: string; title: string;
   requireUnlocked(page)
   const tpl = input.blank ? null : await rowTemplate(ctx, page, input.template ?? schema.defaultTemplate ?? null, !!input.template)
   const vars = input.vars
-  const values = { ...(tpl ? await templateValues(ctx, schema, tpl) : {}), ...(input.values ?? {}) }
+  const fromTemplate = tpl ? await templateValues(ctx, schema, tpl) : {}
+  const values = { ...Object.fromEntries(Object.entries(fromTemplate).filter(([id]) => !isConverting(schema, id.replace(/:end$/, '')))), ...(input.values ?? {}) }
   const written = Object.keys(values).length ? await valuesPatch(ctx, schema, values) : emptyWrite()
   const position = await rowPosition(ctx, page.id, input.before ?? null)
   const title = input.title || (tpl ? (vars ? fillTitle(tpl.title, vars) : tpl.title) : '')
@@ -523,6 +647,7 @@ async function valuesPatch(ctx: Ctx, schema: DatabaseSchema, values: Record<stri
   for (const [id, value] of Object.entries(values)) {
     if (id.endsWith(':end')) continue
     const prop = property(schema, id)
+    requireSettled(schema, prop)
     sortWrite(written, prop, await valueFor(ctx, prop, value, values[`${id}:end`]))
   }
   return written
@@ -537,6 +662,7 @@ export async function setCell(ctx: Ctx, input: { row: string; property: string; 
   if (db.status !== 'active') throw refused('page_archived', 'The database is deleted')
   requireUnlocked(db)
   const prop = property(schema, input.property)
+  requireSettled(schema, prop)
   const written = emptyWrite()
   sortWrite(written, prop, await valueFor(ctx, prop, input.value, input.end))
   const editor = editorOf(ctx)

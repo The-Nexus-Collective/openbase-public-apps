@@ -209,9 +209,15 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   rows read, so they see at most a view's 2,000 rows. Published tables leave
   formulas and rollups out, as they could repeat a hidden column or another
   database.
-- Text, Email and Phone change into each other (`changeProperty` `type`)
-  and keep their values, since they share the text slots; other types do not
-  change type.
+- A property changes type (`changeProperty` `type`) among text, number,
+  date, select, multi, checkbox, url, email and phone. Text, Email and Phone
+  keep their slot and values at once. Any other change takes a free slot of
+  the new kind (`schema.converting`), writes every row's value converted
+  into it (`server/convert.ts`: through text, select and multi keep option
+  ids, text makes options, what does not fit is left out), in steps with
+  `continueWork` for a large database, then switches the property to the new
+  slot and clears the old one. Edits to the property are refused until then.
+  People and relations do not change type.
 - Email and Phone (`email`, `phone`) are kept in the text slots, checked
   when written (an address with a domain; digits with spaces, `+`, `()`, `-`,
   `.` or `/`) and filtered like text. A Notion column of addresses comes in
