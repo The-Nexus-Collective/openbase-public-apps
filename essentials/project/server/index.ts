@@ -1426,12 +1426,12 @@ const MAX_VIEWS = 200
 const findTasks = defineAction(
   app,
   {
-    description: 'Tasks across every space the person reads, 200 per page, with the filters and order of listTasks; mine narrows to tasks assigned to the person, created by them or that they subscribe to',
+    description: 'Tasks across every space the person reads, 200 per page, with the filters and order of listTasks; mine narrows to tasks assigned to the person, created by them or that they subscribe to, or to another person\'s when person is set',
     effect: 'read',
-    input: { ...FILTERS, mine: f.enum(MINE), offset: f.number({ integer: true, min: 0 }), limit: f.number({ integer: true, min: 1, max: 200 }) },
+    input: { ...FILTERS, mine: f.enum(MINE), person: f.person({ description: 'Whose tasks mine means; default: the person asking' }), offset: f.number({ integer: true, min: 0 }), limit: f.number({ integer: true, min: 1, max: 200 }) },
   },
   async (input, ctx): Promise<{ tasks: KeyedTask[]; total: number }> => {
-    const me = ctx.user.id
+    const me = input.person ?? ctx.user.id
     const where: Where = {
       ...taskWhere(null, input),
       ...(input.mine === 'assigned' ? { assignees: me } : input.mine === 'created' ? { author: me } : input.mine === 'subscribed' ? { subscribers: me } : {}),

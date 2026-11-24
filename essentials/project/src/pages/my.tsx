@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useCollection, useReadAction } from '@openbase/app-sdk/react'
+import { useCollection, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Chart, EmptyState, Grid, List, ListItem, Page, Section, Stack, Stat, useNavigate, type ListItemProperty } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { CATEGORIES, MINE, PRIORITIES, type Category, type KeyedTask, type Mine, type Space } from '../../shared/project'
@@ -10,25 +10,26 @@ type Found = { tasks: KeyedTask[]; total: number }
 type Tab = 'summary' | Mine
 
 const MINE_KEYS: Record<Mine, Key> = { assigned: 'viewAssigned', created: 'viewCreated', subscribed: 'viewSubscribed' }
+const THEIR_KEYS: Record<Mine, Key> = { assigned: 'theirAssigned', created: 'theirCreated', subscribed: 'theirSubscribed' }
 const COUNT_KEYS: Record<Mine, Key> = { assigned: 'tasksAssigned', created: 'tasksCreated', subscribed: 'tasksSubscribed' }
 const PAGE = 50
 const SPAN = 200
 
-function useTotal(input: Record<string, unknown>) {
-  return useReadAction<Found>(app, 'findTasks', { ...input, group: 'all', limit: 1 }, { collections: ['tasks'] }).data?.total
+function useTotal(input: Record<string, unknown>, person?: string) {
+  return useReadAction<Found>(app, 'findTasks', { ...input, ...(person ? { person } : {}), group: 'all', limit: 1 }, { collections: ['tasks'] }).data?.total
 }
 
-function Summary() {
+function Summary({ person }: { person?: string }) {
   const { t } = useT()
-  const counts = { assigned: useTotal({ mine: 'assigned' }), created: useTotal({ mine: 'created' }), subscribed: useTotal({ mine: 'subscribed' }) }
+  const counts = { assigned: useTotal({ mine: 'assigned' }, person), created: useTotal({ mine: 'created' }, person), subscribed: useTotal({ mine: 'subscribed' }, person) }
   const load = {
-    backlog: useTotal({ mine: 'assigned', state: 'backlog' }),
-    todo: useTotal({ mine: 'assigned', state: 'todo' }),
-    started: useTotal({ mine: 'assigned', state: 'started' }),
-    done: useTotal({ mine: 'assigned', state: 'done' }),
-    cancelled: useTotal({ mine: 'assigned', state: 'cancelled' }),
+    backlog: useTotal({ mine: 'assigned', state: 'backlog' }, person),
+    todo: useTotal({ mine: 'assigned', state: 'todo' }, person),
+    started: useTotal({ mine: 'assigned', state: 'started' }, person),
+    done: useTotal({ mine: 'assigned', state: 'done' }, person),
+    cancelled: useTotal({ mine: 'assigned', state: 'cancelled' }, person),
   } satisfies Record<Category, number | undefined>
-  const open = useReadAction<Found>(app, 'findTasks', { mine: 'assigned', group: 'all', limit: SPAN }, { collections: ['tasks'] }).data?.tasks ?? []
+  const open = useReadAction<Found>(app, 'findTasks', { mine: 'assigned', ...(person ? { person } : {}), group: 'all', limit: SPAN }, { collections: ['tasks'] }).data?.tasks ?? []
   const openTasks = open.filter(({ task }) => task.state !== 'done' && task.state !== 'cancelled')
   const order = [...PRIORITIES.keys()].reverse()
   const value = (n: number | undefined) => (n === undefined ? '…' : String(n))
@@ -53,13 +54,13 @@ function Summary() {
   )
 }
 
-function Tasks({ mine }: { mine: Mine }) {
+function Tasks({ mine, person }: { mine: Mine; person?: string }) {
   const { t } = useT()
   const navigate = useNavigate()
   const [page, setPage] = useState(1)
   const levels = priorityLevels(t)
   const spaces = new Map((useCollection(app, 'spaces', { limit: 500 }).items as unknown as Space[]).map((s) => [s.id, s.name]))
-  const list = useReadAction<Found>(app, 'findTasks', { mine, group: 'all', limit: page * PAGE }, { collections: ['tasks'] })
+  const list = useReadAction<Found>(app, 'findTasks', { mine, ...(person ? { person } : {}), group: 'all', limit: page * PAGE }, { collections: ['tasks'] })
   if (!list.data) return null
   if (!list.data.tasks.length) return <EmptyState icon="check" title={t('noTasks')} />
   const chips = ({ task }: KeyedTask): ListItemProperty[] => [
@@ -85,19 +86,30 @@ function Tasks({ mine }: { mine: Mine }) {
   )
 }
 
-export function MyTasksPage() {
+function WorkTabs({ title, icon, person }: { title: string; icon: 'user'; person?: string }) {
   const { t } = useT()
   const [tab, setTab] = useState<Tab>('summary')
   return (
     <Page
-      title={t('yourWork')}
+      title={title}
       width="wide"
-      icon="user"
-      views={[{ value: 'summary', label: t('summary') }, ...MINE.map((m) => ({ value: m, label: t(MINE_KEYS[m]) }))]}
+      icon={icon}
+      views={[{ value: 'summary', label: t('summary') }, ...MINE.map((m) => ({ value: m, label: t(person ? THEIR_KEYS[m] : MINE_KEYS[m]) }))]}
       view={tab}
       onViewChange={(v) => setTab(v as Tab)}
     >
-      {tab === 'summary' ? <Summary /> : <Tasks key={tab} mine={tab} />}
+      {tab === 'summary' ? <Summary key={person} person={person} /> : <Tasks key={`${tab}:${person ?? ''}`} mine={tab} person={person} />}
     </Page>
   )
+}
+
+export function MyTasksPage() {
+  const { t } = useT()
+  return <WorkTabs title={t('yourWork')} icon="user" />
+}
+
+export function PersonPage({ params }: { params: Record<string, string> }) {
+  const id = params.id ?? ''
+  const name = usePeople(app, { ids: id ? [id] : [] }).name(id)
+  return <WorkTabs title={name} icon="user" person={id} />
 }

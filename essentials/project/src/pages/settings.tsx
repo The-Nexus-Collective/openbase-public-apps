@@ -176,7 +176,7 @@ function Members({ space, owners, admin }: { space: string; owners: string[]; ad
     <Section title={t('people')} description={t('peopleText')}>
       <List>
         {members.map((m) => (
-          <ListItem key={m.id} title="" person={m.person} meta={owners.includes(m.person) ? t('owner') : t(m.role)} menu={menuFor(m)} onMenuSelect={(id) => select(m, id)} />
+          <ListItem key={m.id} title="" person={m.person} meta={owners.includes(m.person) ? t('owner') : t(m.role)} menu={menuFor(m)} onMenuSelect={(id) => select(m, id)} onPress={() => navigate(`/people/${m.person}`)} />
         ))}
       </List>
       {admin ? (

@@ -13,7 +13,7 @@ import { IntakePage } from './pages/intake'
 import { JiraPage } from './pages/jira'
 import { LabelsPage } from './pages/labels'
 import { ModulePage, ModulesPage } from './pages/modules'
-import { MyTasksPage } from './pages/my'
+import { MyTasksPage, PersonPage } from './pages/my'
 import { ProjectPanel } from './pages/panel'
 import { SpaceSettingsPage } from './pages/settings'
 import { SpacePage } from './pages/space'
@@ -86,6 +86,7 @@ mountApp({
     '/cycles/:id': { title: 'Cycle', titles: { de: 'Zyklus', pl: 'Cykl', nb: 'Syklus' }, component: CyclePage },
     '/spaces/:id/settings': { title: 'Settings', titles: { de: 'Einstellungen', pl: 'Ustawienia', nb: 'Innstillinger' }, component: SpaceSettingsPage },
     '/import': { title: 'Import from Jira', titles: { de: 'Aus Jira importieren', pl: 'Import z Jiry', nb: 'Importer fra Jira' }, icon: 'upload', component: JiraPage, nav: false, mobile: false },
+    '/people/:id': { title: 'Profile', titles: { de: 'Profil', pl: 'Profil', nb: 'Profil' }, component: PersonPage },
     '/tasks/:id': { title: 'Task', titles: { de: 'Aufgabe', pl: 'Zadanie', nb: 'Oppgave' }, component: TaskPage },
   },
   navigation: useNavigation,

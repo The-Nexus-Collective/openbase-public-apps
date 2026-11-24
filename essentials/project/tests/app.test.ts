@@ -890,6 +890,16 @@ describe('cycles', () => {
     expect(theirs.values[0]![theirs.x.findIndex((g) => g.id === a.id)]).toBe(3)
   })
 
+  it('[S59] a person\'s profile lists the tasks assigned to them that the viewer reads', async () => {
+    const s = await space(employee())
+    const theirs = await task(employee(), { space: s.id, title: 'For the colleague', assignees: [COLLEAGUE] })
+    const hidden = await space(employee(), { private: true })
+    const secret = await task(employee(), { space: hidden.id, title: 'Private for the colleague', assignees: [COLLEAGUE] })
+    const seen = ((await member().action('findTasks', { mine: 'assigned', person: COLLEAGUE, limit: 200 })) as { tasks: KeyedTask[] }).tasks.map((x) => x.task.id)
+    expect(seen).toContain(theirs.id)
+    expect(seen).not.toContain(secret.id)
+  })
+
   it('[S53] people react to tasks and comments, tasks are copied, earlier descriptions come back, and tasks export as CSV or JSON', async () => {
     const s = await space(employee())
     const t = await task(employee(), { space: s.id, title: 'Ship, "fast"', description: 'First', priority: 3, assignees: [COLLEAGUE] })
