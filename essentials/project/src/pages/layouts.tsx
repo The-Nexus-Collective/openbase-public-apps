@@ -310,7 +310,7 @@ export function TimelineLayout({ ctx }: { ctx: Context }) {
   const { t } = useT()
   const update = useAction(app, 'updateTask')
   const [scale, setScale] = useState<'week' | 'month' | 'quarter'>('month')
-  const list = useReadAction<TaskList>(app, 'listTasks', { ...ctx.query, dated: true, limit: SPAN, orderBy: 'start' }, { collections: ['tasks'], touches: (change) => !change.record || change.record.space === ctx.space.id })
+  const list = useReadAction<TaskList>(app, 'listTasks', { ...ctx.query, limit: SPAN, orderBy: 'start' }, { collections: ['tasks'], touches: (change) => !change.record || change.record.space === ctx.space.id })
   const stageById = new Map(ctx.stages.map((s) => [s.id, s]))
   const group = (task: Task): string | undefined => {
     const by = ctx.display.by
