@@ -279,6 +279,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const setDefault = useAction(app, 'setDefaultTemplate')
   const addProperty = useAction(app, 'addProperty')
   const deleteProperty = useAction(app, 'deleteProperty')
+  const renameProperty = useAction(app, 'changeProperty')
   const createView = useAction<{ id: string }>(app, 'createView')
   const updateView = useAction(app, 'updateView')
   const deleteView = useAction(app, 'deleteView')
@@ -294,6 +295,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const [peek, setPeek] = useState<string | null>(null)
   const [moved, setMoved] = useState<{ view: string; layout: ViewLayout } | null>(null)
   const [naming, setNaming] = useState<{ type: ViewKind; name: string } | null>(null)
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
 
   const data = query.data
   const tabsKey = data ? `${data.view.id}|${data.views.map((v) => `${v.id}:${v.name}:${v.type}`).join(',')}` : ''
@@ -355,7 +357,29 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     ...Object.fromEntries(shown.map((p) => [p.id, cellOf(p, (r.values as Values)[p.id], writable, t, linked)])),
   }))
   const layout = moved?.view === view.id ? moved.layout : view.layout
-  const placed = [{ key: 'title', label: t.title, sortable: true } as TableColumn, ...shown.map((p) => column(p, writable))]
+  const sortEntries: MenuEntry[] = [
+    { id: 'asc', label: t.sortAscending },
+    { id: 'desc', label: t.sortDescending },
+  ]
+  const columnMenu = (p: DatabaseProperty): MenuEntry[] =>
+    writable
+      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...sortEntries, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
+      : sortEntries
+  const placed = [{ key: 'title', label: t.title, sortable: true, menu: sortEntries } as TableColumn, ...shown.map((p) => ({ ...column(p, writable), menu: columnMenu(p) }))]
+  const onColumnMenu = ({ key, id }: { key: string; id: string }) => {
+    if (id === 'asc' || id === 'desc') return changeView({ sorts: [{ property: key, direction: id }] })
+    const p = properties.find((x) => x.id === key)
+    if (!p) return
+    if (id === 'rename') setRenaming({ id: p.id, name: p.name })
+    if (id === 'hide') changeView({ shown: shown.map((x) => x.id).filter((x) => x !== p.id) })
+    if (id === 'delete') void act(() => deleteProperty.run({ database, property: p.id }), t.propertyDeleted)
+  }
+  const saveRename = async () => {
+    const name = renaming?.name.trim()
+    if (!renaming || !name || renameProperty.loading) return
+    await act(() => renameProperty.run({ database, property: renaming.id, name }))
+    setRenaming(null)
+  }
   const rank = (key: string) => {
     const at = layout.order.indexOf(key)
     return at < 0 ? layout.order.length + placed.findIndex((c) => c.key === key) : at
@@ -664,6 +688,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
           addLabel={t.newRow}
           sort={sort}
           onSortChange={(s) => changeView({ sorts: [{ property: s.key, direction: s.direction }] })}
+          onColumnMenu={onColumnMenu}
           onRowPress={(id) => setPeek(id)}
           rowMenu={writable ? [{ id: 'open', label: t.openAsPage, icon: 'external' }, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' }] : [{ id: 'open', label: t.openAsPage, icon: 'external' }]}
           onRowAction={({ rowId, actionId }) => {
@@ -776,6 +801,24 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       >
         <Form onSubmit={() => void saveView()}>
           <TextField label={t.viewName} value={naming?.name ?? ''} autoFocus onChange={(name) => naming && setNaming({ ...naming, name })} />
+        </Form>
+      </Dialog>
+
+      <Dialog
+        open={renaming !== null}
+        title={t.renameProperty}
+        onClose={() => setRenaming(null)}
+        actions={
+          <>
+            <Button onPress={() => setRenaming(null)}>{t.cancel}</Button>
+            <Button variant="primary" loading={renameProperty.loading} onPress={() => void saveRename()}>
+              {t.rename}
+            </Button>
+          </>
+        }
+      >
+        <Form onSubmit={() => void saveRename()}>
+          <TextField label={t.propertyName} value={renaming?.name ?? ''} autoFocus onChange={(name) => renaming && setRenaming({ ...renaming, name })} />
         </Form>
       </Dialog>
     </Stack>
