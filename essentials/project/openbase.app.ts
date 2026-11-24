@@ -289,6 +289,20 @@ export const stickies = defineCollection({
   },
 })
 
+export const recents = defineCollection({
+  label: 'Recently opened',
+  classification: 'internal',
+  writes: 'direct',
+  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  unique: [['person', 'kind', 'target']],
+  fields: {
+    person: f.person({ required: true, label: 'Who opened it' }),
+    kind: f.enum(['task', 'space'], { required: true, label: 'What was opened' }),
+    target: f.string({ required: true, maxLength: 64, label: 'Id of the task or space' }),
+    at: f.string({ required: true, maxLength: 30, label: 'When it was last opened, ISO time' }),
+  },
+})
+
 export const jiraSites = defineCollection({
   label: 'Jira connection',
   classification: 'personal',
@@ -351,5 +365,5 @@ export default defineApp({
   surfaces: { 'project.panel': { title: 'Tasks' } },
   services: ['http'],
   roles: {},
-  collections: { spaces, members, stages, cycles, modules, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, quickLinks, stickies, jiraSites, jiraImports, jiraPeople, jiraFiles },
+  collections: { spaces, members, stages, cycles, modules, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, quickLinks, stickies, recents, jiraSites, jiraImports, jiraPeople, jiraFiles },
 })

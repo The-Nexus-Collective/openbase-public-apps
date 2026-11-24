@@ -900,6 +900,15 @@ describe('cycles', () => {
     expect(seen).not.toContain(secret.id)
   })
 
+  it('[S60] what a person opened last is theirs alone, one entry per task or space', async () => {
+    const s = await space(employee())
+    const at = new Date().toISOString()
+    await employee().collection('recents').insert({ person: EMPLOYEE, kind: 'space', target: s.id, at })
+    expect(await failure(employee().collection('recents').insert({ person: EMPLOYEE, kind: 'space', target: s.id, at }))).toMatchObject({ code: 'conflict' })
+    expect((await colleague().collection('recents').list({ where: { target: s.id } })).length).toBe(0)
+    expect((await employee().collection('recents').list({ where: { target: s.id } })).length).toBe(1)
+  })
+
   it('[S53] people react to tasks and comments, tasks are copied, earlier descriptions come back, and tasks export as CSV or JSON', async () => {
     const s = await space(employee())
     const t = await task(employee(), { space: s.id, title: 'Ship, "fast"', description: 'First', priority: 3, assignees: [COLLEAGUE] })

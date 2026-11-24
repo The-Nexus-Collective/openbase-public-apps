@@ -7,10 +7,12 @@ import { useT } from '../i18n'
 import { ActivitySection } from './activity'
 import { DescriptionHistory, TaskReactions } from './extras'
 import { LinksSection, RelationsSection } from './relations'
-import { attempt, CATEGORY_KEYS, CATEGORY_TONES, estimateText, priorityOptions, stageOptions, useEstimates } from '../project'
+import { attempt, CATEGORY_KEYS, CATEGORY_TONES, estimateText, priorityOptions, stageOptions, useEstimates, useVisit } from '../project'
 
 export function useTask(id: string | null) {
-  return useReadAction<TaskDetail>(app, 'taskDetail', id ? { id } : null, { collections: ['tasks', 'comments', 'attachments', 'stages', 'spaces', 'relations', 'links', 'reactions'] })
+  const read = useReadAction<TaskDetail>(app, 'taskDetail', id ? { id } : null, { collections: ['tasks', 'comments', 'attachments', 'stages', 'spaces', 'relations', 'links', 'reactions'] })
+  useVisit('task', read.data?.task.id)
+  return read
 }
 
 export function TaskMenu({ detail, onGone, inToolbar }: { detail: TaskDetail; onGone?: () => void; inToolbar?: boolean }) {

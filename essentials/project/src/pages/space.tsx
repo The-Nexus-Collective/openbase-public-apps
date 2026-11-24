@@ -4,7 +4,7 @@ import { Banner, Button, Command, Dialog, EmptyState, Filter, FilterBar, Menu, P
 import app from '../../openbase.app'
 import { GROUP_BYS, NONE, ORDER_KEYS, TASK_GROUPS, type Cycle, type GroupBy, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList } from '../../shared/project'
 import { useT, type Key } from '../i18n'
-import { attempt, LAYOUTS, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, viewState, type Display, type Filters, type Layout, type Prop, type Scope, type ViewState } from '../project'
+import { attempt, LAYOUTS, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, useVisit, viewState, type Display, type Filters, type Layout, type Prop, type Scope, type ViewState } from '../project'
 import { AnalyticsDialog } from './analytics'
 import { EMPTY_TASK, NewTaskDialog, type NewTask } from './drafts'
 import { BoardLayout, CalendarLayout, firstRead, ListLayout, TimelineLayout, type Context } from './layouts'
@@ -43,6 +43,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   }, [applied, id, view])
   const spaceRead = useReadAction<TaskList>(app, 'listTasks', id ? { space: id, limit: 1 } : null, { collections: ['spaces'] })
   const space = spaceRead.data?.space as Space | undefined
+  useVisit('space', space?.id)
   const reading = space && applied === id ? JSON.stringify({ ...view, display: { ...view.display, layout: '' } }) : ''
   useEffect(() => {
     if (!reading) return

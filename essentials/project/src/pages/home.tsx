@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useCollection, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Card, Dialog, EmptyState, Form, Grid, Icon, Link, List, ListItem, Menu, Page, Section, Stack, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Button, Card, Dialog, EmptyState, Form, Grid, Icon, Link, List, ListItem, Menu, Page, Section, Stack, Text, TextField, useNavigate, type IconName } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { KeyedTask, QuickLink, Space, Sticky } from '../../shared/project'
+import { taskKey, type KeyedTask, type QuickLink, type Recent as Visit, type Space, type Sticky, type Task } from '../../shared/project'
 import { useT, type Key } from '../i18n'
 import { attempt } from '../project'
 
@@ -59,29 +59,51 @@ function QuickLinks({ me }: { me: string }) {
   )
 }
 
-function Recent() {
+function Recent({ me }: { me: string }) {
   const { t } = useT()
   const navigate = useNavigate()
-  const spaces = new Map((useCollection(app, 'spaces', { limit: 500 }).items as unknown as Space[]).map((s) => [s.id, s.name]))
-  const list = useReadAction<{ tasks: KeyedTask[] }>(app, 'findTasks', { mine: 'subscribed', group: 'all', orderBy: 'updatedAt', limit: RECENT }, { collections: ['tasks'] })
-  if (!list.data) return null
+  const spaces = new Map((useCollection(app, 'spaces', { limit: 500 }).items as unknown as Space[]).map((s) => [s.id, s]))
+  const visits = useCollection(app, 'recents', { where: { person: me }, orderBy: { field: 'at', direction: 'desc' }, limit: RECENT * 2 })
+  const items = visits.items as unknown as Visit[]
+  const taskIds = items.filter((r) => r.kind === 'task').map((r) => r.target)
+  const opened = new Map((useCollection(app, 'tasks', taskIds.length ? { where: { id: { in: taskIds } }, limit: taskIds.length } : { where: { id: '' }, limit: 1 }).items as unknown as Task[]).map((x) => [x.id, x]))
+  const updated = useReadAction<{ tasks: KeyedTask[] }>(app, 'findTasks', !visits.loading && !items.length ? { mine: 'subscribed', group: 'all', orderBy: 'updatedAt', limit: RECENT } : null, { collections: ['tasks'] })
+  const shown = items
+    .map((r) => {
+      if (r.kind === 'space') {
+        const space = spaces.get(r.target)
+        return space ? { id: r.id, icon: (space.icon ?? 'folder') as IconName, title: space.name, caption: space.key, space: null, path: `/spaces/${space.id}` } : null
+      }
+      const task = opened.get(r.target)
+      const space = task ? spaces.get(task.space) : undefined
+      return task ? { id: r.id, icon: 'check' as IconName, title: task.title, caption: space ? taskKey(space.key, task.number) : undefined, space: space?.name ?? null, path: `/tasks/${task.id}` } : null
+    })
+    .filter((x) => x !== null)
+    .slice(0, RECENT)
+  if (visits.loading) return null
+  if (!shown.length) {
+    if (!updated.data) return null
+    return (
+      <Section title={t('recentWork')}>
+        {updated.data.tasks.length ? (
+          <List>
+            {updated.data.tasks.map(({ task, key }) => (
+              <ListItem key={task.id} caption={key} title={task.title} properties={spaces.get(task.space) ? [{ type: 'text', name: t('space'), icon: 'folder', label: spaces.get(task.space)!.name }] : []} onPress={() => navigate(`/tasks/${task.id}`)} />
+            ))}
+          </List>
+        ) : (
+          <Text tone="muted">{t('noRecentWork')}</Text>
+        )}
+      </Section>
+    )
+  }
   return (
-    <Section title={t('recentWork')}>
-      {list.data.tasks.length ? (
-        <List>
-          {list.data.tasks.map(({ task, key }) => (
-            <ListItem
-              key={task.id}
-              caption={key}
-              title={task.title}
-              properties={spaces.get(task.space) ? [{ type: 'text', name: t('space'), icon: 'folder', label: spaces.get(task.space)! }] : []}
-              onPress={() => navigate(`/tasks/${task.id}`)}
-            />
-          ))}
-        </List>
-      ) : (
-        <Text tone="muted">{t('noRecentWork')}</Text>
-      )}
+    <Section title={t('recents')}>
+      <List>
+        {shown.map((r) => (
+          <ListItem key={r.id} icon={r.icon} caption={r.caption} title={r.title} properties={r.space ? [{ type: 'text', name: t('space'), icon: 'folder', label: r.space }] : []} onPress={() => navigate(r.path)} />
+        ))}
+      </List>
     </Section>
   )
 }
@@ -151,7 +173,7 @@ export function HomePage() {
       {me ? (
         <Stack gap="lg">
           <QuickLinks me={me} />
-          <Recent />
+          <Recent me={me} />
           <Stickies me={me} />
         </Stack>
       ) : null}

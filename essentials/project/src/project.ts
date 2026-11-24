@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
 import { useCollection, useMe } from '@openbase/app-sdk/react'
 import { notify, type SelectOption, type StateGroup, type TableColumn, type Tone } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
@@ -105,4 +105,16 @@ export function taskQuery(space: string, v: ViewState): Record<string, unknown> 
     ...(d.subtasks ? {} : { topLevel: true }),
     ...(d.order !== 'rank' ? { orderBy: d.order } : {}),
   }
+}
+
+export function useVisit(kind: 'task' | 'space', target: string | undefined) {
+  const me = useMe(app).user?.id
+  const seen = useCollection(app, 'recents', me && target ? { where: { person: me, kind, target }, limit: 1 } : { where: { person: '' }, limit: 1 })
+  const record = seen.items[0] as { id: string } | undefined
+  const ready = !!me && !!target && !seen.loading
+  useEffect(() => {
+    if (!ready || !me || !target) return
+    const at = new Date().toISOString()
+    void (record ? seen.update(record.id, { at }) : seen.insert({ person: me, kind, target, at })).catch(() => undefined)
+  }, [ready, target])
 }
