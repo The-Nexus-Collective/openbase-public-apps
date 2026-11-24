@@ -1812,7 +1812,7 @@
     },
     "addProperty": {
       "effect": "write",
-      "description": "Adds a property of a type to a database; each type has a fixed number of slots and a full type is refused."
+      "description": "Adds a property of a type to a database; each type has a fixed number of slots and a full type is refused; formulas and rollups are worked out when rows are read."
     },
     "changeProperty": {
       "effect": "write",
@@ -1945,6 +1945,10 @@
     "setPublishSettings": {
       "effect": "write",
       "description": "Lets members publish to the web or leaves it to admins; admins only."
+    },
+    "databaseProperties": {
+      "effect": "read",
+      "description": "The properties of a database the person may read, with their ids and types, for building a rollup over a relation to it."
     }
   },
   "rules": [
@@ -2476,6 +2480,23 @@
       "text": "A page changed as text, on the phone or through editPage, keeps headings, lists, numbered lists and to-dos, and blocks the text cannot say stay where they were.",
       "enforcedBy": [
         "editPage"
+      ]
+    },
+    {
+      "id": "R68",
+      "text": "A formula or rollup is never stored: it is worked out for each row when rows are read, from what the reader may read, and a mistake shows in its cell instead of failing the view. A rollup over a database the reader may not read shows no value of it.",
+      "enforcedBy": [
+        "queryView",
+        "row",
+        "addProperty"
+      ]
+    },
+    {
+      "id": "R69",
+      "text": "A formula is checked when it is saved: it names only properties of its database, never itself through other formulas, and stays within its length, nesting and step limits; renaming a property rewrites the formulas that name it.",
+      "enforcedBy": [
+        "addProperty",
+        "changeProperty"
       ]
     }
   ],
@@ -3814,6 +3835,36 @@
       "given": "a member's page",
       "when": "the member turns member publishing off, an admin does, the member publishes, the admin lists and unpublishes the page, and a colleague who may not read it tries to",
       "then": "the member may not change the setting or publish while it is off, the admin sees who published the page and takes it off, the colleague is told it is not there"
+    },
+    {
+      "id": "S146",
+      "rule": "R69",
+      "covers": [
+        "addProperty",
+        "changeProperty",
+        "createView",
+        "queryView",
+        "setCell"
+      ],
+      "expect": "refused",
+      "given": "a database with a price and formulas over it",
+      "when": "rows are read, a view filters and sorts by a formula, a formula names a missing property or itself, a value is written into a formula, and the price is renamed",
+      "then": "each row shows its result or the mistake in its cell, the view keeps and orders the rows by the formula, the bad formulas and the write are refused, and the formula follows the new name"
+    },
+    {
+      "id": "S147",
+      "rule": "R68",
+      "covers": [
+        "addProperty",
+        "addRow",
+        "queryView",
+        "archivePage",
+        "databaseProperties"
+      ],
+      "expect": "allowed",
+      "given": "a shared database linked to rows of a database in a person's private space",
+      "when": "the person and a colleague read the rolled up sum and titles, and one linked row is deleted",
+      "then": "the person sees the sum and the titles, the colleague sees neither, and the sum leaves the deleted row out"
     }
   ],
   "answers": {},

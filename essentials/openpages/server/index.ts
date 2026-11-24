@@ -588,7 +588,7 @@ const addPropertyAction = defineAction(
   app,
   {
     description:
-      'Adds a property to a database: `type` text, number, date, select, multi (several options), checkbox, url, person (members) or relation (rows of the database `relation`, which it needs). Select and multi take `options` as [{ label, color }]. Each type has a fixed number of places; a full type is refused. Only someone who may change the database does.',
+      'Adds a property to a database: `type` text, number, date, select, multi (several options), checkbox, url, person (members), relation (rows of the database `relation`, which it needs), formula (worked out from `formula`, e.g. `prop("Price") * prop("Count")`) or rollup (`rollup`: { relation: a relation property of this database, property: a property of the linked database or "title", aggregate: count, countValues, sum, average, min, max, earliest, latest or original }). Select and multi take `options` as [{ label, color }]. Each stored type has a fixed number of places and a database has at most 20 formulas and rollups; a full type is refused. Formulas and rollups are worked out when rows are read, from what the reader may read. Only someone who may change the database does.',
     effect: 'write',
     input: {
       database: f.ref('pages', { required: true }),
@@ -597,19 +597,21 @@ const addPropertyAction = defineAction(
       options: f.json(),
       format: f.enum(NUMBER_FORMATS),
       relation: f.ref('pages'),
+      formula: f.string({ maxLength: 1_000 }),
+      rollup: f.json(),
     },
   },
   async (input, ctx) => {
     const name = str(input.name, 100)
     if (!name) throw invalid('The property needs a name', ['name'])
-    return addProperty(ctx, { database: input.database, name, type: input.type, options: input.options, format: input.format ?? undefined, relation: input.relation ?? null })
+    return addProperty(ctx, { database: input.database, name, type: input.type, options: input.options, format: input.format ?? undefined, relation: input.relation ?? null, formula: input.formula ?? null, rollup: input.rollup ?? null })
   },
 )
 
 const changePropertyAction = defineAction(
   app,
   {
-    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }]; an option left out is taken off every row) or its number format (null takes it away). Only someone who may change the database does.',
+    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }]; an option left out is taken off every row), its number format (null takes it away), its `formula` or its `rollup`. Renaming a property rewrites the formulas that name it. Only someone who may change the database does.',
     effect: 'write',
     input: {
       database: f.ref('pages', { required: true }),
@@ -617,9 +619,11 @@ const changePropertyAction = defineAction(
       name: f.string({ maxLength: 100 }),
       options: f.json(),
       format: f.enum(NUMBER_FORMATS),
+      formula: f.string({ maxLength: 1_000 }),
+      rollup: f.json(),
     },
   },
-  async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format }),
+  async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format, formula: input.formula ?? null, rollup: input.rollup ?? null }),
 )
 
 const deletePropertyAction = defineAction(
@@ -630,6 +634,20 @@ const deletePropertyAction = defineAction(
     input: { database: f.ref('pages', { required: true }), property: f.string({ required: true, maxLength: 20 }) },
   },
   async (input, ctx) => deleteProperty(ctx, input),
+)
+
+const databasePropertiesAction = defineAction(
+  app,
+  {
+    description: 'The properties of a database the person may read, with their ids and types, for building a rollup over a relation to it.',
+    effect: 'read',
+    input: { database: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => {
+    const db = await ctx.db.collection('pages').get(input.database)
+    if (!db || db.kind !== 'database') throw new OpenBaseError(404, 'not_found', 'Database not found')
+    return { properties: schemaOf(db).properties.map((p) => ({ id: p.id, name: p.name, type: p.type })) }
+  },
 )
 
 const addRowAction = defineAction(
@@ -1261,6 +1279,7 @@ export default createWorker(app, {
     addProperty: addPropertyAction,
     changeProperty: changePropertyAction,
     deleteProperty: deletePropertyAction,
+    databaseProperties: databasePropertiesAction,
     addRow: addRowAction,
     setCell: setCellAction,
     row: rowAction,

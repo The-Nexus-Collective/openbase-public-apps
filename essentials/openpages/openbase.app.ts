@@ -3,14 +3,20 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 export const REVISION_KINDS = ['create', 'manual_edit', 'retract'] as const
 export const REVISION_ACTORS = ['user', 'system'] as const
 export const PAGE_KINDS = ['page', 'space', 'database', 'row'] as const
-export const PROPERTY_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation'] as const
+export const STORED_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation'] as const
+export const COMPUTED_TYPES = ['formula', 'rollup'] as const
+export const PROPERTY_TYPES = [...STORED_TYPES, ...COMPUTED_TYPES] as const
+export const ROLLUP_AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
 export const VIEW_TYPES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline'] as const
 export const SLOTS = { text: 12, number: 12, date: 8, select: 12, multi: 8, checkbox: 10, url: 6, person: 4, relation: 4 } as const
 export const SPACE_ACCESS = ['none', 'view', 'edit'] as const
 
 export type PropertyType = (typeof PROPERTY_TYPES)[number]
+export type StoredType = (typeof STORED_TYPES)[number]
+export type RollupAggregate = (typeof ROLLUP_AGGREGATES)[number]
+export type Rollup = { relation: string; property: string; aggregate: RollupAggregate }
 export type SelectChoice = { id: string; label: string; color: string | null }
-export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null }
+export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; formula?: string; rollup?: Rollup }
 export type DatabaseSchema = { properties: DatabaseProperty[]; clearing?: string[]; defaultTemplate?: string | null }
 export type FilterOp = 'is' | 'contains' | 'empty' | 'filled' | 'gt' | 'gte' | 'lt' | 'lte' | 'before' | 'after' | 'has'
 export type ViewFilter = { property: string; op: FilterOp; value?: string | number | boolean | string[] | null }

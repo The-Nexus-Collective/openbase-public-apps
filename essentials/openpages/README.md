@@ -181,6 +181,31 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   the platform could not read is refused when saved. A board groups by a
   select, checkbox or people property; moving a card sets that value, and for
   people swaps the person of the column it left for the one it joined.
+- Formulas and rollups (`type: 'formula'` and `'rollup'`, at most 20 per
+  database) take no slot and are never stored: `queryView`, `row` and the CSV
+  export work them out for the rows they read, as the reader. A formula is a
+  small language the server parses itself (`server/formula.ts`): numbers,
+  text, true and false, dates; `+ - * / %`, comparisons, `and`, `or`, `not`;
+  `if`, `concat`, `length`, `lower`, `upper`, `contains`, `round`, `floor`,
+  `ceil`, `abs`, `min`, `max`, `now`, `today`, `dateAdd`, `dateBetween`,
+  `format`, `empty`, and `prop("Name")`. It has at most 1,000 characters, 400
+  parts and 30 levels, takes at most 5,000 steps a cell (text counts a step
+  per 64 characters it compares or makes), and makes text of at most 2,000
+  characters; numbers and dates out of range, and dates not written
+  `YYYY-MM-DD` or as a full time with `Z` or an offset, are mistakes. It is checked when saved (names
+  that exist, no loop through other formulas); renaming a property rewrites
+  `prop("…")` in every formula. A mistake when it is worked out shows as
+  `{ error }` in that cell only.
+- A rollup names a relation of the database, a property of the linked
+  database (or its title) and a calculation: count, count values, sum,
+  average, min, max (numbers), earliest, latest (dates) or the first ten
+  values. It reads the linked rows as the reader, active ones only, at most
+  2,000 a view; a row linking past those shows an error, never a smaller
+  number; over a database the reader may not read it shows an error and no
+  value. Template rows never count. "Title" is not a property name. Filters and sorts by formulas and rollups run in the app over the
+  rows read, so they see at most a view's 2,000 rows. Published tables leave
+  formulas and rollups out, as they could repeat a hidden column or another
+  database.
 - Properties change with a version check on the database page, so two at once
   never take the same slot. Deleting a property takes it out of the schema
   first and marks its slot as clearing; the slot is emptied in every row

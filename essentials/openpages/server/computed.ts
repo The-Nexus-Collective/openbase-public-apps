@@ -1,0 +1,212 @@
+import type { DatabaseProperty, DatabaseSchema, PropertyType, Rollup, RollupAggregate } from '../openbase.app'
+import { evaluate, FORMULA_STEPS, FORMULA_TEXT, FormulaError, formulaRefs, output, parseFormula, type Node, type Value } from './formula'
+
+export const COMPUTED: PropertyType[] = ['formula', 'rollup']
+export const COMPUTED_MAX = 20
+export const ROLLUP_LINKS = 2_000
+export const ORIGINAL_MAX = 10
+
+export const isComputed = (p: { type: PropertyType }) => COMPUTED.includes(p.type)
+
+export type CellError = { error: string }
+export type Computed = string | number | boolean | null | CellError
+export const isCellError = (v: unknown): v is CellError => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as CellError).error === 'string'
+
+export type RollupTarget = DatabaseProperty | 'title'
+export type Linked = { schema: DatabaseSchema; rows: Map<string, { title: string; values: Record<string, unknown> }>; unread: Set<string> } | null
+
+const NUMERIC: RollupAggregate[] = ['sum', 'average', 'min', 'max']
+const DATED: RollupAggregate[] = ['earliest', 'latest']
+export const ROLLUP_TARGETS: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person']
+
+export function rollupFits(target: RollupTarget, aggregate: RollupAggregate): boolean {
+  const type = target === 'title' ? 'text' : target.type
+  if (NUMERIC.includes(aggregate)) return type === 'number'
+  if (DATED.includes(aggregate)) return type === 'date'
+  if (aggregate === 'original') return type !== 'person'
+  return true
+}
+
+export function checkFormula(schema: DatabaseSchema, self: { id: string; name: string }, src: string): string {
+  parseFormula(src)
+  const mine: DatabaseProperty = { ...(schema.properties.find((p) => p.id === self.id) ?? { id: self.id, type: 'formula' as const, slot: '' }), name: self.name, formula: src }
+  const all = [...schema.properties.filter((p) => p.id !== self.id), mine]
+  const byName = new Map(all.map((p) => [p.name.toLowerCase(), p]))
+  const refsOf = (p: DatabaseProperty): string[] => {
+    try {
+      return [...formulaRefs(parseFormula(p.formula ?? ''))]
+    } catch {
+      return []
+    }
+  }
+  for (const name of refsOf(mine)) if (name.toLowerCase() !== 'title' && !byName.has(name.toLowerCase())) throw new FormulaError(`No property named "${name}"`)
+  const seen = new Set<string>()
+  const stack = [mine]
+  while (stack.length) {
+    const p = stack.pop()!
+    for (const name of refsOf(p)) {
+      const next = byName.get(name.toLowerCase())
+      if (!next || next.type !== 'formula') continue
+      if (next.id === mine.id) throw new FormulaError(`The formula refers to itself through "${p.name}"`)
+      if (!seen.has(next.id)) {
+        seen.add(next.id)
+        stack.push(next)
+      }
+    }
+  }
+  return src
+}
+
+export function renameInFormula(src: string, from: string, to: string): string {
+  const quote = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+  const escaped = quote(from).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const named = `prop(${quote(to)})`
+  return src.replace(new RegExp(`prop\\(\\s*${escaped}\\s*\\)`, 'gi'), () => named)
+}
+
+function plain(p: DatabaseProperty, v: unknown): Value {
+  if (v === null || v === undefined) return null
+  if (isCellError(v)) throw new FormulaError(`${p.name} has an error`)
+  switch (p.type) {
+    case 'select':
+      return (p.options ?? []).find((o) => o.id === v)?.label ?? null
+    case 'multi':
+      return (v as string[]).map((id) => (p.options ?? []).find((o) => o.id === id)?.label).filter(Boolean).join(', ')
+    case 'person':
+    case 'relation':
+      return Array.isArray(v) ? v.length : 0
+    case 'checkbox':
+      return v === true
+    case 'date': {
+      const start = typeof v === 'object' && !Array.isArray(v) ? (v as { start: string }).start : null
+      return start ? { date: Date.parse(`${start}T00:00:00Z`), time: false } : null
+    }
+    default:
+      return v as Value
+  }
+}
+
+function display(target: RollupTarget, v: unknown): string {
+  if (target === 'title') return String(v ?? '')
+  const value = plain(target, v)
+  if (value === null || value === '' || value === false) return ''
+  if (value === true) return '✓'
+  if (typeof value === 'object') return new Date(value.date).toISOString().slice(0, 10)
+  return String(value)
+}
+
+function aggregate(rollup: Rollup, target: RollupTarget, values: unknown[]): Computed {
+  const read = (v: unknown) => (target === 'title' ? v : plain(target, v))
+  const filled = values.filter((v) => {
+    const x = read(v)
+    return x !== null && x !== '' && x !== false
+  })
+  switch (rollup.aggregate) {
+    case 'count':
+      return values.length
+    case 'countValues':
+      return filled.length
+    case 'sum':
+    case 'average':
+    case 'min':
+    case 'max': {
+      const ns = filled.map((v) => read(v)).filter((x): x is number => typeof x === 'number')
+      if (!ns.length) return null
+      if (rollup.aggregate === 'sum') return ns.reduce((a, b) => a + b, 0)
+      if (rollup.aggregate === 'average') return Math.round((ns.reduce((a, b) => a + b, 0) / ns.length) * 1e6) / 1e6
+      return rollup.aggregate === 'min' ? Math.min(...ns) : Math.max(...ns)
+    }
+    case 'earliest':
+    case 'latest': {
+      const ds = filled.map((v) => read(v)).filter((x): x is { date: number; time: boolean } => !!x && typeof x === 'object').map((d) => d.date)
+      if (!ds.length) return null
+      return new Date(rollup.aggregate === 'earliest' ? Math.min(...ds) : Math.max(...ds)).toISOString().slice(0, 10)
+    }
+    case 'original':
+      return filled.slice(0, ORIGINAL_MAX).map((v) => display(target, v)).filter(Boolean).join(', ').slice(0, FORMULA_TEXT) || null
+  }
+}
+
+export type ComputeRow = { id: string; title: string; values: Record<string, unknown> }
+
+export function rollupValue(schema: DatabaseSchema, prop: DatabaseProperty, row: ComputeRow, linked: Linked): Computed {
+  const spec = prop.rollup
+  if (!spec) return { error: 'The rollup is not set up' }
+  const relation = schema.properties.find((p) => p.id === spec.relation && p.type === 'relation')
+  if (!relation) return { error: 'The relation of this rollup is gone' }
+  if (!linked) return { error: 'The linked database is not there or not yours to read' }
+  const target: RollupTarget | undefined = spec.property === 'title' ? 'title' : linked.schema.properties.find((p) => p.id === spec.property && !isComputed(p))
+  if (!target) return { error: 'The rolled up property is gone' }
+  if (!rollupFits(target, spec.aggregate)) return { error: 'The calculation does not fit the property' }
+  const ids = Array.isArray(row.values[relation.id]) ? (row.values[relation.id] as string[]) : []
+  if (ids.some((id) => linked.unread.has(id))) return { error: 'This view links too many rows to roll them up; narrow it with a filter' }
+  const values: unknown[] = []
+  for (const id of ids) {
+    const r = linked.rows.get(id)
+    if (r) values.push(target === 'title' ? r.title : (r.values[target.id] ?? null))
+  }
+  return aggregate(spec, target, values)
+}
+
+export function computeRows(schema: DatabaseSchema, rows: ComputeRow[], linked: Map<string, Linked>, now: Date = new Date()): void {
+  const computed = schema.properties.filter(isComputed)
+  if (!computed.length) return
+  const byName = new Map(schema.properties.map((p) => [p.name.toLowerCase(), p]))
+  const trees = new Map<string, Node | FormulaError>()
+  for (const p of computed) {
+    if (p.type !== 'formula') continue
+    try {
+      trees.set(p.id, parseFormula(p.formula ?? ''))
+    } catch (err) {
+      trees.set(p.id, err instanceof FormulaError ? err : new FormulaError('The formula cannot be read'))
+    }
+  }
+  const formulas = computed.filter((p) => p.type === 'formula').length
+  for (const row of rows) {
+    const rowLeft = { left: FORMULA_STEPS * formulas }
+    for (const p of computed) if (p.type === 'rollup') row.values[p.id] = rollupValue(schema, p, row, linked.get(p.rollup?.relation ?? '') ?? null)
+    const done = new Map<string, Value>()
+    const busy = new Set<string>()
+    const formulaOf = (p: DatabaseProperty): Value => {
+      if (done.has(p.id)) return done.get(p.id)!
+      if (busy.has(p.id)) throw new FormulaError(`The formula refers to itself through "${p.name}"`)
+      const tree = trees.get(p.id)
+      if (!tree || tree instanceof FormulaError) throw tree ?? new FormulaError('The formula cannot be read')
+      busy.add(p.id)
+      try {
+        const steps = { left: Math.min(FORMULA_STEPS, rowLeft.left) }
+        const before = steps.left
+        try {
+          const v = evaluate(tree, { get, now, steps })
+          done.set(p.id, v)
+          return v
+        } finally {
+          const spent = before - Math.max(steps.left, 0)
+          rowLeft.left -= spent
+        }
+      } finally {
+        busy.delete(p.id)
+      }
+    }
+    const get = (name: string): Value => {
+      if (name.toLowerCase() === 'title') return row.title
+      const p = byName.get(name.toLowerCase())
+      if (!p) throw new FormulaError(`No property named "${name}"`)
+      if (p.type === 'formula') return formulaOf(p)
+      if (p.type === 'rollup') {
+        const v = row.values[p.id]
+        if (isCellError(v)) throw new FormulaError(`${p.name} has an error`)
+        return (v as Value) ?? null
+      }
+      return plain(p, row.values[p.id])
+    }
+    for (const p of computed) {
+      if (p.type !== 'formula') continue
+      try {
+        row.values[p.id] = output(formulaOf(p))
+      } catch (err) {
+        row.values[p.id] = { error: err instanceof FormulaError ? err.message : 'The formula failed' }
+      }
+    }
+  }
+}

@@ -52,7 +52,10 @@ const COLOR_HEX: Record<string, string> = {
   red: '#dc2626',
 }
 const COLORS = Object.keys(COLOR_HEX)
-const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation']
+const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation', 'formula', 'rollup']
+const AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
+const computed = (p: DatabaseProperty) => p.type === 'formula' || p.type === 'rollup'
+const isError = (v: unknown): v is { error: string } => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { error?: unknown }).error === 'string'
 const VIEW_ICONS: Record<string, string> = { table: 'grid', board: 'layout', list: 'list', gallery: 'image', calendar: 'calendar', timeline: 'chart' }
 type ViewKind = 'table' | 'board' | 'list' | 'gallery' | 'calendar' | 'timeline'
 type Linked = Record<string, { title: string; icon: string | null }>
@@ -68,7 +71,7 @@ const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T
 const NO_VALUE = '__none'
 
 type Values = Record<string, unknown>
-type Draft = { name: string; type: PropertyType; options: string; relation: string }
+type Draft = { name: string; type: PropertyType; options: string; relation: string; formula: string; rollupRelation: string; rollupProperty: string; aggregate: string }
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 
 const typeLabel = (t: Strings, type: PropertyType) => t[`propType_${type}` as keyof Strings] as string
@@ -81,7 +84,15 @@ function linkedTitles(v: unknown, linked: Linked): string[] {
   return (Array.isArray(v) ? (v as string[]) : []).map((id) => linked[id]).filter((l): l is Linked[string] => !!l).map((l) => (l.icon ? `${l.icon} ${l.title}` : l.title))
 }
 
+function computedText(v: unknown): string | null {
+  if (v === null || v === undefined || v === false || v === '') return null
+  if (isError(v)) return `⚠ ${v.error}`
+  if (v === true) return '✓'
+  return String(v)
+}
+
 function shownText(p: DatabaseProperty, v: unknown, t: Strings, linked: Linked = {}): string | string[] | null {
+  if (computed(p)) return computedText(v)
   if (v === null || v === undefined) return null
   if (p.type === 'select') return (p.options ?? []).find((o) => o.id === v)?.label ?? null
   if (p.type === 'multi') return (v as string[]).map((id) => (p.options ?? []).find((o) => o.id === id)?.label).filter((l): l is string => !!l)
@@ -100,6 +111,7 @@ function shownText(p: DatabaseProperty, v: unknown, t: Strings, linked: Linked =
 
 function column(p: DatabaseProperty, editable: boolean): TableColumn {
   const base: TableColumn = { key: p.id, label: p.name, sortable: p.type !== 'multi' && p.type !== 'person' && p.type !== 'relation' }
+  if (computed(p)) return base
   if (p.type === 'relation') return { ...base, type: 'tag' }
   if (p.type === 'select' || p.type === 'multi') {
     const editor = { type: p.type === 'select' ? ('select' as const) : ('multi-select' as const), options: optionsOf(p) }
@@ -113,6 +125,7 @@ function column(p: DatabaseProperty, editable: boolean): TableColumn {
 }
 
 function cellOf(p: DatabaseProperty, v: unknown, editable: boolean, t: Strings, linked: Linked): string | number | boolean | string[] | null {
+  if (computed(p)) return computedText(v)
   if (p.type === 'relation') return linkedTitles(v, linked)
   if (!editable) {
     if (p.type === 'checkbox') return v === true
@@ -144,6 +157,7 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
     <Properties>
       {data.properties.map((p) => {
         const v = (data.values as Values)[p.id]
+        if (computed(p)) return <Property key={p.id} label={p.name} readOnly value={computedText(v) ?? undefined} />
         if (p.type === 'select') return <Property key={p.id} label={p.name} type="select" options={optionsOf(p)} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} />
         if (p.type === 'multi') return <Property key={p.id} label={p.name} type="multi-select" options={optionsOf(p)} value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} />
         if (p.type === 'person') return <Property key={p.id} label={p.name} type="people" value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} />
@@ -220,6 +234,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const archive = useAction(app, 'archivePage')
   const [draft, setDraft] = useState<Draft | null>(null)
   const tree = useReadAction<TreeResult>(app, 'tree', draft?.type === 'relation' ? {} : null, { collections: ['pages'] })
+  const rollupTarget = draft?.type === 'rollup' ? (query.data?.properties.find((p) => p.id === draft.rollupRelation)?.relation ?? null) : null
+  const targetProps = useReadAction<{ properties: { id: string; name: string; type: PropertyType }[] }>(app, 'databaseProperties', rollupTarget ? { database: rollupTarget } : null, { collections: ['pages'] })
   const [newRow, setNewRow] = useState<string | null>(null)
   const [peek, setPeek] = useState<string | null>(null)
   const [moved, setMoved] = useState<{ view: string; layout: ViewLayout } | null>(null)
@@ -254,7 +270,10 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       ? draft.options.split(',').map((l, i) => ({ label: l.trim(), color: COLORS[i % COLORS.length] })).filter((o) => o.label)
       : undefined
     if (draft.type === 'relation' && !draft.relation) return
-    await act(() => addProperty.run({ database, name: draft.name.trim(), type: draft.type, ...(options ? { options } : {}), ...(draft.type === 'relation' ? { relation: draft.relation } : {}) }), t.propertyAdded)
+    if (draft.type === 'formula' && !draft.formula.trim()) return
+    if (draft.type === 'rollup' && (!draft.rollupRelation || !draft.rollupProperty)) return
+    const extra = draft.type === 'formula' ? { formula: draft.formula.trim() } : draft.type === 'rollup' ? { rollup: { relation: draft.rollupRelation, property: draft.rollupProperty, aggregate: draft.aggregate } } : {}
+    await act(() => addProperty.run({ database, name: draft.name.trim(), type: draft.type, ...(options ? { options } : {}), ...(draft.type === 'relation' ? { relation: draft.relation } : {}), ...extra }), t.propertyAdded)
     setDraft(null)
   }
 
@@ -422,7 +441,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       <Stack direction="horizontal">
         {writable ? <Menu label={t.views} icon="layout" items={viewMenu} onSelect={onViewMenu} /> : null}
         {writable ? (
-          <Button icon="add" onPress={() => setDraft({ name: '', type: 'text', options: '', relation: '' })}>
+          <Button icon="add" onPress={() => setDraft({ name: '', type: 'text', options: '', relation: '', formula: '', rollupRelation: '', rollupProperty: '', aggregate: 'count' })}>
             {t.addProperty}
           </Button>
         ) : null}
@@ -633,6 +652,28 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
             ) : null}
             {draft.type === 'select' || draft.type === 'multi' ? (
               <TextField label={t.propertyOptions} description={t.propertyOptionsHint} value={draft.options} onChange={(options) => setDraft({ ...draft, options })} />
+            ) : null}
+            {draft.type === 'formula' ? (
+              <TextField label={t.formula} description={t.formulaHint} multiline value={draft.formula} onChange={(formula) => setDraft({ ...draft, formula })} />
+            ) : null}
+            {draft.type === 'rollup' ? (
+              <>
+                <Select
+                  label={t.rollupRelation}
+                  value={draft.rollupRelation || undefined}
+                  options={properties.filter((p) => p.type === 'relation').map((p) => ({ value: p.id, label: p.name }))}
+                  onChange={(rollupRelation) => setDraft({ ...draft, rollupRelation, rollupProperty: '' })}
+                />
+                {draft.rollupRelation ? (
+                  <Select
+                    label={t.rollupProperty}
+                    value={draft.rollupProperty || undefined}
+                    options={[{ value: 'title', label: t.title }, ...(targetProps.data?.properties ?? []).filter((p) => p.type !== 'relation' && p.type !== 'formula' && p.type !== 'rollup').map((p) => ({ value: p.id, label: p.name }))]}
+                    onChange={(rollupProperty) => setDraft({ ...draft, rollupProperty })}
+                  />
+                ) : null}
+                <Select label={t.rollupAggregate} value={draft.aggregate} options={AGGREGATES.map((a) => ({ value: a, label: t[`aggregate_${a}` as keyof Strings] as string }))} onChange={(aggregate) => setDraft({ ...draft, aggregate })} />
+              </>
             ) : null}
           </Stack>
         ) : null}
