@@ -75,7 +75,11 @@ function PrivateSpaces() {
   )
 }
 
-export function SpacesPage() {
+export function NewSpacePage() {
+  return <SpacesPage creatingAtStart />
+}
+
+export function SpacesPage({ creatingAtStart }: { params?: Record<string, string>; creatingAtStart?: boolean }) {
   const { t } = useT()
   const navigate = useNavigate()
   const me = useMe(app)
@@ -84,7 +88,8 @@ export function SpacesPage() {
   const [search, setSearch] = useState('')
   const spaces = useCollection(app, 'spaces', { orderBy: { field: 'name', direction: 'asc' }, limit: 500 })
   const create = useAction<{ id: string }>(app, 'createSpace')
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(!!creatingAtStart)
+  const close = () => (creatingAtStart ? navigate('/spaces') : setCreating(false))
   const [name, setName] = useState('')
   const [key, setKey] = useState<string | null>(null)
   const [description, setDescription] = useState('')
@@ -134,10 +139,10 @@ export function SpacesPage() {
       <Dialog
         open={creating}
         title={t('newSpace')}
-        onClose={() => setCreating(false)}
+        onClose={close}
         actions={
           <>
-            <Button onPress={() => setCreating(false)}>{t('cancel')}</Button>
+            <Button onPress={close}>{t('cancel')}</Button>
             <Button variant="primary" loading={create.loading} disabled={!name.trim()} onPress={() => void submit()}>
               {t('create')}
             </Button>

@@ -6,7 +6,7 @@ import { useT } from './i18n'
 import { attempt } from './project'
 import { WorkspaceAnalyticsPage } from './pages/analytics'
 import { ArchivesPage } from './pages/archives'
-import { DraftsPage } from './pages/drafts'
+import { DraftsPage, NewTaskPage } from './pages/drafts'
 import { CyclePage, CyclesPage, WorkspaceCyclesPage } from './pages/cycles'
 import { HomePage } from './pages/home'
 import { IntakePage } from './pages/intake'
@@ -17,7 +17,7 @@ import { MyTasksPage, PersonPage } from './pages/my'
 import { ProjectPanel } from './pages/panel'
 import { SpaceSettingsPage } from './pages/settings'
 import { SpacePage } from './pages/space'
-import { SpacesPage } from './pages/spaces'
+import { NewSpacePage, SpacesPage } from './pages/spaces'
 import { TaskPage } from './pages/task'
 import { SpaceViewsPage, WorkspaceViewsPage } from './pages/views'
 
@@ -53,8 +53,9 @@ function useNavigation(): AppNavigation {
   return {
     sections: [
       ...(starred.length || views.length ? [{ id: 'favorites', title: t('favorites'), collapsible: true, items: [...starred.map((s) => item(s, 'favorites')), ...views] }] : []),
-      { id: 'spaces', title: t('spaces'), collapsible: true, items: spaces.map((s) => item(s, 'spaces')) },
+      { id: 'spaces', title: t('spaces'), collapsible: true, add: { title: t('newSpace'), path: '/new-space' }, items: spaces.map((s) => item(s, 'spaces')) },
     ],
+    action: { title: t('newTask'), path: '/new', icon: 'add' },
   }
 }
 
@@ -73,6 +74,8 @@ mountApp({
     '/spaces/:id': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
     '/spaces/:id/views/:view': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
     '/views': { title: 'Views', titles: { de: 'Ansichten', pl: 'Widoki', nb: 'Visninger' }, icon: 'eye', component: WorkspaceViewsPage },
+    '/new': { title: 'New task', titles: { de: 'Neue Aufgabe', pl: 'Nowe zadanie', nb: 'Ny oppgave' }, component: NewTaskPage, nav: false },
+    '/new-space': { title: 'New space', titles: { de: 'Neuer Bereich', pl: 'Nowa przestrzeń', nb: 'Nytt område' }, component: NewSpacePage, nav: false },
     '/drafts': { title: 'Drafts', titles: { de: 'Entwürfe', pl: 'Szkice', nb: 'Utkast' }, icon: 'edit', component: DraftsPage },
     '/analytics': { title: 'Analytics', titles: { de: 'Analysen', pl: 'Analityka', nb: 'Analyse' }, icon: 'chart', component: WorkspaceAnalyticsPage },
     '/cycles': { title: 'Cycles', titles: { de: 'Zyklen', pl: 'Cykle', nb: 'Sykluser' }, icon: 'refresh', component: WorkspaceCyclesPage },

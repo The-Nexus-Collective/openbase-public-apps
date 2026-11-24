@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe } from '@openbase/app-sdk/react'
-import { Button, Dialog, EmptyState, Form, List, ListItem, Page, Select, TextField } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, Form, List, ListItem, Page, Select, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Draft, FieldValue, Space, Stage } from '../../shared/project'
 import { useT } from '../i18n'
 import { attempt, priorityOptions, stageOptions } from '../project'
+import { HomePage } from './home'
 import { useTemplates } from './templates'
 import { useTypes } from './types'
 
@@ -16,7 +17,7 @@ function useDrafts() {
   return { me, drafts: useCollection(app, 'drafts', me ? { where: { person: me }, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 200 } : { where: { person: '' }, limit: 1 }) }
 }
 
-export function NewTaskDialog({ space, value, onChange, onClose }: { space: Space; value: NewTask | null; onChange: (v: NewTask) => void; onClose: () => void }) {
+export function NewTaskDialog({ space, value, onChange, onClose, spaces, onSpace, onCreated }: { space: Space; value: NewTask | null; onChange: (v: NewTask) => void; onClose: () => void; spaces?: Space[]; onSpace?: (id: string) => void; onCreated?: (id: string) => void }) {
   const { t } = useT()
   const { me, drafts } = useDrafts()
   const create = useAction(app, 'createTask')
@@ -32,8 +33,8 @@ export function NewTaskDialog({ space, value, onChange, onClose }: { space: Spac
   const v = value ?? EMPTY_TASK
   const submit = () =>
     v.title.trim() &&
-    void attempt(
-      create.run({
+    void create
+      .run({
         space: space.id,
         title: v.title,
         ...(v.description.trim() ? { description: v.description } : {}),
@@ -44,13 +45,15 @@ export function NewTaskDialog({ space, value, onChange, onClose }: { space: Spac
         ...(v.type && v.values && Object.keys(v.values).length ? { values: v.values } : {}),
         ...(v.labels?.length ? { labels: v.labels } : {}),
         ...(v.assignees?.length ? { assignees: v.assignees } : {}),
-      }),
-      t,
-    ).then((ok) => {
-      if (!ok) return
-      if (v.draft) void drafts.remove(v.draft).catch(() => undefined)
-      onClose()
-    })
+      })
+      .then(
+        (made) => {
+          if (v.draft) void drafts.remove(v.draft).catch(() => undefined)
+          if (onCreated && made) onCreated((made as { id: string }).id)
+          else onClose()
+        },
+        (err: unknown) => void attempt(Promise.reject(err), t),
+      )
   const saveDraft = () => {
     if (!me) return
     const fields = { space: space.id, title: v.title, description: v.description || null, stage: v.stage || null, priority: v.priority ? Number(v.priority) : null, due: v.due || null }
@@ -78,6 +81,7 @@ export function NewTaskDialog({ space, value, onChange, onClose }: { space: Spac
       }
     >
       <Form onSubmit={submit}>
+        {spaces && onSpace ? <Select label={t('space')} value={space.id} options={spaces.map((s) => ({ value: s.id, label: s.name, icon: s.icon ?? 'folder' }))} onChange={onSpace} /> : null}
         {templates.length ? <Select label={t('template')} value={v.template ?? ''} options={[{ value: '', label: t('blankTask') }, ...templates.map((x) => ({ value: x.id, label: x.name }))]} onChange={fromTemplate} /> : null}
         <TextField label={t('title')} value={v.title} onChange={(title) => onChange({ ...v, title })} autoFocus required />
         <TextField label={t('description')} value={v.description} onChange={(description) => onChange({ ...v, description })} multiline />
@@ -124,5 +128,34 @@ export function DraftsPage() {
       )}
       {open ? <NewTaskDialog space={open.space} value={open.task} onChange={(task) => setOpen({ ...open, task })} onClose={() => setOpen(null)} /> : null}
     </Page>
+  )
+}
+
+export function NewTaskPage() {
+  const navigate = useNavigate()
+  const me = useMe(app).user?.id
+  const spaces = useCollection(app, 'spaces', { where: { archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 200 }).items as unknown as Space[]
+  const last = useCollection(app, 'recents', me ? { where: { person: me, kind: 'space' }, orderBy: { field: 'at', direction: 'desc' }, limit: 1 } : { where: { person: '' }, limit: 1 }).items[0] as { target?: string } | undefined
+  const [chosen, setChosen] = useState<string | null>(null)
+  const [task, setTask] = useState<NewTask>(EMPTY_TASK)
+  const space = spaces.find((s) => s.id === chosen) ?? spaces.find((s) => s.id === last?.target) ?? spaces.find((s) => !!me && s.favorites?.includes(me)) ?? spaces[0]
+  return (
+    <>
+      <HomePage />
+      {space ? (
+        <NewTaskDialog
+          space={space}
+          spaces={spaces}
+          onSpace={(id) => {
+            setChosen(id)
+            setTask({ ...task, stage: '', type: '', template: '', values: {} })
+          }}
+          value={task}
+          onChange={setTask}
+          onClose={() => navigate('/')}
+          onCreated={(id) => navigate(`/tasks/${id}`)}
+        />
+      ) : null}
+    </>
   )
 }
