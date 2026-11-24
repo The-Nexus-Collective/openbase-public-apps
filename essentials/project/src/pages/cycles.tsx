@@ -64,6 +64,7 @@ export function CyclesPage({ params }: { params: Record<string, string> }) {
     )
   return (
     <Page
+      width="full"
       title={t('cycles')}
       subtitle={space.name}
       breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }]}
@@ -210,6 +211,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
   ]
   return (
     <Page
+      width="full"
       title={cycle.name}
       subtitle={`${space.name} · ${dates(cycle, t)}`}
       breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }, { label: t('cycles'), path: `/spaces/${space.id}/cycles` }]}

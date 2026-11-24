@@ -69,6 +69,7 @@ export function ModulesPage({ params }: { params: Record<string, string> }) {
   const space = data.data?.space
   return (
     <Page
+      width="full"
       title={t('modules')}
       subtitle={space?.name}
       breadcrumbs={space ? [{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }] : undefined}
@@ -114,6 +115,7 @@ export function ModulePage({ params }: { params: Record<string, string> }) {
   const done = d.progress.total ? d.progress.done / d.progress.total : 0
   return (
     <Page
+      width="full"
       title={m.name}
       subtitle={d.space.name}
       breadcrumbs={[{ label: t('spaces'), path: '/spaces' }, { label: d.space.name, path: `/spaces/${d.space.id}` }, { label: t('modules'), path: `/spaces/${d.space.id}/modules` }]}

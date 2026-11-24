@@ -31,6 +31,7 @@ export function IntakePage({ params }: { params: Record<string, string> }) {
   const locked = !space || !!space.archived
   return (
     <Page
+      width="full"
       title={t('intake')}
       subtitle={space?.name}
       breadcrumbs={space ? [{ label: t('spaces'), path: '/spaces' }, { label: space.name, path: `/spaces/${space.id}` }] : undefined}

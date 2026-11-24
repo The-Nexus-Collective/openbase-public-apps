@@ -109,7 +109,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
       title={space.name}
       subtitle={space.key}
       breadcrumbs={[{ label: t('spaces'), path: '/spaces' }]}
-      width={d.layout === 'list' || d.layout === 'spreadsheet' || (d.layout === 'board' && d.sub !== 'none') ? 'wide' : 'full'}
+      width="full"
       icon="folder"
       views={LAYOUTS.map((l) => ({ value: l, label: t(LAYOUT_KEYS[l]) }))}
       view={d.layout}
