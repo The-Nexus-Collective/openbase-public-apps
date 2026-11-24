@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Board, Button, Calendar, Disclosure, List, ListItem, Section, Stack, Table, Timeline, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
+import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Section, Stack, Table, Timeline, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { NONE, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type Label, type Module, type Space, type Stage, type Task, type TaskList } from '../../shared/project'
 import { useT, type T } from '../i18n'
@@ -198,17 +198,18 @@ function useRowEdits(ctx: Context) {
   return { menu, run }
 }
 
-export function ListLayout({ ctx, me, onColumns, onSort }: { ctx: Context; me?: string; onColumns: (hidden: string[]) => void; onSort: (key: string) => void }) {
+export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: Context; me?: string; spreadsheet: boolean; onColumns: (hidden: string[]) => void; onSort: (key: string) => void }) {
   const { t } = useT()
   const [page, setPage] = useState(1)
   const d = ctx.display
-  const grouped = d.by !== 'none'
+  const grouped = !spreadsheet && d.by !== 'none'
+  const limit = spreadsheet ? PAGE : page * PAGE
   const { columns, row } = useRows(ctx)
   const edits = useRowEdits(ctx)
   const chips = useChips(ctx)
   const [collapsed, setCollapsed] = useState<string[]>([])
   const touches = (change: { record?: Record<string, unknown> }) => !change.record || change.record.space === ctx.space.id
-  const list = useReadAction<TaskList>(app, 'listTasks', grouped ? null : { ...ctx.query, limit: PAGE, offset: (page - 1) * PAGE }, { collections: ['tasks'], touches })
+  const list = useReadAction<TaskList>(app, 'listTasks', grouped ? null : { ...ctx.query, limit, offset: spreadsheet ? (page - 1) * PAGE : 0 }, { collections: ['tasks'], touches })
   const groups = useReadAction<BoardData>(app, 'board', grouped ? { ...ctx.query, by: d.by, empty: d.empty, limit: GROUP_ROWS } : null, { collections: ['tasks', 'stages'], touches })
   const sort = ['priority', 'createdAt', 'updatedAt', 'start', 'due'].includes(d.order) ? { key: d.order, direction: d.order === 'start' || d.order === 'due' ? ('asc' as const) : ('desc' as const) } : undefined
   const table = (tasks: KeyedTask[], extra: Record<string, unknown>) => (
@@ -227,6 +228,36 @@ export function ListLayout({ ctx, me, onColumns, onSort }: { ctx: Context; me?: 
       {...extra}
     />
   )
+  const rows = (tasks: KeyedTask[]) => (
+    <List>
+      {tasks.map(({ task, key }) => (
+        <ListItem
+          key={task.id}
+          caption={shows(d, 'key') ? key : undefined}
+          title={task.title}
+          properties={chips(task)}
+          selected={ctx.openId === task.id}
+          menu={edits.menu}
+          onMenuSelect={(actionId) => edits.run(task.id, actionId, task, me)}
+          onPress={() => ctx.onOpen(task.id)}
+        />
+      ))}
+    </List>
+  )
+  if (!grouped && !spreadsheet) {
+    if (!list.data) return null
+    if (!list.data.tasks.length) return <EmptyState icon="check" title={t('noTasks')} />
+    return (
+      <Stack gap="md">
+        {rows(list.data.tasks)}
+        {list.data.total > list.data.tasks.length ? (
+          <Button variant="ghost" onPress={() => setPage(page + 1)}>
+            {t('showMore')}
+          </Button>
+        ) : null}
+      </Stack>
+    )
+  }
   if (!grouped) return list.data ? table(list.data.tasks, { caption: t('tasks', { n: list.data.total }), page, pageSize: PAGE, pageSizes: [PAGE], total: list.data.total, onPageChange: (p: { page: number }) => setPage(p.page) }) : null
   return (
     <Stack gap="md">
@@ -241,22 +272,7 @@ export function ListLayout({ ctx, me, onColumns, onSort }: { ctx: Context; me?: 
           onToggle={(open) => setCollapsed((cur) => (open ? cur.filter((id) => id !== c.id) : [...cur, c.id]))}
           actions={c.total > c.tasks.length ? <Button size="sm" variant="ghost" onPress={() => ctx.onShowGroup(d.by, c.id)}>{t('showAll')}</Button> : null}
         >
-          {c.tasks.length > 0 && (
-            <List>
-              {c.tasks.map(({ task, key }) => (
-                <ListItem
-                  key={task.id}
-                  caption={shows(d, 'key') ? key : undefined}
-                  title={task.title}
-                  properties={chips(task)}
-                  selected={ctx.openId === task.id}
-                  menu={edits.menu}
-                  onMenuSelect={(actionId) => edits.run(task.id, actionId, task, me)}
-                  onPress={() => ctx.onOpen(task.id)}
-                />
-              ))}
-            </List>
-          )}
+          {c.tasks.length > 0 && rows(c.tasks)}
         </Disclosure>
       ))}
     </Stack>

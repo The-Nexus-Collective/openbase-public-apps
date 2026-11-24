@@ -9,7 +9,7 @@ import { BoardLayout, CalendarLayout, ListLayout, TimelineLayout, type Context }
 import { TaskBody, TaskHeader, TaskMenu, useTask } from './task'
 import { useSavedViews, ViewsMenu } from './views'
 
-const LAYOUT_KEYS: Record<Layout, Key> = { board: 'board', list: 'layoutList', calendar: 'layoutCalendar', timeline: 'layoutTimeline' }
+const LAYOUT_KEYS: Record<Layout, Key> = { board: 'board', list: 'layoutList', spreadsheet: 'layoutSpreadsheet', calendar: 'layoutCalendar', timeline: 'layoutTimeline' }
 const GROUP_KEYS: Record<GroupBy, Key> = { stage: 'stage', priority: 'priority', assignee: 'assignees', label: 'labels', cycle: 'cycle', module: 'modules', estimate: 'estimate', none: 'none' }
 const ORDER_LABELS: Record<OrderKey, Key> = { rank: 'orderManual', priority: 'priority', createdAt: 'created', updatedAt: 'updated', start: 'start', due: 'due' }
 const PROP_KEYS: Record<Prop, Key> = { key: 'key', stage: 'stage', assignees: 'assignees', priority: 'priority', labels: 'labels', estimate: 'estimate', cycle: 'cycle', modules: 'modules', start: 'start', due: 'due', created: 'created', updated: 'updated' }
@@ -56,9 +56,9 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const groupable = GROUP_BYS.filter((g) => (g !== 'cycle' || space.cycles) && (g !== 'module' || space.modules) && (g !== 'estimate' || space.estimates))
   const pick = (prefix: string, values: readonly string[], current: string, label: (v: string) => string): MenuEntry[] => values.map((v) => ({ id: `${prefix}:${v}`, label: label(v), checked: v === current }))
   const displayMenu: MenuEntry[] = [
-    ...(d.layout === 'calendar' ? [] : [{ id: 'by', label: t('groupBy'), items: pick('by', groupable, d.by, (g) => t(GROUP_KEYS[g as GroupBy])) }]),
+    ...(d.layout === 'calendar' || d.layout === 'spreadsheet' ? [] : [{ id: 'by', label: t('groupBy'), items: pick('by', groupable, d.by, (g) => t(GROUP_KEYS[g as GroupBy])) }]),
     ...(d.layout === 'board' ? [{ id: 'sub', label: t('subGroupBy'), items: pick('sub', groupable.filter((g) => g !== d.by), d.sub, (g) => t(GROUP_KEYS[g as GroupBy])) }] : []),
-    ...(d.layout === 'board' || d.layout === 'list' ? [{ id: 'order', label: t('orderBy'), items: pick('order', ORDER_KEYS, d.order, (o) => t(ORDER_LABELS[o as OrderKey])) }] : []),
+    ...(d.layout === 'board' || d.layout === 'list' || d.layout === 'spreadsheet' ? [{ id: 'order', label: t('orderBy'), items: pick('order', ORDER_KEYS, d.order, (o) => t(ORDER_LABELS[o as OrderKey])) }] : []),
     { id: 'props', label: t('properties'), items: PROPS.filter((p) => (p !== 'estimate' || space.estimates) && (p !== 'cycle' || space.cycles) && (p !== 'modules' || space.modules)).map((p) => ({ id: `prop:${p}`, label: t(PROP_KEYS[p]), checked: d.props.includes(p) })) },
     { type: 'separator' },
     { id: 'empty', label: t('showEmpty'), checked: d.empty },
@@ -109,7 +109,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
       title={space.name}
       subtitle={space.key}
       breadcrumbs={[{ label: t('spaces'), path: '/spaces' }]}
-      width={d.layout === 'list' || (d.layout === 'board' && d.sub !== 'none') ? 'wide' : 'full'}
+      width={d.layout === 'list' || d.layout === 'spreadsheet' || (d.layout === 'board' && d.sub !== 'none') ? 'wide' : 'full'}
       icon="folder"
       views={LAYOUTS.map((l) => ({ value: l, label: t(LAYOUT_KEYS[l]) }))}
       view={d.layout}
@@ -156,10 +156,12 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
         {space.cycles ? <Filter id="cycle" label={t('cycle')} value={f.cycle} options={cycles.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => setFilters({ cycle: String(v ?? '') })} /> : null}
       </FilterBar>
       {d.layout === 'board' ? <BoardLayout ctx={ctx} /> : null}
-      {d.layout === 'list' ? (
+      {d.layout === 'list' || d.layout === 'spreadsheet' ? (
         <ListLayout
+          key={d.layout}
           ctx={ctx}
           me={me}
+          spreadsheet={d.layout === 'spreadsheet'}
           onColumns={(hidden) => setDisplay({ props: PROPS.filter((p) => !hidden.includes(p === 'created' ? 'createdAt' : p === 'updated' ? 'updatedAt' : p)) })}
           onSort={(key) => setDisplay({ order: d.order === key ? 'rank' : (key as OrderKey) })}
         />

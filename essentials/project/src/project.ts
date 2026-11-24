@@ -73,7 +73,7 @@ export function useLastView<F extends Record<string, unknown>>(view: string) {
   return { saved: record?.filters ?? null, ready: !!me && !!view && !c.loading, save }
 }
 
-export const LAYOUTS = ['board', 'list', 'calendar', 'timeline'] as const
+export const LAYOUTS = ['board', 'list', 'spreadsheet', 'calendar', 'timeline'] as const
 export type Layout = (typeof LAYOUTS)[number]
 export const PROPS = ['key', 'stage', 'assignees', 'priority', 'labels', 'estimate', 'cycle', 'modules', 'start', 'due', 'created', 'updated'] as const
 export type Prop = (typeof PROPS)[number]
