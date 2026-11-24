@@ -4,7 +4,7 @@ import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Sectio
 import app from '../../openbase.app'
 import { NONE, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type Label, type Module, type Space, type Stage, type Task, type TaskList } from '../../shared/project'
 import { useT, type T } from '../i18n'
-import { attempt, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, stageStates, type Display, type Layout, type Prop } from '../project'
+import { attempt, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, priorityOptions, stageOptions, stageStates, type Display, type Layout, type Prop } from '../project'
 
 export type Context = {
   space: Space
@@ -88,6 +88,7 @@ export function BoardLayout({ ctx }: { ctx: Context }) {
   const create = useAction(app, 'createTask')
   const archive = useAction(app, 'archiveTask')
   const card = useCards(ctx)
+  const edits = useRowEdits(ctx)
   const board = (columns: BoardColumn[], lane: { by: GroupBy; id: string } | null) => (
     <Board
       fill={!lane}
@@ -108,6 +109,7 @@ export function BoardLayout({ ctx }: { ctx: Context }) {
       }}
       onAdd={space.archived ? undefined : ({ columnId, title }) => void attempt(create.run({ space: space.id, title, ...groupPatch(d.by, columnId), ...(lane ? groupPatch(lane.by, lane.id) : {}) }), t)}
       onCardPress={ctx.onOpen}
+      onCardPropertyChange={space.archived ? undefined : ({ cardId, id, value }) => edits.change(cardId, id, value)}
       onCardAction={({ cardId }) => void attempt(archive.run({ id: cardId, archived: true }), t)}
       onLoadMore={(columnId) => ctx.onShowGroup(d.by, columnId)}
     />
@@ -168,20 +170,29 @@ function useChips(ctx: Context) {
   const stageById = new Map(ctx.stages.map((s) => [s.id, s]))
   const single: Partial<Record<GroupBy, Prop>> = { stage: 'stage', priority: 'priority', cycle: 'cycle', estimate: 'estimate' }
   const on = (p: Prop) => shows(ctx.display, p) && single[ctx.display.by] !== p
+  const editable = !ctx.space.archived
+  const stages = stageOptions(ctx.stages)
+  const priorities = priorityOptions(t)
+  const date = (key: 'start' | 'due', value: string | null | undefined): ListItemProperty[] =>
+    value
+      ? [{ type: 'date', name: t(key), date: value, ...(editable ? { id: key, edit: { type: 'date' as const }, value } : {}) }]
+      : editable
+        ? [{ type: 'text', name: t(key), label: t(key), icon: 'calendar', id: key, edit: { type: 'date' }, value: null }]
+        : []
   return (task: Task): ListItemProperty[] => {
     const stage = stageById.get(task.stage)
     const estimate = estimateText(ctx.estimates.find((e) => e.id === task.estimate), t)
     const cycle = ctx.cycles.find((c) => c.id === task.cycle)?.name
     return [
-      ...(on('stage') && stage ? [{ type: 'state' as const, name: t('stage'), state: { group: CATEGORY_STATES[stage.category], label: stage.name } }] : []),
-      ...(on('priority') && task.priority > 0 ? [{ type: 'level' as const, name: t('priority'), level: levels[String(task.priority)]! }] : []),
-      ...(on('assignees') && task.assignees?.length ? [{ type: 'people' as const, name: t('assignees'), people: task.assignees }] : []),
+      ...(on('stage') && stage ? [{ type: 'state' as const, name: t('stage'), state: { group: CATEGORY_STATES[stage.category], label: stage.name }, ...(editable ? { id: 'stage', edit: { type: 'select' as const, options: stages }, value: task.stage } : {}) }] : []),
+      ...(on('priority') && (task.priority > 0 || editable) ? [{ type: 'level' as const, name: t('priority'), level: levels[String(task.priority)]!, ...(editable ? { id: 'priority', edit: { type: 'select' as const, options: priorities }, value: String(task.priority) } : {}) }] : []),
+      ...(on('assignees') && (task.assignees?.length || editable) ? [{ type: 'people' as const, name: t('assignees'), people: task.assignees ?? [], ...(editable ? { id: 'assignees', edit: { type: 'people' as const } } : {}) }] : []),
       ...(on('labels') ? (task.labels ?? []).flatMap((l) => ctx.labels.find((x) => x.id === l) ?? []).map((l) => ({ type: 'tag' as const, name: t('labels'), label: l.name, color: l.color ?? undefined })) : []),
       ...(on('estimate') && estimate ? [{ type: 'text' as const, name: t('estimate'), label: estimate, icon: 'chart' as const }] : []),
       ...(on('cycle') && cycle ? [{ type: 'text' as const, name: t('cycle'), label: cycle, icon: 'calendar' as const }] : []),
       ...(on('modules') ? (task.modules ?? []).flatMap((m) => ctx.modules.find((x) => x.id === m)?.name ?? []).map((name) => ({ type: 'text' as const, name: t('modules'), label: name, icon: 'layers' as const })) : []),
-      ...(on('start') && task.start ? [{ type: 'date' as const, name: t('start'), date: task.start }] : []),
-      ...(on('due') && task.due ? [{ type: 'date' as const, name: t('due'), date: task.due }] : []),
+      ...(on('start') ? date('start', task.start) : []),
+      ...(on('due') ? date('due', task.due) : []),
     ]
   }
 }
@@ -211,7 +222,13 @@ function useRowEdits(ctx: Context) {
     if (what === 'priority') return void attempt(update.run({ id: rowId, priority: Number(value) }), t)
     if (what === 'estimate' || what === 'cycle') return void attempt(update.run({ id: rowId, ...(value ? { [what]: value } : { clear: [what] }) }), t)
   }
-  return { menu, run }
+  const change = (id: string, key: string, value: string | string[] | null) => {
+    if (key === 'stage' && typeof value === 'string') return void attempt(move.run({ id, stage: value }), t)
+    if (key === 'priority') return void attempt(update.run({ id, priority: Number(value ?? 0) }), t)
+    if (key === 'assignees') return void attempt(update.run({ id, assignees: Array.isArray(value) ? value : [] }), t)
+    if (key === 'start' || key === 'due') return void attempt(update.run({ id, ...(value ? { [key]: value } : { clear: [key] }) }), t)
+  }
+  return { menu, run, change }
 }
 
 export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: Context; me?: string; spreadsheet: boolean; onColumns: (hidden: string[]) => void; onSort: (key: string) => void }) {
@@ -257,6 +274,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
           selected={ctx.openId === task.id}
           menu={edits.menu}
           onMenuSelect={(actionId) => edits.run(task.id, actionId, task, me)}
+          onPropertyChange={ctx.space.archived ? undefined : ({ id, value }) => edits.change(task.id, id, value)}
           onPress={() => ctx.onOpen(task.id)}
         />
       ))}
