@@ -14,7 +14,7 @@ Chat for the workspace, like Slack: public and private channels, direct messages
   - Enforced by: channels.unique, openDirect
 - **R4** Messages from others count as unread for each member until they have seen them; the person’s own messages never do.
   - Enforced by: read, sidebar, post, unread.journal
-- **R5** A mention, a direct message or a mention of the whole channel counts separately and notifies the person, unless they turned notifications off; without a setting of their own people hear about every direct message and about mentions in channels.
+- **R5** A mention, a direct message or a mention of the whole channel (`@channel`, `@everyone`; `@here` only for the members online when it is sent) counts separately and notifies the person, unless they turned notifications off; without a setting of their own people hear about every direct message and about mentions in channels.
   - Enforced by: messages.mentions, post, settings, sidebar
 - **R6** A reply goes into the thread of the message it answers, one level deep; the message shows how many replies it has and who wrote them, and the channel is not counted as unread for it.
   - Enforced by: post, thread, extras, messages.parent
@@ -104,8 +104,8 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 ### S5 (R5)
 
 - Given a channel with three members
-- When one mentions another
-- Then the mentioned person has a mention, the third only an unread message
+- When one mentions another, then writes `@here` while nobody else is online, then `@channel`
+- Then the mentioned person has a mention, the third only an unread message; `@here` adds only unread messages, `@channel` a mention for both
 - Covers: post, sidebar
 
 ### S6 (R6)

@@ -1,7 +1,7 @@
 import { defineEndpoint, OpenBaseError, type EndpointRequest, type EndpointResponse } from '@openbase/app-sdk/server'
 import app from '../openbase.app'
 import { systemText, type SystemEvent } from '../shared/system'
-import { type MessageRecord, mentionsIn, mrkdwn, reactionOf, shortcodeOf, toMrkdwn, urlsIn, webhookText, type SlackBlocks } from '../shared/teams'
+import { type MessageRecord, mentionsIn, mrkdwn, reachFields, reactionOf, shortcodeOf, slackReach, toMrkdwn, urlsIn, webhookText, type Reach, type SlackBlocks } from '../shared/teams'
 import { allApps, appInChannel, appsInChannel, type SlackAppRecord } from './slack-apps'
 import { reactionEvent } from './slack-events'
 import { viewsOpen, viewsUpdate } from './slack-interactive'
@@ -279,7 +279,10 @@ async function textFromSlack(ctx: Ctx, caller: Caller, text: string): Promise<st
   return mrkdwn(replaced)
 }
 
-export async function contentOf(ctx: Ctx, caller: Caller, p: Params): Promise<{ text: string; blocks: SlackBlocks | null; everyone: boolean }> {
+/** What an app posts: the text as OpenTeams keeps it, its blocks and whom `<!channel>` or `<!here>` addresses. */
+export type AppContent = { text: string; blocks: SlackBlocks | null } & Reach
+
+export async function contentOf(ctx: Ctx, caller: Caller, p: Params): Promise<AppContent> {
   const raw = str(p, 'text', 40000)
   const blocks = jsonParam(p, 'blocks')?.slice(0, 50) as SlackBlocks | undefined
   const attachments = jsonParam(p, 'attachments')?.slice(0, 20)
@@ -288,7 +291,7 @@ export async function contentOf(ctx: Ctx, caller: Caller, p: Params): Promise<{ 
   else if (attachments?.length) text = [text, webhookText({ attachments }).text].filter(Boolean).join('\n\n')
   if (text.length > MAX_TEXT) throw new SlackError('msg_too_long')
   if (!text && !blocks?.length) throw new SlackError('no_text')
-  return { text, blocks: blocks?.length ? blocks : null, everyone: /<!(channel|here|everyone)>/.test(raw) }
+  return { text, blocks: blocks?.length ? blocks : null, ...slackReach(raw) }
 }
 
 async function freeTs(ctx: Ctx, channel: string): Promise<string> {
@@ -314,11 +317,11 @@ export async function insertAppMessage(
   ctx: Ctx,
   caller: Caller,
   c: ChannelRecord,
-  content: { text: string; blocks: SlackBlocks | null; everyone: boolean },
+  content: AppContent,
   parent: MessageRecord | null,
   broadcast = false,
 ): Promise<MessageRecord> {
-  const { text, blocks, everyone } = content
+  const { text, blocks } = content
   const { people } = mentionsIn(text)
   const ts = await freeTs(ctx, c.id)
   const a = caller.app
@@ -334,7 +337,7 @@ export async function insertAppMessage(
     ...(parent ? { parent: parent.id, inThread: true } : {}),
     ...(urlsIn(text).length ? { hasLink: true } : {}),
     ...(people.length ? { mentions: people } : {}),
-    ...(everyone && c.kind === 'channel' ? { everyone: true } : {}),
+    ...reachFields(content, c.kind === 'channel'),
   })) as unknown as MessageRecord
   if (parent) {
     await ctx.db.collection('messages').update(parent.id, { lastReplyAt: m.createdAt })

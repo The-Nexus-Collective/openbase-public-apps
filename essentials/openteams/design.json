@@ -210,6 +210,10 @@
           "type": "boolean",
           "label": "Mentions everyone in the channel"
         },
+        "here": {
+          "type": "boolean",
+          "label": "Only @here: for the members online when it was sent"
+        },
         "edited": {
           "type": "boolean",
           "label": "Changed after sending"
@@ -1506,7 +1510,7 @@
     },
     {
       "id": "R5",
-      "text": "A mention, a direct message or a mention of the whole channel counts separately and notifies the person, unless they turned notifications off; without a setting of their own people hear about every direct message and about mentions in channels.",
+      "text": "A mention, a direct message or a mention of the whole channel (`@channel`, `@everyone`; `@here` only for the members online when it is sent) counts separately and notifies the person, unless they turned notifications off; without a setting of their own people hear about every direct message and about mentions in channels.",
       "enforcedBy": [
         "messages.mentions",
         "post",
@@ -1843,8 +1847,8 @@
       ],
       "expect": "allowed",
       "given": "a channel with three members",
-      "when": "one mentions another",
-      "then": "the mentioned person has a mention, the third only an unread message"
+      "when": "one mentions another, then writes `@here` while nobody else is online, then `@channel`",
+      "then": "the mentioned person has a mention, the third only an unread message; `@here` adds only unread messages, `@channel` a mention for both"
     },
     {
       "id": "S6",

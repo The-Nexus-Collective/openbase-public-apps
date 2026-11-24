@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { createApiTestClient, createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { channelName, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, plainText, quote, reactionOf, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread, type ImportView } from '../shared/teams'
+import { channelName, draftKeyOf, emojify, type HookRow, mentionsIn, mrkdwn, plainText, quote, reactionOf, slackReach, urlsIn, webhookText, type BrowseRow, type ChannelDetail, type Extras, type MessageRecord, type Posted, type Sidebar, type Thread, type ImportView } from '../shared/teams'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -99,7 +99,22 @@ describe('teams', () => {
     expect(rowOf(s, c.id)?.mentions).toBe(1)
     const e = await until(() => employee().action<Sidebar>('sidebar', {}), (v) => (rowOf(v, c.id)?.unread ?? 0) > 0)
     expect(rowOf(e, c.id)).toMatchObject({ unread: 1, mentions: 0 })
-    expect(mentionsIn('Bitte @channel lesen')).toEqual({ people: [], everyone: true })
+    // The test people are never online, so @here reaches nobody; @channel reaches everyone.
+    const here = await admin().action<Posted>('post', { channel: c.id, text: '@here kurz schauen' })
+    expect(await message(admin(), here.id)).toMatchObject({ everyone: true, here: true })
+    const e2 = await until(() => employee().action<Sidebar>('sidebar', {}), (v) => (rowOf(v, c.id)?.unread ?? 0) > 1)
+    expect(rowOf(e2, c.id)).toMatchObject({ unread: 2, mentions: 0 })
+    const s2 = await until(() => colleague().action<Sidebar>('sidebar', {}), (v) => (rowOf(v, c.id)?.unread ?? 0) > 1)
+    expect(rowOf(s2, c.id)).toMatchObject({ unread: 2, mentions: 1 })
+    const all = await admin().action<Posted>('post', { channel: c.id, text: 'Bitte @channel lesen' })
+    expect((await message(admin(), all.id)).here).toBeFalsy()
+    const e3 = await until(() => employee().action<Sidebar>('sidebar', {}), (v) => (rowOf(v, c.id)?.mentions ?? 0) > 0)
+    expect(rowOf(e3, c.id)).toMatchObject({ unread: 3, mentions: 1 })
+    expect(mentionsIn('Bitte @channel lesen')).toEqual({ people: [], everyone: true, here: false })
+    expect(mentionsIn('@here kurz, (@HERE)')).toEqual({ people: [], everyone: true, here: true })
+    expect(mentionsIn('@here und @everyone')).toEqual({ people: [], everyone: true, here: false })
+    expect(mentionsIn('mail@here.example')).toEqual({ people: [], everyone: false, here: false })
+    expect(slackReach('<!here> Deploy')).toEqual({ everyone: true, here: true })
     expect(plainText(`Hi @[Ada](person:${COLLEAGUE}) **jetzt**`)).toBe('Hi @Ada jetzt')
   })
 
@@ -321,7 +336,7 @@ describe('teams', () => {
     await admin().action('revokeHook', { channel: c.id, id: made.hook.id })
     expect((await hook.deliver('Nach dem Trennen')).status).toBe(404)
     expect(await colleague().action<HookRow[]>('hooks', { channel: c.id })).toEqual([])
-    expect(webhookText({ blocks: [{ type: 'header', text: { type: 'plain_text', text: 'Alarm' } }, { type: 'section', text: { type: 'mrkdwn', text: '<!channel> CPU _hoch_' } }] })).toEqual({ text: '**Alarm**\n\n@channel CPU *hoch*', everyone: true })
+    expect(webhookText({ blocks: [{ type: 'header', text: { type: 'plain_text', text: 'Alarm' } }, { type: 'section', text: { type: 'mrkdwn', text: '<!channel> CPU _hoch_' } }] })).toEqual({ text: '**Alarm**\n\n@channel CPU *hoch*', everyone: true, here: false })
     expect(mrkdwn('~alt~ &amp; neu')).toBe('~~alt~~ & neu')
   })
   it('[S22] the web addresses of a message are read once in the background for a preview', async () => {

@@ -61,6 +61,8 @@ export type MessageRecord = {
   hasFiles?: boolean | null
   mentions?: string[] | null
   everyone?: boolean | null
+  /** With `everyone`: only `@here`, for the members online when it was sent. */
+  here?: boolean | null
   edited?: boolean | null
   deleted?: boolean | null
   pinned?: boolean | null
@@ -210,12 +212,31 @@ export function channelName(raw: string): string {
 }
 
 const MENTION = /@\[[^\]]*\]\(person:([^)\s]+)\)/g
-const EVERYONE = /(^|[\s(])@(channel|here|everyone)(?=$|[\s.,;:!?)])/iu
+const EVERYONE = /(^|[\s(])@(channel|here|everyone)(?=$|[\s.,;:!?)])/giu
+const SLACK_EVERYONE = /<!(channel|here|everyone)>/g
 
-export function mentionsIn(text: string): { people: string[]; everyone: boolean } {
+/** Whom a message addresses besides the people named: every member (`@channel`, `@everyone`), or only those online (`@here` alone). */
+export type Reach = { everyone: boolean; here: boolean }
+
+function reachOf(words: string[]): Reach {
+  const said = words.map((w) => w.toLowerCase())
+  return { everyone: said.length > 0, here: said.length > 0 && said.every((w) => w === 'here') }
+}
+
+/** The same in Slack's `<!channel>`, `<!here>` and `<!everyone>`. */
+export function slackReach(raw: string): Reach {
+  return reachOf([...raw.matchAll(SLACK_EVERYONE)].map((m) => m[1]!))
+}
+
+/** The message fields for `reach`; only a channel has members to address. */
+export function reachFields(reach: Reach, channel: boolean): { everyone?: true; here?: true } {
+  return reach.everyone && channel ? { everyone: true, ...(reach.here ? { here: true } : {}) } : {}
+}
+
+export function mentionsIn(text: string): { people: string[] } & Reach {
   const people = new Set<string>()
   for (const m of text.matchAll(MENTION)) if (m[1]) people.add(m[1])
-  return { people: [...people], everyone: EVERYONE.test(text) }
+  return { people: [...people], ...reachOf([...text.matchAll(EVERYONE)].map((m) => m[2]!)) }
 }
 
 /** Plain text of a message for a notification or a preview: mentions as @Name, no Markdown marks. */
@@ -354,7 +375,7 @@ const EMOJI_REACTION = /^\p{Extended_Pictographic}[\p{Extended_Pictographic}\p{E
  * (pretext, title, text, fields, fallback) and `blocks` (header, section,
  * context, fields). Anything it cannot read is left out.
  */
-export function webhookText(payload: unknown): { text: string; everyone: boolean } {
+export function webhookText(payload: unknown): { text: string } & Reach {
   const p = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
   const parts: string[] = []
   const str = (v: unknown) => (typeof v === 'string' ? v : '')
@@ -388,7 +409,7 @@ export function webhookText(payload: unknown): { text: string; everyone: boolean
     if (lines.length) parts.push(lines.join('\n'))
   }
   const text = emojify(parts.join('\n\n').trim(), false)
-  return { text, everyone: /<!(channel|here|everyone)>/.test(JSON.stringify([p.text, p.blocks, p.attachments])) }
+  return { text, ...slackReach(JSON.stringify([p.text, p.blocks, p.attachments])) }
 }
 
 /** mrkdwn as Markdown: `<url|label>` links, `*bold*`, `_italic_`, `~strike~`, the escaped `&amp; &lt; &gt;`. */

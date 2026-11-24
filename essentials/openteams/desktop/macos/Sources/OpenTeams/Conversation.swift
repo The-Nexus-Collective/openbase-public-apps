@@ -1189,11 +1189,11 @@ struct RichText: View {
             case .bullet:
                 part = AttributedString("  •  ")
                 part.foregroundColor = Color.secondary
-            case .mention, .everyone:
+            case .mention:
                 part.foregroundColor = Color.accentColor
                 part.backgroundColor = Color.accentColor.opacity(0.12)
                 part.font = .body.weight(.medium)
-            case .mentionMe:
+            case .mentionMe, .everyone:
                 part.foregroundColor = Color.orange
                 part.backgroundColor = Color.yellow.opacity(0.3)
                 part.font = .body.weight(.semibold)

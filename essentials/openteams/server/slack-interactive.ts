@@ -3,7 +3,7 @@ import { f, type Language } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { blockControls, type Control, valueOf, viewFields } from '../shared/blocks'
 import { toMrkdwn, type MessageRecord, type SlackBlocks } from '../shared/teams'
-import { callerFor, contentOf, idsFor, insertAppMessage, messageObject, rootByTs, SlackError, type Caller } from './slack-api'
+import { callerFor, contentOf, idsFor, insertAppMessage, messageObject, rootByTs, SlackError, type AppContent, type Caller } from './slack-api'
 import { allApps, commandsOf, sendSigned, type SlackAppRecord } from './slack-apps'
 import { channelSlackId, messageTs, newSlackId, slackUserIds, tsFor, type ChannelRecord, type Ctx } from './slack-ids'
 
@@ -297,7 +297,7 @@ export async function applyResponse(ctx: Ctx, it: Interaction, a: SlackAppRecord
     if (own) await ctx.db.collection('ephemerals').delete(own.id)
     return
   }
-  let content: { text: string; blocks: SlackBlocks | null; everyone: boolean }
+  let content: AppContent
   try {
     content = await contentOf(ctx, caller, body)
   } catch (err) {

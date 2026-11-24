@@ -26,6 +26,7 @@ import {
   MAX_MEMBERS_AT_ONCE,
   type Meeting,
   mentionsIn,
+  reachFields,
   type MessageRecord,
   NAME,
   noticeGroup,
@@ -73,6 +74,8 @@ type State = {
 }
 
 const LIMIT = 1000
+/** The most people the platform looks up in one call. */
+const PEOPLE_AT_ONCE = 200
 // Each read is a round trip to the platform; reads of many records go in parallel batches.
 const BATCH = 16
 const MAX_TEXT = 10000
@@ -654,7 +657,7 @@ const post = defineAction(
       if (parent.channel !== c.id) throw new OpenBaseError(400, 'invalid', 'The thread belongs to another channel')
       if (parent.parent) parent = await messageOf(ctx, parent.parent)
     }
-    const { people, everyone } = mentionsIn(body)
+    const { people, ...addressed } = mentionsIn(body)
     const members = await membersOf(ctx, c.id)
     const reach = new Set(members.map((m) => m.person))
     const mentions = c.public ? people : people.filter((p) => reach.has(p))
@@ -669,7 +672,7 @@ const post = defineAction(
       ...(files.length ? { hasFiles: true } : {}),
       ...(urlsIn(body).length ? { hasLink: true } : {}),
       ...(mentions.length ? { mentions } : {}),
-      ...(everyone && c.kind === 'channel' ? { everyone: true } : {}),
+      ...reachFields(addressed, c.kind === 'channel'),
       ...(input.key ? { key: text(input.key, 80, 'key') } : {}),
     })) as unknown as MessageRecord
     const draft = files.length ? await draftOf(ctx, draftKeyOf(c.id, parent?.id)) : null
@@ -762,12 +765,14 @@ const editMessage = defineAction(
     const shown = await messageOf(ctx, input.id)
     const m = shown.echo ? await messageOf(ctx, shown.echo) : shown
     if (m.author !== ctx.user.id || m.kind !== 'message' || m.bot || m.from) throw new OpenBaseError(403, 'forbidden', 'Only the author changes a message')
-    writable(await channelOf(ctx, m.channel))
+    const c = await channelOf(ctx, m.channel)
+    writable(c)
     const body = emojify(text(input.text, MAX_TEXT, 'text'))
     if (!body && !m.hasFiles) throw new OpenBaseError(400, 'invalid', 'A message needs text or a file; delete it instead')
-    const { people, everyone } = mentionsIn(body)
+    const { people, ...reach } = mentionsIn(body)
     const hasLink = urlsIn(body).length > 0
-    await ctx.db.collection('messages').update(m.id, { text: body, edited: true, mentions: people, everyone, hasLink })
+    const addressed = reachFields(reach, c.kind === 'channel')
+    await ctx.db.collection('messages').update(m.id, { text: body, edited: true, mentions: people, everyone: Boolean(addressed.everyone), here: Boolean(addressed.here), hasLink })
     const echo = m.alsoInChannel ? await echoOf(ctx, m.id) : null
     if (echo) await ctx.db.collection('messages').update(echo.id, { text: body, edited: true, hasLink })
     return { id: shown.id }
@@ -955,6 +960,23 @@ async function names(ctx: Ctx, ids: string[]): Promise<Map<string, string>> {
   return new Map(people.map((p) => [p.id, p.name]))
 }
 
+/**
+ * Who of `people` is online now (a window or the phone app open and in use; not away or busy),
+ * for `@here`. Null when that cannot be read, so `@here` reaches every member rather than nobody.
+ */
+async function onlineOf(ctx: Ctx, people: string[]): Promise<Set<string> | null> {
+  try {
+    const online = new Set<string>()
+    for (let i = 0; i < people.length; i += PEOPLE_AT_ONCE) {
+      const ids = people.slice(i, i + PEOPLE_AT_ONCE)
+      for (const p of await ctx.people.list({ ids, limit: ids.length })) if (p.availability === 'online') online.add(p.id)
+    }
+    return online
+  } catch {
+    return null
+  }
+}
+
 function wantsNotice(s: State | null, direct: boolean, mentioned: boolean): boolean {
   if (s?.muted) return mentioned && direct
   const notify = s?.notify ?? defaultNotify(direct ? 'direct' : 'channel')
@@ -975,6 +997,7 @@ const delivered = defineTrigger(
     const members = await membersOf(ctx, c.id)
     const states = new Map(((await ctx.db.collection('states').list({ where: { channel: c.id }, limit: LIMIT })) as unknown as State[]).map((s) => [s.person, s]))
     const mentioned = new Set(m.mentions ?? [])
+    const online = m.everyone && m.here ? await onlineOf(ctx, members.map((x) => x.person)) : null
     const root = m.parent ? ((await ctx.db.collection('messages').get(m.parent)) as unknown as MessageRecord | null) : null
     const followers = new Set(root ? [root.author, ...(root.repliers ?? []), ...(root.mentions ?? [])] : [])
     const to: string[] = []
@@ -982,7 +1005,7 @@ const delivered = defineTrigger(
     for (const member of members) {
       const p = member.person
       if (p === m.author && !m.bot) continue
-      const named = mentioned.has(p) || Boolean(m.everyone)
+      const named = mentioned.has(p) || (Boolean(m.everyone) && (!online || online.has(p)))
       const s = states.get(p) ?? null
       if (!root) {
         if (s?.lastReadAt && s.lastReadAt >= m.createdAt) continue
@@ -1133,7 +1156,7 @@ const incoming = defineAction(
     const c = target ? ((await ctx.db.collection('channels').get(target.channel).catch(() => null)) as unknown as Channel | null) : null
     if (!target || !c) throw new OpenBaseError(404, 'not_found', 'Channel not found')
     if (c.archived) throw new OpenBaseError(409, 'archived', 'The channel is archived')
-    const { text: body, everyone } = webhookText(input.payload)
+    const { text: body, ...reach } = webhookText(input.payload)
     const clipped = body.slice(0, MAX_TEXT).trim()
     if (!clipped) throw new OpenBaseError(400, 'invalid', 'The message has no text')
     const author = target.person
@@ -1147,7 +1170,7 @@ const incoming = defineAction(
       bot,
       ...(urlsIn(clipped).length ? { hasLink: true } : {}),
       ...(people.length ? { mentions: people } : {}),
-      ...(everyone ? { everyone: true } : {}),
+      ...reachFields(reach, c.kind === 'channel'),
     })) as unknown as MessageRecord
     await ctx.db.collection('channels').update(c.id, { lastMessageAt: m.createdAt })
     return { id: m.id }

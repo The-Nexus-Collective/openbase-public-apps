@@ -324,6 +324,9 @@ export function Chat({ channel, root, draftFiles, focus, placeholder, sidebar }:
       onDraft={saveDraft}
       suggestions={[
         { trigger: '#', items: channels.map((c) => ({ id: c.id, label: c.name, insert: `[#${c.name}](/c/${c.id})` })) },
+        ...(channel.kind === 'channel'
+          ? [{ trigger: '@', items: (['channel', 'here'] as const).map((w) => ({ id: w, label: w, description: t(w === 'here' ? 'notifiesOnline' : 'notifiesEveryone'), icon: 'at' as const, insert: `@${w}` })) }]
+          : []),
         {
           trigger: '/',
           items: [

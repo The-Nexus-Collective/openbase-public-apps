@@ -55,6 +55,7 @@ export const messages = defineCollection({
     hasFiles: f.boolean({ label: 'Has attached files' }),
     mentions: f.people({ label: 'People mentioned' }),
     everyone: f.boolean({ label: 'Mentions everyone in the channel' }),
+    here: f.boolean({ label: 'Only @here: for the members online when it was sent' }),
     edited: f.boolean({ label: 'Changed after sending' }),
     deleted: f.boolean({ label: 'Deleted; the thread below it stays' }),
     pinned: f.boolean({ label: 'Pinned to the channel' }),

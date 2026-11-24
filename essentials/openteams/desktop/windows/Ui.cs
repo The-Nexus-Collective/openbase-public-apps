@@ -278,10 +278,10 @@ internal static class Ui
                     p.Inlines.Add(new Run { Text = "  \u2022  ", Foreground = Secondary });
                     break;
                 case SpanKind.Mention:
-                case SpanKind.Everyone:
                     p.Inlines.Add(new Run { Text = span.Text, FontWeight = FontWeights.SemiBold, Foreground = AccentText });
                     break;
                 case SpanKind.MentionMe:
+                case SpanKind.Everyone:
                     p.Inlines.Add(new Run { Text = span.Text, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromArgb(255, 0xD9, 0x77, 0x06)) });
                     break;
                 case SpanKind.Link:

@@ -15,6 +15,8 @@ import {
   type ImportWaiting,
   type MessageRecord,
   mentionsIn,
+  reachFields,
+  slackReach,
   mrkdwn,
   reactionOf,
   undecidedPeople,
@@ -339,7 +341,7 @@ async function build(ctx: Ctx, ex: Export, c: Conversation, names: Names, import
     if (!text) continue
     const edited = m.edited?.ts && Number(m.edited.ts) > Number(m.ts) ? toIso(m.edited.ts) : null
     const { people: mentioned } = mentionsIn(text)
-    const everyone = !direct && /<!(channel|here|everyone)>/.test(m.text ?? '')
+    const reach = slackReach(m.text ?? '')
     const reactions = reactionsOf(m, names)
     const fromName = author ? null : (bot ? m.bot_profile?.name || m.username : m.user_profile?.real_name || names.name(m.user)) || 'Slack'
     const id = ids.get(m.ts!)!
@@ -369,7 +371,7 @@ async function build(ctx: Ctx, ex: Export, c: Conversation, names: Names, import
         ...(Object.keys(reactions.here).length ? { reactions: reactions.here } : {}),
         ...(Object.keys(reactions.slack).length ? { slackReactions: reactions.slack } : {}),
         ...(mentioned.length ? { mentions: open ? mentioned : mentioned.filter((p) => people.includes(p)) } : {}),
-        ...(everyone ? { everyone: true } : {}),
+        ...reachFields(reach, !direct),
         ...(urlsIn(text).length ? { hasLink: true } : {}),
         ...(edited ? { edited: true } : {}),
         ...(fromName ? { from: fromName.slice(0, 80) } : {}),
