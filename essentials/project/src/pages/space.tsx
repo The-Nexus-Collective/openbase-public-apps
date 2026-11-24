@@ -5,6 +5,7 @@ import app from '../../openbase.app'
 import { GROUP_BYS, NONE, ORDER_KEYS, TASK_GROUPS, type Cycle, type GroupBy, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList } from '../../shared/project'
 import { useT, type Key } from '../i18n'
 import { attempt, LAYOUTS, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, viewState, type Display, type Filters, type Layout, type Prop, type Scope, type ViewState } from '../project'
+import { AnalyticsDialog } from './analytics'
 import { BoardLayout, CalendarLayout, firstRead, ListLayout, TimelineLayout, type Context } from './layouts'
 import { TaskBody, TaskHeader, TaskToolbar, useTask } from './task'
 import { useSavedViews, ViewsMenu } from './views'
@@ -63,6 +64,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const memberIds = [...new Set([...(space?.owners ?? []), ...memberships.map((m) => m.person)])]
   const people = usePeople(app, { ids: memberIds })
   const [searching, setSearching] = useState(false)
+  const [analytics, setAnalytics] = useState(false)
   const open = useTask(openId)
   const create = useAction(app, 'createTask')
   const exportTasks = useAction(app, 'exportTasks')
@@ -167,6 +169,9 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           <Button size="sm" variant="ghost" icon="search" label={t('search')} onPress={() => setSearching(!searching)} />
           <Menu size="sm" icon="filter" tooltip={t('filters')} variant="ghost" items={filterMenu} onSelect={onFilter} />
           {displayPanel}
+          <Button size="sm" variant="secondary" icon="chart" onPress={() => setAnalytics(true)}>
+            {t('analytics')}
+          </Button>
           <Button size="sm" variant="primary" icon="add" disabled={!!space.archived} onPress={() => setCreating({ title: '', stage: '', due: '' })}>
             {t('newTask')}
           </Button>
@@ -220,6 +225,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
       <Dialog open={openId !== null} side="right" size="lg" modal={false} title={open.data?.task.title ?? ''} toolbar={open.data ? <TaskToolbar detail={open.data} onGone={() => setOpenId(null)} /> : null} header={open.data ? <TaskHeader detail={open.data} /> : null} onClose={() => setOpenId(null)}>
         {open.data ? <TaskBody detail={open.data} /> : null}
       </Dialog>
+      <AnalyticsDialog open={analytics} query={ctx.query} onClose={() => setAnalytics(false)} />
       <Dialog
         open={creating !== null}
         title={t('newTask')}
