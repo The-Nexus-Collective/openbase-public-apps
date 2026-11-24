@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { prefetchReadAction, useAction, useClient, useCollection, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Command, Dialog, EmptyState, Filter, FilterBar, Form, Menu, Page, saveFileDialog, Select, TextField, useNavigate, type IconName, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Banner, Button, Command, Dialog, EmptyState, Filter, FilterBar, Form, Menu, Page, Popover, saveFileDialog, Select, Stack, Switch, Text, TextField, Toggle, useNavigate, type IconName, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { GROUP_BYS, NONE, ORDER_KEYS, TASK_GROUPS, type Cycle, type GroupBy, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList } from '../../shared/project'
 import { useT, type Key } from '../i18n'
@@ -73,16 +73,6 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const setDisplay = (patch: Partial<Display>) => setView((v) => ({ ...v, display: { ...v.display, ...patch } }))
   const setFilters = (patch: Partial<Filters>) => setView((v) => ({ ...v, filters: { ...v.filters, ...patch } }))
   const groupable = GROUP_BYS.filter((g) => (g !== 'cycle' || space.cycles) && (g !== 'module' || space.modules) && (g !== 'estimate' || space.estimates))
-  const pick = (prefix: string, values: readonly string[], current: string, label: (v: string) => string): MenuEntry[] => values.map((v) => ({ id: `${prefix}:${v}`, label: label(v), checked: v === current }))
-  const displayMenu: MenuEntry[] = [
-    ...(d.layout === 'calendar' || d.layout === 'spreadsheet' ? [] : [{ id: 'by', label: t('groupBy'), items: pick('by', groupable, d.by, (g) => t(GROUP_KEYS[g as GroupBy])) }]),
-    ...(d.layout === 'board' ? [{ id: 'sub', label: t('subGroupBy'), items: pick('sub', groupable.filter((g) => g !== d.by), d.sub, (g) => t(GROUP_KEYS[g as GroupBy])) }] : []),
-    ...(d.layout === 'board' || d.layout === 'list' || d.layout === 'spreadsheet' ? [{ id: 'order', label: t('orderBy'), items: pick('order', ORDER_KEYS, d.order, (o) => t(ORDER_LABELS[o as OrderKey])) }] : []),
-    { id: 'props', label: t('properties'), items: PROPS.filter((p) => (p !== 'estimate' || space.estimates) && (p !== 'cycle' || space.cycles) && (p !== 'modules' || space.modules)).map((p) => ({ id: `prop:${p}`, label: t(PROP_KEYS[p]), checked: d.props.includes(p) })) },
-    { type: 'separator' },
-    { id: 'empty', label: t('showEmpty'), checked: d.empty },
-    { id: 'subtasks', label: t('showSubtasks'), checked: d.subtasks },
-  ]
   const check = (key: string, options: Array<{ value: string; label: string }>, current: string): MenuEntry[] => options.map((o) => ({ id: `${key}:${o.value}`, label: o.label, checked: o.value === current }))
   const filterMenu: MenuEntry[] = [
     { id: 'scope', label: t('show'), items: check('scope', [...TASK_GROUPS, 'archived' as const].map((g) => ({ value: g, label: t(SCOPE_KEYS[g]) })), d.scope) },
@@ -102,15 +92,29 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     setFilters({ [key]: current === value ? '' : value })
   }
   const filtered = Boolean(d.scope || f.stage || f.assignee || f.priority || f.label || f.cycle || f.module)
-  const onDisplay = (entry: string) => {
-    const [what, value] = entry.split(':') as [string, string]
-    if (what === 'by') setDisplay({ by: value as GroupBy, ...(d.sub === value ? { sub: 'none' as const } : {}) })
-    else if (what === 'sub') setDisplay({ sub: value as GroupBy })
-    else if (what === 'order') setDisplay({ order: value as OrderKey })
-    else if (what === 'prop') setDisplay({ props: d.props.includes(value as Prop) ? d.props.filter((p) => p !== value) : [...d.props, value as Prop] })
-    else if (what === 'empty') setDisplay({ empty: !d.empty })
-    else if (what === 'subtasks') setDisplay({ subtasks: !d.subtasks })
-  }
+  const shownProps = PROPS.filter((p) => (p !== 'estimate' || space.estimates) && (p !== 'cycle' || space.cycles) && (p !== 'modules' || space.modules))
+  const groupOptions = (values: readonly GroupBy[]) => values.map((g) => ({ value: g, label: t(GROUP_KEYS[g]) }))
+  const displayPanel = (
+    <Popover size="sm" icon="sliders" label={t('display')} variant="secondary" align="end" width="md">
+      <Stack gap="md">
+        <Stack gap="xs">
+          <Text size="xs" tone="muted" weight="medium">
+            {t('properties')}
+          </Text>
+          <Stack direction="horizontal" gap="xs" wrap>
+            {shownProps.map((p) => (
+              <Toggle key={p} size="sm" label={t(PROP_KEYS[p])} pressed={d.props.includes(p)} onChange={(on) => setDisplay({ props: on ? [...d.props, p] : d.props.filter((x) => x !== p) })} />
+            ))}
+          </Stack>
+        </Stack>
+        {d.layout === 'calendar' || d.layout === 'spreadsheet' ? null : <Select label={t('groupBy')} value={d.by} options={groupOptions(groupable)} onChange={(by) => setDisplay({ by: by as GroupBy, ...(d.sub === by ? { sub: 'none' as const } : {}) })} />}
+        {d.layout === 'board' ? <Select label={t('subGroupBy')} value={d.sub} options={groupOptions(groupable.filter((g) => g !== d.by))} onChange={(sub) => setDisplay({ sub: sub as GroupBy })} /> : null}
+        {d.layout === 'board' || d.layout === 'list' || d.layout === 'spreadsheet' ? <Select label={t('orderBy')} value={d.order} options={ORDER_KEYS.map((o) => ({ value: o, label: t(ORDER_LABELS[o]) }))} onChange={(order) => setDisplay({ order: order as OrderKey })} /> : null}
+        <Switch label={t('showSubtasks')} checked={d.subtasks} onChange={(subtasks) => setDisplay({ subtasks })} />
+        <Switch label={t('showEmpty')} checked={d.empty} onChange={(empty) => setDisplay({ empty })} />
+      </Stack>
+    </Popover>
+  )
   const ctx: Context = {
     space,
     stages,
@@ -162,7 +166,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           }} />
           <Button size="sm" variant="ghost" icon="search" label={t('search')} onPress={() => setSearching(!searching)} />
           <Menu size="sm" icon="filter" tooltip={t('filters')} variant="ghost" items={filterMenu} onSelect={onFilter} />
-          <Menu size="sm" icon="sliders" label={t('display')} variant="secondary" items={displayMenu} onSelect={onDisplay} />
+          {displayPanel}
           <Button size="sm" variant="primary" icon="add" disabled={!!space.archived} onPress={() => setCreating({ title: '', stage: '', due: '' })}>
             {t('newTask')}
           </Button>
