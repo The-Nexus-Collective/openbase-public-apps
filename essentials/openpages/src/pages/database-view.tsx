@@ -65,6 +65,7 @@ function stampText(v: unknown): string | null {
 const isError = (v: unknown): v is { error: string } => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { error?: unknown }).error === 'string'
 const VIEW_ICONS: Record<string, string> = { table: 'grid', board: 'layout', list: 'list', gallery: 'image', calendar: 'calendar', timeline: 'chart' }
 type ViewKind = 'table' | 'board' | 'list' | 'gallery' | 'calendar' | 'timeline'
+const VIEW_LABEL = (t: Strings, type: ViewKind) => t[`view${type[0]!.toUpperCase()}${type.slice(1)}` as keyof Strings] as string
 type Linked = Record<string, { title: string; icon: string | null }>
 const DAY = 86_400_000
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -261,7 +262,7 @@ function filledByFilters(properties: DatabaseProperty[], filters: ViewFilter[]):
   return values
 }
 
-export type DatabaseTabs = { views: PageView[]; view: string }
+export type DatabaseTabs = { views: PageView[]; view: string; add?: () => void }
 
 function localDay(): string {
   const today = new Date()
@@ -303,8 +304,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const tabsKey = data ? `${data.view.id}|${data.views.map((v) => `${v.id}:${v.name}:${v.type}`).join(',')}` : ''
   useEffect(() => {
     if (!data) return
-    onTabs(data.views.length ? { views: data.views.map((v) => ({ value: v.id, label: v.name, icon: VIEW_ICONS[v.type] as PageView['icon'] })), view: data.view.id } : null)
-  }, [tabsKey])
+    onTabs(data.views.length ? { views: data.views.map((v) => ({ value: v.id, label: v.name, icon: VIEW_ICONS[v.type] as PageView['icon'] })), view: data.view.id, ...(data.database.writable ? { add: () => setNaming({ type: 'table', name: t.viewTable }) } : {}) } : null)
+  }, [tabsKey, data?.database.writable])
   useEffect(() => () => onTabs(null), [])
   if (query.error) return <Banner tone="danger">{errorText(query.error, t)}</Banner>
   if (!data) return null
@@ -820,7 +821,15 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
         }
       >
         <Form onSubmit={() => void saveView()}>
-          <TextField label={t.viewName} value={naming?.name ?? ''} autoFocus onChange={(name) => naming && setNaming({ ...naming, name })} />
+          <Stack gap="sm">
+            <Select
+              label={t.viewType}
+              value={naming?.type ?? 'table'}
+              options={(Object.keys(VIEW_ICONS) as ViewKind[]).map((type) => ({ value: type, label: VIEW_LABEL(t, type), icon: VIEW_ICONS[type] as PageView['icon'] }))}
+              onChange={(type) => naming && setNaming({ type: type as ViewKind, name: naming.name === VIEW_LABEL(t, naming.type) ? VIEW_LABEL(t, type as ViewKind) : naming.name })}
+            />
+            <TextField label={t.viewName} value={naming?.name ?? ''} autoFocus onChange={(name) => naming && setNaming({ ...naming, name })} />
+          </Stack>
         </Form>
       </Dialog>
 

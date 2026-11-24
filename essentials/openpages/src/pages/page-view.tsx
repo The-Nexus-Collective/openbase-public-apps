@@ -762,7 +762,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       breadcrumbs={phone ? undefined : headerTrail(data.path)}
       onRefresh={view.refresh}
       actions={actions}
-      {...(page.kind === 'database' && tabs ? { views: tabs.views, view: tabs.view, onViewChange: (to: string) => setDbView({ page: page.id, view: to }) } : {})}
+      {...(page.kind === 'database' && tabs ? { views: tabs.views, view: tabs.view, onViewChange: (to: string) => setDbView({ page: page.id, view: to }), ...(tabs.add ? { onViewAdd: tabs.add, viewAddLabel: t.newView } : {}) } : {})}
     >
       <QuickFind />
       {phone && data.path.length ? (
