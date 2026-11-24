@@ -3,6 +3,7 @@ import '@blocknote/mantine/style.css'
 import './editor.css'
 import { BlockNoteEditor, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core'
 import { syntaxHighlighter } from '@blocknote/code-block'
+import { SuggestionMenu } from '@blocknote/core/extensions'
 import { de, en, no, pl } from '@blocknote/core/locales'
 import { blocksToYDoc, withCollaboration } from '@blocknote/core/yjs'
 import { BlockNoteView } from '@blocknote/mantine'
@@ -11,6 +12,7 @@ import {
   FormattingToolbarController,
   getDefaultReactSlashMenuItems,
   getFormattingToolbarItems,
+  SideMenuController,
   SuggestionMenuController,
   useBlockNoteEditor,
   useComponentsContext,
@@ -31,6 +33,7 @@ import { RoomProvider } from './provider'
 import { bindSaving } from './saving'
 import { InlineContext, ReuseContext, rememberSynced, type InlineDatabase, type SyncedView, type TemplateChoice } from './blocks'
 import { markQuotes, selectionAnchor, type TextAnchor } from './anchors'
+import { blockSideMenu } from './block-menu'
 import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
 import { WordsContext, wordsFor, type Words } from './words'
 
@@ -83,6 +86,7 @@ const UNREADABLE = {
 }
 let restoredAt = 0
 const FOCUS_MS = 2_000
+const HIDDEN_ITEMS = new Set(['heading_4', 'heading_5', 'heading_6'])
 
 const language = <T,>(locale: string, table: Record<string, T> & { en: T }): T => table[locale.slice(0, 2).toLowerCase()] ?? table.en
 
@@ -257,6 +261,15 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
     const timer = setTimeout(() => node.classList.remove('block-focus'), FOCUS_MS)
     return () => clearTimeout(timer)
   }, [focus?.block, focus?.at])
+  const sideMenu = useMemo(
+    () =>
+      blockSideMenu({
+        words,
+        onComment: (block) => host.current.emit({ type: 'comment', block, quote: '', at: null }),
+        onAi: (block) => host.current.emit({ type: 'ai', block, selection: '', anchor: null }),
+      }),
+    [words],
+  )
   const enter = () => {
     const first = (editor.document as { id: string }[])[0]
     if (first) editor.setTextCursorPosition(first.id, 'start')
@@ -281,7 +294,8 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
               onEnter={enter}
             />
           ) : null}
-          <BlockNoteView editor={editor} editable={editable} theme={context.theme} emojiPicker={false} slashMenu={false} formattingToolbar={false}>
+          <BlockNoteView editor={editor} editable={editable} theme={context.theme} emojiPicker={false} slashMenu={false} formattingToolbar={false} sideMenu={false}>
+            <SideMenuController sideMenu={sideMenu} />
             <FormattingToolbarController
               formattingToolbar={() => (
                 <FormattingToolbar>
@@ -311,21 +325,24 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
             <SuggestionMenuController
               triggerCharacter="@"
               getItems={async (query) =>
-                filterSuggestionItems(
-                  [
-                    ...(host.current.props?.people ?? []).map((person) => ({
-                      title: person.name,
-                      group: words.people,
-                      onItemClick: () => editor.insertInlineContent([{ type: 'personMention', props: { id: person.id, label: person.name } }, ' ']),
-                    })),
-                    ...(host.current.props?.pages ?? []).map((page) => ({
+                [
+                  ...filterSuggestionItems(
+                    (host.current.props?.pages ?? []).map((page) => ({
                       title: page.title,
                       group: words.pages,
                       onItemClick: () => editor.insertInlineContent([{ type: 'pageMention', props: { slug: page.slug, label: page.title } }, ' ']),
                     })),
-                  ],
-                  query,
-                ).slice(0, 20)
+                    query,
+                  ).slice(0, 12),
+                  ...filterSuggestionItems(
+                    (host.current.props?.people ?? []).map((person) => ({
+                      title: person.name,
+                      group: words.people,
+                      onItemClick: () => editor.insertInlineContent([{ type: 'personMention', props: { id: person.id, label: person.name } }, ' ']),
+                    })),
+                    query,
+                  ).slice(0, 8),
+                ]
               }
             />
           </BlockNoteView>
@@ -549,12 +566,21 @@ function CopySyncedButton({ label, done, page }: { label: string; done: string; 
 
 function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
   const { createDatabase } = hooks
+  const group = editor.dictionary.slash_menu.emoji.group
   const own = [
+    {
+      title: words.linkToPage,
+      subtext: words.linkToPageHint,
+      aliases: ['page', 'link', 'mention', 'person'],
+      group,
+      icon: <span aria-hidden>↗</span>,
+      onItemClick: () => editor.getExtension(SuggestionMenu)?.openSuggestionMenu('@', { deleteTriggerCharacter: true, ignoreQueryLength: true }),
+    },
     {
       title: words.ai,
       subtext: words.aiHint,
       aliases: ['ai', 'write', 'summarize', 'translate', 'continue'],
-      group: words.other,
+      group,
       icon: <span aria-hidden>✨</span>,
       onItemClick: () => hooks.ai(editor.getTextCursorPosition().block.id),
     },
@@ -562,7 +588,7 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
       title: words.callout,
       subtext: words.calloutHint,
       aliases: ['callout', 'note', 'hint'],
-      group: words.other,
+      group,
       icon: <span aria-hidden>{CALLOUT_EMOJI}</span>,
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'callout' }),
     },
@@ -570,7 +596,7 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
       title: words.tableOfContents,
       subtext: words.tableOfContentsHint,
       aliases: ['toc', 'contents', 'outline'],
-      group: words.other,
+      group,
       icon: <span aria-hidden>☰</span>,
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'tableOfContents' }),
     },
@@ -578,7 +604,7 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
       title: words.bookmark,
       subtext: words.bookmarkHint,
       aliases: ['bookmark', 'link', 'url', 'web'],
-      group: words.other,
+      group,
       icon: <span aria-hidden>🔗</span>,
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'bookmark' }),
     },
@@ -586,7 +612,7 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
       title: words.database,
       subtext: words.databaseHint,
       aliases: ['database', 'table', 'db'],
-      group: words.other,
+      group,
       icon: <span aria-hidden>▦</span>,
       onItemClick: () => {
         const placed = insertOrUpdateBlockForSlashMenu(editor, { type: 'database' })
@@ -597,7 +623,7 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
       title: words.synced,
       subtext: words.syncedHint,
       aliases: ['synced', 'sync', 'mirror', 'shared block'],
-      group: words.other,
+      group,
       icon: <span aria-hidden>⟳</span>,
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'synced' }),
     },
@@ -605,7 +631,7 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
       title: words.button,
       subtext: words.buttonHint,
       aliases: ['button', 'template button', 'repeat'],
-      group: words.other,
+      group,
       icon: <span aria-hidden>＋</span>,
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'button', props: { label: words.button } }),
     },
@@ -618,7 +644,7 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
       onItemClick: () => hooks.fromTemplate(t.id),
     })),
   ]
-  return [...getDefaultReactSlashMenuItems(editor), ...own]
+  return [...getDefaultReactSlashMenuItems(editor).filter((item) => !HIDDEN_ITEMS.has((item as { key?: string }).key ?? '')), ...own]
 }
 
 function PageEditor(props: Props & { document: CanvasDocument }) {

@@ -22,7 +22,6 @@ const en = {
   bookmarkHint: 'A link to a web page as a card',
   pasteLink: 'Paste a link and press Enter',
   bookmarkTitle: 'Title',
-  other: 'Other',
   database: 'Database – inline',
   databaseHint: 'A table of pages with properties, shown in this page',
   people: 'People',
@@ -57,6 +56,10 @@ const en = {
   buttonBlocksHint: 'The blocks indented under the button are what it adds.',
   templates: 'Templates',
   fromTemplate: 'Page from template',
+  turnInto: 'Turn into',
+  duplicate: 'Duplicate',
+  linkToPage: 'Link to page',
+  linkToPageHint: 'A link to another page, or a person',
 }
 
 export type Words = typeof en
@@ -83,7 +86,6 @@ const de: Words = {
   bookmarkHint: 'Ein Link auf eine Webseite als Karte',
   pasteLink: 'Link einfügen und Enter drücken',
   bookmarkTitle: 'Titel',
-  other: 'Sonstige',
   database: 'Datenbank – eingebettet',
   databaseHint: 'Eine Tabelle aus Seiten mit Eigenschaften, in dieser Seite',
   people: 'Personen',
@@ -118,6 +120,10 @@ const de: Words = {
   buttonBlocksHint: 'Die unter der Schaltfläche eingerückten Blöcke werden hinzugefügt.',
   templates: 'Vorlagen',
   fromTemplate: 'Seite aus Vorlage',
+  turnInto: 'Umwandeln in',
+  duplicate: 'Duplizieren',
+  linkToPage: 'Link zu Seite',
+  linkToPageHint: 'Ein Link zu einer anderen Seite oder einer Person',
 }
 
 const nb: Words = {
@@ -142,7 +148,6 @@ const nb: Words = {
   bookmarkHint: 'En lenke til en nettside som et kort',
   pasteLink: 'Lim inn en lenke og trykk Enter',
   bookmarkTitle: 'Tittel',
-  other: 'Annet',
   database: 'Database – innebygd',
   databaseHint: 'En tabell av sider med egenskaper, vist på denne siden',
   people: 'Personer',
@@ -177,6 +182,10 @@ const nb: Words = {
   buttonBlocksHint: 'Blokkene som er rykket inn under knappen, er det den legger til.',
   templates: 'Maler',
   fromTemplate: 'Side fra mal',
+  turnInto: 'Gjør om til',
+  duplicate: 'Dupliser',
+  linkToPage: 'Lenke til side',
+  linkToPageHint: 'En lenke til en annen side, eller en person',
 }
 
 const pl: Words = {
@@ -201,7 +210,6 @@ const pl: Words = {
   bookmarkHint: 'Link do strony internetowej jako karta',
   pasteLink: 'Wklej link i naciśnij Enter',
   bookmarkTitle: 'Tytuł',
-  other: 'Inne',
   database: 'Baza danych – w stronie',
   databaseHint: 'Tabela stron z właściwościami, pokazana na tej stronie',
   people: 'Osoby',
@@ -236,6 +244,10 @@ const pl: Words = {
   buttonBlocksHint: 'Przycisk dodaje bloki wcięte pod nim.',
   templates: 'Szablony',
   fromTemplate: 'Strona z szablonu',
+  turnInto: 'Zamień na',
+  duplicate: 'Duplikuj',
+  linkToPage: 'Link do strony',
+  linkToPageHint: 'Link do innej strony lub osoby',
 }
 
 const TABLE: Record<string, Words> = { en, de, nb, no: nb, pl }

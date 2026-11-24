@@ -543,3 +543,24 @@
   cursor: pointer;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
 }
+
+.bn-block-content[data-content-type="heading"] {
+  --level: 1.875em;
+}
+
+.bn-block-content[data-content-type="heading"][data-level="2"] {
+  --level: 1.5em;
+}
+
+.bn-block-content[data-content-type="heading"][data-level="3"] {
+  --level: 1.25em;
+}
+
+.bn-mt-suggestion-menu-item-section[data-position="left"] > span[aria-hidden] {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  font-size: 16px;
+  line-height: 1;
+}

@@ -4,6 +4,7 @@ import { blocksToYDoc, yDocToBlocks } from '@blocknote/core/yjs'
 import { describe, expect, it } from 'vitest'
 import { parseEnvelope, serializeEnvelope } from '../shared/blocks/envelope'
 import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
+import { copyOf } from '../src/canvas/block-menu'
 import { FRAGMENT, schema } from '../src/canvas/schema'
 
 const PAGE = [
@@ -35,5 +36,18 @@ describe('the editor and the content file', () => {
     const envelope = parseEnvelope(serializeEnvelope({ v: 1, blocks: back as never, provenance: {} }))
     expect(envelope).not.toBeNull()
     expect(toMarkdown(envelope!.blocks)).toBe(PAGE)
+  })
+})
+
+describe('duplicating a block', () => {
+  it('copies the block and the blocks inside it under new ids', () => {
+    const editor = BlockNoteEditor.create({ schema })
+    editor.replaceBlocks(editor.document, fromMarkdown('- Keys at the lodge\n  - Blue for staff').blocks as never)
+    const [first] = editor.document
+    editor.insertBlocks([copyOf(first as never)], first!.id, 'after')
+    const [a, b] = editor.document
+    expect(b!.id).not.toBe(a!.id)
+    expect(b!.children[0]!.id).not.toBe(a!.children[0]!.id)
+    expect(toMarkdown(editor.document as never)).toBe('- Keys at the lodge\n  - Blue for staff\n- Keys at the lodge\n  - Blue for staff')
   })
 })
