@@ -224,7 +224,7 @@ function requireFreeName(name: string): void {
   if (name.trim().toLowerCase() === 'title') throw refused('name_taken', 'Title is the name of the row title')
 }
 
-async function addComputed(ctx: Ctx, input: { database: string; name: string; type: 'formula' | 'rollup' } & ComputedInput): Promise<DatabaseProperty> {
+async function addComputed(ctx: Ctx, input: { database: string; name: string; type: PropertyType } & ComputedInput): Promise<DatabaseProperty> {
   const { schema: first } = await changeableDatabase(ctx, input.database)
   const rollup = input.type === 'rollup' ? await rollupSpec(ctx, first, input.rollup) : null
   return withSchema(ctx, input.database, ({ schema }) => {
@@ -242,8 +242,8 @@ async function addComputed(ctx: Ctx, input: { database: string; name: string; ty
 
 export async function addProperty(ctx: Ctx, input: { database: string; name: string; type: PropertyType; options?: unknown; format?: DatabaseProperty['format']; relation?: string | null } & ComputedInput): Promise<DatabaseProperty> {
   requireFreeName(input.name)
-  if (input.type === 'formula' || input.type === 'rollup') return addComputed(ctx, { ...input, type: input.type })
-  const type: StoredType = input.type
+  if (isComputed(input)) return addComputed(ctx, input)
+  const type = input.type as StoredType
   if (type === 'relation') {
     if (!input.relation) throw invalid('A relation names the database it links to', ['relation'])
     const target = await databaseById(ctx, input.relation)
@@ -446,7 +446,7 @@ async function rowById(ctx: Ctx, id: string): Promise<PageState> {
 }
 
 async function valueFor(ctx: Ctx, prop: DatabaseProperty, value: unknown, end: unknown): Promise<Record<string, unknown>> {
-  if (prop.type === 'formula' || prop.type === 'rollup') throw invalid(`${prop.name} is worked out from other properties`, [prop.id])
+  if (isComputed(prop)) throw invalid(`${prop.name} is worked out, not written`, [prop.id])
   const set = (v: unknown) => ({ [prop.slot]: v })
   if (value === null || value === undefined || value === '') return prop.type === 'date' ? { [prop.slot]: null, [endSlot(prop.slot)]: null } : set(prop.type === 'checkbox' ? false : null)
   switch (prop.type) {
@@ -498,6 +498,7 @@ async function valueFor(ctx: Ctx, prop: DatabaseProperty, value: unknown, end: u
       return set(ids.length ? ids : null)
     }
   }
+  throw invalid(`${prop.name} is worked out, not written`, [prop.id])
 }
 
 async function valuesPatch(ctx: Ctx, schema: DatabaseSchema, values: Record<string, unknown>): Promise<Written> {
@@ -549,12 +550,17 @@ export async function setCells(ctx: Ctx, input: { row: string; values: Record<st
 export type CellValue = string | number | boolean | string[] | { start: string; end: string | null } | CellError | null
 export type RowValues = Record<string, CellValue>
 
+function lastEdit(cell: CellRecord | null, relations: RelationRecord | null): string | null {
+  const times = [cell?.updatedAt, relations?.updatedAt].filter((t): t is string => typeof t === 'string')
+  return times.length ? times.reduce((a, b) => (a > b ? a : b)) : null
+}
+
 export function valuesOf(schema: DatabaseSchema, cell: CellRecord | null, relations: RelationRecord | null = null): RowValues {
   const raw = { ...(cell ?? {}), ...(relations ?? {}) } as Record<string, unknown>
   const out: RowValues = {}
   for (const p of schema.properties) {
     if (isComputed(p)) {
-      out[p.id] = null
+      out[p.id] = p.type === 'created' ? (cell?.createdAt ?? null) : p.type === 'createdBy' ? (cell?.createdBy ?? null) : p.type === 'edited' ? lastEdit(cell, relations) : null
       continue
     }
     const v = raw[p.slot]
@@ -1075,9 +1081,12 @@ const PREVIEW_COLUMNS = 4
 const PREVIEW_ROWS = 8
 const NAMED_DATABASE = /\(\/pages\/([0-9A-Za-z-]{1,64}) "database"\)/g
 
+const personIds = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : typeof v === 'string' ? [v] : [])
+
 export function previewText(prop: DatabaseProperty, value: CellValue, linked: QueriedView['linked'], names: Map<string, string>): string {
   if (value === null || value === undefined || value === '') return ''
   if (isCellError(value)) return `⚠ ${value.error}`
+  if (prop.type === 'createdBy') return typeof value === 'string' ? (names.get(value) ?? '') : ''
   if (isComputed(prop)) return value === true ? '✓' : value === false ? '' : String(value)
   if (prop.type === 'select') return (prop.options ?? []).find((o) => o.id === value)?.label ?? ''
   if (prop.type === 'multi') return (value as string[]).map((id) => (prop.options ?? []).find((o) => o.id === id)?.label).filter(Boolean).join(', ')
@@ -1122,7 +1131,7 @@ export async function previewsOf(ctx: Ctx, page: PageState): Promise<DatabasePre
     }),
   )
   const read = found.filter((f): f is NonNullable<typeof f> => f !== null)
-  const people = [...new Set(read.flatMap((f) => f.rows.flatMap((r) => f.shown.filter((p) => p.type === 'person').flatMap((p) => (r.values[p.id] as string[] | null) ?? []))))]
+  const people = [...new Set(read.flatMap((f) => f.rows.flatMap((r) => f.shown.filter((p) => p.type === 'person' || p.type === 'createdBy').flatMap((p) => personIds(r.values[p.id])))))]
   const names = new Map((people.length ? await ctx.people.list({ ids: people }) : []).map((p) => [p.id, p.name]))
   const linked = await linkedTitles(ctx, { properties: read.flatMap((f) => f.shown) }, read.flatMap((f) => f.rows))
   return read.map(({ db, shown, rows, total, truncated }) => ({
@@ -1157,7 +1166,7 @@ export async function databaseCsv(ctx: Ctx, id: string): Promise<string> {
     }
   }
   const rows: ViewRow[] = await withComputed(ctx, schema, fetched.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null, values: valuesOf(schema, c, relations.get(c.page) ?? null) })))
-  const people = [...new Set(rows.flatMap((r) => schema.properties.filter((p) => p.type === 'person').flatMap((p) => (r.values[p.id] as string[] | null) ?? [])))]
+  const people = [...new Set(rows.flatMap((r) => schema.properties.filter((p) => p.type === 'person' || p.type === 'createdBy').flatMap((p) => personIds(r.values[p.id]))))]
   const names = new Map((people.length ? await ctx.people.list({ ids: people }) : []).map((p) => [p.id, p.name]))
   const linked = await linkedTitles(ctx, schema, rows)
   const lines = [['Title', ...schema.properties.map((p) => p.name)], ...rows.map((r) => [r.title, ...schema.properties.map((p) => previewText(p, r.values[p.id] ?? null, linked, names))])]

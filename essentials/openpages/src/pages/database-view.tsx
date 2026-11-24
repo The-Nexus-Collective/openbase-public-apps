@@ -53,9 +53,15 @@ const COLOR_HEX: Record<string, string> = {
   red: '#dc2626',
 }
 const COLORS = Object.keys(COLOR_HEX)
-const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation', 'formula', 'rollup']
+const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation', 'formula', 'rollup', 'created', 'createdBy', 'edited']
 const AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
-const computed = (p: DatabaseProperty) => p.type === 'formula' || p.type === 'rollup'
+const computed = (p: DatabaseProperty) => p.type === 'formula' || p.type === 'rollup' || p.type === 'created' || p.type === 'createdBy' || p.type === 'edited'
+const stamped = (p: DatabaseProperty) => p.type === 'created' || p.type === 'edited'
+
+function stampText(v: unknown): string | null {
+  if (typeof v !== 'string' || Number.isNaN(Date.parse(v))) return null
+  return new Date(v).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+}
 const isError = (v: unknown): v is { error: string } => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { error?: unknown }).error === 'string'
 const VIEW_ICONS: Record<string, string> = { table: 'grid', board: 'layout', list: 'list', gallery: 'image', calendar: 'calendar', timeline: 'chart' }
 type ViewKind = 'table' | 'board' | 'list' | 'gallery' | 'calendar' | 'timeline'
@@ -93,6 +99,8 @@ function computedText(v: unknown): string | null {
 }
 
 function shownText(p: DatabaseProperty, v: unknown, t: Strings, linked: Linked = {}): string | string[] | null {
+  if (stamped(p)) return stampText(v)
+  if (p.type === 'createdBy') return typeof v === 'string' ? [v] : []
   if (computed(p)) return computedText(v)
   if (v === null || v === undefined) return null
   if (p.type === 'select') return (p.options ?? []).find((o) => o.id === v)?.label ?? null
@@ -112,6 +120,7 @@ function shownText(p: DatabaseProperty, v: unknown, t: Strings, linked: Linked =
 
 function column(p: DatabaseProperty, editable: boolean): TableColumn {
   const base: TableColumn = { key: p.id, label: p.name, sortable: p.type !== 'multi' && p.type !== 'person' && p.type !== 'relation' }
+  if (p.type === 'createdBy') return { ...base, type: 'people', sortable: false }
   if (computed(p)) return base
   if (p.type === 'relation') return { ...base, type: 'tag' }
   if (p.type === 'select' || p.type === 'multi') {
@@ -126,6 +135,8 @@ function column(p: DatabaseProperty, editable: boolean): TableColumn {
 }
 
 function cellOf(p: DatabaseProperty, v: unknown, editable: boolean, t: Strings, linked: Linked): string | number | boolean | string[] | null {
+  if (stamped(p)) return stampText(v)
+  if (p.type === 'createdBy') return typeof v === 'string' ? [v] : []
   if (computed(p)) return computedText(v)
   if (p.type === 'relation') return linkedTitles(v, linked)
   if (!editable) {
@@ -178,6 +189,8 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
     <Properties>
       {data.properties.map((p) => {
         const v = (data.values as Values)[p.id]
+        if (p.type === 'createdBy') return <Property key={p.id} label={p.name} type="people" readOnly value={typeof v === 'string' ? [v] : []} />
+        if (stamped(p)) return <Property key={p.id} label={p.name} readOnly value={stampText(v) ?? undefined} />
         if (computed(p)) return <Property key={p.id} label={p.name} readOnly value={computedText(v) ?? undefined} />
         if (p.type === 'select') return <Property key={p.id} label={p.name} type="select" options={optionsOf(p)} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} onOptionCreate={create(p, v)} />
         if (p.type === 'multi') return <Property key={p.id} label={p.name} type="multi-select" options={optionsOf(p)} value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} onOptionCreate={create(p, v)} />

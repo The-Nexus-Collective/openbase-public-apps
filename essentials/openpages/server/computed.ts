@@ -1,7 +1,7 @@
 import type { DatabaseProperty, DatabaseSchema, PropertyType, Rollup, RollupAggregate } from '../openbase.app'
 import { evaluate, FORMULA_STEPS, FORMULA_TEXT, FormulaError, formulaRefs, output, parseFormula, type Node, type Value } from './formula'
 
-export const COMPUTED: PropertyType[] = ['formula', 'rollup']
+export const COMPUTED: PropertyType[] = ['formula', 'rollup', 'created', 'createdBy', 'edited']
 export const COMPUTED_MAX = 20
 export const ROLLUP_LINKS = 2_000
 export const ORIGINAL_MAX = 10
@@ -75,6 +75,11 @@ function plain(p: DatabaseProperty, v: unknown): Value {
     case 'person':
     case 'relation':
       return Array.isArray(v) ? v.length : 0
+    case 'createdBy':
+      return typeof v === 'string' ? 1 : 0
+    case 'created':
+    case 'edited':
+      return typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? { date: Date.parse(v), time: true } : null
     case 'checkbox':
       return v === true
     case 'date': {

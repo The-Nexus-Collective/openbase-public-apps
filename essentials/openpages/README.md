@@ -209,6 +209,11 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   rows read, so they see at most a view's 2,000 rows. Published tables leave
   formulas and rollups out, as they could repeat a hidden column or another
   database.
+- Created time, Created by and Last edited time (`created`, `createdBy`,
+  `edited`) fill themselves in from the row's own record: when its cells were
+  made, by whom, and the last change to its cells or links. They count
+  towards the 20 worked-out properties, cannot be written, and published
+  tables leave them out.
 - Properties change with a version check on the database page, so two at once
   never take the same slot. Deleting a property takes it out of the schema
   first and marks its slot as clearing; the slot is emptied in every row
