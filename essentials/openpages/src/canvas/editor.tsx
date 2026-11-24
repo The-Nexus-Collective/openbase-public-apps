@@ -46,6 +46,7 @@ export type EditorProps = {
   head: Head
   fullWidth: boolean
   smallText: boolean
+  font?: 'default' | 'serif' | 'mono'
   locked: boolean
   databases?: InlineDatabase[]
   made?: { block: string; page: string; title: string } | null
@@ -309,7 +310,7 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
     <WordsContext.Provider value={words}>
       <InlineContext.Provider value={inline}>
       <ReuseContext.Provider value={reuse}>
-        <div ref={frame} className={`page${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}`} onClick={follow}>
+        <div ref={frame} className={`page${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}${layout?.font && layout.font !== 'default' ? ` font-${layout.font}` : ''}`} onClick={follow}>
           <ThreadMarks frame={frame} editor={editor} threads={props?.threads ?? []} label={words.threads} onOpen={(block) => host.current.emit({ type: 'thread', block })} />
           {editable ? null : <BlockComment frame={frame} label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote, at: null })} />}
           {editable ? null : <SelectionComment frame={frame} label={words.comment} onComment={(anchor) => host.current.emit({ type: 'comment', ...anchor })} />}

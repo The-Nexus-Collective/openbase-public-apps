@@ -3,6 +3,8 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 export const REVISION_KINDS = ['create', 'manual_edit', 'retract'] as const
 export const REVISION_ACTORS = ['user', 'system'] as const
 export const PAGE_KINDS = ['page', 'space', 'database', 'row'] as const
+export const PAGE_FONTS = ['default', 'serif', 'mono'] as const
+export type PageFont = (typeof PAGE_FONTS)[number]
 export const STORED_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation', 'email', 'phone'] as const
 export const TEXTLIKE_TYPES = ['text', 'email', 'phone'] as const
 export const CONVERTIBLE_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone'] as const
@@ -71,6 +73,7 @@ export const pages = defineCollection({
     cover: f.ref('assets', { onDelete: 'nullify', label: 'Cover', description: 'A picture across the top of the page.' }),
     fullWidth: f.boolean({ label: 'Full width', description: 'The page uses the whole width of the window.' }),
     smallText: f.boolean({ label: 'Small text' }),
+    font: f.enum(PAGE_FONTS, { label: 'Font', description: 'The typeface of the page: the default one, a serif or a monospace.' }),
     locked: f.boolean({ label: 'Locked', description: 'The page opens for reading; whoever may change it unlocks it to write.' }),
     schema: f.json<DatabaseSchema>({ label: 'Properties', description: 'On a database: its properties, each with its type and the slot of `cells` it keeps its values in.' }),
     unplaced: f.boolean({ label: 'Waits for its block', description: 'True on a page made from the sidebar inside another page until a Page block for it is in that page.' }),

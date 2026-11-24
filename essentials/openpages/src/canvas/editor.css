@@ -596,3 +596,13 @@
   text-decoration-color: var(--ob-border);
   text-underline-offset: 3px;
 }
+
+.page.font-serif .bn-editor,
+.page.font-serif .page-title {
+  font-family: ui-serif, Georgia, Cambria, 'Times New Roman', serif;
+}
+
+.page.font-mono .bn-editor,
+.page.font-mono .page-title {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}

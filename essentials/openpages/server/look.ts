@@ -1,3 +1,4 @@
+import type { PageFont } from '../openbase.app'
 import { archivePage, commit, notFound, isConflict, pageById, pageState, refused, requireChange, requireUnlocked, syncRow, type Ctx, type PageState } from './engine'
 import { readEnvelope } from './content'
 import type { Block } from '../shared/blocks/types'
@@ -9,7 +10,7 @@ const FAVORITES_READ = 200
 const VISITS_READ = 100
 
 export type Look = { icon?: string | null; iconImage?: string | null; cover?: string | null; removeCover?: boolean | null }
-export type Options = { fullWidth?: boolean | null; smallText?: boolean | null; locked?: boolean | null }
+export type Options = { fullWidth?: boolean | null; smallText?: boolean | null; locked?: boolean | null; font?: PageFont | null }
 export type PageLink = { id: string; title: string; icon: string | null }
 
 async function ownAsset(ctx: Ctx, page: PageState, id: string): Promise<string> {
@@ -44,8 +45,9 @@ export async function setLook(ctx: Ctx, page: PageState, look: Look): Promise<Pa
 export async function setOptions(ctx: Ctx, page: PageState, options: Options): Promise<PageState> {
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page cannot be changed')
   await requireChange(ctx, page)
-  const patch: Record<string, boolean> = {}
+  const patch: Record<string, boolean | string> = {}
   for (const key of ['fullWidth', 'smallText', 'locked'] as const) if (typeof options[key] === 'boolean') patch[key] = options[key]
+  if (options.font) patch.font = options.font
   if (!Object.keys(patch).length) return page
   return pageState(await ctx.db.collection('pages').update(page.id, patch))
 }
@@ -83,6 +85,7 @@ export async function copyInto(ctx: Ctx, from: PageState, to: PageState, filled?
     cover: from.cover ? (records.get(from.cover) ?? null) : null,
     fullWidth: from.fullWidth,
     smallText: from.smallText,
+    font: from.font,
   }
   const looked = await ctx.db.collection('pages').update(page.id, look)
   await syncRow(ctx, looked)

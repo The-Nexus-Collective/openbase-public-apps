@@ -1,6 +1,6 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
-import app, { CONVERTIBLE_TYPES, PROPERTY_TYPES, SPACE_ACCESS, VIEW_TYPES } from '../openbase.app'
+import app, { CONVERTIBLE_TYPES, PAGE_FONTS, PROPERTY_TYPES, SPACE_ACCESS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
   assetsOf,
@@ -617,13 +617,13 @@ const setPageOptionsAction = defineAction(
   app,
   {
     description:
-      'Sets how a page is shown and kept: `fullWidth` uses the whole window, `smallText` a smaller text, `locked` opens it for reading only until someone who may change it unlocks it. Only someone who may change the page does.',
+      'Sets how a page is shown and kept: `fullWidth` uses the whole window, `smallText` a smaller text, `locked` opens it for reading only until someone who may change it unlocks it, `font` its typeface (default, serif or mono). Only someone who may change the page does.',
     effect: 'write',
-    input: { id: f.ref('pages', { required: true }), fullWidth: f.boolean(), smallText: f.boolean(), locked: f.boolean() },
+    input: { id: f.ref('pages', { required: true }), fullWidth: f.boolean(), smallText: f.boolean(), locked: f.boolean(), font: f.enum(PAGE_FONTS) },
   },
   async (input, ctx) => {
-    const page = await setOptions(ctx, await requirePage(ctx, input.id), { fullWidth: input.fullWidth ?? null, smallText: input.smallText ?? null, locked: input.locked ?? null })
-    return { id: page.id, fullWidth: page.fullWidth, smallText: page.smallText, locked: page.locked }
+    const page = await setOptions(ctx, await requirePage(ctx, input.id), { fullWidth: input.fullWidth ?? null, smallText: input.smallText ?? null, locked: input.locked ?? null, font: input.font ?? null })
+    return { id: page.id, fullWidth: page.fullWidth, smallText: page.smallText, locked: page.locked, font: page.font }
   },
 )
 

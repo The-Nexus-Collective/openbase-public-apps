@@ -258,6 +258,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       head: { title: page?.title ?? '', icon: look?.icon ?? null, iconImage: look?.iconImage?.id ?? null, cover: look?.cover?.id ?? null, mayChange: writes, fresh: justMade },
       fullWidth: page?.fullWidth ?? false,
       smallText: page?.smallText ?? false,
+      font: page?.font ?? 'default',
       locked: page?.locked ?? false,
       databases: previews.data?.databases ?? [],
       made,
@@ -272,7 +273,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       synced: synced.data?.synced ?? [],
       templates: (templates.data?.templates ?? []).map(({ id: tid, title, icon }) => ({ id: tid, title, icon })),
     }),
-    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus],
+    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
 
@@ -566,6 +567,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'move') setMoving(null)
     if (choice === 'fullWidth') void run(() => setOptions.run({ id: page.id, fullWidth: !page.fullWidth }))
     if (choice === 'smallText') void run(() => setOptions.run({ id: page.id, smallText: !page.smallText }))
+    if (choice.startsWith('font:')) void run(() => setOptions.run({ id: page.id, font: choice.slice(5) }))
     if (choice === 'lock') void run(() => setOptions.run({ id: page.id, locked: !page.locked }), page.locked ? t.unlocked : t.lockedDone)
     if (choice === 'delete') confirm({ text: t.archiveConfirm, confirm: t.archive, danger: true, run: () => run(() => archive.run({ id: page.id })) })
   }
@@ -585,6 +587,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           ? [
               { id: 'fullWidth', label: t.fullWidth, icon: 'layout', checked: page.fullWidth },
               { id: 'smallText', label: t.smallText, icon: 'type', checked: page.smallText },
+              { type: 'group' as const, label: t.font, items: (['default', 'serif', 'mono'] as const).map((f) => ({ id: `font:${f}`, label: t[`font_${f}`], checked: (page.font ?? 'default') === f })) },
               { id: 'lock', label: t.lockPage, icon: 'lock', checked: page.locked },
               { type: 'separator' as const },
               ...(page.kind === 'database' || page.kind === 'row' ? [] : [{ id: 'inside', label: t.newPage, icon: 'add' }, { id: 'fromTemplate', label: t.newFromTemplate, icon: 'copy' }, { id: 'database', label: t.newDatabase, icon: 'sheet' }]),

@@ -70,6 +70,9 @@ describe('how a page looks and is kept', () => {
     await colleague.action('setPageOptions', { id: ids.page, locked: false })
     await employee.action('editPage', { id: ids.page, body: 'Arrive ten minutes early.' })
     expect((await employee.action<Viewed>('pageView', { id: ids.page })).page).toMatchObject({ locked: false, fullWidth: true, body: 'Arrive ten minutes early.' })
+    expect((await employee.action<{ font: string }>('setPageOptions', { id: ids.page, font: 'serif' })).font).toBe('serif')
+    expect((await colleague.action<Viewed & { page: { font: string } }>('pageView', { id: ids.page })).page.font).toBe('serif')
+    await expect(employee.action('setPageOptions', { id: ids.page, font: 'comic' })).rejects.toThrow()
     await expect(member.action('setPageOptions', { id: ids.own, locked: true })).rejects.toMatchObject({ status: 404 })
   })
 

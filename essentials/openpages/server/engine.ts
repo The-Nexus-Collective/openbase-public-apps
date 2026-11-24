@@ -1,6 +1,6 @@
 import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
-import app, { type attachments, type pages, type revisions } from '../openbase.app'
+import app, { type attachments, type PageFont, type pages, type revisions } from '../openbase.app'
 import { bodyFits, fitBody, normalizeAlias, parseWikiLinks, REVERT_PREFIX, sha256, slugify, snippetSummary, stripComments } from './wiki'
 
 import type { Envelope } from '../shared/blocks/types'
@@ -36,6 +36,7 @@ export type PageState = {
   cover: string | null
   fullWidth: boolean
   smallText: boolean
+  font: PageFont
   locked: boolean
   template: boolean
 }
@@ -64,6 +65,7 @@ export function pageState(r: PageRecord): PageState {
     cover: r.cover ?? null,
     fullWidth: r.fullWidth === true,
     smallText: r.smallText === true,
+    font: r.font === 'serif' || r.font === 'mono' ? r.font : 'default',
     locked: r.locked === true,
     template: r.template === true,
   }
