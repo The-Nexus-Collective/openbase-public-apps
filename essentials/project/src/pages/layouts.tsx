@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Menu, Section, SelectionBar, Stack, Table, Timeline, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { NONE, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type Label, type Module, type Space, type Stage, type Task, type TaskList, type TaskType } from '../../shared/project'
+import { NONE, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type Label, type Module, type Relation, type Space, type Stage, type Task, type TaskList, type TaskType } from '../../shared/project'
 import { useT, type T } from '../i18n'
 import { attempt, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, priorityOptions, stageOptions, stageStates, type Display, type Layout, type Prop } from '../project'
 
@@ -394,6 +394,18 @@ export function CalendarLayout({ ctx }: { ctx: Context }) {
   )
 }
 
+const IN_MAX = 50
+
+function useBlocking(ids: string[]) {
+  return useCollection(app, 'relations', ids.length ? { where: { task: { in: ids }, kind: 'blocks' }, limit: 500 } : { where: { task: '' }, limit: 1 }).items as unknown as Relation[]
+}
+
+function useBlocks(ids: string[]): Array<{ from: string; to: string }> {
+  const shown = new Set(ids)
+  const found = [useBlocking(ids.slice(0, IN_MAX)), useBlocking(ids.slice(IN_MAX, 2 * IN_MAX)), useBlocking(ids.slice(2 * IN_MAX, 3 * IN_MAX)), useBlocking(ids.slice(3 * IN_MAX, 4 * IN_MAX))].flat()
+  return found.filter((r) => shown.has(r.other)).map((r) => ({ from: r.task, to: r.other }))
+}
+
 export function TimelineLayout({ ctx }: { ctx: Context }) {
   const { t } = useT()
   const update = useAction(app, 'updateTask')
@@ -410,6 +422,8 @@ export function TimelineLayout({ ctx }: { ctx: Context }) {
     if (by === 'module') return ctx.modules.find((m) => m.id === task.modules?.[0])?.name ?? t('noModule')
     return undefined
   }
+  const shownIds = (list.data?.tasks ?? []).map((x) => x.task.id)
+  const links = useBlocks(shownIds)
   const stageOrder = new Map(ctx.stages.map((s, i) => [s.id, i]))
   const rank = (task: Task): number => (ctx.display.by === 'stage' ? (stageOrder.get(task.stage) ?? stageOrder.size) : ctx.display.by === 'priority' ? -task.priority : 0)
   return (
@@ -421,6 +435,7 @@ export function TimelineLayout({ ctx }: { ctx: Context }) {
       editable={!ctx.space.archived}
       activeRow={ctx.openId ?? undefined}
       rows={[...(list.data?.tasks ?? [])].sort((a, b) => rank(a.task) - rank(b.task)).map(({ task, key }) => ({ id: task.id, title: task.title, caption: key, start: task.start ?? undefined, end: task.due ?? undefined, tone: CATEGORY_TONES[task.state], person: task.assignees?.[0], group: group(task) }))}
+      links={links}
       onRowPress={ctx.onOpen}
       onMove={({ id, start, end }) => void attempt(update.run({ id, start, due: end }), t)}
     />
