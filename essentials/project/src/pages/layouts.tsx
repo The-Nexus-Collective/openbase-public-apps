@@ -315,6 +315,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
       onSelectionChange={setPicked}
       onRowAction={({ rowId, actionId }) => edits.run(rowId, actionId, tasks.find((x) => x.task.id === rowId)?.task, me, tasks.find((x) => x.task.id === rowId)?.key)}
       activeRow={ctx.openId ?? undefined}
+      rowPath="/tasks/{id}"
       onRowPress={ctx.onOpen}
       onCellChange={ctx.space.archived ? undefined : ({ rowId, key, value }) => edits.change(rowId, key, key === 'stage' ? (ctx.stages.find((s) => s.name === value)?.id ?? null) : (value as string | string[] | null))}
       addLabel={t('addTask')}
@@ -337,6 +338,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
           menu={edits.menuFor(task, key)}
           onMenuSelect={(actionId) => edits.run(task.id, actionId, task, me, key)}
           onPropertyChange={ctx.space.archived ? undefined : ({ id, value }) => edits.change(task.id, id, value)}
+          path={`/tasks/${task.id}`}
           onPress={() => ctx.onOpen(task.id)}
         />
       ))}
