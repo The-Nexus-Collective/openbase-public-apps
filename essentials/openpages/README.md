@@ -213,9 +213,12 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   when written (an address with a domain; digits with spaces, `+`, `()`, `-`,
   `.` or `/`) and filtered like text. A Notion column of addresses comes in
   as Email.
-- Created time, Created by and Last edited time (`created`, `createdBy`,
-  `edited`) fill themselves in from the row's own record: when its cells were
-  made, by whom, and the last change to its cells or links. They count
+- Created time, Created by, Last edited time and Last edited by (`created`,
+  `createdBy`, `edited`, `editedBy`) fill themselves in from the row's own
+  record: when its cells were made, by whom, the last change to its cells or
+  links, and who made the last change to a value, the title or the icon
+  (`cells.editedBy`, the maker until someone changes it; changes by an app or
+  a customer token leave it). They count
   towards the 20 worked-out properties, cannot be written, and published
   tables leave them out.
 - Properties change with a version check on the database page, so two at once

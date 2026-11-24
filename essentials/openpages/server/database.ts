@@ -1,7 +1,7 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import { ROLLUP_AGGREGATES, SLOTS, type Rollup, type StoredType, type ViewLayout, type cells, type relationCells, type DatabaseProperty, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
-import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step } from './engine'
+import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
 import { fillBlocks, fillPlain, fillTitle, type Variables } from './templates'
@@ -534,7 +534,8 @@ export async function setCell(ctx: Ctx, input: { row: string; property: string; 
   const prop = property(schema, input.property)
   const written = emptyWrite()
   sortWrite(written, prop, await valueFor(ctx, prop, input.value, input.end))
-  if (Object.keys(written.cells).length) await ctx.db.collection('cells').update((await cellOf(ctx, row)).id, written.cells as never)
+  const editor = editorOf(ctx)
+  if (Object.keys(written.cells).length || editor) await ctx.db.collection('cells').update((await cellOf(ctx, row)).id, { ...written.cells, ...(editor ? { editedBy: editor } : {}) } as never)
   if (Object.keys(written.relations).length) await ctx.db.collection('relationCells').update((await relationsOf(ctx, row)).id, written.relations as never)
   const now = await keepOwned(ctx, db.id, row.id, written.owners)
   const [cell] = await ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 })
@@ -551,7 +552,8 @@ export async function setCells(ctx: Ctx, input: { row: string; values: Record<st
   if (db.status !== 'active') throw refused('page_archived', 'The database is deleted')
   requireUnlocked(db)
   const written = await valuesPatch(ctx, schema, input.values)
-  if (Object.keys(written.cells).length) await ctx.db.collection('cells').update((await cellOf(ctx, row)).id, written.cells as never)
+  const editor = editorOf(ctx)
+  if (Object.keys(written.cells).length || editor) await ctx.db.collection('cells').update((await cellOf(ctx, row)).id, { ...written.cells, ...(editor ? { editedBy: editor } : {}) } as never)
   if (Object.keys(written.relations).length) await ctx.db.collection('relationCells').update((await relationsOf(ctx, row)).id, written.relations as never)
   const now = await keepOwned(ctx, db.id, row.id, written.owners)
   const [cell] = await ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 })
@@ -572,7 +574,7 @@ export function valuesOf(schema: DatabaseSchema, cell: CellRecord | null, relati
   const out: RowValues = {}
   for (const p of schema.properties) {
     if (isComputed(p)) {
-      out[p.id] = p.type === 'created' ? (cell?.createdAt ?? null) : p.type === 'createdBy' ? (cell?.createdBy ?? null) : p.type === 'edited' ? lastEdit(cell, relations) : null
+      out[p.id] = p.type === 'created' ? (cell?.createdAt ?? null) : p.type === 'createdBy' ? (cell?.createdBy ?? null) : p.type === 'edited' ? lastEdit(cell, relations) : p.type === 'editedBy' ? (cell?.editedBy ?? cell?.createdBy ?? null) : null
       continue
     }
     const v = raw[p.slot]
@@ -1100,7 +1102,7 @@ const personIds = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) 
 export function previewText(prop: DatabaseProperty, value: CellValue, linked: QueriedView['linked'], names: Map<string, string>): string {
   if (value === null || value === undefined || value === '') return ''
   if (isCellError(value)) return `⚠ ${value.error}`
-  if (prop.type === 'createdBy') return typeof value === 'string' ? (names.get(value) ?? '') : ''
+  if (prop.type === 'createdBy' || prop.type === 'editedBy') return typeof value === 'string' ? (names.get(value) ?? '') : ''
   if (isComputed(prop)) return value === true ? '✓' : value === false ? '' : String(value)
   if (prop.type === 'select') return (prop.options ?? []).find((o) => o.id === value)?.label ?? ''
   if (prop.type === 'multi') return (value as string[]).map((id) => (prop.options ?? []).find((o) => o.id === id)?.label).filter(Boolean).join(', ')
@@ -1145,7 +1147,7 @@ export async function previewsOf(ctx: Ctx, page: PageState): Promise<DatabasePre
     }),
   )
   const read = found.filter((f): f is NonNullable<typeof f> => f !== null)
-  const people = [...new Set(read.flatMap((f) => f.rows.flatMap((r) => f.shown.filter((p) => p.type === 'person' || p.type === 'createdBy').flatMap((p) => personIds(r.values[p.id])))))]
+  const people = [...new Set(read.flatMap((f) => f.rows.flatMap((r) => f.shown.filter((p) => p.type === 'person' || p.type === 'createdBy' || p.type === 'editedBy').flatMap((p) => personIds(r.values[p.id])))))]
   const names = new Map((people.length ? await ctx.people.list({ ids: people }) : []).map((p) => [p.id, p.name]))
   const linked = await linkedTitles(ctx, { properties: read.flatMap((f) => f.shown) }, read.flatMap((f) => f.rows))
   return read.map(({ db, shown, rows, total, truncated }) => ({
@@ -1180,7 +1182,7 @@ export async function databaseCsv(ctx: Ctx, id: string): Promise<string> {
     }
   }
   const rows: ViewRow[] = await withComputed(ctx, schema, fetched.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null, values: valuesOf(schema, c, relations.get(c.page) ?? null) })))
-  const people = [...new Set(rows.flatMap((r) => schema.properties.filter((p) => p.type === 'person' || p.type === 'createdBy').flatMap((p) => personIds(r.values[p.id]))))]
+  const people = [...new Set(rows.flatMap((r) => schema.properties.filter((p) => p.type === 'person' || p.type === 'createdBy' || p.type === 'editedBy').flatMap((p) => personIds(r.values[p.id]))))]
   const names = new Map((people.length ? await ctx.people.list({ ids: people }) : []).map((p) => [p.id, p.name]))
   const linked = await linkedTitles(ctx, schema, rows)
   const lines = [['Title', ...schema.properties.map((p) => p.name)], ...rows.map((r) => [r.title, ...schema.properties.map((p) => previewText(p, r.values[p.id] ?? null, linked, names))])]

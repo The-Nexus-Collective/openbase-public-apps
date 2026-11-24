@@ -32,3 +32,22 @@ describe('properties that fill themselves in', () => {
     expect((await employee.action<{ row: { values: Record<string, unknown> } }>('row', { page: row })).row.values[by]).toBe(people.employee.id)
   })
 })
+
+describe('last edited by', () => {
+  it('names who last changed a value or the title, and the maker until then', async () => {
+    const colleague = as('colleague')
+    const { company } = await employee.action<{ company: string }>('enter', {})
+    await colleague.action('enter', {})
+    const db = (await employee.action<Made>('createDatabase', { parent: company, title: 'Shared errands' })).id
+    const note = (await employee.action<Property>('addProperty', { database: db, name: 'Note', type: 'text' })).id
+    const by = (await employee.action<Property>('addProperty', { database: db, name: 'Changed by', type: 'editedBy' })).id
+    const row = (await employee.action<Made>('addRow', { database: db, title: 'Bank' })).id
+    const value = async () => (await employee.action<{ rows: Row[] }>('queryView', { database: db })).rows.find((r) => r.id === row)!.values[by]
+
+    expect(await value()).toBe(people.employee.id)
+    await colleague.action('setCell', { row, property: note, value: 'Open at nine' })
+    expect(await value()).toBe(people.colleague.id)
+    await employee.action('renamePage', { id: row, title: 'Bank visit' })
+    expect(await value()).toBe(people.employee.id)
+  })
+})

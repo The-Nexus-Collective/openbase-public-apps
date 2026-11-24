@@ -4,7 +4,7 @@ export const REVISION_KINDS = ['create', 'manual_edit', 'retract'] as const
 export const REVISION_ACTORS = ['user', 'system'] as const
 export const PAGE_KINDS = ['page', 'space', 'database', 'row'] as const
 export const STORED_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation', 'email', 'phone'] as const
-export const COMPUTED_TYPES = ['formula', 'rollup', 'created', 'createdBy', 'edited'] as const
+export const COMPUTED_TYPES = ['formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy'] as const
 export const PROPERTY_TYPES = [...STORED_TYPES, ...COMPUTED_TYPES] as const
 export const ROLLUP_AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
 export const VIEW_TYPES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline'] as const
@@ -252,6 +252,7 @@ export const cells = defineCollection({
     status: f.enum(['active', 'archived'], { required: true, label: 'Status', description: 'Whether the row page is deleted.' }),
     position: f.number({ label: 'Position', description: 'The order of the row page in its database, lowest first.' }),
     template: f.boolean({ label: 'Template', description: 'True when the row page is a template of its database; views leave it out.' }),
+    editedBy: f.string({ maxLength: 64, label: 'Last edited by', description: 'The person who last changed a value, the title or the icon of the row.' }),
     text1: f.string({ maxLength: 2_000, label: 'Text 1' }),
     text2: f.string({ maxLength: 2_000, label: 'Text 2' }),
     text3: f.string({ maxLength: 2_000, label: 'Text 3' }),

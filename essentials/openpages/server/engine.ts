@@ -90,11 +90,16 @@ export const blankPage = (title: string, slug: string) => ({
   adminManaged: false,
 })
 
+export const editorOf = (ctx: Ctx): string | null => (ctx.user.app || ctx.user.customer || ctx.user.role === 'visitor' ? null : ctx.user.id)
+
 export async function syncRow(ctx: Ctx, r: PageRecord): Promise<void> {
   if (r.kind !== 'row') return
   const [cell] = await ctx.db.collection('cells').list({ where: { page: r.id }, limit: 1 })
   const now = cell ? await ctx.db.collection('pages').get(r.id) : null
-  if (cell && now) await ctx.db.collection('cells').update(cell.id, { title: now.title, icon: now.icon ?? null, status: now.status, position: now.position ?? 0, template: now.template === true ? true : null })
+  if (!cell || !now) return
+  const touched = cell.title !== now.title || (cell.icon ?? null) !== (now.icon ?? null)
+  const editor = touched ? editorOf(ctx) : null
+  await ctx.db.collection('cells').update(cell.id, { title: now.title, icon: now.icon ?? null, status: now.status, position: now.position ?? 0, template: now.template === true ? true : null, ...(editor ? { editedBy: editor } : {}) })
 }
 
 export const slugsFor = (base: string) => [base, ...Array.from({ length: 3 }, () => `${base.slice(0, 75)}-${crypto.randomUUID().slice(0, 4)}`)]
