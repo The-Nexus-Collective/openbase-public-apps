@@ -1,0 +1,113 @@
+import { useState } from 'react'
+import { useAction, useCollection, useMe } from '@openbase/app-sdk/react'
+import { Button, Dialog, EmptyState, Form, List, ListItem, Page, Select, TextField } from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import type { Draft, Space, Stage } from '../../shared/project'
+import { useT } from '../i18n'
+import { attempt, priorityOptions, stageOptions } from '../project'
+
+export type NewTask = { title: string; description: string; stage: string; priority: string; due: string; draft?: string }
+export const EMPTY_TASK: NewTask = { title: '', description: '', stage: '', priority: '', due: '' }
+
+function useDrafts() {
+  const me = useMe(app).user?.id
+  return { me, drafts: useCollection(app, 'drafts', me ? { where: { person: me }, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 200 } : { where: { person: '' }, limit: 1 }) }
+}
+
+export function NewTaskDialog({ space, value, onChange, onClose }: { space: Space; value: NewTask | null; onChange: (v: NewTask) => void; onClose: () => void }) {
+  const { t } = useT()
+  const { me, drafts } = useDrafts()
+  const create = useAction(app, 'createTask')
+  const stages = useCollection(app, 'stages', { where: { space: space.id }, orderBy: { field: 'position', direction: 'asc' }, limit: 50 }).items as unknown as Stage[]
+  const [saving, setSaving] = useState(false)
+  const v = value ?? EMPTY_TASK
+  const submit = () =>
+    v.title.trim() &&
+    void attempt(
+      create.run({
+        space: space.id,
+        title: v.title,
+        ...(v.description.trim() ? { description: v.description } : {}),
+        ...(v.stage ? { stage: v.stage } : {}),
+        ...(v.priority ? { priority: Number(v.priority) } : {}),
+        ...(v.due ? { due: v.due } : {}),
+      }),
+      t,
+    ).then((ok) => {
+      if (!ok) return
+      if (v.draft) void drafts.remove(v.draft).catch(() => undefined)
+      onClose()
+    })
+  const saveDraft = () => {
+    if (!me) return
+    const fields = { space: space.id, title: v.title, description: v.description || null, stage: v.stage || null, priority: v.priority ? Number(v.priority) : null, due: v.due || null }
+    setSaving(true)
+    void attempt(v.draft ? drafts.update(v.draft, fields) : drafts.insert({ person: me, ...fields }), t).then((ok) => {
+      setSaving(false)
+      if (ok) onClose()
+    })
+  }
+  return (
+    <Dialog
+      open={value !== null}
+      title={t('newTask')}
+      onClose={onClose}
+      actions={
+        <>
+          <Button onPress={onClose}>{t('cancel')}</Button>
+          <Button loading={saving} disabled={!v.title.trim() && !v.description.trim()} onPress={saveDraft}>
+            {t('saveDraft')}
+          </Button>
+          <Button variant="primary" loading={create.loading} disabled={!v.title.trim()} onPress={submit}>
+            {t('create')}
+          </Button>
+        </>
+      }
+    >
+      <Form onSubmit={submit}>
+        <TextField label={t('title')} value={v.title} onChange={(title) => onChange({ ...v, title })} autoFocus required />
+        <TextField label={t('description')} value={v.description} onChange={(description) => onChange({ ...v, description })} multiline />
+        <Select label={t('stage')} value={v.stage} options={stageOptions(stages)} placeholder={stages.find((s) => s.category === 'todo')?.name} onChange={(stage) => onChange({ ...v, stage })} />
+        <Select label={t('priority')} value={v.priority} options={priorityOptions(t)} onChange={(priority) => onChange({ ...v, priority })} />
+        {v.due ? <TextField label={t('due')} type="date" value={v.due} onChange={(due) => onChange({ ...v, due })} /> : null}
+      </Form>
+    </Dialog>
+  )
+}
+
+function fromDraft(d: Draft): NewTask {
+  return { title: d.title ?? '', description: d.description ?? '', stage: d.stage ?? '', priority: d.priority ? String(d.priority) : '', due: d.due ?? '', draft: d.id }
+}
+
+export function DraftsPage() {
+  const { t } = useT()
+  const { drafts } = useDrafts()
+  const items = drafts.items as unknown as Draft[]
+  const spaces = new Map((useCollection(app, 'spaces', { limit: 500 }).items as unknown as Space[]).map((s) => [s.id, s]))
+  const [open, setOpen] = useState<{ space: Space; task: NewTask } | null>(null)
+  return (
+    <Page width="full" bar title={t('drafts')} count={drafts.loading ? undefined : items.length} icon="edit">
+      {!drafts.loading && !items.length ? (
+        <EmptyState icon="edit" title={t('noDrafts')} description={t('noDraftsText')} />
+      ) : (
+        <List>
+          {items.map((d) => {
+            const space = spaces.get(d.space)
+            return (
+              <ListItem
+                key={d.id}
+                title={d.title?.trim() || t('untitledDraft')}
+                properties={space ? [{ type: 'text', name: t('space'), icon: 'folder', label: space.name }] : []}
+                menu={[{ id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' }]}
+                quickActions={['delete']}
+                onMenuSelect={() => void attempt(drafts.remove(d.id), t)}
+                onPress={() => space && setOpen({ space, task: fromDraft(d) })}
+              />
+            )
+          })}
+        </List>
+      )}
+      {open ? <NewTaskDialog space={open.space} value={open.task} onChange={(task) => setOpen({ ...open, task })} onClose={() => setOpen(null)} /> : null}
+    </Page>
+  )
+}

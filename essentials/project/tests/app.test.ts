@@ -833,6 +833,18 @@ describe('cycles', () => {
     expect(await failure(employee().action('triageRequest', { id: a.id, decision: 'decline' }))).toMatchObject({ status: 409 })
   })
 
+  it('[S55] a task draft is seen and changed only by who wrote it, and is deleted by them', async () => {
+    const s = await space(employee())
+    const draft = (await employee().collection('drafts').insert({ person: EMPLOYEE, space: s.id, title: 'Half an idea', priority: 2 })) as { id: string }
+    expect(await employee().collection('drafts').get(draft.id)).toMatchObject({ title: 'Half an idea', priority: 2 })
+    expect(await colleague().collection('drafts').get(draft.id)).toBeNull()
+    expect((await colleague().collection('drafts').list({ where: { space: s.id } })).length).toBe(0)
+    await failure(colleague().collection('drafts').update(draft.id, { title: 'Mine now' }))
+    expect(await failure(colleague().collection('drafts').insert({ person: EMPLOYEE, space: s.id, title: 'For you' }))).toBeTruthy()
+    await employee().collection('drafts').delete(draft.id)
+    expect(await employee().collection('drafts').get(draft.id)).toBeNull()
+  })
+
   it('[S53] people react to tasks and comments, tasks are copied, earlier descriptions come back, and tasks export as CSV or JSON', async () => {
     const s = await space(employee())
     const t = await task(employee(), { space: s.id, title: 'Ship, "fast"', description: 'First', priority: 3, assignees: [COLLEAGUE] })

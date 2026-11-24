@@ -4,6 +4,7 @@ import app from '../openbase.app'
 import type { SavedView, Space } from '../shared/project'
 import { useT } from './i18n'
 import { ArchivesPage } from './pages/archives'
+import { DraftsPage } from './pages/drafts'
 import { CyclePage, CyclesPage, WorkspaceCyclesPage } from './pages/cycles'
 import { IntakePage } from './pages/intake'
 import { JiraPage } from './pages/jira'
@@ -58,6 +59,7 @@ mountApp({
     '/spaces/:id': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
     '/spaces/:id/views/:view': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
     '/views': { title: 'Views', titles: { de: 'Ansichten', pl: 'Widoki', nb: 'Visninger' }, icon: 'eye', component: WorkspaceViewsPage },
+    '/drafts': { title: 'Drafts', titles: { de: 'Entwürfe', pl: 'Szkice', nb: 'Utkast' }, icon: 'edit', component: DraftsPage },
     '/cycles': { title: 'Cycles', titles: { de: 'Zyklen', pl: 'Cykle', nb: 'Sykluser' }, icon: 'refresh', component: WorkspaceCyclesPage },
     '/views/:view': { title: 'View', titles: { de: 'Ansicht', pl: 'Widok', nb: 'Visning' }, component: WorkspaceViewsPage },
     '/spaces/:id/cycles': { title: 'Cycles', titles: { de: 'Zyklen', pl: 'Cykle', nb: 'Sykluser' }, component: CyclesPage },

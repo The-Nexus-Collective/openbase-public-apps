@@ -247,6 +247,22 @@ export const savedViews = defineCollection({
   },
 })
 
+export const drafts = defineCollection({
+  label: 'Task drafts',
+  classification: 'internal',
+  writes: 'direct',
+  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  fields: {
+    person: f.person({ required: true, label: 'Who is writing it' }),
+    space: f.ref('spaces', { required: true, label: 'The space the task will be in' }),
+    title: f.string({ maxLength: 300, search: true, label: 'Title so far' }),
+    description: f.text({ maxLength: 50000, label: 'Description so far, Markdown' }),
+    stage: f.string({ maxLength: 64, label: 'Id of the stage it will start in' }),
+    priority: f.number({ integer: true, min: 0, max: 4, label: '0 none, 1 low, 2 medium, 3 high, 4 urgent' }),
+    due: f.string({ maxLength: 10, label: 'Due date, YYYY-MM-DD' }),
+  },
+})
+
 export const jiraSites = defineCollection({
   label: 'Jira connection',
   classification: 'personal',
@@ -309,5 +325,5 @@ export default defineApp({
   surfaces: { 'project.panel': { title: 'Tasks' } },
   services: ['http'],
   roles: {},
-  collections: { spaces, members, stages, cycles, modules, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, jiraSites, jiraImports, jiraPeople, jiraFiles },
+  collections: { spaces, members, stages, cycles, modules, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, jiraSites, jiraImports, jiraPeople, jiraFiles },
 })

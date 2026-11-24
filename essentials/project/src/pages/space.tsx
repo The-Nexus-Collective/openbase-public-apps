@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { prefetchReadAction, useAction, useClient, useCollection, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Command, Dialog, EmptyState, Filter, FilterBar, Form, Menu, Page, Popover, saveFileDialog, Select, Stack, Switch, Text, TextField, Toggle, useNavigate, type IconName, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Banner, Button, Command, Dialog, EmptyState, Filter, FilterBar, Menu, Page, Popover, saveFileDialog, Select, Stack, Switch, Text, Toggle, useNavigate, type IconName, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { GROUP_BYS, NONE, ORDER_KEYS, TASK_GROUPS, type Cycle, type GroupBy, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList } from '../../shared/project'
 import { useT, type Key } from '../i18n'
 import { attempt, LAYOUTS, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, viewState, type Display, type Filters, type Layout, type Prop, type Scope, type ViewState } from '../project'
 import { AnalyticsDialog } from './analytics'
+import { EMPTY_TASK, NewTaskDialog, type NewTask } from './drafts'
 import { BoardLayout, CalendarLayout, firstRead, ListLayout, TimelineLayout, type Context } from './layouts'
 import { TaskBody, TaskHeader, TaskToolbar, useTask } from './task'
 import { useSavedViews, ViewsMenu } from './views'
@@ -25,7 +26,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const id = params.id ?? ''
   const [view, setView] = useState<ViewState>(() => viewState(null))
   const [openId, setOpenId] = useState<string | null>(null)
-  const [creating, setCreating] = useState<{ title: string; stage: string; due: string } | null>(null)
+  const [creating, setCreating] = useState<NewTask | null>(null)
   const last = useLastView<ViewState>(`space:${id}`)
   const [applied, setApplied] = useState('')
   const [active, setActive] = useState<string | null>(null)
@@ -66,7 +67,6 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const [searching, setSearching] = useState(false)
   const [analytics, setAnalytics] = useState(false)
   const open = useTask(openId)
-  const create = useAction(app, 'createTask')
   const exportTasks = useAction(app, 'exportTasks')
   const client = useClient(app)
   if (!space) return <Page title={t('space')}>{spaceRead.loading ? null : <EmptyState icon="search" title={t('notFound')} description={t('notFoundText')} />}</Page>
@@ -128,7 +128,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     query: taskQuery(space.id, view),
     openId,
     onOpen: setOpenId,
-    onCreateOn: (due) => setCreating({ title: '', stage: '', due }),
+    onCreateOn: (due) => setCreating({ ...EMPTY_TASK, due }),
     onShowGroup: (by, value) =>
       setView((v) => ({
         display: { ...v.display, layout: 'list', by: 'none', scope: v.display.scope || 'all' },
@@ -145,9 +145,6 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     const target = await saveFileDialog({ name: file.name })
     if (target) await attempt(client.files.save(new Blob([file.content], { type: file.type }), target), t)
   }
-  const submit = () =>
-    creating?.title.trim() &&
-    void attempt(create.run({ space: space.id, title: creating.title, ...(creating.stage ? { stage: creating.stage } : {}), ...(creating.due ? { due: creating.due } : {}) }), t).then((ok) => ok && setCreating(null))
   return (
     <Page
       title={space.name}
@@ -172,7 +169,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
           <Button size="sm" variant="secondary" icon="chart" onPress={() => setAnalytics(true)}>
             {t('analytics')}
           </Button>
-          <Button size="sm" variant="primary" icon="add" disabled={!!space.archived} onPress={() => setCreating({ title: '', stage: '', due: '' })}>
+          <Button size="sm" variant="primary" icon="add" disabled={!!space.archived} onPress={() => setCreating(EMPTY_TASK)}>
             {t('newTask')}
           </Button>
           <Menu
@@ -196,7 +193,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
         </>
       }
     >
-      <Command label={t('newTask')} shortcut="c" icon="add" disabled={!!space.archived} onRun={() => setCreating({ title: '', stage: '', due: '' })} />
+      <Command label={t('newTask')} shortcut="c" icon="add" disabled={!!space.archived} onRun={() => setCreating(EMPTY_TASK)} />
       {space.archived ? <Banner tone="warning">{t('spaceArchived')}</Banner> : null}
       {searching || f.search || filtered ? (
         <FilterBar collapseAfter={0} search={f.search} searchPlaceholder={t('searchTasks')} onSearchChange={(search) => setFilters({ search })} onClear={() => setView((v) => ({ display: { ...v.display, scope: '' }, filters: { ...viewState(null).filters, search: v.filters.search } }))}>
@@ -226,25 +223,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
         {open.data ? <TaskBody detail={open.data} /> : null}
       </Dialog>
       <AnalyticsDialog open={analytics} query={ctx.query} onClose={() => setAnalytics(false)} />
-      <Dialog
-        open={creating !== null}
-        title={t('newTask')}
-        onClose={() => setCreating(null)}
-        actions={
-          <>
-            <Button onPress={() => setCreating(null)}>{t('cancel')}</Button>
-            <Button variant="primary" loading={create.loading} disabled={!creating?.title.trim()} onPress={submit}>
-              {t('create')}
-            </Button>
-          </>
-        }
-      >
-        <Form onSubmit={submit}>
-          <TextField label={t('title')} value={creating?.title ?? ''} onChange={(title) => creating && setCreating({ ...creating, title })} autoFocus required />
-          <Select label={t('stage')} value={creating?.stage ?? ''} options={stageOptions(stages)} placeholder={stages.find((s) => s.category === 'todo')?.name} onChange={(stage) => creating && setCreating({ ...creating, stage })} />
-          {creating?.due ? <TextField label={t('due')} value={creating.due} onChange={(due) => setCreating({ ...creating, due })} /> : null}
-        </Form>
-      </Dialog>
+      <NewTaskDialog space={space} value={creating} onChange={setCreating} onClose={() => setCreating(null)} />
     </Page>
   )
 }
