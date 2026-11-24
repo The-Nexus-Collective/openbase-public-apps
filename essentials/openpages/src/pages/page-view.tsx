@@ -359,7 +359,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       setFailed((now) => now.filter((b) => b !== block))
       void (async () => {
         try {
-          const created = await createDatabase.run({ parent: page.id, title: t.untitledDatabase })
+          const created = await createDatabase.run({ parent: page.id, title: t.untitledDatabase, tags: t.tagsProperty })
           await previews.refresh()
           setMade({ block, page: created.id, title: t.untitledDatabase })
         } catch (err) {
@@ -533,7 +533,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const newDatabase = async () => {
     try {
-      const made = await createDatabase.run({ parent: page.id, title: t.untitledDatabase })
+      const made = await createDatabase.run({ parent: page.id, title: t.untitledDatabase, tags: t.tagsProperty })
       navigate(`/pages/${made.id}`)
     } catch (err) {
       void notify(errorText(err, t))

@@ -170,7 +170,7 @@ export function onNavigation(e: NavigationEvent): void {
     if (!id) return
     if (e.entry === 'add') void addInside(id)
     if (e.entry === 'database') void attempt(async () => {
-      const made = (await calls.createDatabase({ parent: id, title: t.untitledDatabase })) as { id: string }
+      const made = (await calls.createDatabase({ parent: id, title: t.untitledDatabase, tags: t.tagsProperty })) as { id: string }
       nav.navigate?.(`/pages/${made.id}`)
     })
     if (e.entry === 'favorite' || e.entry === 'unfavorite') void attempt(() => calls.favorite({ page: id, on: e.entry === 'favorite' }))

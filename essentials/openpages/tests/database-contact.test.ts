@@ -52,3 +52,14 @@ describe('changing a property type', () => {
     await expect(employee.action('changeProperty', { database: db, property: size.id, type: 'text' })).rejects.toMatchObject({ status: 409 })
   })
 })
+
+describe('a new database', () => {
+  it('starts with a Tags multi-select when asked, as in Notion, and bare otherwise', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const tagged = (await employee.action<Made>('createDatabase', { parent: own, title: 'Reading list', tags: 'Tags' })).id
+    const bare = (await employee.action<Made>('createDatabase', { parent: own, title: 'Plain list' })).id
+    const props = async (db: string) => (await employee.action<{ properties: Property[] }>('queryView', { database: db })).properties
+    expect((await props(tagged)).map((p) => [p.type, (p as Property & { name: string }).name])).toEqual([['multi', 'Tags']])
+    expect(await props(bare)).toEqual([])
+  })
+})

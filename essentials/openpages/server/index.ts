@@ -649,14 +649,16 @@ const NUMBER_FORMATS = ['number', 'percent', 'euro', 'dollar'] as const
 const createDatabaseAction = defineAction(
   app,
   {
-    description: 'Creates a database inside a space or a page: a page whose rows are pages with properties, shown through views. It starts with no properties and one table view. The person needs to be allowed to change the place.',
+    description: 'Creates a database inside a space or a page: a page whose rows are pages with properties, shown through views. It starts with one table view and no properties, or with a multi-select named `tags` when given, as in Notion. The person needs to be allowed to change the place.',
     effect: 'write',
-    input: { parent: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }) },
+    input: { parent: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }), tags: f.string({ maxLength: 100 }) },
   },
   async (input, ctx) => {
     const title = str(input.title, 300)
     if (!title) throw invalid('The database needs a title', ['title'])
     const made = await createDatabase(ctx, { parent: input.parent, title })
+    const tags = str(input.tags, 100)
+    if (tags) await addProperty(ctx, { database: made.id, name: tags, type: 'multi', options: [] })
     await quietly(() => autoFollow(ctx, made.id, ctx.user.id))
     return made
   },
