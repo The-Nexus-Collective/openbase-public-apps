@@ -148,19 +148,39 @@ function RelationProperty({ p, value, onChange }: { p: DatabaseProperty; value: 
   return <Property label={p.name} type="relation" value={value} options={options} onSearch={setSearch} onChange={(ids) => onChange(Array.isArray(ids) ? ids : [ids])} />
 }
 
+function useOptionCreate() {
+  const changeProperty = useAction<DatabaseProperty>(app, 'changeProperty')
+  return async (database: string, p: DatabaseProperty, label: string): Promise<string | null> => {
+    const known = p.options ?? []
+    const changed = await changeProperty.run({ database, property: p.id, options: [...known, { label, color: COLORS[known.length % COLORS.length] }] })
+    return (changed.options ?? []).find((o) => !known.some((k) => k.id === o.id))?.id ?? null
+  }
+}
+
+function withOption(p: DatabaseProperty, now: unknown, id: string): string | string[] {
+  return p.type === 'multi' ? [...(Array.isArray(now) ? (now as string[]) : []), id] : id
+}
+
 export function RowProperties({ page, run }: { page: string; run: Run }) {
   const row = useReadAction<RowResult>(app, 'row', page ? { page } : null, { collections: WATCHED })
   const setCell = useAction(app, 'setCell')
+  const createOption = useOptionCreate()
   const data = row.data?.row
   if (!data || !data.properties.length) return null
   const set = (property: string, value: unknown, end?: string | null) => void run(() => setCell.run({ row: page, property, value, ...(end ? { end } : {}) }).then(() => row.refresh()))
+  const create = (p: DatabaseProperty, now: unknown) => (label: string) =>
+    void run(async () => {
+      const id = await createOption(data.database.id, p, label)
+      if (id) await setCell.run({ row: page, property: p.id, value: withOption(p, now, id) })
+      await row.refresh()
+    })
   return (
     <Properties>
       {data.properties.map((p) => {
         const v = (data.values as Values)[p.id]
         if (computed(p)) return <Property key={p.id} label={p.name} readOnly value={computedText(v) ?? undefined} />
-        if (p.type === 'select') return <Property key={p.id} label={p.name} type="select" options={optionsOf(p)} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} />
-        if (p.type === 'multi') return <Property key={p.id} label={p.name} type="multi-select" options={optionsOf(p)} value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} />
+        if (p.type === 'select') return <Property key={p.id} label={p.name} type="select" options={optionsOf(p)} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} onOptionCreate={create(p, v)} />
+        if (p.type === 'multi') return <Property key={p.id} label={p.name} type="multi-select" options={optionsOf(p)} value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} onOptionCreate={create(p, v)} />
         if (p.type === 'person') return <Property key={p.id} label={p.name} type="people" value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} />
         if (p.type === 'date') {
           const d = v as { start: string; end: string | null } | null
@@ -251,6 +271,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const deleteView = useAction(app, 'deleteView')
   const setCell = useAction(app, 'setCell')
   const setCells = useAction(app, 'setCells')
+  const createOption = useOptionCreate()
   const archive = useAction(app, 'archivePage')
   const [draft, setDraft] = useState<Draft | null>(null)
   const tree = useReadAction<TreeResult>(app, 'tree', draft?.type === 'relation' ? {} : null, { collections: ['pages'] })
@@ -333,6 +354,15 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     const before = (rows.find((r) => r.id === rowId)?.values as Values | undefined)?.[key] as { end: string | null } | null | undefined
     const end = p.type === 'date' && typeof value === 'string' && before?.end && before.end >= value ? before.end : null
     void act(() => setCell.run({ row: rowId, property: key, value, ...(end ? { end } : {}) }))
+  }
+  const createCellOption = ({ rowId, key, label }: { rowId: string; key: string; label: string }) => {
+    const p = properties.find((x) => x.id === key)
+    if (!p) return
+    const now = (rows.find((r) => r.id === rowId)?.values as Values | undefined)?.[key]
+    void act(async () => {
+      const id = await createOption(database, p, label)
+      if (id) await setCell.run({ row: rowId, property: key, value: withOption(p, now, id) })
+    })
   }
   const sort = view.sorts[0] ? { key: view.sorts[0].property, direction: view.sorts[0].direction } : undefined
 
@@ -608,6 +638,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
           columns={tableColumns}
           rows={tableRows}
           onCellChange={writable ? editCell : undefined}
+          onOptionCreate={writable ? createCellOption : undefined}
           openRowLabel={t.openRow}
           columnsResizable
           columnsMovable
