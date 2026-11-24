@@ -129,8 +129,8 @@ edit "$ui/widgets.rs" 1 's/\.alt_text\("ArtCraft"\)/.alt_text("OpenPDF")/'
 } >"$dir/NOTICE.openbase"
 mv "$dir/NOTICE.openbase" "$dir/NOTICE"
 links="$dir/crates/engine/src/links.rs"
-edit "$links" 1 's/pub const WEBSITE: &str = "https:\/\/getartcraft\.com";/pub const WEBSITE: &str = "https:\/\/getopenbase.ai";/'
-edit "$links" 1 's/pub const APP_PAGE: &str = "https:\/\/getartcraft\.com\/apps\/pdfcraft";/pub const APP_PAGE: &str = "https:\/\/app.getopenbase.ai\/store";/'
+edit "$links" 1 's/pub const WEBSITE: &str = "https:\/\/getartcraft\.com";/pub const WEBSITE: &str = "https:\/\/openbase.one";/'
+edit "$links" 1 's/pub const APP_PAGE: &str = "https:\/\/getartcraft\.com\/apps\/pdfcraft";/pub const APP_PAGE: &str = "https:\/\/app.openbase.one\/store";/'
 edit "$links" 1 's/\n[ \t]*Link \{ command: "help\.discord", [^\n]*//'
 edit "$links" 1 's/label: "PdfCraft on GitHub"/label: "Source: github.com\/storytold\/pdfcraft"/'
 edit "$links" 1 's/label: "ArtCraft website"/label: "OpenBase.one website"/'

@@ -52,7 +52,7 @@ type Room = {
 const ENTER_TRIGGER = 'enter'
 const DAY = 86_400_000
 const MEET_LABEL = 'OpenBase.one Meet'
-const DEFAULT_ORIGIN = 'https://app.getopenbase.ai'
+const DEFAULT_ORIGIN = 'https://app.openbase.one'
 
 const target = (id: string) => ({ collection: 'rooms', record: id })
 const cohostsOf = (r: Room) => r.cohosts ?? []
