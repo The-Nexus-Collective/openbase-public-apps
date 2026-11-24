@@ -144,6 +144,16 @@ platform allows whoever may change the page.
   everyone else's reach by a move.
 - Deleting a page archives it with every page inside it; each keeps the id of
   the page it left with (`trashRoot`), so restoring that page restores all.
+- Work that grows with the number of pages or rows runs in steps, because an
+  action may write for about two minutes only: the page itself is archived or
+  restored at once, and the pages and rows below it follow in steps of at most
+  150 writes or 40 seconds, each started by the `continueWork` timer as the
+  person who started it, until none is left. Emptying a deleted property or a
+  removed option goes on the same way. While the steps go on, a deleted
+  database shows no rows and takes no values, pages below a deleted page stay
+  out of the tree (search can still list them until their step comes), values
+  of a removed option read as empty, and a deleted property's slot waits until
+  it is empty.
 - The access flags are always stored as `true` or `false`, never left empty.
 
 ### Databases

@@ -247,13 +247,37 @@ export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; truncated: bo
   }
   const company = rows.find((r) => r.defaultSpace === true)?.id ?? null
   const own = rows.find((r) => r.kind === 'space' && (r.privateOf ?? []).includes(ctx.user.id))?.id ?? null
+  const shown = await withoutDeletedPlaces(ctx, rows)
   return {
-    nodes: rows.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind === 'row' ? 'page' : (r.kind ?? 'page'), private: (r.privateOf ?? []).length > 0, icon: r.icon ?? null })),
+    nodes: shown.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind === 'row' ? 'page' : (r.kind ?? 'page'), private: (r.privateOf ?? []).length > 0, icon: r.icon ?? null })),
     truncated: rows.length >= TREE_MAX,
     company,
     own,
     admin: (await ctx.access.me()).isAdmin,
   }
+}
+
+const ORPHAN_CHECKS = 50
+
+async function withoutDeletedPlaces(ctx: Ctx, rows: PageRecord[]): Promise<PageRecord[]> {
+  const known = new Set(rows.map((r) => r.id))
+  const missing = [...new Set(rows.filter((r) => r.kind && r.parent && !known.has(r.parent)).map((r) => r.parent!))].slice(0, ORPHAN_CHECKS)
+  const deleted = new Set<string>()
+  for (const id of missing) {
+    const parent = await ctx.db.collection('pages').get(id)
+    if (parent && parent.status !== 'active') deleted.add(id)
+  }
+  if (!deleted.size) return rows
+  const hidden = new Set<string>()
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const r of rows) {
+      if (hidden.has(r.id) || !r.parent || !(deleted.has(r.parent) || hidden.has(r.parent))) continue
+      hidden.add(r.id)
+      grew = true
+    }
+  }
+  return rows.filter((r) => !hidden.has(r.id))
 }
 
 export async function enter(ctx: Ctx): Promise<{ own: string; company: string | null }> {

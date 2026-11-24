@@ -2210,6 +2210,19 @@
         "runImport",
         "startImport"
       ]
+    },
+    {
+      "id": "R64",
+      "text": "Work that grows with the number of rows or pages runs in steps: deleting or restoring a page or database archives or brings back the page at once and the pages and rows below it in steps that go on by themselves, as the person who started it; emptying a deleted property or a removed option goes on the same way. While it goes on, a deleted database shows no rows and takes no values, pages below a deleted page leave the tree, values of a removed option read as empty, and a deleted property's slot is not given to a new property until it is empty.",
+      "enforcedBy": [
+        "archivePage",
+        "restorePage",
+        "deleteProperty",
+        "changeProperty",
+        "queryView",
+        "setCell",
+        "tree"
+      ]
     }
   ],
   "scenarios": [
@@ -3090,15 +3103,17 @@
     },
     {
       "id": "S110",
-      "rule": "R45",
+      "rule": "R64",
       "covers": [
         "archivePage",
-        "restorePage"
+        "restorePage",
+        "queryView",
+        "setCell"
       ],
       "expect": "allowed",
-      "given": "a database with 310 rows",
+      "given": "a database with 310 rows, more than one action takes",
       "when": "it is deleted and restored",
-      "then": "all rows go and come back with it"
+      "then": "its views show no rows at once, values cannot be written, and all rows go and come back once the steps are done"
     },
     {
       "id": "S111",
@@ -3447,6 +3462,22 @@
       "given": "an import of thirty pages whose place is deleted after its first step",
       "when": "the step stops, the place comes back and the import goes on with two steps running at the same time each round, and then its pages are deleted",
       "then": "it stopped as one that can go on, each page is made once with its text, and deleting takes all thirty; someone else cannot delete it and a deleted import does not go on"
+    },
+    {
+      "id": "S139",
+      "rule": "R64",
+      "covers": [
+        "changeProperty",
+        "deleteProperty",
+        "addProperty",
+        "archivePage",
+        "restorePage",
+        "tree"
+      ],
+      "expect": "allowed",
+      "given": "a database with 170 rows holding a text value and a select option, and a page with 160 pages inside",
+      "when": "the option is removed, the text property deleted and a new text property added, and the page deleted and restored, before the steps are done",
+      "then": "the removed option reads as empty, the new property shows no old value, the pages inside leave the tree at once, and all comes back after restoring"
     }
   ],
   "answers": {},

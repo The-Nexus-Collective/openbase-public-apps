@@ -4,6 +4,7 @@ import app, { PROPERTY_TYPES, SPACE_ACCESS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
   assetsOf,
+  cascade,
   attachmentsOf,
   backlinks,
   editPage,
@@ -22,6 +23,7 @@ import {
   requireUnlocked,
   restorePage,
   revertPage,
+  type Cascade,
   type Ctx,
   type PageState,
 } from './engine'
@@ -32,7 +34,7 @@ import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, template
 import { syncedOf } from './synced'
 import { exportTree } from './exporting'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
-import { addProperty, addRow, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView } from './database'
+import { addProperty, addRow, continueClearing, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
 import { searchPages } from './search'
 import { enter, importFile, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
 
@@ -1041,6 +1043,17 @@ const extractContent = defineTrigger(
   },
 )
 
+const continueWork = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring the pages and rows below a page, and emptying the values of a deleted property or option' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const data = event.data as { cascade?: Cascade; clearing?: Clearing } | null
+    if (data?.cascade) await cascade(ctx, data.cascade)
+    else if (data?.clearing) await continueClearing(ctx, data.clearing)
+  },
+)
+
 export type PageViewResult = Awaited<ReturnType<typeof pageView>>
 export type RevisionResult = Awaited<ReturnType<typeof revision>>
 export type TreeResult = Awaited<ReturnType<typeof treeAction>>
@@ -1115,5 +1128,5 @@ export default createWorker(app, {
     updateView: updateViewAction,
     deleteView: deleteViewAction,
   },
-  triggers: { pageChanged, pageCreated, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent },
+  triggers: { pageChanged, pageCreated, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, continueWork },
 })

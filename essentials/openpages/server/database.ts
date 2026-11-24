@@ -1,7 +1,7 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import { SLOTS, type ViewLayout, type cells, type relationCells, type DatabaseProperty, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
-import { archivePage, canWrite, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, type Ctx, type PageState } from './engine'
+import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
 import { fillBlocks, fillPlain, fillTitle, type Variables } from './templates'
@@ -22,7 +22,6 @@ const FILTERS_MAX = 17
 const CONDITIONS_MAX = 20
 const OR_MAX = 10
 const SCHEMA_TRIES = 10
-const CLEAR_ROUNDS = 20
 const IN_MAX = 50
 const PROPERTIES_MAX = Object.values(SLOTS).reduce((a, b) => a + b, 0)
 const COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const
@@ -114,50 +113,83 @@ export async function createDatabase(ctx: Ctx, input: { parent: string; title: s
 
 const collectionOf = (slot: string): RowCollection => (slot.startsWith('relation') ? 'relationCells' : 'cells')
 
-async function eachCell(ctx: Ctx, where: Where, fn: (cell: CellRecord) => Promise<void>): Promise<boolean> {
+async function eachCell(ctx: Ctx, where: Where, step: Step, fn: (cell: CellRecord) => Promise<void>): Promise<boolean> {
   const col = ctx.db.collection('cells')
-  for (let round = 0; round < CLEAR_ROUNDS; round++) {
+  for (;;) {
     const batch = await col.list({ where: where as never, orderBy: { field: 'createdAt', direction: 'asc' }, limit: ROWS_PAGE })
-    for (const cell of batch) await fn(cell)
+    for (const cell of batch) {
+      await fn(cell)
+      if (!spend(step)) return false
+    }
     if (batch.length < ROWS_PAGE) return true
   }
-  return false
 }
 
-async function clearField(ctx: Ctx, collection: RowCollection, database: string, field: string): Promise<boolean> {
+async function clearField(ctx: Ctx, collection: RowCollection, database: string, field: string, step: Step): Promise<boolean> {
   const col = ctx.db.collection(collection)
-  for (let round = 0; round < CLEAR_ROUNDS; round++) {
+  for (;;) {
     const batch = await col.list({ where: { database, [field]: { empty: false } } as never, limit: ROWS_PAGE })
-    for (const r of batch) await col.update(r.id, { [field]: null } as never)
+    for (const r of batch) {
+      await col.update(r.id, { [field]: null } as never)
+      if (!spend(step)) return false
+    }
     if (batch.length < ROWS_PAGE) return true
   }
-  return false
 }
 
-async function clearSlot(ctx: Ctx, database: string, slot: string): Promise<boolean> {
-  const done = await clearField(ctx, collectionOf(slot), database, slot)
-  return slot.startsWith('date') ? (await clearField(ctx, 'cells', database, endSlot(slot))) && done : done
+async function clearSlot(ctx: Ctx, database: string, slot: string, step: Step): Promise<boolean> {
+  if (!(await clearField(ctx, collectionOf(slot), database, slot, step))) return false
+  return slot.startsWith('date') ? clearField(ctx, 'cells', database, endSlot(slot), step) : true
 }
 
-async function finishClearing(ctx: Ctx, database: string, slots: string[]): Promise<void> {
+export type Clearing = { database: string; drop?: { key: string; property: string; options: string[] } }
+
+async function finishClearing(ctx: Ctx, database: string, slots: string[], step: Step): Promise<boolean> {
   const done: string[] = []
-  for (const slot of slots) if (await clearSlot(ctx, database, slot)) done.push(slot)
+  let all = true
+  for (const slot of slots) {
+    if (await clearSlot(ctx, database, slot, step)) done.push(slot)
+    else {
+      all = false
+      break
+    }
+  }
   if (done.length) await withSchema(ctx, database, ({ schema }) => ({ schema: { ...schema, clearing: (schema.clearing ?? []).filter((s) => !done.includes(s)) }, result: null }))
+  return all
 }
 
-async function dropOptions(ctx: Ctx, database: string, prop: DatabaseProperty, gone: string[]): Promise<void> {
+async function dropOptions(ctx: Ctx, database: string, prop: DatabaseProperty, gone: string[], step: Step): Promise<boolean> {
   if (prop.type === 'select') {
-    await eachCell(ctx, { database, [prop.slot]: { in: gone } }, async (cell) => {
+    return eachCell(ctx, { database, [prop.slot]: { in: gone } }, step, async (cell) => {
       await ctx.db.collection('cells').update(cell.id, { [prop.slot]: null } as never)
     })
-    return
   }
   for (const option of gone) {
-    await eachCell(ctx, { database, [prop.slot]: { contains: `|${option}|` } }, async (cell) => {
+    const done = await eachCell(ctx, { database, [prop.slot]: { contains: `|${option}|` } }, step, async (cell) => {
       const kept = String((cell as Record<string, unknown>)[prop.slot] ?? '').split('|').filter((v) => v && v !== option)
       await ctx.db.collection('cells').update(cell.id, { [prop.slot]: kept.length ? `|${kept.join('|')}|` : null } as never)
     })
+    if (!done) return false
   }
+  return true
+}
+
+export async function continueClearing(ctx: Ctx, work: Clearing, step: Step = stepBudget()): Promise<boolean> {
+  const db = await ctx.db.collection('pages').get(work.database)
+  if (!db || db.kind !== 'database') return true
+  const schema = schemaOf(db)
+  if (work.drop) {
+    const { key, property, options } = work.drop
+    const prop = schema.properties.find((p) => p.id === property)
+    if (!prop || (prop.type !== 'select' && prop.type !== 'multi')) return true
+    const left = options.filter((o) => !(prop.options ?? []).some((k) => k.id === o))
+    if (!left.length || (await dropOptions(ctx, db.id, prop, left, step))) return true
+    await continueLater(ctx, key, { clearing: { database: db.id, drop: { key, property, options: left } } })
+    return false
+  }
+  if (await finishClearing(ctx, db.id, schema.clearing ?? [], step)) return true
+  await continueLater(ctx, `clear:${db.id}`, { clearing: { database: db.id } })
+  return false
 }
 
 export async function addProperty(ctx: Ctx, input: { database: string; name: string; type: PropertyType; options?: unknown; format?: DatabaseProperty['format']; relation?: string | null }): Promise<DatabaseProperty> {
@@ -169,13 +201,13 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
   for (let i = 0; i < SCHEMA_TRIES; i++) {
     const { page, schema } = await changeableDatabase(ctx, input.database)
     const pending = (schema.clearing ?? []).filter((s) => slotOf(input.type).test(s))
-    if (pending.length) await finishClearing(ctx, page.id, pending)
+    if (pending.length && !(await finishClearing(ctx, page.id, pending, stepBudget()))) await continueLater(ctx, `clear:${page.id}`, { clearing: { database: page.id } })
     const { schema: now } = await changeableDatabase(ctx, page.id)
     if (now.properties.length >= PROPERTIES_MAX) throw refused('too_many_properties', `A database has at most ${PROPERTIES_MAX} properties`)
     const slot = freeSlot(now, input.type)
     if (!slot) throw refused('no_free_slot', (now.clearing ?? []).some((s) => slotOf(input.type).test(s)) ? 'A deleted property of this type is still being emptied; try again in a moment' : `A database has at most ${SLOTS[input.type]} properties of this type`)
     if (now.properties.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) throw refused('name_taken', 'Another property has this name')
-    await clearSlot(ctx, page.id, slot)
+    if (!(await clearSlot(ctx, page.id, slot, stepBudget()))) throw refused('busy', 'The property slot is still being emptied; try again in a moment')
     const made = await withSchema(ctx, page.id, ({ schema }) => {
       if (schema.properties.some((p) => p.slot === slot) || (schema.clearing ?? []).includes(slot)) return { schema, result: null }
       if (schema.properties.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) throw refused('name_taken', 'Another property has this name')
@@ -207,7 +239,7 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
     gone = (before.options ?? []).filter((o) => !(next.options ?? []).some((n) => n.id === o.id)).map((o) => o.id)
     return { schema: { ...schema, properties: schema.properties.map((p) => (p.id === before.id ? next : p)) }, result: next }
   })
-  if (gone.length) await dropOptions(ctx, input.database, next, gone)
+  if (gone.length) await continueClearing(ctx, { database: input.database, drop: { key: `drop:${input.database}:${next.id}:${crypto.randomUUID()}`, property: next.id, options: gone } })
   return next
 }
 
@@ -227,7 +259,7 @@ export async function deleteProperty(ctx: Ctx, input: { database: string; proper
     const endBy = dateBy === null ? null : keptEnd
     await ctx.db.collection('views').update(view.id, { query: { filters, sorts }, shown, groupBy, dateBy, endBy })
   }
-  await finishClearing(ctx, input.database, [gone.slot])
+  await continueClearing(ctx, { database: input.database })
   return { deleted: gone.id }
 }
 
@@ -421,6 +453,7 @@ export async function setCell(ctx: Ctx, input: { row: string; property: string; 
   await requireChange(ctx, row)
   requireUnlocked(row)
   const { page: db, schema } = await databaseById(ctx, row.parent!)
+  if (db.status !== 'active') throw refused('page_archived', 'The database is deleted')
   requireUnlocked(db)
   const prop = property(schema, input.property)
   const written = emptyWrite()
@@ -439,6 +472,7 @@ export async function setCells(ctx: Ctx, input: { row: string; values: Record<st
   await requireChange(ctx, row)
   requireUnlocked(row)
   const { page: db, schema } = await databaseById(ctx, row.parent!)
+  if (db.status !== 'active') throw refused('page_archived', 'The database is deleted')
   requireUnlocked(db)
   const written = await valuesPatch(ctx, schema, input.values)
   if (Object.keys(written.cells).length) await ctx.db.collection('cells').update((await cellOf(ctx, row)).id, written.cells as never)
@@ -457,7 +491,9 @@ export function valuesOf(schema: DatabaseSchema, cell: CellRecord | null, relati
   const out: RowValues = {}
   for (const p of schema.properties) {
     const v = raw[p.slot]
-    if (p.type === 'multi') out[p.id] = typeof v === 'string' ? v.split('|').filter(Boolean) : []
+    const known = (id: unknown) => (p.options ?? []).some((o) => o.id === id)
+    if (p.type === 'multi') out[p.id] = typeof v === 'string' ? v.split('|').filter((id) => id && known(id)) : []
+    else if (p.type === 'select') out[p.id] = known(v) ? (v as string) : null
     else if (p.type === 'person' || p.type === 'relation') out[p.id] = Array.isArray(v) ? (v as string[]) : []
     else if (p.type === 'checkbox') out[p.id] = v === true
     else if (p.type === 'date') out[p.id] = typeof v === 'string' ? { start: v, end: typeof raw[endSlot(p.slot)] === 'string' ? (raw[endSlot(p.slot)] as string) : null } : null
@@ -869,7 +905,7 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
   const fetched: CellRecord[] = []
   const seen = new Set<string>()
   let truncated = false
-  for (let offset = 0; ; offset += ROWS_PAGE) {
+  for (let offset = 0; page.status === 'active'; offset += ROWS_PAGE) {
     const batch = await ctx.db.collection('cells').list({ where: where as never, orderBy: orderBy as never, limit: ROWS_PAGE, offset })
     for (const c of batch) if (!seen.has(c.id)) fetched.push(c), seen.add(c.id)
     if (batch.length < ROWS_PAGE) break

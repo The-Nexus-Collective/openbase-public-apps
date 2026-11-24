@@ -272,8 +272,24 @@ export async function privateSpace(ctx: Ctx): Promise<PageState> {
 }
 
 const TRASH_MAX = 300
-const ROW_ROUNDS = 40
 const MOVE_MAX = 500
+const STEP_MS = 40_000
+const STEP_WRITES = 150
+
+export type Step = { left: number; until: number }
+
+export const stepBudget = (writes = STEP_WRITES): Step => ({ left: writes, until: Date.now() + STEP_MS })
+
+export function spend(step: Step): boolean {
+  step.left -= 1
+  return step.left > 0 && Date.now() < step.until
+}
+
+export type Cascade = { op: 'trash' | 'restore'; root: string; page: string; revision: RevisionArgs }
+
+export async function continueLater(ctx: Ctx, key: string, data: Record<string, unknown>): Promise<void> {
+  await ctx.timers.set({ trigger: 'continueWork', key, at: new Date(), data })
+}
 
 async function below(ctx: Ctx, rootId: string, max: number): Promise<{ pages: PageState[]; levels: number }> {
   const pages: PageState[] = []
@@ -298,22 +314,67 @@ export async function levelsBelow(ctx: Ctx, id: string): Promise<number> {
   return (await below(ctx, id, MOVE_MAX)).levels
 }
 
+async function trashBelow(ctx: Ctx, root: string, revision: RevisionArgs, step: Step): Promise<boolean> {
+  const lead = await pageById(ctx, root)
+  if (!lead || lead.status !== 'archived' || lead.trashRoot !== root) return true
+  const patch = { status: 'archived' as const, trashRoot: root }
+  const databases: string[] = lead.kind === 'database' ? [root] : []
+  let level = [root]
+  while (level.length) {
+    const next: string[] = []
+    for (const id of level) {
+      for (const r of await ctx.db.collection('pages').list({ where: { parent: id, kind: { in: ['page', 'space', 'database', null] } }, limit: 500 })) {
+        const p = pageState(r)
+        if (p.status === 'active') {
+          await commit(ctx, p, patch, revision)
+          if (!spend(step)) return false
+        } else if (p.trashRoot !== root) continue
+        next.push(p.id)
+        if (p.kind === 'database') databases.push(p.id)
+      }
+    }
+    level = next
+  }
+  for (const db of databases) {
+    for (;;) {
+      const rows = await ctx.db.collection('pages').list({ where: { parent: db, kind: 'row', status: 'active' }, limit: 500 })
+      for (const r of rows) {
+        await commit(ctx, pageState(r), patch, revision)
+        if (!spend(step)) return false
+      }
+      if (rows.length < 500) break
+    }
+  }
+  return true
+}
+
+async function restoreBelow(ctx: Ctx, root: string, page: string, revision: RevisionArgs, step: Step): Promise<boolean> {
+  const lead = await pageById(ctx, root)
+  if (!lead || lead.status !== 'active') return true
+  const patch = { status: 'active' as const, trashRoot: null, trashedAt: null }
+  for (;;) {
+    const batch = (await ctx.db.collection('pages').list({ where: { trashRoot: root, status: 'archived' }, limit: 500 })).filter((r) => r.id !== page)
+    for (const r of batch) {
+      await commit(ctx, pageState(r), patch, revision)
+      if (!spend(step)) return false
+    }
+    if (batch.length < 499) return true
+  }
+}
+
+export async function cascade(ctx: Ctx, work: Cascade, step: Step = stepBudget()): Promise<boolean> {
+  const done = work.op === 'trash' ? await trashBelow(ctx, work.root, work.revision, step) : await restoreBelow(ctx, work.root, work.page, work.revision, step)
+  if (!done) await continueLater(ctx, `cascade:${work.root}`, { cascade: work })
+  return done
+}
+
 export async function trashPage(ctx: Ctx, page: PageState, revision: RevisionArgs): Promise<{ page: PageState; revision: number }> {
   if (page.status !== 'active') throw refused('already_archived', 'The page is already archived')
   if (page.kind === 'space' && (page.defaultSpace || page.privateOf.length > 0)) throw refused('space_kept', 'This space cannot be deleted')
   await requireChange(ctx, page)
-  const { pages } = await below(ctx, page.id, TRASH_MAX)
-  const patch = { status: 'archived' as const, trashRoot: page.id }
-  const done = await commit(ctx, page, { ...patch, trashedAt: new Date().toISOString() }, revision)
-  const along = { ...revision, changeSummary: `Deleted with "${page.title}"` }
-  for (const p of pages) await commit(ctx, p, patch, along)
-  for (const db of [page, ...pages].filter((p) => p.kind === 'database')) {
-    for (let round = 0; round < ROW_ROUNDS; round++) {
-      const rows = await ctx.db.collection('pages').list({ where: { parent: db.id, kind: 'row', status: 'active' }, limit: 500 })
-      for (const r of rows) await commit(ctx, pageState(r), patch, along)
-      if (rows.length < 500) break
-    }
-  }
+  await below(ctx, page.id, TRASH_MAX)
+  const done = await commit(ctx, page, { status: 'archived', trashRoot: page.id, trashedAt: new Date().toISOString() }, revision)
+  await cascade(ctx, { op: 'trash', root: page.id, page: page.id, revision: { ...revision, changeSummary: `Deleted with "${page.title}"`.slice(0, 500) } })
   return done
 }
 
@@ -326,15 +387,7 @@ export async function restorePage(ctx: Ctx, page: PageState, revision: RevisionA
   const { page: restored } = await commit(ctx, page, patch, revision)
   const root = page.trashRoot
   if (!root) return restored
-  if (root !== page.id) {
-    const lead = await pageById(ctx, root)
-    if (!lead || lead.status !== 'active') return restored
-  }
-  for (let round = 0; round < ROW_ROUNDS; round++) {
-    const batch = (await ctx.db.collection('pages').list({ where: { trashRoot: root, status: 'archived' }, limit: 500 })).filter((r) => r.id !== page.id)
-    for (const r of batch) await commit(ctx, pageState(r), patch, { ...revision, changeSummary: `Restored with "${page.title}"` })
-    if (batch.length < 499) break
-  }
+  await cascade(ctx, { op: 'restore', root, page: page.id, revision: { ...revision, changeSummary: `Restored with "${page.title}"`.slice(0, 500) } })
   return restored
 }
 
