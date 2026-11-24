@@ -75,20 +75,26 @@ export function useLastView<F extends Record<string, unknown>>(view: string) {
 
 export const LAYOUTS = ['board', 'list', 'spreadsheet', 'calendar', 'timeline'] as const
 export type Layout = (typeof LAYOUTS)[number]
-export const PROPS = ['key', 'stage', 'assignees', 'priority', 'labels', 'estimate', 'cycle', 'modules', 'start', 'due', 'created', 'updated'] as const
+export const PROPS = ['key', 'stage', 'assignees', 'priority', 'labels', 'estimate', 'cycle', 'modules', 'start', 'due', 'subtasks', 'attachments', 'links', 'created', 'updated'] as const
 export type Prop = (typeof PROPS)[number]
 export type Scope = TaskGroup | 'archived' | ''
-export type Display = { layout: Layout; by: GroupBy; sub: GroupBy; order: OrderKey; empty: boolean; subtasks: boolean; props: Prop[]; scope: Scope }
-export type Filters = { search: string; stage: string; assignee: string; priority: string; label: string; cycle: string; module: string; type: string }
+export type Display = { layout: Layout; by: GroupBy; sub: GroupBy; order: OrderKey; direction: '' | 'asc' | 'desc'; empty: boolean; subtasks: boolean; props: Prop[]; scope: Scope }
+export type Multi = string | string[]
+export type Range = { from?: string; to?: string } | null
+export type Filters = { search: string; stage: Multi; state: Multi; assignee: Multi; author: Multi; priority: Multi; label: Multi; cycle: Multi; module: Multi; type: string; start: Range; due: Range; created: Range; updated: Range }
+export const listOf = (v: Multi | null | undefined): string[] => (Array.isArray(v) ? v.filter(Boolean) : v ? [v] : [])
 export type ViewState = { display: Display; filters: Filters }
 
-export const DEFAULT_DISPLAY: Display = { layout: 'board', by: 'stage', sub: 'none', order: 'rank', empty: true, subtasks: true, props: ['key', 'stage', 'assignees', 'priority', 'labels', 'estimate', 'due', 'updated'], scope: '' }
-export const NO_FILTERS: Filters = { search: '', stage: '', assignee: '', priority: '', label: '', cycle: '', module: '', type: '' }
+export const DEFAULT_DISPLAY: Display = { layout: 'board', by: 'stage', sub: 'none', order: 'rank', direction: '', empty: true, subtasks: true, props: ['key', 'stage', 'assignees', 'priority', 'labels', 'estimate', 'due', 'updated'], scope: '' }
+export const NO_FILTERS: Filters = { search: '', stage: '', state: '', assignee: '', author: '', priority: '', label: '', cycle: '', module: '', type: '', start: null, due: null, created: null, updated: null }
 
 export function viewState(saved: Partial<ViewState> | null | undefined): ViewState {
   const display = { ...DEFAULT_DISPLAY, ...saved?.display }
   return { display: { ...display, layout: LAYOUTS.includes(display.layout) ? display.layout : 'board' }, filters: { ...NO_FILTERS, ...saved?.filters } }
 }
+
+const multi = (key: string, list: string[]) => (!list.length ? {} : { [key]: list.length === 1 ? list[0] : list })
+const range = (r: Range | undefined, from: string, to: string) => ({ ...(r?.from ? { [from]: r.from } : {}), ...(r?.to ? { [to]: r.to } : {}) })
 
 export function taskQuery(space: string, v: ViewState): Record<string, unknown> {
   const { display: d, filters: f } = v
@@ -96,15 +102,21 @@ export function taskQuery(space: string, v: ViewState): Record<string, unknown> 
     space,
     ...(d.scope === 'archived' ? { archived: true, group: 'all' } : d.scope ? { group: d.scope } : {}),
     ...(f.search.trim() ? { title: f.search.trim() } : {}),
-    ...(f.stage ? { stage: f.stage } : {}),
-    ...(f.assignee === NONE ? { unassigned: true } : f.assignee ? { assignee: f.assignee } : {}),
-    ...(f.priority ? { priority: Number(f.priority) } : {}),
-    ...(f.label ? { label: f.label } : {}),
-    ...(f.cycle ? { cycle: f.cycle } : {}),
-    ...(f.module ? { module: f.module } : {}),
+    ...multi('stage', listOf(f.stage)),
+    ...multi('state', listOf(f.state)),
+    ...(listOf(f.assignee).includes(NONE) ? { unassigned: true } : multi('assignee', listOf(f.assignee))),
+    ...multi('author', listOf(f.author)),
+    ...(listOf(f.priority).length ? { priority: listOf(f.priority).length === 1 ? Number(listOf(f.priority)[0]) : listOf(f.priority).map(Number) } : {}),
+    ...multi('label', listOf(f.label)),
+    ...multi('cycle', listOf(f.cycle)),
+    ...multi('module', listOf(f.module)),
     ...(f.type ? { type: f.type } : {}),
+    ...range(f.start, 'startFrom', 'startBy'),
+    ...range(f.due, 'dueFrom', 'dueBy'),
+    ...range(f.created, 'createdFrom', 'createdUntil'),
+    ...range(f.updated, 'updatedFrom', 'updatedUntil'),
     ...(d.subtasks ? {} : { topLevel: true }),
-    ...(d.order !== 'rank' ? { orderBy: d.order } : {}),
+    ...(d.order !== 'rank' ? { orderBy: d.order, ...(d.direction ? { direction: d.direction } : {}) } : {}),
   }
 }
 

@@ -71,6 +71,7 @@ import {
   type FileRef,
   type GroupBy,
   type KeyedTask,
+  type TaskCounts,
   type Label,
   type Link,
   type Member,
@@ -1464,48 +1465,106 @@ const cycleDetail = defineAction(
 
 const FILTERS = {
   group: f.enum(TASK_GROUPS),
-  stage: f.string(),
-  state: f.enum(CATEGORIES),
+  stage: f.json({ description: 'Id of a stage, or a list of them (any of)' }),
+  state: f.json({ description: `A state (${CATEGORIES.join(', ')}) or a list of them (any of)` }),
   title: f.string({ maxLength: 100, description: 'Text the title contains' }),
   dueFrom: f.date({ description: 'Only tasks due on or after this day' }),
   dueBy: f.date({ description: 'Only tasks due on or before this day' }),
+  startFrom: f.date({ description: 'Only tasks starting on or after this day' }),
+  startBy: f.date({ description: 'Only tasks starting on or before this day' }),
+  createdFrom: f.date({ description: 'Only tasks created on or after this day' }),
+  createdUntil: f.date({ description: 'Only tasks created on or before this day' }),
+  updatedFrom: f.date({ description: 'Only tasks changed on or after this day' }),
+  updatedUntil: f.date({ description: 'Only tasks changed on or before this day' }),
   dated: f.boolean({ description: 'Only tasks with a start or due date' }),
-  assignee: f.person(),
+  assignee: f.json({ description: 'A person id, or a list of them (assigned to any of)' }),
   unassigned: f.boolean(),
-  priority: f.number({ integer: true, min: 0, max: 4 }),
-  label: f.string(),
-  cycle: f.string(),
-  module: f.string(),
+  author: f.json({ description: 'Who created the task: a person id or a list of them' }),
+  priority: f.json({ description: '0–4, or a list of them (any of)' }),
+  label: f.json({ description: 'Id of a label, or a list of them (any of)' }),
+  cycle: f.json({ description: 'Id of a cycle, or a list of them (any of)' }),
+  module: f.json({ description: 'Id of a module, or a list of them (any of)' }),
   type: f.string({ description: 'Id of a work item type' }),
   topLevel: f.boolean({ description: 'Leave subtasks out' }),
   archived: f.boolean(),
   orderBy: f.enum(ORDER_KEYS),
+  direction: f.enum(['asc', 'desc'] as const, { description: 'Reverses the usual direction of orderBy when it differs' }),
 }
 
-type FilterInput = { group?: TaskGroup | null; stage?: string | null; state?: Category | null; title?: string | null; dueFrom?: string | null; dueBy?: string | null; dated?: boolean | null; assignee?: string | null; unassigned?: boolean | null; priority?: number | null; label?: string | null; cycle?: string | null; module?: string | null; type?: string | null; topLevel?: boolean | null; archived?: boolean | null }
+type FilterInput = { group?: TaskGroup | null; stage?: unknown; state?: unknown; title?: string | null; dueFrom?: string | null; dueBy?: string | null; startFrom?: string | null; startBy?: string | null; createdFrom?: string | null; createdUntil?: string | null; updatedFrom?: string | null; updatedUntil?: string | null; dated?: boolean | null; assignee?: unknown; unassigned?: boolean | null; author?: unknown; priority?: unknown; label?: unknown; cycle?: unknown; module?: unknown; type?: string | null; topLevel?: boolean | null; archived?: boolean | null }
+
+function anyOf(value: unknown, name: string, check: (v: unknown) => boolean): unknown[] {
+  if (value == null || value === '') return []
+  const list = Array.isArray(value) ? value : [value]
+  if (list.length > 50 || list.some((v) => !check(v))) throw invalid(`${name} takes a value or a list of up to 50`)
+  return list
+}
+
+const isId = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 64
+
+function pick(field: string, list: unknown[]): Where {
+  return !list.length ? {} : list.length === 1 ? { [field]: list[0] as string } : { [field]: { in: list as string[] } }
+}
+
+function between(from: string | null | undefined, to: string | null | undefined, end = ''): Record<string, string> | null {
+  const range = { ...(from ? { gte: from } : {}), ...(to ? { lte: `${to}${end}` } : {}) }
+  return Object.keys(range).length ? range : null
+}
 
 function taskWhere(space: Space | null, input: FilterInput): Where {
-  const due = { ...(input.dueFrom ? { gte: input.dueFrom } : {}), ...(input.dueBy ? { lte: input.dueBy } : {}) }
+  const due = between(input.dueFrom, input.dueBy)
+  const start = between(input.startFrom, input.startBy)
+  const created = between(input.createdFrom, input.createdUntil, 'T23:59:59.999Z')
+  const updated = between(input.updatedFrom, input.updatedUntil, 'T23:59:59.999Z')
+  const states = anyOf(input.state, 'state', (v) => (CATEGORIES as readonly unknown[]).includes(v))
+  const priorities = anyOf(input.priority, 'priority', (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 4)
   return {
     ...(space ? { space: space.id } : {}),
     archived: input.archived ? true : null,
     intake: null,
-    ...(input.stage ? { stage: input.stage } : {}),
-    ...(input.state ? { state: input.state } : input.group && input.group !== 'all' ? { state: { in: [...GROUP_STATES[input.group]] } } : {}),
+    ...pick('stage', anyOf(input.stage, 'stage', isId)),
+    ...(states.length ? pick('state', states) : input.group && input.group !== 'all' ? { state: { in: [...GROUP_STATES[input.group]] } } : {}),
     ...(input.title ? { title: { contains: input.title } } : {}),
-    ...(Object.keys(due).length ? { due } : {}),
+    ...(due ? { due } : {}),
+    ...(start ? { start } : {}),
+    ...(created ? { createdAt: created } : {}),
+    ...(updated ? { updatedAt: updated } : {}),
     ...(input.dated ? { or: [{ start: { empty: false } }, { due: { empty: false } }] } : {}),
-    ...(input.unassigned ? { assignees: { empty: true } } : input.assignee ? { assignees: input.assignee } : {}),
-    ...(input.priority != null ? { priority: input.priority } : {}),
-    ...(input.label ? { labels: input.label } : {}),
-    ...(input.cycle ? { cycle: input.cycle } : {}),
-    ...(input.module ? { modules: input.module } : {}),
+    ...(input.unassigned ? { assignees: { empty: true } } : pick('assignees', anyOf(input.assignee, 'assignee', isId))),
+    ...pick('author', anyOf(input.author, 'author', isId)),
+    ...(priorities.length === 1 ? { priority: priorities[0] as number } : priorities.length ? { priority: { in: priorities as number[] } } : {}),
+    ...pick('labels', anyOf(input.label, 'label', isId)),
+    ...pick('cycle', anyOf(input.cycle, 'cycle', isId)),
+    ...pick('modules', anyOf(input.module, 'module', isId)),
     ...(input.type ? { type: input.type } : {}),
     ...(input.topLevel ? { parent: null } : {}),
   }
 }
 
-function taskOrder(order: OrderKey): Array<{ field: string; direction: 'asc' | 'desc' }> {
+async function counted(ctx: Ctx, keyed: KeyedTask[]): Promise<KeyedTask[]> {
+  const tally = new Map<string, TaskCounts>(keyed.map((k) => [k.task.id, { subtasks: 0, attachments: 0, links: 0 }]))
+  const ids = [...tally.keys()]
+  for (let i = 0; i < ids.length; i += 50) {
+    const part = ids.slice(i, i + 50)
+    const [subs, files, links] = await Promise.all([
+      ctx.db.collection('tasks').list({ where: { parent: { in: part }, archived: null }, limit: 1000 }),
+      ctx.db.collection('attachments').list({ where: { task: { in: part } }, limit: 1000 }),
+      ctx.db.collection('links').list({ where: { task: { in: part } }, limit: 1000 }),
+    ])
+    for (const r of subs as unknown as Array<{ parent?: string | null }>) if (r.parent) tally.get(r.parent)!.subtasks++
+    for (const r of files as unknown as Array<{ task: string }>) tally.get(r.task)!.attachments++
+    for (const r of links as unknown as Array<{ task: string }>) tally.get(r.task)!.links++
+  }
+  return keyed.map((k) => ({ ...k, counts: tally.get(k.task.id)! }))
+}
+
+function taskOrder(order: OrderKey, direction?: 'asc' | 'desc' | null): Array<{ field: string; direction: 'asc' | 'desc' }> {
+  const usual = usualOrder(order)
+  if (!direction || order === 'rank' || usual[0]!.direction === direction) return usual
+  return [{ ...usual[0]!, direction }, ...usual.slice(1)]
+}
+
+function usualOrder(order: OrderKey): Array<{ field: string; direction: 'asc' | 'desc' }> {
   if (order === 'priority') return [{ field: 'priority', direction: 'desc' }, { field: 'due', direction: 'asc' }, { field: 'rank', direction: 'asc' }]
   if (order === 'createdAt' || order === 'updatedAt') return [{ field: order, direction: 'desc' }]
   if (order === 'start' || order === 'due') return [{ field: order, direction: 'asc' }, { field: 'rank', direction: 'asc' }]
@@ -1611,7 +1670,7 @@ const board = defineAction(
       space: f.string({ required: true }),
       by: f.enum(GROUP_BYS),
       sub: f.enum(GROUP_BYS, { description: 'Second grouping into lanes; none or empty: no lanes' }),
-      empty: f.boolean({ description: 'Keep groups without tasks; stages are always kept' }),
+      empty: f.boolean({ description: 'Keep groups without tasks; stages are kept unless this is false' }),
       limit: f.number({ integer: true, min: 1, max: COLUMN }),
       ...FILTERS,
     },
@@ -1621,15 +1680,16 @@ const board = defineAction(
     const by = input.by ?? 'stage'
     const sub = input.sub && input.sub !== 'none' && input.sub !== by ? input.sub : null
     const since = new Date(Date.now() - BOARD_DAYS * 86_400_000).toISOString()
-    const scoped = !input.group && !input.state && !input.archived
+    const scoped = !input.group && !(Array.isArray(input.state) ? input.state.length : input.state) && !input.archived
     const base: Where = {
       ...taskWhere(space, input),
       ...(scoped ? { state: { in: ['todo', 'started', 'done', 'cancelled'] }, ...(input.dated ? {} : { or: [{ closedAt: null }, { closedAt: { gte: since } }] }) } : {}),
     }
-    const states = scoped ? (['todo', 'started', 'done', 'cancelled'] as Category[]) : input.state ? [input.state] : input.group ? GROUP_STATES[input.group] : CATEGORIES
-    const order = taskOrder(input.orderBy ?? 'rank')
+    const picked = anyOf(input.state, 'state', (v) => (CATEGORIES as readonly unknown[]).includes(v)) as Category[]
+    const states = scoped ? (['todo', 'started', 'done', 'cancelled'] as Category[]) : picked.length ? picked : input.group ? GROUP_STATES[input.group] : CATEGORIES
+    const order = taskOrder(input.orderBy ?? 'rank', input.direction)
     const limit = input.limit ?? COLUMN
-    const keep = (c: BoardColumn) => c.total > 0 || input.empty || by === 'stage'
+    const keep = (c: BoardColumn) => c.total > 0 || (input.empty ?? by === 'stage')
     const columnsFor = async (groups: Group[], extra: Where): Promise<BoardColumn[]> =>
       (
         await Promise.all(
@@ -1640,7 +1700,7 @@ const board = defineAction(
               ctx.db.collection('tasks').list({ where, orderBy: closedOrder ? { field: 'closedAt', direction: 'desc' } : order, limit }),
               ctx.db.collection('tasks').count(where),
             ])
-            return { id: g.id, name: g.name, ...(g.stage ? { stage: g.stage } : {}), ...(g.color ? { color: g.color } : {}), total, tasks: (rows as unknown as Task[]).map((task) => ({ task, key: taskKey(space.key, task.number) })) }
+            return { id: g.id, name: g.name, ...(g.stage ? { stage: g.stage } : {}), ...(g.color ? { color: g.color } : {}), total, tasks: await counted(ctx, (rows as unknown as Task[]).map((task) => ({ task, key: taskKey(space.key, task.number) }))) }
           }),
         )
       ).filter(keep)
@@ -1682,8 +1742,8 @@ const listTasks = defineAction(
   async (input, ctx): Promise<TaskList> => {
     const space = await spaceOf(ctx, input.space)
     const where = taskWhere(space, input)
-    const rows = (await ctx.db.collection('tasks').list({ where, orderBy: taskOrder(input.orderBy ?? 'rank'), limit: input.limit ?? PAGE, offset: input.offset ?? 0 })) as unknown as Task[]
-    return { space, tasks: rows.map((task) => ({ task, key: taskKey(space.key, task.number) })), total: await ctx.db.collection('tasks').count(where) }
+    const rows = (await ctx.db.collection('tasks').list({ where, orderBy: taskOrder(input.orderBy ?? 'rank', input.direction), limit: input.limit ?? PAGE, offset: input.offset ?? 0 })) as unknown as Task[]
+    return { space, tasks: await counted(ctx, rows.map((task) => ({ task, key: taskKey(space.key, task.number) }))), total: await ctx.db.collection('tasks').count(where) }
   },
 )
 
@@ -1703,7 +1763,7 @@ const findTasks = defineAction(
       ...(input.mine === 'assigned' ? { assignees: me } : input.mine === 'created' ? { author: me } : input.mine === 'subscribed' ? { subscribers: me } : {}),
     }
     const [rows, total, spaces] = await Promise.all([
-      ctx.db.collection('tasks').list({ where, orderBy: taskOrder(input.orderBy ?? 'updatedAt'), limit: input.limit ?? PAGE, offset: input.offset ?? 0 }),
+      ctx.db.collection('tasks').list({ where, orderBy: taskOrder(input.orderBy ?? 'updatedAt', input.direction), limit: input.limit ?? PAGE, offset: input.offset ?? 0 }),
       ctx.db.collection('tasks').count(where),
       ctx.db.collection('spaces').list({ limit: 500 }),
     ])
@@ -1874,7 +1934,7 @@ const exportTasks = defineAction(
     const where = taskWhere(space, input)
     const tasks: Task[] = []
     while (tasks.length < EXPORT_MAX) {
-      const rows = (await ctx.db.collection('tasks').list({ where, orderBy: taskOrder(input.orderBy ?? 'rank'), limit: PAGE, offset: tasks.length })) as unknown as Task[]
+      const rows = (await ctx.db.collection('tasks').list({ where, orderBy: taskOrder(input.orderBy ?? 'rank', input.direction), limit: PAGE, offset: tasks.length })) as unknown as Task[]
       tasks.push(...rows)
       if (rows.length < PAGE) break
     }

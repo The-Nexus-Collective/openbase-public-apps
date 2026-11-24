@@ -69,7 +69,7 @@ export function NewTaskDialog({ space, value, onChange, onClose, spaces, onSpace
           if (more) return onChange(EMPTY_TASK)
           if (onCreated) return onCreated(made.id)
           onClose()
-          void notify({ message: t('taskCreated', { key: made.key }), tone: 'success', action: t('open') }).then((r) => r === 'action' && navigate(`/tasks/${made.id}`))
+          void notify({ message: t('taskCreated', { key: made.key }), tone: 'success', action: t('open'), links: [{ label: t('copyLink'), share: { path: `/tasks/${made.id}` } }, { label: made.key, copy: made.key }] }).then((r) => r === 'action' && navigate(`/tasks/${made.id}`))
         },
         (err: unknown) => void attempt(Promise.reject(err), t),
       )

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Menu, notify, Section, SelectionBar, Stack, Table, Timeline, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { NONE, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type Label, type Module, type Relation, type Space, type Stage, type Task, type TaskList, type TaskType } from '../../shared/project'
+import { NONE, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type TaskCounts, type Label, type Module, type Relation, type Space, type Stage, type Task, type TaskList, type TaskType } from '../../shared/project'
 import { useT, type T } from '../i18n'
 import { useDeleteTask } from './task'
 import { attempt, CATEGORY_STATES, CATEGORY_TONES, estimateText, priorityLevels, priorityOptions, stageOptions, stageStates, type Display, type Layout, type Prop } from '../project'
@@ -73,11 +73,11 @@ function movePatch(by: GroupBy, task: Task, from: string, to: string): Record<st
 
 function useCards(ctx: Context) {
   const chips = useChips(ctx)
-  return ({ task, key }: KeyedTask): BoardCard => ({
+  return ({ task, key, counts }: KeyedTask): BoardCard => ({
     id: task.id,
     title: task.title,
     caption: shows(ctx.display, 'key') ? key : undefined,
-    properties: chips(task),
+    properties: chips(task, counts),
   })
 }
 
@@ -100,7 +100,7 @@ export function BoardLayout({ ctx }: { ctx: Context }) {
       addLabel={t('addTask')}
       activeCard={ctx.openId ?? undefined}
       columns={columns.map((c) => ({ id: c.id, title: groupTitle(d.by, c, t), state: c.stage ? CATEGORY_STATES[c.stage.category] : undefined, count: c.total, hasMore: c.total > c.tasks.length, cards: c.tasks.map(card) }))}
-      cardMenu={space.archived ? [] : edits.menu.filter((m) => 'id' in m && (m.id === 'duplicate' || m.id === 'archive' || m.id === 'delete'))}
+      cardMenu={space.archived ? [] : edits.menu.filter((m) => 'id' in m && ['link', 'newtab', 'duplicate', 'archive', 'delete'].includes(m.id))}
       onMove={({ cardId, from, to, before, after }) => {
         const task = columns.flatMap((c) => c.tasks).find((x) => x.task.id === cardId)?.task
         if (d.by === 'stage') return void attempt(move.run({ id: cardId, stage: to, ...(before ? { before } : after ? { after } : {}) }), t).then((ok) => void (ok || data.refresh()))
@@ -148,10 +148,13 @@ function useRows(ctx: Context) {
     ...(ctx.space.modules ? [{ key: 'modules', label: t('modules'), type: 'tag' as const, hidden: !shows(ctx.display, 'modules') }] : []),
     { key: 'start', label: t('start'), type: 'date', sortable: true, hidden: !shows(ctx.display, 'start'), ...(edit ? { editor: { type: 'date' as const } } : {}) },
     { key: 'due', label: t('due'), type: 'date', sortable: true, hidden: !shows(ctx.display, 'due'), ...(edit ? { editor: { type: 'date' as const } } : {}) },
+    { key: 'subtasks', label: t('subtaskCount'), type: 'number', hidden: !shows(ctx.display, 'subtasks') },
+    { key: 'attachments', label: t('attachmentCount'), type: 'number', hidden: !shows(ctx.display, 'attachments') },
+    { key: 'links', label: t('linkCount'), type: 'number', hidden: !shows(ctx.display, 'links') },
     { key: 'createdAt', label: t('created'), type: 'relative', sortable: true, hidden: !shows(ctx.display, 'created') },
     { key: 'updatedAt', label: t('updated'), type: 'relative', sortable: true, hidden: !shows(ctx.display, 'updated') },
   ]
-  const row = ({ task, key }: KeyedTask): TableRow => ({
+  const row = ({ task, key, counts }: KeyedTask): TableRow => ({
     id: task.id,
     key,
     title: task.title,
@@ -164,6 +167,9 @@ function useRows(ctx: Context) {
     modules: (task.modules ?? []).flatMap((m) => ctx.modules.find((x) => x.id === m)?.name ?? []),
     start: task.start ?? null,
     due: task.due ?? null,
+    subtasks: counts?.subtasks ?? 0,
+    attachments: counts?.attachments ?? 0,
+    links: counts?.links ?? 0,
     createdAt: task.createdAt,
     updatedAt: (task as { updatedAt?: string }).updatedAt ?? task.createdAt,
   })
@@ -179,13 +185,17 @@ function useChips(ctx: Context) {
   const editable = !ctx.space.archived
   const stages = stageOptions(ctx.stages)
   const priorities = priorityOptions(t)
+  const labelOptions = ctx.labels.map((l) => ({ value: l.id, label: l.name, color: l.color ?? undefined }))
+  const estimateOptions = [{ value: '', label: t('none') }, ...ctx.estimates.map((e) => ({ value: e.id, label: estimateText(e, t)! }))]
+  const cycleOptions = [{ value: '', label: t('noCycle') }, ...ctx.cycles.filter((c) => !c.completedAt).map((c) => ({ value: c.id, label: c.name }))]
+  const moduleOptions = ctx.modules.map((m) => ({ value: m.id, label: m.name }))
   const date = (key: 'start' | 'due', value: string | null | undefined): ListItemProperty[] =>
     value
       ? [{ type: 'date', name: t(key), date: value, ...(editable ? { id: key, edit: { type: 'date' as const }, value } : {}) }]
       : editable
         ? [{ type: 'text', name: t(key), label: t(key), icon: 'calendar', id: key, edit: { type: 'date' }, value: null }]
         : []
-  return (task: Task): ListItemProperty[] => {
+  return (task: Task, counts?: TaskCounts): ListItemProperty[] => {
     const stage = stageById.get(task.stage)
     const estimate = estimateText(ctx.estimates.find((e) => e.id === task.estimate), t)
     const cycle = ctx.cycles.find((c) => c.id === task.cycle)?.name
@@ -195,12 +205,16 @@ function useChips(ctx: Context) {
       ...(on('stage') && stage ? [{ type: 'state' as const, name: t('stage'), state: { group: CATEGORY_STATES[stage.category], label: stage.name }, ...(editable ? { id: 'stage', edit: { type: 'select' as const, options: stages }, value: task.stage } : {}) }] : []),
       ...(on('priority') && (task.priority > 0 || editable) ? [{ type: 'level' as const, name: t('priority'), level: levels[String(task.priority)]!, ...(editable ? { id: 'priority', edit: { type: 'select' as const, options: priorities }, value: String(task.priority) } : {}) }] : []),
       ...(on('assignees') && (task.assignees?.length || editable) ? [{ type: 'people' as const, name: t('assignees'), people: task.assignees ?? [], ...(editable ? { id: 'assignees', edit: { type: 'people' as const } } : {}) }] : []),
-      ...(on('labels') ? (task.labels ?? []).flatMap((l) => ctx.labels.find((x) => x.id === l) ?? []).map((l) => ({ type: 'tag' as const, name: t('labels'), label: l.name, color: l.color ?? undefined })) : []),
-      ...(on('estimate') && estimate ? [{ type: 'text' as const, name: t('estimate'), label: estimate, icon: 'chart' as const }] : []),
-      ...(on('cycle') && cycle ? [{ type: 'text' as const, name: t('cycle'), label: cycle, icon: 'calendar' as const }] : []),
-      ...(on('modules') ? (task.modules ?? []).flatMap((m) => ctx.modules.find((x) => x.id === m)?.name ?? []).map((name) => ({ type: 'text' as const, name: t('modules'), label: name, icon: 'layers' as const })) : []),
+      ...(on('labels') && editable ? [{ type: 'text' as const, name: t('labels'), label: (task.labels ?? []).flatMap((l) => ctx.labels.find((x) => x.id === l)?.name ?? []).join(', ') || t('labels'), icon: 'tag' as const, id: 'labels', edit: { type: 'multi-select' as const, options: labelOptions }, value: task.labels ?? [] }] : []),
+      ...(on('labels') && !editable ? (task.labels ?? []).flatMap((l) => ctx.labels.find((x) => x.id === l) ?? []).map((l) => ({ type: 'tag' as const, name: t('labels'), label: l.name, color: l.color ?? undefined })) : []),
+      ...(on('estimate') && ctx.space.estimates && (estimate || editable) ? [{ type: 'text' as const, name: t('estimate'), label: estimate ?? t('estimate'), icon: 'chart' as const, ...(editable ? { id: 'estimate', edit: { type: 'select' as const, options: estimateOptions }, value: task.estimate ?? '' } : {}) }] : []),
+      ...(on('cycle') && ctx.space.cycles && (cycle || editable) ? [{ type: 'text' as const, name: t('cycle'), label: cycle ?? t('cycle'), icon: 'calendar' as const, ...(editable ? { id: 'cycle', edit: { type: 'select' as const, options: cycleOptions }, value: task.cycle ?? '' } : {}) }] : []),
+      ...(on('modules') && ctx.space.modules && (task.modules?.length || editable) ? [{ type: 'text' as const, name: t('modules'), label: (task.modules ?? []).flatMap((m) => ctx.modules.find((x) => x.id === m)?.name ?? []).join(', ') || t('modules'), icon: 'layers' as const, ...(editable ? { id: 'modules', edit: { type: 'multi-select' as const, options: moduleOptions }, value: task.modules ?? [] } : {}) }] : []),
       ...(on('start') ? date('start', task.start) : []),
       ...(on('due') ? date('due', task.due) : []),
+      ...(on('subtasks') && counts?.subtasks ? [{ type: 'text' as const, name: t('subtaskCount'), label: String(counts.subtasks), icon: 'gantt' as const }] : []),
+      ...(on('attachments') && counts?.attachments ? [{ type: 'text' as const, name: t('attachmentCount'), label: String(counts.attachments), icon: 'paperclip' as const }] : []),
+      ...(on('links') && counts?.links ? [{ type: 'text' as const, name: t('linkCount'), label: String(counts.links), icon: 'link' as const }] : []),
     ]
   }
 }
@@ -222,16 +236,18 @@ function useRowEdits(ctx: Context) {
         ...(ctx.space.estimates ? [{ id: 'estimate', label: t('estimate'), items: [...ctx.estimates.map((e) => ({ id: `estimate:${e.id}`, label: estimateText(e, t)! })), { id: 'estimate:', label: t('none') }] }] : []),
         ...(ctx.space.cycles ? [{ id: 'cycle', label: t('cycle'), icon: 'calendar' as const, items: [...open.map((c) => ({ id: `cycle:${c.id}`, label: c.name })), { id: 'cycle:', label: t('noCycle') }] }] : []),
         { type: 'separator' as const },
+        { id: 'link', label: t('copyLink'), icon: 'link', share: { path: '/tasks/{id}' } },
+        { id: 'newtab', label: t('openInNewTab'), icon: 'external', openInNewTab: '/tasks/{id}' },
         { id: 'duplicate', label: t('makeCopy'), icon: 'copy' },
         { id: 'archive', label: t('archive'), icon: 'archive' },
         { id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' },
       ]
-  const bulkMenu = menu.filter((m) => !('id' in m) || (m.id !== 'duplicate' && m.id !== 'delete'))
+  const bulkMenu = menu.filter((m) => !('id' in m) || !['duplicate', 'delete', 'link', 'newtab'].includes(m.id))
   const closed = (task: Task) => task.state === 'done' || task.state === 'cancelled'
-  const menuFor = (task: Task, key: string): MenuEntry[] => [
-    { id: 'link', label: t('copyLink'), icon: 'link', share: { path: `/tasks/${task.id}`, title: `${key} ${task.title}` } },
-    ...menu.filter((m) => !('id' in m) || m.id !== 'archive' || closed(task)),
-  ]
+  const menuFor = (task: Task, key: string): MenuEntry[] =>
+    menu
+      .filter((m) => !('id' in m) || m.id !== 'archive' || closed(task))
+      .map((m) => ('id' in m && m.id === 'link' ? { ...m, share: { path: `/tasks/${task.id}`, title: `${key} ${task.title}` } } : 'id' in m && m.id === 'newtab' ? { ...m, openInNewTab: `/tasks/${task.id}` } : m))
   const run = (rowId: string, actionId: string, task: Task | undefined, me: string | undefined, key?: string) => {
     const [what, value] = actionId.split(':') as [string, string | undefined]
     if (what === 'duplicate') return void copy.run({ id: rowId }).then((made) => void notify({ message: t('taskCreated', { key: made.key }), tone: 'success' }), (err: unknown) => void attempt(Promise.reject(err), t))
@@ -248,11 +264,13 @@ function useRowEdits(ctx: Context) {
     if (key === 'priority') return void attempt(update.run({ id, priority: Number(value ?? 0) }), t)
     if (key === 'assignees') return void attempt(update.run({ id, assignees: Array.isArray(value) ? value : [] }), t)
     if (key === 'start' || key === 'due') return void attempt(update.run({ id, ...(value ? { [key]: value } : { clear: [key] }) }), t)
+    if (key === 'labels' || key === 'modules') return void attempt(update.run({ id, [key]: Array.isArray(value) ? value : [] }), t)
+    if (key === 'cycle' || key === 'estimate') return void attempt(update.run({ id, ...(value ? { [key]: value } : { clear: [key] }) }), t)
   }
   return { menu, bulkMenu, menuFor, run, change, dialog: removal.dialog }
 }
 
-export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: Context; me?: string; spreadsheet: boolean; onColumns: (hidden: string[]) => void; onSort: (key: string) => void }) {
+export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: Context; me?: string; spreadsheet: boolean; onColumns: (hidden: string[]) => void; onSort: (key: string, direction: 'asc' | 'desc') => void }) {
   const { t } = useT()
   const [page, setPage] = useState(1)
   const d = ctx.display
@@ -281,7 +299,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
         <Menu size="sm" label={t('changeSelected')} items={edits.bulkMenu} onSelect={bulk} />
       </SelectionBar>
     ) : null
-  const sort = ['priority', 'createdAt', 'updatedAt', 'start', 'due'].includes(d.order) ? { key: d.order, direction: d.order === 'start' || d.order === 'due' ? ('asc' as const) : ('desc' as const) } : undefined
+  const sort = ['priority', 'createdAt', 'updatedAt', 'start', 'due'].includes(d.order) ? { key: d.order, direction: d.direction || (d.order === 'start' || d.order === 'due' ? ('asc' as const) : ('desc' as const)) } : undefined
   const table = (tasks: KeyedTask[], extra: Record<string, unknown>) => (
     <Table
       columns={columns}
@@ -290,7 +308,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
       columnsEditable
       onColumnsChange={onColumns}
       sort={sort}
-      onSortChange={(next) => onSort(next.key)}
+      onSortChange={(next) => onSort(next.key, next.direction)}
       rowMenu={edits.menu}
       selectable={!ctx.space.archived}
       selected={pickedShown}
@@ -306,12 +324,12 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
   )
   const rows = (tasks: KeyedTask[], onAdd?: (title: string) => void) => (
     <List addLabel={t('addTask')} onAdd={onAdd}>
-      {tasks.map(({ task, key }) => (
+      {tasks.map(({ task, key, counts }) => (
         <ListItem
           key={task.id}
           caption={shows(d, 'key') ? key : undefined}
           title={task.title}
-          properties={chips(task)}
+          properties={chips(task, counts)}
           selected={ctx.openId === task.id}
           selectable={!ctx.space.archived}
           checked={picked.includes(task.id)}

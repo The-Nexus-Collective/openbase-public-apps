@@ -983,6 +983,29 @@ describe('cycles', () => {
     expect(((await employee().collection('tasks').get(child.id)) as unknown as Task).parent ?? null).toBeNull()
   })
 
+  it('[S64] filters take several values, created by and date ranges; order flips on request; lists count subtasks, files and links; empty stages hide on request', async () => {
+    const s = await space(employee())
+    const a = await task(employee(), { space: s.id, title: 'Alpha', priority: 4, start: '2027-03-01' })
+    const b = await task(employee(), { space: s.id, title: 'Beta', priority: 1, start: '2027-03-10' })
+    const c = await task(colleague(), { space: s.id, title: 'Gamma', priority: 2, stage: stageNamed(s, 'In progress').id })
+    await task(employee(), { space: s.id, title: 'Child', parent: a.id })
+    await employee().action('addLink', { task: a.id, url: 'https://example.com/spec' })
+    const titles = async (input: Record<string, unknown>) => ((await employee().action('listTasks', { space: s.id, group: 'all', ...input })) as TaskList).tasks.map((x) => x.task.title)
+    expect((await titles({ priority: [4, 1] })).sort()).toEqual(['Alpha', 'Beta'])
+    expect(await titles({ author: COLLEAGUE })).toEqual(['Gamma'])
+    expect(await titles({ state: ['started'] })).toEqual(['Gamma'])
+    expect(await titles({ stage: [stageNamed(s, 'In progress').id, stageNamed(s, 'Done').id] })).toEqual(['Gamma'])
+    expect(await titles({ startFrom: '2027-03-05', startBy: '2027-03-31' })).toEqual(['Beta'])
+    expect(await titles({ orderBy: 'priority', direction: 'asc', topLevel: true })).toEqual(['Beta', 'Gamma', 'Alpha'])
+    expect(await failure(employee().action('listTasks', { space: s.id, priority: [9] }))).toMatchObject({ status: 400 })
+    const counted = ((await employee().action('listTasks', { space: s.id, group: 'all', topLevel: true })) as TaskList).tasks.find((x) => x.task.id === a.id)!
+    expect(counted.counts).toEqual({ subtasks: 1, attachments: 0, links: 1 })
+    const board = (await employee().action('board', { space: s.id, empty: false })) as Board
+    expect(board.columns.map((col) => col.name)).toEqual(['To do', 'In progress'])
+    expect(c.id).toBeTruthy()
+    expect(b.id).toBeTruthy()
+  })
+
   it('[S53] people react to tasks and comments, tasks are copied, earlier descriptions come back, and tasks export as CSV or JSON', async () => {
     const s = await space(employee())
     const t = await task(employee(), { space: s.id, title: 'Ship, "fast"', description: 'First', priority: 3, assignees: [COLLEAGUE] })

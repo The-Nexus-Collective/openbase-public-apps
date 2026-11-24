@@ -72,6 +72,7 @@ export function TaskMenu({ detail, onGone, inToolbar }: { detail: TaskDetail; on
   const items: MenuEntry[] = [
     ...(inToolbar ? [] : [{ id: 'subscribe', label: t(subscribed ? 'unsubscribe' : 'subscribe'), icon: 'bell' as const }]),
     { id: 'copy', label: t('copyKey'), icon: 'copy', copy: key },
+    { id: 'newtab', label: t('openInNewTab'), icon: 'external', openInNewTab: `/tasks/${task.id}` },
     ...(inToolbar ? [] : [{ id: 'share', label: t('share'), icon: 'share' as const, share: { path: `/tasks/${task.id}`, title: `${key} ${task.title}` } }]),
     { type: 'separator' },
     ...(detail.space.archived ? [] : [{ id: 'rename', label: t('rename'), icon: 'edit' as const }]),
