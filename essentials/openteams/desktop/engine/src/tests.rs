@@ -430,9 +430,15 @@ fn beside_a_conversation_the_assistant_reads_it_and_drafts_a_reply() {
     assert_eq!(a.chat.context.as_deref(), Some("#allgemein"));
     until(&engine, &rx, "the thread closed", |e| e.thread().is_none().then_some(()));
 
+    engine.send_message(false, "Release **morgen**:\n- Changelog\n> Bitte melden\n```\nnpm run release\n```".into(), false);
+    until(&engine, &rx, "the formatted message", |e| e.conversation().filter(|c| c.messages.last().filter(|m| m.mine && m.delivery == view::Delivery::Delivered).is_some()));
     engine.send_to_assistant("Fass zusammen".into());
     let summary = until(&engine, &rx, "the summary", |e| Some(e.assistant()).filter(|a| !a.chat.busy && a.chat.lines.len() == 2));
     assert!(summary.chat.lines[1].spans.iter().any(|s| s.text.contains("Nachrichten gelesen")), "it read the channel: {:?}", summary.chat.lines[1]);
+    // The messages it read come as plain text, not as Markdown flattened into one line.
+    let said: String = summary.chat.lines[1].spans.iter().map(|s| s.text.as_str()).collect();
+    assert!(said.contains("Release morgen: Changelog Bitte melden npm run release"), "{said}");
+    assert!(!said.contains("```") && !said.contains("- Changelog") && !said.contains("> Bitte"), "{said}");
 
     engine.send_to_assistant("Entwirf eine Antwort".into());
     let draft = until(&engine, &rx, "the draft", |e| e.take_assistant_draft());

@@ -10,7 +10,7 @@ use openbase_desktop::{ApiError, TurnEvent, WindowContext, WindowResult, WindowT
 use serde_json::json;
 
 use crate::backend::why;
-use crate::model::{Extras, Message};
+use crate::model::{self, Extras, Message};
 use crate::space::{ASSISTANT, Reply, Space};
 use crate::view::{
     self, AssistantChatRow, AssistantChatView, AssistantDraft, AssistantLineKind, AssistantLineView, AssistantPendingView, AssistantPlace,
@@ -319,7 +319,7 @@ impl Space {
                 "\nThey ask about this message by {} ({}): {}",
                 ctx.name_of(&m.author),
                 time::short_time(&m.created_at),
-                one_line(m.text.as_deref().unwrap_or_default(), 1200)
+                one_line(&model::plain(m.text.as_deref().unwrap_or_default()), 1200)
             ));
         }
         let lines: Vec<String> = main
@@ -335,7 +335,7 @@ impl Space {
                     "[{}] {}: {}{thread}",
                     time::short_time(&m.created_at),
                     ctx.name_of(&m.author),
-                    one_line(m.text.as_deref().unwrap_or_default(), 400)
+                    one_line(&model::plain(m.text.as_deref().unwrap_or_default()), 400)
                 )
             })
             .collect();

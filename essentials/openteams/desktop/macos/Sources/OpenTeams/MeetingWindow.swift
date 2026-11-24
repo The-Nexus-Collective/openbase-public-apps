@@ -28,9 +28,12 @@ struct MeetingRoot: View {
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
-        .frame(minWidth: 640, minHeight: 440)
+        .frame(minWidth: meetingWindowMinimum.width, minHeight: meetingWindowMinimum.height)
     }
 }
+
+/// The smallest meeting window: the control bar, without the meeting's name, still fits.
+let meetingWindowMinimum = NSSize(width: 720, height: 440)
 
 // MARK: Before and after
 
@@ -51,10 +54,13 @@ struct PrejoinPane: View {
                         Image(systemName: meet.cameraOn ? "video" : "video.slash").font(.system(size: 34, weight: .light))
                         Text(meet.cameraOn ? L("The camera is starting …") : L("Your camera is off")).foregroundStyle(.secondary)
                     }
+                    // Centred in the room above the buttons laid over the bottom.
+                    .padding(.bottom, 54)
                 }
             }
             .aspectRatio(16 / 9, contentMode: .fit)
-            .frame(maxWidth: 560)
+            // Wide enough that its buttons stay clear of the camera's state.
+            .frame(minWidth: 320, maxWidth: 560)
             .overlay(alignment: .bottom) {
                 HStack(spacing: 12) {
                     RoundButton(symbol: meet.microphone ? "mic.fill" : "mic.slash.fill", on: meet.microphone, help: L("Microphone")) { meet.microphone.toggle() }
@@ -95,7 +101,7 @@ struct PrejoinPane: View {
                         .keyboardShortcut(.cancelAction)
                 }
             }
-            .frame(width: 360, alignment: .leading)
+            .frame(minWidth: 260, maxWidth: 360, alignment: .leading)
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -505,16 +511,29 @@ struct ControlBar: View {
     @State private var info = false
 
     var body: some View {
+        // A narrow window drops the meeting's name, so the buttons and Leave stay in the window.
+        ViewThatFits(in: .horizontal) {
+            bar(named: true)
+            bar(named: false)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(Color(white: 0.06))
+    }
+
+    private func bar(named: Bool) -> some View {
         @Bindable var meet = meet
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(view.title).font(.callout.weight(.semibold)).lineLimit(1)
-                HStack(spacing: 5) {
-                    if view.recording == .on { Circle().fill(.red).frame(width: 7, height: 7) }
-                    Text(L("%@ in the meeting", String(view.people.count))).font(.caption).foregroundStyle(.secondary)
+        return HStack(spacing: 10) {
+            if named {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(view.title).font(.callout.weight(.semibold)).lineLimit(1)
+                    HStack(spacing: 5) {
+                        if view.recording == .on { Circle().fill(.red).frame(width: 7, height: 7) }
+                        Text(L("%@ in the meeting", String(view.people.count))).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
+                .frame(width: 190, alignment: .leading)
             }
-            .frame(width: 190, alignment: .leading)
             Spacer(minLength: 8)
             HStack(spacing: 0) {
                 RoundButton(symbol: view.microphone ? "mic.fill" : "mic.slash.fill", on: view.microphone, help: L("Microphone (⇧⌘M)")) { meet.toggleMicrophone() }
@@ -590,11 +609,8 @@ struct ControlBar: View {
                 .popover(isPresented: $info, arrowEdge: .top) { MeetingInfo(view: view) }
                 LeaveButton(moderator: view.moderator)
             }
-            .frame(width: 250, alignment: .trailing)
+            .frame(width: named ? 250 : nil, alignment: .trailing)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color(white: 0.06))
     }
 }
 

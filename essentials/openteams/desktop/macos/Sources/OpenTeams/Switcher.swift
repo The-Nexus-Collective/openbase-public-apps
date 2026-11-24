@@ -109,7 +109,7 @@ struct Switcher: View {
     private func rowMatches(_ q: String) -> [RowView] {
         let rows = model.rows
         if q.isEmpty {
-            return rows.filter { $0.unread > 0 || $0.mentions > 0 } + rows.filter { $0.unread == 0 && $0.mentions == 0 }
+            return rows.filter(\.isNew) + rows.filter { !$0.isNew }
         }
         func score(_ row: RowView) -> Int? {
             let name = row.title.lowercased()
@@ -156,12 +156,12 @@ struct SwitcherRow: View {
             .foregroundStyle(chosen ? .white : .secondary)
             .frame(width: 22)
             Text(row.title)
-                .fontWeight(row.unread > 0 ? .semibold : .regular)
-                .foregroundStyle(chosen ? .white : .primary)
+                .fontWeight(row.isNew ? .semibold : .regular)
+                .foregroundStyle(chosen ? .white : row.muted ? .secondary : .primary)
                 .lineLimit(1)
             Spacer()
-            if row.mentions > 0 || row.unread > 0 {
-                Badge(count: row.mentions > 0 ? row.mentions : row.unread)
+            if let count = row.badge {
+                Badge(count: count)
             }
         }
         .padding(.horizontal, 10)

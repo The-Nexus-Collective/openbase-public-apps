@@ -194,8 +194,9 @@ struct MemberList: View {
 /// click opens their whole profile in the column at the right.
 struct ProfileLink<Label: View>: View {
     @Environment(AppModel.self) private var model
-    let person: PersonView
-    /// The message whose picture the tour opens the card from.
+    /// Whose card and profile, by id.
+    let person: String
+    /// The message whose picture (or the person whose mention) the tour opens the card from.
     var tour: String?
     @ViewBuilder let label: Label
     @State private var shown = false
@@ -207,14 +208,14 @@ struct ProfileLink<Label: View>: View {
         Button {
             wait?.cancel()
             shown = false
-            model.openProfile(person.id)
+            model.openProfile(person)
         } label: {
             label.underline(onLink).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .background(
             HoverCard(shown: shown, mark: tour) {
-                if let card = model.card, card.person.id == person.id {
+                if let card = model.card, card.person.id == person {
                     ProfileCard(profile: card) { shown = false }
                         .onHover { inside in
                             onCard = inside
@@ -233,7 +234,7 @@ struct ProfileLink<Label: View>: View {
         .onChange(of: shown) { _, now in if !now { onCard = false } }
         .onDisappear { wait?.cancel() }
         .onReceive(NotificationCenter.default.publisher(for: .tourProfile)) { note in
-            if let tour, note.object as? String == tour { shown = !shown && model.showCard(person.id) }
+            if let tour, note.object as? String == tour { shown = !shown && model.showCard(person) }
         }
     }
 
@@ -246,7 +247,7 @@ struct ProfileLink<Label: View>: View {
         wait = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(wanted ? 500 : 250))
             guard !Task.isCancelled else { return }
-            shown = wanted && model.showCard(person.id)
+            shown = wanted && model.showCard(person)
         }
     }
 }
@@ -693,7 +694,7 @@ struct MessageRow: View, Equatable {
                     .padding(.top, 3)
                     .opacity(hover ? 1 : 0)
             } else if message.bot == nil {
-                ProfileLink(person: message.author, tour: message.id) { Avatar(person: message.author, size: 36) }
+                ProfileLink(person: message.author.id, tour: message.id) { Avatar(person: message.author, size: 36) }
             } else {
                 Avatar(person: message.author, size: 36)
             }
@@ -750,7 +751,7 @@ struct MessageRow: View, Equatable {
             if let bot = message.bot {
                 Text(bot).font(.system(size: 13, weight: .semibold))
             } else {
-                ProfileLink(person: message.author) { Text(message.author.name).font(.system(size: 13, weight: .semibold)) }
+                ProfileLink(person: message.author.id) { Text(message.author.name).font(.system(size: 13, weight: .semibold)) }
             }
             if message.bot != nil {
                 Text(L("App")).font(.caption2.weight(.semibold)).padding(.horizontal, 4).background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
@@ -1135,7 +1136,7 @@ struct RichText: View {
     }
 
     private func paragraph(_ runs: [Span]) -> some View {
-        Text(Self.attributed(runs)).lineSpacing(2.5).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        Paragraph(pieces: Self.pieces(runs))
     }
 
     private static func blocks(_ spans: [Span]) -> [Block] {
@@ -1157,8 +1158,15 @@ struct RichText: View {
         return out
     }
 
-    private static func attributed(_ spans: [Span]) -> AttributedString {
-        var out = AttributedString()
+    /// A paragraph's styled text, cut where a mention of someone starts and ends so each
+    /// mention can lead to that person.
+    struct Piece {
+        var text = AttributedString()
+        var person: String?
+    }
+
+    private static func pieces(_ spans: [Span]) -> [Piece] {
+        var out = [Piece()]
         var quoted = false
         for span in spans {
             var part = AttributedString(span.kind == .break ? "\n" : span.text)
@@ -1196,9 +1204,103 @@ struct RichText: View {
                 part.font = .body.weight(.semibold)
                 part.backgroundColor = Color.yellow.opacity(0.35)
             }
-            out.append(part)
+            if (span.kind == .mention || span.kind == .mentionMe) && !span.target.isEmpty {
+                out.append(Piece(text: part, person: span.target))
+                out.append(Piece())
+            } else {
+                out[out.count - 1].text.append(part)
+            }
         }
         return out
+    }
+}
+
+/// A paragraph of a message. Where the system can say where its mentions are drawn (macOS 15
+/// and later), each mention is a ProfileLink like the author's name: the person's card while
+/// the pointer rests on it, their profile on a click.
+private struct Paragraph: View {
+    @Environment(AppModel.self) private var model: AppModel?
+    let pieces: [RichText.Piece]
+    @State private var places: [MentionPlace] = []
+
+    var body: some View {
+        let text = Text(pieces.reduce(into: AttributedString()) { $0.append($1.text) })
+            .lineSpacing(2.5)
+            .fixedSize(horizontal: false, vertical: true)
+        if #available(macOS 15, *), model != nil, pieces.contains(where: { $0.person != nil }) {
+            text
+                .textSelection(.enabled)
+                // Selectable text is not drawn through a TextRenderer, so an unseen copy of the
+                // same text at the same width finds where the mentions lie.
+                .background(alignment: .topLeading) {
+                    tagged
+                        .lineSpacing(2.5)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textRenderer(MentionPlaces { found in
+                            DispatchQueue.main.async { if found != places { places = found } }
+                        })
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
+                }
+                .overlay(alignment: .topLeading) {
+                    ForEach(places) { place in
+                        ProfileLink(person: place.person, tour: "mention:\(place.person)") {
+                            Color.clear.frame(width: place.rect.width, height: place.rect.height)
+                        }
+                        .accessibilityLabel(place.name)
+                        .offset(x: place.rect.minX, y: place.rect.minY)
+                    }
+                }
+        } else {
+            text.textSelection(.enabled)
+        }
+    }
+
+    /// The same text with each mention marked with whom it names.
+    @available(macOS 15, *)
+    private var tagged: Text {
+        pieces.reduce(Text(verbatim: "")) { all, piece in
+            let text = Text(piece.text)
+            guard let person = piece.person else { return all + text }
+            return all + text.customAttribute(MentionTag(person: person, name: String(piece.text.characters)))
+        }
+    }
+}
+
+/// Where a mention of someone is drawn in its paragraph, one per line it runs over.
+private struct MentionPlace: Identifiable, Equatable {
+    let id: Int
+    let person: String
+    let name: String
+    var rect: CGRect
+}
+
+@available(macOS 15, *)
+private struct MentionTag: TextAttribute {
+    let person: String
+    let name: String
+}
+
+/// Draws nothing; tells where the paragraph's mentions came to lie.
+@available(macOS 15, *)
+private struct MentionPlaces: TextRenderer {
+    let found: ([MentionPlace]) -> Void
+
+    func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
+        var places: [MentionPlace] = []
+        for line in layout {
+            for run in line {
+                guard let tag = run[MentionTag.self] else { continue }
+                let rect = run.typographicBounds.rect
+                // A mention drawn in more than one run on a line is one place.
+                if let last = places.last, last.person == tag.person, abs(last.rect.midY - rect.midY) < 1, abs(last.rect.maxX - rect.minX) < 1 {
+                    places[places.count - 1].rect = last.rect.union(rect)
+                } else {
+                    places.append(MentionPlace(id: places.count, person: tag.person, name: tag.name, rect: rect))
+                }
+            }
+        }
+        found(places)
     }
 }
 

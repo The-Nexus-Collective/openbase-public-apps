@@ -74,6 +74,20 @@ enum Tour {
             model.engine.sendMessage(thread: false, text: Self.draft + "\n```\nnpm run release -- --tag 2.4\n```", alsoInChannel: false)
             try? await Task.sleep(for: .seconds(2.5))
             shot("06c-formatted", folder)
+            // A mention leads to the person as the author's name does: a card, then the profile.
+            if let ben = model.rows.compactMap(\.person).first(where: { $0.name.hasPrefix("Ben") }) {
+                model.engine.sendMessage(thread: false, text: "Danke \(mentionText(person: ben))für die Zahlen!", alsoInChannel: false)
+                try? await Task.sleep(for: .seconds(2))
+                NotificationCenter.default.post(name: .tourProfile, object: "mention:\(ben.id)")
+                try? await Task.sleep(for: .seconds(1.5))
+                shot("06d-mention-card", folder)
+                let clicked = click("profile:mention:\(ben.id)")
+                try? await Task.sleep(for: .seconds(1.5))
+                note("tour click on the mention: \(clicked ? "sent" : "no link found"), profile \(model.profileOpen ? "open" : "closed") for \(model.profile?.person.name ?? "nobody")", folder)
+                shot("06e-mention-profile", folder)
+                model.closeProfile()
+                try? await Task.sleep(for: .seconds(0.8))
+            }
             withAnimation(.snappy(duration: 0.18)) { model.switcher = true }
             try? await Task.sleep(for: .seconds(1.5))
             shot("07-switcher", folder)

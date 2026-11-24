@@ -172,7 +172,7 @@ final class AppModel {
         var i = at
         for _ in 0..<rows.count {
             i = (i + step + rows.count) % rows.count
-            if !unread || rows[i].unread > 0 || rows[i].mentions > 0 {
+            if !unread || rows[i].isNew {
                 engine.open(channel: rows[i].id)
                 return
             }

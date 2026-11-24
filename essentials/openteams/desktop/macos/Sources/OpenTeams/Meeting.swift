@@ -253,7 +253,7 @@ final class MeetingModel: NSObject, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(white: 0.08, alpha: 1)
-        window.minSize = NSSize(width: 640, height: 440)
+        window.minSize = meetingWindowMinimum
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.fullScreenPrimary]
         let content = NSHostingController(rootView: MeetingRoot().environment(self).environment(app))
@@ -261,6 +261,11 @@ final class MeetingModel: NSObject, NSWindowDelegate {
         window.contentViewController = content
         window.setFrameAutosaveName("OpenTeamsMeeting")
         if !window.setFrameUsingName("OpenTeamsMeeting") { window.center() }
+        // A size saved before the minimum grew comes back at least as large as the minimum.
+        if window.frame.width < meetingWindowMinimum.width || window.frame.height < meetingWindowMinimum.height {
+            let size = NSSize(width: max(window.frame.width, meetingWindowMinimum.width), height: max(window.frame.height, meetingWindowMinimum.height))
+            window.setFrame(NSRect(origin: window.frame.origin, size: size), display: false)
+        }
         window.delegate = self
         self.window = window
         window.makeKeyAndOrderFront(nil)

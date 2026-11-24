@@ -411,6 +411,18 @@ struct SidebarPane: View {
     }
 }
 
+/// How a conversation shows what is new, the same in the sidebar, the switcher and the jump to
+/// the next unread: a muted conversation only for mentions; a channel bold, with a count only
+/// for mentions; a direct message or group with its count.
+extension RowView {
+    var isNew: Bool { mentions > 0 || (unread > 0 && !muted) }
+
+    var badge: UInt32? {
+        if mentions > 0 { return mentions }
+        return unread > 0 && !muted && (kind == .direct || kind == .group) ? unread : nil
+    }
+}
+
 struct SidebarRow: View {
     @Environment(AppModel.self) private var model
     let row: RowView
@@ -419,12 +431,12 @@ struct SidebarRow: View {
         HStack(spacing: 8) {
             icon.frame(width: 20)
             Text(row.title)
-                .fontWeight(row.unread > 0 && !row.muted ? .semibold : .regular)
+                .fontWeight(row.isNew ? .semibold : .regular)
                 .foregroundStyle(row.muted ? .secondary : .primary)
                 .lineLimit(1)
             Spacer(minLength: 4)
-            if row.mentions > 0 || (row.unread > 0 && (row.kind == .direct || row.kind == .group) && !row.muted) {
-                Badge(count: row.mentions > 0 ? row.mentions : row.unread).transition(Motion.pop(0.4))
+            if let count = row.badge {
+                Badge(count: count).transition(Motion.pop(0.4))
             }
         }
         .animation(Motion.spring(response: 0.3, damping: 0.6), value: row.mentions + row.unread > 0)
