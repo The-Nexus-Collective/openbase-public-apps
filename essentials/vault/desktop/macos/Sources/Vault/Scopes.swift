@@ -162,6 +162,7 @@ struct ItemMenu: View {
         if let url = row.websiteURL {
             Button("Open Website") { NSWorkspace.shared.open(url) }
         }
+        ItemCopyMenu(model: model, vault: row.vault, item: row.id, title: row.title)
         if row.editable {
             Divider()
             Button("Edit") { model.engine.editItem(vault: row.vault, item: row.id) }

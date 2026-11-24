@@ -46,6 +46,9 @@ struct VaultApp: App {
                 Button("Show Password in Large Type") { model.largeType() }
                     .keyboardShortcut("l", modifiers: [.command, .shift])
                     .disabled(item?.hasPassword != true)
+                if let item {
+                    ItemCopyMenu(model: model, vault: item.vault, item: item.id, title: item.title, shortcut: true)
+                }
             }
             CommandGroup(replacing: .help) {
                 Button("Show Log in Finder") { Log.reveal() }

@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::bridge::{ItemRow, ItemScope, ItemSort, SortBy, TagRow};
 use crate::item::Contents;
-use crate::vaults::{Listed, found};
+use crate::vaults::{Listed, found, titled};
 
 pub(crate) enum Showing<'a> {
     Search(String),
@@ -63,7 +63,8 @@ pub(crate) fn website(contents: &Contents) -> String {
 
 pub(crate) fn list(entries: Vec<(Listed, Option<&Contents>)>, names: &BTreeMap<String, String>, showing: &Showing, sort: ItemSort) -> Vec<ItemRow> {
     let mut shown: Vec<(Listed, Option<&Contents>)> = entries.into_iter().filter(|(listed, contents)| showing.shows(listed, *contents)).collect();
-    shown.sort_by(|(a, _), (b, _)| order(a, b, sort));
+    let elsewhere = |listed: &Listed| matches!(showing, Showing::Search(query) if !titled(&listed.title, query));
+    shown.sort_by(|(a, _), (b, _)| elsewhere(a).cmp(&elsewhere(b)).then_with(|| order(a, b, sort)));
     shown
         .into_iter()
         .map(|(listed, contents)| ItemRow {

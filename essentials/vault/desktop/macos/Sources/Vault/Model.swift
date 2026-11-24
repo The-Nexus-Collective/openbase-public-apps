@@ -27,6 +27,7 @@ final class AppModel {
     var importShown = false
     var trash: TrashView?
     var history: HistoryView?
+    var moving: PendingMove?
     var notice: String?
     var shortcut: Shortcut
     var shortcutProblem: String?

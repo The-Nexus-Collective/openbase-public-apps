@@ -156,6 +156,7 @@ enum Walkthrough {
 
         await step(model, "search", until: { model.screen.query == "bank" && !model.screen.items.isEmpty }) { model.engine.search(query: "bank") }
         await step(model, "clear search", until: { model.screen.query.isEmpty }) { model.engine.search(query: "") }
+        await copies(model)
 
         await step(model, "password generator", until: { !panels().isEmpty }) { model.showGenerator() }
         await step(model, "close password generator", until: { panels().isEmpty }) { panels().forEach { $0.close() } }
@@ -242,6 +243,37 @@ enum Walkthrough {
         await step(model, "Quick Access: close after unlock", until: { panels().isEmpty }) { press(kVK_Escape, "\u{1B}") }
         let open = await settled { model.screen.state == .unlocked && !model.screen.syncing && model.screen.vaults.count == 3 }
         if !open { fail(model, "the workspace did not stay unlocked after Quick Access") }
+    }
+
+    private static func copies(_ model: AppModel) async {
+        let titles = { model.screen.items.map(\.title) }
+        for (query, found) in [("family@example", ["Streaming"]), ("code", ["GitHub"]), ("AKIAWALKTHROUGH", ["Cloud Console"]), ("q8Lr-Wd2t", [])] {
+            await step(model, "search \(query)", until: { model.screen.query == query && titles() == found }) { model.engine.search(query: query) }
+        }
+        await step(model, "clear search", until: { model.screen.query.isEmpty }) { model.engine.search(query: "") }
+
+        let vault = { (name: String) in model.screen.vaults.first { $0.name == name } }
+        guard let personal = vault("Personal"), let work = vault("Work"), let family = vault("Family") else { fail(model, "the seeded vaults are missing") }
+        await step(model, "vault Personal", until: { model.screen.selected == personal.id }) { model.selectSidebar(personal.id) }
+        guard let github = model.screen.items.first(where: { $0.title == "GitHub" }) else { fail(model, "Personal lacks GitHub") }
+        await step(model, "Duplicate GitHub", until: { model.screen.item?.title == "GitHub copy" && titles().contains("GitHub copy") }) {
+            model.engine.duplicateItem(vault: github.vault, item: github.id)
+        }
+        guard let copy = model.screen.item else { fail(model, "the duplicate is not open") }
+        await step(model, "Move to Work: confirmation", until: { model.moving != nil }) {
+            model.moving = PendingMove(vault: copy.vault, item: copy.id, title: copy.title, from: personal.name, to: work)
+        }
+        await step(model, "Move to Work", until: { model.moving == nil && model.screen.item?.vault == work.id && model.screen.item?.title == "GitHub copy" }) {
+            model.moving = nil
+            model.engine.moveItem(vault: copy.vault, item: copy.id, to: work.id)
+        }
+        guard let moved = model.screen.item else { fail(model, "the moved item is not open") }
+        await step(model, "Copy to Family", until: { model.screen.item?.vault == family.id && model.screen.item?.title == "GitHub copy" }) {
+            model.engine.copyItem(vault: moved.vault, item: moved.id, to: family.id)
+        }
+        await step(model, "vault Personal without the moved copy", until: { model.screen.selected == personal.id && !titles().contains("GitHub copy") }) {
+            model.selectSidebar(personal.id)
+        }
     }
 
     private static func sidebar(_ model: AppModel, total: Int) async {

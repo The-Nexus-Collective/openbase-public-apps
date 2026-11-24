@@ -26,7 +26,7 @@ use crate::matching;
 use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
 use crate::store::Store;
 use crate::totp::{self, Totp};
-use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults};
+use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults, titled};
 use crate::watchtower::{Assessed, Pwned, Ranges, WatchRow, Watchtower, WatchtowerView};
 
 #[cfg(feature = "walkthrough")]
@@ -61,6 +61,8 @@ pub enum Command {
     Save(Draft),
     CancelEdit,
     Delete(String, String),
+    Duplicate(String, String),
+    Transfer(String, String, String, bool),
     Quick(Option<String>),
     QuickSelect(String, String, String),
     BreachCheck(bool),
@@ -456,7 +458,7 @@ impl Space {
             Ok(Access::NeedsVerification { owner, .. } | Access::KeyChanged { owner, .. }) => format!("Shared by {}", self.owner(owner)),
             _ => "Vault that could not be opened".into(),
         };
-        VaultRow { id: id.into(), name, status: self.status(outcome), editable: false }
+        VaultRow { id: id.into(), name, status: self.status(outcome), editable: false, rotating: false }
     }
 
     fn record(&mut self, report: Report) {
@@ -729,7 +731,7 @@ impl Space {
             .vaults
             .vaults(session)
             .into_iter()
-            .map(|v| VaultRow { id: v.id, name: v.name, status: VaultStatus::Open, editable: v.editable })
+            .map(|v| VaultRow { id: v.id, name: v.name, status: VaultStatus::Open, editable: v.editable, rotating: v.rotating })
             .collect();
         rows.sort_by_key(|row| row.name.to_lowercase());
         rows
@@ -808,6 +810,58 @@ impl Space {
         }
         self.reopen();
         deleted
+    }
+
+    fn show_added(&mut self, vault: String, id: String) {
+        if self.collection.is_none() {
+            self.selected = Some(vault.clone());
+        }
+        self.editor = None;
+        self.shown.clear();
+        self.open_item(vault, id);
+    }
+
+    fn duplicate(&mut self, vault: &str, item: &str) -> Result<(), String> {
+        let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
+        match self.vaults.duplicate(session, vault, item) {
+            Ok(id) => {
+                self.show_added(vault.into(), id);
+                Ok(())
+            }
+            Err(e) => {
+                self.reopen();
+                Err(message(&e))
+            }
+        }
+    }
+
+    fn transfer(&mut self, from: &str, item: &str, to: &str, keep: bool) -> Result<String, String> {
+        let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
+        let names: BTreeMap<String, String> = self.vaults.vaults(session).into_iter().map(|v| (v.id, v.name)).collect();
+        let name = |id: &str| names.get(id).cloned().unwrap_or_default();
+        let outcome = if keep {
+            self.vaults.copy_to(session, from, item, to).map(|id| (id, format!("Copied to {}", name(to))))
+        } else {
+            self.vaults.move_to(session, from, item, to).map(|(id, deleted)| {
+                let text = match deleted {
+                    Ok(()) => format!("Moved to {}", name(to)),
+                    Err(e) => {
+                        format!("Copied to {}, but it could not be removed from {}, so both copies are kept: {}", name(to), name(from), message(&e))
+                    }
+                };
+                (id, text)
+            })
+        };
+        match outcome {
+            Ok((id, text)) => {
+                self.show_added(to.into(), id);
+                Ok(text)
+            }
+            Err(e) => {
+                self.reopen();
+                Err(message(&e))
+            }
+        }
     }
 
     fn quick(&mut self, query: &str, workspace: &WorkspaceView) -> Vec<QuickRow> {
@@ -1178,6 +1232,8 @@ impl Core {
                     Command::Lock
                         | Command::Save(_)
                         | Command::Delete(..)
+                        | Command::Duplicate(..)
+                        | Command::Transfer(..)
                         | Command::Recover(Recover::RestoreDeleted(..) | Recover::RestoreVersion(_))
                         | Command::Confirm(_)
                         | Command::SignOut
@@ -1316,6 +1372,8 @@ impl Core {
                 }
                 None => {}
             },
+            Command::Duplicate(vault, item) => self.duplicate(&vault, &item),
+            Command::Transfer(from, item, to, keep) => self.transfer(&from, &item, &to, keep),
             Command::Manage(act) => self.manage(act),
             Command::Import(act) => self.import(act),
             Command::Recover(act) => self.recover(act),
@@ -1398,6 +1456,21 @@ impl Core {
         self.publish();
         if let Some(Err(e)) = self.space().map(Space::show_deleted) {
             self.say(e);
+        }
+    }
+
+    fn duplicate(&mut self, vault: &str, item: &str) {
+        match self.space().map(|space| space.duplicate(vault, item)) {
+            Some(Err(e)) => self.say(e),
+            Some(Ok(())) => self.offer_current(),
+            None => {}
+        }
+    }
+
+    fn transfer(&mut self, from: &str, item: &str, to: &str, keep: bool) {
+        if let Some(text) = self.space().map(|space| space.transfer(from, item, to, keep).unwrap_or_else(|e| e)) {
+            self.say(text);
+            self.offer_current();
         }
     }
 
@@ -1517,7 +1590,8 @@ impl Core {
                 None => view.locked.push(workspace.clone()),
             }
         }
-        view.items.sort_by_key(|row| row.title.to_lowercase());
+        let query = view.query.trim().to_lowercase();
+        view.items.sort_by_key(|row| (!titled(&row.title, &query), row.title.to_lowercase()));
         view.items.truncate(QUICK_ROWS);
         if view.query.trim().is_empty() {
             for (tenant, vault, item) in &self.recent {

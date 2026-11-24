@@ -45,6 +45,8 @@ mod onepux;
 #[cfg(test)]
 mod quick_tests;
 mod sealing;
+#[cfg(test)]
+mod search_tests;
 mod session;
 #[cfg(test)]
 mod session_tests;
@@ -55,6 +57,8 @@ mod tests;
 mod totp;
 #[cfg(test)]
 mod totp_tests;
+#[cfg(test)]
+mod transfer_tests;
 mod vaults;
 #[cfg(test)]
 mod vaults_tests;

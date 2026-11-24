@@ -106,7 +106,7 @@ impl World {
         state.items.insert(item.into(), record);
     }
 
-    fn server_item(&self, item: &str, key: &VaultKey) -> Value {
+    pub(crate) fn server_item(&self, item: &str, key: &VaultKey) -> Value {
         let record = self.fake.state().items[item].clone();
         let envelope: Ciphertext = serde_json::from_str(&record.payload).unwrap();
         let context =

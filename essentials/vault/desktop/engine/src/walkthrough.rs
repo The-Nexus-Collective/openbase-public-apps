@@ -272,4 +272,53 @@ mod tests {
         let vault = send(Command::SelectVault(bank.vault.clone()));
         assert_eq!((vault.scope, vault.selected.as_deref(), vault.adds_to.as_deref()), (None, Some(bank.vault.as_str()), Some(bank.vault.as_str())));
     }
+
+    #[test]
+    fn quick_access_lists_title_matches_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        core.handle(Input::Cmd(Command::Quick(Some("a".into()))));
+        core.publish();
+        let titles: Vec<String> = shared.views().quick.items.iter().map(|r| r.title.clone()).collect();
+        assert_eq!(
+            titles,
+            ["Bank", "Email", "Intranet", "Issue Tracker", "Passport", "Streaming", "Cloud Console", "GitHub", "Home Router", "Recipes", "Wi-Fi"]
+        );
+    }
+
+    #[test]
+    fn walkthrough_searches_every_field_then_duplicates_and_moves_an_item() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let mut send = |command| {
+            core.handle(Input::Cmd(command));
+            core.publish();
+            shared.views().screen.clone()
+        };
+        let titles = |screen: &crate::bridge::ScreenView| screen.items.iter().map(|r| r.title.clone()).collect::<Vec<_>>();
+
+        assert_eq!(titles(&send(Command::Search("family@example".into()))), ["Streaming"]);
+        assert_eq!(titles(&send(Command::Search("cloud".into()))), ["Cloud Console"]);
+        assert_eq!(titles(&send(Command::Search("AKIAWALKTHROUGH".into()))), ["Cloud Console"]);
+        assert!(titles(&send(Command::Search("q8Lr-Wd2t".into()))).is_empty());
+        let all = send(Command::Search(String::new()));
+        let vault = |name: &str| all.vaults.iter().find(|v| v.name == name).unwrap().id.clone();
+        let (personal, work) = (vault("Personal"), vault("Work"));
+
+        let github = send(Command::SelectVault(personal.clone())).items.into_iter().find(|r| r.title == "GitHub").unwrap();
+        let duplicated = send(Command::Duplicate(personal.clone(), github.id.clone()));
+        let copy = duplicated.item.clone().unwrap();
+        assert_eq!((copy.title.as_str(), copy.vault.as_str()), ("GitHub copy", personal.as_str()));
+        assert!(titles(&duplicated).contains(&"GitHub copy".to_string()));
+
+        let moved = send(Command::Transfer(personal.clone(), copy.id.clone(), work.clone(), false));
+        let item = moved.item.unwrap();
+        assert_eq!((item.title.as_str(), item.vault.as_str(), moved.selected.as_deref()), ("GitHub copy", work.as_str(), Some(work.as_str())));
+        assert_eq!(shared.views().notice.as_deref(), Some("Moved to Work"));
+        assert!(!titles(&send(Command::SelectVault(personal))).contains(&"GitHub copy".to_string()));
+    }
 }

@@ -136,10 +136,20 @@ fn listed(vault: &str, id: &str, entry: &Entry, editable: bool) -> Listed {
 }
 
 pub(crate) fn found(contents: &Contents, query: &str) -> bool {
-    [&contents.title, &contents.username, &contents.url]
+    let sections = contents.sections.iter().flat_map(|section| {
+        std::iter::once(&section.title)
+            .chain(section.fields.iter().flat_map(|field| [Some(&field.label), (!field.concealed).then_some(&field.value)].into_iter().flatten()))
+    });
+    [&contents.title, &contents.username, &contents.url, &contents.notes]
         .into_iter()
         .chain(contents.urls.iter().map(|link| &link.url))
+        .chain(&contents.tags)
+        .chain(sections)
         .any(|text| text.to_lowercase().contains(query))
+}
+
+pub(crate) fn titled(title: &str, query: &str) -> bool {
+    title.to_lowercase().contains(query)
 }
 
 fn vault_access(held: &VaultGrants) -> Result<VaultAccess, Error> {
@@ -422,7 +432,8 @@ impl<S: DeviceStore> Vaults<S> {
         }
         let query = query.to_lowercase();
         let me = &self.scope.person;
-        self.open
+        let mut shown: Vec<Listed> = self
+            .open
             .iter()
             .flat_map(|(vault, opened)| {
                 let can = editable(&opened.held.vault, me);
@@ -432,7 +443,9 @@ impl<S: DeviceStore> Vaults<S> {
                     .filter(|(_, entry)| matches!(entry, Entry::Item(_, c) if found(c, &query)))
                     .map(move |(id, entry)| listed(vault, id, entry, can))
             })
-            .collect()
+            .collect();
+        shown.sort_by_key(|listed| !titled(&listed.title, &query));
+        shown
     }
 
     pub fn copy(&mut self, session: &mut Session, vault: &str, item: &str, secret: Secret) -> Result<Zeroizing<String>, VaultError> {
@@ -451,6 +464,48 @@ impl<S: DeviceStore> Vaults<S> {
 
     pub fn create(&mut self, session: &mut Session, vault: &str, contents: Contents) -> Result<String, VaultError> {
         self.save(session, vault, None, contents)
+    }
+
+    fn writable(&self, vault: &str) -> Result<(), VaultError> {
+        let opened = self.open.get(vault).ok_or(VaultError::NotFound)?;
+        let record = &opened.held.vault;
+        match () {
+            _ if editable(record, &self.scope.person) => Ok(()),
+            _ if record.rotation_required || record.pending_key_version.is_some() => {
+                Err(VaultError::Refused(format!("Changes to {} are paused until its owner finishes the key rotation", opened.name)))
+            }
+            _ => Err(VaultError::Refused(format!("You can view {} but not change it", opened.name))),
+        }
+    }
+
+    fn contents(&self, vault: &str, item: &str) -> Result<Contents, VaultError> {
+        match self.open.get(vault).and_then(|opened| opened.entries.get(item)) {
+            Some(Entry::Item(_, contents)) => Ok(contents.as_ref().clone()),
+            Some(_) => Err(VaultError::Refused("Vault for Mac can't copy this kind of item. Open it in Vault in the browser.".into())),
+            None => Err(VaultError::NotFound),
+        }
+    }
+
+    pub fn duplicate(&mut self, session: &mut Session, vault: &str, item: &str) -> Result<String, VaultError> {
+        self.writable(vault)?;
+        let mut contents = self.contents(vault, item)?;
+        contents.title = format!("{} copy", contents.title);
+        self.create(session, vault, contents)
+    }
+
+    pub fn copy_to(&mut self, session: &mut Session, from: &str, item: &str, to: &str) -> Result<String, VaultError> {
+        if from == to {
+            return Err(VaultError::Refused("The item is already in this vault".into()));
+        }
+        self.writable(to)?;
+        let contents = self.contents(from, item)?;
+        self.create(session, to, contents)
+    }
+
+    pub fn move_to(&mut self, session: &mut Session, from: &str, item: &str, to: &str) -> Result<(String, Result<(), VaultError>), VaultError> {
+        self.writable(from)?;
+        let moved = self.copy_to(session, from, item, to)?;
+        Ok((moved, self.delete(session, from, item)))
     }
 
     pub fn edit(&mut self, session: &mut Session, vault: &str, item: &str, change: impl FnOnce(&mut Contents)) -> Result<String, VaultError> {

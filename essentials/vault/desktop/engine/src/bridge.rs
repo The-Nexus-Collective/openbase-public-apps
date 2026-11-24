@@ -66,6 +66,7 @@ pub struct VaultRow {
     pub name: String,
     pub status: VaultStatus,
     pub editable: bool,
+    pub rotating: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -597,6 +598,18 @@ impl Engine {
 
     pub fn delete_item(&self, vault: String, item: String) {
         self.send(Command::Delete(vault, item));
+    }
+
+    pub fn duplicate_item(&self, vault: String, item: String) {
+        self.send(Command::Duplicate(vault, item));
+    }
+
+    pub fn move_item(&self, vault: String, item: String, to: String) {
+        self.send(Command::Transfer(vault, item, to, false));
+    }
+
+    pub fn copy_item(&self, vault: String, item: String, to: String) {
+        self.send(Command::Transfer(vault, item, to, true));
     }
 
     pub fn quick_search(&self, query: Option<String>) {
