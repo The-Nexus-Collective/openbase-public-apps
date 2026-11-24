@@ -180,6 +180,14 @@ describe('synced blocks and buttons in markdown', () => {
     expect(fromMarkdown('[x](/pages/../evil#b "synced")').blocks[0]?.type).not.toBe('synced')
   })
 
+  it('writes a page block as a link to the page and reads it back', () => {
+    const sub: Block = { id: A, type: 'subpage', props: { page: 'p1', title: 'Notes' }, children: [] }
+    const text = toMarkdown([sub])
+    expect(text).toBe('[Notes](/pages/p1 "page")')
+    expect(fromMarkdown(text).blocks[0]).toMatchObject({ type: 'subpage', props: { page: 'p1', title: 'Notes' } })
+    expect(toMarkdown([{ ...sub, props: { page: '../x', title: 't' } }])).toBe('')
+  })
+
   it('leaves a button and the blocks it adds out of the text', () => {
     const inside: Block = { id: B, type: 'paragraph', props: {}, content: [{ type: 'text', text: 'Snippet', styles: {} }], children: [] }
     const button: Block = { id: A, type: 'button', props: { label: 'Add', mode: 'insert', template: '', open: 'false' }, children: [inside] }

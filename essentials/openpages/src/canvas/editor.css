@@ -564,3 +564,34 @@
   font-size: 16px;
   line-height: 1;
 }
+
+.subpage-block {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.subpage-block:hover:not(:disabled) {
+  background: var(--ob-muted, rgba(0, 0, 0, 0.04));
+}
+
+.subpage-block:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.subpage-block-title {
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--ob-border);
+  text-underline-offset: 3px;
+}

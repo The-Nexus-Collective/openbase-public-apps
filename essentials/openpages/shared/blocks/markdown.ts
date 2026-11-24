@@ -340,6 +340,11 @@ function mediaOf(tokens: Token[] = []): Block | null {
     const page = DATABASE_LINK.exec(link.href)?.[1]
     if (page) return block('database', { page, title: unescaped(link.text) })
   }
+  if (only.type === 'link' && (only as Tokens.Link).title === 'page') {
+    const link = only as Tokens.Link
+    const page = DATABASE_LINK.exec(link.href)?.[1]
+    if (page) return block('subpage', { page, title: unescaped(link.text) })
+  }
   if (only.type === 'link' && (only as Tokens.Link).href.startsWith('file:')) {
     const link = only as Tokens.Link
     return block('file', { url: link.href, name: unescaped(link.text) })
@@ -657,6 +662,10 @@ function blockText(b: Block, provenance: Provenance, number: number): string {
   else if (b.type === 'database') {
     const page = String(b.props.page ?? '')
     own = after(DATABASE_LINK.test(`/pages/${page}`) ? `[${label(b.props.title) || 'database'}](/pages/${page} "database")` : '')
+  }
+  else if (b.type === 'subpage') {
+    const page = String(b.props.page ?? '')
+    own = after(DATABASE_LINK.test(`/pages/${page}`) ? `[${label(b.props.title) || 'page'}](/pages/${page} "page")` : '')
   }
   else if (FILES.has(b.type) && (!url || !opens(url))) own = after(lineStart(label(b.props.caption || b.props.name)))
   else if (b.type === 'image') own = after(`![${label(b.props.caption)}](${target(url)})`)

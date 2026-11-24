@@ -38,7 +38,7 @@ import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
 import { WordsContext, wordsFor, type Words } from './words'
 
 export type EditorProps = {
-  pages: { slug: string; title: string }[]
+  pages: { id: string; slug: string; title: string; icon: string | null }[]
   people?: { id: string; name: string }[]
   threads?: { block: string; count: number; quotes?: { quote: string; at: number | null }[] }[]
   focus?: { block: string; at: number } | null
@@ -48,7 +48,7 @@ export type EditorProps = {
   smallText: boolean
   locked: boolean
   databases?: InlineDatabase[]
-  made?: { block: string; database: string; title: string } | null
+  made?: { block: string; page: string; title: string } | null
   aiInsert?: { page: string; block: string; text: string; at: number; replace?: { from: number; to: number; text: string } | null } | null
   failed?: string[]
   page?: string
@@ -60,6 +60,7 @@ export type EditorMessage =
   | { type: 'fromTemplate'; template: string }
   | { type: 'syncedNeeded'; page: string; block: string }
   | { type: 'createDatabase'; block: string }
+  | { type: 'createSubpage'; block: string }
   | { type: 'openPage'; id: string }
   | { type: 'comment'; block: string; quote: string; at: number | null }
   | { type: 'ai'; block: string; selection: string; anchor: { from: number; to: number; text: string } | null }
@@ -228,16 +229,18 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
   useEffect(() => {
     if (!made) return
     const target = editor.getBlock(made.block)
-    if (target && target.type === 'database' && !target.props.page) editor.updateBlock(target, { props: { page: made.database, title: made.title } })
-  }, [editor, made?.block, made?.database])
+    if (target && (target.type === 'database' || target.type === 'subpage') && !target.props.page) editor.updateBlock(target, { props: { page: made.page, title: made.title } })
+  }, [editor, made?.block, made?.page])
   const inline = useMemo(
     () => ({
       databases: props?.databases ?? [],
+      pages: props?.pages ?? [],
       failed: props?.failed ?? [],
       open: (id: string) => host.current.emit({ type: 'openPage', id }),
       retry: (block: string) => host.current.emit({ type: 'createDatabase', block }),
+      retryPage: (block: string) => host.current.emit({ type: 'createSubpage', block }),
     }),
-    [props?.databases, props?.failed],
+    [props?.databases, props?.pages, props?.failed],
   )
   const reuse = useMemo(
     () => ({
@@ -314,6 +317,7 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
                 filterSuggestionItems(
                   slashItems(editor, words, {
                     createDatabase: (block) => host.current.emit({ type: 'createDatabase', block }),
+                    createSubpage: (block) => host.current.emit({ type: 'createSubpage', block }),
                     ai: (block) => host.current.emit({ type: 'ai', block, selection: '', anchor: null }),
                     templates: host.current.props?.templates ?? [],
                     fromTemplate: (template) => host.current.emit({ type: 'fromTemplate', template }),
@@ -542,7 +546,7 @@ function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObje
   )
 }
 
-type SlashHooks = { createDatabase: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void }
+type SlashHooks = { createDatabase: (block: string) => void; createSubpage: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void }
 
 function CopySyncedButton({ label, done, page }: { label: string; done: string; page: string }) {
   const Components = useComponentsContext()
@@ -568,6 +572,17 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
   const { createDatabase } = hooks
   const group = editor.dictionary.slash_menu.emoji.group
   const own = [
+    {
+      title: words.subpage,
+      subtext: words.subpageHint,
+      aliases: ['page', 'subpage', 'new page'],
+      group,
+      icon: <span aria-hidden>📄</span>,
+      onItemClick: () => {
+        const placed = insertOrUpdateBlockForSlashMenu(editor, { type: 'subpage' })
+        hooks.createSubpage(placed.id)
+      },
+    },
     {
       title: words.linkToPage,
       subtext: words.linkToPageHint,

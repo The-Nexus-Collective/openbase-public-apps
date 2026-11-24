@@ -166,7 +166,38 @@ export function Bookmark({ block, editor }: RenderProps) {
 
 export type InlineDatabase = { id: string; title: string; icon: string | null; columns: string[]; rows: { id: string; title: string; icon: string | null; cells: string[] }[]; total: number }
 
-export const InlineContext = createContext<{ databases: InlineDatabase[]; failed: string[]; open: (id: string) => void; retry: (block: string) => void }>({ databases: [], failed: [], open: () => {}, retry: () => {} })
+export const InlineContext = createContext<{
+  databases: InlineDatabase[]
+  pages: { id: string; title: string; icon: string | null }[]
+  failed: string[]
+  open: (id: string) => void
+  retry: (block: string) => void
+  retryPage: (block: string) => void
+}>({ databases: [], pages: [], failed: [], open: () => {}, retry: () => {}, retryPage: () => {} })
+
+export function SubpageBlock({ block }: RenderProps) {
+  const words = useWords()
+  const { pages, failed, open, retryPage } = useContext(InlineContext)
+  const id = block.props.page ?? ''
+  if (!id && failed.includes(block.id)) {
+    return (
+      <div className="inline-database-note" contentEditable={false}>
+        {words.pageFailed}{' '}
+        <button type="button" className="head-button" onClick={() => retryPage(block.id)}>
+          {words.tryAgain}
+        </button>
+      </div>
+    )
+  }
+  if (!id) return <div className="inline-database-note" contentEditable={false}>{words.creatingPage}</div>
+  const page = pages.find((p) => p.id === id)
+  return (
+    <button type="button" className="subpage-block" contentEditable={false} disabled={!page} title={page ? undefined : words.pageGone} onClick={() => open(id)}>
+      <span aria-hidden>{page?.icon || '📄'}</span>
+      <span className="subpage-block-title">{page ? page.title || words.untitled : block.props.title || words.untitled}</span>
+    </button>
+  )
+}
 
 export function DatabaseBlock({ block }: RenderProps) {
   const words = useWords()

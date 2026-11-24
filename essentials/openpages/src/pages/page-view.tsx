@@ -113,6 +113,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const rename = useAction(app, 'renamePage')
   const restore = useAction(app, 'restorePage')
   const createDatabase = useAction<{ id: string }>(app, 'createDatabase')
+  const createPage = useAction<{ id: string }>(app, 'createPage')
   const importPage = useAction<{ id: string }>(app, 'importPage')
   const setLook = useAction(app, 'setPageLook')
   const setOptions = useAction(app, 'setPageOptions')
@@ -131,7 +132,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const notion = useNotionImport()
   const [exporting, setExporting] = useState<Exporting | null>(null)
   const [picking, setPicking] = useState(false)
-  const [made, setMade] = useState<{ block: string; database: string; title: string } | null>(null)
+  const [made, setMade] = useState<{ block: string; page: string; title: string } | null>(null)
   const [aiAsk, setAiAsk] = useState<AiAsk | null>(null)
   const [aiInsert, setAiInsert] = useState<{ page: string; block: string; text: string; at: number; replace: AiRange | null } | null>(null)
   const [failed, setFailed] = useState<string[]>([])
@@ -249,7 +250,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   }, [id])
   const editorProps = useMemo<EditorProps>(
     () => ({
-      pages: nodes.filter((n) => n.kind === 'page' && n.id !== id).map((n) => ({ slug: n.slug, title: n.title })),
+      pages: nodes.filter((n) => n.kind === 'page' && n.id !== id).map((n) => ({ id: n.id, slug: n.slug, title: n.title, icon: n.icon })),
       restore: asked ? { file: asked.file.id, at: asked.at } : null,
       head: { title: page?.title ?? '', icon: look?.icon ?? null, iconImage: look?.iconImage?.id ?? null, cover: look?.cover?.id ?? null, mayChange: writes, fresh: justMade },
       fullWidth: page?.fullWidth ?? false,
@@ -355,7 +356,21 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         try {
           const created = await createDatabase.run({ parent: page.id, title: t.untitledDatabase })
           await previews.refresh()
-          setMade({ block, database: created.id, title: t.untitledDatabase })
+          setMade({ block, page: created.id, title: t.untitledDatabase })
+        } catch (err) {
+          setFailed((now) => [...now, block])
+          void notify(errorText(err, t))
+        }
+      })()
+    }
+    else if (message.type === 'createSubpage') {
+      const block = message.block
+      setFailed((now) => now.filter((b) => b !== block))
+      void (async () => {
+        try {
+          const created = await createPage.run({ parent: page.id, title: t.untitled })
+          setMade({ block, page: created.id, title: t.untitled })
+          void loadTree.run({}).then(setTree, () => {})
         } catch (err) {
           setFailed((now) => [...now, block])
           void notify(errorText(err, t))

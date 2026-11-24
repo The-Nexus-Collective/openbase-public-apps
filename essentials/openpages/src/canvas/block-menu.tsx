@@ -74,7 +74,7 @@ function BlockMenu({ words, onComment, onAi }: Hooks) {
   return (
     <DragHandleMenu>
       <TurnInto label={words.turnInto} />
-      <Action hidden={(block) => block.type === 'database'} run={(block) => editor.insertBlocks([copyOf(block)], block.id, 'after')}>
+      <Action hidden={(block) => block.type === 'database' || block.type === 'subpage'} run={(block) => editor.insertBlocks([copyOf(block)], block.id, 'after')}>
         {words.duplicate}
       </Action>
       <Action run={(block) => onComment(block.id)}>{words.comment}</Action>

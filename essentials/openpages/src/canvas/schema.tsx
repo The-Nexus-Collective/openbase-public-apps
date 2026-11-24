@@ -1,7 +1,7 @@
 import { BlockNoteSchema, createCodeBlockSpec, defaultBlockSpecs, defaultInlineContentSpecs } from '@blocknote/core'
 import { codeBlockOptions } from '@blocknote/code-block'
 import { createReactBlockSpec, createReactInlineContentSpec } from '@blocknote/react'
-import { Bookmark, Callout, Contents, DatabaseBlock, SyncedBlock, TemplateButton } from './blocks'
+import { Bookmark, Callout, Contents, DatabaseBlock, SubpageBlock, SyncedBlock, TemplateButton } from './blocks'
 
 export const PageMention = createReactInlineContentSpec(
   { type: 'pageMention', propSchema: { slug: { default: '' }, label: { default: '' } }, content: 'none' },
@@ -47,6 +47,11 @@ const database = createReactBlockSpec(
   { render: (props) => <DatabaseBlock {...(props as unknown as Parameters<typeof DatabaseBlock>[0])} /> },
 )
 
+const subpage = createReactBlockSpec(
+  { type: 'subpage', propSchema: { page: { default: '' }, title: { default: '' } }, content: 'none' },
+  { render: (props) => <SubpageBlock {...(props as unknown as Parameters<typeof SubpageBlock>[0])} /> },
+)
+
 const synced = createReactBlockSpec(
   { type: 'synced', propSchema: { page: { default: '' }, block: { default: '' }, title: { default: '' } }, content: 'none' },
   { render: (props) => <SyncedBlock {...(props as unknown as Parameters<typeof SyncedBlock>[0])} /> },
@@ -65,6 +70,7 @@ export const schema = BlockNoteSchema.create({
     tableOfContents: contents(),
     bookmark: bookmark(),
     database: database(),
+    subpage: subpage(),
     synced: synced(),
     button: button(),
   },
