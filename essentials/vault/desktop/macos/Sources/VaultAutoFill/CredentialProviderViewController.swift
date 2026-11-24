@@ -4,7 +4,6 @@ import SwiftUI
 
 final class CredentialProviderViewController: ASCredentialProviderViewController {
     private var model: FillModel?
-    private var sizing: NSKeyValueObservation?
 
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 300))
@@ -53,7 +52,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         let model = FillModel(request: request, want: want, finish: { [weak self] outcome in self?.finish(outcome) })
         self.model = model
         let hosting = NSHostingController(rootView: FillView(model: model))
-        hosting.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
+        hosting.sizingOptions = []
         children.forEach { $0.removeFromParent() }
         view.subviews.forEach { $0.removeFromSuperview() }
         addChild(hosting)
@@ -65,9 +64,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
             hosting.view.topAnchor.constraint(equalTo: view.topAnchor),
             hosting.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
-        sizing = hosting.observe(\.preferredContentSize, options: [.initial, .new]) { [weak self] hosting, _ in
-            self?.preferredContentSize = hosting.preferredContentSize
-        }
+        preferredContentSize = NSSize(width: 420, height: 360)
         model.begin()
     }
 
@@ -86,7 +83,6 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         case .missing:
             cancel(.credentialIdentityNotFound)
         }
-        sizing = nil
         model = nil
     }
 

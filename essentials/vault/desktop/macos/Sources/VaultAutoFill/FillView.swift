@@ -13,8 +13,7 @@ struct FillView: View {
                 PickerSheet(model: model)
             }
         }
-        .frame(width: 420)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(minWidth: 360, idealWidth: 420, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -26,40 +25,43 @@ struct UnlockSheet: View {
     private var busy: Bool { model.stage == .working }
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "lock.shield.fill")
-                .font(.system(size: 36))
-                .foregroundStyle(.tint)
-            VStack(spacing: 4) {
-                Text("Fill from Vault").font(.headline)
-                Text(model.subject).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            }
-            if model.accounts.count > 1, case .list = model.request {
-                Picker("Workspace", selection: $model.workspace) {
-                    ForEach(model.accounts, id: \.workspace) { Text($0.name).tag(Optional($0.workspace)) }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "lock.shield.fill")
+                    .font(.system(size: 26))
+                    .foregroundStyle(.tint)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Fill from Vault").font(.headline)
+                    Text(model.subject).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
-                .labelsHidden()
-                .frame(width: 260)
-                .disabled(busy)
-            } else if let account = model.account {
-                Text(account.name).font(.subheadline.weight(.medium))
+                Spacer(minLength: 8)
+                if model.accounts.count > 1, case .list = model.request {
+                    Picker("Workspace", selection: $model.workspace) {
+                        ForEach(model.accounts, id: \.workspace) { Text($0.name).tag(Optional($0.workspace)) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .disabled(busy)
+                } else if let account = model.account {
+                    Text(account.name).font(.caption.weight(.medium)).lineLimit(1)
+                }
             }
             if model.account != nil {
                 SecureField("Master password", text: $password)
                     .textFieldStyle(.roundedBorder)
-                    .frame(width: 260)
                     .focused($focused)
                     .disabled(busy)
                     .onSubmit(unlock)
             }
             if let problem = model.problem {
                 Text(problem)
-                    .font(.callout)
+                    .font(.caption)
                     .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 340)
+                    .lineLimit(2)
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                if busy { ProgressView().controlSize(.small) }
+                Spacer()
                 Button("Cancel") { model.cancel() }
                     .keyboardShortcut(.cancelAction)
                 if model.account?.touchId == true {
@@ -73,10 +75,9 @@ struct UnlockSheet: View {
                         .keyboardShortcut(.defaultAction)
                         .disabled(password.isEmpty || busy)
                 }
-                if busy { ProgressView().controlSize(.small) }
             }
         }
-        .padding(24)
+        .padding(16)
         .onAppear { focused = true }
     }
 
@@ -108,7 +109,7 @@ struct PickerSheet: View {
                     systemImage: "magnifyingglass",
                     description: Text(model.want == .code ? "No login here has a one-time password." : "Search by title, username or website.")
                 )
-                .frame(height: 240)
+                .frame(minHeight: 80, maxHeight: .infinity)
             } else {
                 List(selection: $model.chosen) {
                     if !suggested.isEmpty {
@@ -120,7 +121,7 @@ struct PickerSheet: View {
                 }
                 .listStyle(.inset)
                 .contextMenu(forSelectionType: String.self, menu: { _ in }, primaryAction: { ids in model.fill(ids.first) })
-                .frame(height: 240)
+                .frame(minHeight: 80, maxHeight: .infinity)
             }
             Divider()
             HStack {
