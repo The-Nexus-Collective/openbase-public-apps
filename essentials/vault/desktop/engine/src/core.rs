@@ -19,7 +19,7 @@ use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
 use crate::history::{Removed, Version};
 use crate::importer::{ImportAct, Importer};
-use crate::item::{Contents, Kind};
+use crate::item::{Contents, Field as ItemField, Kind, Section};
 use crate::local::Local;
 use crate::matching;
 use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
@@ -176,13 +176,16 @@ pub(crate) fn draft(contents: &Contents) -> Draft {
         sections: contents
             .sections
             .iter()
-            .map(|section| SectionDraft {
+            .zip(0u32..)
+            .map(|(section, s)| SectionDraft {
                 title: section.title.clone(),
                 fields: section
                     .fields
                     .iter()
-                    .map(|f| FieldDraft { label: f.label.clone(), value: f.value.clone(), concealed: f.concealed })
+                    .zip(0u32..)
+                    .map(|(f, i)| FieldDraft { label: f.label.clone(), value: f.value.clone(), concealed: f.concealed, origin: Some(i) })
                     .collect(),
+                origin: Some(s),
             })
             .collect(),
         notes: contents.notes.clone(),
@@ -207,11 +210,28 @@ pub(crate) fn apply(draft: Draft, contents: &mut Contents) {
     for (link, edited) in contents.urls.iter_mut().zip(draft.urls) {
         link.url = edited.url;
     }
-    for (section, edited) in contents.sections.iter_mut().zip(draft.sections) {
-        for (field, edited) in section.fields.iter_mut().zip(edited.fields) {
-            field.value = edited.value;
-        }
-    }
+    contents.sections = sections(std::mem::take(&mut contents.sections), draft.sections);
+}
+
+fn sections(before: Vec<Section>, edited: Vec<SectionDraft>) -> Vec<Section> {
+    let mut before: Vec<Option<Section>> = before.into_iter().map(Some).collect();
+    edited
+        .into_iter()
+        .filter_map(|edited| {
+            let old = edited.origin.and_then(|i| before.get_mut(i as usize)).and_then(Option::take);
+            let (extra, mut old_fields) = old.map_or_else(|| (Map::new(), Vec::new()), |s| (s.extra, s.fields.into_iter().map(Some).collect()));
+            let fields: Vec<ItemField> = edited
+                .fields
+                .into_iter()
+                .filter(|f| !(f.label.trim().is_empty() && f.value.is_empty()))
+                .map(|f| {
+                    let extra = f.origin.and_then(|i| old_fields.get_mut(i as usize)).and_then(Option::take).map_or_else(Map::new, |old| old.extra);
+                    ItemField { label: f.label.trim().into(), value: f.value, concealed: f.concealed, extra }
+                })
+                .collect();
+            (!fields.is_empty()).then(|| Section { title: edited.title.trim().into(), fields, extra })
+        })
+        .collect()
 }
 
 fn read_only(supported: bool, vault: Option<&VaultView>) -> Option<String> {

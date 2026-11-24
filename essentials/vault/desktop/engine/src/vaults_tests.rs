@@ -4,7 +4,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use crate::backend::{GrantRecord, ItemRecord, VaultRecord};
-use crate::bridge::{Field, ItemKind};
+use crate::bridge::{Field, FieldDraft, ItemKind, SectionDraft};
 use crate::core::{apply, blank, draft, item_view};
 use crate::crypto::{Ciphertext, Error, GrantContext, Identity, ItemContext, VaultKey, random_uuid};
 use crate::device::{Access, Device, DeviceStore, Scope, Slot};
@@ -484,6 +484,59 @@ fn a_draft_edits_known_fields_and_keeps_everything_else() {
             "type": "", "urls": [], "totp": "", "tags": [], "sections": []
         })
     );
+}
+
+#[test]
+fn a_draft_adds_moves_renames_and_removes_fields_and_sections() {
+    let mut contents = blank();
+    let mut start = draft(&contents);
+    start.sections = vec![SectionDraft {
+        title: "Card".into(),
+        fields: vec![
+            FieldDraft { label: "PIN".into(), value: "1234".into(), concealed: true, origin: None },
+            FieldDraft { label: "Bank".into(), value: "Example".into(), concealed: false, origin: None },
+        ],
+        origin: None,
+    }];
+    apply(start, &mut contents);
+    contents.sections[0].fields[0].extra.insert("kind".into(), json!("pin"));
+    contents.sections[0].extra.insert("collapsed".into(), json!(true));
+
+    let mut edited = draft(&contents);
+    edited.sections[0].fields.swap(0, 1);
+    edited.sections[0].fields[1].label = " Card PIN ".into();
+    edited.sections[0].fields[0].concealed = true;
+    edited.sections[0].fields.push(FieldDraft { label: "Expiry".into(), value: "12/29".into(), concealed: false, origin: None });
+    edited.sections[0].fields.push(FieldDraft { label: " ".into(), value: String::new(), concealed: false, origin: None });
+    edited.sections.insert(
+        0,
+        SectionDraft {
+            title: " Server ".into(),
+            fields: vec![FieldDraft { label: "Host".into(), value: "db.example".into(), concealed: false, origin: None }],
+            origin: None,
+        },
+    );
+    edited.sections.push(SectionDraft { title: "Empty".into(), fields: Vec::new(), origin: None });
+    apply(edited, &mut contents);
+
+    let saved = serde_json::to_value(&contents).unwrap();
+    assert_eq!(
+        saved["sections"],
+        json!([
+            { "title": "Server", "fields": [{ "label": "Host", "value": "db.example", "concealed": false }] },
+            { "title": "Card", "collapsed": true, "fields": [
+                { "label": "Bank", "value": "Example", "concealed": true },
+                { "label": "Card PIN", "value": "1234", "concealed": true, "kind": "pin" },
+                { "label": "Expiry", "value": "12/29", "concealed": false }
+            ] }
+        ])
+    );
+
+    let mut emptied = draft(&contents);
+    emptied.sections.remove(1);
+    emptied.sections[0].fields.clear();
+    apply(emptied, &mut contents);
+    assert!(contents.sections.is_empty());
 }
 
 #[test]

@@ -90,16 +90,45 @@ struct ItemEditor: View {
                     }
                 }
                 ForEach(draft.sections.indices, id: \.self) { s in
-                    Section(draft.sections[s].title.isEmpty ? "Details" : draft.sections[s].title) {
-                        ForEach(draft.sections[s].fields.indices, id: \.self) { f in
-                            let label = draft.sections[s].fields[f].label
-                            if draft.sections[s].fields[f].concealed {
-                                SecureField(label, text: $draft.sections[s].fields[f].value)
-                            } else {
-                                TextField(label, text: $draft.sections[s].fields[f].value)
+                    Section {
+                        HStack {
+                            TextField("Section name", text: sectionTitle(s), prompt: Text("Section name"))
+                                .labelsHidden()
+                                .font(.headline)
+                            Menu {
+                                Button("Move Section Up") { moveSection(s, by: -1) }
+                                    .disabled(s == 0)
+                                Button("Move Section Down") { moveSection(s, by: 1) }
+                                    .disabled(s == draft.sections.count - 1)
+                                Divider()
+                                Button("Remove Section", role: .destructive) { removeSection(s) }
+                            } label: {
+                                Label("Section options", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
                             }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
                         }
+                        ForEach(draft.sections[s].fields.indices, id: \.self) { f in
+                            FieldRow(
+                                label: fieldText(s, f, \.label),
+                                value: fieldText(s, f, \.value),
+                                concealed: fieldConcealed(s, f),
+                                first: f == 0,
+                                last: f == draft.sections[s].fields.count - 1,
+                                move: { moveField(s, f, by: $0) },
+                                remove: { removeField(s, f) }
+                            )
+                        }
+                        addFieldMenu { draft.sections[s].fields.append(FieldDraft(label: "", value: "", concealed: $0, origin: nil)) }
                     }
+                }
+                Section {
+                    addFieldMenu(title: "Add Section with Field") { concealed in
+                        draft.sections.append(SectionDraft(title: "", fields: [FieldDraft(label: "", value: "", concealed: concealed, origin: nil)], origin: nil))
+                    }
+                } footer: {
+                    Text("Empty fields and sections without fields are left out when you save.").font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Notes") {
                     TextEditor(text: $draft.notes)
@@ -146,6 +175,61 @@ struct ItemEditor: View {
         }
     }
 
+    private func addFieldMenu(title: String = "Add Field", add: @escaping (Bool) -> Void) -> some View {
+        Menu(title) {
+            Button("Text") { add(false) }
+            Button("Hidden Text") { add(true) }
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+    }
+
+    private func hasField(_ s: Int, _ f: Int) -> Bool {
+        draft.sections.indices.contains(s) && draft.sections[s].fields.indices.contains(f)
+    }
+
+    private func sectionTitle(_ s: Int) -> Binding<String> {
+        Binding(
+            get: { draft.sections.indices.contains(s) ? draft.sections[s].title : "" },
+            set: { if draft.sections.indices.contains(s) { draft.sections[s].title = $0 } }
+        )
+    }
+
+    private func fieldText(_ s: Int, _ f: Int, _ path: WritableKeyPath<FieldDraft, String>) -> Binding<String> {
+        Binding(
+            get: { hasField(s, f) ? draft.sections[s].fields[f][keyPath: path] : "" },
+            set: { if hasField(s, f) { draft.sections[s].fields[f][keyPath: path] = $0 } }
+        )
+    }
+
+    private func fieldConcealed(_ s: Int, _ f: Int) -> Binding<Bool> {
+        Binding(
+            get: { hasField(s, f) && draft.sections[s].fields[f].concealed },
+            set: { if hasField(s, f) { draft.sections[s].fields[f].concealed = $0 } }
+        )
+    }
+
+    private func moveSection(_ s: Int, by step: Int) {
+        let to = s + step
+        guard draft.sections.indices.contains(s), draft.sections.indices.contains(to) else { return }
+        draft.sections.swapAt(s, to)
+    }
+
+    private func removeSection(_ s: Int) {
+        guard draft.sections.indices.contains(s) else { return }
+        draft.sections.remove(at: s)
+    }
+
+    private func moveField(_ s: Int, _ f: Int, by step: Int) {
+        guard hasField(s, f), hasField(s, f + step) else { return }
+        draft.sections[s].fields.swapAt(f, f + step)
+    }
+
+    private func removeField(_ s: Int, _ f: Int) {
+        guard hasField(s, f) else { return }
+        draft.sections[s].fields.remove(at: f)
+    }
+
     private func scan() {
         scanning = true
         scanProblem = nil
@@ -164,6 +248,52 @@ struct ItemEditor: View {
                 scanDenied = true
                 scanProblem = "Vault needs Screen Recording permission to read a QR code. Allow Vault in System Settings › Privacy & Security › Screen & System Audio Recording, then try again."
             }
+        }
+    }
+}
+
+private struct FieldRow: View {
+    @Binding var label: String
+    @Binding var value: String
+    @Binding var concealed: Bool
+    let first: Bool
+    let last: Bool
+    let move: (Int) -> Void
+    let remove: () -> Void
+    @State private var shown = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("Label", text: $label, prompt: Text("Label"))
+                .labelsHidden()
+                .frame(width: 140)
+            Group {
+                if concealed && !shown {
+                    SecureField("Value", text: $value, prompt: Text("Value"))
+                } else {
+                    TextField("Value", text: $value, prompt: Text("Value"))
+                        .font(concealed ? .body.monospaced() : .body)
+                }
+            }
+            .labelsHidden()
+            if concealed {
+                IconButton(symbol: shown ? "eye.slash" : "eye", label: shown ? "Hide value" : "Show value") { shown.toggle() }
+            }
+            Menu {
+                Toggle("Hidden", isOn: $concealed)
+                Divider()
+                Button("Move Up") { move(-1) }
+                    .disabled(first)
+                Button("Move Down") { move(1) }
+                    .disabled(last)
+                Divider()
+                Button("Remove Field", role: .destructive, action: remove)
+            } label: {
+                Label("Field options", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
         }
     }
 }

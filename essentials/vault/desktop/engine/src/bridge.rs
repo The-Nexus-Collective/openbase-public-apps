@@ -138,12 +138,14 @@ pub struct FieldDraft {
     pub label: String,
     pub value: String,
     pub concealed: bool,
+    pub origin: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SectionDraft {
     pub title: String,
     pub fields: Vec<FieldDraft>,
+    pub origin: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
