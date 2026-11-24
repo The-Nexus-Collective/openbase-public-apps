@@ -93,7 +93,13 @@ final class CredentialIdentities {
             }
             var kept: [any ASCredentialIdentity] = []
             if #available(macOS 14.4, *) {
-                kept = await store.credentialIdentities(forService: nil, credentialIdentityTypes: []).filter { identity in
+                let stored = await store.credentialIdentities(forService: nil, credentialIdentityTypes: [])
+                let readable = stored.filter(Self.hasRecord)
+                if readable.count < stored.count {
+                    let kinds = Set(stored.filter { !Self.hasRecord($0) }.map { String(describing: type(of: $0)) })
+                    Log.error("autofill: skipped \(stored.count - readable.count) stored identities without a record identifier: \(kinds.sorted().joined(separator: ", "))")
+                }
+                kept = readable.filter { identity in
                     guard let workspace = Self.workspace(of: identity.recordIdentifier) else { return false }
                     return fresh[workspace] == nil && !dropping.contains(workspace) && allowed.map { $0.contains(workspace) } ?? true
                 }
@@ -114,6 +120,10 @@ final class CredentialIdentities {
             await previous?.value
             await work()
         }
+    }
+
+    private static func hasRecord(_ identity: any ASCredentialIdentity) -> Bool {
+        (identity as AnyObject).responds(to: NSSelectorFromString("recordIdentifier"))
     }
 
     private static func workspace(of record: String?) -> String? {
