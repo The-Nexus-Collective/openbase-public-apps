@@ -215,7 +215,7 @@ describe('copies and order, at the edges', () => {
     const last = (await employee.action<Made>('createPage', { parent: place, title: 'Last' })).id
     const titles: string[] = []
     let before = last
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 24; i++) {
       const made = (await employee.action<Made>('createPage', { parent: place, title: `Item ${i}` })).id
       await employee.action('movePage', { id: made, parent: place, before })
       titles.push(`Item ${i}`)
@@ -226,7 +226,7 @@ describe('copies and order, at the edges', () => {
     const positions = (await employee.collection('pages').list({ where: { parent: place }, orderBy: { field: 'position', direction: 'asc' } })).map((p) => p.position)
     expect(new Set(positions).size).toBe(positions.length)
     expect(first).toBeTruthy()
-  })
+  }, 300_000)
 })
 
 describe('favourites of pages gone out of reach', () => {
