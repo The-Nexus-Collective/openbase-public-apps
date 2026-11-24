@@ -294,6 +294,9 @@ export const views = defineCollection({
     groupBy: f.string({ maxLength: 20, label: 'Group by', description: 'The property a board groups its cards by.' }),
     shown: f.json<string[]>({ label: 'Shown properties', description: 'The properties the view shows, in order; empty shows all.' }),
     layout: f.json<ViewLayout>({ label: 'Columns', description: 'The order of the columns of a table and their widths in pixels.' }),
+    dateBy: f.string({ maxLength: 20, label: 'Dates from', description: 'The date property a calendar or timeline places its rows by.' }),
+    endBy: f.string({ maxLength: 20, label: 'Ends from', description: 'A second date property a timeline takes the end of a row from; without it the end of the date range.' }),
+    coverBy: f.enum(['page', 'none'], { label: 'Card picture', description: 'What a gallery shows on top of each card: the cover of the row page or nothing.' }),
   },
 })
 

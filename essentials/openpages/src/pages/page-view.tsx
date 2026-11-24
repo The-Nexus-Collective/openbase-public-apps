@@ -38,11 +38,12 @@ import {
 import app from '../../openbase.app'
 import type { CommentsResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
 import type { EditorMessage, EditorProps } from '../canvas/editor'
+import type { InlineDatabase } from '../canvas/blocks'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { onMoveRequest } from '../navigation'
 import { QuickFind } from '../quick-find'
 import { errorText, readableMarkdown, useConfirm } from '../shared'
-import { DatabaseView, RowProperties } from './database-view'
+import { DatabaseView, RowProperties, type DatabaseTabs } from './database-view'
 import { PageReader } from './page-reader'
 
 const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets', 'favorites'] as const
@@ -109,6 +110,12 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const visit = useAction(app, 'visit')
   const move = useAction(app, 'movePage')
   const comments = useReadAction<CommentsResult>(app, 'comments', id ? { page: id } : null, { collections: ['comments'] })
+  const previews = useReadAction<{ databases: InlineDatabase[] }>(app, 'databasePreviews', id ? { page: id } : null, { collections: ['pages', 'cells', 'views'] })
+  const [made, setMade] = useState<{ block: string; database: string; title: string } | null>(null)
+  const [failed, setFailed] = useState<string[]>([])
+  const [dbView, setDbView] = useState<{ page: string; view: string | null }>({ page: id, view: null })
+  const [tabs, setTabs] = useState<DatabaseTabs | null>(null)
+  const openView = dbView.page === id ? dbView.view : null
   const addComment = useAction(app, 'addComment')
   const editComment = useAction(app, 'editComment')
   const removeComment = useAction(app, 'removeComment')
@@ -212,8 +219,11 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       fullWidth: page?.fullWidth ?? false,
       smallText: page?.smallText ?? false,
       locked: page?.locked ?? false,
+      databases: previews.data?.databases ?? [],
+      made,
+      failed,
     }),
-    [nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, page?.fullWidth, page?.smallText, page?.locked],
+    [nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, failed],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
 
@@ -274,6 +284,21 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     else if (message.type === 'iconFile') void run(async () => setLook.run({ id: page.id, iconImage: await placed(message.file) }))
     else if (message.type === 'coverFile') void run(async () => setLook.run({ id: page.id, cover: await placed(message.file) }))
     else if (message.type === 'removeCover') void run(() => setLook.run({ id: page.id, removeCover: true }))
+    else if (message.type === 'openPage') navigate(`/pages/${message.id}`)
+    else if (message.type === 'createDatabase') {
+      const block = message.block
+      setFailed((now) => now.filter((b) => b !== block))
+      void (async () => {
+        try {
+          const created = await createDatabase.run({ parent: page.id, title: t.untitledDatabase })
+          await previews.refresh()
+          setMade({ block, database: created.id, title: t.untitledDatabase })
+        } catch (err) {
+          setFailed((now) => [...now, block])
+          void notify(errorText(err, t))
+        }
+      })()
+    }
     else if (restoring?.at === message.at) {
       setRestoring(null)
       void notify(message.ok ? t.reverted : t.versionFailed)
@@ -571,7 +596,14 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   )
 
   return (
-    <Page width={editing || page.kind === 'database' ? 'full' : undefined} title={title} icon={space ? (data.sharing.private ? 'lock' : 'folder') : page.kind === 'database' ? 'sheet' : 'document'} onRefresh={view.refresh} actions={actions}>
+    <Page
+      width={editing || page.kind === 'database' ? 'full' : undefined}
+      title={title}
+      icon={space ? (data.sharing.private ? 'lock' : 'folder') : page.kind === 'database' ? 'sheet' : 'document'}
+      onRefresh={view.refresh}
+      actions={actions}
+      {...(page.kind === 'database' && tabs ? { views: tabs.views, view: tabs.view, onViewChange: (to: string) => setDbView({ page: page.id, view: to }) } : {})}
+    >
       <QuickFind />
       {data.path.length ? (
         <Breadcrumbs items={[...data.path.map((p) => ({ id: p.id, label: p.title })), { id: page.id, label: title }]} onSelect={(to) => navigate(`/pages/${to}`)} />
@@ -582,7 +614,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       {editing && large ? <Banner tone="danger">{t.tooLarge}</Banner> : null}
       {page.kind === 'row' && active ? <RowProperties page={page.id} run={run} /> : null}
       {page.kind === 'database' && active ? (
-        <DatabaseView database={page.id} run={run} />
+        <DatabaseView database={page.id} run={run} viewId={openView} onViewId={(to) => setDbView({ page: page.id, view: to })} onTabs={setTabs} />
       ) : editing ? (
         <Canvas<EditorProps, EditorMessage>
           entry="editor"

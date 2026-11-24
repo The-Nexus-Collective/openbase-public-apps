@@ -9,7 +9,7 @@ import { BlockNoteView } from '@blocknote/mantine'
 import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
 import type { FileRef } from '@openbase/app-sdk'
 import type { CanvasComponentProps, CanvasDocument } from '@openbase/app-sdk/canvas'
-import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import * as Y from 'yjs'
 import { parseEnvelope, serializeEnvelope } from '../../shared/blocks/envelope'
 import { toMarkdown } from '../../shared/blocks/markdown'
@@ -20,6 +20,7 @@ import { PageHead, type Head, type HeadMessage } from './head'
 import { guardStore } from './guard'
 import { RoomProvider } from './provider'
 import { bindSaving } from './saving'
+import { InlineContext, type InlineDatabase } from './blocks'
 import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
 import { WordsContext, wordsFor, type Words } from './words'
 
@@ -30,9 +31,14 @@ export type EditorProps = {
   fullWidth: boolean
   smallText: boolean
   locked: boolean
+  databases?: InlineDatabase[]
+  made?: { block: string; database: string; title: string } | null
+  failed?: string[]
 }
 export type EditorMessage =
   | HeadMessage
+  | { type: 'createDatabase'; block: string }
+  | { type: 'openPage'; id: string }
   | { type: 'open'; slug: string }
   | { type: 'asset'; file: FileRef }
   | { type: 'missing' }
@@ -169,6 +175,21 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
 
   const words = wordsFor(context.locale)
   const layout = props?.head ? props : null
+  const made = props?.made ?? null
+  useEffect(() => {
+    if (!made) return
+    const target = editor.getBlock(made.block)
+    if (target && target.type === 'database' && !target.props.page) editor.updateBlock(target, { props: { page: made.database, title: made.title } })
+  }, [editor, made?.block, made?.database])
+  const inline = useMemo(
+    () => ({
+      databases: props?.databases ?? [],
+      failed: props?.failed ?? [],
+      open: (id: string) => host.current.emit({ type: 'openPage', id }),
+      retry: (block: string) => host.current.emit({ type: 'createDatabase', block }),
+    }),
+    [props?.databases, props?.failed],
+  )
   const editable = document.writable && !(layout?.locked ?? false)
   const enter = () => {
     const first = (editor.document as { id: string }[])[0]
@@ -178,38 +199,40 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
 
   return (
     <WordsContext.Provider value={words}>
-      <div className={`page${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}`} onClick={follow}>
-        {layout ? (
-          <PageHead
-            head={{ ...layout.head, mayChange: layout.head.mayChange && editable }}
-            files={files}
-            readFile={readFile}
-            saveFile={saveFile}
-            emit={(message) => host.current.emit(message)}
-            onEnter={enter}
-          />
-        ) : null}
-        <BlockNoteView editor={editor} editable={editable} theme={context.theme} emojiPicker={false} slashMenu={false}>
-          <SuggestionMenuController triggerCharacter="/" getItems={async (query) => filterSuggestionItems(slashItems(editor, words), query)} />
-          <SuggestionMenuController
-            triggerCharacter="@"
-            getItems={async (query) =>
-              filterSuggestionItems(
-                (host.current.props?.pages ?? []).map((page) => ({
-                  title: page.title,
-                  onItemClick: () => editor.insertInlineContent([{ type: 'pageMention', props: { slug: page.slug, label: page.title } }, ' ']),
-                })),
-                query,
-              ).slice(0, 20)
-            }
-          />
-        </BlockNoteView>
-      </div>
+      <InlineContext.Provider value={inline}>
+        <div className={`page${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}`} onClick={follow}>
+          {layout ? (
+            <PageHead
+              head={{ ...layout.head, mayChange: layout.head.mayChange && editable }}
+              files={files}
+              readFile={readFile}
+              saveFile={saveFile}
+              emit={(message) => host.current.emit(message)}
+              onEnter={enter}
+            />
+          ) : null}
+          <BlockNoteView editor={editor} editable={editable} theme={context.theme} emojiPicker={false} slashMenu={false}>
+            <SuggestionMenuController triggerCharacter="/" getItems={async (query) => filterSuggestionItems(slashItems(editor, words, (block) => host.current.emit({ type: 'createDatabase', block })), query)} />
+            <SuggestionMenuController
+              triggerCharacter="@"
+              getItems={async (query) =>
+                filterSuggestionItems(
+                  (host.current.props?.pages ?? []).map((page) => ({
+                    title: page.title,
+                    onItemClick: () => editor.insertInlineContent([{ type: 'pageMention', props: { slug: page.slug, label: page.title } }, ' ']),
+                  })),
+                  query,
+                ).slice(0, 20)
+              }
+            />
+          </BlockNoteView>
+        </div>
+      </InlineContext.Provider>
     </WordsContext.Provider>
   )
 }
 
-function slashItems(editor: PageEditor, words: Words) {
+function slashItems(editor: PageEditor, words: Words, createDatabase: (block: string) => void) {
   const own = [
     {
       title: words.callout,
@@ -234,6 +257,17 @@ function slashItems(editor: PageEditor, words: Words) {
       group: words.other,
       icon: <span aria-hidden>🔗</span>,
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'bookmark' }),
+    },
+    {
+      title: words.database,
+      subtext: words.databaseHint,
+      aliases: ['database', 'table', 'db'],
+      group: words.other,
+      icon: <span aria-hidden>▦</span>,
+      onItemClick: () => {
+        const placed = insertOrUpdateBlockForSlashMenu(editor, { type: 'database' })
+        createDatabase(placed.id)
+      },
     },
   ]
   return [...getDefaultReactSlashMenuItems(editor), ...own]

@@ -1035,6 +1035,27 @@
           "type": "json",
           "label": "Columns",
           "description": "The order of the columns of a table and their widths in pixels."
+        },
+        "dateBy": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Dates from",
+          "description": "The date property a calendar or timeline places its rows by."
+        },
+        "endBy": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Ends from",
+          "description": "A second date property a timeline takes the end of a row from; without it the end of the date range."
+        },
+        "coverBy": {
+          "type": "enum",
+          "values": [
+            "page",
+            "none"
+          ],
+          "label": "Card picture",
+          "description": "What a gallery shows on top of each card: the cover of the row page or nothing."
         }
       }
     },
@@ -1278,6 +1299,14 @@
     "deleteView": {
       "effect": "write",
       "description": "Deletes a view of a database; the last one stays."
+    },
+    "databasePreviews": {
+      "effect": "read",
+      "description": "The databases inside a page with their first rows as text, as the editor shows them inline: the ones the page names and its newest twenty; only what the person may read."
+    },
+    "setCells": {
+      "effect": "write",
+      "description": "Sets several property values of one row at once, all or none, e.g. when a row moves in a calendar or timeline."
     }
   },
   "rules": [
@@ -1628,6 +1657,31 @@
         "updateView",
         "deleteView",
         "queryView"
+      ]
+    },
+    {
+      "id": "R50",
+      "text": "A calendar and a timeline place rows by a date property of the database; a timeline ends rows by another date property or by the end of the date range, never by the property it starts by. A view keeps only the date properties its type uses, and when its start property is deleted it takes another date property. Moving an entry sets the row's dates in one setCells, keeping each property's own range.",
+      "enforcedBy": [
+        "createView",
+        "updateView",
+        "deleteProperty",
+        "setCells"
+      ]
+    },
+    {
+      "id": "R51",
+      "text": "A gallery card shows the cover of its row page only to people who may read the row, and a linked row is named only to people who may read it; others see neither.",
+      "enforcedBy": [
+        "queryView"
+      ]
+    },
+    {
+      "id": "R52",
+      "text": "An inline database in a page shows only databases inside that page the reader may read, the ones the page names and its newest twenty, with up to four columns of their first view and their first eight rows; in markdown it is a link to the database page.",
+      "enforcedBy": [
+        "databasePreviews",
+        "pages.content"
       ]
     }
   ],
@@ -2605,6 +2659,72 @@
       "given": "a table view",
       "when": "someone who may change the database saves the order and widths of its columns, with an unknown column and widths out of range",
       "then": "the view keeps the known columns in that order with widths kept between 40 and 1,200 pixels, everyone reading it sees them, and someone who may not read the database changes nothing"
+    },
+    {
+      "id": "S118",
+      "rule": "R50",
+      "covers": [
+        "createView",
+        "updateView",
+        "setCells",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a database with date properties",
+      "when": "someone makes a calendar view, picks another date property and moves an entry",
+      "then": "the calendar takes the first date property unless told otherwise, a number property is refused, the moved row has the new start and end, a move with one bad value changes nothing, and someone who may not read the row moves nothing"
+    },
+    {
+      "id": "S119",
+      "rule": "R50",
+      "covers": [
+        "createView",
+        "updateView",
+        "setCells",
+        "deleteProperty",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a timeline view",
+      "when": "it ends rows by a second date property, both dates move at once, its type changes, and its date properties are deleted",
+      "then": "ending by the property it starts by is refused or cleared, both dates and the end's own range are kept, a calendar or table drops the dates it does not use, and a deleted start property is replaced by another date property"
+    },
+    {
+      "id": "S120",
+      "rule": "R51",
+      "covers": [
+        "createView",
+        "updateView",
+        "queryView",
+        "setPageLook"
+      ],
+      "expect": "allowed",
+      "given": "a row page with a cover",
+      "when": "a colleague reads a gallery view, and then the view shows no pictures",
+      "then": "the colleague gets the cover of the row, and none once the view shows no pictures"
+    },
+    {
+      "id": "S121",
+      "rule": "R51",
+      "covers": [
+        "queryView",
+        "setCell"
+      ],
+      "expect": "refused",
+      "given": "a row linked to a row of a shared database and to a row of a private one",
+      "when": "a colleague reads the view, and the shared row is deleted",
+      "then": "the colleague sees the title of the shared row only, and not once it is deleted"
+    },
+    {
+      "id": "S122",
+      "rule": "R52",
+      "covers": [
+        "databasePreviews"
+      ],
+      "expect": "refused",
+      "given": "a page holding a database, and a private page holding another",
+      "when": "a colleague and someone else read the databases inside them",
+      "then": "the colleague gets the database with its columns and rows as text, and someone who may not read the private page gets nothing"
     }
   ],
   "answers": {},

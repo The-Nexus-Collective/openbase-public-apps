@@ -1,13 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import {
   Banner,
   Board,
   Button,
+  Calendar,
+  Card,
   Dialog,
   EmptyState,
   Filter,
   FilterBar,
+  Grid,
+  Image,
   List,
   ListItem,
   Menu,
@@ -17,7 +21,9 @@ import {
   Select,
   Stack,
   Table,
+  Text,
   TextField,
+  Timeline,
   useNavigate,
   type BoardColumn,
   type FilterValue,
@@ -25,6 +31,8 @@ import {
   type SelectOption,
   type TableColumn,
   type TableRow,
+  type PageView,
+  type TimelineRow,
 } from '@openbase/app-sdk/ui'
 import app, { type DatabaseProperty, type PropertyType, type ViewFilter, type ViewLayout } from '../../openbase.app'
 import type { QueryViewResult, RowResult, TreeResult } from '../../server/index'
@@ -45,7 +53,18 @@ const COLOR_HEX: Record<string, string> = {
 }
 const COLORS = Object.keys(COLOR_HEX)
 const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation']
-const VIEW_ICONS: Record<string, string> = { table: 'grid', board: 'layout', list: 'list', gallery: 'grid', calendar: 'calendar', timeline: 'chart' }
+const VIEW_ICONS: Record<string, string> = { table: 'grid', board: 'layout', list: 'list', gallery: 'image', calendar: 'calendar', timeline: 'chart' }
+type ViewKind = 'table' | 'board' | 'list' | 'gallery' | 'calendar' | 'timeline'
+type Linked = Record<string, { title: string; icon: string | null }>
+const DAY = 86_400_000
+const pad = (n: number) => String(n).padStart(2, '0')
+const dayOf = (iso: string) => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso
+  const d = new Date(iso)
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+const shift = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY)
 const NO_VALUE = '__none'
 
 type Values = Record<string, unknown>
@@ -58,7 +77,11 @@ function optionsOf(p: DatabaseProperty): SelectOption[] {
   return (p.options ?? []).map((o) => ({ value: o.id, label: o.label, color: o.color ? COLOR_HEX[o.color] : undefined }))
 }
 
-function shownText(p: DatabaseProperty, v: unknown, t: Strings): string | string[] | null {
+function linkedTitles(v: unknown, linked: Linked): string[] {
+  return (Array.isArray(v) ? (v as string[]) : []).map((id) => linked[id]).filter((l): l is Linked[string] => !!l).map((l) => (l.icon ? `${l.icon} ${l.title}` : l.title))
+}
+
+function shownText(p: DatabaseProperty, v: unknown, t: Strings, linked: Linked = {}): string | string[] | null {
   if (v === null || v === undefined) return null
   if (p.type === 'select') return (p.options ?? []).find((o) => o.id === v)?.label ?? null
   if (p.type === 'multi') return (v as string[]).map((id) => (p.options ?? []).find((o) => o.id === id)?.label).filter((l): l is string => !!l)
@@ -67,14 +90,17 @@ function shownText(p: DatabaseProperty, v: unknown, t: Strings): string | string
     const d = v as { start: string; end: string | null }
     return d.end ? `${d.start} → ${d.end}` : d.start
   }
-  if (p.type === 'relation') return (v as string[]).length ? fill(t.linkedPages, { n: (v as string[]).length }) : null
+  if (p.type === 'relation') {
+    const titles = linkedTitles(v, linked)
+    return titles.length ? titles : (v as string[]).length ? fill(t.linkedPages, { n: (v as string[]).length }) : null
+  }
   if (p.type === 'number') return typeof v === 'number' ? (p.format === 'percent' ? `${v} %` : p.format === 'euro' ? `€ ${v}` : p.format === 'dollar' ? `$ ${v}` : String(v)) : null
   return v as string | string[]
 }
 
 function column(p: DatabaseProperty, editable: boolean): TableColumn {
   const base: TableColumn = { key: p.id, label: p.name, sortable: p.type !== 'multi' && p.type !== 'person' && p.type !== 'relation' }
-  if (p.type === 'relation') return base
+  if (p.type === 'relation') return { ...base, type: 'tag' }
   if (p.type === 'select' || p.type === 'multi') {
     const editor = { type: p.type === 'select' ? ('select' as const) : ('multi-select' as const), options: optionsOf(p) }
     return editable ? { ...base, editor } : { ...base, type: 'tag', colors: Object.fromEntries((p.options ?? []).filter((o) => o.color).map((o) => [o.label, COLOR_HEX[o.color!]!])) }
@@ -86,19 +112,20 @@ function column(p: DatabaseProperty, editable: boolean): TableColumn {
   return { ...shown, editor: { type: editor as 'text' | 'number' | 'url' | 'date' | 'checkbox' | 'people' } }
 }
 
-function cellOf(p: DatabaseProperty, v: unknown, editable: boolean, t: Strings): string | number | boolean | string[] | null {
-  if (!editable || p.type === 'relation') {
+function cellOf(p: DatabaseProperty, v: unknown, editable: boolean, t: Strings, linked: Linked): string | number | boolean | string[] | null {
+  if (p.type === 'relation') return linkedTitles(v, linked)
+  if (!editable) {
     if (p.type === 'checkbox') return v === true
     if (p.type === 'person') return (v as string[] | null) ?? []
     if (p.type === 'date') return (v as { start: string } | null)?.start ?? null
-    return shownText(p, v, t)
+    return shownText(p, v, t, linked)
   }
   if (p.type === 'date') return (v as { start: string } | null)?.start ?? null
   if (p.type === 'checkbox') return v === true
   return (v as string | number | string[] | null) ?? (p.type === 'multi' || p.type === 'person' ? [] : null)
 }
 
-const NUMBER_FORMATS: Record<string, { style: 'currency'; currency: string }> = { euro: { style: 'currency', currency: 'EUR' }, dollar: { style: 'currency', currency: 'USD' } }
+const NUMBER_FORMATS: Record<string, { style: 'currency' | 'percent'; currency?: string }> = { euro: { style: 'currency', currency: 'EUR' }, dollar: { style: 'currency', currency: 'USD' }, percent: { style: 'percent' } }
 
 function RelationProperty({ p, value, onChange }: { p: DatabaseProperty; value: string[]; onChange: (ids: string[]) => void }) {
   const [search, setSearch] = useState('')
@@ -172,10 +199,12 @@ function filterValue(p: DatabaseProperty, filters: ViewFilter[]): FilterValue | 
   return (mine[0]!.value as FilterValue) ?? undefined
 }
 
-export function DatabaseView({ database, run }: { database: string; run: Run }) {
+export type DatabaseTabs = { views: PageView[]; view: string }
+
+export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { database: string; run: Run; viewId: string | null; onViewId: (id: string | null) => void; onTabs: (tabs: DatabaseTabs | null) => void }) {
   const t = useStrings()
   const navigate = useNavigate()
-  const [viewId, setViewId] = useState<string | null>(null)
+  const setViewId = onViewId
   const [search, setSearch] = useState('')
   const query = useReadAction<QueryViewResult>(app, 'queryView', { database, ...(viewId ? { view: viewId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }, { collections: WATCHED })
   const addRow = useAction<{ id: string }>(app, 'addRow')
@@ -185,18 +214,26 @@ export function DatabaseView({ database, run }: { database: string; run: Run }) 
   const updateView = useAction(app, 'updateView')
   const deleteView = useAction(app, 'deleteView')
   const setCell = useAction(app, 'setCell')
+  const setCells = useAction(app, 'setCells')
   const archive = useAction(app, 'archivePage')
   const [draft, setDraft] = useState<Draft | null>(null)
   const tree = useReadAction<TreeResult>(app, 'tree', draft?.type === 'relation' ? {} : null, { collections: ['pages'] })
   const [newRow, setNewRow] = useState<string | null>(null)
   const [peek, setPeek] = useState<string | null>(null)
   const [moved, setMoved] = useState<{ view: string; layout: ViewLayout } | null>(null)
-  const [naming, setNaming] = useState<{ type: 'table' | 'board' | 'list'; name: string } | null>(null)
+  const [naming, setNaming] = useState<{ type: ViewKind; name: string } | null>(null)
 
   const data = query.data
+  const tabsKey = data ? `${data.view.id}|${data.views.map((v) => `${v.id}:${v.name}:${v.type}`).join(',')}` : ''
+  useEffect(() => {
+    if (!data) return
+    onTabs(data.views.length ? { views: data.views.map((v) => ({ value: v.id, label: v.name, icon: VIEW_ICONS[v.type] as PageView['icon'] })), view: data.view.id } : null)
+  }, [tabsKey])
+  useEffect(() => () => onTabs(null), [])
   if (query.error) return <Banner tone="danger">{errorText(query.error, t)}</Banner>
   if (!data) return null
   const { properties, view, rows, groups } = data
+  const linked: Linked = data.linked ?? {}
   const writable = data.database.writable
   const refresh = () => query.refresh()
   const act = (call: () => Promise<unknown>, done?: string) => run(async () => {
@@ -240,7 +277,7 @@ export function DatabaseView({ database, run }: { database: string; run: Run }) 
   const tableRows: TableRow[] = rows.map((r) => ({
     id: r.id,
     title: r.icon ? `${r.icon} ${r.title}` : r.title,
-    ...Object.fromEntries(shown.map((p) => [p.id, cellOf(p, (r.values as Values)[p.id], writable, t)])),
+    ...Object.fromEntries(shown.map((p) => [p.id, cellOf(p, (r.values as Values)[p.id], writable, t, linked)])),
   }))
   const layout = moved?.view === view.id ? moved.layout : view.layout
   const placed = [{ key: 'title', label: t.title, sortable: true } as TableColumn, ...shown.map((p) => column(p, writable))]
@@ -262,6 +299,9 @@ export function DatabaseView({ database, run }: { database: string; run: Run }) 
     { id: 'new-table', label: t.newTableView, icon: 'grid' },
     { id: 'new-board', label: t.newBoardView, icon: 'layout' },
     { id: 'new-list', label: t.newListView, icon: 'list' },
+    { id: 'new-gallery', label: t.newGalleryView, icon: 'image' },
+    { id: 'new-calendar', label: t.newCalendarView, icon: 'calendar' },
+    { id: 'new-timeline', label: t.newTimelineView, icon: 'chart' },
     ...(data.views.length > 1 && view.id ? [{ id: 'delete-view', label: t.deleteView, icon: 'trash', tone: 'danger' as const }] : []),
   ]
   const propertyMenu: MenuEntry[] = properties.map((p) => ({ id: `delete:${p.id}`, label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }))
@@ -270,6 +310,9 @@ export function DatabaseView({ database, run }: { database: string; run: Run }) 
     if (id === 'new-table') setNaming({ type: 'table', name: t.viewTable })
     if (id === 'new-board') setNaming({ type: 'board', name: t.viewBoard })
     if (id === 'new-list') setNaming({ type: 'list', name: t.viewList })
+    if (id === 'new-gallery') setNaming({ type: 'gallery', name: t.viewGallery })
+    if (id === 'new-calendar') setNaming({ type: 'calendar', name: t.viewCalendar })
+    if (id === 'new-timeline') setNaming({ type: 'timeline', name: t.viewTimeline })
     if (id === 'delete-view') void act(() => deleteView.run({ view: view.id }).then(() => setViewId(null)))
   }
 
@@ -297,7 +340,7 @@ export function DatabaseView({ database, run }: { database: string; run: Run }) 
     title: groupLabel(g),
     cards: g.rows.map((r) => {
       const tags = shown.filter((p) => p.id !== view.groupBy && (p.type === 'select' || p.type === 'multi')).flatMap((p) => {
-        const text = shownText(p, (r.values as Values)[p.id], t)
+        const text = shownText(p, (r.values as Values)[p.id], t, linked)
         return (Array.isArray(text) ? text : text ? [text] : []).map((label) => ({ label, color: COLOR_HEX[(p.options ?? []).find((o) => o.label === label)?.color ?? ''] }))
       })
       const person = shown.find((p) => p.type === 'person' && p.id !== view.groupBy)
@@ -312,17 +355,52 @@ export function DatabaseView({ database, run }: { database: string; run: Run }) 
     }),
   }))
 
+  const dates = properties.filter((p) => p.type === 'date')
+  const dateProp = view.dateBy ? dates.find((p) => p.id === view.dateBy) : undefined
+  const endProp = view.endBy ? dates.find((p) => p.id === view.endBy) : undefined
+  const startOf = (r: (typeof rows)[number]) => (dateProp ? ((r.values as Values)[dateProp.id] as { start: string; end: string | null } | null) : null)
+  const endOf = (r: (typeof rows)[number]): string | null => {
+    if (endProp) return ((r.values as Values)[endProp.id] as { start: string } | null)?.start ?? null
+    return startOf(r)?.end ?? null
+  }
+  type Range = { start: string; end: string | null } | null
+  const rangeOf = (r: (typeof rows)[number], p: DatabaseProperty): Range => (r.values as Values)[p.id] as Range
+  const shifted = (before: Range, start: string): Record<string, string | null> => ({ value: start, end: before?.end ? shift(before.end, daysBetween(before.start, start)) : null })
+  const reschedule = (rowId: string, start: string, end: string | null) => {
+    const row = rows.find((r) => r.id === rowId)
+    if (!dateProp || !row) return
+    const values: Record<string, unknown> = {}
+    const put = (p: DatabaseProperty, v: Record<string, string | null>) => {
+      values[p.id] = v.value
+      values[`${p.id}:end`] = v.end
+    }
+    if (endProp) {
+      put(dateProp, shifted(rangeOf(row, dateProp), start))
+      if (end) put(endProp, shifted(rangeOf(row, endProp), end))
+    } else {
+      const before = rangeOf(row, dateProp)
+      put(dateProp, { value: start, end: end && (end > start || before?.end) ? end : null })
+    }
+    void act(() => setCells.run({ row: rowId, values }))
+  }
+  const events = rows.flatMap((r) => {
+    const d = startOf(r)
+    if (!d?.start) return []
+    const end = endOf(r)
+    return [{ id: r.id, title: r.icon ? `${r.icon} ${r.title}` : r.title, start: d.start, ...(end && end >= d.start ? { end } : {}), allDay: true }]
+  })
+  const timelineRows: TimelineRow[] = rows.map((r) => {
+    const d = startOf(r)
+    const end = endOf(r)
+    return { id: r.id, title: r.icon ? `${r.icon} ${r.title}` : r.title, ...(d?.start ? { start: d.start, end: end && end >= d.start ? end : d.start } : {}) }
+  })
+  const cardProps = shown.filter((p) => p.type !== 'relation').slice(0, 3)
+
   const filterable = properties.filter((p) => p.type === 'select' || p.type === 'multi' || p.type === 'person' || p.type === 'checkbox' || p.type === 'date')
 
   return (
     <Stack>
       <Stack direction="horizontal">
-        <Select
-          label={t.view}
-          value={view.id || undefined}
-          options={data.views.map((v) => ({ value: v.id, label: v.name, icon: VIEW_ICONS[v.type] }))}
-          onChange={(id) => setViewId(id)}
-        />
         {writable ? <Menu label={t.views} icon="layout" items={viewMenu} onSelect={onViewMenu} /> : null}
         {writable ? (
           <Button icon="add" onPress={() => setDraft({ name: '', type: 'text', options: '', relation: '' })}>
@@ -357,6 +435,28 @@ export function DatabaseView({ database, run }: { database: string; run: Run }) 
           : null}
       </FilterBar>
 
+      {writable && (view.type === 'calendar' || view.type === 'timeline') && dates.length ? (
+        <Stack direction="horizontal">
+          <Select label={t.datesFrom} value={view.dateBy ?? undefined} options={dates.filter((p) => p.id !== view.endBy).map((p) => ({ value: p.id, label: p.name }))} onChange={(dateBy) => changeView({ dateBy })} />
+          {view.type === 'timeline' ? (
+            <Select
+              label={t.endsFrom}
+              value={view.endBy ?? ''}
+              options={[{ value: '', label: t.endOfRange }, ...dates.filter((p) => p.id !== view.dateBy).map((p) => ({ value: p.id, label: p.name }))]}
+              onChange={(endBy) => changeView(endBy ? { endBy } : { clearEnd: true })}
+            />
+          ) : null}
+        </Stack>
+      ) : null}
+      {writable && view.type === 'gallery' ? (
+        <Select
+          label={t.cardPicture}
+          value={view.coverBy}
+          options={[{ value: 'page', label: t.cardPictureCover }, { value: 'none', label: t.cardPictureNone }]}
+          onChange={(coverBy) => changeView({ coverBy })}
+        />
+      ) : null}
+
       {data.truncated ? <Banner tone="warning">{t.rowsTruncated}</Banner> : null}
 
       {view.type === 'board' ? (
@@ -374,6 +474,67 @@ export function DatabaseView({ database, run }: { database: string; run: Run }) 
           />
         ) : (
           <EmptyState icon="layout" title={t.boardNeedsGroup} description={t.boardNeedsGroupHint} />
+        )
+      ) : view.type === 'calendar' ? (
+        dateProp ? (
+          <Calendar
+            label={view.name}
+            view="month"
+            events={events}
+            editable={writable}
+            onSelect={(id) => setPeek(id)}
+            onMove={({ id, start }) => {
+              const row = rows.find((r) => r.id === id)
+              const before = row ? startOf(row) : null
+              const from = dayOf(start)
+              const end = row ? endOf(row) : null
+              reschedule(id, from, before?.start && end ? shift(end, daysBetween(before.start, from)) : null)
+            }}
+            onCreate={writable ? ({ start }) => void act(() => addRow.run({ database, title: t.untitled, values: { [dateProp.id]: dayOf(start) } })) : undefined}
+          />
+        ) : (
+          <EmptyState icon="calendar" title={t.needsDate} description={t.needsDateHint} />
+        )
+      ) : view.type === 'timeline' ? (
+        dateProp ? (
+          <Timeline
+            label={view.name}
+            rows={timelineRows}
+            editable={writable}
+            onRowPress={(id) => setPeek(id)}
+            onMove={({ id, start, end }) => reschedule(id, dayOf(start), end ? dayOf(end) : null)}
+          />
+        ) : (
+          <EmptyState icon="chart" title={t.needsDate} description={t.needsDateHint} />
+        )
+      ) : view.type === 'gallery' ? (
+        rows.length ? (
+          <Grid columns={3}>
+            {rows.map((r) => {
+              const cover = data.covers?.[r.id]
+              return (
+                <Card key={r.id} padding="none" label={r.title} onPress={() => setPeek(r.id)}>
+                  {cover ? <Image file={cover} alt="" fit="cover" aspect="video" /> : null}
+                  <Stack gap="xs">
+                    <Text weight="medium" truncate>
+                      {r.icon ? `${r.icon} ${r.title}` : r.title || t.untitled}
+                    </Text>
+                    {cardProps.map((p) => {
+                      const text = shownText(p, (r.values as Values)[p.id], t, linked)
+                      const said = Array.isArray(text) ? text.join(', ') : text
+                      return said ? (
+                        <Text key={p.id} tone="muted" size="sm" truncate>
+                          {said}
+                        </Text>
+                      ) : null
+                    })}
+                  </Stack>
+                </Card>
+              )
+            })}
+          </Grid>
+        ) : (
+          <EmptyState icon="image" title={t.noRows} />
         )
       ) : view.type === 'list' ? (
         rows.length ? (

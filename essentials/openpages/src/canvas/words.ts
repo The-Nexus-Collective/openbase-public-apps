@@ -21,6 +21,15 @@ const en = {
   pasteLink: 'Paste a link and press Enter',
   bookmarkTitle: 'Title',
   other: 'Other',
+  database: 'Database – inline',
+  databaseHint: 'A table of pages with properties, shown in this page',
+  openDatabase: 'Open',
+  creatingDatabase: 'Making the database…',
+  databaseFailed: 'The database could not be made.',
+  tryAgain: 'Try again',
+  databaseGone: 'This database was deleted or is not shared with you.',
+  noRows: 'No rows yet',
+  moreRows: '{n} more',
 }
 
 export type Words = typeof en
@@ -46,6 +55,15 @@ const de: Words = {
   pasteLink: 'Link einfügen und Enter drücken',
   bookmarkTitle: 'Titel',
   other: 'Sonstige',
+  database: 'Datenbank – eingebettet',
+  databaseHint: 'Eine Tabelle aus Seiten mit Eigenschaften, in dieser Seite',
+  openDatabase: 'Öffnen',
+  creatingDatabase: 'Datenbank wird angelegt…',
+  databaseFailed: 'Die Datenbank konnte nicht angelegt werden.',
+  tryAgain: 'Erneut versuchen',
+  databaseGone: 'Diese Datenbank wurde gelöscht oder ist nicht mit dir geteilt.',
+  noRows: 'Noch keine Zeilen',
+  moreRows: '{n} weitere',
 }
 
 const nb: Words = {
@@ -69,6 +87,15 @@ const nb: Words = {
   pasteLink: 'Lim inn en lenke og trykk Enter',
   bookmarkTitle: 'Tittel',
   other: 'Annet',
+  database: 'Database – innebygd',
+  databaseHint: 'En tabell av sider med egenskaper, vist på denne siden',
+  openDatabase: 'Åpne',
+  creatingDatabase: 'Lager databasen…',
+  databaseFailed: 'Databasen kunne ikke lages.',
+  tryAgain: 'Prøv igjen',
+  databaseGone: 'Denne databasen er slettet eller ikke delt med deg.',
+  noRows: 'Ingen rader ennå',
+  moreRows: '{n} til',
 }
 
 const pl: Words = {
@@ -92,6 +119,15 @@ const pl: Words = {
   pasteLink: 'Wklej link i naciśnij Enter',
   bookmarkTitle: 'Tytuł',
   other: 'Inne',
+  database: 'Baza danych – w stronie',
+  databaseHint: 'Tabela stron z właściwościami, pokazana na tej stronie',
+  openDatabase: 'Otwórz',
+  creatingDatabase: 'Tworzenie bazy danych…',
+  databaseFailed: 'Nie udało się utworzyć bazy danych.',
+  tryAgain: 'Spróbuj ponownie',
+  databaseGone: 'Ta baza danych została usunięta albo nie jest Ci udostępniona.',
+  noRows: 'Brak wierszy',
+  moreRows: 'jeszcze {n}',
 }
 
 const TABLE: Record<string, Words> = { en, de, nb, no: nb, pl }

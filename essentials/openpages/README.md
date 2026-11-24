@@ -22,7 +22,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `visits` | When a person last opened a page, for their recent pages | that person only |
 | `cells` | One row of a database: its title, icon, status and position (kept in step with the row page) and its property values in typed slots | whoever reads the row, and share-link readers of a shared database (no people) |
 | `relationCells` | The relations of one row of a database, kept apart so share links never reach them | whoever reads the row |
-| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`) | whoever reads the database |
+| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`) | whoever reads the database |
 
 Pages change only through actions; nobody writes records directly. The one
 thing a client writes itself is a new file in `pages.content`, which the
@@ -185,8 +185,25 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   deleted meanwhile, or whose slot is being emptied, is taken out again.
   Emptying a slot runs in bounded batches and carries on with the next
   property of that type added; until then that slot stays taken.
-- Gallery, calendar and timeline views, inline databases, formulas, rollups
-  and editing relations on screen come later.
+- A calendar places rows by a date property (`dateBy`, the first date
+  property unless set); a timeline also ends them by a second date property
+  (`endBy`) or by the end of the date range, never by the property it starts
+  by. A view keeps only the date properties its type uses; when its start
+  property is deleted it takes another date property. Moving an entry or a
+  bar sets the row's dates in one `setCells`, keeping how many days it spans
+  and each property's own range; days are taken in the person's time zone.
+- A gallery shows the cover of each row page on its card (`coverBy: 'page'`)
+  to people who may read the row. Linked rows are named by their titles only
+  to people who may read them; `queryView` returns those titles (`linked`)
+  and the gallery covers (`covers`).
+- An inline database is a `database` block in a page naming a database
+  inside that page. `/Database – inline` makes the database and the block;
+  the canvas shows its first rows read-only from `databasePreviews` (the
+  databases the page names and its newest twenty, only what the reader may
+  read) with Open. If making the database fails, the block offers to try
+  again. In markdown it is
+  `[Title](/pages/<id> "database")`.
+- Formulas, rollups and editing relations in a table cell come later.
 
 ### Screens
 
@@ -205,8 +222,10 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   menu with full width, small text, lock, new page inside, duplicate, move
   to, copy link, export as Markdown, bring in a file, details and delete.
   Comments, History and Details open as panels beside the page.
-- A database page shows its views (table, board, list) with filters, search
-  and sorting. In a table, whoever may change the database edits values in
+- A database page shows its views (table, board, list, gallery, calendar,
+  timeline) as tabs in the page header, with filters, search and sorting.
+  A calendar adds a row on the day clicked, and entries and timeline bars
+  are dragged to new dates. In a table, whoever may change the database edits values in
   place (SDK 1.57.0), and columns are resized and moved; the view keeps their
   order and widths. The title column opens the row beside the view with its
   properties, and the row opens as a page with its properties above what it
@@ -262,11 +281,13 @@ Every action is a described contract, so the assistant can do what the screens d
 | `deleteProperty` | write | Deletes a property with its values and takes it out of every view. |
 | `addRow` | write | A row page with property values. |
 | `setCell` | write | One property value of a row, checked against its type. |
+| `setCells` | write | Several values of one row at once, all or none. |
 | `row` | read | A row's properties and values, and its database. |
 | `queryView` | read | The rows of a database through a view, filtered, sorted and grouped. |
 | `createView` | write | A view of a database. |
 | `updateView` | write | Changes a view. |
 | `deleteView` | write | Deletes a view; the last one stays. |
+| `databasePreviews` | read | The databases inside a page with their first rows as text, for inline databases. |
 
 The `pageChanged` and `extract` triggers run as the app.
 

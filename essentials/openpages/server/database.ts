@@ -1,5 +1,5 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import type { RecordOf } from '@openbase/app-sdk'
+import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import { SLOTS, type ViewLayout, type cells, type relationCells, type DatabaseProperty, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
 import { archivePage, canWrite, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, type Ctx, type PageState } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
@@ -213,12 +213,16 @@ export async function deleteProperty(ctx: Ctx, input: { database: string; proper
     const gone = property(schema, input.property)
     return { schema: { properties: schema.properties.filter((p) => p.id !== gone.id), clearing: [...(schema.clearing ?? []), gone.slot] }, result: gone }
   })
+  const left = (await databaseById(ctx, input.database)).schema.properties
   for (const view of await ctx.db.collection('views').list({ where: { database: input.database }, limit: 100 })) {
     const filters = (view.query?.filters ?? []).filter((f) => f.property !== gone.id)
     const sorts = (view.query?.sorts ?? []).filter((s) => s.property !== gone.id)
     const shown = (view.shown ?? []).filter((s) => s !== gone.id)
     const groupBy = view.groupBy === gone.id ? null : (view.groupBy ?? null)
-    await ctx.db.collection('views').update(view.id, { query: { filters, sorts }, shown, groupBy })
+    const keptEnd = view.endBy === gone.id ? null : (view.endBy ?? null)
+    const dateBy = view.dateBy !== gone.id ? (view.dateBy ?? null) : (left.find((p) => p.type === 'date' && p.id !== keptEnd)?.id ?? null)
+    const endBy = dateBy === null ? null : keptEnd
+    await ctx.db.collection('views').update(view.id, { query: { filters, sorts }, shown, groupBy, dateBy, endBy })
   }
   await finishClearing(ctx, input.database, [gone.slot])
   return { deleted: gone.id }
@@ -386,6 +390,22 @@ export async function setCell(ctx: Ctx, input: { row: string; property: string; 
   return valuesOf(now, cell ?? null, rel ?? null)
 }
 
+export async function setCells(ctx: Ctx, input: { row: string; values: Record<string, unknown> }): Promise<RowValues> {
+  const row = await rowById(ctx, input.row)
+  if (row.status !== 'active') throw refused('page_archived', 'The row is deleted')
+  await requireChange(ctx, row)
+  requireUnlocked(row)
+  const { page: db, schema } = await databaseById(ctx, row.parent!)
+  requireUnlocked(db)
+  const written = await valuesPatch(ctx, schema, input.values)
+  if (Object.keys(written.cells).length) await ctx.db.collection('cells').update((await cellOf(ctx, row)).id, written.cells as never)
+  if (Object.keys(written.relations).length) await ctx.db.collection('relationCells').update((await relationsOf(ctx, row)).id, written.relations as never)
+  const now = await keepOwned(ctx, db.id, row.id, written.owners)
+  const [cell] = await ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 })
+  const [rel] = await ctx.db.collection('relationCells').list({ where: { page: row.id }, limit: 1 })
+  return valuesOf(now, cell ?? null, rel ?? null)
+}
+
 export type CellValue = string | number | boolean | string[] | { start: string; end: string | null } | null
 export type RowValues = Record<string, CellValue>
 
@@ -542,7 +562,20 @@ export function cleanSorts(schema: DatabaseSchema, raw: unknown): ViewSort[] {
   })
 }
 
-export type ViewState = { id: string; name: string; type: ViewType; position: number; filters: ViewFilter[]; sorts: ViewSort[]; groupBy: string | null; shown: string[]; layout: ViewLayout }
+export type ViewState = {
+  id: string
+  name: string
+  type: ViewType
+  position: number
+  filters: ViewFilter[]
+  sorts: ViewSort[]
+  groupBy: string | null
+  shown: string[]
+  layout: ViewLayout
+  dateBy: string | null
+  endBy: string | null
+  coverBy: 'page' | 'none'
+}
 
 const viewState = (v: ViewRecord): ViewState => ({
   id: v.id,
@@ -554,6 +587,9 @@ const viewState = (v: ViewRecord): ViewState => ({
   groupBy: v.groupBy ?? null,
   shown: v.shown ?? [],
   layout: { order: v.layout?.order ?? [], sizes: v.layout?.sizes ?? {} },
+  dateBy: v.dateBy ?? null,
+  endBy: v.endBy ?? null,
+  coverBy: v.coverBy ?? 'page',
 })
 
 export async function viewsOf(ctx: Ctx, database: string): Promise<ViewState[]> {
@@ -566,7 +602,18 @@ async function viewById(ctx: Ctx, id: string): Promise<ViewRecord> {
   return v
 }
 
-type ViewInput = { name?: string | null; type?: ViewType | null; filters?: unknown; sorts?: unknown; groupBy?: string | null; shown?: unknown; layout?: unknown }
+type ViewInput = {
+  name?: string | null
+  type?: ViewType | null
+  filters?: unknown
+  sorts?: unknown
+  groupBy?: string | null
+  shown?: unknown
+  layout?: unknown
+  dateBy?: string | null
+  endBy?: string | null
+  coverBy?: 'page' | 'none' | null
+}
 const COLUMN_MIN = 40
 const COLUMN_MAX = 1_200
 
@@ -581,7 +628,15 @@ function cleanLayout(schema: DatabaseSchema, raw: unknown): ViewLayout {
   return { order, sizes }
 }
 
-type ViewPatch = Partial<Omit<ViewRecord, 'groupBy'>> & { groupBy?: string | null }
+type ViewPatch = Partial<Omit<ViewRecord, 'groupBy' | 'dateBy' | 'endBy'>> & { groupBy?: string | null; dateBy?: string | null; endBy?: string | null }
+
+const DATED: ViewType[] = ['calendar', 'timeline']
+
+function dateProperty(schema: DatabaseSchema, id: string): DatabaseProperty {
+  const prop = property(schema, id)
+  if (prop.type !== 'date') throw invalid(`A calendar or timeline places rows by a date property`, [prop.id])
+  return prop
+}
 
 function viewPatch(schema: DatabaseSchema, input: ViewInput, type: ViewType, before: ViewRecord | null = null): ViewPatch {
   const patch: ViewPatch = {}
@@ -606,6 +661,21 @@ function viewPatch(schema: DatabaseSchema, input: ViewInput, type: ViewType, bef
     const first = schema.properties.find((p) => GROUPABLE.includes(p.type))
     if (first) patch.groupBy = first.id
   }
+  if (input.dateBy !== undefined) patch.dateBy = input.dateBy ? dateProperty(schema, input.dateBy).id : null
+  if (input.endBy !== undefined) patch.endBy = input.endBy ? dateProperty(schema, input.endBy).id : null
+  if (DATED.includes(type) && input.dateBy === undefined && !before?.dateBy) {
+    const first = schema.properties.find((p) => p.type === 'date' && p.id !== (patch.endBy ?? before?.endBy))
+    if (first) patch.dateBy = first.id
+  }
+  const start = patch.dateBy !== undefined ? patch.dateBy : (before?.dateBy ?? null)
+  const end = patch.endBy !== undefined ? patch.endBy : (before?.endBy ?? null)
+  if (end && end === start) {
+    if (input.endBy) throw invalid('A timeline ends by another date property than it starts by', [end])
+    patch.endBy = null
+  }
+  if (type !== 'timeline' && end) patch.endBy = null
+  if (!DATED.includes(type) && start) patch.dateBy = null
+  if (input.coverBy) patch.coverBy = input.coverBy
   return patch
 }
 
@@ -640,7 +710,33 @@ export type QueriedView = {
   view: ViewState
   rows: ViewRow[]
   groups: ViewGroup[] | null
+  linked: Record<string, { title: string; icon: string | null }>
+  covers: Record<string, FileRef>
   truncated: boolean
+}
+
+const LINKED_MAX = 300
+const COVERS_MAX = 200
+
+async function linkedTitles(ctx: Ctx, schema: DatabaseSchema, rows: { values: RowValues }[]): Promise<QueriedView['linked']> {
+  const relations = schema.properties.filter((p) => p.type === 'relation')
+  const ids = [...new Set(rows.flatMap((r) => relations.flatMap((p) => (Array.isArray(r.values[p.id]) ? (r.values[p.id] as string[]) : []))))].slice(0, LINKED_MAX)
+  const batches = []
+  for (let i = 0; i < ids.length; i += IN_MAX) batches.push(ids.slice(i, i + IN_MAX))
+  const found = await Promise.all(batches.map((batch) => ctx.db.collection('cells').list({ where: { page: { in: batch }, status: 'active' }, limit: IN_MAX })))
+  return Object.fromEntries(found.flat().map((c) => [c.page, { title: c.title, icon: c.icon ?? null }]))
+}
+
+async function coversOf(ctx: Ctx, rows: ViewRow[]): Promise<QueriedView['covers']> {
+  const pages = await Promise.all(rows.slice(0, COVERS_MAX).map((r) => ctx.db.collection('pages').get(r.id)))
+  const found = await Promise.all(
+    pages.map(async (p) => {
+      if (!p?.cover) return null
+      const asset = await ctx.db.collection('assets').get(p.cover)
+      return asset?.page === p.id ? ([p.id, asset.file] as const) : null
+    }),
+  )
+  return Object.fromEntries(found.filter((f): f is readonly [string, FileRef] => f !== null))
 }
 
 const blank = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0)
@@ -712,16 +808,21 @@ function groupsOf(prop: DatabaseProperty, rows: ViewRow[]): ViewGroup[] {
   return groups
 }
 
-export async function queryView(ctx: Ctx, input: { database: string; view?: string | null; search?: string | null }): Promise<QueriedView> {
-  const { page, schema } = await databaseById(ctx, input.database)
-  const all = await viewsOf(ctx, page.id)
-  const view = (input.view ? all.find((v) => v.id === input.view) : all[0]) ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], groupBy: null, shown: [], layout: { order: [], sizes: {} } }
-  const { where, extra } = compile(schema, page.id, view.filters, input.search?.trim().slice(0, 200) ?? '')
-  const sorted = view.sorts.map((s) => ({ ...s, prop: s.property === 'created' ? null : s.property === 'title' ? TITLE : (schema.properties.find((p) => p.id === s.property) ?? undefined) })).filter((s) => s.prop !== undefined)
+function ordering(schema: DatabaseSchema, sorts: ViewSort[]) {
+  const sorted = sorts.map((s) => ({ ...s, prop: s.property === 'created' ? null : s.property === 'title' ? TITLE : (schema.properties.find((p) => p.id === s.property) ?? undefined) })).filter((s) => s.prop !== undefined)
   const inSql = sorted.every((s) => s.prop === null || s.prop === TITLE || SQL_SORTED.includes(s.prop!.type))
   const orderBy = inSql
     ? [...sorted.map((s) => ({ field: s.prop === null ? 'createdAt' : s.prop!.slot, direction: s.direction })), { field: 'position', direction: 'asc' as const }].slice(0, 3)
     : [{ field: 'position', direction: 'asc' as const }]
+  return { sorted, inSql, orderBy }
+}
+
+export async function queryView(ctx: Ctx, input: { database: string; view?: string | null; search?: string | null }): Promise<QueriedView> {
+  const { page, schema } = await databaseById(ctx, input.database)
+  const all = await viewsOf(ctx, page.id)
+  const view = (input.view ? all.find((v) => v.id === input.view) : all[0]) ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' as const }
+  const { where, extra } = compile(schema, page.id, view.filters, input.search?.trim().slice(0, 200) ?? '')
+  const { sorted, inSql, orderBy } = ordering(schema, view.sorts)
   const fetched: CellRecord[] = []
   const seen = new Set<string>()
   let truncated = false
@@ -754,6 +855,8 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
     })
   }
   const groupProp = view.type === 'board' && view.groupBy ? schema.properties.find((p) => p.id === view.groupBy) : null
+  const linked = await linkedTitles(ctx, schema, rows)
+  const covers = view.type === 'gallery' && view.coverBy === 'page' ? await coversOf(ctx, rows) : {}
   return {
     database: { id: page.id, title: page.title, writable: page.status === 'active' && !page.locked && (await canWrite(ctx, page.id)) },
     properties: schema.properties,
@@ -761,6 +864,75 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
     view,
     rows,
     groups: groupProp ? groupsOf(groupProp, rows) : null,
+    linked,
+    covers,
     truncated,
   }
+}
+
+export type DatabasePreview = { id: string; title: string; icon: string | null; columns: string[]; rows: { id: string; title: string; icon: string | null; cells: string[] }[]; total: number; truncated: boolean }
+
+const PREVIEW_DATABASES = 50
+const PREVIEW_CHILDREN = 20
+const PREVIEW_COLUMNS = 4
+const PREVIEW_ROWS = 8
+const NAMED_DATABASE = /\(\/pages\/([0-9A-Za-z-]{1,64}) "database"\)/g
+
+function previewText(prop: DatabaseProperty, value: CellValue, linked: QueriedView['linked'], names: Map<string, string>): string {
+  if (value === null || value === undefined || value === '') return ''
+  if (prop.type === 'select') return (prop.options ?? []).find((o) => o.id === value)?.label ?? ''
+  if (prop.type === 'multi') return (value as string[]).map((id) => (prop.options ?? []).find((o) => o.id === id)?.label).filter(Boolean).join(', ')
+  if (prop.type === 'checkbox') return value === true ? '✓' : ''
+  if (prop.type === 'date') {
+    const d = value as { start: string; end: string | null }
+    return d.end ? `${d.start} → ${d.end}` : d.start
+  }
+  if (prop.type === 'person') return (value as string[]).map((id) => names.get(id)).filter(Boolean).join(', ')
+  if (prop.type === 'relation') return (value as string[]).map((id) => linked[id]?.title).filter(Boolean).join(', ')
+  if (prop.type === 'number' && typeof value === 'number') return prop.format === 'percent' ? `${value} %` : prop.format === 'euro' ? `€ ${value}` : prop.format === 'dollar' ? `$ ${value}` : String(value)
+  return String(value)
+}
+
+async function firstRows(ctx: Ctx, db: PageState, schema: DatabaseSchema, view: ViewState | undefined): Promise<{ rows: ViewRow[]; total: number; truncated: boolean }> {
+  const { where, extra } = compile(schema, db.id, view?.filters ?? [], '')
+  const { inSql, orderBy } = ordering(schema, view?.sorts ?? [])
+  if (extra.length || !inSql) {
+    const queried = await queryView(ctx, { database: db.id, view: view?.id ?? null })
+    return { rows: queried.rows.slice(0, PREVIEW_ROWS), total: queried.rows.length, truncated: queried.truncated }
+  }
+  const [cells, total] = await Promise.all([ctx.db.collection('cells').list({ where: where as never, orderBy: orderBy as never, limit: PREVIEW_ROWS }), ctx.db.collection('cells').count(where as never)])
+  const relations = new Map<string, RelationRecord>()
+  if (cells.length && schema.properties.some((p) => p.type === 'relation')) {
+    for (const r of await ctx.db.collection('relationCells').list({ where: { database: db.id, page: { in: cells.map((c) => c.page) } }, limit: PREVIEW_ROWS })) relations.set(r.page, r)
+  }
+  return { rows: cells.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null, values: valuesOf(schema, c, relations.get(c.page) ?? null) })), total, truncated: false }
+}
+
+export async function previewsOf(ctx: Ctx, page: PageState): Promise<DatabasePreview[]> {
+  const named = [...new Set([...page.body.matchAll(NAMED_DATABASE)].map((m) => m[1]!))]
+  const children = await ctx.db.collection('pages').list({ where: { parent: page.id, kind: 'database', status: 'active' }, orderBy: { field: 'position', direction: 'desc' }, limit: PREVIEW_CHILDREN })
+  const ids = [...new Set([...named, ...children.map((c) => c.id)])].slice(0, PREVIEW_DATABASES)
+  const found = await Promise.all(
+    ids.map(async (id) => {
+      const db = await pageById(ctx, id)
+      if (!db || db.kind !== 'database' || db.parent !== page.id || db.status !== 'active') return null
+      const { schema } = await databaseById(ctx, db.id)
+      const [view] = await viewsOf(ctx, db.id)
+      const shown = (view?.shown.length ? view.shown.map((sid) => schema.properties.find((p) => p.id === sid)).filter((p): p is DatabaseProperty => !!p) : schema.properties).slice(0, PREVIEW_COLUMNS)
+      return { db, shown, ...(await firstRows(ctx, db, schema, view)) }
+    }),
+  )
+  const read = found.filter((f): f is NonNullable<typeof f> => f !== null)
+  const people = [...new Set(read.flatMap((f) => f.rows.flatMap((r) => f.shown.filter((p) => p.type === 'person').flatMap((p) => (r.values[p.id] as string[] | null) ?? []))))]
+  const names = new Map((people.length ? await ctx.people.list({ ids: people }) : []).map((p) => [p.id, p.name]))
+  const linked = await linkedTitles(ctx, { properties: read.flatMap((f) => f.shown) }, read.flatMap((f) => f.rows))
+  return read.map(({ db, shown, rows, total, truncated }) => ({
+    id: db.id,
+    title: db.title,
+    icon: db.icon ?? null,
+    columns: shown.map((p) => p.name),
+    rows: rows.map((r) => ({ id: r.id, title: r.title, icon: r.icon, cells: shown.map((p) => previewText(p, r.values[p.id] ?? null, linked, names)) })),
+    total,
+    truncated,
+  }))
 }

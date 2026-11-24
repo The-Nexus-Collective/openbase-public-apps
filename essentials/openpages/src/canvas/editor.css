@@ -339,3 +339,70 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.inline-database {
+  width: 100%;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius, 8px);
+  overflow-x: auto;
+}
+
+.inline-database-note {
+  padding: 12px 14px;
+  color: var(--ob-muted-foreground, inherit);
+}
+
+.inline-database-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ob-border);
+}
+
+.inline-database-title {
+  font-weight: 600;
+}
+
+.inline-database-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+
+.inline-database-table th,
+.inline-database-table td {
+  padding: 6px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--ob-border);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+.inline-database-table th {
+  font-weight: 500;
+  color: var(--ob-muted-foreground, inherit);
+}
+
+.inline-database-row {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.inline-database-row:hover {
+  text-decoration: underline;
+}
+
+.inline-database-more {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--ob-muted-foreground, inherit);
+}

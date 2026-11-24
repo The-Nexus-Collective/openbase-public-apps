@@ -26,7 +26,7 @@ import {
 } from './engine'
 import { addComment, editComment, listComments, removeComment } from './comments'
 import { duplicatePage, favoritesOf, isFavorite, recentOf, setFavorite, setLook, setOptions, visit } from './look'
-import { addProperty, addRow, changeProperty, createDatabase, createView, deleteProperty, deleteView, queryView, rowOf, setCell, updateView } from './database'
+import { addProperty, addRow, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView } from './database'
 import { searchPages } from './search'
 import { enter, importFile, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, tree } from './tree'
 
@@ -610,6 +610,30 @@ const queryViewAction = defineAction(
   async (input, ctx) => queryView(ctx, { database: input.database, view: input.view ?? null, search: input.search ?? null }),
 )
 
+const setCellsAction = defineAction(
+  app,
+  {
+    description: 'Sets several property values of one row at once, all or none, e.g. when a row moves in a calendar or timeline: `values` maps property ids to values as in setCell, and `<property id>:end` to the end of a date range. Only someone who may change the row does, not while it or its database is locked.',
+    effect: 'write',
+    input: { row: f.ref('pages', { required: true }), values: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    const values = input.values
+    if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length > 20) throw invalid('Values map up to 20 property ids to values')
+    return setCells(ctx, { row: input.row, values: values as Record<string, unknown> })
+  },
+)
+
+const databasePreviewsAction = defineAction(
+  app,
+  {
+    description: 'The databases inside a page, as its editor shows them inline: the ones the page names and its newest twenty, each with up to four columns of its first view and its first eight rows as text. Only databases and rows the person may read.',
+    effect: 'read',
+    input: { page: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => ({ databases: await previewsOf(ctx, await requirePage(ctx, input.page)) }),
+)
+
 const viewInput = {
   name: f.string({ maxLength: 100 }),
   type: f.enum(VIEW_TYPES),
@@ -618,27 +642,30 @@ const viewInput = {
   groupBy: f.string({ maxLength: 20 }),
   shown: f.json(),
   layout: f.json(),
+  dateBy: f.string({ maxLength: 20 }),
+  endBy: f.string({ maxLength: 20 }),
+  coverBy: f.enum(['page', 'none']),
 }
 
 const createViewAction = defineAction(
   app,
   {
     description:
-      'Adds a view to a database: `type` table, board or list (gallery, calendar and timeline are kept for later), `filters` as [{ property, op, value }] (property "title" filters the title), `sorts` as [{ property, direction }], `groupBy` the property a board groups by, `shown` the properties shown in order. Only someone who may change the database does.',
+      'Adds a view to a database: `type` table, board, list, gallery, calendar or timeline, `filters` as [{ property, op, value }] (property "title" filters the title), `sorts` as [{ property, direction }], `groupBy` the property a board groups by, `shown` the properties shown in order, `dateBy` the date property a calendar or timeline places rows by (the first date property when left out), `endBy` a second date property a timeline ends rows by (else the end of the date range), `coverBy` `page` to show each row\'s cover on a gallery card or `none`. Only someone who may change the database does.',
     effect: 'write',
     input: { database: f.ref('pages', { required: true }), ...viewInput, name: f.string({ required: true, maxLength: 100 }), type: f.enum(VIEW_TYPES, { required: true }) },
   },
-  async (input, ctx) => createView(ctx, { ...input, groupBy: input.groupBy === undefined ? undefined : (input.groupBy ?? null) }),
+  async (input, ctx) => createView(ctx, { ...input, groupBy: input.groupBy === undefined ? undefined : (input.groupBy ?? null), dateBy: input.dateBy ?? undefined, endBy: input.endBy ?? undefined, coverBy: input.coverBy ?? undefined }),
 )
 
 const updateViewAction = defineAction(
   app,
   {
-    description: 'Changes a view of a database: its name, type, filters, sorts, grouping or shown properties, as in createView, or `layout` { order, sizes }: the order of the columns of a table (`title` and property ids) and their widths in pixels. Only someone who may change the database does.',
+    description: 'Changes a view of a database: its name, type, filters, sorts, grouping, shown properties, dates or card picture, as in createView, or `layout` { order, sizes }: the order of the columns of a table (`title` and property ids) and their widths in pixels. `clearEnd` takes a timeline\'s `endBy` away. Only someone who may change the database does.',
     effect: 'write',
-    input: { view: f.string({ required: true, maxLength: 64 }), ...viewInput, clearGroup: f.boolean() },
+    input: { view: f.string({ required: true, maxLength: 64 }), ...viewInput, clearGroup: f.boolean(), clearEnd: f.boolean() },
   },
-  async (input, ctx) => updateView(ctx, { ...input, groupBy: input.clearGroup ? null : (input.groupBy ?? undefined) }),
+  async (input, ctx) => updateView(ctx, { ...input, groupBy: input.clearGroup ? null : (input.groupBy ?? undefined), dateBy: input.dateBy ?? undefined, endBy: input.clearEnd ? null : (input.endBy ?? undefined), coverBy: input.coverBy ?? undefined }),
 )
 
 const deleteViewAction = defineAction(
@@ -770,6 +797,8 @@ export default createWorker(app, {
     setCell: setCellAction,
     row: rowAction,
     queryView: queryViewAction,
+    databasePreviews: databasePreviewsAction,
+    setCells: setCellsAction,
     createView: createViewAction,
     updateView: updateViewAction,
     deleteView: deleteViewAction,

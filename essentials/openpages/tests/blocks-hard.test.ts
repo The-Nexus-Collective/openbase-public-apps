@@ -531,6 +531,18 @@ describe('the blocks the editor adds', () => {
     twice('[clip.mp4](file:1234 "video")\n\n[Talk](https://example.org/talk.mp3 "audio")')
   })
 
+  it('writes an inline database as a link to its page and reads it back, from an untrusted file too', () => {
+    const id = '7d9e1f20-5a4b-4c3d-8e2f-6a7b8c9d0e1f'
+    const read = parseEnvelope(file([{ id: 'd', type: 'database', props: { page: id, title: 'Tasks' } }]))
+    expect(read?.blocks.map((b) => [b.type, b.props.page])).toEqual([['database', id]])
+    const md = toMarkdown(read!.blocks)
+    expect(md).toBe(`[Tasks](/pages/${id} "database")`)
+    expect(fromMarkdown(md).blocks.map((b) => [b.type, b.props.page, b.props.title])).toEqual([['database', id, 'Tasks']])
+    twice(md)
+    expect(toMarkdown([block('e', 'database', { page: '', title: 'Making' }), block('x', 'database', { page: '../../x', title: 'Odd' })])).toBe('')
+    expect(fromMarkdown('[Away](https://example.org/pages/abc "database")').blocks[0]?.type).toBe('paragraph')
+  })
+
   it('never writes an address that runs code from a bookmark', () => {
     const md = toMarkdown([block('b', 'bookmark', { url: 'javascript:alert(1)', title: 'Click' }), block('d', 'bookmark', { url: 'data:text/html,x', title: 'Data' })])
     expect(md).toBe('Click\n\nData')
