@@ -26,7 +26,11 @@ use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
 use crate::store::Store;
 use crate::totp::{self, Totp};
 use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults};
-use crate::watchtower::{Assessed, Pwned, WatchRow, Watchtower, WatchtowerView};
+use crate::watchtower::{Assessed, Pwned, Ranges, WatchRow, Watchtower, WatchtowerView};
+
+#[cfg(feature = "walkthrough")]
+#[path = "walkthrough.rs"]
+pub(crate) mod walkthrough;
 
 pub(crate) const CANCELLED: i32 = -128;
 const QUICK_ROWS: usize = 100;
@@ -967,10 +971,14 @@ fn store_path(data_dir: &str, origin: &str) -> Option<PathBuf> {
 impl Core {
     fn new(config: Config, inbox: Sender<Input>, shared: Arc<Shared>) -> Core {
         let desktop = config.origin.as_deref().map_or_else(Desktop::load, Desktop::for_origin);
+        Core::with(config, desktop, Arc::new(Pwned::new()), inbox, shared)
+    }
+
+    fn with(config: Config, desktop: Arc<Desktop>, ranges: Arc<dyn Ranges>, inbox: Sender<Input>, shared: Arc<Shared>) -> Core {
         let store = store_path(&config.data_dir, desktop.api().origin());
-        let ranges = inbox.clone();
+        let answers = inbox.clone();
         let done = Arc::new(move |prefix, body| {
-            let _ = ranges.send(Input::Range(prefix, body));
+            let _ = answers.send(Input::Range(prefix, body));
         });
         Core {
             shared,
@@ -987,7 +995,7 @@ impl Core {
             spaces: BTreeMap::new(),
             quick: None,
             notify: false,
-            watch: Watchtower::new(Arc::new(Pwned::new()), done),
+            watch: Watchtower::new(ranges, done),
             watchtower: WatchtowerView::default(),
         }
     }

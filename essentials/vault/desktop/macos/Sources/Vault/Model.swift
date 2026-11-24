@@ -41,10 +41,7 @@ final class AppModel {
 
     init() {
         Preferences.register()
-        let dir = AutoFillSetup.dataDirectory()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let origin = ProcessInfo.processInfo.environment["OPENBASE_ORIGIN"]
-        engine = Engine(config: Config(dataDir: dir.path, accessGroup: Self.accessGroup, origin: origin))
+        engine = Self.makeEngine()
         engine.setIdle(seconds: UInt64(Preferences.autoLockSeconds))
         shortcut = Shortcut.saved
         biometrics = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
@@ -64,6 +61,16 @@ final class AppModel {
         quickAccess = QuickAccess(model: self)
         applyShortcut()
         Self.shared = self
+    }
+
+    private static func makeEngine() -> Engine {
+        #if VAULT_WALKTHROUGH
+        if let engine = Walkthrough.engine() { return engine }
+        #endif
+        let dir = AutoFillSetup.dataDirectory()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let origin = ProcessInfo.processInfo.environment["OPENBASE_ORIGIN"]
+        return Engine(config: Config(dataDir: dir.path, accessGroup: Self.accessGroup, origin: origin))
     }
 
     private static var accessGroup: String? {

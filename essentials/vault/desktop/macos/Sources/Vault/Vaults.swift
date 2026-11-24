@@ -10,14 +10,7 @@ struct VaultsPane: View {
             set: { id in
                 guard let id else { return }
                 Log.info("sidebar \(id == RecentlyDeleted.tag || id.hasPrefix(WatchFilter.tagPrefix) ? id : "vault")")
-                if id == RecentlyDeleted.tag {
-                    model.watch = nil
-                    model.engine.showDeleted()
-                    return
-                }
-                if model.trash != nil { model.engine.hideDeleted() }
-                model.watch = WatchFilter(tag: id)
-                if model.watch == nil, id != model.screen.selected { model.engine.selectVault(id: id) }
+                model.selectSidebar(id)
             }
         )
         NavigationSplitView {
@@ -76,6 +69,19 @@ struct VaultsPane: View {
                     .help("Lock (⌘L)")
             }
         }
+    }
+}
+
+extension AppModel {
+    func selectSidebar(_ id: String) {
+        if id == RecentlyDeleted.tag {
+            watch = nil
+            engine.showDeleted()
+            return
+        }
+        if trash != nil { engine.hideDeleted() }
+        watch = WatchFilter(tag: id)
+        if watch == nil, id != screen.selected { engine.selectVault(id: id) }
     }
 }
 

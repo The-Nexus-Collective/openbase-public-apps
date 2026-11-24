@@ -51,6 +51,7 @@ zeroize = "1"
 [features]
 bindgen = ["uniffi/cli"]
 e2e = []
+walkthrough = ["openbase-desktop/offline"]
 
 [[test]]
 name = "e2e"

@@ -8,7 +8,7 @@ mod bridge;
 mod core;
 mod crypto;
 mod device;
-#[cfg(test)]
+#[cfg(any(test, feature = "walkthrough"))]
 mod fake;
 mod fill;
 #[cfg(test)]

@@ -13,6 +13,7 @@ name="${OPENBASE_DESKTOP_NAME:-Vault}"
 version="${OPENBASE_DESKTOP_VERSION:-0.0.0}"
 bundle="${OPENBASE_DESKTOP_BUNDLE:-one.openbase.vault}"
 base="$stem-$version-$target"
+walkthrough="${VAULT_WALKTHROUGH_BUILD:-}"
 
 if [ "$target" != macos-universal ]; then
   echo "Vault is built only for macos-universal; $target is not supported yet" >&2
@@ -24,6 +25,10 @@ if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ] && [ -z "${OPENBASE_SIGN_MAC_PROFILE
 fi
 if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ] && [ -z "${OPENBASE_SIGN_MAC_PROFILE_VAULT_AUTOFILL:-}" ]; then
   echo "signing Vault needs the AutoFill extension's provisioning profile in OPENBASE_SIGN_MAC_PROFILE_VAULT_AUTOFILL" >&2
+  exit 1
+fi
+if [ -n "$walkthrough" ] && [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
+  echo "a walkthrough build is never signed; unset OPENBASE_SIGN_MAC_IDENTITY" >&2
   exit 1
 fi
 if [ -n "${OPENBASE_SIGN_MAC_NOTARY_PROFILE:-}" ] && [ -z "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
@@ -40,7 +45,7 @@ trap 'rm -rf "$stage" "$work"' EXIT
 
 export MACOSX_DEPLOYMENT_TARGET=14.0
 for arch in aarch64-apple-darwin x86_64-apple-darwin; do
-  cargo build --locked --release --lib --manifest-path "$engine/Cargo.toml" --target "$arch"
+  cargo build --locked --release --lib --manifest-path "$engine/Cargo.toml" --target "$arch" ${walkthrough:+--features walkthrough}
 done
 universal="$bin/universal"
 mkdir -p "$universal"
@@ -53,8 +58,8 @@ for target in Vault VaultAutoFill; do
   mkdir -p "$here/macos/Sources/$target/Engine"
   cp "$work/vault_engine.swift" "$here/macos/Sources/$target/Engine/"
 done
-VAULT_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$here/macos"
-products="$(VAULT_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$here/macos" --show-bin-path)"
+VAULT_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$here/macos" ${walkthrough:+-Xswiftc -DVAULT_WALKTHROUGH}
+products="$(VAULT_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$here/macos" ${walkthrough:+-Xswiftc -DVAULT_WALKTHROUGH} --show-bin-path)"
 
 app="$stage/$name.app"
 appex="$app/Contents/PlugIns/VaultAutoFill.appex"

@@ -668,6 +668,18 @@ impl Engine {
     }
 }
 
+#[cfg(feature = "walkthrough")]
+#[uniffi::export]
+impl Engine {
+    #[uniffi::constructor]
+    pub fn walkthrough(data_dir: String) -> Arc<Engine> {
+        let (tx, rx) = channel();
+        let shared = Arc::new(Shared::default());
+        core::walkthrough::spawn(data_dir, tx.clone(), rx, Arc::clone(&shared));
+        Arc::new(Engine { tx: Mutex::new(tx), shared })
+    }
+}
+
 #[uniffi::export]
 pub fn vault_colors() -> Vec<String> {
     VAULT_COLORS.iter().map(|c| (*c).to_string()).collect()

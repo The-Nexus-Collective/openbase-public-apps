@@ -127,6 +127,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    #if VAULT_WALKTHROUGH
+    @Environment(\.openSettings) private var openSettings
+    #endif
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -148,6 +151,9 @@ struct RootView: View {
         .onAppear {
             model.openMain = openWindow
             NSApp.setActivationPolicy(.regular)
+            #if VAULT_WALKTHROUGH
+            Walkthrough.start(model: model, openSettings: openSettings)
+            #endif
         }
         .onDisappear { NSApp.setActivationPolicy(.accessory) }
     }
