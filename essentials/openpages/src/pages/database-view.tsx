@@ -214,6 +214,20 @@ function filterValue(p: DatabaseProperty, filters: ViewFilter[]): FilterValue | 
   return (mine[0]!.value as FilterValue) ?? undefined
 }
 
+function filledByFilters(properties: DatabaseProperty[], filters: ViewFilter[]): Record<string, unknown> {
+  const values: Record<string, unknown> = {}
+  for (const f of filters) {
+    const p = properties.find((x) => x.id === f.property)
+    if (!p) continue
+    if (p.type === 'select' && Array.isArray(f.value) && f.value.length === 1) values[p.id] = f.value[0]
+    else if (p.type === 'multi' && typeof f.value === 'string') values[p.id] = [f.value]
+    else if (p.type === 'person' && typeof f.value === 'string') values[p.id] = [f.value]
+    else if (p.type === 'checkbox' && typeof f.value === 'boolean') values[p.id] = f.value
+    else if (p.type === 'date' && f.op === 'gte' && typeof f.value === 'string') values[p.id] = f.value
+  }
+  return values
+}
+
 export type DatabaseTabs = { views: PageView[]; view: string }
 
 function localDay(): string {
@@ -285,7 +299,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
 
   const saveRow = async () => {
     if (!newRow?.trim() || addRow.loading) return
-    await act(() => addRow.run({ database, title: newRow.trim(), today: localDay() }))
+    await act(() => addRow.run({ database, title: newRow.trim(), values: filledByFilters(properties, view.filters), today: localDay() }))
     setNewRow(null)
   }
 
@@ -581,7 +595,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
         )
       ) : view.type === 'list' ? (
         rows.length || writable ? (
-          <List onAdd={writable ? (title) => void act(() => addRow.run({ database, title, today: localDay() })) : undefined} addLabel={t.newRow}>
+          <List onAdd={writable ? (title) => void act(() => addRow.run({ database, title, values: filledByFilters(properties, view.filters), today: localDay() })) : undefined} addLabel={t.newRow}>
             {rows.map((r) => (
               <ListItem key={r.id} icon="document" title={r.icon ? `${r.icon} ${r.title}` : r.title} onPress={() => setPeek(r.id)} />
             ))}
@@ -602,7 +616,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
             changeView({ layout: next })
           }}
           emptyText={t.noRows}
-          onAdd={writable ? (title) => void act(() => addRow.run({ database, title, today: localDay() })) : undefined}
+          onAdd={writable ? (title) => void act(() => addRow.run({ database, title, values: filledByFilters(properties, view.filters), today: localDay() })) : undefined}
           addLabel={t.newRow}
           sort={sort}
           onSortChange={(s) => changeView({ sorts: [{ property: s.key, direction: s.direction }] })}
