@@ -31,7 +31,7 @@ import {
   TONE_IDS,
 } from './shared/catalog'
 
-export const TEXT_MODELS = ['anthropic/claude-sonnet-5.5', 'anthropic/claude-sonnet-5'] as const
+export const TEXT_MODELS = ['anthropic/claude-sonnet-5.5'] as const
 /** Tried in order: the next one paints when the one before could not. */
 export const IMAGE_MODELS = [
   { id: 'openai/gpt-image-2.6-sunburst', aspects: ['1:1', '3:2', '2:3', '4:3', '3:4', '16:9', '9:16', '21:9'] },

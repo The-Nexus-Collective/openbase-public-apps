@@ -104,7 +104,7 @@ export const sources = defineCollection({
   },
 })
 
-export const MODEL = 'anthropic/claude-sonnet-5'
+export const MODEL = 'anthropic/claude-sonnet-5.5'
 
 export default defineApp({
   name: 'Brain',

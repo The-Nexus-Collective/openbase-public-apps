@@ -61,6 +61,6 @@ export default defineApp({
   color: 'red',
   category: 'communication',
   services: ['mailboxes', 'calendars', 'contacts', 'ai'],
-  models: ['anthropic/claude-haiku-5.5', 'anthropic/claude-haiku-4.5'],
+  models: ['anthropic/claude-haiku-5.5'],
   collections: { settings, files, bookings, arrivals },
 })

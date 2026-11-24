@@ -1,6 +1,6 @@
 import type { BookingItem, BookingKind, BookingPlace } from '../shared/mail'
 
-export const BOOKING_MODELS = ['anthropic/claude-haiku-5.5', 'anthropic/claude-haiku-4.5']
+export const BOOKING_MODELS = ['anthropic/claude-haiku-5.5']
 
 const KINDS: BookingKind[] = ['flight', 'train', 'bus', 'boat', 'hotel', 'car', 'restaurant', 'event']
 
