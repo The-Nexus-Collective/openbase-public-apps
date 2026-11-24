@@ -114,6 +114,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const restore = useAction(app, 'restorePage')
   const createDatabase = useAction<{ id: string }>(app, 'createDatabase')
   const createPage = useAction<{ id: string }>(app, 'createPage')
+  const placePages = useAction(app, 'placePages')
   const importPage = useAction<{ id: string }>(app, 'importPage')
   const setLook = useAction(app, 'setPageLook')
   const setOptions = useAction(app, 'setPageOptions')
@@ -261,6 +262,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       databases: previews.data?.databases ?? [],
       made,
       turned,
+      unplaced: writes ? data?.children.filter((c) => c.unplaced).map((c) => ({ id: c.id, title: c.title })) : [],
       failed,
       aiInsert,
       people: members.people.map((p) => ({ id: p.id, name: p.name })),
@@ -270,7 +272,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       synced: synced.data?.synced ?? [],
       templates: (templates.data?.templates ?? []).map(({ id: tid, title, icon }) => ({ id: tid, title, icon })),
     }),
-    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, turned, failed, aiInsert, members.people, comments.data, focus],
+    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
 
@@ -379,6 +381,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           void notify(errorText(err, t))
         }
       })()
+    }
+    else if (message.type === 'placed') {
+      if (message.pages.length) void placePages.run({ parent: page.id, pages: message.pages }).then(() => view.refresh(), () => {})
     }
     else if (message.type === 'createSubpage') {
       const block = message.block

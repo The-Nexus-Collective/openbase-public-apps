@@ -69,6 +69,7 @@ export const pages = defineCollection({
     smallText: f.boolean({ label: 'Small text' }),
     locked: f.boolean({ label: 'Locked', description: 'The page opens for reading; whoever may change it unlocks it to write.' }),
     schema: f.json<DatabaseSchema>({ label: 'Properties', description: 'On a database: its properties, each with its type and the slot of `cells` it keeps its values in.' }),
+    unplaced: f.boolean({ label: 'Waits for its block', description: 'True on a page made from the sidebar inside another page until a Page block for it is in that page.' }),
     template: f.boolean({ label: 'Template', description: 'True on a page people start new pages from, or on a row new rows of its database start from; empty everywhere else.' }),
   },
 })

@@ -130,7 +130,7 @@ export async function addInside(parent: string, replace = false): Promise<boolea
   if (!calls || !t) return false
   let ok = false
   await attempt(async () => {
-    const made = (await calls.createPage({ parent, title: t.untitled })) as { id: string }
+    const made = (await calls.createPage({ parent, title: t.untitled, inBody: true })) as { id: string }
     ok = true
     added += 1
     await calls.openPage({ id: made.id }).catch(() => null)

@@ -38,6 +38,7 @@ import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, 
 import { addProperty, addRow, continueClearing, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
 import { searchPages } from './search'
 import { stripComments } from './wiki'
+import { readEnvelope } from './content'
 import { dropPublished, extendPublished, guardPublished, rewritePublished, waitingPublish, webPlaces, republishSoon, sealPublished, publicationOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
 import { AI_MODES, writeWithAi } from './ai'
 import { pages } from './pages'
@@ -150,7 +151,7 @@ const pageView = defineAction(
       admin: (await ctx.access.me()).isAdmin,
       sharing: await sharing(ctx, page.id),
       path: (await col.path(page.id)).map((p) => ({ id: p.id, title: p.title })),
-      children: (await col.list({ where: { parent: page.id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 200 })).map((p) => ({ id: p.id, title: p.title, summary: p.summary ?? '' })),
+      children: (await col.list({ where: { parent: page.id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 200 })).map((p) => ({ id: p.id, title: p.title, summary: p.summary ?? '', unplaced: p.unplaced === true })),
       backlinks: await backlinks(ctx, page.slug, page.id),
       links: await linkedPages(ctx, page.body),
       attachments: (await attachmentsOf(ctx, page.id)).map((a) => ({ id: a.id, file: a.file, name: a.name, at: a.createdAt })),
@@ -339,16 +340,52 @@ const addToBrainAction = defineAction(
 const createPageAction = defineAction(
   app,
   {
-    description: 'Creates an empty page inside a space or another page. Whoever may read or change that one may read or change the new page; the person needs to be allowed to change it.',
+    description: 'Creates an empty page inside a space or another page. Whoever may read or change that one may read or change the new page; the person needs to be allowed to change it. `inBody` asks for a Page block for it in the page it sits in, added the next time that page opens in the editor.',
     effect: 'write',
-    input: { parent: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }) },
+    input: { parent: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }), inBody: f.boolean() },
   },
   async (input, ctx) => {
     const title = str(input.title, 300)
     if (!title) throw invalid('The page needs a title', ['title'])
     const made = await newPage(ctx, { parent: input.parent, title })
     await quietly(() => autoFollow(ctx, made.id, ctx.user.id))
+    if (input.inBody === true) {
+      const parent = await pageById(ctx, input.parent)
+      if (parent && (parent.kind === 'page' || (parent.kind === null && parent.parent))) await ctx.db.collection('pages').update(made.id, { unplaced: true })
+    }
     return made
+  },
+)
+
+const placePagesAction = defineAction(
+  app,
+  {
+    description: 'Says that the editor put a Page block for each of these pages into the page they sit in, so it is not added again.',
+    effect: 'write',
+    input: { parent: f.ref('pages', { required: true }), pages: f.json<string[]>({ required: true }) },
+  },
+  async (input, ctx) => {
+    const parent = await requirePage(ctx, input.parent)
+    await requireChange(ctx, parent)
+    const ids = Array.isArray(input.pages) ? input.pages.filter((p): p is string => typeof p === 'string').slice(0, 200) : []
+    const linked = new Set<string>()
+    const walk = (blocks: { type: string; props?: Record<string, unknown>; children?: unknown[] }[]) => {
+      for (const b of blocks) {
+        if (b.type === 'subpage' && typeof b.props?.page === 'string') linked.add(b.props.page)
+        walk((b.children ?? []) as typeof blocks)
+      }
+    }
+    walk(((await readEnvelope(ctx.files, parent.content?.id))?.blocks ?? []) as never)
+    const col = ctx.db.collection('pages')
+    let placed = 0
+    for (const id of ids.filter((i) => linked.has(i))) {
+      const child = await col.get(id)
+      if (child && child.parent === parent.id && child.unplaced === true) {
+        await col.update(id, { unplaced: false })
+        placed += 1
+      }
+    }
+    return { placed }
   },
 )
 
@@ -1326,6 +1363,7 @@ export default createWorker(app, {
     enter: enterAction,
     tree: treeAction,
     createPage: createPageAction,
+    placePages: placePagesAction,
     addToBrain: addToBrainAction,
     importPage: importPageAction,
     comments: commentsAction,

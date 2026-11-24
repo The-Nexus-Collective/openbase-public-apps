@@ -50,6 +50,7 @@ export type EditorProps = {
   databases?: InlineDatabase[]
   made?: { block: string; page: string; title: string } | null
   turned?: { block: string; page: string; title: string } | null
+  unplaced?: { id: string; title: string }[]
   aiInsert?: { page: string; block: string; text: string; at: number; replace?: { from: number; to: number; text: string } | null } | null
   failed?: string[]
   page?: string
@@ -63,6 +64,7 @@ export type EditorMessage =
   | { type: 'createDatabase'; block: string }
   | { type: 'createSubpage'; block: string }
   | { type: 'blockToPage'; block: string; title: string; body: string }
+  | { type: 'placed'; pages: string[] }
   | { type: 'openPage'; id: string }
   | { type: 'comment'; block: string; quote: string; at: number | null }
   | { type: 'ai'; block: string; selection: string; anchor: { from: number; to: number; text: string } | null }
@@ -239,6 +241,21 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
     const target = editor.getBlock(turned.block)
     if (target && target.type !== 'subpage') editor.replaceBlocks([target], [{ type: 'subpage', props: { page: turned.page, title: turned.title } }])
   }, [editor, turned?.block, turned?.page])
+  const openedFor = useRef(props?.page)
+  const unplaced = props?.unplaced ?? []
+  const unplacedKey = unplaced.map((p) => p.id).join()
+  useEffect(() => {
+    if (!unplaced.length || !editor.isEditable || !props?.page || props.page !== openedFor.current) return
+    const linked = new Set<string>()
+    editor.forEachBlock((b) => {
+      if (b.type === 'subpage' && b.props.page) linked.add(b.props.page)
+      return true
+    })
+    const missing = unplaced.filter((p) => !linked.has(p.id))
+    const last = (editor.document as { id: string }[]).at(-1)
+    if (missing.length && last) editor.insertBlocks(missing.map((p) => ({ type: 'subpage' as const, props: { page: p.id, title: p.title } })), last.id, 'after')
+    host.current.emit({ type: 'placed', pages: unplaced.map((p) => p.id) })
+  }, [editor, unplacedKey, props?.page, props?.locked])
   const inline = useMemo(
     () => ({
       databases: props?.databases ?? [],
