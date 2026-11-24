@@ -1,0 +1,39 @@
+import { useEffect, useState } from 'react'
+import { useAction } from '@openbase/app-sdk/react'
+import { Banner, Page, useNavigate } from '@openbase/app-sdk/ui'
+import app from '../../openbase.app'
+import type { EnterResult, PagesResult } from '../../server/index'
+import { useStrings } from '../i18n'
+import { QuickFind } from '../quick-find'
+import { errorText } from '../shared'
+
+export function StartPage() {
+  const t = useStrings()
+  const navigate = useNavigate()
+  const enter = useAction<EnterResult>(app, 'enter')
+  const recent = useAction<PagesResult>(app, 'recent')
+  const [failed, setFailed] = useState<unknown>(null)
+
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try {
+        const { own } = await enter.run({})
+        const { pages } = await recent.run({})
+        if (live) navigate(`/pages/${pages[0]?.id ?? own}`, { replace: true })
+      } catch (err) {
+        if (live) setFailed(err)
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [])
+
+  return (
+    <Page title={t.startTitle}>
+      <QuickFind />
+      {failed ? <Banner tone="danger">{errorText(failed, t)}</Banner> : null}
+    </Page>
+  )
+}

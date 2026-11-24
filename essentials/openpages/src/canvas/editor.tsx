@@ -1,11 +1,12 @@
 import '@blocknote/core/fonts/inter.css'
 import '@blocknote/mantine/style.css'
 import './editor.css'
-import { BlockNoteEditor, filterSuggestionItems } from '@blocknote/core'
+import { BlockNoteEditor, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core'
+import { syntaxHighlighter } from '@blocknote/code-block'
 import { de, en, no, pl } from '@blocknote/core/locales'
 import { blocksToYDoc, withCollaboration } from '@blocknote/core/yjs'
 import { BlockNoteView } from '@blocknote/mantine'
-import { SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
+import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
 import type { FileRef } from '@openbase/app-sdk'
 import type { CanvasComponentProps, CanvasDocument } from '@openbase/app-sdk/canvas'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
@@ -15,13 +16,23 @@ import { toMarkdown } from '../../shared/blocks/markdown'
 import type { Block } from '../../shared/blocks/types'
 import { digestOf, type Snapshot } from './autosave'
 import { pageFiles } from './files'
+import { PageHead, type Head, type HeadMessage } from './head'
 import { guardStore } from './guard'
 import { RoomProvider } from './provider'
 import { bindSaving } from './saving'
-import { FRAGMENT, schema } from './schema'
+import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
+import { WordsContext, wordsFor, type Words } from './words'
 
-export type EditorProps = { pages: { slug: string; title: string }[]; restore: { file: string; at: number } | null }
+export type EditorProps = {
+  pages: { slug: string; title: string }[]
+  restore: { file: string; at: number } | null
+  head: Head
+  fullWidth: boolean
+  smallText: boolean
+  locked: boolean
+}
 export type EditorMessage =
+  | HeadMessage
   | { type: 'open'; slug: string }
   | { type: 'asset'; file: FileRef }
   | { type: 'missing' }
@@ -112,6 +123,7 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
     withCollaboration({
       schema,
       dictionary: language(context.locale, DICTIONARIES),
+      extensions: [syntaxHighlighter],
       uploadFile: (file: File) => held.upload(file),
       resolveFileUrl: (url: string) => held.resolve(url),
       collaboration: {
@@ -155,24 +167,76 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
     if (slug) emit({ type: 'open', slug })
   }
 
+  const words = wordsFor(context.locale)
+  const layout = props?.head ? props : null
+  const editable = document.writable && !(layout?.locked ?? false)
+  const enter = () => {
+    const first = (editor.document as { id: string }[])[0]
+    if (first) editor.setTextCursorPosition(first.id, 'start')
+    editor.focus()
+  }
+
   return (
-    <div onClick={follow}>
-      <BlockNoteView editor={editor} editable={document.writable} theme={context.theme} emojiPicker={false}>
-        <SuggestionMenuController
-          triggerCharacter="@"
-          getItems={async (query) =>
-            filterSuggestionItems(
-              (host.current.props?.pages ?? []).map((page) => ({
-                title: page.title,
-                onItemClick: () => editor.insertInlineContent([{ type: 'pageMention', props: { slug: page.slug, label: page.title } }, ' ']),
-              })),
-              query,
-            ).slice(0, 20)
-          }
-        />
-      </BlockNoteView>
-    </div>
+    <WordsContext.Provider value={words}>
+      <div className={`page${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}`} onClick={follow}>
+        {layout ? (
+          <PageHead
+            head={{ ...layout.head, mayChange: layout.head.mayChange && editable }}
+            files={files}
+            readFile={readFile}
+            saveFile={saveFile}
+            emit={(message) => host.current.emit(message)}
+            onEnter={enter}
+          />
+        ) : null}
+        <BlockNoteView editor={editor} editable={editable} theme={context.theme} emojiPicker={false} slashMenu={false}>
+          <SuggestionMenuController triggerCharacter="/" getItems={async (query) => filterSuggestionItems(slashItems(editor, words), query)} />
+          <SuggestionMenuController
+            triggerCharacter="@"
+            getItems={async (query) =>
+              filterSuggestionItems(
+                (host.current.props?.pages ?? []).map((page) => ({
+                  title: page.title,
+                  onItemClick: () => editor.insertInlineContent([{ type: 'pageMention', props: { slug: page.slug, label: page.title } }, ' ']),
+                })),
+                query,
+              ).slice(0, 20)
+            }
+          />
+        </BlockNoteView>
+      </div>
+    </WordsContext.Provider>
   )
+}
+
+function slashItems(editor: PageEditor, words: Words) {
+  const own = [
+    {
+      title: words.callout,
+      subtext: words.calloutHint,
+      aliases: ['callout', 'note', 'hint'],
+      group: words.other,
+      icon: <span aria-hidden>{CALLOUT_EMOJI}</span>,
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'callout' }),
+    },
+    {
+      title: words.tableOfContents,
+      subtext: words.tableOfContentsHint,
+      aliases: ['toc', 'contents', 'outline'],
+      group: words.other,
+      icon: <span aria-hidden>☰</span>,
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'tableOfContents' }),
+    },
+    {
+      title: words.bookmark,
+      subtext: words.bookmarkHint,
+      aliases: ['bookmark', 'link', 'url', 'web'],
+      group: words.other,
+      icon: <span aria-hidden>🔗</span>,
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'bookmark' }),
+    },
+  ]
+  return [...getDefaultReactSlashMenuItems(editor), ...own]
 }
 
 function PageEditor(props: Props & { document: CanvasDocument }) {

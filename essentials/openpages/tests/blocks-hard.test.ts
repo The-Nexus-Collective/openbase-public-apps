@@ -211,14 +211,14 @@ describe('content files nobody can trust', () => {
 
 describe('blocks and markdown, the awkward cases', () => {
   it('keeps a block that markdown has no form for when the text around it changes', () => {
-    const video: Block = { id: 'vid-1', type: 'video', props: { url: 'file:abc', caption: '' }, children: [] }
+    const video: Block = { id: 'vid-1', type: 'tableOfContents', props: {}, children: [] }
     const empty: Block = { id: 'empty-1', type: 'paragraph', props: {}, content: [], children: [] }
     const old = parseEnvelope(serializeEnvelope({ v: 1, blocks: [para('p-1', text('Intro.')), video, para('p-2', text('Outro.')), empty], provenance: { 'p-1': [A] } }))!
     expect(toMarkdown(old.blocks, old.provenance)).toBe(`Intro.\n<!-- contrib:${A} -->\n\nOutro.`)
 
     const next: Envelope = { v: 1, ...fromMarkdown(`Intro.\n<!-- contrib:${A} -->\n\nA new line.\n\nOutro, changed.`) }
     const merged = carryOver(old, next)
-    expect(merged.blocks.map((b) => b.type)).toEqual(['paragraph', 'video', 'paragraph', 'paragraph', 'paragraph'])
+    expect(merged.blocks.map((b) => b.type)).toEqual(['paragraph', 'tableOfContents', 'paragraph', 'paragraph', 'paragraph'])
     expect(merged.blocks.map((b) => b.id).filter((id) => ['p-1', 'vid-1', 'empty-1'].includes(id))).toEqual(['p-1', 'vid-1', 'empty-1'])
     expect(merged.blocks[1]).toEqual(video)
     expect(merged.provenance).toEqual({ 'p-1': [A] })
@@ -254,7 +254,7 @@ describe('blocks and markdown, the awkward cases', () => {
 
   it('keeps what did not change on a page too long to compare block by block', () => {
     const items: Block[] = Array.from({ length: 2_001 }, (_, i) => ({ id: `i-${i}`, type: 'bulletListItem', props: { textColor: 'blue' }, content: [text(`Item ${i}`)], children: [] }))
-    const video: Block = { id: 'vid-1', type: 'video', props: { url: 'file:abc' }, children: [] }
+    const video: Block = { id: 'vid-1', type: 'tableOfContents', props: {}, children: [] }
     const old: Envelope = { v: 1, blocks: [...items.slice(0, 1_000), video, ...items.slice(1_000)], provenance: { 'i-7': [A] } }
     const appended = carryOver(old, { v: 1, ...fromMarkdown(`${toMarkdown(old.blocks, old.provenance)}\n- One more`) })
     expect(appended.blocks.slice(0, 2_002)).toEqual(old.blocks)
@@ -329,10 +329,10 @@ describe('blocks and markdown, the awkward cases', () => {
   })
 
   it('leaves a block markdown has no form for after the text that replaced what stood before it', () => {
-    const video: Block = { id: 'vid-1', type: 'video', props: { url: 'file:abc' }, children: [] }
+    const video: Block = { id: 'vid-1', type: 'tableOfContents', props: {}, children: [] }
     const old: Envelope = { v: 1, blocks: [para('p-1', text('One.')), para('p-2', text('Two.')), video, para('p-3', text('Three.'))], provenance: {} }
     const merged = carryOver(old, { v: 1, ...fromMarkdown('One.\n\nTwo, changed.\n\nAnd more.\n\nThree.') })
-    expect(merged.blocks.map((b) => (b.type === 'video' ? 'video' : said([b])))).toEqual(['One.', 'Two, changed.', 'And more.', 'video', 'Three.'])
+    expect(merged.blocks.map((b) => (b.type === 'tableOfContents' ? 'contents' : said([b])))).toEqual(['One.', 'Two, changed.', 'And more.', 'contents', 'Three.'])
     expect(merged.blocks.map((b) => b.id).filter((id) => /^(p|vid)-/.test(id))).toEqual(['p-1', 'vid-1', 'p-3'])
   })
 
@@ -498,5 +498,55 @@ describe('blocks and markdown, the awkward cases', () => {
     expect(derived.bodyTruncated).toBe(true)
     expect(derived.body.length).toBeGreaterThan(40_000)
     expect(derived.body.startsWith('word word')).toBe(true)
+  })
+})
+
+describe('the blocks the editor adds', () => {
+  const block = (id: string, type: string, props: Record<string, string | number | boolean> = {}, content?: Inline[]): Block => ({ id, type, props, ...(content ? { content } : {}), children: [] })
+
+  it('reads callouts, bookmarks, a table of contents, video and audio from an untrusted file; the table of contents has no markdown form', () => {
+    const read = parseEnvelope(
+      file([
+        { id: 'c', type: 'callout', props: { emoji: '💡' }, content: [{ type: 'text', text: 'Mind the step', styles: {} }] },
+        { id: 'b', type: 'bookmark', props: { url: 'https://example.org/a b', title: 'Example' } },
+        { id: 't', type: 'tableOfContents', props: {} },
+        { id: 'v', type: 'video', props: { url: 'file:1234', name: 'clip.mp4' } },
+        { id: 'a', type: 'audio', props: { url: 'file:5678', name: '' } },
+      ]),
+    )
+    expect(read?.blocks.map((b) => b.type)).toEqual(['callout', 'bookmark', 'tableOfContents', 'video', 'audio'])
+    expect(toMarkdown(read!.blocks)).toBe('> 💡 Mind the step\n\n[Example](https://example.org/a%20b)\n\n[clip.mp4](file:1234 "video")\n\n[audio](file:5678 "audio")')
+  })
+
+  it('reads video and audio back from markdown, and never as a link that runs code', () => {
+    const { blocks } = fromMarkdown('[clip.mp4](file:1234 "video")\n\n[Talk](https://example.org/talk.mp3 "audio")\n\n[Plain](file:9 "other")\n\n[x](javascript:alert(1) "video")')
+    expect(blocks.map((b) => [b.type, b.props.url, b.props.name])).toEqual([
+      ['video', 'file:1234', 'clip.mp4'],
+      ['audio', 'https://example.org/talk.mp3', 'Talk'],
+      ['file', 'file:9', 'Plain'],
+      ['paragraph', undefined, undefined],
+    ])
+    const md = toMarkdown([block('v', 'video', { url: 'data:text/html,x', name: 'clip' })])
+    expect(md).toBe('clip')
+    twice('[clip.mp4](file:1234 "video")\n\n[Talk](https://example.org/talk.mp3 "audio")')
+  })
+
+  it('never writes an address that runs code from a bookmark', () => {
+    const md = toMarkdown([block('b', 'bookmark', { url: 'javascript:alert(1)', title: 'Click' }), block('d', 'bookmark', { url: 'data:text/html,x', title: 'Data' })])
+    expect(md).toBe('Click\n\nData')
+    expect(md).not.toMatch(/javascript:|data:/)
+  })
+
+  it('keeps a callout of several lines as one quote and a toggle heading with what it holds', () => {
+    expect(toMarkdown([block('c', 'callout', { emoji: '⚠️' }, [text('one\ntwo')])])).toBe('> ⚠️ one\\\n> two')
+    const heading: Block = { id: 'h', type: 'heading', props: { level: 2, isToggleable: true }, content: [text('Hidden')], children: [para('p', text('inside'))] }
+    expect(toMarkdown([heading])).toBe('## Hidden\n\ninside')
+  })
+
+  it('keeps blocks markdown cannot say when the same text comes back', () => {
+    const old: Envelope = { v: 1, blocks: [block('c', 'callout', { emoji: '💡' }, [text('Mind the step')]), block('t', 'tableOfContents'), para('p', text('After'))], provenance: {} }
+    const next = carryOver(old, { v: 1, ...fromMarkdown('> 💡 Mind the step\n\nAfter') })
+    expect(next.blocks.map((b) => b.type)).toContain('callout')
+    expect(serializeEnvelope(next)).toContain('"emoji":"💡"')
   })
 })

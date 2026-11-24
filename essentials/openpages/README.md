@@ -18,6 +18,8 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `links` | The `[[slug]]` links of active pages, so a page finds who links to it | whoever reads the page |
 | `attachments` | Files in Files a page was brought in from | whoever reads the page |
 | `assets` | Pictures and files people placed on a page in the editor | whoever reads the page |
+| `favorites` | The pages a person keeps at hand, in their order | that person only |
+| `visits` | When a person last opened a page, for their recent pages | that person only |
 
 Pages change only through actions; nobody writes records directly. The one
 thing a client writes itself is a new file in `pages.content`, which the
@@ -77,9 +79,32 @@ platform allows whoever may change the page.
   `assets.file`, `attachAsset` keeps it with the page, and the block holds
   `file:<id>`; the canvas reads it back through the shell. A picture from
   the web is not shown.
-- `@` in the text links another page. The details panel lists the versions
+- The top of the page is part of the canvas: the cover, the icon (an emoji
+  from a picker in the canvas, or a picture) and the title, edited in place.
+  Add icon and Add cover show when the pointer is over the top. A cover or a
+  picture icon is uploaded like any picture and kept with `setPageLook`; the
+  title goes to `renamePage` when typing pauses or the title is left.
+- `/` opens the block menu: BlockNote's blocks (headings, toggle headings,
+  lists, to-dos, toggles, quote, divider, table, code with highlighting
+  from `@blocknote/code-block`, image, video, audio, file) and three of the
+  app's own: callout (an emoji and a highlighted text), table of contents
+  (the page's headings as links) and bookmark (a web address as a card).
+  The canvas has no network and the platform reaches only approved origins,
+  so a bookmark keeps the address and a title people can change; it fetches
+  no preview.
+- In markdown a callout is a quote starting with its emoji and a bookmark a
+  link; video, audio and the table of contents have no markdown form and
+  stay where they were when the page changes as text.
+- `@` in the text links another page. The History panel lists the versions
   of the content file; restoring one replaces the content for everyone
   editing.
+- A locked page opens read only, in the editor too, and the actions refuse
+  to change what it says, its title, its look and pictures, or to take it
+  back to an earlier version. The lock guards against accidents: whoever may
+  change the page unlocks it in the page menu, and a content file saved by
+  an editor that was already open when it was locked still goes in. Full
+  width and small text are kept with the page for everyone and can be
+  switched while it is locked.
 - What a content file cannot hold (a table of more than 1,000 rows or 100
   columns, blocks nested more than 40 deep) is not saved; the page says so
   until it fits. When the page changed under an editor (a server-side change,
@@ -113,6 +138,26 @@ platform allows whoever may change the page.
   the page it left with (`trashRoot`), so restoring that page restores all.
 - The access flags are always stored as `true` or `false`, never left empty.
 
+### Screens
+
+- Opening the app goes to the last page the person opened, or to their
+  private space the first time. All pages lists the spaces and pages as a
+  tree, with search and the deleted pages.
+- The app's navigation holds the page tree (`src/navigation.ts`, nested
+  entries of SDK 1.55.0): Favourites, the spaces with their pages, the
+  person's private pages, the pages shared with them from places they cannot
+  read, and Deleted pages. The + on an entry adds an untitled page inside it.
+  Dragging an entry before, after or into another moves it with `movePage`
+  (`before` sets the order); on a phone, where there is no dragging, the
+  entry's menu has Move to. The menu also keeps it as a favourite, copies it,
+  copies its link and deletes it.
+- A page has a compact header: Share, Comments, History and Favourite, and a
+  menu with full width, small text, lock, new page inside, duplicate, move
+  to, copy link, export as Markdown, bring in a file, details and delete.
+  Comments, History and Details open as panels beside the page.
+- Quick find (Mod+P, and in the command palette) searches titles and what
+  pages say, and shows recent pages before anything is typed.
+
 ## Actions
 
 Every action is a described contract, so the assistant can do what the screens do.
@@ -143,9 +188,16 @@ Every action is a described contract, so the assistant can do what the screens d
 | `removeComment` | write | Removes a comment; its author or someone who may change the page. |
 | `createSpace` | write | A space, with what everyone may do in it. Admins only. |
 | `setSpaceAccess` | write | What everyone may do in a shared space: `none`, `view` or `edit`. Admins only. |
-| `movePage` | write | Moves a page with everything inside it; needs the right to change the page and the new place. |
+| `movePage` | write | Moves a page with everything inside it, at the end or `before` a page there; within the same place it only changes the order. Needs the right to change the page and the new place. |
 | `sharePage` | write | Sets the people and teams that may view or edit a page and everything inside it. |
 | `revertPage` | write | Restores a page to an earlier revision, as a new revision. |
+| `setPageLook` | write | The emoji or picture before the title and the cover, from pictures placed on the page; not while locked. |
+| `setPageOptions` | write | Full width, small text and the lock. |
+| `duplicatePage` | write | Copies a page right after it under a new title, with its text, its own copies of its pictures and files and its look; `children` also copies the pages inside it in their order. More than 50 pages are refused before anything is made; a copy that fails halfway is deleted again. |
+| `favorite` | write | Keeps a page among the person's favourites (`on`) or takes it out; taking out works also for a page they may no longer read. |
+| `favorites` | read | The person's favourite pages in their order. |
+| `visit` | write | Notes that the person opened a page. |
+| `recent` | read | The pages the person opened last, newest first. |
 
 The `pageChanged` and `extract` triggers run as the app.
 

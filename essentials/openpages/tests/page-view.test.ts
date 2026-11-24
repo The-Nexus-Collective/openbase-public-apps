@@ -97,6 +97,10 @@ vi.mock('@openbase/app-sdk/ui', async () => {
       h.conversation = props
       return e('div', { 'data-el': 'conversation' })
     },
+    Checkbox: () => null,
+    Command: () => null,
+    Toggle: ({ label, pressed, onChange }: any) => e('button', { onClick: () => onChange(!pressed) }, label),
+    Tree: () => null,
     Canvas: (props: any) => {
       h.canvas.push(props)
       React.useEffect(() => {
@@ -263,7 +267,7 @@ describe('the page screen with the editor', () => {
   it('opens the editor on the content an action rewrote: a revert, deleting and restoring', async () => {
     const { el, unmount } = await mount('A')
     await showing(el, 'a1')
-    await pressText(el, 'Details')
+    await pressText(el, 'History')
     await press(el, '[data-item-menu$=":revert"]')
     await confirmLast(el)
     await showing(el, 'a2-reverted')
@@ -297,7 +301,7 @@ describe('the page screen with the editor', () => {
   it('asks for a version only on the page it belongs to, and drops the request on another page', async () => {
     const { el, go, unmount } = await mount('A')
     await showing(el, 'a1')
-    await pressText(el, 'Details')
+    await pressText(el, 'History')
     await press(el, '[data-item-menu$=":restore"]')
     await confirmLast(el)
     const onA = await until(() => {
@@ -324,7 +328,7 @@ describe('the page screen with the editor', () => {
   it('comments through the page on screen, offers edit only on one\'s own and remove where allowed, and takes none on a deleted page', async () => {
     const { el, unmount } = await mount('A')
     await showing(el, 'a1')
-    await pressText(el, 'Details')
+    await pressText(el, 'Comments')
     await until(() => expect(h.conversation?.messages).toHaveLength(3))
     expect(h.conversation.messages.map((m: any) => [m.id, m.menu.map((i: any) => i.id)])).toEqual([
       ['c1', ['edit', 'delete']],
@@ -339,6 +343,7 @@ describe('the page screen with the editor', () => {
     server.pages.A!.status = 'archived'
     h.conversation = null
     const gone = await mount('A')
+    await pressText(gone.el, 'Comments')
     await until(() => expect(h.conversation?.composer).toBe(false))
     expect(h.conversation.messages[0].menu.map((i: any) => i.id)).toEqual(['delete'])
     gone.unmount()
@@ -365,7 +370,7 @@ describe('the page screen with the editor', () => {
     h.writable = false
     const { el, unmount } = await mount('A')
     await showing(el, 'a1')
-    await pressText(el, 'Details')
+    await pressText(el, 'History')
     await until(() => expect(el.querySelector('[data-item-menu$=":revert"]')).not.toBeNull())
     expect(el.querySelector('[data-item-menu$=":restore"]')).toBeNull()
     unmount()

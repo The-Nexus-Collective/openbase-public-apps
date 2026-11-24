@@ -318,6 +318,10 @@ function mediaOf(tokens: Token[] = []): Block | null {
     const image = only as Tokens.Image
     return block('image', { url: image.href, caption: unescaped(image.text), name: image.title ?? '' })
   }
+  if (only.type === 'link' && PLAYED.has((only as Tokens.Link).title ?? '') && opens((only as Tokens.Link).href)) {
+    const link = only as Tokens.Link
+    return block(link.title!, { url: link.href, name: unescaped(link.text) })
+  }
   if (only.type === 'link' && (only as Tokens.Link).href.startsWith('file:')) {
     const link = only as Tokens.Link
     return block('file', { url: link.href, name: unescaped(link.text) })
@@ -565,6 +569,9 @@ function codeText(b: Block): string {
   return `${fence}${language}\n${code}\n${fence}`
 }
 
+const FILES = new Set(['image', 'file', 'video', 'audio'])
+const PLAYED = new Set(['video', 'audio'])
+
 const label = (value: unknown) => escapeText(String(value ?? '').replace(/\s+/g, ' ').trim(), false)
 
 function blockText(b: Block, provenance: Provenance, number: number): string {
@@ -605,9 +612,23 @@ function blockText(b: Block, provenance: Provenance, number: number): string {
   } else if (b.type === 'codeBlock') own = after(codeText(b))
   else if (b.type === 'divider') own = after('---')
   else if (b.type === 'table') own = after(tableText(b.content))
-  else if ((b.type === 'image' || b.type === 'file') && (!url || !opens(url))) own = after(lineStart(label(b.props.caption || b.props.name)))
+  else if (b.type === 'callout') {
+    const emoji = label(b.props.emoji)
+    const text = inlineText(b.content)
+    const lines = `${emoji}${emoji && text ? ' ' : ''}${text}`
+    own = after(
+      lines &&
+        lines
+          .split('\n')
+          .map((l) => `> ${l}`)
+          .join('\n'),
+    )
+  } else if (b.type === 'bookmark') own = after(url && opens(url) ? `[${label(b.props.title) || target(url)}](${target(url)})` : lineStart(label(b.props.title)))
+  else if (b.type === 'tableOfContents') own = after('')
+  else if (FILES.has(b.type) && (!url || !opens(url))) own = after(lineStart(label(b.props.caption || b.props.name)))
   else if (b.type === 'image') own = after(`![${label(b.props.caption)}](${target(url)})`)
-  else if (b.type === 'file') own = after(`[${label(b.props.name) || 'file'}](${target(url)})`)
+  else if (PLAYED.has(b.type)) own = after(`[${label(b.props.name) || b.type}](${target(url)} "${b.type}")`)
+  else if (FILES.has(b.type)) own = after(`[${label(b.props.name) || 'file'}](${target(url)})`)
   else own = after(inlineText(b.content))
   return own
 }

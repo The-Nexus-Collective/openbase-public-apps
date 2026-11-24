@@ -1,0 +1,201 @@
+import { archivePage, commit, notFound, isConflict, pageById, pageState, refused, requireChange, requireUnlocked, type Ctx, type PageState } from './engine'
+import { readEnvelope } from './content'
+import type { Block } from '../shared/blocks/types'
+import { newPage, placeBefore, siblingsIn } from './tree'
+
+const DUPLICATE_MAX = 50
+const LISTED = 20
+const FAVORITES_READ = 200
+const VISITS_READ = 100
+
+export type Look = { icon?: string | null; iconImage?: string | null; cover?: string | null; removeCover?: boolean | null }
+export type Options = { fullWidth?: boolean | null; smallText?: boolean | null; locked?: boolean | null }
+export type PageLink = { id: string; title: string; icon: string | null }
+
+async function ownAsset(ctx: Ctx, page: PageState, id: string): Promise<string> {
+  const asset = await ctx.db.collection('assets').get(id)
+  if (!asset || asset.page !== page.id) throw refused('not_on_page', 'The picture has to be placed on this page first')
+  return asset.id
+}
+
+export async function setLook(ctx: Ctx, page: PageState, look: Look): Promise<PageState> {
+  if (page.status !== 'active') throw refused('page_archived', 'A deleted page keeps its look')
+  await requireChange(ctx, page)
+  requireUnlocked(page)
+  const patch: Record<string, string | null> = {}
+  if (typeof look.icon === 'string') {
+    const icon = look.icon.trim()
+    if ([...icon].length > 8) throw refused('icon_too_long', 'An icon is one emoji')
+    patch.icon = icon || null
+    patch.iconImage = null
+  }
+  if (look.iconImage) {
+    patch.iconImage = await ownAsset(ctx, page, look.iconImage)
+    patch.icon = null
+  }
+  if (look.cover) patch.cover = await ownAsset(ctx, page, look.cover)
+  else if (look.removeCover) patch.cover = null
+  if (!Object.keys(patch).length) return page
+  return pageState(await ctx.db.collection('pages').update(page.id, patch))
+}
+
+export async function setOptions(ctx: Ctx, page: PageState, options: Options): Promise<PageState> {
+  if (page.status !== 'active') throw refused('page_archived', 'A deleted page cannot be changed')
+  await requireChange(ctx, page)
+  const patch: Record<string, boolean> = {}
+  for (const key of ['fullWidth', 'smallText', 'locked'] as const) if (typeof options[key] === 'boolean') patch[key] = options[key]
+  if (!Object.keys(patch).length) return page
+  return pageState(await ctx.db.collection('pages').update(page.id, patch))
+}
+
+function relinked(blocks: Block[], files: Map<string, string>): Block[] {
+  return blocks.map((b) => {
+    const url = typeof b.props.url === 'string' && b.props.url.startsWith('file:') ? files.get(b.props.url.slice(5)) : undefined
+    return { ...b, props: url ? { ...b.props, url: `file:${url}` } : b.props, children: relinked(b.children, files) }
+  })
+}
+
+async function copyInto(ctx: Ctx, from: PageState, to: PageState): Promise<PageState> {
+  const assets = ctx.db.collection('assets')
+  const records = new Map<string, string>()
+  const files = new Map<string, string>()
+  for (const a of await assets.list({ where: { page: from.id }, limit: 500 })) {
+    const { bytes } = await ctx.files.read(a.file.id)
+    const file = await ctx.files.upload({ collection: 'assets', field: 'file', name: a.file.name, contentType: a.file.contentType }, bytes)
+    const made = await assets.insert({ page: to.id, file })
+    records.set(a.id, made.id)
+    files.set(a.file.id, file.id)
+  }
+  const envelope = await readEnvelope(ctx.files, from.content?.id)
+  let page = to
+  if (envelope) {
+    const copied = { ...envelope, blocks: relinked(envelope.blocks, files) }
+    page = (await commit(ctx, page, { envelope: copied, summary: from.summary }, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: `Copied from "${from.title}"` })).page
+  }
+  const look = {
+    icon: from.icon,
+    iconImage: from.iconImage ? (records.get(from.iconImage) ?? null) : null,
+    cover: from.cover ? (records.get(from.cover) ?? null) : null,
+    fullWidth: from.fullWidth,
+    smallText: from.smallText,
+  }
+  return pageState(await ctx.db.collection('pages').update(page.id, look))
+}
+
+type Copying = { from: PageState; under: string; position: number | null }
+
+type Below = { from: string; children: { page: PageState; position: number | null }[] }
+
+async function subtree(ctx: Ctx, root: string): Promise<Below[]> {
+  const out: Below[] = []
+  let count = 1
+  let level = [root]
+  while (level.length) {
+    const next: string[] = []
+    for (const from of level) {
+      const children = (await ctx.db.collection('pages').list({ where: { parent: from, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 500 })).map((r) => ({ page: pageState(r), position: r.position ?? null }))
+      count += children.length
+      if (count > DUPLICATE_MAX) throw refused('too_many_pages', `More than ${DUPLICATE_MAX} pages would be copied; copy parts of it`)
+      out.push({ from, children })
+      next.push(...children.map((c) => c.page.id))
+    }
+    level = next
+  }
+  return out
+}
+
+async function copyOne(ctx: Ctx, { from, under, position }: Copying, title: string): Promise<PageState> {
+  const made = await newPage(ctx, { parent: under, title })
+  const placed = position === null ? made : pageState(await ctx.db.collection('pages').update(made.id, { position }))
+  return copyInto(ctx, from, placed)
+}
+
+async function placeOf(ctx: Ctx, page: PageState): Promise<string> {
+  if (page.parent) return page.parent
+  if (page.kind === null) {
+    const [company] = await ctx.db.collection('pages').list({ where: { defaultSpace: true }, limit: 1 })
+    if (company) return company.id
+  }
+  throw refused('no_place', 'This page sits in no space; move it into one first')
+}
+
+export async function duplicatePage(ctx: Ctx, page: PageState, input: { title: string; children: boolean }): Promise<PageState> {
+  if (page.kind === 'space') throw refused('space_stays', 'A space is not copied; copy the pages inside it')
+  if (page.status !== 'active') throw refused('page_archived', 'A deleted page is not copied')
+  const under = await placeOf(ctx, page)
+  const below = input.children ? await subtree(ctx, page.id) : []
+  const siblings = await siblingsIn(ctx, under)
+  const next = siblings[siblings.findIndex((r) => r.id === page.id) + 1]
+  const position = await placeBefore(ctx, siblings, next?.id ?? null)
+  const copy = await copyOne(ctx, { from: page, under, position }, input.title)
+  const copies = new Map([[page.id, copy.id]])
+  try {
+    for (const { from, children } of below) {
+      for (const { page: child, position: at } of children) copies.set(child.id, (await copyOne(ctx, { from: child, under: copies.get(from)!, position: at }, child.title)).id)
+    }
+  } catch (err) {
+    const left = await pageById(ctx, copy.id)
+    if (left?.status === 'active') await archivePage(ctx, left).catch(() => null)
+    throw err
+  }
+  return copy
+}
+
+const linkOf = (page: PageState): PageLink => ({ id: page.id, title: page.title, icon: page.icon })
+
+async function listed(ctx: Ctx, ids: string[]): Promise<PageLink[]> {
+  const out: PageLink[] = []
+  for (const id of ids) {
+    const page = await pageById(ctx, id)
+    if (page?.status === 'active') out.push(linkOf(page))
+  }
+  return out
+}
+
+export async function setFavorite(ctx: Ctx, pageId: string, on: boolean): Promise<{ favorite: boolean }> {
+  const col = ctx.db.collection('favorites')
+  const [have] = await col.list({ where: { person: ctx.user.id, page: pageId }, limit: 1 })
+  if (on && !have) {
+    const page = await pageById(ctx, pageId)
+    if (!page) throw notFound('Page')
+    if (page.status !== 'active') throw refused('page_archived', 'A deleted page is not kept as a favourite')
+    await col.insert({ page: page.id, person: ctx.user.id, position: Date.now() }).catch((err: unknown) => {
+      if (!isConflict(err)) throw err
+    })
+  }
+  if (!on && have) await col.delete(have.id)
+  return { favorite: on }
+}
+
+export async function favoritesOf(ctx: Ctx): Promise<PageLink[]> {
+  const rows = await ctx.db.collection('favorites').list({ where: { person: ctx.user.id }, orderBy: { field: 'position', direction: 'asc' }, limit: FAVORITES_READ })
+  return listed(ctx, rows.map((r) => r.page))
+}
+
+export async function isFavorite(ctx: Ctx, pageId: string): Promise<boolean> {
+  return (await ctx.db.collection('favorites').list({ where: { person: ctx.user.id, page: pageId }, limit: 1 })).length > 0
+}
+
+export async function visit(ctx: Ctx, page: PageState): Promise<void> {
+  const col = ctx.db.collection('visits')
+  const at = new Date().toISOString()
+  const [have] = await col.list({ where: { person: ctx.user.id, page: page.id }, limit: 1 })
+  if (have) {
+    await col.update(have.id, { at })
+    return
+  }
+  await col.insert({ page: page.id, person: ctx.user.id, at }).catch(async (err: unknown) => {
+    if (!isConflict(err)) throw err
+  })
+}
+
+export async function recentOf(ctx: Ctx): Promise<PageLink[]> {
+  const rows = await ctx.db.collection('visits').list({ where: { person: ctx.user.id }, orderBy: { field: 'at', direction: 'desc' }, limit: VISITS_READ })
+  const out: PageLink[] = []
+  for (const r of rows) {
+    if (out.length === LISTED) break
+    const page = await pageById(ctx, r.page)
+    if (page?.status === 'active') out.push(linkOf(page))
+  }
+  return out
+}

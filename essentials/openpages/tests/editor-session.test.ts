@@ -113,7 +113,7 @@ async function show(document: unknown, more: Record<string, unknown> = {}) {
 const restoredOnce = (shown: { emitted: any[] }) => vi.waitFor(() => expect(shown.emitted).toHaveLength(1), { timeout: 5_000, interval: 5 })
 
 const unknownForm = () => {
-  const envelope = { v: 1, blocks: [{ id: 'b1', type: 'video', props: { url: 'file:x' }, children: [] }, { id: 'b2', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'after', styles: {} }], children: [] }], provenance: {} }
+  const envelope = { v: 1, blocks: [{ id: 'b1', type: 'kanban', props: { url: 'file:x' }, children: [] }, { id: 'b2', type: 'paragraph', props: {}, content: [{ type: 'text', text: 'after', styles: {} }], children: [] }], provenance: {} }
   expect(parseEnvelope(JSON.stringify(envelope))).not.toBeNull()
   return fakeDocument(new TextEncoder().encode(JSON.stringify(envelope)))
 }

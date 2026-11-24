@@ -4,6 +4,7 @@ import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Menu, notify,
 import app from '../../openbase.app'
 import type { TreeResult } from '../../server/index'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
+import { QuickFind } from '../quick-find'
 import { errorText, useConfirm } from '../shared'
 
 type View = 'pages' | 'trash'
@@ -35,11 +36,19 @@ function treeItems(data: TreeResult, t: Strings): { items: TreeNode[]; open: str
   }
 }
 
+export function DeletedPage() {
+  return <Pages start="trash" />
+}
+
 export function HomePage() {
+  return <Pages start="pages" />
+}
+
+function Pages({ start }: { start: View }) {
   const t = useStrings()
   const date = useDate()
   const navigate = useNavigate()
-  const [view, setView] = useState<View>('pages')
+  const [view, setView] = useState<View>(start)
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState<Creating | null>(null)
   const enter = useAction(app, 'enter')
@@ -87,7 +96,7 @@ export function HomePage() {
 
   return (
     <Page
-      title={t.home}
+      title={t.allPages}
       subtitle={t.homeSubtitle}
       icon="layers"
       onRefresh={tree.refresh}
@@ -113,6 +122,7 @@ export function HomePage() {
         />
       }
     >
+      <QuickFind />
       {view === 'trash' ? (
         roots.length === 0 ? (
           <EmptyState icon="trash" title={t.noTrash} />

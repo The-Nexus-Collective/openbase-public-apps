@@ -1,5 +1,7 @@
-import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from '@blocknote/core'
-import { createReactInlineContentSpec } from '@blocknote/react'
+import { BlockNoteSchema, createCodeBlockSpec, defaultBlockSpecs, defaultInlineContentSpecs } from '@blocknote/core'
+import { codeBlockOptions } from '@blocknote/code-block'
+import { createReactBlockSpec, createReactInlineContentSpec } from '@blocknote/react'
+import { Bookmark, Callout, Contents } from './blocks'
 
 export const PageMention = createReactInlineContentSpec(
   { type: 'pageMention', propSchema: { slug: { default: '' }, label: { default: '' } }, content: 'none' },
@@ -12,11 +14,34 @@ export const PageMention = createReactInlineContentSpec(
   },
 )
 
-const { audio: _audio, video: _video, ...blockSpecs } = defaultBlockSpecs
+export const CALLOUT_EMOJI = '💡'
+
+const callout = createReactBlockSpec(
+  { type: 'callout', propSchema: { emoji: { default: CALLOUT_EMOJI } }, content: 'inline' },
+  { render: (props) => <Callout {...(props as unknown as Parameters<typeof Callout>[0])} /> },
+)
+
+const contents = createReactBlockSpec(
+  { type: 'tableOfContents', propSchema: {}, content: 'none' },
+  { render: (props) => <Contents {...(props as unknown as Parameters<typeof Contents>[0])} /> },
+)
+
+const bookmark = createReactBlockSpec(
+  { type: 'bookmark', propSchema: { url: { default: '' }, title: { default: '' } }, content: 'none' },
+  { render: (props) => <Bookmark {...(props as unknown as Parameters<typeof Bookmark>[0])} /> },
+)
 
 export const schema = BlockNoteSchema.create({
-  blockSpecs,
+  blockSpecs: {
+    ...defaultBlockSpecs,
+    codeBlock: createCodeBlockSpec(codeBlockOptions),
+    callout: callout(),
+    tableOfContents: contents(),
+    bookmark: bookmark(),
+  },
   inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention },
 })
+
+export type PageEditor = typeof schema.BlockNoteEditor
 
 export const FRAGMENT = 'blocks'

@@ -31,6 +31,12 @@ export type PageState = {
   content: FileRef | null
   extractedFrom: string | null
   bodyTruncated: boolean
+  icon: string | null
+  iconImage: string | null
+  cover: string | null
+  fullWidth: boolean
+  smallText: boolean
+  locked: boolean
 }
 
 export function pageState(r: PageRecord): PageState {
@@ -52,6 +58,12 @@ export function pageState(r: PageRecord): PageState {
     content: r.content ?? null,
     extractedFrom: r.extractedFrom ?? null,
     bodyTruncated: r.bodyTruncated === true,
+    icon: r.icon ?? null,
+    iconImage: r.iconImage ?? null,
+    cover: r.cover ?? null,
+    fullWidth: r.fullWidth === true,
+    smallText: r.smallText === true,
+    locked: r.locked === true,
   }
 }
 
@@ -90,6 +102,10 @@ export async function requireSpaceAdmin(ctx: Ctx, page: PageState): Promise<void
 export async function requireChange(ctx: Ctx, page: PageState): Promise<void> {
   if (!(await canWrite(ctx, page.id))) throw forbidden('You may not change this page')
   await requireSpaceAdmin(ctx, page)
+}
+
+export function requireUnlocked(page: PageState): void {
+  if (page.locked) throw refused('page_locked', 'The page is locked; unlock it to change it')
 }
 
 export type Root = { id: string; kind: 'shared' | 'private' | 'partial' }
@@ -306,6 +322,7 @@ export async function restorePage(ctx: Ctx, page: PageState, revision: RevisionA
 
 export async function editPage(ctx: Ctx, page: PageState, input: { title?: string | null; summary?: string | null; body: string }): Promise<PageState> {
   await requireChange(ctx, page)
+  requireUnlocked(page)
   const title = input.title?.trim() || page.title
   const body = input.body.trim()
   if (!bodyFits(body)) throw refused('page_too_long', 'The page is too long for one page; move part of it to another page')
@@ -318,6 +335,7 @@ export async function editPage(ctx: Ctx, page: PageState, input: { title?: strin
 export async function renamePage(ctx: Ctx, page: PageState, title: string): Promise<PageState> {
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be renamed')
   await requireChange(ctx, page)
+  requireUnlocked(page)
   return (await commit(ctx, page, { title }, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: `Renamed from "${page.title}"` })).page
 }
 
@@ -332,6 +350,7 @@ export async function archivePage(ctx: Ctx, page: PageState): Promise<PageState>
 export async function revertPage(ctx: Ctx, page: PageState, number: number): Promise<{ archived: boolean; revision: number }> {
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be reverted')
   await requireChange(ctx, page)
+  requireUnlocked(page)
   const [target] = await ctx.db.collection('revisions').list({ where: { page: page.id, number }, limit: 1 })
   if (!target) throw notFound('Revision')
   if (target.number === 0 && target.kind === 'create') {
@@ -428,8 +447,23 @@ export async function linkedPages(ctx: Ctx, body: string): Promise<Record<string
 }
 
 export async function assetsOf(ctx: Ctx, pageId: string): Promise<FileRef[]> {
-  const records = await ctx.db.collection('assets').list({ where: { page: pageId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 500 })
-  return records.map((a) => a.file)
+  return (await assetRecords(ctx, pageId)).map((a) => a.file)
+}
+
+async function assetRecords(ctx: Ctx, pageId: string) {
+  return ctx.db.collection('assets').list({ where: { page: pageId }, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 500 })
+}
+
+export type PageLook = { icon: string | null; iconImage: FileRef | null; cover: FileRef | null }
+
+export async function lookOf(ctx: Ctx, page: PageState): Promise<PageLook> {
+  const wanted = [page.iconImage, page.cover].filter((id): id is string => Boolean(id))
+  const files = new Map<string, FileRef>()
+  for (const id of wanted) {
+    const asset = await ctx.db.collection('assets').get(id)
+    if (asset?.page === page.id) files.set(id, asset.file)
+  }
+  return { icon: page.icon, iconImage: page.iconImage ? (files.get(page.iconImage) ?? null) : null, cover: page.cover ? (files.get(page.cover) ?? null) : null }
 }
 
 export async function attachmentsOf(ctx: Ctx, pageId: string): Promise<AttachmentRecord[]> {

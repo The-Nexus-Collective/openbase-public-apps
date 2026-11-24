@@ -1,13 +1,19 @@
 import { mountApp } from '@openbase/app-sdk/ui'
 import { AboutPage } from './pages/about'
-import { HomePage } from './pages/home'
+import { DeletedPage, HomePage } from './pages/home'
 import { PageView } from './pages/page-view'
+import { StartPage } from './pages/start'
 import { titles } from './i18n'
+import { onNavigation, useNavigation } from './navigation'
 
 mountApp({
   pages: {
-    '/': { title: 'Pages', titles: titles('home'), icon: 'document', component: HomePage, visitors: false },
+    '/': { title: 'Pages', titles: titles('startTitle'), icon: 'document', component: StartPage, visitors: false },
+    '/all': { title: 'All pages', titles: titles('allPages'), icon: 'list', component: HomePage, visitors: false },
     '/pages/:id': { title: 'Page', titles: titles('page'), icon: 'document', component: PageView },
+    '/deleted': { title: 'Deleted pages', titles: titles('deletedPages'), icon: 'trash', component: DeletedPage, visitors: false, nav: false },
     '/about': { title: 'About', titles: titles('about'), icon: 'text', component: AboutPage, visitors: false },
   },
+  navigation: useNavigation,
+  onNavigation,
 })

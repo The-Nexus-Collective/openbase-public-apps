@@ -1,5 +1,5 @@
 {
-  "summary": "OpenPages: the pages of a workspace, as a tree of pages in spaces. Admins create shared spaces and decide what everyone may do in them; every person has a private space. A page is read and changed by whoever may read and change the place it sits in, and by the people and teams it is shared with, or read by anyone holding a share link. Pages change only through the app's actions, and every change of what a page says is a revision that can be restored. Deleting a page deletes the pages inside it, and restoring it brings them back. People write pages together in a block editor, link them with [[slug]], attach pictures and files, bring files in as pages and comment on them. What a page says is kept as blocks in a content file next to its text as markdown; both are written together, and content saved on its own is read back into the text.",
+  "summary": "OpenPages: the pages of a workspace, as a tree of pages in spaces. Admins create shared spaces and decide what everyone may do in them; every person has a private space. A page is read and changed by whoever may read and change the place it sits in, and by the people and teams it is shared with, or read by anyone holding a share link. Pages change only through the app's actions, and every change of what a page says is a revision that can be restored. Deleting a page deletes the pages inside it, and restoring it brings them back. People write pages together in a block editor, link them with [[slug]], attach pictures and files, bring files in as pages and comment on them. What a page says is kept as blocks in a content file next to its text as markdown; both are written together, and content saved on its own is read back into the text. Each page has an emoji or picture as icon and a cover, may be full width, in small text or locked, and can be copied; each person keeps their own favourites and recent pages.",
   "collections": {
     "pages": {
       "label": "Pages",
@@ -166,6 +166,40 @@
           "type": "boolean",
           "label": "Body is the start only",
           "description": "True when the content is longer than a body can hold."
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 16,
+          "label": "Icon",
+          "description": "An emoji shown before the title."
+        },
+        "iconImage": {
+          "type": "ref",
+          "collection": "assets",
+          "onDelete": "nullify",
+          "label": "Icon picture",
+          "description": "A picture of the page shown before the title, in place of the emoji."
+        },
+        "cover": {
+          "type": "ref",
+          "collection": "assets",
+          "onDelete": "nullify",
+          "label": "Cover",
+          "description": "A picture across the top of the page."
+        },
+        "fullWidth": {
+          "type": "boolean",
+          "label": "Full width",
+          "description": "The page uses the whole width of the window."
+        },
+        "smallText": {
+          "type": "boolean",
+          "label": "Small text"
+        },
+        "locked": {
+          "type": "boolean",
+          "label": "Locked",
+          "description": "The page opens for reading; whoever may change it unlocks it to write."
         }
       },
       "unique": [
@@ -416,6 +450,82 @@
           "label": "Edited"
         }
       }
+    },
+    "favorites": {
+      "label": "Favourites",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "unique": [
+        [
+          "person",
+          "page"
+        ]
+      ],
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "position": {
+          "type": "number",
+          "label": "Position",
+          "description": "Order among the favourites, lowest first."
+        }
+      }
+    },
+    "visits": {
+      "label": "Recent pages",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "unique": [
+        [
+          "person",
+          "page"
+        ]
+      ],
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "at": {
+          "type": "datetime",
+          "required": true,
+          "label": "Opened at"
+        }
+      }
     }
   },
   "actions": {
@@ -526,6 +636,34 @@
     "revokeShareLink": {
       "effect": "write",
       "description": "Ends a share link at once; only someone who may change the page it opens."
+    },
+    "setPageLook": {
+      "effect": "write",
+      "description": "Sets the emoji or picture before a page's title and the picture across its top; only someone who may change the page, and not while it is locked."
+    },
+    "setPageOptions": {
+      "effect": "write",
+      "description": "Sets whether a page uses the whole width, a smaller text, and whether it is locked; only someone who may change the page."
+    },
+    "duplicatePage": {
+      "effect": "write",
+      "description": "Copies a page next to it, with what it says, its pictures and look, and on request the pages inside it."
+    },
+    "favorite": {
+      "effect": "write",
+      "description": "Keeps a page among the person's favourites or takes it out."
+    },
+    "favorites": {
+      "effect": "read",
+      "description": "The person's favourite pages they may still read."
+    },
+    "visit": {
+      "effect": "write",
+      "description": "Notes that the person opened a page, for their recent pages."
+    },
+    "recent": {
+      "effect": "read",
+      "description": "The pages the person opened last that they may still read."
     }
   },
   "rules": [
@@ -782,6 +920,48 @@
         "createShareLink",
         "revokeShareLink",
         "shareLinks"
+      ]
+    },
+    {
+      "id": "R41",
+      "text": "Only someone who may change a page sets its icon and cover, and only from pictures placed on that page; whoever reads the page sees them.",
+      "enforcedBy": [
+        "setPageLook",
+        "pages.access",
+        "assets.page"
+      ]
+    },
+    {
+      "id": "R42",
+      "text": "A locked page is not changed through the app - not what it says, its title, its look, its pictures, nor taken back to an earlier version - until someone who may change it unlocks it; the lock guards against accidents, not against people who may change the page, and a content file saved by an editor that is already open is not stopped. Full width and small text change how the page is shown for everyone and can be set while it is locked. Only someone who may change the page sets these. Pages change only through the app's actions.",
+      "enforcedBy": [
+        "setPageOptions",
+        "editPage",
+        "renamePage",
+        "setPageLook",
+        "attachAsset",
+        "revertPage",
+        "pages.access"
+      ]
+    },
+    {
+      "id": "R43",
+      "text": "A copy of a page is made only by someone who may add pages to the place it sits in; it holds what the page says, its own copies of the pictures and files, its look and, when asked, copies of the pages inside it, starts its own history and follows the access of its place. Spaces are not copied.",
+      "enforcedBy": [
+        "duplicatePage",
+        "pages.access"
+      ]
+    },
+    {
+      "id": "R44",
+      "text": "A person's favourites and recent pages are theirs alone: nobody else reads or changes them, and they list only pages the person may still read and that are not deleted.",
+      "enforcedBy": [
+        "favorites.access",
+        "visits.access",
+        "favorite",
+        "favorites",
+        "visit",
+        "recent"
       ]
     }
   ],
@@ -1373,6 +1553,152 @@
       "given": "the shared page and its link",
       "when": "the colleague who may only view it, or a member it is not shared with, makes, lists or ends a link; a visitor reads without a link; the employee deletes the page inside it, and later the shared page itself; the employee ends the link and it is opened again; the employee shares a deleted page",
       "then": "each is refused or reads nothing"
+    },
+    {
+      "id": "S87",
+      "rule": "R41",
+      "covers": [
+        "setPageLook",
+        "pageView"
+      ],
+      "expect": "allowed",
+      "given": "a page in the space of the workspace and pictures placed on it",
+      "when": "the employee sets an emoji, then a picture as icon and a cover, then removes them",
+      "then": "a colleague sees each look, and the page ends without icon or cover"
+    },
+    {
+      "id": "S88",
+      "rule": "R41",
+      "covers": [
+        "setPageLook",
+        "setPageOptions"
+      ],
+      "expect": "refused",
+      "given": "a private page shared with a colleague to view, and a picture placed on another page",
+      "when": "the colleague or a member sets its look or locks it, or the employee uses the other page's picture or more than one emoji",
+      "then": "each is refused"
+    },
+    {
+      "id": "S89",
+      "rule": "R42",
+      "covers": [
+        "setPageOptions",
+        "editPage",
+        "renamePage",
+        "setPageLook",
+        "attachAsset",
+        "revertPage"
+      ],
+      "expect": "refused",
+      "given": "a page the employee locked, full width with small text",
+      "when": "anyone changes what it says, its title, its look, adds a picture or takes it back to an earlier version, before a colleague who may change it unlocks it; small text is switched while it is locked",
+      "then": "each change is refused until it is unlocked; full width and small text stay"
+    },
+    {
+      "id": "S90",
+      "rule": "R43",
+      "covers": [
+        "duplicatePage"
+      ],
+      "expect": "allowed",
+      "given": "a page with a picture in its text, a cover, an icon and a page inside it",
+      "when": "the employee copies it, once alone and once with the pages inside",
+      "then": "the copies hold the text with their own picture, the look, and the page inside only when asked; the original stays where it was"
+    },
+    {
+      "id": "S91",
+      "rule": "R43",
+      "covers": [
+        "duplicatePage"
+      ],
+      "expect": "refused",
+      "given": "a page in the employee's private space shared with a colleague to view, and the private space itself",
+      "when": "the colleague or a member copies the page, or the employee copies the space",
+      "then": "each is refused"
+    },
+    {
+      "id": "S92",
+      "rule": "R44",
+      "covers": [
+        "favorite",
+        "favorites",
+        "visit",
+        "recent",
+        "pageView"
+      ],
+      "expect": "allowed",
+      "given": "two pages in the space of the workspace",
+      "when": "the employee keeps them as favourites, takes one out and opens them in turn",
+      "then": "the employee sees their favourites in order and recent pages newest first; the colleague sees none of them"
+    },
+    {
+      "id": "S93",
+      "rule": "R44",
+      "covers": [
+        "favorite",
+        "favorites",
+        "visit",
+        "recent"
+      ],
+      "expect": "refused",
+      "given": "a private page a colleague kept as favourite and opened, and a page the employee deleted",
+      "when": "the page stops being shared with the colleague, a member notes or keeps it, and the deleted page is listed",
+      "then": "neither list shows a page the person may not read or that was deleted, and the member is refused"
+    },
+    {
+      "id": "S94",
+      "rule": "R24",
+      "covers": [
+        "movePage"
+      ],
+      "expect": "allowed",
+      "given": "three pages inside a page and another page with one page inside",
+      "when": "the employee drags pages before others in the same place and into the other page, and names a page that is not there",
+      "then": "the pages stand in the new order, the dragged page sits before the named one in its new place, and a page that is not there is refused"
+    },
+    {
+      "id": "S95",
+      "rule": "R42",
+      "covers": [
+        "setPageOptions"
+      ],
+      "expect": "refused",
+      "given": "a locked page in the space of the workspace",
+      "when": "the employee writes its title, lock, look, place, order or sharing straight into the record, or makes a page record directly",
+      "then": "each write is refused and the page stays as it was; only the actions change pages"
+    },
+    {
+      "id": "S96",
+      "rule": "R43",
+      "covers": [
+        "duplicatePage"
+      ],
+      "expect": "allowed",
+      "given": "a page with three pages inside, a page after it, and a page with fifty pages inside",
+      "when": "the employee copies the first with the pages inside, then the one with fifty, then with a title too long",
+      "then": "the copy stands right after its page with the pages inside in their order; the large one and the long title are refused and nothing is made"
+    },
+    {
+      "id": "S97",
+      "rule": "R24",
+      "covers": [
+        "movePage"
+      ],
+      "expect": "allowed",
+      "given": "two pages in a place",
+      "when": "the employee drags forty new pages one by one between the same two pages",
+      "then": "every page keeps its place in the order and no two share a position"
+    },
+    {
+      "id": "S98",
+      "rule": "R44",
+      "covers": [
+        "favorite"
+      ],
+      "expect": "allowed",
+      "given": "a page a colleague kept as favourite and may no longer read",
+      "when": "the colleague lists their favourites, then takes it out",
+      "then": "the list leaves it out, and taking it out removes their favourite"
     }
   ],
   "answers": {},

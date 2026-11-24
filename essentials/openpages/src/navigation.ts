@@ -1,0 +1,160 @@
+import { useAction, useMe, useReadAction } from '@openbase/app-sdk/react'
+import { notify, useNavigate, type AppNavigation, type MenuEntry, type NavigationEvent, type NavItem, type NavSection } from '@openbase/app-sdk/ui'
+import app from '../openbase.app'
+import type { PagesResult, TreeResult } from '../server/index'
+import { fill, useStrings, type Strings } from './i18n'
+import { errorText } from './shared'
+
+type Node = TreeResult['nodes'][number]
+type Run = (input: Record<string, unknown>) => Promise<unknown>
+
+const SHOWN = 450
+const CHILDREN = 200
+const PATH = /^\/pages\/([^/]+)$/
+
+const nav: {
+  t: Strings | null
+  navigate: ((path: string) => void) | null
+  nodes: Map<string, Node>
+  own: string | null
+  favorites: Set<string>
+  calls: Record<'createPage' | 'movePage' | 'favorite' | 'archivePage' | 'duplicatePage', Run> | null
+  moveRequest: { id: string; listener: ((id: string) => void) | null }
+} = { t: null, navigate: null, nodes: new Map(), own: null, favorites: new Set(), calls: null, moveRequest: { id: '', listener: null } }
+
+export function onMoveRequest(page: string, open: () => void): () => void {
+  const listener = (id: string) => {
+    if (id !== page) return
+    nav.moveRequest.id = ''
+    open()
+  }
+  nav.moveRequest.listener = listener
+  listener(nav.moveRequest.id)
+  return () => {
+    if (nav.moveRequest.listener === listener) nav.moveRequest.listener = null
+  }
+}
+
+const pageOf = (path: string | null) => (path ? (PATH.exec(path)?.[1] ?? null) : null)
+const label = (n: { title: string; icon: string | null }) => (n.icon ? `${n.icon} ${n.title}` : n.title)
+
+function menuFor(n: Node, t: Strings): MenuEntry[] {
+  return [
+    { id: 'add', label: t.addInside, icon: 'add' },
+    nav.favorites.has(n.id) ? { id: 'unfavorite', label: t.unfavorite, icon: 'star' } : { id: 'favorite', label: t.favorite, icon: 'star' },
+    ...(n.kind === 'page'
+      ? [
+          { id: 'duplicate', label: t.duplicate, icon: 'copy' },
+          { id: 'move', label: t.moveTo, icon: 'arrow-right' },
+          { id: 'link', label: t.copyPageLink, icon: 'link', share: { path: `/pages/${n.id}`, title: n.title } },
+          { type: 'separator' as const },
+          { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const },
+        ]
+      : []),
+  ]
+}
+
+export function useNavigation(): AppNavigation | null {
+  const t = useStrings()
+  const me = useMe(app).user
+  const member = me !== null && me.role !== 'visitor'
+  const tree = useReadAction<TreeResult>(app, 'tree', member ? {} : null, { collections: ['pages'] }).data
+  const favorites = useReadAction<PagesResult>(app, 'favorites', member ? {} : null, { collections: ['favorites', 'pages'] }).data?.pages ?? []
+  const createPage = useAction(app, 'createPage')
+  const movePage = useAction(app, 'movePage')
+  const favorite = useAction(app, 'favorite')
+  const archivePage = useAction(app, 'archivePage')
+  const duplicatePage = useAction(app, 'duplicatePage')
+  nav.t = t
+  nav.navigate = useNavigate()
+  nav.calls = { createPage: createPage.run, movePage: movePage.run, favorite: favorite.run, archivePage: archivePage.run, duplicatePage: duplicatePage.run }
+  if (!member || !tree) return null
+
+  nav.nodes = new Map(tree.nodes.map((n) => [n.id, n]))
+  nav.own = tree.own
+  nav.favorites = new Set(favorites.map((p) => p.id))
+  const inside = new Map<string, Node[]>()
+  const top: Node[] = []
+  for (const n of tree.nodes) {
+    if (n.parent && nav.nodes.has(n.parent)) inside.set(n.parent, [...(inside.get(n.parent) ?? []), n])
+    else top.push(n)
+  }
+  let left = SHOWN
+  const item = (n: Node, open = false): NavItem | null => {
+    if (left-- <= 0) return null
+    const children = (inside.get(n.id) ?? []).slice(0, CHILDREN).map((c) => item(c)).filter((c): c is NavItem => c !== null)
+    return {
+      title: n.id === tree.own ? t.privateSpace : label(n),
+      path: `/pages/${n.id}`,
+      icon: n.icon ? undefined : n.kind === 'space' ? (n.private ? 'lock' : 'folder') : 'document',
+      menu: menuFor(n, t),
+      add: { title: t.addInside },
+      ...(children.length ? { children, expanded: open } : {}),
+    }
+  }
+  const items = (list: Node[], open = false) => list.map((n) => item(n, open)).filter((i): i is NavItem => i !== null)
+
+  const spaces = top.filter((n) => n.kind === 'space' && n.id !== tree.own)
+  const own = tree.own ? (inside.get(tree.own) ?? []) : []
+  const shared = top.filter((n) => n.kind !== 'space')
+  const sections: NavSection[] = [
+    ...(favorites.length
+      ? [{ id: 'favorites', title: t.favorites, collapsible: true, items: favorites.map((p) => ({ title: label(p), path: `/pages/${p.id}`, icon: p.icon ? undefined : 'star' })) }]
+      : []),
+    { id: 'spaces', title: t.spaces, collapsible: true, movable: true, items: items(spaces, true) },
+    ...(tree.own ? [{ id: 'private', title: t.privateSpace, collapsible: true, movable: true, items: items(own), add: { title: t.newPage, path: `/pages/${tree.own}` } }] : []),
+    ...(shared.length ? [{ id: 'shared', title: t.sharedWithMe, collapsible: true, items: items(shared) }] : []),
+  ]
+  return { sections, items: [{ title: t.deletedPages, path: '/deleted', icon: 'trash' }], page: '/' }
+}
+
+async function attempt(call: () => Promise<unknown>, done?: string): Promise<void> {
+  try {
+    await call()
+    if (done) void notify(done)
+  } catch (err) {
+    if (nav.t) void notify(errorText(err, nav.t))
+  }
+}
+
+async function addInside(parent: string): Promise<void> {
+  const { calls, t, navigate } = nav
+  if (!calls || !t) return
+  await attempt(async () => {
+    const made = (await calls.createPage({ parent, title: t.untitled })) as { id: string }
+    navigate?.(`/pages/${made.id}`)
+  })
+}
+
+function moved(e: Extract<NavigationEvent, { type: 'move' }>): void {
+  const id = pageOf(e.path)
+  const calls = nav.calls
+  if (!id || !calls) return
+  const before = pageOf(e.before)
+  const into = pageOf(e.into) ?? (e.section === 'private' ? nav.own : before ? (nav.nodes.get(before)?.parent ?? null) : null)
+  if (!into) return
+  void attempt(() => calls.movePage({ id, parent: into, ...(before ? { before } : {}) }), nav.t?.moved)
+}
+
+export function onNavigation(e: NavigationEvent): void {
+  const { calls, t } = nav
+  if (!calls || !t) return
+  if (e.type === 'add') {
+    const id = pageOf(e.path)
+    if (id) void addInside(id)
+  } else if (e.type === 'move') moved(e)
+  else if (e.type === 'menu') {
+    const id = pageOf(e.path)
+    const n = id ? nav.nodes.get(id) : undefined
+    if (!id) return
+    if (e.entry === 'add') void addInside(id)
+    if (e.entry === 'favorite' || e.entry === 'unfavorite') void attempt(() => calls.favorite({ page: id, on: e.entry === 'favorite' }))
+    if (e.entry === 'delete') void attempt(() => calls.archivePage({ id }), t.deleted)
+    if (e.entry === 'duplicate' && n) void attempt(() => calls.duplicatePage({ id, title: fill(t.copyOf, { title: n.title }).slice(0, 300) }), t.duplicated)
+    if (e.entry === 'move') {
+      nav.moveRequest.id = id
+      nav.navigate?.(`/pages/${id}`)
+      nav.moveRequest.listener?.(id)
+    }
+  }
+}

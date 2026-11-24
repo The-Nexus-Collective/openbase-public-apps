@@ -126,7 +126,48 @@ export async function setSpaceAccess(ctx: Ctx, page: PageState, access: SpaceAcc
   return sharingOf(await ctx.db.collection('pages').update(page.id, memberFlags(access)), ctx.user.id)
 }
 
-export async function movePage(ctx: Ctx, page: PageState, parentId: string): Promise<PageState> {
+const STEP = 1024
+const MIN_GAP = 1
+
+export async function siblingsIn(ctx: Ctx, parentId: string): Promise<PageRecord[]> {
+  const col = ctx.db.collection('pages')
+  const rows = await col.list({ where: { parent: parentId, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 500 })
+  const [company] = await col.list({ where: { defaultSpace: true }, limit: 1 })
+  if (company?.id !== parentId) return rows
+  const legacy = await col.list({ where: { parent: null, kind: null, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 500 })
+  return [...rows, ...legacy].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+}
+
+async function renumber(ctx: Ctx, rows: PageRecord[]): Promise<PageRecord[]> {
+  const col = ctx.db.collection('pages')
+  const out: PageRecord[] = []
+  try {
+    for (const [i, r] of rows.entries()) out.push((r.position ?? null) === (i + 1) * STEP ? r : await col.update(r.id, { position: (i + 1) * STEP }))
+  } catch {
+    return rows
+  }
+  return out
+}
+
+/** The position of a page put before `before` among `siblings` (in order, without the page itself), or after the last one. */
+export async function placeBefore(ctx: Ctx, siblings: PageRecord[], before: string | null): Promise<number> {
+  const at = before ? siblings.findIndex((r) => r.id === before) : siblings.length
+  if (at < 0) throw refused('not_a_sibling', 'The page to put it before is not in that place')
+  const gapAt = (rows: PageRecord[]) => {
+    const prev = at > 0 ? (rows[at - 1]!.position ?? 0) : null
+    const next = at < rows.length ? (rows[at]!.position ?? 0) : null
+    if (prev === null && next === null) return { position: Date.now(), tight: false }
+    if (next === null) return { position: Math.max(Date.now(), prev! + STEP), tight: false }
+    if (prev === null) return { position: next - STEP, tight: false }
+    return { position: (prev + next) / 2, tight: next - prev < MIN_GAP * 2 }
+  }
+  const first = gapAt(siblings)
+  const ties = siblings.some((r, i) => i > 0 && (r.position ?? 0) <= (siblings[i - 1]!.position ?? 0))
+  if (!first.tight && !ties) return first.position
+  return gapAt(await renumber(ctx, siblings)).position
+}
+
+export async function movePage(ctx: Ctx, page: PageState, parentId: string, before: string | null = null): Promise<PageState> {
   if (page.kind === 'space') throw refused('space_stays', 'Spaces stay at the top level')
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be moved')
   await requireChange(ctx, page)
@@ -135,7 +176,8 @@ export async function movePage(ctx: Ctx, page: PageState, parentId: string): Pro
   const to = await rootOf(ctx, parent)
   if (to.kind !== 'shared' && to.id !== (await rootOf(ctx, page)).id) throw refused('closed_place', 'Pages move into a private or partly shared place only from inside it')
   const own = page.kind === null ? { kind: 'page' as const, membersEdit: false, adminManaged: false } : {}
-  return pageState(await ctx.db.collection('pages').update(page.id, { parent: parent.id, position: Date.now(), ...own }))
+  const position = await placeBefore(ctx, (await siblingsIn(ctx, parent.id)).filter((r) => r.id !== page.id), before)
+  return pageState(await ctx.db.collection('pages').update(page.id, { parent: parent.id, position, ...own }))
 }
 
 export type ShareInput = { [K in (typeof SHARE_FIELDS)[number]]?: string[] | null }
@@ -148,7 +190,7 @@ export async function sharePage(ctx: Ctx, page: PageState, input: ShareInput): P
   return sharingOf(await ctx.db.collection('pages').update(page.id, patch), ctx.user.id)
 }
 
-export type TreeNode = { id: string; slug: string; title: string; parent: string | null; kind: 'page' | 'space'; private: boolean }
+export type TreeNode = { id: string; slug: string; title: string; parent: string | null; kind: 'page' | 'space'; private: boolean; icon: string | null }
 
 export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; truncated: boolean; company: string | null; own: string | null; admin: boolean }> {
   const col = ctx.db.collection('pages')
@@ -161,7 +203,7 @@ export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; truncated: bo
   const company = rows.find((r) => r.defaultSpace === true)?.id ?? null
   const own = rows.find((r) => r.kind === 'space' && (r.privateOf ?? []).includes(ctx.user.id))?.id ?? null
   return {
-    nodes: rows.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind ?? 'page', private: (r.privateOf ?? []).length > 0 })),
+    nodes: rows.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind ?? 'page', private: (r.privateOf ?? []).length > 0, icon: r.icon ?? null })),
     truncated: rows.length >= TREE_MAX,
     company,
     own,

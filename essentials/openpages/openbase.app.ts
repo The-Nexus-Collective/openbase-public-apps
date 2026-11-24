@@ -9,6 +9,7 @@ export const SPACE_ACCESS = ['none', 'view', 'edit'] as const
 export const pages = defineCollection({
   label: 'Pages',
   classification: 'internal',
+  writes: 'actions',
   opens: '/pages/:id',
   links: { where: { status: 'active' } },
   access: {
@@ -42,6 +43,12 @@ export const pages = defineCollection({
     content: f.file({ accept: ['application/json'], maxSizeMb: 5, label: 'Content', description: 'What the page says, as blocks. The body is its text as markdown.' }),
     extractedFrom: f.string({ maxLength: 64, label: 'Body written from', description: 'The content file the body was last written from.' }),
     bodyTruncated: f.boolean({ label: 'Body is the start only', description: 'True when the content is longer than a body can hold.' }),
+    icon: f.string({ maxLength: 16, label: 'Icon', description: 'An emoji shown before the title.' }),
+    iconImage: f.ref('assets', { onDelete: 'nullify', label: 'Icon picture', description: 'A picture of the page shown before the title, in place of the emoji.' }),
+    cover: f.ref('assets', { onDelete: 'nullify', label: 'Cover', description: 'A picture across the top of the page.' }),
+    fullWidth: f.boolean({ label: 'Full width', description: 'The page uses the whole width of the window.' }),
+    smallText: f.boolean({ label: 'Small text' }),
+    locked: f.boolean({ label: 'Locked', description: 'The page opens for reading; whoever may change it unlocks it to write.' }),
   },
 })
 
@@ -115,6 +122,32 @@ export const comments = defineCollection({
   },
 })
 
+/** The pages a person keeps at hand; only that person sees them. */
+export const favorites = defineCollection({
+  label: 'Favourites',
+  classification: 'internal',
+  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  unique: [['person', 'page']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    person: f.person({ required: true, label: 'Person' }),
+    position: f.number({ label: 'Position', description: 'Order among the favourites, lowest first.' }),
+  },
+})
+
+/** When a person last opened a page, for their recent pages; only that person sees them. */
+export const visits = defineCollection({
+  label: 'Recent pages',
+  classification: 'internal',
+  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  unique: [['person', 'page']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    person: f.person({ required: true, label: 'Person' }),
+    at: f.datetime({ required: true, label: 'Opened at' }),
+  },
+})
+
 export default defineApp({
   name: 'OpenPages',
   description: 'Pages in spaces, written together in a block editor, shared with people, teams or a link.',
@@ -122,5 +155,5 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments },
+  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits },
 })

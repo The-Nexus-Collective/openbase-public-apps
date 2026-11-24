@@ -7,6 +7,7 @@ import {
   Breadcrumbs,
   Button,
   Canvas,
+  Checkbox,
   Conversation,
   Dialog,
   EmptyState,
@@ -27,26 +28,34 @@ import {
   TeamField,
   Text,
   TextField,
+  Toggle,
+  Tree,
   useNavigate,
   useShellContext,
+  type MenuEntry,
+  type TreeNode,
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { CommentsResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
 import type { EditorMessage, EditorProps } from '../canvas/editor'
-import { useDate, useStrings } from '../i18n'
+import { fill, useDate, useStrings, type Strings } from '../i18n'
+import { onMoveRequest } from '../navigation'
+import { QuickFind } from '../quick-find'
 import { errorText, readableMarkdown, useConfirm } from '../shared'
 import { PageReader } from './page-reader'
 
-const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets'] as const
+const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets', 'favorites'] as const
 type ShareLinkRow = { id: string; prefix: string; createdAt: string; expiresAt: string | null; revokedAt: string | null }
 
 const VERSIONS_SHOWN = 50
-const COMMENTS_HEIGHT = 360
+const COMMENTS_HEIGHT = 520
 const MARKDOWN = 'text/markdown'
 const RESTORE_WAIT_MS = 20_000
 
 type Everyone = 'none' | 'view' | 'edit'
 type ShareDraft = { viewers: string[]; viewerTeams: string[]; editors: string[]; editorTeams: string[]; everyone: Everyone }
+type Panel = 'comments' | 'history' | 'details'
+type Copying = { title: string; children: boolean }
 
 export function PageView({ params }: { params: Record<string, string> }) {
   const t = useStrings()
@@ -54,6 +63,24 @@ export function PageView({ params }: { params: Record<string, string> }) {
   if (!me.user) return <Page title={t.page} />
   if (me.user.role === 'visitor') return <PageReader id={params.id ?? ''} />
   return <MemberPageView params={params} />
+}
+
+function moveTargets(nodes: TreeResult['nodes'], from: string, t: Strings, own: string | null): TreeNode[] {
+  const known = new Set(nodes.map((n) => n.id))
+  const inside = new Map<string, TreeResult['nodes']>()
+  const top: TreeResult['nodes'] = []
+  for (const n of nodes) {
+    if (n.id === from) continue
+    if (n.parent && known.has(n.parent)) inside.set(n.parent, [...(inside.get(n.parent) ?? []), n])
+    else top.push(n)
+  }
+  const node = (n: TreeResult['nodes'][number]): TreeNode => ({
+    id: n.id,
+    label: n.id === own ? t.privateSpace : n.title,
+    icon: n.kind === 'space' ? (n.private ? 'lock' : 'folder') : 'document',
+    children: (inside.get(n.id) ?? []).map(node),
+  })
+  return top.filter((n) => n.kind === 'space').map(node)
 }
 
 function MemberPageView({ params }: { params: Record<string, string> }) {
@@ -73,6 +100,12 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const createPage = useAction<{ id: string }>(app, 'createPage')
   const importPage = useAction<{ id: string }>(app, 'importPage')
   const readPage = useAction<{ markdown: string }>(app, 'readPage')
+  const setLook = useAction(app, 'setPageLook')
+  const setOptions = useAction(app, 'setPageOptions')
+  const duplicate = useAction<{ id: string }>(app, 'duplicatePage')
+  const favorite = useAction(app, 'favorite')
+  const visit = useAction(app, 'visit')
+  const move = useAction(app, 'movePage')
   const comments = useReadAction<CommentsResult>(app, 'comments', id ? { page: id } : null, { collections: ['comments'] })
   const addComment = useAction(app, 'addComment')
   const editComment = useAction(app, 'editComment')
@@ -89,13 +122,15 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [sharing, setSharing] = useState<ShareDraft | null>(null)
   const [inside, setInside] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
+  const [copying, setCopying] = useState<Copying | null>(null)
+  const [moving, setMoving] = useState<string | null | undefined>(undefined)
+  const [panel, setPanel] = useState<Panel | null>(null)
   const client = useClient(app)
   const phone = useShellContext().formFactor === 'phone'
   const open = useAction(app, 'openPage')
-  const attach = useAction(app, 'attachAsset')
+  const attach = useAction<{ id: string }>(app, 'attachAsset')
   const loadTree = useAction<TreeResult>(app, 'tree')
-  const [details, setDetails] = useState(false)
-  const [nodes, setNodes] = useState<TreeResult['nodes']>([])
+  const [tree, setTree] = useState<TreeResult | null>(null)
   const [versions, setVersions] = useState<FileVersion[] | null>(null)
   const [restoring, setRestoring] = useState<{ page: string; file: FileRef; at: number } | null>(null)
   const [writable, setWritable] = useState(false)
@@ -110,22 +145,28 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const writes = data?.access.write === true
   const assets = data?.assets
   const assetIds = (assets ?? []).map((a) => a.id).join()
+  const nodes = tree?.nodes ?? []
 
   useEffect(() => {
     if (!reads && !content && writes) void open.run({ id }).then(() => view.refresh(), () => {})
   }, [id, reads, content === null, writes])
 
   useEffect(() => {
-    if (reads) return
+    if (id) void visit.run({ page: id }).catch(() => {})
+  }, [id])
+
+  useEffect(() => onMoveRequest(id, () => setMoving(null)), [id])
+
+  useEffect(() => {
     let live = true
-    void loadTree.run({}).then((res) => live && setNodes(res.nodes), () => {})
+    void loadTree.run({}).then((res) => live && setTree(res), () => {})
     return () => {
       live = false
     }
-  }, [id, reads])
+  }, [id, moving !== undefined])
 
   useEffect(() => {
-    if (!details || reads || !content) return
+    if (panel !== 'history' || reads || !content) return
     let live = true
     void client.files.versions({ collection: 'pages', id, field: 'content' }).then(
       (list) => live && setVersions(list),
@@ -134,7 +175,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     return () => {
       live = false
     }
-  }, [details, id, reads, content?.id])
+  }, [panel, id, reads, content?.id])
 
   useEffect(() => {
     setRestoring(null)
@@ -159,19 +200,29 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   }, [restoring])
 
   const asked = restoring?.page === id ? restoring : null
+  const page = data?.page
+  const look = data?.look
   const editorProps = useMemo<EditorProps>(
     () => ({
       pages: nodes.filter((n) => n.kind === 'page' && n.id !== id).map((n) => ({ slug: n.slug, title: n.title })),
       restore: asked ? { file: asked.file.id, at: asked.at } : null,
+      head: { title: page?.title ?? '', icon: look?.icon ?? null, iconImage: look?.iconImage?.id ?? null, cover: look?.cover?.id ?? null, mayChange: writes },
+      fullWidth: page?.fullWidth ?? false,
+      smallText: page?.smallText ?? false,
+      locked: page?.locked ?? false,
     }),
-    [nodes, id, asked],
+    [nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, page?.fullWidth, page?.smallText, page?.locked],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
 
-  if (!data) {
-    return <Page title={t.page}>{view.error ? <Banner tone="danger">{errorText(view.error, t)}</Banner> : null}</Page>
+  if (!data || !page) {
+    return (
+      <Page title={t.page}>
+        <QuickFind />
+        {view.error ? <Banner tone="danger">{errorText(view.error, t)}</Banner> : null}
+      </Page>
+    )
   }
-  const { page } = data
   const active = page.status === 'active'
   const space = page.kind === 'space'
   const own = data.sharing.own && space
@@ -180,6 +231,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   if (reads) pinned.current = null
   else if (content && (pinned.current?.page !== page.id || pinned.current.fresh !== fresh)) pinned.current = { page: page.id, file: content, fresh }
   const editing = !reads && pinned.current?.page === page.id ? pinned.current.file : null
+  const title = own ? t.privateSpace : page.title
 
   const reopen = async () => {
     await view.refresh()
@@ -203,6 +255,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     setDraft(null)
   }
 
+  const placed = async (file: FileRef) => (await attach.run({ page: page.id, file })).id
+
   const onEditor = (message: EditorMessage) => {
     if (message.type === 'open') {
       const to = nodes.find((n) => n.slug === message.slug)?.id ?? data.links[message.slug]?.id
@@ -213,7 +267,12 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     else if (message.type === 'unsaved') {
       setUnsaved(message.text)
       void reopen()
-    } else if (restoring?.at === message.at) {
+    } else if (message.type === 'title') void run(() => rename.run({ id: page.id, title: message.title }))
+    else if (message.type === 'icon') void run(() => setLook.run({ id: page.id, icon: message.icon }))
+    else if (message.type === 'iconFile') void run(async () => setLook.run({ id: page.id, iconImage: await placed(message.file) }))
+    else if (message.type === 'coverFile') void run(async () => setLook.run({ id: page.id, cover: await placed(message.file) }))
+    else if (message.type === 'removeCover') void run(() => setLook.run({ id: page.id, removeCover: true }))
+    else if (restoring?.at === message.at) {
       setRestoring(null)
       void notify(message.ok ? t.reverted : t.versionFailed)
     }
@@ -262,6 +321,24 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     }
   }
 
+  const makeCopy = async () => {
+    if (!copying?.title.trim()) return
+    try {
+      const made = await duplicate.run({ id: page.id, title: copying.title, children: copying.children })
+      setCopying(null)
+      void notify(t.duplicated)
+      navigate(`/pages/${made.id}`)
+    } catch (err) {
+      void notify(errorText(err, t))
+    }
+  }
+
+  const moveInto = async () => {
+    if (!moving) return
+    await run(() => move.run({ id: page.id, parent: moving }), t.moved)
+    setMoving(undefined)
+  }
+
   const makeLink = async () => {
     try {
       const made = await createLink.run({ page: page.id })
@@ -293,73 +370,69 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     setRenaming(null)
   }
 
-  const more = (id: string) => {
-    if (id === 'inside') setInside('')
-    if (id === 'import') void bringIn()
-    if (id === 'export') void exportPage()
-    if (id === 'share') setSharing({ viewers: data.sharing.viewers, viewerTeams: data.sharing.viewerTeams, editors: data.sharing.editors, editorTeams: data.sharing.editorTeams, everyone: data.sharing.everyone })
-    if (id === 'rename') setRenaming(page.title)
-    if (id === 'delete') confirm({ text: t.archiveConfirm, confirm: t.archive, danger: true, run: () => run(() => archive.run({ id: page.id })) })
+  const openSharing = () =>
+    setSharing({ viewers: data.sharing.viewers, viewerTeams: data.sharing.viewerTeams, editors: data.sharing.editors, editorTeams: data.sharing.editorTeams, everyone: data.sharing.everyone })
+
+  const more = (choice: string) => {
+    if (choice === 'inside') setInside('')
+    if (choice === 'import') void bringIn()
+    if (choice === 'export') void exportPage()
+    if (choice === 'share') openSharing()
+    if (choice === 'rename') setRenaming(page.title)
+    if (choice === 'details') setPanel('details')
+    if (choice === 'history') setPanel('history')
+    if (choice === 'duplicate') setCopying({ title: fill(t.copyOf, { title: page.title }).slice(0, 300), children: false })
+    if (choice === 'move') setMoving(null)
+    if (choice === 'fullWidth') void run(() => setOptions.run({ id: page.id, fullWidth: !page.fullWidth }))
+    if (choice === 'smallText') void run(() => setOptions.run({ id: page.id, smallText: !page.smallText }))
+    if (choice === 'lock') void run(() => setOptions.run({ id: page.id, locked: !page.locked }), page.locked ? t.unlocked : t.lockedDone)
+    if (choice === 'delete') confirm({ text: t.archiveConfirm, confirm: t.archive, danger: true, run: () => run(() => archive.run({ id: page.id })) })
   }
 
-  const summarySection = page.summary ? (
-    <Section title={t.summary}>
-      <Text tone="muted">{page.summary}</Text>
-    </Section>
+  const pageMenu: MenuEntry[] = space
+    ? [
+        { id: 'import', label: t.importFile, icon: 'upload' },
+        { id: 'details', label: t.pageDetails, icon: 'list' },
+        { id: 'history', label: t.history, icon: 'history' },
+        ...(own ? [] : [{ id: 'rename', label: t.rename, icon: 'edit' }]),
+        ...(own || page.defaultSpace ? [] : [{ type: 'separator' as const }, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const }]),
+      ]
+    : [
+        ...(mayChange
+          ? [
+              { id: 'fullWidth', label: t.fullWidth, icon: 'layout', checked: page.fullWidth },
+              { id: 'smallText', label: t.smallText, icon: 'type', checked: page.smallText },
+              { id: 'lock', label: t.lockPage, icon: 'lock', checked: page.locked },
+              { type: 'separator' as const },
+              { id: 'inside', label: t.newPage, icon: 'add' },
+              { id: 'duplicate', label: t.duplicate, icon: 'copy' },
+              { id: 'move', label: t.moveTo, icon: 'arrow-right' },
+            ]
+          : []),
+        { id: 'link', label: t.copyPageLink, icon: 'link', share: { path: `/pages/${page.id}`, title: page.title } },
+        { id: 'export', label: t.exportMarkdown, icon: 'download' },
+        ...(mayChange ? [{ id: 'import', label: t.importFile, icon: 'upload' }] : []),
+        { id: 'details', label: t.pageDetails, icon: 'list' },
+        ...(editing || !mayChange ? [] : [{ id: 'rename', label: t.rename, icon: 'edit' }]),
+        ...(mayChange ? [{ type: 'separator' as const }, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const }] : []),
+      ]
+
+  const children = data.children.length ? (
+    <List>
+      {data.children.map((c) => (
+        <ListItem key={c.id} icon="document" title={c.title} subtitle={c.summary || undefined} onPress={() => navigate(`/pages/${c.id}`)} />
+      ))}
+    </List>
   ) : null
 
-  const commentsSection = space ? null : (
-    <Section title={t.comments}>
-      <Conversation
-        label={t.comments}
-        height={COMMENTS_HEIGHT}
-        messages={(comments.data?.comments ?? []).map((c) => ({
-          id: c.id,
-          at: c.at,
-          author: c.author ? { person: c.author } : { name: t.someone },
-          text: c.text,
-          mine: c.mine,
-          edited: c.edited,
-          menu: [
-            ...(c.mine && active ? [{ id: 'edit', label: t.edit, icon: 'edit' as const }] : []),
-            ...(c.removable ? [{ id: 'delete', label: t.removeComment, icon: 'trash' as const, tone: 'danger' as const }] : []),
-          ],
-        }))}
-        placeholder={t.commentPlaceholder}
-        mentions
-        composer={active}
-        editing={editingComment}
-        onSend={({ value }) => void run(() => addComment.run({ page: page.id, text: value }).then(() => comments.refresh()))}
-        onMessageMenu={({ messageId, actionId }) => {
-          if (actionId === 'edit') setEditingComment(messageId)
-          if (actionId === 'delete') confirm({ text: t.removeCommentConfirm, confirm: t.removeComment, danger: true, run: () => run(() => removeComment.run({ id: messageId }).then(() => comments.refresh())) })
-        }}
-        onEdit={({ messageId, value }) => {
-          setEditingComment(undefined)
-          void run(() => editComment.run({ id: messageId, text: value }).then(() => comments.refresh()))
-        }}
-        onEditCancel={() => setEditingComment(undefined)}
-      />
-    </Section>
-  )
-
-  const about = (
+  const details = (
     <>
-      {commentsSection}
-      {space || data.children.length ? (
-        <Section title={t.inside}>
-          {data.children.length ? (
-            <List>
-              {data.children.map((c) => (
-                <ListItem key={c.id} icon="document" title={c.title} subtitle={c.summary || undefined} onPress={() => navigate(`/pages/${c.id}`)} />
-              ))}
-            </List>
-          ) : (
-            <Text tone="muted">{t.noInside}</Text>
-          )}
+      {page.summary ? (
+        <Section title={t.summary}>
+          <Text tone="muted">{page.summary}</Text>
         </Section>
       ) : null}
-
+      {space ? null : <Section title={t.inside}>{children ?? <Text tone="muted">{t.noInside}</Text>}</Section>}
       {Object.keys(data.links).length ? (
         <Section title={t.linksTo}>
           <List>
@@ -369,7 +442,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           </List>
         </Section>
       ) : null}
-
       {space ? null : (
         <Section title={t.backlinks}>
           {data.backlinks.length ? (
@@ -383,7 +455,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           )}
         </Section>
       )}
-
       {space ? null : (
         <Section title={t.attachments}>
           {data.attachments.length ? (
@@ -397,7 +468,31 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           )}
         </Section>
       )}
+    </>
+  )
 
+  const history = (
+    <>
+      {editing ? (
+        <Section title={t.versions}>
+          {versions?.length ? (
+            <List>
+              {versions.slice(0, VERSIONS_SHOWN).map((v) => (
+                <ListItem
+                  key={v.id}
+                  icon="history"
+                  title={date(v.createdAt)}
+                  meta={v.current ? t.currentVersion : undefined}
+                  menu={mayChange && writable && !v.current && !page.locked ? [{ id: 'restore', label: t.revert, icon: 'restore' }] : undefined}
+                  onMenuSelect={() => confirm({ text: t.versionConfirm, confirm: t.revert, run: async () => setRestoring({ page: page.id, file: v, at: Date.now() }) })}
+                />
+              ))}
+            </List>
+          ) : (
+            <Text tone="muted">{versions ? t.noVersions : t.loading}</Text>
+          )}
+        </Section>
+      ) : null}
       <Section title={t.history}>
         {data.revisions.length ? (
           <List>
@@ -408,14 +503,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
                 title={`${t[`kind_${r.kind}`]} · ${t.revision} ${r.number}`}
                 subtitle={[r.changeSummary, t[`by_${r.actorKind}`]].filter(Boolean).join(' · ')}
                 meta={date(r.at)}
-                menu={[
-                  { id: 'view', label: t.view, icon: 'eye' },
-                  ...(active && mayChange ? [{ id: 'revert', label: t.revert, icon: 'restore' }] : []),
-                ]}
+                menu={[{ id: 'view', label: t.view, icon: 'eye' }, ...(active && mayChange && !page.locked ? [{ id: 'revert', label: t.revert, icon: 'restore' }] : [])]}
                 onMenuSelect={(choice) => {
                   if (choice === 'view') void loadRevision.run({ page: page.id, number: r.number }).then(setShown, (err: unknown) => void notify(errorText(err, t)))
-                  if (choice === 'revert')
-                    confirm({ text: t.revertConfirm, confirm: t.revert, run: () => run(() => revert.run({ page: page.id, number: r.number }), t.reverted, true) })
+                  if (choice === 'revert') confirm({ text: t.revertConfirm, confirm: t.revert, run: () => run(() => revert.run({ page: page.id, number: r.number }), t.reverted, true) })
                 }}
               />
             ))}
@@ -427,62 +518,54 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     </>
   )
 
+  const panels = space ? null : (
+    <>
+      <Toggle icon="message" label={t.comments} pressed={panel === 'comments'} onChange={(on) => setPanel(on ? 'comments' : null)} />
+      <Toggle icon="history" label={t.history} pressed={panel === 'history'} onChange={(on) => setPanel(on ? 'history' : null)} />
+    </>
+  )
+
+  const actions = !active ? (
+    <>
+      {mayChange ? (
+        <Button variant="primary" icon="restore" loading={restore.loading} onPress={() => void run(() => restore.run({ id: page.id }), t.restored)}>
+          {t.restore}
+        </Button>
+      ) : null}
+      {panels}
+    </>
+  ) : (
+    <>
+      {space && mayChange ? (
+        <Button variant="primary" icon="add" onPress={() => setInside('')}>
+          {t.newPage}
+        </Button>
+      ) : null}
+      {mayChange ? (
+        <Button icon="share" onPress={openSharing}>
+          {t.share}
+        </Button>
+      ) : null}
+      {panels}
+      <Toggle icon="star" label={data.favorite ? t.unfavorite : t.favorite} pressed={data.favorite} onChange={(on) => void run(() => favorite.run({ page: page.id, on }))} />
+      {phone && !space && mayChange ? (
+        <Button icon="edit" onPress={() => setDraft({ title: page.title, summary: page.summary, body: page.body })}>
+          {t.edit}
+        </Button>
+      ) : null}
+      <Menu label={t.more} items={pageMenu} onSelect={more} />
+    </>
+  )
+
   return (
-    <Page
-      width={editing ? 'full' : undefined}
-      title={own ? t.privateSpace : page.title}
-      subtitle={page.aliases.filter((a) => a !== page.title).join(' · ') || undefined}
-      icon={space ? (data.sharing.private ? 'lock' : 'folder') : 'document'}
-      onRefresh={view.refresh}
-      actions={
-        !mayChange ? (
-          <>
-            {editing ? (
-              <Button icon="list" onPress={() => setDetails(true)}>
-                {t.details}
-              </Button>
-            ) : null}
-            {space ? null : <Menu items={[{ id: 'export', label: t.exportMarkdown, icon: 'download' }]} onSelect={more} />}
-          </>
-        ) : active ? (
-          <>
-            {space ? (
-              <Button variant="primary" icon="add" onPress={() => setInside('')}>
-                {t.newPage}
-              </Button>
-            ) : editing ? (
-              <Button icon="list" onPress={() => setDetails(true)}>
-                {t.details}
-              </Button>
-            ) : (
-              <Button variant="primary" icon="edit" onPress={() => setDraft({ title: page.title, summary: page.summary, body: page.body })}>
-                {t.edit}
-              </Button>
-            )}
-            <Menu
-              items={[
-                ...(space ? [] : [{ id: 'inside', label: t.newPage, icon: 'add' }]),
-                { id: 'import', label: t.importFile, icon: 'upload' },
-                ...(space ? [] : [{ id: 'export', label: t.exportMarkdown, icon: 'download' }]),
-                { id: 'share', label: t.share, icon: 'share' },
-                ...(own ? [] : [{ id: 'rename', label: t.rename, icon: 'edit' }]),
-                ...(own || page.defaultSpace ? [] : [{ id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const }]),
-              ]}
-              onSelect={more}
-            />
-          </>
-        ) : (
-          <Button variant="primary" icon="restore" loading={restore.loading} onPress={() => void run(() => restore.run({ id: page.id }), t.restored)}>
-            {t.restore}
-          </Button>
-        )
-      }
-    >
+    <Page width={editing ? 'full' : undefined} title={title} icon={space ? (data.sharing.private ? 'lock' : 'folder') : 'document'} onRefresh={view.refresh} actions={actions}>
+      <QuickFind />
       {data.path.length ? (
-        <Breadcrumbs items={[...data.path.map((p) => ({ id: p.id, label: p.title })), { id: page.id, label: page.title }]} onSelect={(to) => navigate(`/pages/${to}`)} />
+        <Breadcrumbs items={[...data.path.map((p) => ({ id: p.id, label: p.title })), { id: page.id, label: title }]} onSelect={(to) => navigate(`/pages/${to}`)} />
       ) : null}
       {active ? null : <Banner tone="warning">{t.pageArchived}</Banner>}
       {own ? <Banner tone="info">{t.privateHint}</Banner> : null}
+      {active && page.locked && mayChange && !space ? <Banner tone="info">{t.locked}</Banner> : null}
       {editing && large ? <Banner tone="danger">{t.tooLarge}</Banner> : null}
       {editing ? (
         <Canvas<EditorProps, EditorMessage>
@@ -496,41 +579,54 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           onMessage={onEditor}
           onOpened={(opened) => setWritable(opened.writable)}
         />
+      ) : space ? (
+        <Section>{children ?? <EmptyState icon="document" title={t.noInside} />}</Section>
       ) : (
-        <>
-          {summarySection}
-          <Section>
-            <RichText value={readableMarkdown(page.body, data.links)} />
-          </Section>
-          {about}
-        </>
+        <Section>
+          {look?.icon ? <Text>{look.icon}</Text> : null}
+          <RichText value={readableMarkdown(page.body, data.links)} />
+        </Section>
       )}
 
-      <Dialog open={editing !== null && details} title={t.details} side="right" modal={false} onClose={() => setDetails(false)}>
-        {editing ? (
-          <>
-            {summarySection}
-            <Section title={t.versions}>
-              {versions?.length ? (
-                <List>
-                  {versions.slice(0, VERSIONS_SHOWN).map((v) => (
-                    <ListItem
-                      key={v.id}
-                      icon="history"
-                      title={date(v.createdAt)}
-                      meta={v.current ? t.currentVersion : undefined}
-                      menu={mayChange && writable && !v.current ? [{ id: 'restore', label: t.revert, icon: 'restore' }] : undefined}
-                      onMenuSelect={() => confirm({ text: t.versionConfirm, confirm: t.revert, run: async () => setRestoring({ page: page.id, file: v, at: Date.now() }) })}
-                    />
-                  ))}
-                </List>
-              ) : (
-                <Text tone="muted">{versions ? t.noVersions : t.loading}</Text>
-              )}
-            </Section>
-            {about}
-          </>
-        ) : null}
+      <Dialog open={panel === 'comments'} title={t.comments} side="right" modal={false} onClose={() => setPanel(null)}>
+        <Conversation
+          label={t.comments}
+          height={COMMENTS_HEIGHT}
+          messages={(comments.data?.comments ?? []).map((c) => ({
+            id: c.id,
+            at: c.at,
+            author: c.author ? { person: c.author } : { name: t.someone },
+            text: c.text,
+            mine: c.mine,
+            edited: c.edited,
+            menu: [
+              ...(c.mine && active ? [{ id: 'edit', label: t.edit, icon: 'edit' as const }] : []),
+              ...(c.removable ? [{ id: 'delete', label: t.removeComment, icon: 'trash' as const, tone: 'danger' as const }] : []),
+            ],
+          }))}
+          placeholder={t.commentPlaceholder}
+          mentions
+          composer={active}
+          editing={editingComment}
+          onSend={({ value }) => void run(() => addComment.run({ page: page.id, text: value }).then(() => comments.refresh()))}
+          onMessageMenu={({ messageId, actionId }) => {
+            if (actionId === 'edit') setEditingComment(messageId)
+            if (actionId === 'delete') confirm({ text: t.removeCommentConfirm, confirm: t.removeComment, danger: true, run: () => run(() => removeComment.run({ id: messageId }).then(() => comments.refresh())) })
+          }}
+          onEdit={({ messageId, value }) => {
+            setEditingComment(undefined)
+            void run(() => editComment.run({ id: messageId, text: value }).then(() => comments.refresh()))
+          }}
+          onEditCancel={() => setEditingComment(undefined)}
+        />
+      </Dialog>
+
+      <Dialog open={panel === 'history'} title={t.history} side="right" modal={false} onClose={() => setPanel(null)}>
+        {history}
+      </Dialog>
+
+      <Dialog open={panel === 'details'} title={t.pageDetails} side="right" modal={false} onClose={() => setPanel(null)}>
+        {details}
       </Dialog>
 
       <Dialog
@@ -566,7 +662,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       >
         {draft ? (
           <Form onSubmit={() => void save()}>
-            <TextField label={t.title} value={draft.title} onChange={(title) => setDraft({ ...draft, title })} required />
+            <TextField label={t.title} value={draft.title} onChange={(value) => setDraft({ ...draft, title: value })} required />
             <TextField label={t.summary} value={draft.summary} multiline onChange={(summary) => setDraft({ ...draft, summary })} />
             <TextField label={t.body} value={draft.body} multiline onChange={(body) => setDraft({ ...draft, body })} required />
           </Form>
@@ -661,6 +757,48 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         <Form onSubmit={() => void addInside()}>
           <TextField label={t.title} value={inside ?? ''} onChange={setInside} required />
         </Form>
+      </Dialog>
+
+      <Dialog
+        open={copying !== null}
+        title={t.duplicateTitle}
+        onClose={() => setCopying(null)}
+        actions={
+          <>
+            <Button variant="ghost" onPress={() => setCopying(null)}>
+              {t.cancel}
+            </Button>
+            <Button variant="primary" loading={duplicate.loading} onPress={() => void makeCopy()}>
+              {t.duplicate}
+            </Button>
+          </>
+        }
+      >
+        {copying ? (
+          <Form onSubmit={() => void makeCopy()}>
+            <TextField label={t.title} value={copying.title} onChange={(value) => setCopying({ ...copying, title: value })} required />
+            {data.children.length ? <Checkbox label={t.withChildren} checked={copying.children} onChange={(on) => setCopying({ ...copying, children: on })} /> : null}
+          </Form>
+        ) : null}
+      </Dialog>
+
+      <Dialog
+        open={moving !== undefined}
+        title={t.moveTo}
+        description={t.moveHint}
+        onClose={() => setMoving(undefined)}
+        actions={
+          <>
+            <Button variant="ghost" onPress={() => setMoving(undefined)}>
+              {t.cancel}
+            </Button>
+            <Button variant="primary" disabled={!moving} loading={move.loading} onPress={() => void moveInto()}>
+              {t.moveTo}
+            </Button>
+          </>
+        }
+      >
+        <Tree label={t.moveTo} items={moveTargets(nodes, page.id, t, tree?.own ?? null)} selected={moving ?? undefined} onSelect={(to) => setMoving(to)} />
       </Dialog>
 
       <Dialog

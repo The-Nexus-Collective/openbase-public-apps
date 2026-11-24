@@ -12,17 +12,20 @@ import {
   findPage,
   hydrate,
   linkedPages,
+  lookOf,
   notFound,
   pageById,
   pageMarkdown,
   renamePage,
   requireChange,
+  requireUnlocked,
   restorePage,
   revertPage,
   type Ctx,
   type PageState,
 } from './engine'
 import { addComment, editComment, listComments, removeComment } from './comments'
+import { duplicatePage, favoritesOf, isFavorite, recentOf, setFavorite, setLook, setOptions, visit } from './look'
 import { searchPages } from './search'
 import { enter, importFile, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, tree } from './tree'
 
@@ -133,6 +136,8 @@ const pageView = defineAction(
       links: await linkedPages(ctx, page.body),
       attachments: (await attachmentsOf(ctx, page.id)).map((a) => ({ id: a.id, file: a.file, name: a.name, at: a.createdAt })),
       assets: await assetsOf(ctx, page.id),
+      look: await lookOf(ctx, page),
+      favorite: await isFavorite(ctx, page.id),
       revisions: revs.map((r) => ({
         id: r.id,
         number: r.number,
@@ -211,6 +216,7 @@ const attachAssetAction = defineAction(
   async (input, ctx) => {
     const page = await requirePage(ctx, input.page)
     await requireChange(ctx, page)
+    requireUnlocked(page)
     const made = await ctx.db.collection('assets').insert({ page: page.id, file: input.file })
     return { id: made.id }
   },
@@ -412,11 +418,12 @@ const setSpaceAccessAction = defineAction(
 const movePageAction = defineAction(
   app,
   {
-    description: 'Moves a page, with everything inside it, into another page or space. From then on it follows who may read and change that place. The person needs to be allowed to change both the page and the new place.',
+    description:
+      'Moves a page, with everything inside it, into another page or space, at the end or `before` one of the pages there; within the same place it only changes the order. From then on it follows who may read and change that place. The person needs to be allowed to change both the page and the new place.',
     effect: 'write',
-    input: { id: f.ref('pages', { required: true }), parent: f.ref('pages', { required: true }) },
+    input: { id: f.ref('pages', { required: true }), parent: f.ref('pages', { required: true }), before: f.ref('pages') },
   },
-  async (input, ctx) => movePage(ctx, await requirePage(ctx, input.id), input.parent),
+  async (input, ctx) => movePage(ctx, await requirePage(ctx, input.id), input.parent, input.before ?? null),
 )
 
 const sharePageAction = defineAction(
@@ -440,6 +447,99 @@ const revertPageAction = defineAction(
     input: { page: f.ref('pages', { required: true }), number: f.number({ required: true, integer: true, min: 0 }) },
   },
   async (input, ctx) => revertPage(ctx, await requirePage(ctx, input.page), input.number),
+)
+
+const setPageLookAction = defineAction(
+  app,
+  {
+    description:
+      'Sets how a page looks at its top: `icon` an emoji before the title (an empty one removes the icon), `iconImage` a picture placed on the page in its place, `cover` a picture placed on the page across the top, `removeCover` takes the cover away. Only someone who may change the page does, and not while it is locked.',
+    effect: 'write',
+    input: {
+      id: f.ref('pages', { required: true }),
+      icon: f.string({ maxLength: 16 }),
+      iconImage: f.ref('assets'),
+      cover: f.ref('assets'),
+      removeCover: f.boolean(),
+    },
+  },
+  async (input, ctx) => {
+    const page = await setLook(ctx, await requirePage(ctx, input.id), { icon: input.icon ?? null, iconImage: input.iconImage ?? null, cover: input.cover ?? null, removeCover: input.removeCover ?? null })
+    return { id: page.id, icon: page.icon, iconImage: page.iconImage, cover: page.cover }
+  },
+)
+
+const setPageOptionsAction = defineAction(
+  app,
+  {
+    description:
+      'Sets how a page is shown and kept: `fullWidth` uses the whole window, `smallText` a smaller text, `locked` opens it for reading only until someone who may change it unlocks it. Only someone who may change the page does.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }), fullWidth: f.boolean(), smallText: f.boolean(), locked: f.boolean() },
+  },
+  async (input, ctx) => {
+    const page = await setOptions(ctx, await requirePage(ctx, input.id), { fullWidth: input.fullWidth ?? null, smallText: input.smallText ?? null, locked: input.locked ?? null })
+    return { id: page.id, fullWidth: page.fullWidth, smallText: page.smallText, locked: page.locked }
+  },
+)
+
+const duplicatePageAction = defineAction(
+  app,
+  {
+    description:
+      'Copies a page next to it under `title`: what it says, its pictures and files, icon and cover; with `children` also every page inside it. The copy starts its own history and is shared like the place it sits in. The person needs to be allowed to change that place.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }), children: f.boolean() },
+  },
+  async (input, ctx) => {
+    const title = str(input.title, 300)
+    if (!title) throw invalid('The copy needs a title', ['title'])
+    const copy = await duplicatePage(ctx, await requirePage(ctx, input.id), { title, children: input.children === true })
+    return { id: copy.id, title: copy.title }
+  },
+)
+
+const favoriteAction = defineAction(
+  app,
+  {
+    description: 'Keeps a page among the person\'s favourites (`on`) or takes it out. Favourites are the person\'s own; nobody else sees them.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), on: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => setFavorite(ctx, input.page, input.on),
+)
+
+const favoritesAction = defineAction(
+  app,
+  {
+    description: 'The person\'s favourite pages in their order, as far as they may still read them and they are not deleted.',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => ({ pages: await favoritesOf(ctx) }),
+)
+
+const visitAction = defineAction(
+  app,
+  {
+    description: 'Notes that the person opened a page, for their recent pages. Only the person sees it.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => {
+    await visit(ctx, await requirePage(ctx, input.page))
+    return { ok: true }
+  },
+)
+
+const recentAction = defineAction(
+  app,
+  {
+    description: 'The pages the person opened last, newest first, as far as they may still read them and they are not deleted.',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => ({ pages: await recentOf(ctx) }),
 )
 
 const EXTRACT_DELAY_MS = 30_000
@@ -470,6 +570,7 @@ export type RevisionResult = Awaited<ReturnType<typeof revision>>
 export type TreeResult = Awaited<ReturnType<typeof treeAction>>
 export type EnterResult = Awaited<ReturnType<typeof enterAction>>
 export type CommentsResult = Awaited<ReturnType<typeof commentsAction>>
+export type PagesResult = Awaited<ReturnType<typeof recentAction>>
 
 export default createWorker(app, {
   actions: {
@@ -500,6 +601,13 @@ export default createWorker(app, {
     movePage: movePageAction,
     sharePage: sharePageAction,
     revertPage: revertPageAction,
+    setPageLook: setPageLookAction,
+    setPageOptions: setPageOptionsAction,
+    duplicatePage: duplicatePageAction,
+    favorite: favoriteAction,
+    favorites: favoritesAction,
+    visit: visitAction,
+    recent: recentAction,
   },
   triggers: { pageChanged, extract: extractContent },
 })
