@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
-import { ROLLUP_AGGREGATES, SLOTS, TEXTLIKE_TYPES, type Rollup, type StoredType, type ViewLayout, type cells, type relationCells, type Converting, type DatabaseProperty, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
+import { ROLLUP_AGGREGATES, SLOTS, TEXTLIKE_TYPES, type Rollup, type StoredType, type ViewLayout, type cells, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
@@ -39,13 +39,14 @@ const invalid = (message: string, issues: string[] = []) => new OpenBaseError(42
 const newId = (prefix: string) => `${prefix}${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`
 
 export function schemaOf(page: { schema?: unknown } | null | undefined): DatabaseSchema {
-  const raw = (page?.schema ?? null) as { properties?: unknown; clearing?: unknown; defaultTemplate?: unknown; converting?: unknown } | null
+  const raw = (page?.schema ?? null) as { properties?: unknown; clearing?: unknown; defaultTemplate?: unknown; converting?: unknown; reserved?: unknown } | null
   const list = Array.isArray(raw?.properties) ? raw.properties : []
   return {
     properties: list.filter((p): p is DatabaseProperty => !!p && typeof p === 'object' && typeof (p as DatabaseProperty).id === 'string' && typeof (p as DatabaseProperty).slot === 'string'),
     clearing: Array.isArray(raw?.clearing) ? raw.clearing.filter((s): s is string => typeof s === 'string') : [],
     ...(typeof raw?.defaultTemplate === 'string' ? { defaultTemplate: raw.defaultTemplate } : {}),
     ...(Array.isArray(raw?.converting) && raw.converting.length ? { converting: raw.converting.filter((c): c is Converting => !!c && typeof c === 'object' && typeof (c as Converting).property === 'string' && typeof (c as Converting).slot === 'string') } : {}),
+    ...(Array.isArray(raw?.reserved) && raw.reserved.length ? { reserved: raw.reserved.filter((r): r is Reserved => !!r && typeof r === 'object' && typeof (r as Reserved).id === 'string' && typeof (r as Reserved).slot === 'string' && typeof (r as Reserved).touched === 'string') } : {}),
   }
 }
 
@@ -92,7 +93,7 @@ const slotOf = (type: StoredType) => new RegExp(`^${familyOf(type)}\\d+$`)
 
 function freeSlot(schema: DatabaseSchema, type: StoredType): string | null {
   const family = familyOf(type)
-  const used = new Set([...schema.properties.map((p) => p.slot), ...(schema.clearing ?? []), ...(schema.converting ?? []).map((c) => c.slot)])
+  const used = new Set([...schema.properties.map((p) => p.slot), ...(schema.clearing ?? []), ...(schema.converting ?? []).map((c) => c.slot), ...(schema.reserved ?? []).map((r) => r.slot)])
   for (let i = 1; i <= SLOTS[family]; i++) if (!used.has(`${family}${i}`)) return `${family}${i}`
   return null
 }
@@ -134,21 +135,31 @@ async function eachCell(ctx: Ctx, where: Where, step: Step, fn: (cell: CellRecor
   }
 }
 
-async function clearField(ctx: Ctx, collection: RowCollection, database: string, field: string, step: Step): Promise<boolean> {
+type Cleared = 'done' | 'paused' | 'lost'
+type Owns = (schema: DatabaseSchema) => boolean
+
+async function clearField(ctx: Ctx, collection: RowCollection, database: string, field: string, owns: Owns, step: Step): Promise<Cleared> {
   const col = ctx.db.collection(collection)
   for (;;) {
     const batch = await col.list({ where: { database, [field]: { empty: false } } as never, limit: ROWS_PAGE })
+    if (!owns(schemaOf(await ctx.db.collection('pages').get(database)))) return 'lost'
+    let changed = false
     for (const r of batch) {
-      await col.update(r.id, { [field]: null } as never)
-      if (!spend(step)) return false
+      try {
+        await col.update(r.id, { [field]: null } as never, { expectedVersion: r.version })
+      } catch (err) {
+        if (!isConflict(err)) throw err
+        changed = true
+      }
+      if (!spend(step)) return 'paused'
     }
-    if (batch.length < ROWS_PAGE) return true
+    if (batch.length < ROWS_PAGE && !changed) return 'done'
   }
 }
 
-async function clearSlot(ctx: Ctx, database: string, slot: string, step: Step): Promise<boolean> {
-  if (!(await clearField(ctx, collectionOf(slot), database, slot, step))) return false
-  return slot.startsWith('date') ? clearField(ctx, 'cells', database, endSlot(slot), step) : true
+async function clearSlot(ctx: Ctx, database: string, slot: string, owns: Owns, step: Step): Promise<Cleared> {
+  const first = await clearField(ctx, collectionOf(slot), database, slot, owns, step)
+  return first === 'done' && slot.startsWith('date') ? clearField(ctx, 'cells', database, endSlot(slot), owns, step) : first
 }
 
 export type Clearing = { database: string; drop?: { key: string; property: string; options: string[] } }
@@ -157,8 +168,9 @@ async function finishClearing(ctx: Ctx, database: string, slots: string[], step:
   const done: string[] = []
   let all = true
   for (const slot of slots) {
-    if (await clearSlot(ctx, database, slot, step)) done.push(slot)
-    else {
+    const cleared = await clearSlot(ctx, database, slot, (s) => (s.clearing ?? []).includes(slot), step)
+    if (cleared === 'done') done.push(slot)
+    if (cleared === 'paused') {
       all = false
       break
     }
@@ -196,7 +208,13 @@ export async function continueClearing(ctx: Ctx, work: Clearing, step: Step = st
     await continueLater(ctx, key, { clearing: { database: db.id, drop: { key, property, options: left } } })
     return false
   }
-  if (await finishClearing(ctx, db.id, schema.clearing ?? [], step)) return true
+  const current = hasStale(schema)
+    ? await withSchema(ctx, db.id, ({ schema }) => {
+        const next = releaseStale(schema)
+        return { schema: next, result: next }
+      }).catch(() => schema)
+    : schema
+  if (await finishClearing(ctx, db.id, current.clearing ?? [], step)) return true
   await continueLater(ctx, `clear:${db.id}`, { clearing: { database: db.id } })
   return false
 }
@@ -260,21 +278,36 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
     const { page, schema } = await changeableDatabase(ctx, input.database)
     const pending = (schema.clearing ?? []).filter((s) => slotOf(type).test(s))
     if (pending.length && !(await finishClearing(ctx, page.id, pending, stepBudget(ctx)))) await continueLater(ctx, `clear:${page.id}`, { clearing: { database: page.id } })
-    const { schema: now } = await changeableDatabase(ctx, page.id)
-    if (now.properties.length >= PROPERTIES_MAX) throw refused('too_many_properties', `A database has at most ${PROPERTIES_MAX} properties`)
-    const slot = freeSlot(now, type)
-    if (!slot) throw refused('no_free_slot', (now.clearing ?? []).some((s) => slotOf(type).test(s)) ? 'A deleted property of this type is still being emptied; try again in a moment' : `A database has at most ${SLOTS[familyOf(type)]} properties of this kind`)
-    if (now.properties.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) throw refused('name_taken', 'Another property has this name')
-    if (!(await clearSlot(ctx, page.id, slot, stepBudget(ctx)))) throw refused('busy', 'The property slot is still being emptied; try again in a moment')
-    const made = await withSchema(ctx, page.id, ({ schema }) => {
-      if (schema.properties.some((p) => p.slot === slot) || (schema.clearing ?? []).includes(slot)) return { schema, result: null }
-      if (schema.properties.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) throw refused('name_taken', 'Another property has this name')
-      const made: DatabaseProperty = { id: newId('p'), name: input.name, type: input.type, slot }
+    const mine = await withSchema(ctx, page.id, ({ schema: now }): { schema: DatabaseSchema; result: Reserved | 'released' | 'clearing' | 'full' } => {
+      if (now.properties.length >= PROPERTIES_MAX) throw refused('too_many_properties', `A database has at most ${PROPERTIES_MAX} properties`)
+      if (now.properties.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) throw refused('name_taken', 'Another property has this name')
+      const settled = releaseStale(now)
+      const slot = freeSlot(settled, type)
+      if (!slot) return { schema: settled, result: settled === now ? ((settled.clearing ?? []).some((s) => slotOf(type).test(s)) ? 'clearing' : 'full') : 'released' }
+      const mine: Reserved = { id: newId('r'), slot, touched: new Date().toISOString() }
+      return { schema: { ...settled, reserved: [...(settled.reserved ?? []), mine] }, result: mine }
+    })
+    if (mine === 'released') continue
+    if (mine === 'clearing') throw refused('no_free_slot', 'A deleted property of this type is still being emptied; try again in a moment')
+    if (mine === 'full') throw refused('no_free_slot', `A database has at most ${SLOTS[familyOf(type)]} properties of this kind`)
+    const cleared = await clearSlot(ctx, page.id, mine.slot, (s) => (s.reserved ?? []).some((r) => r.id === mine.id), stepBudget(ctx))
+    if (cleared === 'lost') continue
+    if (cleared === 'paused') {
+      await withSchema(ctx, page.id, ({ schema }) => ({ schema: (schema.reserved ?? []).some((r) => r.id === mine.id) ? { ...schema, reserved: (schema.reserved ?? []).filter((r) => r.id !== mine.id), clearing: [...(schema.clearing ?? []), mine.slot] } : schema, result: null }))
+      await continueLater(ctx, `clear:${page.id}`, { clearing: { database: page.id } })
+      throw refused('busy', 'The property slot is still being emptied; try again in a moment')
+    }
+    const made = await withSchema(ctx, page.id, ({ schema }): { schema: DatabaseSchema; result: DatabaseProperty | 'name_taken' | null } => {
+      if (!(schema.reserved ?? []).some((r) => r.id === mine.id)) return { schema, result: null }
+      const reserved = (schema.reserved ?? []).filter((r) => r.id !== mine.id)
+      if (schema.properties.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) return { schema: { ...schema, reserved }, result: 'name_taken' }
+      const made: DatabaseProperty = { id: newId('p'), name: input.name, type: input.type, slot: mine.slot }
       if (input.type === 'select' || input.type === 'multi') made.options = cleanOptions(input.options)
       if (input.type === 'number' && input.format) made.format = input.format
       if (input.type === 'relation') made.relation = input.relation!
-      return { schema: { ...schema, properties: [...schema.properties, made] }, result: made }
+      return { schema: { ...schema, reserved, properties: [...schema.properties, made] }, result: made }
     })
+    if (made === 'name_taken') throw refused('name_taken', 'Another property has this name')
     if (made) return made
   }
   throw refused('busy', 'The database changed at the same time; try again')
@@ -321,7 +354,14 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
 }
 
 const STALE_MS = 15 * 60_000
-const live = (c: Converting) => !c.touched || Date.now() - Date.parse(c.touched) < STALE_MS
+const live = (c: { touched?: string }) => !c.touched || Date.now() - Date.parse(c.touched) < STALE_MS
+const unready = (c: Converting) => c.ready === false && !live(c)
+const hasStale = (schema: DatabaseSchema) => (schema.reserved ?? []).some((r) => !live(r)) || (schema.converting ?? []).some(unready)
+const releaseStale = (schema: DatabaseSchema): DatabaseSchema => {
+  if (!hasStale(schema)) return schema
+  const slots = [...(schema.reserved ?? []).filter((r) => !live(r)).map((r) => r.slot), ...(schema.converting ?? []).filter(unready).map((c) => c.slot)]
+  return { ...schema, reserved: (schema.reserved ?? []).filter((r) => live(r)), converting: (schema.converting ?? []).filter((c) => !unready(c)), clearing: [...(schema.clearing ?? []), ...slots] }
+}
 const isConverting = (schema: DatabaseSchema, id: string) => (schema.converting ?? []).some((c) => c.property === id && live(c))
 const requireSettled = (schema: DatabaseSchema, prop: DatabaseProperty) => {
   if (isConverting(schema, prop.id)) throw refused('converting', `${prop.name} is changing its type; try again in a moment`)
@@ -330,24 +370,29 @@ const requireSettled = (schema: DatabaseSchema, prop: DatabaseProperty) => {
 async function startConversion(ctx: Ctx, database: string, prop: DatabaseProperty, type: PropertyType): Promise<DatabaseProperty> {
   if (!CONVERTIBLE.has(prop.type) || !CONVERTIBLE.has(type)) throw refused('type_change', 'This property cannot change into that type')
   const target = type as StoredType
-  for (let i = 0; i < SCHEMA_TRIES; i++) {
-    const { page, schema } = await changeableDatabase(ctx, database)
-    if (isConverting(schema, prop.id)) throw refused('converting', `${prop.name} is already changing its type`)
-    const stale = (schema.converting ?? []).filter((c) => c.property === prop.id).map((c) => c.slot)
-    const slot = freeSlot(schema, target)
-    if (!slot) throw refused('no_free_slot', `A database has at most ${SLOTS[familyOf(target)]} properties of this kind`)
-    if (!(await clearSlot(ctx, page.id, slot, stepBudget(ctx)))) throw refused('busy', 'The property slot is still being emptied; try again in a moment')
-    const keep = (prop.type === 'select' || prop.type === 'multi') && (type === 'select' || type === 'multi') ? (prop.options ?? []) : []
-    const started = await withSchema(ctx, page.id, ({ schema }) => {
-      if (schema.properties.some((p) => p.slot === slot) || (schema.clearing ?? []).includes(slot) || (schema.converting ?? []).some((c) => c.slot === slot)) return { schema, result: false }
-      return { schema: { ...schema, clearing: [...(schema.clearing ?? []), ...stale], converting: [...(schema.converting ?? []).filter((c) => c.property !== prop.id), { property: prop.id, type, slot, options: keep, after: null, seen: [], touched: new Date().toISOString() }] }, result: true }
-    })
-    if (started) {
-      await continueConversion(ctx, { database: page.id, property: prop.id })
-      return property((await databaseById(ctx, page.id)).schema, prop.id)
-    }
+  const keep = (prop.type === 'select' || prop.type === 'multi') && (type === 'select' || type === 'multi') ? (prop.options ?? []) : []
+  const slot = await withSchema(ctx, database, ({ schema: now }) => {
+    property(now, prop.id)
+    if (isConverting(now, prop.id)) throw refused('converting', `${prop.name} is already changing its type`)
+    const settled = releaseStale(now)
+    const stale = (settled.converting ?? []).filter((c) => c.property === prop.id).map((c) => c.slot)
+    const slot = freeSlot(settled, target)
+    if (!slot) return { schema: settled, result: null }
+    return { schema: { ...settled, clearing: [...(settled.clearing ?? []), ...stale], converting: [...(settled.converting ?? []).filter((c) => c.property !== prop.id), { property: prop.id, type, slot, options: keep, after: null, seen: [], touched: new Date().toISOString(), ready: false }] }, result: slot }
+  })
+  if (!slot) throw refused('no_free_slot', `A database has at most ${SLOTS[familyOf(target)]} properties of this kind`)
+  const mine = (s: DatabaseSchema) => (s.converting ?? []).some((c) => c.property === prop.id && c.slot === slot)
+  const cleared = await clearSlot(ctx, database, slot, mine, stepBudget(ctx))
+  if (cleared === 'lost') throw refused('busy', 'The database changed at the same time; try again')
+  if (cleared === 'paused') {
+    await withSchema(ctx, database, ({ schema }) => ({ schema: (schema.converting ?? []).some((c) => c.property === prop.id && c.slot === slot) ? { ...schema, converting: (schema.converting ?? []).filter((c) => c.property !== prop.id), clearing: [...(schema.clearing ?? []), slot] } : schema, result: null }))
+    await continueLater(ctx, `clear:${database}`, { clearing: { database } })
+    throw refused('busy', 'The property slot is still being emptied; try again in a moment')
   }
-  throw refused('busy', 'The database changed at the same time; try again')
+  const ready = await withSchema(ctx, database, ({ schema }) => (mine(schema) ? { schema: { ...schema, converting: (schema.converting ?? []).map((c) => (c.property === prop.id ? { ...c, ready: true, touched: new Date().toISOString() } : c)) }, result: true } : { schema, result: false }))
+  if (!ready) throw refused('busy', 'The database changed at the same time; try again')
+  await continueConversion(ctx, { database, property: prop.id })
+  return property((await databaseById(ctx, database)).schema, prop.id)
 }
 
 export type Conversion = { database: string; property: string }
@@ -358,7 +403,7 @@ export async function continueConversion(ctx: Ctx, work: Conversion, step: Step 
   const schema = schemaOf(db)
   const conv = (schema.converting ?? []).find((c) => c.property === work.property)
   const prop = schema.properties.find((p) => p.id === work.property)
-  if (!conv || !prop) return true
+  if (!conv || !prop || conv.ready === false) return true
   const options = [...conv.options]
   const addOption = (label: string): string | null => {
     const found = options.find((o) => o.label.toLowerCase() === label.toLowerCase())
