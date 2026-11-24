@@ -84,7 +84,7 @@ struct RailPane: View {
             ForEach(Array(model.account.workspaces.enumerated()), id: \.element.id) { index, workspace in
                 WorkspaceTile(name: workspace.name, color: tileColors[index % tileColors.count], selected: workspace.id == model.account.current)
                     .onTapGesture { model.engine.selectWorkspace(id: workspace.id) }
-                    .help(workspace.name)
+                    .toolTip(workspace.name)
             }
             Spacer()
             if let person = model.account.person {
@@ -94,7 +94,7 @@ struct RailPane: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .help(person)
+                .toolTip(person)
                 .popover(isPresented: $accountShown, arrowEdge: .trailing) {
                     AccountPopover(person: person) { accountShown = false }
                 }

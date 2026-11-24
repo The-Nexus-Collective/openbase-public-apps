@@ -208,7 +208,7 @@ struct ShortcutRecorder: View {
                 Text(recording ? "Type a shortcut…" : shortcut.display)
                     .frame(minWidth: 120)
             }
-            .help(recording ? "Press keys with ⌘, ⌥ or ⌃. Esc cancels." : "Click to record a new shortcut")
+            .toolTip(recording ? "Press keys with ⌘, ⌥ or ⌃. Esc cancels." : "Click to record a new shortcut")
             if shortcut != .standard && !recording {
                 Button("Reset") { change(.standard) }
                     .buttonStyle(.link)
