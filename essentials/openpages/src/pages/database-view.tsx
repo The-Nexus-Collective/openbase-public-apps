@@ -384,6 +384,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   }
   const setOption = (i: number, patch: Partial<SelectChoice>) => editing && setEditing({ ...editing, options: editing.options.map((o, j) => (j === i ? { ...o, ...patch } : o)) })
   const colorOptions = COLORS.map((c) => ({ value: c, label: t[`color_${c}` as keyof Strings] as string, color: COLOR_HEX[c] }))
+  const newProperty = () => setDraft({ name: '', type: 'text', options: '', relation: '', formula: '', rollupRelation: '', rollupProperty: '', aggregate: 'count' })
   const saveRename = async () => {
     const name = renaming?.name.trim()
     if (!renaming || !name || renameProperty.loading) return
@@ -536,7 +537,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       <Stack direction="horizontal">
         {writable ? <Menu label={t.views} icon="layout" items={viewMenu} onSelect={onViewMenu} /> : null}
         {writable ? (
-          <Button icon="add" onPress={() => setDraft({ name: '', type: 'text', options: '', relation: '', formula: '', rollupRelation: '', rollupProperty: '', aggregate: 'count' })}>
+          <Button icon="add" onPress={newProperty}>
             {t.addProperty}
           </Button>
         ) : null}
@@ -699,6 +700,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
           sort={sort}
           onSortChange={(s) => changeView({ sorts: [{ property: s.key, direction: s.direction }] })}
           onColumnMenu={onColumnMenu}
+          onColumnAdd={writable ? newProperty : undefined}
+          addColumnLabel={t.addProperty}
           onRowPress={(id) => setPeek(id)}
           rowMenu={writable ? [{ id: 'open', label: t.openAsPage, icon: 'external' }, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' }] : [{ id: 'open', label: t.openAsPage, icon: 'external' }]}
           onRowAction={({ rowId, actionId }) => {
