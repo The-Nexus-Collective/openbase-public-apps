@@ -23,6 +23,7 @@ import {
   requireUnlocked,
   restorePage,
   revertPage,
+  rootOf,
   type Cascade,
   type Ctx,
   type PageState,
@@ -36,6 +37,7 @@ import { exportTree } from './exporting'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
 import { addProperty, addRow, continueClearing, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
 import { searchPages } from './search'
+import { stripComments } from './wiki'
 import { dropPublished, extendPublished, guardPublished, rewritePublished, waitingPublish, webPlaces, republishSoon, sealPublished, publicationOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
 import { AI_MODES, writeWithAi } from './ai'
 import { pages } from './pages'
@@ -299,6 +301,39 @@ const treeAction = defineAction(
     input: {},
   },
   async (_input, ctx) => ({ ...(await tree(ctx)), web: await webPlaces(ctx) }),
+)
+
+const BRAIN_LIMIT = 50000
+
+async function readByAllMembers(ctx: Ctx, page: PageState): Promise<boolean> {
+  const root = await rootOf(ctx, page)
+  if (root.kind !== 'shared') return false
+  const space = (await ctx.db.collection('pages').get(root.id)) as { membersView?: boolean; membersEdit?: boolean } | null
+  return space?.membersView === true || space?.membersEdit === true
+}
+
+const addToBrainAction = defineAction(
+  app,
+  {
+    title: 'Add to Brain',
+    description: 'Hands what a page says to the workspace app that keeps knowledge (`knowledge@1`, Brain), as the person. A page only its owner reads stays private there. Answers `none` when no such app is installed.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => {
+    const page = await hydrate(ctx, await requirePage(ctx, input.page))
+    if (page.status !== 'active') throw new OpenBaseError(409, 'conflict', 'A deleted page cannot be added', ['page_archived'])
+    const content = [...stripComments(page.body).trim()].slice(0, BRAIN_LIMIT).join('')
+    if (!content) throw invalid('The page says nothing yet', ['page'])
+    const made = await ctx.formats.call('knowledge@1', 'contribute', {
+      source: { kind: 'document', ref: `/pages/${page.id}` },
+      title: page.title.slice(0, 300),
+      content,
+      explicit: true,
+      private: !(await readByAllMembers(ctx, page)),
+    })
+    return { status: made.status === 'none' ? ('none' as const) : ('added' as const) }
+  },
 )
 
 const createPageAction = defineAction(
@@ -1291,6 +1326,7 @@ export default createWorker(app, {
     enter: enterAction,
     tree: treeAction,
     createPage: createPageAction,
+    addToBrain: addToBrainAction,
     importPage: importPageAction,
     comments: commentsAction,
     resolveThread: resolveThreadAction,

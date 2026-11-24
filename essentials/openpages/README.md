@@ -4,7 +4,10 @@ The pages of a workspace, as a tree of pages in spaces: written together in a
 block editor, linked with `[[slug]]`, commented on, shared with people, teams
 or a link, with every earlier state kept. OpenPages is an official
 OpenBase.one app that workspaces install from the App Store. It works on its
-own; it does not need Brain.
+own; it does not need Brain. It asks for `knowledge@1`: **Add to Brain** in a
+page's menu hands what the page says to the app holding it (Brain), as the
+person, private when only its owner reads the page, and answers that no such
+app is installed when none is.
 
 It was taken from Brain when Brain became the memory of the workspace and its
 agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).

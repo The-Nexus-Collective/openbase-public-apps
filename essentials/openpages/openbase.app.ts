@@ -503,6 +503,7 @@ export default defineApp({
   category: 'knowledge',
   collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, edits, cells, relationCells, views, imports, importItems, published, publications, webHolds, settings, aiCalls },
   services: ['ai'],
+  formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],
   site: { sitemaps: ['sitemap.xml'] },
 })

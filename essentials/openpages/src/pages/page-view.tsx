@@ -162,6 +162,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const client = useClient(app)
   const phone = useShellContext().formFactor === 'phone'
   const open = useAction(app, 'openPage')
+  const addToBrain = useAction<{ status: 'added' | 'none' }>(app, 'addToBrain')
   const attach = useAction<{ id: string }>(app, 'attachAsset')
   const loadTree = useAction<TreeResult>(app, 'tree')
   const [tree, setTree] = useState<TreeResult | null>(null)
@@ -523,6 +524,16 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'database') void newDatabase()
     if (choice === 'import') void bringIn()
     if (choice === 'export') setExporting({ format: 'markdown', children: false })
+    if (choice === 'brain') {
+      void (async () => {
+        try {
+          const res = await addToBrain.run({ page: page.id })
+          void notify(res.status === 'none' ? t.noBrain : t.addedToBrain)
+        } catch (err) {
+          void notify(errorText(err, t))
+        }
+      })()
+    }
     if (choice === 'notion') void importNotion()
     if (choice === 'template') void run(() => setTemplate.run({ page: page.id, on: !page.template }), page.template ? t.templateOff : t.templateOn)
     if (choice === 'fromTemplate') setPicking(true)
@@ -563,6 +574,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           : []),
         { id: 'link', label: t.copyPageLink, icon: 'link', share: { path: `/pages/${page.id}`, title: page.title } },
         { id: 'export', label: t.exportPage, icon: 'download' },
+        ...(page.kind === 'page' || page.kind === 'row' || page.kind === null ? [{ id: 'brain', label: t.addToBrain, icon: 'sparkles' }] : []),
         ...(mayChange ? [{ id: 'import', label: t.importFile, icon: 'upload' }] : []),
         ...(mayChange && page.kind !== 'database' && page.kind !== 'row' ? [{ id: 'notion', label: t.importNotion, icon: 'upload' }] : []),
         { id: 'details', label: t.pageDetails, icon: 'list' },
