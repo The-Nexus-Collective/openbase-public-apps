@@ -47,6 +47,7 @@ export const cycles = defineCollection({
     completedAt: f.datetime({ label: 'When it was completed before its last day' }),
     archived: f.boolean({ label: 'Archived: a completed cycle off the list' }),
     transferred: f.boolean({ label: 'Its unfinished tasks went to another cycle' }),
+    favorites: f.people({ label: 'Who keeps it among their favourites' }),
   },
 })
 
@@ -65,6 +66,18 @@ export const modules = defineCollection({
     start: f.date({ label: 'Start date' }),
     target: f.date({ label: 'Target date' }),
     archived: f.boolean({ label: 'Archived: off the list of modules' }),
+    favorites: f.people({ label: 'Who keeps it among their favourites' }),
+  },
+})
+
+export const moduleLinks = defineCollection({
+  label: 'Links of modules',
+  classification: 'internal',
+  access: { read: ['app'], write: ['app'], inherit: ['module'] },
+  fields: {
+    module: f.ref('modules', { required: true, label: 'Module' }),
+    url: f.string({ required: true, maxLength: 2000, label: 'Web address, e.g. https://example.com/spec' }),
+    title: f.string({ maxLength: 200, label: 'What it is, e.g. Specification' }),
   },
 })
 
@@ -431,5 +444,5 @@ export default defineApp({
   surfaces: { 'project.panel': { title: 'Tasks' } },
   services: ['http'],
   roles: {},
-  collections: { spaces, members, stages, taskTypes, taskFields, taskTemplates, cycles, modules, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, quickLinks, stickies, recents, jiraSites, jiraImports, jiraPeople, jiraFiles },
+  collections: { spaces, members, stages, taskTypes, taskFields, taskTemplates, cycles, modules, moduleLinks, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, quickLinks, stickies, recents, jiraSites, jiraImports, jiraPeople, jiraFiles },
 })

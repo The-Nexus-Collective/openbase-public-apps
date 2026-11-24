@@ -652,6 +652,15 @@ describe('cycles', () => {
     expect(detail.burndown!.points).toEqual([9, 9, 6, null, null, null, null])
   })
 
+  it('[S70] each person keeps their own favourite cycles', async () => {
+    const s = await planned()
+    const c = await cycle(s, 'Sprint', 0, 13)
+    await employee().action('favoriteCycle', { id: c.id, on: true })
+    await colleague().action('favoriteCycle', { id: c.id, on: true })
+    await employee().action('favoriteCycle', { id: c.id, on: false })
+    expect((await employee().collection('cycles').get(c.id))?.favorites).toEqual([COLLEAGUE])
+  })
+
   it('[S45] a task has several assignees who are each told, a start date on or before its due date, and labels have a colour and a group', async () => {
     const s = await space(employee())
     const made = await task(employee(), { space: s.id, title: 'Pair on it', assignees: [COLLEAGUE, MEMBER], start: '2027-01-04', due: '2027-01-08' })
@@ -800,12 +809,40 @@ describe('cycles', () => {
     const grouped = (await employee().action('board', { space: s.id, by: 'module' })) as Board
     expect(grouped.columns.map((c) => [c.name, c.tasks.map((x) => x.task.title).sort()])).toEqual([['Checkout', ['Drop', 'Pay', 'Ship']], ['Search', ['Pay']]])
     expect(((await employee().action('listTasks', { space: s.id, module: search.id })) as TaskList).tasks.map((x) => x.task.title)).toEqual(['Pay'])
+    await employee().action('updateModule', { id: search.id, status: 'cancelled' })
     await employee().action('archiveModule', { id: search.id, archived: true })
     expect(((await employee().action('listModules', { space: s.id, archived: true })) as { modules: ModuleSummary[] }).modules.map((m) => m.module.name)).toEqual(['Search'])
     await employee().action('archiveModule', { id: search.id, archived: false })
     expect(await failure(colleague().action('deleteModule', { id: search.id }))).toMatchObject({ code: 'forbidden' })
     await employee().action('deleteModule', { id: search.id })
     expect((await employee().collection('tasks').get(a.id))?.modules).toEqual([checkout.id])
+  })
+
+  it('[S71] only completed or cancelled modules are archived, and each person keeps their own favourite modules', async () => {
+    const s = await space(employee())
+    const m = (await employee().action('createModule', { space: s.id, name: 'Billing', status: 'started' })) as unknown as Module
+    expect(await failure(employee().action('archiveModule', { id: m.id, archived: true }))).toMatchObject({ status: 409 })
+    await employee().action('updateModule', { id: m.id, status: 'completed' })
+    await employee().action('archiveModule', { id: m.id, archived: true })
+    await employee().action('archiveModule', { id: m.id, archived: false })
+    await employee().action('favoriteModule', { id: m.id, on: true })
+    await colleague().action('favoriteModule', { id: m.id, on: true })
+    await employee().action('favoriteModule', { id: m.id, on: false })
+    expect((await employee().collection('modules').get(m.id))?.favorites).toEqual([COLLEAGUE])
+  })
+
+  it('[S72] a module carries web links that its space edits, and an archived module takes no new ones', async () => {
+    const s = await space(employee())
+    const m = (await employee().action('createModule', { space: s.id, name: 'Docs', status: 'completed' })) as unknown as Module
+    expect(await failure(employee().action('addModuleLink', { module: m.id, url: 'javascript:alert(1)' }))).toMatchObject({ status: 400 })
+    const link = (await employee().action('addModuleLink', { module: m.id, url: 'https://example.com/spec', title: ' Spec ' })) as { id: string }
+    expect(await employee().collection('moduleLinks').get(link.id)).toMatchObject({ module: m.id, url: 'https://example.com/spec', title: 'Spec' })
+    await colleague().action('editModuleLink', { id: link.id, title: '' })
+    expect((await employee().collection('moduleLinks').get(link.id))?.title ?? null).toBeNull()
+    await employee().action('archiveModule', { id: m.id, archived: true })
+    expect(await failure(employee().action('addModuleLink', { module: m.id, url: 'https://example.com/other' }))).toMatchObject({ status: 409 })
+    await employee().action('removeModuleLink', { id: link.id })
+    expect(await employee().collection('moduleLinks').list({ where: { module: m.id } })).toEqual([])
   })
 
   it('[S51] requests wait in the intake of a space until a member accepts, declines, snoozes or marks them as duplicates, and stay off the board and lists meanwhile', async () => {

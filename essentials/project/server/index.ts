@@ -78,6 +78,7 @@ import {
   type Link,
   type Member,
   type Module,
+  type ModuleLink,
   type ModuleDetail,
   type ModuleSummary,
   type OrderKey,
@@ -1242,9 +1243,10 @@ const updateModule = defineAction(
 
 const archiveModule = defineAction(
   app,
-  { description: 'Archives a module, taking it off the list of modules while its tasks keep it, or brings it back', effect: 'write', input: { id: f.string({ required: true }), archived: f.boolean({ required: true }) } },
+  { description: 'Archives a completed or cancelled module, taking it off the list of modules while its tasks keep it, or brings it back', effect: 'write', input: { id: f.string({ required: true }), archived: f.boolean({ required: true }) } },
   async (input, ctx) => {
     const { module } = await moduleOf(ctx, input.id)
+    if (input.archived && module.status !== 'completed' && module.status !== 'cancelled') throw conflict('Only completed or cancelled modules are archived')
     return ctx.db.collection('modules').update(module.id, { archived: input.archived ? true : null }, { expectedVersion: module.version })
   },
 )
@@ -1257,6 +1259,54 @@ const deleteModule = defineAction(
     if (module.createdBy !== ctx.user.id) await requireSpaceAdmin(ctx, space)
     await ctx.db.collection('modules').delete(module.id)
     return { deleted: true }
+  },
+)
+
+const favoriteModule = defineAction(
+  app,
+  { description: 'Keeps a module among the person\'s favourites, or takes it out', effect: 'write', input: { id: f.string({ required: true }), on: f.boolean({ required: true }) } },
+  async (input, ctx) => {
+    const module = (await ctx.db.collection('modules').get(input.id)) as unknown as Module | null
+    if (!module) throw notFound('module')
+    const rest = (module.favorites ?? []).filter((p) => p !== ctx.user.id)
+    return ctx.db.collection('modules').update(module.id, { favorites: input.on ? [...rest, ctx.user.id] : rest.length ? rest : null })
+  },
+)
+
+const addModuleLink = defineAction(
+  app,
+  { description: `Adds a web link to a module, e.g. a specification or a design, with an optional title; up to ${MAX_LINKS} per module`, effect: 'write', input: { module: f.string({ required: true }), url: f.string({ required: true, maxLength: 2000 }), title: f.string({ maxLength: 200 }) } },
+  async (input, ctx) => {
+    const { module } = await moduleOf(ctx, input.module)
+    if (module.archived) throw conflict('An archived module takes no links')
+    if ((await ctx.db.collection('moduleLinks').count({ module: module.id })) >= MAX_LINKS) throw conflict(`A module has at most ${MAX_LINKS} links`)
+    return ctx.db.collection('moduleLinks').insert({ module: module.id, url: webAddress(input.url), ...(input.title?.trim() ? { title: input.title.trim() } : {}) })
+  },
+)
+
+async function moduleLinkOf(ctx: Ctx, id: string): Promise<ModuleLink> {
+  const row = (await ctx.db.collection('moduleLinks').get(id)) as unknown as ModuleLink | null
+  if (!row) throw notFound('link')
+  await moduleOf(ctx, row.module)
+  return row
+}
+
+const editModuleLink = defineAction(
+  app,
+  { description: 'Changes the address or the title of a link of a module', effect: 'write', input: { id: f.string({ required: true }), url: f.string({ maxLength: 2000 }), title: f.string({ maxLength: 200 }) } },
+  async (input, ctx) => {
+    const row = await moduleLinkOf(ctx, input.id)
+    return ctx.db.collection('moduleLinks').update(row.id, { ...(input.url != null ? { url: webAddress(input.url) } : {}), ...(input.title != null ? { title: input.title.trim() || null } : {}) }, { expectedVersion: row.version })
+  },
+)
+
+const removeModuleLink = defineAction(
+  app,
+  { description: 'Removes a link from a module', effect: 'write', input: { id: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const row = await moduleLinkOf(ctx, input.id)
+    await ctx.db.collection('moduleLinks').delete(row.id)
+    return { removed: true }
   },
 )
 
@@ -1427,6 +1477,16 @@ const archiveCycle = defineAction(
     await editable(ctx, cycle.space)
     if (cycleStatus(cycle) !== 'completed') throw conflict('Only completed cycles are archived')
     return ctx.db.collection('cycles').update(cycle.id, { archived: input.archived ? true : null }, { expectedVersion: cycle.version })
+  },
+)
+
+const favoriteCycle = defineAction(
+  app,
+  { description: 'Keeps a cycle among the person\'s favourites, or takes it out', effect: 'write', input: { id: f.string({ required: true }), on: f.boolean({ required: true }) } },
+  async (input, ctx) => {
+    const cycle = await cycleOf(ctx, input.id)
+    const rest = (cycle.favorites ?? []).filter((p) => p !== ctx.user.id)
+    return ctx.db.collection('cycles').update(cycle.id, { favorites: input.on ? [...rest, ctx.user.id] : rest.length ? rest : null })
   },
 )
 
@@ -2502,6 +2562,7 @@ export default createWorker(app, {
     transferCycle,
     deleteCycle,
     archiveCycle,
+    favoriteCycle,
     listCycles,
     workspaceAnalytics,
     analyticsOverview,
@@ -2511,6 +2572,10 @@ export default createWorker(app, {
     updateModule,
     archiveModule,
     deleteModule,
+    favoriteModule,
+    addModuleLink,
+    editModuleLink,
+    removeModuleLink,
     listModules,
     moduleDetail,
     createTask,
