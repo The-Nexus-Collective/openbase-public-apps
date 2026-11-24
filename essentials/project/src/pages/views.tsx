@@ -52,7 +52,7 @@ export function ViewsMenu({ space, state, active, onApply }: { space: string | n
     )
   return (
     <>
-      <Menu icon="eye" label={current?.name ?? t('views')} variant="ghost" items={items} onSelect={select} />
+      <Menu size="sm" icon="eye" label={current?.name ?? t('views')} variant="ghost" items={items} onSelect={select} />
       <Dialog
         open={draft !== null}
         title={draft?.id ? t('updateView', { name: draft.name }) : t('saveViewAs')}

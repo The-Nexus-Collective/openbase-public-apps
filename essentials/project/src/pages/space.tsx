@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { prefetchReadAction, useAction, useClient, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Command, Dialog, EmptyState, Filter, FilterBar, Form, Menu, Page, saveFileDialog, Select, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
+import { prefetchReadAction, useAction, useClient, useCollection, useMe, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import { Banner, Button, Command, Dialog, EmptyState, Filter, FilterBar, Form, Menu, Page, saveFileDialog, Select, TextField, useNavigate, type IconName, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { GROUP_BYS, NONE, ORDER_KEYS, TASK_GROUPS, type Cycle, type GroupBy, type Label, type Module, type OrderKey, type Space, type Stage, type TaskList } from '../../shared/project'
 import { useT, type Key } from '../i18n'
@@ -10,6 +10,7 @@ import { TaskBody, TaskHeader, TaskMenu, useTask } from './task'
 import { useSavedViews, ViewsMenu } from './views'
 
 const PREFETCH_AFTER_MS = 800
+const LAYOUT_ICONS: Record<Layout, IconName> = { board: 'kanban', list: 'list', spreadsheet: 'sheet', calendar: 'calendar', timeline: 'gantt' }
 const LAYOUT_KEYS: Record<Layout, Key> = { board: 'board', list: 'layoutList', spreadsheet: 'layoutSpreadsheet', calendar: 'layoutCalendar', timeline: 'layoutTimeline' }
 const GROUP_KEYS: Record<GroupBy, Key> = { stage: 'stage', priority: 'priority', assignee: 'assignees', label: 'labels', cycle: 'cycle', module: 'modules', estimate: 'estimate', none: 'none' }
 const ORDER_LABELS: Record<OrderKey, Key> = { rank: 'orderManual', priority: 'priority', createdAt: 'created', updatedAt: 'updated', start: 'start', due: 'due' }
@@ -58,6 +59,10 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
   const cycles = useCollection(app, 'cycles', { where: { space: id, archived: null }, orderBy: { field: 'start', direction: 'desc' }, limit: 100 }).items as unknown as Cycle[]
   const modules = useCollection(app, 'modules', { where: { space: id, archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 100 }).items as unknown as Module[]
   const estimates = useEstimates(space)
+  const memberships = useCollection(app, 'members', { where: { space: id }, limit: 500 }).items as unknown as Array<{ person: string }>
+  const memberIds = [...new Set([...(space?.owners ?? []), ...memberships.map((m) => m.person)])]
+  const people = usePeople(app, { ids: memberIds })
+  const [searching, setSearching] = useState(false)
   const open = useTask(openId)
   const create = useAction(app, 'createTask')
   const exportTasks = useAction(app, 'exportTasks')
@@ -78,6 +83,25 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     { id: 'empty', label: t('showEmpty'), checked: d.empty },
     { id: 'subtasks', label: t('showSubtasks'), checked: d.subtasks },
   ]
+  const check = (key: string, options: Array<{ value: string; label: string }>, current: string): MenuEntry[] => options.map((o) => ({ id: `${key}:${o.value}`, label: o.label, checked: o.value === current }))
+  const filterMenu: MenuEntry[] = [
+    { id: 'scope', label: t('show'), items: check('scope', [...TASK_GROUPS, 'archived' as const].map((g) => ({ value: g, label: t(SCOPE_KEYS[g]) })), d.scope) },
+    { id: 'stage', label: t('stage'), items: check('stage', stageOptions(stages), f.stage) },
+    { id: 'assignee', label: t('assignees'), items: check('assignee', [...[...memberIds].sort((a, b) => (a === me ? -1 : b === me ? 1 : people.name(a).localeCompare(people.name(b)))).map((p) => ({ value: p, label: people.name(p) })), { value: NONE, label: t('noAssignee') }], f.assignee) },
+    { id: 'priority', label: t('priority'), items: check('priority', priorityOptions(t), f.priority) },
+    ...(labels.length ? [{ id: 'label', label: t('labels'), items: check('label', labels.map((l) => ({ value: l.id, label: l.name })), f.label) }] : []),
+    ...(space.cycles && cycles.length ? [{ id: 'cycle', label: t('cycle'), items: check('cycle', cycles.map((c) => ({ value: c.id, label: c.name })), f.cycle) }] : []),
+    ...(space.modules && modules.length ? [{ id: 'module', label: t('modules'), items: check('module', modules.map((m) => ({ value: m.id, label: m.name })), f.module) }] : []),
+  ]
+  const onFilter = (entry: string) => {
+    const at = entry.indexOf(':')
+    const key = entry.slice(0, at)
+    const value = entry.slice(at + 1)
+    if (key === 'scope') return setDisplay({ scope: (d.scope === value ? '' : value) as Scope })
+    const current = (f as unknown as Record<string, string>)[key]
+    setFilters({ [key]: current === value ? '' : value })
+  }
+  const filtered = Boolean(d.scope || f.stage || f.assignee || f.priority || f.label || f.cycle || f.module)
   const onDisplay = (entry: string) => {
     const [what, value] = entry.split(':') as [string, string]
     if (what === 'by') setDisplay({ by: value as GroupBy, ...(d.sub === value ? { sub: 'none' as const } : {}) })
@@ -124,8 +148,10 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
       subtitle={space.key}
       breadcrumbs={[{ label: t('spaces'), path: '/spaces' }]}
       width="full"
+      bar
+      count={spaceRead.data?.total}
       icon="folder"
-      views={LAYOUTS.map((l) => ({ value: l, label: t(LAYOUT_KEYS[l]) }))}
+      views={LAYOUTS.map((l) => ({ value: l, label: t(LAYOUT_KEYS[l]), icon: LAYOUT_ICONS[l] }))}
       view={d.layout}
       onViewChange={(v) => setDisplay({ layout: v as Layout })}
       actions={
@@ -134,13 +160,16 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
             setActive(v?.id ?? null)
             if (v) setView(viewState(v.state as Partial<ViewState>))
           }} />
-          <Menu icon="layout" label={t('display')} variant="ghost" items={displayMenu} onSelect={onDisplay} />
-          <Button variant="primary" icon="add" disabled={!!space.archived} onPress={() => setCreating({ title: '', stage: '', due: '' })}>
+          <Button size="sm" variant="ghost" icon="search" label={t('search')} onPress={() => setSearching(!searching)} />
+          <Menu size="sm" icon="filter" tooltip={t('filters')} variant="ghost" items={filterMenu} onSelect={onFilter} />
+          <Menu size="sm" icon="sliders" label={t('display')} variant="secondary" items={displayMenu} onSelect={onDisplay} />
+          <Button size="sm" variant="primary" icon="add" disabled={!!space.archived} onPress={() => setCreating({ title: '', stage: '', due: '' })}>
             {t('newTask')}
           </Button>
           <Menu
+            size="sm"
             icon="more"
-            label={t('space')}
+            tooltip={t('space')}
             variant="ghost"
             items={[
               ...(space.cycles ? [{ id: 'cycles', label: t('cycles'), icon: 'calendar' as const }] : []),
@@ -160,15 +189,17 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
     >
       <Command label={t('newTask')} shortcut="c" icon="add" disabled={!!space.archived} onRun={() => setCreating({ title: '', stage: '', due: '' })} />
       {space.archived ? <Banner tone="warning">{t('spaceArchived')}</Banner> : null}
-      <FilterBar search={f.search} searchPlaceholder={t('searchTasks')} onSearchChange={(search) => setFilters({ search })} onClear={() => setView((v) => ({ display: { ...v.display, scope: '' }, filters: { ...viewState(null).filters, search: v.filters.search } }))}>
-        <Filter id="scope" label={t('show')} value={d.scope} options={[...TASK_GROUPS, 'archived' as const].map((g) => ({ value: g, label: t(SCOPE_KEYS[g]) }))} onChange={(v) => setDisplay({ scope: String(v ?? '') as Scope })} />
-        <Filter id="stage" label={t('stage')} value={f.stage} options={stageOptions(stages)} onChange={(v) => setFilters({ stage: String(v ?? '') })} />
-        <Filter id="assignee" label={t('assignees')} kind="person" value={f.assignee === NONE ? '' : f.assignee} onChange={(v) => setFilters({ assignee: String(v ?? '') })} />
-        <Filter id="priority" label={t('priority')} value={f.priority} options={priorityOptions(t)} onChange={(v) => setFilters({ priority: String(v ?? '') })} />
-        <Filter id="label" label={t('labels')} value={f.label} searchable options={labels.map((l) => ({ value: l.id, label: l.name }))} onChange={(v) => setFilters({ label: String(v ?? '') })} />
-        {space.modules ? <Filter id="module" label={t('modules')} value={f.module} options={modules.map((m) => ({ value: m.id, label: m.name }))} onChange={(v) => setFilters({ module: String(v ?? '') })} /> : null}
-        {space.cycles ? <Filter id="cycle" label={t('cycle')} value={f.cycle} options={cycles.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => setFilters({ cycle: String(v ?? '') })} /> : null}
-      </FilterBar>
+      {searching || f.search || filtered ? (
+        <FilterBar collapseAfter={0} search={f.search} searchPlaceholder={t('searchTasks')} onSearchChange={(search) => setFilters({ search })} onClear={() => setView((v) => ({ display: { ...v.display, scope: '' }, filters: { ...viewState(null).filters, search: v.filters.search } }))}>
+          {d.scope ? <Filter id="scope" label={t('show')} value={d.scope} options={[...TASK_GROUPS, 'archived' as const].map((g) => ({ value: g, label: t(SCOPE_KEYS[g]) }))} onChange={(v) => setDisplay({ scope: String(v ?? '') as Scope })} /> : null}
+          {f.stage ? <Filter id="stage" label={t('stage')} value={f.stage} options={stageOptions(stages)} onChange={(v) => setFilters({ stage: String(v ?? '') })} /> : null}
+          {f.assignee ? <Filter id="assignee" label={t('assignees')} value={f.assignee} options={[...memberIds.map((p) => ({ value: p, label: people.name(p) })), { value: NONE, label: t('noAssignee') }]} onChange={(v) => setFilters({ assignee: String(v ?? '') })} /> : null}
+          {f.priority ? <Filter id="priority" label={t('priority')} value={f.priority} options={priorityOptions(t)} onChange={(v) => setFilters({ priority: String(v ?? '') })} /> : null}
+          {f.label ? <Filter id="label" label={t('labels')} value={f.label} searchable options={labels.map((l) => ({ value: l.id, label: l.name }))} onChange={(v) => setFilters({ label: String(v ?? '') })} /> : null}
+          {f.module ? <Filter id="module" label={t('modules')} value={f.module} options={modules.map((m) => ({ value: m.id, label: m.name }))} onChange={(v) => setFilters({ module: String(v ?? '') })} /> : null}
+          {f.cycle ? <Filter id="cycle" label={t('cycle')} value={f.cycle} options={cycles.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => setFilters({ cycle: String(v ?? '') })} /> : null}
+        </FilterBar>
+      ) : null}
       {d.layout === 'board' ? <BoardLayout ctx={ctx} /> : null}
       {d.layout === 'list' || d.layout === 'spreadsheet' ? (
         <ListLayout
