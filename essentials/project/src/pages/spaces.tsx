@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, EmptyState, Form, List, ListItem, Page, Section, Switch, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Avatar, Badge, Button, Card, Dialog, EmptyState, Form, Grid, Icon, List, ListItem, Page, Section, Stack, Switch, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { PrivateSpace, Space } from '../../shared/project'
 import { useT } from '../i18n'
@@ -9,6 +9,38 @@ import { attempt, errorText } from '../project'
 function keyFrom(name: string): string {
   const words = name.toUpperCase().replace(/[^A-Z ]/g, '').split(' ').filter(Boolean)
   return (words.length > 1 ? words.map((w) => w[0]).join('') : (words[0] ?? '')).slice(0, 4)
+}
+
+const FACES = 4
+
+function SpaceCard({ space, people, onOpen }: { space: Space; people: string[]; onOpen: () => void }) {
+  const { t } = useT()
+  const mark = space.archived ? 'archive' : space.open ? null : 'lock'
+  return (
+    <Card onPress={onOpen} label={space.name}>
+      <Stack gap="sm">
+        <Stack direction="horizontal" gap="sm" align="center">
+          <Icon name="folder" tone="muted" />
+          <Text weight="semibold" truncate>
+            {space.name}
+          </Text>
+          <Badge>{space.key}</Badge>
+          {mark ? <Icon name={mark} tone="muted" size="sm" /> : null}
+        </Stack>
+        <Text tone="muted" size="sm" truncate>
+          {space.description || t('noDescription')}
+        </Text>
+        <Stack direction="horizontal" gap="xs" align="center">
+          {people.slice(0, FACES).map((p) => (
+            <Avatar key={p} person={p} size="sm" />
+          ))}
+          <Text tone="muted" size="xs">
+            {t('members', { n: people.length })}
+          </Text>
+        </Stack>
+      </Stack>
+    </Card>
+  )
 }
 
 function PrivateSpaces() {
@@ -53,6 +85,8 @@ export function SpacesPage() {
   const [secret, setSecret] = useState(false)
   const [problem, setProblem] = useState('')
   const items = spaces.items as unknown as Space[]
+  const memberships = useCollection(app, 'members', { limit: 2000 }).items as unknown as Array<{ space: string; person: string }>
+  const peopleOf = (s: Space) => [...new Set([...s.owners, ...memberships.filter((m) => m.space === s.id).map((m) => m.person)])]
   const submit = () =>
     create.run({ name, key: key ?? keyFrom(name), description: description || undefined, private: secret }).then(
       (made) => {
@@ -78,21 +112,11 @@ export function SpacesPage() {
       }
     >
       {!spaces.loading && !items.length ? <EmptyState icon="folder" title={t('noSpaces')} description={t('noSpacesText')} /> : null}
-      <List>
+      <Grid columns={3} gap="md">
         {items.map((s) => (
-          <ListItem
-            key={s.id}
-            title={s.name}
-            subtitle={s.key}
-            preview={s.description ?? ''}
-            icon="folder"
-            quiet={!!s.archived}
-            marker={s.archived ? 'archive' : s.open ? undefined : 'lock'}
-            markerLabel={s.archived ? t('archivedMark') : s.open ? undefined : t('privateMark')}
-            onPress={() => navigate(`/spaces/${s.id}`)}
-          />
+          <SpaceCard key={s.id} space={s} people={peopleOf(s)} onOpen={() => navigate(`/spaces/${s.id}`)} />
         ))}
-      </List>
+      </Grid>
       <PrivateSpaces />
       <Dialog
         open={creating}
