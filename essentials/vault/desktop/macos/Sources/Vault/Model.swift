@@ -36,6 +36,8 @@ final class AppModel {
     @ObservationIgnored private let largeTypePanel = LargeType()
     @ObservationIgnored private var largeTypeWanted: String?
     private var noticeSerial = 0
+    @ObservationIgnored private var traced = ""
+    @ObservationIgnored private var tracedProblem: String?
 
     init() {
         Preferences.register()
@@ -192,6 +194,19 @@ final class AppModel {
         screen.state == .unlocked && screen.vaults.first { $0.id == screen.selected }?.status == .open
     }
 
+    private func trace() {
+        let line = "account \(account.phase) screen \(screen.state) item \(screen.item != nil) editor \(screen.editor != nil) manage \(manage != nil) import \(importing != nil) deleted \(trash != nil) history \(history != nil) watchtower \(watch?.rawValue ?? "-")"
+        if line != traced {
+            traced = line
+            Log.info(line)
+        }
+        let problem = screen.editor?.problem
+        if problem != tracedProblem {
+            tracedProblem = problem
+            if let problem { Log.error("editor: \(problem)") }
+        }
+    }
+
     func refresh() {
         let account = engine.account()
         if self.account != account {
@@ -214,6 +229,7 @@ final class AppModel {
         if self.trash != trash { self.trash = trash }
         let history = engine.history()
         if self.history != history { self.history = history }
+        trace()
         if let text = engine.takeNotice() { say(text) }
         let sets = engine.takeIdentities()
         if !sets.isEmpty { identities.received(sets) }

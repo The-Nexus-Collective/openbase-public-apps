@@ -9,6 +9,7 @@ struct VaultsPane: View {
             get: { model.watch?.tag ?? (model.trash != nil ? RecentlyDeleted.tag : model.screen.selected) },
             set: { id in
                 guard let id else { return }
+                Log.info("sidebar \(id == RecentlyDeleted.tag || id.hasPrefix(WatchFilter.tagPrefix) ? id : "vault")")
                 if id == RecentlyDeleted.tag {
                     model.watch = nil
                     model.engine.showDeleted()

@@ -47,6 +47,9 @@ struct VaultApp: App {
                     .keyboardShortcut("l", modifiers: [.command, .shift])
                     .disabled(item?.hasPassword != true)
             }
+            CommandGroup(replacing: .help) {
+                Button("Show Log in Finder") { Log.reveal() }
+            }
             CommandGroup(after: .appInfo) {
                 if model.account.phase == .ready {
                     Button("Sign out") { model.engine.signOut() }
@@ -94,6 +97,7 @@ struct MenuBarMenu: View {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
+        Log.start()
         NSAppleEventManager.shared().setEventHandler(
             self,
             andSelector: #selector(openURL(_:reply:)),
@@ -115,6 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationWillTerminate(_ notification: Notification) {
+        Log.info("Vault quit")
         MainActor.assumeIsolated { Clipboard.clear() }
     }
 }
