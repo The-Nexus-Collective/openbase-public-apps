@@ -263,6 +263,29 @@ export const drafts = defineCollection({
   },
 })
 
+export const quickLinks = defineCollection({
+  label: 'Quick links',
+  classification: 'internal',
+  writes: 'direct',
+  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  fields: {
+    person: f.person({ required: true, label: 'Whose link it is' }),
+    title: f.string({ required: true, maxLength: 120, label: 'Name shown, e.g. Team handbook' }),
+    url: f.string({ required: true, maxLength: 2000, label: 'Web address, http or https' }),
+  },
+})
+
+export const stickies = defineCollection({
+  label: 'Stickies',
+  classification: 'internal',
+  writes: 'direct',
+  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  fields: {
+    person: f.person({ required: true, label: 'Whose note it is' }),
+    text: f.text({ maxLength: 5000, search: true, label: 'The note' }),
+  },
+})
+
 export const jiraSites = defineCollection({
   label: 'Jira connection',
   classification: 'personal',
@@ -325,5 +348,5 @@ export default defineApp({
   surfaces: { 'project.panel': { title: 'Tasks' } },
   services: ['http'],
   roles: {},
-  collections: { spaces, members, stages, cycles, modules, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, jiraSites, jiraImports, jiraPeople, jiraFiles },
+  collections: { spaces, members, stages, cycles, modules, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, quickLinks, stickies, jiraSites, jiraImports, jiraPeople, jiraFiles },
 })

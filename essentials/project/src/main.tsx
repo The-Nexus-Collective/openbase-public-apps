@@ -6,6 +6,7 @@ import { useT } from './i18n'
 import { ArchivesPage } from './pages/archives'
 import { DraftsPage } from './pages/drafts'
 import { CyclePage, CyclesPage, WorkspaceCyclesPage } from './pages/cycles'
+import { HomePage } from './pages/home'
 import { IntakePage } from './pages/intake'
 import { JiraPage } from './pages/jira'
 import { LabelsPage } from './pages/labels'
@@ -53,7 +54,8 @@ function useNavigation(): AppNavigation {
 
 mountApp({
   pages: {
-    '/': { title: 'Your work', titles: { de: 'Meine Arbeit', pl: 'Moja praca', nb: 'Mitt arbeid' }, icon: 'user', component: MyTasksPage },
+    '/': { title: 'Home', titles: { de: 'Start', pl: 'Start', nb: 'Hjem' }, icon: 'home', component: HomePage },
+    '/my': { title: 'Your work', titles: { de: 'Meine Arbeit', pl: 'Moja praca', nb: 'Mitt arbeid' }, icon: 'user', component: MyTasksPage },
     '/spaces': { title: 'Spaces', titles: { de: 'Bereiche', pl: 'Przestrzenie', nb: 'Områder' }, icon: 'folder', component: SpacesPage },
     '/labels': { title: 'Labels', titles: { de: 'Labels', pl: 'Etykiety', nb: 'Etiketter' }, icon: 'tag', component: LabelsPage },
     '/spaces/:id': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },

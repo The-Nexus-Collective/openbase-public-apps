@@ -845,6 +845,19 @@ describe('cycles', () => {
     expect(await employee().collection('drafts').get(draft.id)).toBeNull()
   })
 
+  it('[S56] quick links and stickies on Home are seen and changed only by who keeps them', async () => {
+    const link = (await employee().collection('quickLinks').insert({ person: EMPLOYEE, title: 'Handbook', url: 'https://example.com/handbook' })) as { id: string }
+    const note = (await employee().collection('stickies').insert({ person: EMPLOYEE, text: 'Call the printer' })) as { id: string }
+    expect(await employee().collection('quickLinks').get(link.id)).toMatchObject({ title: 'Handbook' })
+    expect(await colleague().collection('quickLinks').get(link.id)).toBeNull()
+    expect(await colleague().collection('stickies').get(note.id)).toBeNull()
+    await failure(colleague().collection('stickies').update(note.id, { text: 'Changed' }))
+    expect(await employee().collection('stickies').get(note.id)).toMatchObject({ text: 'Call the printer' })
+    await employee().collection('stickies').delete(note.id)
+    await employee().collection('quickLinks').delete(link.id)
+    expect(await employee().collection('stickies').get(note.id)).toBeNull()
+  })
+
   it('[S53] people react to tasks and comments, tasks are copied, earlier descriptions come back, and tasks export as CSV or JSON', async () => {
     const s = await space(employee())
     const t = await task(employee(), { space: s.id, title: 'Ship, "fast"', description: 'First', priority: 3, assignees: [COLLEAGUE] })
