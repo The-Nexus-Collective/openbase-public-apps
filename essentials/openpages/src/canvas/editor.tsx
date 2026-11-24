@@ -45,6 +45,7 @@ export type EditorProps = {
   locked: boolean
   databases?: InlineDatabase[]
   made?: { block: string; database: string; title: string } | null
+  aiInsert?: { page: string; block: string; text: string; at: number } | null
   failed?: string[]
   page?: string
   synced?: SyncedView[]
@@ -57,6 +58,7 @@ export type EditorMessage =
   | { type: 'createDatabase'; block: string }
   | { type: 'openPage'; id: string }
   | { type: 'comment'; block: string; quote: string }
+  | { type: 'ai'; block: string; selection: string }
   | { type: 'thread'; block: string }
   | { type: 'open'; slug: string }
   | { type: 'asset'; file: FileRef }
@@ -195,6 +197,19 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
 
   const words = wordsFor(context.locale)
   const layout = props?.head ? props : null
+  const aiInsert = props?.aiInsert ?? null
+  const inserted = useRef(new Set<string>())
+  useEffect(() => {
+    if (!aiInsert || aiInsert.page !== props?.page) return
+    const key = `${aiInsert.page}:${aiInsert.at}`
+    if (inserted.current.has(key)) return
+    inserted.current.add(key)
+    const target = editor.getBlock(aiInsert.block)
+    const blocks = editor.tryParseMarkdownToBlocks(aiInsert.text)
+    if (!blocks.length) return
+    if (target) editor.insertBlocks(blocks, target, 'after')
+    else editor.insertBlocks(blocks, (editor.document as { id: string }[]).at(-1)!.id, 'after')
+  }, [editor, aiInsert?.page, aiInsert?.at, props?.page])
   const made = props?.made ?? null
   useEffect(() => {
     if (!made) return
@@ -262,6 +277,7 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
                   {[
                     ...getFormattingToolbarItems(),
                     <CommentButton key="comment" label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote })} />,
+                    <AiButton key="ai" label={words.ai} onAsk={(block, selection) => host.current.emit({ type: 'ai', block, selection })} />,
                     ...(host.current.props?.page ? [<CopySyncedButton key="synced" label={words.copySynced} done={words.copiedSynced} page={host.current.props.page} />] : []),
                   ]}
                 </FormattingToolbar>
@@ -273,6 +289,7 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
                 filterSuggestionItems(
                   slashItems(editor, words, {
                     createDatabase: (block) => host.current.emit({ type: 'createDatabase', block }),
+                    ai: (block) => host.current.emit({ type: 'ai', block, selection: '' }),
                     templates: host.current.props?.templates ?? [],
                     fromTemplate: (template) => host.current.emit({ type: 'fromTemplate', template }),
                   }),
@@ -305,6 +322,20 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
       </ReuseContext.Provider>
       </InlineContext.Provider>
     </WordsContext.Provider>
+  )
+}
+
+function AiButton({ label, onAsk }: { label: string; onAsk: (block: string, selection: string) => void }) {
+  const Components = useComponentsContext()
+  const editor = useBlockNoteEditor()
+  if (!Components) return null
+  return (
+    <Components.FormattingToolbar.Button
+      mainTooltip={label}
+      label={label}
+      icon={<span aria-hidden>✨</span>}
+      onClick={() => onAsk(editor.getTextCursorPosition().block.id, editor.getSelectedText().slice(0, 8_000))}
+    />
   )
 }
 
@@ -394,7 +425,7 @@ function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObje
   )
 }
 
-type SlashHooks = { createDatabase: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void }
+type SlashHooks = { createDatabase: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void }
 
 function CopySyncedButton({ label, done, page }: { label: string; done: string; page: string }) {
   const Components = useComponentsContext()
@@ -419,6 +450,14 @@ function CopySyncedButton({ label, done, page }: { label: string; done: string; 
 function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
   const { createDatabase } = hooks
   const own = [
+    {
+      title: words.ai,
+      subtext: words.aiHint,
+      aliases: ['ai', 'write', 'summarize', 'translate', 'continue'],
+      group: words.other,
+      icon: <span aria-hidden>✨</span>,
+      onItemClick: () => hooks.ai(editor.getTextCursorPosition().block.id),
+    },
     {
       title: words.callout,
       subtext: words.calloutHint,

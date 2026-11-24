@@ -1,0 +1,438 @@
+import type { DatabaseProperty } from '../openbase.app'
+import { databaseById, previewText, queryView, viewsOf } from './database'
+import { canWrite, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, slugsFor, type Ctx, type PageState } from './engine'
+
+export type Publication = { slug: string; live: boolean; indexed: boolean; pages: number; root: string; title: string }
+export type PublishedView = { slug: string; title: string; icon: string | null; body: string; inside: { slug: string; title: string; icon: string | null }[]; above: { slug: string; title: string } | null }
+export type PublishedListing = { page: string; slug: string; title: string; publisher: string; pages: number; indexed: boolean }
+
+const PUBLISH_MAX = 50
+const PAGE = 500
+const CHAIN_MAX = 40
+const REPUBLISH_DELAY_MS = 60_000
+const ROWS_SHOWN = 200
+const BODY_MAX = 50_100
+const DESCRIPTION_MAX = 160
+const SLUG = /^[a-z0-9-]{1,80}$/
+const SHARING = ['parent', 'status', 'viewers', 'viewerTeams', 'editors', 'editorTeams', 'privateOf', 'membersView', 'membersEdit', 'adminManaged'] as const
+
+type PubRow = { id: string; page: string; root: string; published: string; publisher: string; parent?: string | null; chain?: string[] | null; sharing?: string | null }
+type Planned = { page: PageState; above: string | null; pub: PubRow | null; slug: string; published: string | null }
+
+const slugOf = (title: string) =>
+  title
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60) || 'page'
+
+const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
+
+const said = (en: string, de: string, nb: string, pl: string) => ({ title: en, translations: { en: { title: en }, de: { title: de }, nb: { title: nb }, pl: { title: pl } } })
+
+export function visitorMarkdown(body: string, published: Map<string, string>): string {
+  return body
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/!\[[^\]]*\]\((?:file:[^)\s]+|\/pages\/[^)\s]+)(?:\s+"[^"]*")?\)/g, '')
+    .replace(/@\[[^\]]*\]\(person:[^)]+\)/g, '')
+    .replace(/\[([^\]]*)\]\(file:[^)\s]+(?:\s+"[^"]*")?\)/g, '$1')
+    .replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_m, slug: string, label?: string) => {
+      const target = published.get(`slug:${slug}`)
+      if (!target) return label ?? ''
+      return `[${label || slug}](/p/${target})`
+    })
+    .replace(/\[([^\]]*)\]\(\/pages\/([0-9A-Za-z-]{1,64})(?:#[^)\s]*)?(?:\s+"[^"]*")?\)/g, (_m, text: string, id: string) => {
+      const target = published.get(`id:${id}`)
+      return target && text ? `[${text}](/p/${target})` : text
+    })
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ +([.,;:!?])/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+export function descriptionOf(markdown: string): string {
+  return markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[#>*_`|~-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, DESCRIPTION_MAX)
+}
+
+async function tableOf(ctx: Ctx, page: PageState, room: number): Promise<string> {
+  const { schema } = await databaseById(ctx, page.id)
+  const [view] = await viewsOf(ctx, page.id)
+  const shown = view?.shown.length ? view.shown.map((id) => schema.properties.find((p) => p.id === id)).filter((p): p is DatabaseProperty => !!p) : schema.properties
+  const props = shown.filter((p) => p.type !== 'person' && p.type !== 'relation')
+  const q = await queryView(ctx, { database: page.id, ...(view ? { view: view.id } : {}) })
+  if (!q.rows.length) return ''
+  const names = new Map<string, string>()
+  const lines = [`| ${['Title', ...props.map((p) => cell(p.name))].join(' | ')} |`, `|${['', ...props].map(() => ' --- ').join('|')}|`]
+  let size = lines.join('\n').length
+  for (const r of q.rows.slice(0, ROWS_SHOWN)) {
+    const line = `| ${[cell(r.title), ...props.map((p) => cell(previewText(p, r.values[p.id] ?? null, q.linked, names)))].join(' | ')} |`
+    if (size + line.length + 1 > room) break
+    lines.push(line)
+    size += line.length + 1
+  }
+  return lines.length > 2 ? lines.join('\n') : ''
+}
+
+async function bodyFor(ctx: Ctx, page: PageState, known: Map<string, string>): Promise<string> {
+  const text = visitorMarkdown(page.body, known).slice(0, BODY_MAX)
+  if (page.kind !== 'database') return text
+  const table = await tableOf(ctx, page, BODY_MAX - text.length - 2)
+  return [text, table].filter(Boolean).join('\n\n')
+}
+
+async function digest(text: string): Promise<string> {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+async function sharingOf(ctx: Ctx, chain: string[]): Promise<string | null> {
+  const parts: unknown[] = []
+  for (const id of chain) {
+    const r = (await ctx.db.collection('pages').get(id)) as Record<string, unknown> | null
+    if (!r || r.status !== 'active') return null
+    parts.push(SHARING.map((k) => (Array.isArray(r[k]) ? [...(r[k] as string[])].sort() : r[k] ?? null)))
+  }
+  return digest(JSON.stringify(parts))
+}
+
+async function chainOf(ctx: Ctx, pageId: string): Promise<string[]> {
+  const chain: string[] = []
+  let at: string | null = pageId
+  while (at && chain.length < CHAIN_MAX && !chain.includes(at)) {
+    chain.unshift(at)
+    const r = (await ctx.db.collection('pages').get(at)) as { parent?: string | null } | null
+    at = r?.parent ?? null
+  }
+  return chain
+}
+
+async function every<T>(fetch: (offset: number) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = []
+  for (let offset = 0; ; offset += PAGE) {
+    const batch = await fetch(offset)
+    out.push(...batch)
+    if (batch.length < PAGE) return out
+  }
+}
+
+async function subtree(ctx: Ctx, root: PageState): Promise<{ page: PageState; above: string | null }[]> {
+  const out: { page: PageState; above: string | null }[] = [{ page: root, above: null }]
+  for (let i = 0; i < out.length && out.length <= PUBLISH_MAX; i++) {
+    const at = out[i]!.page
+    if (at.kind === 'database') continue
+    const inside = await ctx.db.collection('pages').list({ where: { parent: at.id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: PUBLISH_MAX })
+    for (const r of inside) {
+      const p = pageState(r)
+      if (p.kind === 'row' || p.template) continue
+      out.push({ page: p, above: at.id })
+      if (out.length > PUBLISH_MAX) break
+    }
+  }
+  if (out.length > PUBLISH_MAX) throw refused('too_many_pages', `At most ${PUBLISH_MAX} pages are published together`)
+  return out
+}
+
+async function pubOf(ctx: Ctx, page: string): Promise<PubRow | null> {
+  const [r] = await ctx.db.collection('publications').list({ where: { page }, limit: 1 })
+  return (r as PubRow | undefined) ?? null
+}
+
+async function treeOf(ctx: Ctx, root: string): Promise<PubRow[]> {
+  return (await every((offset) => ctx.db.collection('publications').list({ where: { root }, limit: PAGE, offset }))) as PubRow[]
+}
+
+async function mayPublish(ctx: Ctx): Promise<boolean> {
+  if ((await ctx.access.me()).isAdmin) return true
+  const [s] = await ctx.db.collection('settings').list({ limit: 1 })
+  return s?.membersPublish !== false
+}
+
+const secret = () => crypto.randomUUID().replace(/-/g, '').slice(0, 10)
+const UNGUESSABLE = /-[0-9a-f]{10}$/
+
+async function placeholder(ctx: Ctx, title: string, base: string, indexed: boolean, group: string): Promise<{ id: string; slug: string }> {
+  const col = ctx.db.collection('published')
+  const stem = base.slice(0, 60)
+  const tries = indexed ? [...slugsFor(base), `${stem}-${secret()}`, `${stem}-${secret()}`] : [`${stem}-${secret()}`, `${stem}-${secret()}`, `${stem}-${secret()}`]
+  for (const slug of tries) {
+    if (indexed) {
+      const [seen] = await col.list({ where: { slug }, limit: 1 })
+      if (seen) continue
+    }
+    try {
+      const made = await col.insert({ slug, title, body: '', description: '', group, live: false, indexed: false, listed: false })
+      return { id: made.id, slug }
+    } catch (err) {
+      if (!isConflict(err)) throw err
+    }
+  }
+  throw refused('no_address', 'No free address was found for the page; try again')
+}
+
+async function removeRows(ctx: Ctx, rows: PubRow[]): Promise<void> {
+  for (const r of rows) {
+    await ctx.db.collection('publications').delete(r.id)
+    await ctx.db.collection('published').delete(r.published)
+  }
+}
+
+async function later(ctx: Ctx, trigger: 'sealPublished' | 'dropPublished', key: string, data: Record<string, unknown>): Promise<void> {
+  await ctx.timers.set({ trigger, key: `${trigger}:${key}`, at: new Date(), data })
+}
+
+type Snapshot = { id: string; title: string; icon: string | null; body: string; description: string; above: string | null; indexed: boolean; listed: boolean }
+
+export async function publishPage(ctx: Ctx, page: PageState, input: { children: boolean; indexed: boolean }): Promise<Publication> {
+  await requireChange(ctx, page)
+  if (!(await mayPublish(ctx))) throw forbidden('Only workspace admins publish pages to the web here')
+  if (page.status !== 'active') throw refused('page_archived', 'A deleted page is not published')
+  if (page.kind === 'space' || page.kind === 'row') throw refused('not_publishable', 'Spaces and database rows are not published on their own')
+  const own = await pubOf(ctx, page.id)
+  if (own && own.root !== page.id) throw refused('published_with', 'This page is published with a page above it; change it there')
+  const pages = input.children ? await subtree(ctx, page) : [{ page, above: null }]
+  const before = await treeOf(ctx, page.id)
+  const plan: Planned[] = []
+  const retired: string[] = []
+  let group: string | null = null
+  for (const { page: p, above } of pages) {
+    const pub = before.find((r) => r.page === p.id) ?? (await pubOf(ctx, p.id))
+    if (pub && pub.root !== page.id) throw refused('published_elsewhere', `"${p.title}" is already published on its own; unpublish it first`)
+    const row = pub ? await ctx.db.collection('published').get(pub.published) : null
+    group ??= (row?.group as string | undefined) ?? null
+    const keeps = row && row.live === true && SLUG.test(row.slug) && (input.indexed || UNGUESSABLE.test(row.slug))
+    if (row && !keeps) retired.push(row.id)
+    plan.push({ page: p, above, pub, slug: keeps ? row.slug : '', published: keeps ? row.id : null })
+  }
+  const tree = group ?? crypto.randomUUID()
+  const made: string[] = []
+  const madePubs: string[] = []
+  const pubSnaps: { id: string; published: string }[] = []
+  const snaps: Snapshot[] = []
+  try {
+    for (const item of plan) {
+      if (item.published) continue
+      const spot = await placeholder(ctx, item.page.title, slugOf(item.page.title), input.indexed, tree)
+      item.slug = spot.slug
+      item.published = spot.id
+      made.push(spot.id)
+    }
+    const known = new Map<string, string>()
+    for (const item of plan) {
+      known.set(`id:${item.page.id}`, item.slug)
+      known.set(`slug:${item.page.slug}`, item.slug)
+    }
+    const bodies = new Map<string, string>()
+    for (const item of plan) bodies.set(item.page.id, await bodyFor(ctx, item.page, known))
+    for (const item of plan) {
+      const fields = { page: item.page.id, root: page.id, published: item.published!, parent: item.page.parent }
+      if (item.pub) {
+        pubSnaps.push({ id: item.pub.id, published: item.pub.published })
+        await ctx.db.collection('publications').update(item.pub.id, fields)
+      } else madePubs.push((await ctx.db.collection('publications').insert({ ...fields, chain: [item.page.id], sharing: '', publisher: ctx.user.id })).id)
+    }
+    for (const item of plan) {
+      const body = bodies.get(item.page.id)!
+      const above = item.above ? plan.find((p) => p.page.id === item.above)?.slug ?? null : null
+      const content = { title: item.page.title, icon: item.page.icon, body, description: descriptionOf(body), above, group: tree }
+      if (made.includes(item.published!)) await ctx.db.collection('published').update(item.published!, content)
+      else {
+        const old = await ctx.db.collection('published').get(item.published!)
+        if (old) snaps.push({ id: old.id, title: old.title, icon: old.icon ?? null, body: old.body ?? '', description: old.description ?? '', above: old.above ?? null, indexed: old.indexed === true, listed: old.listed === true })
+        await ctx.db.collection('published').update(item.published!, { ...content, indexed: input.indexed, listed: input.indexed })
+      }
+    }
+    for (const item of [...plan].reverse()) {
+      if (made.includes(item.published!)) await ctx.db.collection('published').update(item.published!, { live: true, indexed: input.indexed, listed: input.indexed })
+    }
+  } catch (err) {
+    for (const snap of snaps) {
+      const { id, ...back } = snap
+      await ctx.db.collection('published').update(id, back).catch((e) => console.error('openpages: restoring a published page failed', e))
+    }
+    for (const snap of pubSnaps) await ctx.db.collection('publications').update(snap.id, { published: snap.published }).catch((e) => console.error('openpages: restoring a publication failed', e))
+    for (const id of madePubs) await ctx.db.collection('publications').delete(id).catch((e) => console.error('openpages: removing a publication failed', e))
+    for (const id of made) await ctx.db.collection('published').update(id, { live: false, listed: false }).catch(() => null)
+    await later(ctx, 'dropPublished', tree, { group: tree }).catch(() => null)
+    throw err
+  }
+  const keep = new Set(plan.map((p) => p.page.id))
+  for (const r of before.filter((x) => !keep.has(x.page))) {
+    await ctx.db.collection('publications').delete(r.id)
+    retired.push(r.published)
+  }
+  for (const id of retired) await ctx.db.collection('published').update(id, { live: false, listed: false })
+  await later(ctx, 'sealPublished', page.id, { root: page.id })
+  if (retired.length) await later(ctx, 'dropPublished', tree, { group: tree })
+  return { slug: plan[0]!.slug, live: true, indexed: input.indexed, pages: plan.length, root: page.id, title: page.title }
+}
+
+export async function unpublishPage(ctx: Ctx, pageId: string): Promise<{ unpublished: number }> {
+  const own = await pubOf(ctx, pageId)
+  if (!own) throw notFound('Published page')
+  const allowed = own.publisher === ctx.user.id || (await ctx.access.me()).isAdmin || (await canWrite(ctx, own.root).catch(() => false))
+  if (!allowed) throw forbidden('Only whoever may change the page, who published it or an admin takes it off the web')
+  const row = await ctx.db.collection('published').get(own.published)
+  const group = row?.group as string | undefined
+  if (!group) throw notFound('Published page')
+  const rows = await every((offset) => ctx.db.collection('published').list({ where: { group, live: true }, limit: PAGE, offset }))
+  for (const r of rows) await ctx.db.collection('published').update(r.id, { live: false, listed: false })
+  await later(ctx, 'dropPublished', group, { group })
+  return { unpublished: rows.length }
+}
+
+export async function sealPublished(ctx: Ctx, root: string): Promise<void> {
+  for (const pub of await treeOf(ctx, root)) {
+    const chain = await chainOf(ctx, pub.page)
+    await ctx.db.collection('publications').update(pub.id, { chain, sharing: (await sharingOf(ctx, chain)) ?? '' })
+  }
+}
+
+export async function dropPublished(ctx: Ctx, group: string): Promise<void> {
+  const rows = await every((offset) => ctx.db.collection('published').list({ where: { group, live: false }, limit: PAGE, offset }))
+  for (const row of rows) {
+    for (const pub of await ctx.db.collection('publications').list({ where: { published: row.id }, limit: 10 })) await ctx.db.collection('publications').delete(pub.id)
+    await ctx.db.collection('published').delete(row.id)
+  }
+}
+
+export async function publicationOf(ctx: Ctx, page: PageState): Promise<Publication | null> {
+  const own = await pubOf(ctx, page.id)
+  if (!own) return null
+  const row = await ctx.db.collection('published').get(own.published)
+  if (!row || row.live !== true) return null
+  const all = await treeOf(ctx, own.root)
+  const rootPub = all.find((r) => r.page === own.root)
+  const rootRow = rootPub ? await ctx.db.collection('published').get(rootPub.published) : null
+  return { slug: row.slug, live: true, indexed: row.indexed === true, pages: all.length, root: own.root, title: rootRow?.title ?? row.title }
+}
+
+export async function publishedListing(ctx: Ctx): Promise<PublishedListing[]> {
+  if (!(await ctx.access.me()).isAdmin) throw forbidden('Only workspace admins see every published page')
+  const rows = (await every((offset) => ctx.db.collection('publications').list({ limit: PAGE, offset }))) as PubRow[]
+  const out: PublishedListing[] = []
+  for (const r of rows.filter((x) => x.root === x.page)) {
+    const row = await ctx.db.collection('published').get(r.published)
+    if (row?.live === true) out.push({ page: r.page, slug: row.slug, title: row.title, publisher: r.publisher, pages: rows.filter((x) => x.root === r.root).length, indexed: row.indexed === true })
+  }
+  return out
+}
+export async function publishSettings(ctx: Ctx): Promise<{ membersPublish: boolean; admin: boolean }> {
+  const [s] = await ctx.db.collection('settings').list({ limit: 1 })
+  return { membersPublish: s?.membersPublish !== false, admin: (await ctx.access.me()).isAdmin }
+}
+
+export async function setPublishSettings(ctx: Ctx, membersPublish: boolean): Promise<{ membersPublish: boolean }> {
+  if (!(await ctx.access.me()).isAdmin) throw forbidden('Only workspace admins change who publishes to the web')
+  const col = ctx.db.collection('settings')
+  const [s] = await col.list({ limit: 1 })
+  if (s) await col.update(s.id, { membersPublish })
+  else await col.insert({ membersPublish })
+  return { membersPublish }
+}
+
+async function tell(ctx: Ctx, pub: PubRow, why: 'moved' | 'failed'): Promise<void> {
+  const row = await ctx.db.collection('published').get(pub.published).catch(() => null)
+  const title = row?.title ?? ''
+  const text =
+    why === 'moved'
+      ? said(`${title} was taken off the web: it moved or its sharing changed`, `${title} ist nicht mehr im Web: die Seite wurde verschoben oder anders geteilt`, `${title} ble tatt av nettet: siden ble flyttet eller delt på en annen måte`, `${title} zdjęto z sieci: strona została przeniesiona lub udostępniona inaczej`)
+      : said(`${title} was taken off the web: it could not be updated`, `${title} ist nicht mehr im Web: sie ließ sich nicht aktualisieren`, `${title} ble tatt av nettet: den kunne ikke oppdateres`, `${title} zdjęto z sieci: nie udało się jej zaktualizować`)
+  await ctx.notify({ to: [pub.publisher], record: { collection: 'pages', id: pub.root }, ...text, path: `/pages/${pub.page}`, key: `unpublished:${pub.published}` }).catch(() => null)
+}
+
+function below(rows: PubRow[], from: string): PubRow[] {
+  const byPage = new Map(rows.map((r) => [r.page, r]))
+  const out: PubRow[] = []
+  const start = byPage.get(from)
+  if (!start) return out
+  const queue = [start]
+  const seen = new Set<string>()
+  while (queue.length) {
+    const r = queue.shift()!
+    if (seen.has(r.id)) continue
+    seen.add(r.id)
+    out.push(r)
+    for (const c of rows) if (c.parent === r.page) queue.push(c)
+  }
+  return out
+}
+
+async function rewriteRest(ctx: Ctx, root: string): Promise<void> {
+  for (const r of await treeOf(ctx, root)) await refreshPublished(ctx, r.page)
+}
+
+export async function guardPublished(ctx: Ctx, page: PageState): Promise<boolean> {
+  const touched = (await every((offset) => ctx.db.collection('publications').list({ where: { chain: page.id } as never, limit: PAGE, offset }))) as PubRow[]
+  const gone = new Set<string>()
+  const roots = new Set<string>()
+  for (const pub of touched) {
+    if (gone.has(pub.id)) continue
+    const moved = pub.page === page.id && (pub.parent ?? null) !== (page.parent ?? null)
+    if (!moved) {
+      if (!pub.sharing) continue
+      if ((await sharingOf(ctx, pub.chain ?? [pub.page])) === pub.sharing) continue
+    }
+    await tell(ctx, pub, 'moved')
+    const off = below(await treeOf(ctx, pub.root), pub.page)
+    await removeRows(ctx, off)
+    for (const r of off) gone.add(r.id)
+    roots.add(pub.root)
+  }
+  for (const root of roots) await rewriteRest(ctx, root)
+  return gone.size > 0
+}
+
+export async function refreshPublished(ctx: Ctx, pageId: string): Promise<void> {
+  const pub = await pubOf(ctx, pageId)
+  if (!pub) return
+  try {
+    const page = await pageById(ctx, pageId)
+    if (!page || page.status !== 'active') {
+      await removeRows(ctx, below(await treeOf(ctx, pub.root), pageId))
+      if (pub.root !== pageId) await rewriteRest(ctx, pub.root)
+      return
+    }
+    const known = new Map<string, string>()
+    for (const r of await treeOf(ctx, pub.root)) {
+      const p = await pageById(ctx, r.page)
+      const row = await ctx.db.collection('published').get(r.published)
+      if (!p || !row || row.live !== true) continue
+      known.set(`id:${p.id}`, row.slug)
+      known.set(`slug:${p.slug}`, row.slug)
+    }
+    const row = await ctx.db.collection('published').get(pub.published)
+    if (!row || row.live !== true) return
+    const body = await bodyFor(ctx, page, known)
+    if (body === row.body && page.title === row.title && (page.icon ?? null) === (row.icon ?? null)) return
+    await ctx.db.collection('published').update(row.id, { title: page.title, icon: page.icon, body, description: descriptionOf(body) })
+  } catch (err) {
+    console.error('openpages: updating a published page failed', err)
+    await ctx.db.collection('published').update(pub.published, { live: false, listed: false }).catch(() => null)
+    await tell(ctx, pub, 'failed')
+  }
+}
+
+export async function publishedView(ctx: Ctx, slug: string): Promise<PublishedView | null> {
+  if (!SLUG.test(slug)) return null
+  const col = ctx.db.collection('published')
+  const [own] = await col.list({ where: { slug, live: true }, limit: 1 })
+  if (!own) return null
+  const inside = (await col.list({ where: { above: own.slug, live: true }, limit: PUBLISH_MAX })).map((r) => ({ slug: r.slug, title: r.title, icon: r.icon ?? null }))
+  const [up] = own.above ? await col.list({ where: { slug: own.above, live: true }, limit: 1 }) : []
+  return { slug: own.slug, title: own.title, icon: own.icon ?? null, body: own.body ?? '', inside, above: up ? { slug: up.slug, title: up.title } : null }
+}
+
+
+export async function republishSoon(ctx: Ctx, database: string): Promise<void> {
+  if (!(await pubOf(ctx, database))) return
+  await ctx.timers.set({ trigger: 'republish', key: `republish:${database}`, at: new Date(Date.now() + REPUBLISH_DELAY_MS), data: { page: database } })
+}

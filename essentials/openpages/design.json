@@ -1475,6 +1475,198 @@
           "label": "Filled"
         }
       }
+    },
+    "published": {
+      "label": "Published pages",
+      "access": {
+        "read": [
+          "visitors:listed",
+          "members:live",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "members",
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "unique": [
+        [
+          "slug"
+        ]
+      ],
+      "fields": {
+        "slug": {
+          "type": "string",
+          "required": true,
+          "maxLength": 80,
+          "label": "Address"
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Title"
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 16,
+          "label": "Icon"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "label": "Description"
+        },
+        "body": {
+          "type": "text",
+          "maxLength": 50100,
+          "label": "Text"
+        },
+        "above": {
+          "type": "string",
+          "maxLength": 80,
+          "label": "Inside"
+        },
+        "live": {
+          "type": "boolean",
+          "label": "On the web"
+        },
+        "indexed": {
+          "type": "boolean",
+          "label": "Found by search engines"
+        },
+        "listed": {
+          "type": "boolean",
+          "label": "Listed"
+        },
+        "group": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Published together"
+        }
+      }
+    },
+    "publications": {
+      "label": "Publications",
+      "access": {
+        "owner": "publisher",
+        "read": [
+          "owner",
+          "admin",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "admin",
+          "app"
+        ],
+        "inherit": [
+          "page"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "unique": [
+        [
+          "page"
+        ],
+        [
+          "published"
+        ]
+      ],
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "root": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Published with"
+        },
+        "published": {
+          "type": "ref",
+          "collection": "published",
+          "required": true,
+          "label": "Published page"
+        },
+        "publisher": {
+          "type": "person",
+          "required": true,
+          "label": "Published by"
+        },
+        "parent": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Place"
+        },
+        "chain": {
+          "type": "refs",
+          "collection": "pages",
+          "label": "Pages above"
+        },
+        "sharing": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Sharing"
+        }
+      }
+    },
+    "settings": {
+      "label": "Settings",
+      "access": {
+        "read": [
+          "members",
+          "app"
+        ],
+        "write": [
+          "admin",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "membersPublish": {
+          "type": "boolean",
+          "label": "Members publish to the web"
+        }
+      }
+    },
+    "aiCalls": {
+      "label": "Writing with AI",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "at": {
+          "type": "datetime",
+          "required": true,
+          "label": "Asked at"
+        }
+      }
     }
   },
   "actions": {
@@ -1721,6 +1913,38 @@
     "discardImport": {
       "effect": "write",
       "description": "Deletes the pages an import made and ends it."
+    },
+    "publishPage": {
+      "effect": "write",
+      "description": "Publishes a page, and with children the pages inside it (at most 50), to the web at /p/<slug>; needs the right to change the page."
+    },
+    "unpublishPage": {
+      "effect": "write",
+      "description": "Takes a page off the web at once, with every page published together with it; whoever may change the page, who published it or a workspace admin."
+    },
+    "publication": {
+      "effect": "read",
+      "description": "Whether a page is on the web, its address and how many pages were published with it."
+    },
+    "publishedPage": {
+      "effect": "read",
+      "description": "A published page as visitors read it; public."
+    },
+    "writeWithAi": {
+      "effect": "write",
+      "description": "Writes text for a page with a model and returns it without changing the page."
+    },
+    "publishedPages": {
+      "effect": "read",
+      "description": "Every page on the web, for workspace admins."
+    },
+    "publishSettings": {
+      "effect": "read",
+      "description": "Whether members may publish pages to the web."
+    },
+    "setPublishSettings": {
+      "effect": "write",
+      "description": "Lets members publish to the web or leaves it to admins; admins only."
     }
   },
   "rules": [
@@ -2222,6 +2446,36 @@
         "queryView",
         "setCell",
         "tree"
+      ]
+    },
+    {
+      "id": "R65",
+      "text": "Only someone who may change a page publishes it to the web, and when an admin turned publishing off for members, only admins do. Visitors read a published page and the pages published with it, never people or their names, the ids of pages, comments, files or pages that are not published, and of a database only the properties its first view shows, without people and relations; they list only pages search engines may find, and a page search engines may not find has an address nobody can guess. Members read the same as visitors. Whoever may change the page, who published it and workspace admins take it off the web, at once with the pages published with it. A move of a published page, a change of who may read it or the pages above it, or its deletion takes it off the web and tells who published it; a page that cannot be updated goes off the web too.",
+      "enforcedBy": [
+        "publishPage",
+        "unpublishPage",
+        "publishedPage",
+        "publishedPages",
+        "setPublishSettings",
+        "movePage",
+        "sharePage",
+        "updateView",
+        "published.access",
+        "publications.access"
+      ]
+    },
+    {
+      "id": "R66",
+      "text": "Writing with AI sends the model only the page the person may read and the text they selected, at most 30 times an hour per person, and changes nothing: the answer goes into the page only when the person inserts it in the editor, once, on the page it was asked on.",
+      "enforcedBy": [
+        "writeWithAi"
+      ]
+    },
+    {
+      "id": "R67",
+      "text": "A page changed as text, on the phone or through editPage, keeps headings, lists, numbered lists and to-dos, and blocks the text cannot say stay where they were.",
+      "enforcedBy": [
+        "editPage"
       ]
     }
   ],
@@ -3478,6 +3732,88 @@
       "given": "a database with 30 rows holding a text value and a select option, and a page with 30 pages inside (more than one step of 12 in tests)",
       "when": "the option is removed, the text property deleted and a new text property added, and the page deleted and restored, before the steps are done",
       "then": "the removed option reads as empty, the new property shows no old value, the pages inside leave the tree at once, and all comes back after restoring"
+    },
+    {
+      "id": "S140",
+      "rule": "R65",
+      "covers": [
+        "publishPage",
+        "publishedPage",
+        "unpublishPage",
+        "editPage"
+      ],
+      "expect": "allowed",
+      "given": "a private page mentioning a colleague and linking an unpublished page with and without a label, with a page inside it",
+      "when": "a viewer tries to publish it, its owner publishes it with the page inside without and then with search engines, a member who may not read it opens it, the inner page changes, and the owner unpublishes from the inner page",
+      "then": "the viewer is refused; visitors read the text without the colleague, the slug or ids, members read the same, the address cannot be guessed while search engines may not find it, visitors list the pages only once they may, the change shows, and nothing is left after unpublishing"
+    },
+    {
+      "id": "S141",
+      "rule": "R65",
+      "covers": [
+        "publishPage",
+        "movePage",
+        "sharePage",
+        "archivePage",
+        "publishedPage",
+        "publication"
+      ],
+      "expect": "allowed",
+      "given": "a page published with the page inside it",
+      "when": "the inner page is published on its own, then moved out, then the outer page is shared with someone else, published again and deleted",
+      "then": "publishing the inner page is refused, the moved page goes off the web and who published it is told, the outer page goes off the web when its sharing changes and when it is deleted"
+    },
+    {
+      "id": "S142",
+      "rule": "R66",
+      "covers": [
+        "writeWithAi"
+      ],
+      "expect": "allowed",
+      "given": "a page of one person",
+      "when": "they ask for a summary, a translation without a language and more than 30 requests in an hour, and a colleague who may not read the page asks to continue it",
+      "then": "the summary comes back without changing the page, the translation and the request over the limit are refused, and the colleague is told the page is not there"
+    },
+    {
+      "id": "S143",
+      "rule": "R67",
+      "covers": [
+        "editPage",
+        "readPage"
+      ],
+      "expect": "allowed",
+      "given": "a page",
+      "when": "it is changed as text with a heading, to-dos and a numbered list",
+      "then": "reading it back gives the same heading, to-dos and list"
+    },
+    {
+      "id": "S144",
+      "rule": "R65",
+      "covers": [
+        "publishPage",
+        "publishedPage",
+        "addRow",
+        "updateView"
+      ],
+      "expect": "allowed",
+      "given": "a published database whose first view shows a price and a cost",
+      "when": "the view stops showing the cost and a row is added",
+      "then": "once the database is written again, visitors read the prices of both rows and no cost"
+    },
+    {
+      "id": "S145",
+      "rule": "R65",
+      "covers": [
+        "setPublishSettings",
+        "publishPage",
+        "publishedPages",
+        "unpublishPage",
+        "publishSettings"
+      ],
+      "expect": "refused",
+      "given": "a member's page",
+      "when": "the member turns member publishing off, an admin does, the member publishes, the admin lists and unpublishes the page, and a colleague who may not read it tries to",
+      "then": "the member may not change the setting or publish while it is off, the admin sees who published the page and takes it off, the colleague is told it is not there"
     }
   ],
   "answers": {},

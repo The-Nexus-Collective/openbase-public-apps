@@ -222,6 +222,52 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   `[Title](/pages/<id> "database")`.
 - Formulas, rollups and editing relations in a table cell come later.
 
+### On the web, AI and the phone
+
+- `publishPage` puts a page, and with `children` the pages inside it (at
+  most 50, no rows), on the web at `/p/<slug>` of the app's public address.
+  Only someone who may change the page publishes, and only admins once an
+  admin turned off "Members may publish pages to the web" (`settings`,
+  `setPublishSettings`). `indexed` lets search engines find it; a page they
+  may not find gets an address with a random part nobody can guess.
+- What visitors read is a `published` record per page: title, icon and a
+  Markdown text written from the page without mentions of people, comments,
+  HTML comments, page files, links to pages that are not published or the
+  ids of pages; of a database only the properties its first view shows,
+  without people and relations, cut to fit. Visitors list only pages search
+  engines may find (`listed`) and open others by their exact address
+  through `publishedPage`; members read every page on the web, the same as
+  visitors. Which page each one came from, who published it and how the
+  pages above it were shared then sit in `publications`, which only the
+  publisher, readers of the page and admins read.
+- Publishing writes new pages off the web first and puts them on only once
+  every text is written, the published page itself last; a failure puts
+  back what was on the web. Right after, a timer running as the app keeps
+  where each page sits and how it and every page above it are shared
+  (`sealPublished`), including pages the publisher cannot read.
+- `pageChanged` keeps the text current; a published database is written
+  again a minute after its rows or views change (`republish`). Moving a published
+  page, changing who may read it or a page above it, or deleting it takes it
+  and the pages published inside it off the web and tells who published it;
+  a page that cannot be written again goes off the web the same way.
+- Whoever may change the page, who published it and workspace admins take
+  it off the web (`unpublishPage`): every page published with it goes off at
+  once, and a timer running as the app deletes them (`dropPublished`). Pages
+  left on the web lose their links to pages taken off; admins see every page on the web at
+  `/published`. Pictures are not shown on the web yet, and pages added
+  inside a published page appear after publishing again.
+- `writeWithAi` continues, summarizes, improves, translates or answers a
+  question about a page with a model (`ai` service), from the page the
+  person may read and the text they selected, at most 30 times an hour per
+  person (`aiCalls`). It returns the text and
+  changes nothing; the editor's ✨ button and the `/AI` slash command open a
+  dialog, and the answer goes below the block only when the person inserts
+  it.
+- On the phone a page is edited as Markdown in a rich text field: headings,
+  lists, numbered lists, to-dos and mentions picked from the list;
+  `editPage` keeps the blocks Markdown cannot say where they were. A page
+  too long to keep as text is read-only there. Rows are edited in their properties.
+
 ### Templates, synced blocks, buttons
 
 - Any page can be marked a template (`setTemplate`, page menu "Use as

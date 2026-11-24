@@ -1,0 +1,42 @@
+import { definePages, type PageResult } from '@openbase/app-sdk/server'
+import { Marked } from 'marked'
+import app from '../openbase.app'
+
+const SLUG = /^\/p\/([a-z0-9-]{1,80})\/?$/
+const SITEMAP_MAX = 1_000
+
+const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+
+const SAFE_HREF = /^(https?:|mailto:|#|\/p\/[a-z0-9-]{1,80}$)/i
+
+export function htmlOfMarkdown(markdown: string, url: (path: string) => string): string {
+  const marked = new Marked({
+    gfm: true,
+    renderer: {
+      html: ({ text }) => esc(text),
+      link({ href, title, tokens }) {
+        const target = SAFE_HREF.test(href) ? (href.startsWith('/p/') ? url(href) : href) : '#'
+        return `<a href="${esc(target)}"${title ? ` title="${esc(title)}"` : ''}>${this.parser.parseInline(tokens)}</a>`
+      },
+      image: () => '',
+    },
+  })
+  return marked.parse(markdown, { async: false }) as string
+}
+
+export const pages = definePages(app, async (req, ctx): Promise<PageResult> => {
+  if (req.path === '/sitemap.xml') {
+    const rows = await ctx.db.collection('published').list({ where: { listed: true }, limit: SITEMAP_MAX })
+    const urls = rows.map((r) => `<url><loc>${esc(ctx.url(`/p/${r.slug}`))}</loc><lastmod>${esc(r.updatedAt)}</lastmod></url>`).join('')
+    return { contentType: 'application/xml', content: `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>` }
+  }
+  const slug = SLUG.exec(req.path)?.[1]
+  if (!slug) return null
+  const [page] = await ctx.db.collection('published').list({ where: { slug, listed: true }, limit: 1 })
+  if (!page) return { head: '<meta name="robots" content="noindex,nofollow">' }
+  const title = `${page.icon ? `${page.icon} ` : ''}${page.title}`
+  return {
+    head: `<title>${esc(title)}</title><meta name="description" content="${esc(page.description ?? '')}"><meta property="og:title" content="${esc(page.title)}"><meta property="og:description" content="${esc(page.description ?? '')}"><link rel="canonical" href="${esc(ctx.url(req.path))}">`,
+    body: `<article><h1>${esc(title)}</h1>${htmlOfMarkdown(page.body ?? '', (path) => ctx.url(path))}</article>`,
+  }
+})

@@ -36,11 +36,19 @@ import { exportTree } from './exporting'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
 import { addProperty, addRow, continueClearing, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
 import { searchPages } from './search'
+import { dropPublished, guardPublished, republishSoon, sealPublished, publicationOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
+import { AI_MODES, writeWithAi } from './ai'
+import { pages } from './pages'
 import { enter, importFile, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
 
 const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
+
+async function republishRow(ctx: Ctx, row: string): Promise<void> {
+  const page = await pageById(ctx, row)
+  if (page?.parent) await republishSoon(ctx, page.parent)
+}
 
 async function requirePage(ctx: Ctx, id: unknown): Promise<PageState> {
   const page = typeof id === 'string' ? await pageById(ctx, id) : null
@@ -646,7 +654,9 @@ const addRowAction = defineAction(
       if (input.blank || !schemaOf(db).defaultTemplate) throw invalid('The row needs a title', ['title'])
     }
     const vars = await variablesFor(ctx, input.today)
-    return addRow(ctx, { database: input.database, title, values: input.values ?? null, before: input.before ?? null, template: input.template ?? null, blank: input.blank === true, vars })
+    const made = await addRow(ctx, { database: input.database, title, values: input.values ?? null, before: input.before ?? null, template: input.template ?? null, blank: input.blank === true, vars })
+    await republishSoon(ctx, input.database)
+    return made
   },
 )
 
@@ -835,7 +845,11 @@ const setCellAction = defineAction(
     effect: 'write',
     input: { row: f.ref('pages', { required: true }), property: f.string({ required: true, maxLength: 20 }), value: f.json(), end: f.string({ maxLength: 10 }) },
   },
-  async (input, ctx) => setCell(ctx, { row: input.row, property: input.property, value: input.value ?? null, end: input.end ?? null }),
+  async (input, ctx) => {
+    const values = await setCell(ctx, { row: input.row, property: input.property, value: input.value ?? null, end: input.end ?? null })
+    await republishRow(ctx, input.row)
+    return values
+  },
 )
 
 const rowAction = defineAction(
@@ -869,7 +883,9 @@ const setCellsAction = defineAction(
   async (input, ctx) => {
     const values = input.values
     if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length > 20) throw invalid('Values map up to 20 property ids to values')
-    return setCells(ctx, { row: input.row, values: values as Record<string, unknown> })
+    const written = await setCells(ctx, { row: input.row, values: values as Record<string, unknown> })
+    await republishRow(ctx, input.row)
+    return written
   },
 )
 
@@ -904,7 +920,11 @@ const createViewAction = defineAction(
     effect: 'write',
     input: { database: f.ref('pages', { required: true }), ...viewInput, name: f.string({ required: true, maxLength: 100 }), type: f.enum(VIEW_TYPES, { required: true }) },
   },
-  async (input, ctx) => createView(ctx, { ...input, groupBy: input.groupBy === undefined ? undefined : (input.groupBy ?? null), dateBy: input.dateBy ?? undefined, endBy: input.endBy ?? undefined, coverBy: input.coverBy ?? undefined }),
+  async (input, ctx) => {
+    const made = await createView(ctx, { ...input, groupBy: input.groupBy === undefined ? undefined : (input.groupBy ?? null), dateBy: input.dateBy ?? undefined, endBy: input.endBy ?? undefined, coverBy: input.coverBy ?? undefined })
+    await republishSoon(ctx, input.database)
+    return made
+  },
 )
 
 const updateViewAction = defineAction(
@@ -914,7 +934,12 @@ const updateViewAction = defineAction(
     effect: 'write',
     input: { view: f.string({ required: true, maxLength: 64 }), ...viewInput, clearGroup: f.boolean(), clearEnd: f.boolean() },
   },
-  async (input, ctx) => updateView(ctx, { ...input, groupBy: input.clearGroup ? null : (input.groupBy ?? undefined), dateBy: input.dateBy ?? undefined, endBy: input.clearEnd ? null : (input.endBy ?? undefined), coverBy: input.coverBy ?? undefined }),
+  async (input, ctx) => {
+    const view = await ctx.db.collection('views').get(input.view)
+    const changed = await updateView(ctx, { ...input, groupBy: input.clearGroup ? null : (input.groupBy ?? undefined), dateBy: input.dateBy ?? undefined, endBy: input.clearEnd ? null : (input.endBy ?? undefined), coverBy: input.coverBy ?? undefined })
+    if (view) await republishSoon(ctx, view.database)
+    return changed
+  },
 )
 
 const deleteViewAction = defineAction(
@@ -924,7 +949,103 @@ const deleteViewAction = defineAction(
     effect: 'write',
     input: { view: f.string({ required: true, maxLength: 64 }) },
   },
-  async (input, ctx) => deleteView(ctx, input),
+  async (input, ctx) => {
+    const view = await ctx.db.collection('views').get(input.view)
+    const deleted = await deleteView(ctx, input)
+    if (view) await republishSoon(ctx, view.database)
+    return deleted
+  },
+)
+
+const publishPageAction = defineAction(
+  app,
+  {
+    description: 'Publishes a page to the web, read-only, at /p/<slug> of the app\'s public address; `children` takes the pages inside it along (at most 50), `indexed` lets search engines list it. Visitors see no people, mentions, comments, files or pages that are not published, and of a database only the properties its first view shows, without people and relations. Needs the right to change the page, and, when an admin turned it off for members, to be an admin; publishing again updates what is published. Moving the page or changing who may read it or the pages above it takes it off the web.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), children: f.boolean(), indexed: f.boolean() },
+  },
+  async (input, ctx) => publishPage(ctx, await requirePage(ctx, input.page), { children: input.children === true, indexed: input.indexed === true }),
+)
+
+const unpublishPageAction = defineAction(
+  app,
+  {
+    description: 'Takes a page off the web at once, with every page published together with it. Whoever may change the page, who published it and workspace admins may.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => unpublishPage(ctx, input.page),
+)
+
+const publishedPagesAction = defineAction(
+  app,
+  {
+    description: 'Every page of the workspace on the web, for workspace admins: its title, address, who published it, how many pages went with it and whether search engines may find it.',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => ({ pages: await publishedListing(ctx) }),
+)
+
+const publishSettingsAction = defineAction(
+  app,
+  {
+    description: 'Whether members may publish pages to the web, and whether the person is a workspace admin who may change that.',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => publishSettings(ctx),
+)
+
+const setPublishSettingsAction = defineAction(
+  app,
+  {
+    description: 'Lets members publish pages to the web, or leaves it to workspace admins. Only admins change it.',
+    effect: 'write',
+    input: { membersPublish: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => setPublishSettings(ctx, input.membersPublish),
+)
+
+const publicationAction = defineAction(
+  app,
+  {
+    description: 'Whether a page is on the web: its address slug, whether search engines may list it and how many pages were published with it; null when it is not published.',
+    effect: 'read',
+    input: { page: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => ({ publication: await publicationOf(ctx, await requirePage(ctx, input.page)) }),
+)
+
+const publishedPageAction = defineAction(
+  app,
+  {
+    description: 'A page on the web, by its address slug, as visitors read it: title, icon, text as Markdown, the published pages inside it and the one above it. Members get the same.',
+    effect: 'read',
+    public: true,
+    input: { slug: f.string({ required: true, maxLength: 80 }) },
+  },
+  async (input, ctx) => {
+    const view = await publishedView(ctx, input.slug)
+    if (!view) throw notFound('Page')
+    return view
+  },
+)
+
+const writeWithAiAction = defineAction(
+  app,
+  {
+    description: 'Writes text for a page with a model and returns it without changing the page: `continue` goes on from the page or the selection, `summarize` sums up, `improve` rewrites, `translate` translates into `language`, `ask` answers `question` from the page. Only the page the person may read and the selection they send go to the model; the editor inserts the answer once the person accepts it.',
+    effect: 'write',
+    input: {
+      page: f.ref('pages', { required: true }),
+      mode: f.enum(AI_MODES, { required: true }),
+      selection: f.text({ maxLength: 8_000 }),
+      language: f.string({ maxLength: 40 }),
+      question: f.string({ maxLength: 1_000 }),
+    },
+  },
+  async (input, ctx) => writeWithAi(ctx, await requirePage(ctx, input.page), input),
 )
 
 const favoriteAction = defineAction(
@@ -977,12 +1098,15 @@ const pageChanged = defineTrigger(
   {
     on: { collection: 'pages', event: 'updated' },
     as: 'app',
-    description: 'Writes the text of a page whose content was saved without it, keeps who changed it for its followers, and tells people newly mentioned on it',
+    description: 'Writes the text of a page whose content was saved without it, keeps its published copy current, keeps who changed it for its followers, and tells people newly mentioned on it',
   },
   async (event, ctx) => {
     if (event.kind !== 'record') return
     const page = await pageById(ctx, event.recordId)
     if (!page) return
+    if (page.kind === 'row') {
+      if (page.parent) await republishSoon(ctx, page.parent)
+    } else if (!(await guardPublished(ctx, page).catch((err) => (console.error('openpages: checking a published page failed', err), false)))) await refreshPublished(ctx, page.id)
     const person = (await isPerson(ctx, event.by)) ? event.by! : null
     if (page.content && page.content.id !== page.extractedFrom) {
       await ctx.timers.set({ trigger: 'extract', key: `extract:${page.id}`, at: new Date(Date.now() + EXTRACT_DELAY_MS), data: { page: page.id, by: person } })
@@ -990,6 +1114,36 @@ const pageChanged = defineTrigger(
       return
     }
     if (person) await tellMentioned(ctx, page, person)
+  },
+)
+
+const sealPublishedTrigger = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Keeps where each newly published page sits and how it and every page above it are shared, to take it off the web when that changes' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const root = (event.data as { root?: unknown } | null)?.root
+    if (typeof root === 'string') await sealPublished(ctx, root)
+  },
+)
+
+const dropPublishedTrigger = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Deletes the pages taken off the web' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const group = (event.data as { group?: unknown } | null)?.group
+    if (typeof group === 'string') await dropPublished(ctx, group)
+  },
+)
+
+const republish = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Writes a published database again from its rows' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const id = (event.data as { page?: unknown } | null)?.page
+    if (typeof id === 'string') await refreshPublished(ctx, id)
   },
 )
 
@@ -1127,6 +1281,15 @@ export default createWorker(app, {
     createView: createViewAction,
     updateView: updateViewAction,
     deleteView: deleteViewAction,
+    publishPage: publishPageAction,
+    unpublishPage: unpublishPageAction,
+    publication: publicationAction,
+    publishedPage: publishedPageAction,
+    publishedPages: publishedPagesAction,
+    publishSettings: publishSettingsAction,
+    setPublishSettings: setPublishSettingsAction,
+    writeWithAi: writeWithAiAction,
   },
-  triggers: { pageChanged, pageCreated, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, continueWork },
+  triggers: { pageChanged, pageCreated, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger },
+  pages,
 })

@@ -404,6 +404,70 @@ export const importItems = defineCollection({
   },
 })
 
+/** A page on the web as visitors read it at /p/<slug>: written from the page, without people or the ids of pages. Visitors list only pages search engines may find; members read every page that is on the web. */
+export const published = defineCollection({
+  label: 'Published pages',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['visitors:listed', 'members:live', 'admin', 'app'], write: ['members', 'admin', 'app'] },
+  unique: [['slug']],
+  fields: {
+    slug: f.string({ required: true, maxLength: 80, label: 'Address', description: 'Visitors open the page at /p/<slug>.' }),
+    title: f.string({ required: true, maxLength: 300, label: 'Title' }),
+    icon: f.string({ maxLength: 16, label: 'Icon' }),
+    description: f.string({ maxLength: 300, label: 'Description', description: 'The first words of the page, for search engines and link previews.' }),
+    body: f.text({ maxLength: 50_100, label: 'Text', description: 'What visitors read, as Markdown, without people, comments or pages they cannot open.' }),
+    above: f.string({ maxLength: 80, label: 'Inside', description: 'The address of the published page this one sits in.' }),
+    group: f.string({ maxLength: 40, label: 'Published together', description: 'The same random key on every page published together.' }),
+    live: f.boolean({ label: 'On the web', description: 'Members and visitors with the address read the page while this is true.' }),
+    indexed: f.boolean({ label: 'Found by search engines' }),
+    listed: f.boolean({ label: 'Listed', description: 'On the web and found by search engines: visitors may list it.' }),
+  },
+})
+
+/** Which page each published page was written from, who published it, where it sat and how it and the pages above it were shared then. Its publisher, people who may read the page and workspace admins read it. */
+export const publications = defineCollection({
+  label: 'Publications',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'publisher', read: ['owner', 'admin', 'app'], write: ['owner', 'admin', 'app'], inherit: ['page'] },
+  unique: [['page'], ['published']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    root: f.ref('pages', { required: true, label: 'Published with', description: 'The page whose publishing took this one along; the page itself for that one.' }),
+    published: f.ref('published', { required: true, label: 'Published page' }),
+    publisher: f.person({ required: true, label: 'Published by' }),
+    parent: f.string({ maxLength: 64, label: 'Place', description: 'Where the page sat when it was published; a move takes it off the web.' }),
+    chain: f.refs('pages', { label: 'Pages above', description: 'The page and the pages above it when it was published.' }),
+    sharing: f.string({ maxLength: 64, label: 'Sharing', description: 'A fingerprint of who could read the page and the pages above it when it was published; a change takes it off the web.' }),
+  },
+})
+
+/** Workspace settings of the app, one record; only admins change them. */
+export const settings = defineCollection({
+  label: 'Settings',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: ['admin', 'app'] },
+  fields: {
+    membersPublish: f.boolean({ label: 'Members publish to the web', description: 'Whether members may publish pages to the web; on when not set.' }),
+  },
+})
+
+/** When a person last asked the model to write, to keep them within the hourly limit. */
+export const aiCalls = defineCollection({
+  label: 'Writing with AI',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    at: f.datetime({ required: true, label: 'Asked at' }),
+  },
+})
+
+export const AI_MODEL = 'anthropic/claude-sonnet-5'
+
 export default defineApp({
   name: 'OpenPages',
   description: 'Pages in spaces, written together in a block editor, shared with people, teams or a link.',
@@ -411,5 +475,8 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, edits, cells, relationCells, views, imports, importItems },
+  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, edits, cells, relationCells, views, imports, importItems, published, publications, settings, aiCalls },
+  services: ['ai'],
+  models: [AI_MODEL],
+  site: { sitemaps: ['sitemap.xml'] },
 })

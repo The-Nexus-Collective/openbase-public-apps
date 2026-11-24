@@ -957,7 +957,7 @@ const PREVIEW_COLUMNS = 4
 const PREVIEW_ROWS = 8
 const NAMED_DATABASE = /\(\/pages\/([0-9A-Za-z-]{1,64}) "database"\)/g
 
-function previewText(prop: DatabaseProperty, value: CellValue, linked: QueriedView['linked'], names: Map<string, string>): string {
+export function previewText(prop: DatabaseProperty, value: CellValue, linked: QueriedView['linked'], names: Map<string, string>): string {
   if (value === null || value === undefined || value === '') return ''
   if (prop.type === 'select') return (prop.options ?? []).find((o) => o.id === value)?.label ?? ''
   if (prop.type === 'multi') return (value as string[]).map((id) => (prop.options ?? []).find((o) => o.id === id)?.label).filter(Boolean).join(', ')

@@ -21,6 +21,7 @@ import {
   Page,
   PeopleField,
   RichText,
+  RichTextField,
   saveFileDialog,
   Section,
   Select,
@@ -44,6 +45,8 @@ import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { onMoveRequest } from '../navigation'
 import { QuickFind } from '../quick-find'
 import { errorText, readableMarkdown, useConfirm } from '../shared'
+import { PublishSection } from './publish-section'
+import { AiDialog, type AiAsk } from './ai-dialog'
 import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
 import { DatabaseView, RowProperties, type DatabaseTabs } from './database-view'
 import { PageReader } from './page-reader'
@@ -125,6 +128,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [exporting, setExporting] = useState<Exporting | null>(null)
   const [picking, setPicking] = useState(false)
   const [made, setMade] = useState<{ block: string; database: string; title: string } | null>(null)
+  const [aiAsk, setAiAsk] = useState<AiAsk | null>(null)
+  const [aiInsert, setAiInsert] = useState<{ page: string; block: string; text: string; at: number } | null>(null)
   const [failed, setFailed] = useState<string[]>([])
   const [dbView, setDbView] = useState<{ page: string; view: string | null }>({ page: id, view: null })
   const [tabs, setTabs] = useState<DatabaseTabs | null>(null)
@@ -181,6 +186,11 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   }, [id])
 
   useEffect(() => onMoveRequest(id, () => setMoving(null)), [id])
+
+  useEffect(() => {
+    setAiAsk(null)
+    setAiInsert(null)
+  }, [id])
 
   useEffect(() => {
     let live = true
@@ -241,6 +251,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       databases: previews.data?.databases ?? [],
       made,
       failed,
+      aiInsert,
       people: members.people.map((p) => ({ id: p.id, name: p.name })),
       threads: threadCounts(comments.data?.comments ?? []),
       focus,
@@ -248,7 +259,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       synced: synced.data?.synced ?? [],
       templates: (templates.data?.templates ?? []).map(({ id: tid, title, icon }) => ({ id: tid, title, icon })),
     }),
-    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, failed, members.people, comments.data, focus],
+    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, failed, aiInsert, members.people, comments.data, focus],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
 
@@ -289,6 +300,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const save = async () => {
     if (!draft) return
+    if (!draft.body.trim()) {
+      void notify(t.bodyRequired)
+      return
+    }
     await run(() => edit.run({ id: page.id, title: draft.title, summary: draft.summary, body: draft.body }), t.saved, true)
     setDraft(null)
   }
@@ -311,6 +326,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     else if (message.type === 'coverFile') void run(async () => setLook.run({ id: page.id, cover: await placed(message.file) }))
     else if (message.type === 'removeCover') void run(() => setLook.run({ id: page.id, removeCover: true }))
     else if (message.type === 'openPage') navigate(`/pages/${message.id}`)
+    else if (message.type === 'ai') setAiAsk({ block: message.block, selection: message.selection })
     else if (message.type === 'comment') {
       setThread(null)
       setAnchor({ block: message.block, quote: message.quote })
@@ -681,7 +697,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       ) : null}
       <Toggle icon="star" label={data.favorite ? t.unfavorite : t.favorite} pressed={data.favorite} onChange={(on) => void run(() => favorite.run({ page: page.id, on }))} />
       <Toggle icon="bell" label={data.following ? t.unfollow : t.follow} pressed={data.following} onChange={(on) => void run(() => followPage.run({ page: page.id, on }))} />
-      {phone && !space && mayChange ? (
+      {phone && !space && mayChange && !(page as { bodyTruncated?: boolean }).bodyTruncated ? (
         <Button icon="edit" onPress={() => setDraft({ title: page.title, summary: page.summary, body: page.body })}>
           {t.edit}
         </Button>
@@ -730,6 +746,17 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           <RichText value={readableMarkdown(page.body, data.links)} />
         </Section>
       )}
+
+      <AiDialog
+        t={t}
+        page={page.id}
+        ask={aiAsk}
+        onClose={() => setAiAsk(null)}
+        onInsert={(block, text) => {
+          setAiInsert({ page: page.id, block, text, at: Date.now() })
+          setAiAsk(null)
+        }}
+      />
 
       <Dialog open={panel === 'comments'} title={t.comments} side="right" modal={false} onClose={() => { setPanel(null); setAnchor(null) }}>
         <CommentsPanel
@@ -791,7 +818,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           <Form onSubmit={() => void save()}>
             <TextField label={t.title} value={draft.title} onChange={(value) => setDraft({ ...draft, title: value })} required />
             <TextField label={t.summary} value={draft.summary} multiline onChange={(summary) => setDraft({ ...draft, summary })} />
-            <TextField label={t.body} value={draft.body} multiline onChange={(body) => setDraft({ ...draft, body })} required />
+            <RichTextField label={t.body} value={draft.body} mentions minRows={12} onChange={(body) => setDraft({ ...draft, body })} />
           </Form>
         ) : null}
       </Dialog>
@@ -864,6 +891,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
             </Button>
           </Section>
         ) : null}
+        {sharing && !space && page.kind !== 'row' ? <PublishSection t={t} page={page.id} canPublish={mayChange && active} /> : null}
       </Dialog>
 
       <Dialog
