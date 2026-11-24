@@ -5,7 +5,7 @@ export const LOCALES = ['en', 'de', 'pl', 'nb'] as const
 export const RESERVATION_STATUSES = ['confirmed', 'waitlisted', 'cancelled'] as const
 export const MAIL_STATES = ['pending', 'sent', 'not_set_up', 'suppressed', 'limit', 'failed'] as const
 export const MODELS = ['anthropic/claude-sonnet-5.5'] as const
-export const IMAGE_MODEL = 'google/gemini-3-pro-image'
+export const IMAGE_MODEL = 'google/gemini-3.1-flash-image'
 
 /** Workspace-wide settings of the app: one record, kept under the key `site`. */
 export const settings = defineCollection({
