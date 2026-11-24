@@ -6,7 +6,7 @@ import { GROUP_BYS, NONE, ORDER_KEYS, TASK_GROUPS, type Cycle, type GroupBy, typ
 import { useT, type Key } from '../i18n'
 import { attempt, LAYOUTS, PROPS, priorityOptions, stageOptions, taskQuery, useEstimates, useLastView, viewState, type Display, type Filters, type Layout, type Prop, type Scope, type ViewState } from '../project'
 import { BoardLayout, CalendarLayout, firstRead, ListLayout, TimelineLayout, type Context } from './layouts'
-import { TaskBody, TaskHeader, TaskMenu, useTask } from './task'
+import { TaskBody, TaskHeader, TaskToolbar, useTask } from './task'
 import { useSavedViews, ViewsMenu } from './views'
 
 const PREFETCH_AFTER_MS = 800
@@ -213,7 +213,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
       ) : null}
       {d.layout === 'calendar' ? <CalendarLayout ctx={ctx} /> : null}
       {d.layout === 'timeline' ? <TimelineLayout ctx={ctx} /> : null}
-      <Dialog open={openId !== null} side="right" size="lg" modal={false} title={open.data?.task.title ?? ''} header={open.data ? <><TaskHeader detail={open.data} /><TaskMenu detail={open.data} onGone={() => setOpenId(null)} /></> : null} onClose={() => setOpenId(null)}>
+      <Dialog open={openId !== null} side="right" size="lg" modal={false} title={open.data?.task.title ?? ''} toolbar={open.data ? <TaskToolbar detail={open.data} onGone={() => setOpenId(null)} /> : null} header={open.data ? <TaskHeader detail={open.data} /> : null} onClose={() => setOpenId(null)}>
         {open.data ? <TaskBody detail={open.data} /> : null}
       </Dialog>
       <Dialog

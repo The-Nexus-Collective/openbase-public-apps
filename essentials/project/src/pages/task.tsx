@@ -13,7 +13,7 @@ export function useTask(id: string | null) {
   return useReadAction<TaskDetail>(app, 'taskDetail', id ? { id } : null, { collections: ['tasks', 'comments', 'attachments', 'stages', 'spaces', 'relations', 'links', 'reactions'] })
 }
 
-export function TaskMenu({ detail, onGone }: { detail: TaskDetail; onGone?: () => void }) {
+export function TaskMenu({ detail, onGone, inToolbar }: { detail: TaskDetail; onGone?: () => void; inToolbar?: boolean }) {
   const { t } = useT()
   const me = useMe(app).user?.id
   const spaces = useCollection(app, 'spaces', { where: { archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 200 })
@@ -27,9 +27,9 @@ export function TaskMenu({ detail, onGone }: { detail: TaskDetail; onGone?: () =
   const subscribed = !!me && (task.subscribers ?? []).includes(me)
   const others = (spaces.items as unknown as Space[]).filter((s) => s.id !== task.space)
   const items: MenuEntry[] = [
-    { id: 'subscribe', label: t(subscribed ? 'unsubscribe' : 'subscribe'), icon: 'bell' },
+    ...(inToolbar ? [] : [{ id: 'subscribe', label: t(subscribed ? 'unsubscribe' : 'subscribe'), icon: 'bell' as const }]),
     { id: 'copy', label: t('copyKey'), icon: 'copy', copy: key },
-    { id: 'share', label: t('share'), icon: 'share', share: { path: `/tasks/${task.id}`, title: `${key} ${task.title}` } },
+    ...(inToolbar ? [] : [{ id: 'share', label: t('share'), icon: 'share' as const, share: { path: `/tasks/${task.id}`, title: `${key} ${task.title}` } }]),
     { type: 'separator' },
     { id: 'duplicate', label: t('makeCopy'), icon: 'copy' },
     { id: 'history', label: t('descriptionHistory'), icon: 'history' },
@@ -45,7 +45,7 @@ export function TaskMenu({ detail, onGone }: { detail: TaskDetail; onGone?: () =
   }
   return (
     <>
-      <Menu icon="more" label={t('task')} variant="ghost" items={items} onSelect={select} />
+      {inToolbar ? <Menu size="sm" icon="more" tooltip={t('task')} variant="ghost" items={items} onSelect={select} /> : <Menu icon="more" label={t('task')} variant="ghost" items={items} onSelect={select} />}
       <DescriptionHistory detail={detail} open={history} onClose={() => setHistory(false)} />
     </>
   )
@@ -198,6 +198,25 @@ export function TaskBody({ detail }: { detail: TaskDetail }) {
         }
       />
     </Stack>
+  )
+}
+
+export function TaskToolbar({ detail, onGone }: { detail: TaskDetail; onGone?: () => void }) {
+  const { t } = useT()
+  const me = useMe(app).user?.id
+  const navigate = useNavigate()
+  const subscribe = useAction(app, 'subscribe')
+  const { task, key } = detail
+  const subscribed = !!me && (task.subscribers ?? []).includes(me)
+  return (
+    <>
+      <Button size="sm" variant="ghost" icon="maximize" label={t('openPage')} onPress={() => navigate(`/tasks/${task.id}`)} />
+      <Button size="sm" variant="secondary" icon="bell" loading={subscribe.loading} onPress={() => void attempt(subscribe.run({ id: task.id, on: !subscribed }), t)}>
+        {t(subscribed ? 'unsubscribe' : 'subscribe')}
+      </Button>
+      <Button size="sm" variant="ghost" icon="link" label={t('copyLink')} share={{ path: `/tasks/${task.id}`, title: `${key} ${task.title}` }} />
+      <TaskMenu detail={detail} onGone={onGone} inToolbar />
+    </>
   )
 }
 
