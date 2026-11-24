@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
+import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, EmptyState, Filter, FilterBar, List, ListItem, Menu, Page, Text, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { CATEGORIES, type CycleList, type Member, type ModuleSummary, type Space, type TaskList } from '../../shared/project'
+import { CATEGORIES, type CycleList, type ModuleSummary, type Space, type TaskList } from '../../shared/project'
 import { useT } from '../i18n'
 import { attempt, CATEGORY_KEYS, priorityOptions } from '../project'
 
@@ -10,50 +10,8 @@ type Tab = 'tasks' | 'cycles' | 'modules'
 type Row = { id: string; title: string; caption?: string; path: string; at?: string }
 type Order = 'name' | 'target'
 
-function ArchivedSpaces() {
-  const { t } = useT()
-  const navigate = useNavigate()
-  const me = useMe(app).user?.id
-  const [search, setSearch] = useState('')
-  const spaces = useCollection(app, 'spaces', { where: { archived: true }, orderBy: { field: 'name', direction: 'asc' }, limit: 500 })
-  const mine = useCollection(app, 'members', me ? { where: { person: me, role: 'admin' }, limit: 500 } : { where: { person: '' }, limit: 1 }).items as unknown as Member[]
-  const restore = useAction(app, 'archiveSpace')
-  const items = (spaces.items as unknown as Space[]).filter((s) => !search.trim() || `${s.name} ${s.key}`.toLowerCase().includes(search.trim().toLowerCase()))
-  const admin = (s: Space) => !!me && (s.owners.includes(me) || mine.some((m) => m.space === s.id))
-  const menu = (s: Space): MenuEntry[] => [
-    { id: 'open', label: t('openInNewTab'), icon: 'external', openInNewTab: `/spaces/${s.id}` },
-    { id: 'link', label: t('copyLink'), icon: 'link', share: { path: `/spaces/${s.id}`, title: s.name } },
-    ...(admin(s) ? [{ id: 'restore', label: t('unarchive'), icon: 'undo' }] : []),
-  ]
-  return (
-    <Page width="full" bar title={t('archivedSpaces')} count={spaces.loading ? undefined : spaces.items.length} icon="archive" breadcrumbs={[{ label: t('spaces'), path: '/spaces' }]}>
-      <FilterBar search={search} searchPlaceholder={t('searchSpaces')} onSearchChange={setSearch} />
-      {!spaces.loading && !items.length ? (
-        <EmptyState icon="archive" title={spaces.items.length ? t('nothingFound') : t('noArchivedSpaces')} description={spaces.items.length ? undefined : t('noArchivedSpacesText')} />
-      ) : (
-        <List>
-          {items.map((s) => (
-            <ListItem
-              key={s.id}
-              icon={s.icon ?? 'folder'}
-              caption={s.key}
-              title={s.name}
-              marker="archive"
-              markerLabel={t('archivedMark')}
-              menu={menu(s)}
-              quickActions={admin(s) ? ['restore'] : []}
-              onMenuSelect={(id) => (id === 'restore' ? void attempt(restore.run({ id: s.id, archived: false }), t) : undefined)}
-              onPress={() => navigate(`/spaces/${s.id}`)}
-            />
-          ))}
-        </List>
-      )}
-    </Page>
-  )
-}
-
 export function ArchivesPage({ params }: { params: Record<string, string> }) {
-  return params.id ? <SpaceArchives id={params.id} /> : <ArchivedSpaces />
+  return <SpaceArchives id={params.id ?? ''} />
 }
 
 function SpaceArchives({ id }: { id: string }) {
