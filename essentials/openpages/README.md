@@ -209,6 +209,9 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   rows read, so they see at most a view's 2,000 rows. Published tables leave
   formulas and rollups out, as they could repeat a hidden column or another
   database.
+- Text, Email and Phone change into each other (`changeProperty` `type`)
+  and keep their values, since they share the text slots; other types do not
+  change type.
 - Email and Phone (`email`, `phone`) are kept in the text slots, checked
   when written (an address with a domain; digits with spaces, `+`, `()`, `-`,
   `.` or `/`) and filtered like text. A Notion column of addresses comes in

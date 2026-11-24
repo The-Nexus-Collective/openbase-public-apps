@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
-import { ROLLUP_AGGREGATES, SLOTS, type Rollup, type StoredType, type ViewLayout, type cells, type relationCells, type DatabaseProperty, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
+import { ROLLUP_AGGREGATES, SLOTS, TEXTLIKE_TYPES, type Rollup, type StoredType, type ViewLayout, type cells, type relationCells, type DatabaseProperty, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
@@ -82,6 +82,7 @@ const property = (schema: DatabaseSchema, id: string): DatabaseProperty => {
 }
 
 const endSlot = (slot: string) => slot.replace(/^date/, 'dateEnd')
+const TEXTLIKE = new Set<PropertyType>(TEXTLIKE_TYPES)
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE = /^\+?[0-9 ()./-]{3,40}$/
 const familyOf = (type: StoredType): keyof typeof SLOTS => (type === 'email' || type === 'phone' ? 'text' : type)
@@ -277,7 +278,7 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
   throw refused('busy', 'The database changed at the same time; try again')
 }
 
-export async function changeProperty(ctx: Ctx, input: { database: string; property: string; name?: string | null; options?: unknown; format?: DatabaseProperty['format'] | null } & ComputedInput): Promise<DatabaseProperty> {
+export async function changeProperty(ctx: Ctx, input: { database: string; property: string; name?: string | null; options?: unknown; format?: DatabaseProperty['format'] | null; type?: PropertyType | null } & ComputedInput): Promise<DatabaseProperty> {
   let gone: string[] = []
   if (input.name) requireFreeName(input.name)
   const { schema: first } = await changeableDatabase(ctx, input.database)
@@ -298,6 +299,10 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
     if (input.formula !== undefined && input.formula !== null && before.type === 'formula') next.formula = formulaOf({ ...schema, properties: others }, next, input.formula)
     if (rollup && before.type === 'rollup') next.rollup = rollup
     if (input.options !== undefined && input.options !== null && (before.type === 'select' || before.type === 'multi')) next.options = cleanOptions(input.options, before.options ?? [])
+    if (input.type && input.type !== before.type) {
+      if (!TEXTLIKE.has(before.type) || !TEXTLIKE.has(input.type)) throw refused('type_change', 'Only Text, Email and Phone change into each other')
+      next.type = input.type
+    }
     if (input.format !== undefined && before.type === 'number') {
       if (input.format) next.format = input.format
       else delete next.format

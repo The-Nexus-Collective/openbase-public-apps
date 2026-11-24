@@ -1,6 +1,6 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
-import app, { PROPERTY_TYPES, SPACE_ACCESS, VIEW_TYPES } from '../openbase.app'
+import app, { PROPERTY_TYPES, SPACE_ACCESS, TEXTLIKE_TYPES, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
   assetsOf,
@@ -689,7 +689,7 @@ const addPropertyAction = defineAction(
 const changePropertyAction = defineAction(
   app,
   {
-    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }]; an option left out is taken off every row), its number format (null takes it away), its `formula` or its `rollup`. Renaming a property rewrites the formulas that name it. Only someone who may change the database does.',
+    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }]; an option left out is taken off every row), its number format (null takes it away), its `formula` or its `rollup`, or its `type` among text, email and phone (they keep their values). Renaming a property rewrites the formulas that name it. Only someone who may change the database does.',
     effect: 'write',
     input: {
       database: f.ref('pages', { required: true }),
@@ -699,9 +699,10 @@ const changePropertyAction = defineAction(
       format: f.enum(NUMBER_FORMATS),
       formula: f.string({ maxLength: 1_000 }),
       rollup: f.json(),
+      type: f.enum(TEXTLIKE_TYPES),
     },
   },
-  async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format, formula: input.formula ?? null, rollup: input.rollup ?? null }),
+  async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format, formula: input.formula ?? null, rollup: input.rollup ?? null, type: input.type ?? null }),
 )
 
 const deletePropertyAction = defineAction(

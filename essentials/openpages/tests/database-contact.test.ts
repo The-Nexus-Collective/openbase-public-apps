@@ -32,3 +32,23 @@ describe('email and phone properties', () => {
     expect((await employee.action<{ rows: Row[] }>('queryView', { database: db, view: view!.id })).rows.map((r) => r.id)).toEqual([row])
   })
 })
+
+describe('changing a property type', () => {
+  it('turns text, email and phone into each other with their values, and refuses the rest', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Contacts' })).id
+    const contact = await employee.action<Property>('addProperty', { database: db, name: 'Contact', type: 'text' })
+    const size = await employee.action<Property>('addProperty', { database: db, name: 'Size', type: 'number' })
+    const row = (await employee.action<Made>('addRow', { database: db, title: 'Harbour Bakery' })).id
+    await employee.action('setCell', { row, property: contact.id, value: 'orders@harbour.example' })
+
+    const asEmail = await employee.action<Property>('changeProperty', { database: db, property: contact.id, type: 'email' })
+    expect(asEmail).toMatchObject({ type: 'email', slot: contact.slot })
+    const [found] = (await employee.action<{ rows: Row[] }>('queryView', { database: db })).rows
+    expect(found!.values[contact.id]).toBe('orders@harbour.example')
+    await expect(employee.action('setCell', { row, property: contact.id, value: 'no address' })).rejects.toMatchObject({ status: 422 })
+
+    expect(await employee.action<Property>('changeProperty', { database: db, property: contact.id, type: 'phone' })).toMatchObject({ type: 'phone' })
+    await expect(employee.action('changeProperty', { database: db, property: size.id, type: 'text' })).rejects.toMatchObject({ status: 409 })
+  })
+})
