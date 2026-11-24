@@ -3,7 +3,7 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 export const REVISION_KINDS = ['create', 'manual_edit', 'retract'] as const
 export const REVISION_ACTORS = ['user', 'system'] as const
 export const PAGE_KINDS = ['page', 'space', 'database', 'row'] as const
-export const STORED_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation'] as const
+export const STORED_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation', 'email', 'phone'] as const
 export const COMPUTED_TYPES = ['formula', 'rollup', 'created', 'createdBy', 'edited'] as const
 export const PROPERTY_TYPES = [...STORED_TYPES, ...COMPUTED_TYPES] as const
 export const ROLLUP_AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const

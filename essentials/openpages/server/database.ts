@@ -82,11 +82,15 @@ const property = (schema: DatabaseSchema, id: string): DatabaseProperty => {
 }
 
 const endSlot = (slot: string) => slot.replace(/^date/, 'dateEnd')
-const slotOf = (type: StoredType) => new RegExp(`^${type}\\d+$`)
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const PHONE = /^\+?[0-9 ()./-]{3,40}$/
+const familyOf = (type: StoredType): keyof typeof SLOTS => (type === 'email' || type === 'phone' ? 'text' : type)
+const slotOf = (type: StoredType) => new RegExp(`^${familyOf(type)}\\d+$`)
 
 function freeSlot(schema: DatabaseSchema, type: StoredType): string | null {
+  const family = familyOf(type)
   const used = new Set([...schema.properties.map((p) => p.slot), ...(schema.clearing ?? [])])
-  for (let i = 1; i <= SLOTS[type]; i++) if (!used.has(`${type}${i}`)) return `${type}${i}`
+  for (let i = 1; i <= SLOTS[family]; i++) if (!used.has(`${family}${i}`)) return `${family}${i}`
   return null
 }
 
@@ -256,7 +260,7 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
     const { schema: now } = await changeableDatabase(ctx, page.id)
     if (now.properties.length >= PROPERTIES_MAX) throw refused('too_many_properties', `A database has at most ${PROPERTIES_MAX} properties`)
     const slot = freeSlot(now, type)
-    if (!slot) throw refused('no_free_slot', (now.clearing ?? []).some((s) => slotOf(type).test(s)) ? 'A deleted property of this type is still being emptied; try again in a moment' : `A database has at most ${SLOTS[type]} properties of this type`)
+    if (!slot) throw refused('no_free_slot', (now.clearing ?? []).some((s) => slotOf(type).test(s)) ? 'A deleted property of this type is still being emptied; try again in a moment' : `A database has at most ${SLOTS[familyOf(type)]} properties of this kind`)
     if (now.properties.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) throw refused('name_taken', 'Another property has this name')
     if (!(await clearSlot(ctx, page.id, slot, stepBudget(ctx)))) throw refused('busy', 'The property slot is still being emptied; try again in a moment')
     const made = await withSchema(ctx, page.id, ({ schema }) => {
@@ -458,6 +462,14 @@ async function valueFor(ctx: Ctx, prop: DatabaseProperty, value: unknown, end: u
       if (typeof value !== 'string' || !/^https?:\/\/[^\s]+$/i.test(value.trim())) throw invalid(`${prop.name} takes a web address starting with http:// or https://`, [prop.id])
       return set(value.trim().slice(0, 2_000))
     }
+    case 'email': {
+      if (typeof value !== 'string' || value.trim().length > 254 || !EMAIL.test(value.trim())) throw invalid(`${prop.name} takes an email address`, [prop.id])
+      return set(value.trim())
+    }
+    case 'phone': {
+      if (typeof value !== 'string' || !PHONE.test(value.trim()) || value.replace(/\D/g, '').length < 3) throw invalid(`${prop.name} takes a phone number`, [prop.id])
+      return set(value.trim())
+    }
     case 'number': {
       const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN
       if (!Number.isFinite(n)) throw invalid(`${prop.name} takes a number`, [prop.id])
@@ -640,6 +652,8 @@ function conditionFor(prop: DatabaseProperty, f: ViewFilter): Where {
   switch (prop.type) {
     case 'text':
     case 'url':
+    case 'email':
+    case 'phone':
       if (typeof v !== 'string' || !v) break
       if (f.op === 'is') return { [slot]: v }
       if (f.op === 'contains') return { [slot]: { contains: v } }

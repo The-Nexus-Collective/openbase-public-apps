@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import { as } from './helpers'
+
+type Made = { id: string }
+type Property = { id: string; type: string; slot: string }
+type Row = { id: string; values: Record<string, unknown> }
+
+const employee = as('employee')
+
+describe('email and phone properties', () => {
+  it('keep an email address and a phone number, refuse other text, and filter like text', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Suppliers' })).id
+    const email = await employee.action<Property>('addProperty', { database: db, name: 'Email', type: 'email' })
+    const phone = await employee.action<Property>('addProperty', { database: db, name: 'Phone', type: 'phone' })
+    expect(email.slot).toMatch(/^text\d+$/)
+    expect(phone.slot).toMatch(/^text\d+$/)
+    expect(phone.slot).not.toBe(email.slot)
+
+    const row = (await employee.action<Made>('addRow', { database: db, title: 'Harbour Bakery' })).id
+    await employee.action('setCell', { row, property: email.id, value: ' orders@harbour.example ' })
+    await employee.action('setCell', { row, property: phone.id, value: '+47 22 33 44 55' })
+    await expect(employee.action('setCell', { row, property: email.id, value: 'not an address' })).rejects.toMatchObject({ status: 422 })
+    await expect(employee.action('setCell', { row, property: phone.id, value: 'call me' })).rejects.toMatchObject({ status: 422 })
+
+    const [found] = (await employee.action<{ rows: Row[] }>('queryView', { database: db })).rows
+    expect(found!.values[email.id]).toBe('orders@harbour.example')
+    expect(found!.values[phone.id]).toBe('+47 22 33 44 55')
+
+    const [view] = (await employee.action<{ views: { id: string }[] }>('queryView', { database: db })).views
+    await employee.action('updateView', { view: view!.id, filters: [{ property: email.id, op: 'contains', value: 'harbour' }] })
+    expect((await employee.action<{ rows: Row[] }>('queryView', { database: db, view: view!.id })).rows.map((r) => r.id)).toEqual([row])
+  })
+})

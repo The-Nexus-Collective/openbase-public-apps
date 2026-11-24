@@ -53,7 +53,7 @@ const COLOR_HEX: Record<string, string> = {
   red: '#dc2626',
 }
 const COLORS = Object.keys(COLOR_HEX)
-const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation', 'formula', 'rollup', 'created', 'createdBy', 'edited']
+const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'person', 'relation', 'formula', 'rollup', 'created', 'createdBy', 'edited']
 const AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
 const computed = (p: DatabaseProperty) => p.type === 'formula' || p.type === 'rollup' || p.type === 'created' || p.type === 'createdBy' || p.type === 'edited'
 const stamped = (p: DatabaseProperty) => p.type === 'created' || p.type === 'edited'
@@ -130,7 +130,7 @@ function column(p: DatabaseProperty, editable: boolean): TableColumn {
   const shown: TableColumn =
     p.type === 'number' ? { ...base, type: 'number', align: 'end' } : p.type === 'person' ? { ...base, type: 'people' } : p.type === 'checkbox' ? { ...base, type: 'checkbox' } : p.type === 'url' ? { ...base, type: 'url' } : p.type === 'date' ? { ...base, type: 'date' } : base
   if (!editable) return shown
-  const editor = p.type === 'person' ? 'people' : p.type
+  const editor = p.type === 'person' ? 'people' : p.type === 'email' || p.type === 'phone' ? 'text' : p.type
   return { ...shown, editor: { type: editor as 'text' | 'number' | 'url' | 'date' | 'checkbox' | 'people' } }
 }
 

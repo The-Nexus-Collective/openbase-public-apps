@@ -16,6 +16,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}/
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
 const LONG_DATE = /^([A-Za-z]+) (\d{1,2}), (\d{4})/
 const URL = /^https?:\/\/[^\s]+$/i
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const IMAGE_TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf' }
 
 export type PlannedKind = 'page' | 'database' | 'row'
@@ -199,6 +200,7 @@ export function guessType(values: string[]): { type: PropertyType; options?: str
   if (filled.every((v) => numberOf(v) !== null)) return { type: 'number' }
   if (filled.every((v) => dateOf(v) !== null)) return { type: 'date' }
   if (filled.every((v) => URL.test(v))) return { type: 'url' }
+  if (filled.every((v) => EMAIL.test(v) && v.length <= 254)) return { type: 'email' }
   const tokens = filled.flatMap((v) => v.split(', ').map((t) => t.trim()).filter(Boolean))
   const distinct = [...new Set(tokens)]
   if (filled.some((v) => v.includes(', ')) && distinct.length <= 50 && distinct.every((t) => t.length <= 50) && tokens.length > distinct.length) return { type: 'multi', options: distinct }
@@ -225,6 +227,8 @@ function cellValue(prop: DatabaseProperty, raw: string): { value: unknown; end?:
     }
     case 'url':
       return URL.test(v) ? { value: v } : null
+    case 'email':
+      return EMAIL.test(v) ? { value: v } : null
     case 'select': {
       const o = (prop.options ?? []).find((x) => x.label === v)
       return o ? { value: o.id } : null
