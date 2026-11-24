@@ -296,6 +296,7 @@ export const savedViews = defineCollection({
     state: f.json({ required: true, label: 'Layout, grouping, order, properties and filters of the view' }),
     shared: f.boolean({ label: 'Everyone who reads the space sees it; otherwise only who saved it' }),
     favorites: f.people({ label: 'Who keeps it in their navigation' }),
+    icon: f.string({ maxLength: 20, label: 'Icon shown before its name' }),
   },
 })
 

@@ -20,7 +20,7 @@ import { SpaceSettingsPage } from './pages/settings'
 import { SpacePage } from './pages/space'
 import { NewSpacePage, SpacesPage } from './pages/spaces'
 import { TaskPage } from './pages/task'
-import { SpaceViewsPage, WorkspaceViewsPage } from './pages/views'
+import { SpaceViewsPage, WorkspaceViewListPage, WorkspaceViewsPage } from './pages/views'
 
 const nav: { run: ((space: Space, entry: string) => void) | null; spaces: Space[] } = { run: null, spaces: [] }
 
@@ -99,6 +99,7 @@ mountApp({
     '/spaces/:id/items': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
     '/spaces/:id/views/:view': { title: 'Space', titles: { de: 'Bereich', pl: 'Przestrzeń', nb: 'Område' }, component: SpacePage },
     '/views': { title: 'Views', titles: { de: 'Ansichten', pl: 'Widoki', nb: 'Visninger' }, icon: 'eye', component: WorkspaceViewsPage },
+    '/views/all': { title: 'All views', titles: { de: 'Alle Ansichten', pl: 'Wszystkie widoki', nb: 'Alle visninger' }, component: WorkspaceViewListPage, nav: false },
     '/new': { title: 'New task', titles: { de: 'Neue Aufgabe', pl: 'Nowe zadanie', nb: 'Ny oppgave' }, component: NewTaskPage, nav: false },
     '/new-space': { title: 'New space', titles: { de: 'Neuer Bereich', pl: 'Nowa przestrzeń', nb: 'Nytt område' }, component: NewSpacePage, nav: false },
     '/drafts': { title: 'Drafts', titles: { de: 'Entwürfe', pl: 'Szkice', nb: 'Utkast' }, icon: 'edit', component: DraftsPage },

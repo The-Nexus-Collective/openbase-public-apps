@@ -70,6 +70,7 @@ import {
   type Estimate,
   type FileRef,
   type GroupBy,
+  type IntakeStatus,
   type KeyedTask,
   type TaskCounts,
   type Label,
@@ -85,6 +86,7 @@ import {
   type Relation,
   type SavedView,
   type RelationView,
+  type RequestList,
   type Space,
   type Stage,
   type Task,
@@ -1748,18 +1750,20 @@ const listTasks = defineAction(
 )
 
 const MAX_VIEWS = 200
+const MAX_REQUESTS = 1000
 
 const findTasks = defineAction(
   app,
   {
     description: 'Tasks across every space the person reads, 200 per page, with the filters and order of listTasks; mine narrows to tasks assigned to the person, created by them or that they subscribe to, or to another person\'s when person is set',
     effect: 'read',
-    input: { ...FILTERS, mine: f.enum(MINE), person: f.person({ description: 'Whose tasks mine means; default: the person asking' }), offset: f.number({ integer: true, min: 0 }), limit: f.number({ integer: true, min: 1, max: 200 }) },
+    input: { ...FILTERS, space: f.string({ description: 'Only tasks of this space' }), mine: f.enum(MINE), person: f.person({ description: 'Whose tasks mine means; default: the person asking' }), offset: f.number({ integer: true, min: 0 }), limit: f.number({ integer: true, min: 1, max: 200 }) },
   },
   async (input, ctx): Promise<{ tasks: KeyedTask[]; total: number }> => {
     const me = input.person ?? ctx.user.id
     const where: Where = {
       ...taskWhere(null, input),
+      ...(input.space ? { space: input.space } : {}),
       ...(input.mine === 'assigned' ? { assignees: me } : input.mine === 'created' ? { author: me } : input.mine === 'subscribed' ? { subscribers: me } : {}),
     }
     const [rows, total, spaces] = await Promise.all([
@@ -1782,7 +1786,7 @@ async function viewOf(ctx: Ctx, id: string): Promise<SavedView> {
 const saveView = defineAction(
   app,
   {
-    description: 'Saves a view of tasks: its layout, grouping, order, properties and filters, for one space or for tasks of every space. A shared view of a space is seen by everyone who reads the space, a shared workspace view by everyone; only who saved it or an admin of its space changes it. Without id it saves a new view',
+    description: 'Saves a view of tasks: its name, description, icon, layout, grouping, order, properties and filters, for one space or for tasks of every space. A shared view of a space is seen by everyone who reads the space, a shared workspace view by everyone; only who saved it or an admin of its space changes it. Without id it saves a new view',
     effect: 'write',
     input: {
       id: f.string({ description: 'Id of the view to change' }),
@@ -1791,11 +1795,13 @@ const saveView = defineAction(
       description: f.text({ maxLength: 500 }),
       state: f.json({ required: true, description: 'What the view shows, as the app stores it' }),
       shared: f.boolean(),
+      icon: f.string({ description: `One of ${SPACE_ICONS.join(', ')}; empty: none` }),
     },
   },
   async (input, ctx) => {
     if (!input.state || typeof input.state !== 'object' || Array.isArray(input.state) || JSON.stringify(input.state).length > 10_000) throw invalid('state is an object of up to 10000 characters')
-    const data = { name: trimmed(input.name, 'name'), description: input.description || null, state: input.state, shared: input.shared ? true : null }
+    if (input.icon && !(SPACE_ICONS as readonly string[]).includes(input.icon)) throw invalid(`icon is one of ${SPACE_ICONS.join(', ')}`)
+    const data = { name: trimmed(input.name, 'name'), description: input.description || null, state: input.state, shared: input.shared ? true : null, icon: input.icon || null }
     if (input.id) {
       const view = await viewOf(ctx, input.id)
       await mayChangeView(ctx, view)
@@ -1981,10 +1987,23 @@ async function intakeOf(ctx: Ctx, id: string): Promise<{ task: Task; space: Spac
 
 const submitRequest = defineAction(
   app,
-  { description: 'Sends a request to the intake of a space: a title and a description that its members accept as a task, decline, snooze or mark as a duplicate. The space takes requests in intake', effect: 'write', input: { space: f.string({ required: true }), title: f.string({ required: true, maxLength: 300 }), description: f.text({ maxLength: 50000 }) } },
+  {
+    description: 'Sends a request to the intake of a space: a title, a description and optionally its priority, assignees, labels and due date, that its members accept as a task, decline, snooze or mark as a duplicate. The space takes requests in intake',
+    effect: 'write',
+    input: {
+      space: f.string({ required: true }),
+      title: f.string({ required: true, maxLength: 300 }),
+      description: f.text({ maxLength: 50000, description: 'Markdown' }),
+      priority: f.number({ integer: true, min: 0, max: 4, description: '0 none, 1 low, 2 medium, 3 high, 4 urgent' }),
+      assignees: f.json({ description: `Person ids of up to ${MAX_ASSIGNEES} people who would do it, e.g. ["…"]` }),
+      labels: f.json({ description: 'Ids of labels, e.g. ["…"]' }),
+      due: f.date(),
+    },
+  },
   async (input, ctx) => {
     const space = await editable(ctx, input.space)
     if (!space.intake) throw conflict('The space takes no requests; an admin of the space turns intake on in its settings')
+    const assignees = await peopleIn(ctx, input.assignees)
     const stages = await stagesOf(ctx, space.id)
     const stage = stages.find((s) => s.category === 'backlog') ?? stages[0]
     if (!stage) throw conflict('The space has no stages')
@@ -1993,37 +2012,83 @@ const submitRequest = defineAction(
       title: trimmed(input.title, 'title'),
       stage: stage.id,
       state: stage.category,
-      priority: 0,
+      priority: input.priority ?? 0,
       rank: rankAfter(await lastRank(ctx, stage.id)),
       intake: 'pending',
       author: ctx.user.id,
       subscribers: [ctx.user.id],
       ...(input.description ? { description: input.description } : {}),
+      ...(assignees.length ? { assignees } : {}),
+      ...(input.labels != null ? { labels: idList(input.labels, 'labels', 100) } : {}),
+      ...(input.due ? { due: input.due } : {}),
       ...(ctx.user.agent ? { viaAgent: true } : {}),
     }))) as unknown as Task
     return { id: task.id, key: taskKey(space.key, task.number) }
   },
 )
 
+function dayRange(from: string | null | undefined, to: string | null | undefined): Where | null {
+  const after = to ? new Date(Date.parse(`${to}T00:00:00Z`) + 86_400_000).toISOString() : null
+  const range = { ...(from ? { gte: `${from}T00:00:00.000Z` } : {}), ...(after ? { lt: after } : {}) }
+  return Object.keys(range).length ? range : null
+}
+
+function requestsWhere(space: Space, status: IntakeStatus, filters: Where): Where {
+  const day = today()
+  const by: Where = status === 'pending' ? { or: [{ intake: 'pending' }, { intake: 'snoozed', snoozedUntil: { lte: day } }] } : status === 'snoozed' ? { intake: 'snoozed', snoozedUntil: { gt: day } } : { intake: status }
+  return { space: space.id, ...filters, ...by }
+}
+
 const listRequests = defineAction(
   app,
-  { description: 'The requests in the intake of a space, newest first: pending ones (snoozed ones come back on their day), or snoozed, declined or duplicate ones', effect: 'read', input: { space: f.string({ required: true }), status: f.enum(INTAKE_STATUSES) } },
-  async (input, ctx): Promise<{ space: Space; tasks: KeyedTask[] }> => {
+  {
+    description: `The requests in the intake of a space, ${PAGE} per page: pending ones (snoozed ones come back on their day), or snoozed, declined or duplicate ones, with how many each status holds. Filters are priority, assignee, who sent it, label and the days it was created or last changed; ordered by creation (newest first) or last change, or the other way round`,
+    effect: 'read',
+    input: {
+      space: f.string({ required: true }),
+      status: f.enum(INTAKE_STATUSES),
+      priority: f.number({ integer: true, min: 0, max: 4 }),
+      assignee: f.person(),
+      author: f.person({ description: 'Who sent the request' }),
+      label: f.string(),
+      createdFrom: f.date(),
+      createdTo: f.date(),
+      updatedFrom: f.date(),
+      updatedTo: f.date(),
+      orderBy: f.enum(['createdAt', 'updatedAt'] as const),
+      ascending: f.boolean(),
+      offset: f.number({ integer: true, min: 0 }),
+      limit: f.number({ integer: true, min: 1, max: MAX_REQUESTS }),
+    },
+  },
+  async (input, ctx): Promise<RequestList> => {
     const space = await spaceOf(ctx, input.space)
     const status = input.status ?? 'pending'
-    const day = today()
-    const where: Where = status === 'pending' ? { space: space.id, or: [{ intake: 'pending' }, { intake: 'snoozed', snoozedUntil: { lte: day } }] } : status === 'snoozed' ? { space: space.id, intake: 'snoozed', snoozedUntil: { gt: day } } : { space: space.id, intake: status }
-    const rows = (await ctx.db.collection('tasks').list({ where, orderBy: { field: 'createdAt', direction: 'desc' }, limit: PAGE })) as unknown as Task[]
-    return { space, tasks: rows.map((task) => ({ task, key: taskKey(space.key, task.number) })) }
+    const created = dayRange(input.createdFrom, input.createdTo)
+    const updated = dayRange(input.updatedFrom, input.updatedTo)
+    const filters: Where = {
+      ...(input.priority != null ? { priority: input.priority } : {}),
+      ...(input.assignee ? { assignees: input.assignee } : {}),
+      ...(input.author ? { author: input.author } : {}),
+      ...(input.label ? { labels: input.label } : {}),
+      ...(created ? { createdAt: created } : {}),
+      ...(updated ? { updatedAt: updated } : {}),
+    }
+    const [rows, counts] = await Promise.all([
+      ctx.db.collection('tasks').list({ where: requestsWhere(space, status, filters), orderBy: { field: input.orderBy ?? 'createdAt', direction: input.ascending ? 'asc' : 'desc' }, limit: input.limit ?? PAGE, offset: input.offset ?? 0 }),
+      Promise.all(INTAKE_STATUSES.map((s) => ctx.db.collection('tasks').count(requestsWhere(space, s, filters)))),
+    ])
+    const all = Object.fromEntries(INTAKE_STATUSES.map((s, i) => [s, counts[i] ?? 0])) as Record<IntakeStatus, number>
+    return { space, tasks: (rows as unknown as Task[]).map((task) => ({ task, key: taskKey(space.key, task.number) })), total: all[status], counts: all }
   },
 )
 
 const triageRequest = defineAction(
   app,
   {
-    description: 'Decides on a request in intake: accept makes it a task in the stage named (the first to-do stage without one), decline keeps it declined, snooze hides it until a day, duplicate marks it as repeating another task. Who sent it is told',
+    description: 'Decides on a request in intake: accept makes it a task in the stage named (the first to-do stage without one), decline keeps it declined, snooze hides it until a day, unsnooze brings a snoozed one back now, duplicate marks it as repeating another task. Who sent it is told',
     effect: 'write',
-    input: { id: f.string({ required: true }), decision: f.enum(['accept', 'decline', 'snooze', 'duplicate'] as const, { required: true }), stage: f.string(), until: f.date({ description: 'With snooze: the day it comes back' }), of: f.string({ maxLength: 40, description: 'With duplicate: id or key of the task it repeats' }) },
+    input: { id: f.string({ required: true }), decision: f.enum(['accept', 'decline', 'snooze', 'unsnooze', 'duplicate'] as const, { required: true }), stage: f.string(), until: f.date({ description: 'With snooze: the day it comes back' }), of: f.string({ maxLength: 40, description: 'With duplicate: id or key of the task it repeats' }) },
   },
   async (input, ctx) => {
     const { task, space } = await intakeOf(ctx, input.id)
@@ -2041,6 +2106,10 @@ const triageRequest = defineAction(
       if (!input.until || input.until <= today()) throw invalid('until is a day after today')
       return ctx.db.collection('tasks').update(task.id, { intake: 'snoozed', snoozedUntil: input.until }, { expectedVersion: task.version })
     }
+    if (input.decision === 'unsnooze') {
+      if (task.intake !== 'snoozed') throw conflict('Only a snoozed request is brought back')
+      return ctx.db.collection('tasks').update(task.id, { intake: 'pending', snoozedUntil: null }, { expectedVersion: task.version })
+    }
     if (input.decision === 'duplicate') {
       if (!input.of) throw invalid('of names the task the request repeats')
       const other = UUID.test(input.of) ? await taskOf(ctx, input.of) : (await byKey(ctx, input.of)).task
@@ -2053,6 +2122,21 @@ const triageRequest = defineAction(
     const next = (await ctx.db.collection('tasks').update(task.id, { intake: 'declined', snoozedUntil: null }, { expectedVersion: task.version })) as unknown as Task
     await told('Your request was declined', 'declined', next)
     return next
+  },
+)
+
+const deleteRequest = defineAction(
+  app,
+  { description: 'Deletes a request that is still in intake, with its comments, reactions, links, files and relations; who sent it and the admins of its space may', effect: 'write', input: { id: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const { task, space } = await intakeOf(ctx, input.id)
+    if (task.author !== ctx.user.id && !(await spaceAdmin(ctx, space))) throw forbidden('Only who sent the request or an admin of the space deletes it')
+    for (const name of ['aliases', 'reactions', 'links', 'comments', 'attachments'] as const) {
+      for (const row of (await ctx.db.collection(name).list({ where: { task: task.id }, limit: 1000 })) as unknown as Array<{ id: string }>) await ctx.db.collection(name).delete(row.id)
+    }
+    for (const row of (await ctx.db.collection('relations').list({ where: { or: [{ task: task.id }, { other: task.id }] }, limit: 1000 })) as unknown as Relation[]) await ctx.db.collection('relations').delete(row.id)
+    await ctx.db.collection('tasks').delete(task.id)
+    return { deleted: true }
   },
 )
 
@@ -2354,6 +2438,7 @@ export default createWorker(app, {
     submitRequest,
     listRequests,
     triageRequest,
+    deleteRequest,
     runAutomation,
     findTasks,
     saveView,

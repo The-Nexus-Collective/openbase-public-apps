@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { rankBetween, type TaskTemplate, type TaskField, type TaskType, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList, type Analytics } from '../shared/project'
+import { rankBetween, type TaskTemplate, type TaskField, type TaskType, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList, type RequestList, type Analytics } from '../shared/project'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -834,6 +834,78 @@ describe('cycles', () => {
     expect(((await employee().action('taskDetail', { id: c.id })) as TaskDetail).relations.map((r) => [r.kind, r.task.title])).toEqual([['duplicates', 'Dark mode']])
     expect(((await employee().action('listTasks', { space: s.id, group: 'all' })) as TaskList).tasks.map((x) => x.task.title)).toEqual(['Dark mode'])
     expect(await failure(employee().action('triageRequest', { id: a.id, decision: 'decline' }))).toMatchObject({ status: 409 })
+  })
+
+  it('[S80] a saved view keeps a description and an icon of the space icons, and workspace views narrow to one space', async () => {
+    const s = await space(employee())
+    const state = { display: { layout: 'list' }, filters: {} }
+    const view = (await employee().action('saveView', { space: s.id, name: 'Bugs', description: 'Open bugs', icon: 'code', state })) as unknown as SavedView
+    expect(view).toMatchObject({ name: 'Bugs', description: 'Open bugs', icon: 'code' })
+    expect(await failure(employee().action('saveView', { id: view.id, name: 'Bugs', icon: 'rocket-ship', state }))).toMatchObject({ code: 'invalid' })
+    const cleared = (await employee().action('saveView', { id: view.id, name: 'Bugs', state })) as unknown as SavedView
+    expect(cleared.icon ?? null).toBeNull()
+    const other = await space(employee())
+    const tag = newKey()
+    const a = await task(employee(), { space: s.id, title: `Here ${tag}` })
+    await task(employee(), { space: other.id, title: `There ${tag}` })
+    const found = ((await employee().action('findTasks', { space: s.id, title: tag })) as { tasks: KeyedTask[] }).tasks.map((x) => x.key)
+    expect(found).toEqual([a.key])
+  })
+
+  it('[S81] a request carries priority, assignees, labels and a due date, and the intake filters, orders, pages and counts its requests per status', async () => {
+    const s = await space(employee())
+    await employee().action('updateSpace', { id: s.id, intake: true })
+    const label = await employee().collection('labels').insert({ name: `ask-${newKey()}` })
+    const first = (await colleague().action('submitRequest', { space: s.id, title: 'First', priority: 4, assignees: [MEMBER], labels: [label.id], due: '2099-01-31' })) as Made
+    await colleague().action('submitRequest', { space: s.id, title: 'Second' })
+    await member().action('submitRequest', { space: s.id, title: 'Third' })
+    expect(await employee().collection('tasks').get(first.id)).toMatchObject({ priority: 4, assignees: [MEMBER], labels: [label.id], due: '2099-01-31', intake: 'pending' })
+    expect(await failure(colleague().action('submitRequest', { space: s.id, title: 'Nobody', assignees: ['not-a-person'] }))).toMatchObject({ code: 'invalid' })
+    const list = async (input: Record<string, unknown>) => (await employee().action('listRequests', { space: s.id, ...input })) as RequestList
+    const names = async (input: Record<string, unknown>) => (await list(input)).tasks.map((x) => x.task.title)
+    expect(await names({})).toEqual(['Third', 'Second', 'First'])
+    expect(await names({ ascending: true })).toEqual(['First', 'Second', 'Third'])
+    expect(await names({ priority: 4 })).toEqual(['First'])
+    expect(await names({ assignee: MEMBER })).toEqual(['First'])
+    expect(await names({ label: label.id })).toEqual(['First'])
+    expect(await names({ author: MEMBER })).toEqual(['Third'])
+    const day = new Date().toISOString().slice(0, 10)
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+    expect((await names({ createdFrom: day, createdTo: day })).length).toBe(3)
+    expect(await names({ createdTo: yesterday })).toEqual([])
+    expect(await names({ updatedFrom: day, author: COLLEAGUE, ascending: true })).toEqual(['First', 'Second'])
+    const paged = await list({ ascending: true, limit: 1, offset: 1 })
+    expect([paged.tasks.map((x) => x.task.title), paged.total]).toEqual([['Second'], 3])
+    await employee().action('triageRequest', { id: first.id, decision: 'decline' })
+    expect((await list({})).counts).toEqual({ pending: 2, snoozed: 0, declined: 1, duplicate: 0 })
+    expect((await list({ author: MEMBER })).counts).toEqual({ pending: 1, snoozed: 0, declined: 0, duplicate: 0 })
+  })
+
+  it('[S82] a snoozed request is brought back to pending at once, and only a snoozed one', async () => {
+    const s = await space(employee())
+    await employee().action('updateSpace', { id: s.id, intake: true })
+    const ask = (await colleague().action('submitRequest', { space: s.id, title: 'Later' })) as Made
+    expect(await failure(employee().action('triageRequest', { id: ask.id, decision: 'unsnooze' }))).toMatchObject({ status: 409 })
+    await employee().action('triageRequest', { id: ask.id, decision: 'snooze', until: '2099-01-01' })
+    const back = (await employee().action('triageRequest', { id: ask.id, decision: 'unsnooze' })) as unknown as Task
+    expect([back.intake, back.snoozedUntil ?? null]).toEqual(['pending', null])
+    expect(((await employee().action('listRequests', { space: s.id })) as RequestList).tasks.map((x) => x.task.id)).toEqual([ask.id])
+  })
+
+  it('[S83] who sent a request or an admin of the space deletes it while it is in intake, with its comments and relations', async () => {
+    const s = await space(employee())
+    await employee().action('updateSpace', { id: s.id, intake: true })
+    const ask = (await colleague().action('submitRequest', { space: s.id, title: 'Remove me' })) as Made
+    const twin = (await colleague().action('submitRequest', { space: s.id, title: 'Remove me too' })) as Made
+    const kept = await task(employee(), { space: s.id, title: 'Kept' })
+    await employee().action('addComment', { task: ask.id, text: 'Why?' })
+    await employee().action('triageRequest', { id: twin.id, decision: 'duplicate', of: ask.id })
+    expect(await failure(member().action('deleteRequest', { id: ask.id }))).toMatchObject({ code: 'forbidden' })
+    await colleague().action('deleteRequest', { id: ask.id })
+    expect(await employee().collection('tasks').get(ask.id).catch(() => null)).toBeNull()
+    expect(await employee().collection('comments').list({ where: { task: ask.id } })).toEqual([])
+    await employee().action('deleteRequest', { id: twin.id })
+    expect(await failure(employee().action('deleteRequest', { id: kept.id }))).toMatchObject({ status: 409 })
   })
 
   it('[S55] a task draft is seen and changed only by who wrote it, and is deleted by them', async () => {
