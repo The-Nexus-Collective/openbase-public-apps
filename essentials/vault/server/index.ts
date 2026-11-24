@@ -151,6 +151,50 @@ const deleteItem = defineAction(app, {
     { op: 'delete', collection: 'items', id: item.id, expectedVersion: item.version },
   ] })
 })
+const listDeletedItems = defineAction(app, {
+  description: 'Owners and editors: read the encrypted items deleted from a vault that can still be restored, newest deletion first, with when and by whom. Items deleted before the vault key was rotated are left out, because their key no longer exists. No plaintext credentials are returned.', effect: 'read',
+  input: { vault: required() },
+}, async (input, ctx) => {
+  const vault = await vaultFor(ctx, input.vault)
+  if (vault.owner !== ctx.user.id && !vault.editors?.includes(ctx.user.id)) forbidden()
+  const items = await ctx.db.collection('items').list({ where: { vault: vault.id, keyVersion: vault.keyVersion }, deleted: true, limit: 500 })
+  return { items }
+})
+const restoreItem = defineAction(app, {
+  description: 'Owners and editors: bring back a deleted item, with its contents encrypted again locally for its next revision. Refuses stale versions, pending key rotation and items deleted before the vault key was rotated. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
+  input: { vault: required(), expectedVersion: versionField(), item: required(), keyId: required(), expectedItemVersion: versionField(), payload: ciphertext('item') },
+}, async (input, ctx) => {
+  const vault = await vaultFor(ctx, input.vault, input.expectedVersion)
+  editor(ctx, vault)
+  uuid(input.keyId); encrypted(input.payload, 'item')
+  const deleted = await ctx.db.collection('items').list({ where: { vault: vault.id, keyId: input.keyId }, deleted: true, limit: 20 })
+  const item = deleted.find((i) => i.id === input.item)
+  if (!item || item.version !== input.expectedItemVersion) conflict()
+  if (item.keyVersion !== vault.keyVersion) invalid('This item was deleted before the vault key was rotated, so it can no longer be restored')
+  const { results } = await ctx.db.atomic({ operations: [
+    { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
+    { op: 'restore', collection: 'items', id: item.id, expectedVersion: item.version },
+    { op: 'update', collection: 'items', id: item.id, expectedVersion: item.version + 1, patch: { payload: input.payload } },
+  ] })
+  return { results: [results[0], results[2]] }
+})
+const itemHistory = defineAction(app, {
+  description: 'Read the saved encrypted versions of an item in a vault you can open, newest first, with when and by whom each was saved. Versions encrypted with a vault key that a rotation replaced can no longer be opened. No plaintext credentials are returned.', effect: 'read',
+  input: { vault: required(), item: required() },
+}, async (input, ctx) => {
+  const vault = await vaultFor(ctx, input.vault)
+  const entries = await ctx.db.collection('items').history(input.item, { limit: 500 })
+  let state: Row = {}
+  const versions: Array<{ version: number; at: string; actor: string | null; keyId: unknown; keyVersion: unknown; payload: unknown }> = []
+  for (const entry of entries) {
+    if (entry.op !== 'insert' && entry.op !== 'update') continue
+    const after = entry.changes.after ?? {}
+    state = { ...state, ...after }
+    if ('payload' in after) versions.push({ version: entry.version, at: entry.at, actor: entry.actor, keyId: state.keyId, keyVersion: state.keyVersion, payload: state.payload })
+  }
+  if (state.vault !== vault.id) throw new OpenBaseError(404, 'not_found', 'Item not found')
+  return { versions: versions.reverse().slice(0, 100) }
+})
 const grantAccess = defineAction(app, {
   description: 'Owner only: share a team vault with an enrolled member as editor or viewer using a locally encrypted key grant. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
   input: { vault: required(), expectedVersion: versionField(), recipient: required(), role: f.enum(['editor', 'viewer'] as const, { required: true }), wrappedKey: ciphertext('grant'), keyVersion: versionField() },
@@ -291,5 +335,5 @@ const rotationStatus = defineAction(app, { description: 'Progress of a running k
   return { keyVersion: vault.keyVersion, pendingKeyVersion: pending, total, remaining: pending ? total - await ctx.db.collection('items').count({ vault: vault.id, keyVersion: pending }) : 0 }
 })
 
-export const actions = { setupProfile, getProfile, getPublicKey, createVault, listVaults, listItems, saveItem, importItems, deleteItem, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus }
+export const actions = { setupProfile, getProfile, getPublicKey, createVault, listVaults, listItems, saveItem, importItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus }
 export default createWorker(app, { actions })

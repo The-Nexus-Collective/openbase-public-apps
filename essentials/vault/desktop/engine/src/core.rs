@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -11,12 +11,13 @@ use zeroize::Zeroizing;
 use crate::admin::{self, Act, Admin, Context};
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
-    AccountView, Config, CredentialIdentity, Draft, EditorView, Field, FieldDraft, FieldView, IdentitySet, ImportView, ItemKind, ItemRow, ItemView,
-    LinkView, Listener, LockState, ManageView, OneTimeCode, Phase, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, VaultRow, VaultStatus,
-    WorkspaceView,
+    AccountView, Config, CredentialIdentity, DeletedRow, Draft, EditorView, Field, FieldDraft, FieldView, HistoryView, IdentitySet, ImportView,
+    ItemKind, ItemRow, ItemView, LinkView, Listener, LockState, ManageView, OneTimeCode, Phase, QuickRow, QuickView, ScreenView, SectionDraft,
+    SectionView, TrashView, VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
+use crate::history::{Removed, Version};
 use crate::importer::{ImportAct, Importer};
 use crate::item::{Contents, Kind};
 use crate::local::Local;
@@ -57,6 +58,17 @@ pub enum Command {
     Prefill(Box<Draft>),
     Manage(Act),
     Import(ImportAct),
+    Recover(Recover),
+}
+
+pub enum Recover {
+    ShowDeleted,
+    HideDeleted,
+    RestoreDeleted(String, String),
+    OpenHistory(String, String),
+    CloseHistory,
+    RestoreVersion(u64),
+    CopyVersion(u64),
 }
 
 pub enum Input {
@@ -73,6 +85,8 @@ pub struct Views {
     pub watchtower: WatchtowerView,
     pub manage: Option<ManageView>,
     pub importing: Option<ImportView>,
+    pub trash: Option<TrashView>,
+    pub history: Option<HistoryView>,
     pub notice: Option<String>,
     pub identities: Vec<IdentitySet>,
 }
@@ -86,6 +100,8 @@ impl Default for Views {
             watchtower: WatchtowerView::default(),
             manage: None,
             importing: None,
+            trash: None,
+            history: None,
             notice: None,
             identities: Vec::new(),
         }
@@ -323,6 +339,22 @@ impl Actions for Client {
     }
 }
 
+struct Trash {
+    rows: Vec<(String, Removed)>,
+    loading: bool,
+}
+
+struct ItemHistory {
+    vault: String,
+    item: String,
+    versions: Vec<Version>,
+}
+
+fn changed_password(newer: &Version, older: Option<&Version>) -> bool {
+    let password = |v: &Version| v.peek.as_ref().and_then(|p| p.contents.as_ref()).map(|c| c.password.clone());
+    older.is_some_and(|older| password(older) != password(newer))
+}
+
 struct Space {
     scope: Scope,
     name: String,
@@ -344,6 +376,8 @@ struct Space {
     editor: Option<EditorView>,
     admin: Admin,
     importer: Importer,
+    trash: Option<Trash>,
+    history: Option<ItemHistory>,
 }
 
 impl Space {
@@ -383,12 +417,160 @@ impl Space {
             })
             .filter(|owner| !self.owners.contains_key(owner))
             .collect();
+        self.learn(unknown);
+    }
+
+    fn learn(&mut self, people: Vec<String>) {
+        let unknown: Vec<String> =
+            people.into_iter().filter(|p| *p != self.scope.person && !self.owners.contains_key(p)).collect::<BTreeSet<_>>().into_iter().collect();
         if unknown.is_empty() {
             return;
         }
         if let Ok(people) = self.client.people(&unknown, None, u32::try_from(unknown.len()).unwrap_or(u32::MAX)) {
             self.owners.extend(people.into_iter().filter(|p| !p.name.is_empty()).map(|p| (p.id, p.name)));
         }
+    }
+
+    fn who(&self, person: Option<&str>) -> String {
+        match person {
+            Some(p) if p == self.scope.person => "You".into(),
+            Some(p) => self.owners.get(p).cloned().unwrap_or_else(|| "Someone else".into()),
+            None => "Someone".into(),
+        }
+    }
+
+    fn show_deleted(&mut self) -> Result<(), String> {
+        self.item = None;
+        self.totp = None;
+        self.shown.clear();
+        let Some(session) = self.session.as_mut() else { return Ok(()) };
+        let mut rows = Vec::new();
+        let mut problem = None;
+        for vault in self.vaults.vaults(session) {
+            match self.vaults.deleted(session, &vault.id) {
+                Ok(removed) => rows.extend(removed.into_iter().map(|r| (vault.id.clone(), r))),
+                Err(e) => problem = Some(message(&e)),
+            }
+        }
+        rows.sort_by(|a, b| b.1.deleted_at.cmp(&a.1.deleted_at));
+        self.learn(rows.iter().filter_map(|(_, r)| r.deleted_by.clone()).collect());
+        self.trash = Some(Trash { rows, loading: false });
+        problem.map_or(Ok(()), Err)
+    }
+
+    fn restore_deleted(&mut self, vault: &str, item: &str) -> Result<String, String> {
+        let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
+        let removed = self
+            .trash
+            .as_ref()
+            .and_then(|trash| trash.rows.iter().find(|(v, r)| v == vault && r.record.id == item))
+            .map(|(_, r)| r.clone())
+            .ok_or("This item is no longer in Recently Deleted")?;
+        match self.vaults.restore(session, vault, &removed.record) {
+            Ok(_) => {
+                if let Some(trash) = self.trash.as_mut() {
+                    trash.rows.retain(|(v, r)| v != vault || r.record.id != item);
+                }
+                Ok(removed.peek.title)
+            }
+            Err(e) => {
+                let _ = self.show_deleted();
+                Err(message(&e))
+            }
+        }
+    }
+
+    fn trash_view(&mut self) -> Option<TrashView> {
+        let session = self.session.as_mut()?;
+        let views = self.vaults.vaults(session);
+        let trash = self.trash.as_ref()?;
+        let rows = trash
+            .rows
+            .iter()
+            .map(|(vault, r)| {
+                let view = views.iter().find(|v| &v.id == vault);
+                let detail = r.peek.contents.as_ref().map(|c| if c.username.is_empty() { c.url.clone() } else { c.username.clone() });
+                DeletedRow {
+                    vault: vault.clone(),
+                    vault_name: view.map(|v| v.name.clone()).unwrap_or_default(),
+                    id: r.record.id.clone(),
+                    title: r.peek.title.clone(),
+                    detail: detail.unwrap_or_default(),
+                    deleted_at: r.deleted_at.clone(),
+                    deleted_by: self.who(r.deleted_by.as_deref()),
+                    restorable: view.is_some_and(|v| v.editable),
+                }
+            })
+            .collect();
+        Some(TrashView { rows, loading: trash.loading })
+    }
+
+    fn open_history(&mut self, vault: String, item: String) -> Result<(), String> {
+        let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
+        let versions = self.vaults.versions(session, &vault, &item).map_err(|e| message(&e))?;
+        self.learn(versions.iter().filter_map(|v| v.record.actor.clone()).collect());
+        self.history = Some(ItemHistory { vault, item, versions });
+        Ok(())
+    }
+
+    fn restore_version(&mut self, version: u64) -> Result<(), String> {
+        let history = self.history.as_ref().ok_or("This item's history is closed")?;
+        let (vault, item) = (history.vault.clone(), history.item.clone());
+        let record =
+            history.versions.iter().find(|v| v.record.version == version).map(|v| v.record.clone()).ok_or("This version is no longer listed")?;
+        let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
+        let restored = self.vaults.restore_version(session, &vault, &item, &record).map_err(|e| message(&e));
+        self.reopen();
+        let reopened = self.open_history(vault, item);
+        restored.and(reopened)
+    }
+
+    fn version_password(&self, version: u64) -> Result<Zeroizing<String>, String> {
+        let contents = self
+            .history
+            .as_ref()
+            .and_then(|h| h.versions.iter().find(|v| v.record.version == version))
+            .and_then(|v| v.peek.as_ref()?.contents.as_ref())
+            .ok_or("This version can't be opened")?;
+        if contents.password.is_empty() {
+            return Err("This version has no password".into());
+        }
+        Ok(Zeroizing::new(contents.password.clone()))
+    }
+
+    fn history_view(&mut self) -> Option<HistoryView> {
+        let session = self.session.as_mut()?;
+        let views = self.vaults.vaults(session);
+        let history = self.history.as_ref()?;
+        let readable: Vec<&Version> = history.versions.iter().filter(|v| v.peek.is_some()).collect();
+        let versions = readable
+            .iter()
+            .enumerate()
+            .filter_map(|(n, v)| {
+                let peek = v.peek.as_ref()?;
+                let contents = peek.contents.as_ref();
+                Some(VersionRow {
+                    version: v.record.version,
+                    at: v.record.at.clone(),
+                    author: self.who(v.record.actor.as_deref()),
+                    current: history.versions.first().is_some_and(|first| first.record.version == v.record.version),
+                    title: peek.title.clone(),
+                    username: contents.map(|c| c.username.clone()).unwrap_or_default(),
+                    website: contents.map(|c| c.url.clone()).unwrap_or_default(),
+                    has_password: contents.is_some_and(|c| !c.password.is_empty()),
+                    password_changed: changed_password(v, readable.get(n + 1).copied()),
+                    notes: contents.map(|c| c.notes.clone()).unwrap_or_default(),
+                })
+            })
+            .collect();
+        Some(HistoryView {
+            vault: history.vault.clone(),
+            item: history.item.clone(),
+            title: history.versions.first().and_then(|v| v.peek.as_ref()).map(|p| p.title.clone()).unwrap_or_default(),
+            versions,
+            unreadable: u32::try_from(history.versions.len() - readable.len()).unwrap_or(u32::MAX),
+            editable: views.iter().any(|v| v.id == history.vault && v.editable),
+        })
     }
 
     fn unlock(&mut self, password: &str, binding: Option<&str>, idle: Duration, clock: Arc<dyn Clock>) -> Result<Session, String> {
@@ -657,6 +839,8 @@ impl Space {
     fn lock(&mut self) {
         self.admin.stop();
         self.importer.stop();
+        self.trash = None;
+        self.history = None;
         if let Some(mut session) = self.session.take() {
             session.lock();
         }
@@ -879,6 +1063,8 @@ impl Core {
             editor: None,
             admin: Admin::default(),
             importer: Importer::default(),
+            trash: None,
+            history: None,
         })
     }
 
@@ -894,6 +1080,7 @@ impl Core {
                     Command::Lock
                         | Command::Save(_)
                         | Command::Delete(..)
+                        | Command::Recover(Recover::RestoreDeleted(..) | Recover::RestoreVersion(_))
                         | Command::Confirm(_)
                         | Command::SignOut
                         | Command::Wake
@@ -952,6 +1139,7 @@ impl Core {
                 if let Some(space) = self.space() {
                     space.touch();
                     space.selected = Some(vault);
+                    space.trash = None;
                     space.item = None;
                     space.totp = None;
                     space.shown.clear();
@@ -1023,6 +1211,7 @@ impl Core {
             },
             Command::Manage(act) => self.manage(act),
             Command::Import(act) => self.import(act),
+            Command::Recover(act) => self.recover(act),
             Command::Quick(query) => {
                 if query.is_some() {
                     for space in self.spaces.values_mut() {
@@ -1043,6 +1232,68 @@ impl Core {
                     }
                 }
             }
+        }
+    }
+
+    fn recover(&mut self, act: Recover) {
+        match act {
+            Recover::ShowDeleted => self.show_deleted(),
+            Recover::HideDeleted => {
+                if let Some(space) = self.space() {
+                    space.trash = None;
+                }
+            }
+            Recover::RestoreDeleted(vault, item) => match self.space().map(|space| space.restore_deleted(&vault, &item)) {
+                Some(Ok(title)) => {
+                    self.say(format!("Restored {title}."));
+                    self.offer_current();
+                }
+                Some(Err(e)) => self.say(e),
+                None => {}
+            },
+            Recover::OpenHistory(vault, item) => {
+                if let Some(Err(e)) = self.space().map(|space| space.open_history(vault, item)) {
+                    self.say(e);
+                }
+            }
+            Recover::CloseHistory => {
+                if let Some(space) = self.space() {
+                    space.history = None;
+                }
+            }
+            Recover::RestoreVersion(version) => match self.space().map(|space| space.restore_version(version)) {
+                Some(Ok(())) => {
+                    self.say("Restored the earlier version. It is now the current one.".into());
+                    self.offer_current();
+                }
+                Some(Err(e)) => self.say(e),
+                None => {}
+            },
+            Recover::CopyVersion(version) => match self.space().map(|space| space.version_password(version)) {
+                Some(Ok(value)) => {
+                    if let Some(listener) = &self.listener {
+                        listener.clipboard(value.to_string());
+                    }
+                }
+                Some(Err(e)) => self.say(e),
+                None => {}
+            },
+        }
+    }
+
+    fn show_deleted(&mut self) {
+        let Some(space) = self.space() else { return };
+        space.touch();
+        space.trash = Some(Trash { rows: Vec::new(), loading: true });
+        self.publish();
+        if let Some(Err(e)) = self.space().map(Space::show_deleted) {
+            self.say(e);
+        }
+    }
+
+    fn offer_current(&mut self) {
+        if let Some(tenant) = self.current.clone() {
+            self.offer_identities(&tenant);
         }
     }
 
@@ -1277,6 +1528,8 @@ impl Core {
         let quick = self.quick_view();
         let manage = self.space().and_then(Space::manage_view);
         let importing = self.space().and_then(Space::import_view);
+        let trash = self.space().and_then(Space::trash_view);
+        let history = self.space().and_then(Space::history_view);
         let changed = {
             let mut views = self.shared.views();
             let changed = views.account != account
@@ -1284,13 +1537,17 @@ impl Core {
                 || views.quick != quick
                 || views.watchtower != self.watchtower
                 || views.manage != manage
-                || views.importing != importing;
+                || views.importing != importing
+                || views.trash != trash
+                || views.history != history;
             views.account = account;
             views.screen = screen;
             views.quick = quick;
             views.watchtower = self.watchtower.clone();
             views.manage = manage;
             views.importing = importing;
+            views.trash = trash;
+            views.history = history;
             changed
         };
         if (changed || self.notify)

@@ -23,6 +23,8 @@ final class AppModel {
     var creatingVault = false
     var importing: ImportView?
     var importShown = false
+    var trash: TrashView?
+    var history: HistoryView?
     var notice: String?
     var shortcut: Shortcut
     var shortcutProblem: String?
@@ -52,6 +54,8 @@ final class AppModel {
         engine.setBreachCheck(enabled: breachCheck)
         manage = engine.manage()
         importing = engine.importing()
+        trash = engine.trash()
+        history = engine.history()
         bridge.model = self
         engine.listen(listener: bridge)
         observe()
@@ -206,6 +210,10 @@ final class AppModel {
         if self.manage != manage { self.manage = manage }
         let importing = engine.importing()
         if self.importing != importing { self.importing = importing }
+        let trash = engine.trash()
+        if self.trash != trash { self.trash = trash }
+        let history = engine.history()
+        if self.history != history { self.history = history }
         if let text = engine.takeNotice() { say(text) }
         let sets = engine.takeIdentities()
         if !sets.isEmpty { identities.received(sets) }

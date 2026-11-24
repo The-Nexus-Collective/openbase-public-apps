@@ -48,6 +48,28 @@ pub struct ItemRecord {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DeletedRecord {
+    #[serde(flatten)]
+    pub item: ItemRecord,
+    pub deleted_at: String,
+    #[serde(default)]
+    pub deleted_by: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionRecord {
+    pub version: u64,
+    pub at: String,
+    #[serde(default)]
+    pub actor: Option<String>,
+    pub key_id: String,
+    pub key_version: u64,
+    pub payload: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GrantRecord {
     pub vault: String,
     pub recipient: String,
@@ -84,6 +106,17 @@ pub struct SaveItem {
     pub item: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expected_item_version: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreItem {
+    pub vault: String,
+    pub expected_version: u64,
+    pub item: String,
+    pub key_id: String,
+    pub expected_item_version: u64,
+    pub payload: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -142,6 +175,9 @@ pub trait VaultBackend: Send + Sync {
     fn list_items(&self, vault: &str, after: Option<&str>, limit: Option<u32>) -> Result<ItemsPage>;
     fn save_item(&self, save: &SaveItem) -> Result<(VaultRecord, ItemRecord)>;
     fn delete_item(&self, vault: &str, expected_version: u64, item: &str, expected_item_version: u64) -> Result<VaultRecord>;
+    fn list_deleted(&self, vault: &str) -> Result<Vec<DeletedRecord>>;
+    fn restore_item(&self, restore: &RestoreItem) -> Result<(VaultRecord, ItemRecord)>;
+    fn item_history(&self, vault: &str, item: &str) -> Result<Vec<VersionRecord>>;
     fn create_vault(&self, create: &CreateVault) -> Result<VaultRecord>;
     fn relabel_vault(&self, vault: &str, expected_version: u64, encrypted_name: &str) -> Result<()>;
     fn grant_access(&self, grant: &GrantAccess) -> Result<()>;
@@ -191,6 +227,16 @@ struct Results<T> {
 }
 
 #[derive(Deserialize)]
+struct Deleted {
+    items: Vec<DeletedRecord>,
+}
+
+#[derive(Deserialize)]
+struct Versions {
+    versions: Vec<VersionRecord>,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PublicKey {
     public_key: String,
@@ -236,6 +282,18 @@ impl<A: Actions> VaultBackend for Server<A> {
     fn delete_item(&self, vault: &str, expected_version: u64, item: &str, expected_item_version: u64) -> Result<VaultRecord> {
         let input = json!({ "vault": vault, "expectedVersion": expected_version, "item": item, "expectedItemVersion": expected_item_version });
         parse::<Results<(VaultRecord, Value)>>(self.client.action("deleteItem", &input)?).map(|out| out.results.0)
+    }
+
+    fn list_deleted(&self, vault: &str) -> Result<Vec<DeletedRecord>> {
+        parse::<Deleted>(self.client.read("listDeletedItems", &json!({ "vault": vault }))?).map(|out| out.items)
+    }
+
+    fn restore_item(&self, restore: &RestoreItem) -> Result<(VaultRecord, ItemRecord)> {
+        parse::<Results<_>>(self.client.action("restoreItem", &input(restore)?)?).map(|out| out.results)
+    }
+
+    fn item_history(&self, vault: &str, item: &str) -> Result<Vec<VersionRecord>> {
+        parse::<Versions>(self.client.read("itemHistory", &json!({ "vault": vault, "item": item }))?).map(|out| out.versions)
     }
 
     fn create_vault(&self, create: &CreateVault) -> Result<VaultRecord> {

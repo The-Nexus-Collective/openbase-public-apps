@@ -268,7 +268,7 @@ impl<S: DeviceStore> Vaults<S> {
         }
     }
 
-    fn read(&self, key: &VaultKey, vault: &VaultRecord, record: ItemRecord) -> Result<Entry, VaultError> {
+    pub(crate) fn read(&self, key: &VaultKey, vault: &VaultRecord, record: ItemRecord) -> Result<Entry, VaultError> {
         let Ok(envelope) = serde_json::from_str::<Ciphertext>(&record.payload) else {
             return Ok(Entry::Damaged(record));
         };

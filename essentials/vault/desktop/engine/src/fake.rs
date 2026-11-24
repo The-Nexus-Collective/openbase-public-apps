@@ -6,8 +6,8 @@ use openbase_desktop::ApiError;
 use serde_json::Value;
 
 use crate::backend::{
-    CreateVault, GrantAccess, GrantRecord, ImportRow, ItemRecord, ItemsPage, NextGrant, Result, RotateItem, SaveItem, VaultBackend, VaultGrants,
-    VaultRecord, Written,
+    CreateVault, DeletedRecord, GrantAccess, GrantRecord, ImportRow, ItemRecord, ItemsPage, NextGrant, RestoreItem, Result, RotateItem, SaveItem,
+    VaultBackend, VaultGrants, VaultRecord, VersionRecord, Written,
 };
 use crate::crypto::{CIPHERTEXT_FORMAT, GRANT_FORMAT, LockedProfile};
 use crate::sealing::{MAX_BATCH, MAX_BATCH_CHARS};
@@ -19,6 +19,8 @@ pub(crate) struct State {
     pub vaults: BTreeMap<String, VaultRecord>,
     pub items: BTreeMap<String, ItemRecord>,
     pub grants: Vec<GrantRecord>,
+    pub deleted: BTreeMap<String, DeletedRecord>,
+    pub versions: BTreeMap<String, Vec<VersionRecord>>,
     pub calls: Vec<String>,
     serial: u64,
 }
@@ -121,6 +123,19 @@ impl State {
         Ok(())
     }
 
+    pub fn saved(&mut self, item: &ItemRecord) {
+        let at = format!("2026-11-24T10:{:02}:00.000Z", self.serial % 60);
+        let version = VersionRecord {
+            version: item.version,
+            at,
+            actor: Some(self.me.clone()),
+            key_id: item.key_id.clone(),
+            key_version: item.key_version,
+            payload: item.payload.clone(),
+        };
+        self.versions.entry(item.id.clone()).or_default().push(version);
+    }
+
     fn touch(&mut self, vault: &VaultRecord) -> VaultRecord {
         let mut updated = vault.clone();
         updated.version += 1;
@@ -204,6 +219,7 @@ impl VaultBackend for Fake {
         };
         let vault = state.touch(&vault);
         state.items.insert(item.id.clone(), item.clone());
+        state.saved(&item);
         Ok((vault, item))
     }
 
@@ -218,8 +234,56 @@ impl VaultBackend for Fake {
             Some(found) if found.vault == vault.id && found.version == expected_item_version => {}
             _ => return Err(conflict()),
         }
-        state.items.remove(item);
+        if let Some(mut gone) = state.items.remove(item) {
+            gone.version += 1;
+            let deleted_by = Some(state.me.clone());
+            state.deleted.insert(item.into(), DeletedRecord { item: gone, deleted_at: "2026-11-24T11:00:00.000Z".into(), deleted_by });
+        }
         Ok(state.touch(&vault))
+    }
+
+    fn list_deleted(&self, vault: &str) -> Result<Vec<DeletedRecord>> {
+        let mut state = self.state();
+        state.calls.push("listDeletedItems".into());
+        let vault = state.vault_for(vault, None)?;
+        if vault.owner != state.me && !vault.editors.iter().flatten().any(|p| *p == state.me) {
+            return Err(ApiError::Forbidden);
+        }
+        Ok(state.deleted.values().filter(|d| d.item.vault == vault.id && d.item.key_version == vault.key_version).cloned().collect())
+    }
+
+    fn restore_item(&self, restore: &RestoreItem) -> Result<(VaultRecord, ItemRecord)> {
+        let mut state = self.state();
+        state.calls.push("restoreItem".into());
+        let vault = state.vault_for(&restore.vault, Some(restore.expected_version))?;
+        state.editor(&vault)?;
+        item_envelope(&restore.payload)?;
+        let gone = match state.deleted.get(&restore.item) {
+            Some(d) if d.item.vault == vault.id && d.item.key_id == restore.key_id && d.item.version == restore.expected_item_version => {
+                d.item.clone()
+            }
+            _ => return Err(conflict()),
+        };
+        if gone.key_version != vault.key_version {
+            return Err(invalid("This item was deleted before the vault key was rotated, so it can no longer be restored"));
+        }
+        state.deleted.remove(&restore.item);
+        let item = ItemRecord { version: gone.version + 2, payload: restore.payload.clone(), ..gone };
+        let vault = state.touch(&vault);
+        state.items.insert(item.id.clone(), item.clone());
+        state.saved(&item);
+        Ok((vault, item))
+    }
+
+    fn item_history(&self, vault: &str, item: &str) -> Result<Vec<VersionRecord>> {
+        let mut state = self.state();
+        state.calls.push("itemHistory".into());
+        let vault = state.vault_for(vault, None)?;
+        let held = state.items.get(item).map(|i| i.vault.clone()).or_else(|| state.deleted.get(item).map(|d| d.item.vault.clone()));
+        if held.as_deref() != Some(vault.id.as_str()) {
+            return Err(ApiError::NotFound);
+        }
+        Ok(state.versions.get(item).map(|v| v.iter().rev().cloned().collect()).unwrap_or_default())
     }
 
     fn create_vault(&self, create: &CreateVault) -> Result<VaultRecord> {
@@ -413,6 +477,8 @@ impl VaultBackend for Fake {
                 item.key_version = key_version;
                 item.payload = row.payload.clone();
                 written.push(Written { id: item.id.clone(), version: item.version });
+                let item = item.clone();
+                state.saved(&item);
             }
         }
         Ok(written)
@@ -500,6 +566,7 @@ impl VaultBackend for Fake {
                 created_at: None,
                 updated_at: None,
             };
+            state.saved(&item);
             state.items.insert(id.clone(), item);
             written.push(Written { id, version: 1 });
         }

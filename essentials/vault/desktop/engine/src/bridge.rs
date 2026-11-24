@@ -5,7 +5,7 @@ use std::time::Duration;
 use zeroize::Zeroizing;
 
 use crate::admin::{self, Act};
-use crate::core::{self, Command, Input, Shared};
+use crate::core::{self, Command, Input, Recover, Shared};
 use crate::generator::{self, Recipe};
 use crate::importer::ImportAct;
 use crate::sealing::{VAULT_COLORS, VAULT_ICONS};
@@ -335,6 +335,48 @@ pub struct ImportView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DeletedRow {
+    pub vault: String,
+    pub vault_name: String,
+    pub id: String,
+    pub title: String,
+    pub detail: String,
+    pub deleted_at: String,
+    pub deleted_by: String,
+    pub restorable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TrashView {
+    pub rows: Vec<DeletedRow>,
+    pub loading: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct VersionRow {
+    pub version: u64,
+    pub at: String,
+    pub author: String,
+    pub current: bool,
+    pub title: String,
+    pub username: String,
+    pub website: String,
+    pub has_password: bool,
+    pub password_changed: bool,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HistoryView {
+    pub vault: String,
+    pub item: String,
+    pub title: String,
+    pub versions: Vec<VersionRow>,
+    pub unreadable: u32,
+    pub editable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CredentialIdentity {
     pub host: String,
     pub username: String,
@@ -565,6 +607,42 @@ impl Engine {
 
     pub fn abort_rotation(&self) {
         self.send(Command::Manage(Act::Abort));
+    }
+
+    pub fn trash(&self) -> Option<TrashView> {
+        self.shared.views().trash.clone()
+    }
+
+    pub fn show_deleted(&self) {
+        self.send(Command::Recover(Recover::ShowDeleted));
+    }
+
+    pub fn hide_deleted(&self) {
+        self.send(Command::Recover(Recover::HideDeleted));
+    }
+
+    pub fn restore_deleted(&self, vault: String, item: String) {
+        self.send(Command::Recover(Recover::RestoreDeleted(vault, item)));
+    }
+
+    pub fn history(&self) -> Option<HistoryView> {
+        self.shared.views().history.clone()
+    }
+
+    pub fn open_history(&self, vault: String, item: String) {
+        self.send(Command::Recover(Recover::OpenHistory(vault, item)));
+    }
+
+    pub fn close_history(&self) {
+        self.send(Command::Recover(Recover::CloseHistory));
+    }
+
+    pub fn restore_version(&self, version: u64) {
+        self.send(Command::Recover(Recover::RestoreVersion(version)));
+    }
+
+    pub fn copy_version_password(&self, version: u64) {
+        self.send(Command::Recover(Recover::CopyVersion(version)));
     }
 
     pub fn importing(&self) -> Option<ImportView> {

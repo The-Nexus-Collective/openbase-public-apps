@@ -16,6 +16,9 @@ mod fill_tests;
 mod generator;
 #[cfg(test)]
 mod generator_tests;
+mod history;
+#[cfg(test)]
+mod history_tests;
 #[cfg(feature = "e2e")]
 mod http;
 mod import;
@@ -54,14 +57,15 @@ mod watchtower_tests;
 uniffi::setup_scaffolding!();
 
 pub use crate::backend::{
-    Actions, CreateVault, GrantAccess, GrantRecord, ImportRow, ItemRecord, ItemsPage, NextGrant, RotateItem, SaveItem, Server, VaultBackend,
-    VaultGrants, VaultRecord, Written,
+    Actions, CreateVault, DeletedRecord, GrantAccess, GrantRecord, ImportRow, ItemRecord, ItemsPage, NextGrant, RestoreItem, RotateItem, SaveItem,
+    Server, VaultBackend, VaultGrants, VaultRecord, VersionRecord, Written,
 };
 pub use crate::crypto::{
     CIPHERTEXT_FORMAT, Ciphertext, Error, GRANT_FORMAT, GrantContext, Identity, ItemContext, KeyGrant, LockedProfile, MAX_ITEM_BYTES, PROFILE_FORMAT,
     VaultKey, public_key_fingerprint,
 };
 pub use crate::device::{Access, Device, DeviceStore, Grant, Scope, Slot, VaultAccess};
+pub use crate::history::{Peek, Removed, Version};
 #[cfg(feature = "e2e")]
 pub use crate::http::Http;
 pub use crate::import::{Import, Target, default_targets};

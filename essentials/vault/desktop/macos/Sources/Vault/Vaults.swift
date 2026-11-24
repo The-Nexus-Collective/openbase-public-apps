@@ -6,9 +6,15 @@ struct VaultsPane: View {
 
     var body: some View {
         let selection = Binding<String?>(
-            get: { model.watch?.tag ?? model.screen.selected },
+            get: { model.watch?.tag ?? (model.trash != nil ? RecentlyDeleted.tag : model.screen.selected) },
             set: { id in
                 guard let id else { return }
+                if id == RecentlyDeleted.tag {
+                    model.watch = nil
+                    model.engine.showDeleted()
+                    return
+                }
+                if model.trash != nil { model.engine.hideDeleted() }
                 model.watch = WatchFilter(tag: id)
                 if model.watch == nil, id != model.screen.selected { model.engine.selectVault(id: id) }
             }
@@ -22,6 +28,9 @@ struct VaultsPane: View {
                             .contextMenu { VaultMenu(row: row) }
                     }
                 }
+                Section {
+                    RecentlyDeletedSidebar()
+                }
             }
             .safeAreaInset(edge: .bottom) { NewVaultButton() }
             .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
@@ -33,6 +42,14 @@ struct VaultsPane: View {
                 ItemDetail(item: item)
             } else {
                 ContentUnavailableView("No item selected", systemImage: "key")
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { model.history != nil },
+            set: { shown in if !shown { model.engine.closeHistory() } }
+        )) {
+            if let history = model.history {
+                ItemHistorySheet(history: history)
             }
         }
         .sheet(isPresented: Binding(
@@ -89,7 +106,9 @@ struct VaultContent: View {
     }
 
     var body: some View {
-        if !searching, let watch = model.watch {
+        if !searching, let trash = model.trash {
+            DeletedList(trash: trash)
+        } else if !searching, let watch = model.watch {
             WatchtowerList(filter: watch)
         } else if !searching, let selected {
             switch selected.status {
@@ -230,6 +249,10 @@ struct ItemDetail: View {
         }
         .formStyle(.grouped)
         .toolbar {
+            ToolbarItem {
+                Button { model.engine.openHistory(vault: item.vault, item: item.id) } label: { Label("Item History", systemImage: "clock.arrow.circlepath") }
+                    .help("Item History")
+            }
             if item.editable {
                 ToolbarItemGroup {
                     Button { model.engine.editItem(vault: item.vault, item: item.id) } label: { Label("Edit", systemImage: "pencil") }
@@ -277,7 +300,7 @@ extension View {
         confirmationDialog("Delete this item?", isPresented: isPresented, titleVisibility: .visible) {
             Button("Delete item", role: .destructive, action: delete)
         } message: {
-            Text("The item is removed from this vault for everyone. This cannot be undone.")
+            Text("The item is removed from this vault for everyone and moves to Recently Deleted, where the vault's owner and editors can restore it.")
         }
     }
 }

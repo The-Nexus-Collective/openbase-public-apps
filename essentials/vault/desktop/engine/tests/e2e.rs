@@ -195,6 +195,8 @@ fn the_engine_works_against_the_vault_actions() {
     assert!(listed.iter().all(|i| i.item != created));
     assert_eq!(listed.iter().find(|i| i.item == stale).unwrap().detail, "after reload");
 
+    recovers(&world, &mut vaults, &mut session, [gone, &created, edited]);
+
     world.owner_writes("revokeAccess", json!({ "recipient": seed.me.id }));
     let report = vaults.sync(&mut session).unwrap();
     assert_eq!(outcome(&report, shared), &Err(VaultError::NoAccess(seed.shared.name.clone())));
@@ -205,6 +207,31 @@ fn the_engine_works_against_the_vault_actions() {
     assert_eq!(other.load(&mut other_session, shared), Err(VaultError::NoAccess(seed.shared.name.clone())));
     assert!(other.vaults(&mut other_session).iter().all(|v| v.id != shared));
     assert!(other.cached(&mut other_session).unwrap().iter().all(|(id, _)| id != shared));
+}
+
+fn recovers(world: &World, vaults: &mut Vaults<Memory>, session: &mut Session, [gone, created, edited]: [&str; 3]) {
+    let (seed, shared) = (&world.seed, world.seed.shared.id.as_str());
+    let removed = vaults.deleted(session, shared).unwrap();
+    let by_owner = removed.iter().find(|r| r.record.id == gone).unwrap();
+    assert_eq!(
+        (by_owner.peek.title.as_str(), by_owner.deleted_by.as_deref()),
+        (seed.shared.items[gone].title.as_str(), Some(seed.owner.id.as_str()))
+    );
+    let mine = removed.iter().find(|r| r.record.id == *created).unwrap();
+    assert_eq!(mine.peek.title, "Made on the Mac");
+    assert_eq!(vaults.restore(session, shared, &mine.record), Ok(created.to_string()));
+    assert_eq!(password(vaults, session, shared, created), "created-secret");
+    assert!(vaults.deleted(session, shared).unwrap().iter().all(|r| r.record.id != *created));
+    let (mut fresh_session, mut fresh) = world.open();
+    assert_eq!(password(&mut fresh, &mut fresh_session, shared, created), "created-secret");
+
+    let versions = vaults.versions(session, shared, edited).unwrap();
+    let authors: Vec<(u64, Option<&str>)> = versions.iter().map(|v| (v.record.version, v.record.actor.as_deref())).collect();
+    assert_eq!(authors, [(2, Some(seed.me.id.as_str())), (1, Some(seed.owner.id.as_str()))]);
+    assert_eq!(versions[1].peek.as_ref().unwrap().contents.as_ref().unwrap().password, seed.shared.items[edited].password);
+    assert_eq!(vaults.restore_version(session, shared, edited, &versions[1].record), Ok(edited.to_string()));
+    assert_eq!(password(vaults, session, shared, edited), seed.shared.items[edited].password);
+    assert_eq!(vaults.versions(session, shared, edited).unwrap().len(), 3);
 }
 
 fn made(vaults: &mut Vaults<Memory>, session: &mut Session, name: &str, members: &[(&str, Role)], count: usize) -> Made {

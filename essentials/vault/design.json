@@ -287,6 +287,18 @@
       "effect": "write",
       "description": "Owner or editor deletes an encrypted item at its expected revision; refuse during rotation."
     },
+    "listDeletedItems": {
+      "effect": "read",
+      "description": "Owner or editor reads the encrypted items deleted from a vault that can still be restored, with when and by whom; items deleted before a key rotation are left out. No decrypted secrets."
+    },
+    "restoreItem": {
+      "effect": "write",
+      "description": "Owner or editor brings back a deleted item with its contents encrypted again for its next revision, at the expected vault and item revisions; refuse during rotation and for items deleted before a key rotation."
+    },
+    "itemHistory": {
+      "effect": "read",
+      "description": "A member reads the saved encrypted versions of an item, newest first, with time and author. No decrypted secrets."
+    },
     "getProfile": {
       "effect": "read",
       "description": "Read only the caller’s encrypted profile and public key for local unlocking; never decrypt server-side."
@@ -360,7 +372,8 @@
         "revokeAccess",
         "startRotation",
         "rotateItems",
-        "finishRotation"
+        "finishRotation",
+        "restoreItem"
       ]
     },
     {
@@ -374,7 +387,8 @@
         "grantAccess",
         "startRotation",
         "rotateItems",
-        "finishRotation"
+        "finishRotation",
+        "restoreItem"
       ]
     },
     {
@@ -419,6 +433,16 @@
         "grantAccess",
         "relabelVault",
         "vaults.unique(personalOwner)"
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "A deleted item stays restorable by the vault's owner and editors: restoring encrypts it again locally for its next revision, checks revisions like any write and is refused while a revocation has frozen the vault. Items deleted, and versions saved, before a key rotation stay under the retired key, whose grants the rotation deleted; they are not offered and cannot be restored. Every member of a vault reads its items' earlier encrypted versions with time and author; restoring a version saves it as a new revision. Deleted items are kept; there is no permanent deletion.",
+      "enforcedBy": [
+        "listDeletedItems",
+        "restoreItem",
+        "itemHistory",
+        "saveItem"
       ]
     }
   ],
@@ -677,6 +701,33 @@
       "given": "The owner revoked a member of a shared vault",
       "when": "The owner revokes another member before the rotation finishes, whether or not it has started",
       "then": "It is refused; after finishRotation the next revocation is accepted"
+    },
+    {
+      "id": "S20",
+      "rule": "R9",
+      "covers": [
+        "deleteItem",
+        "listDeletedItems",
+        "restoreItem",
+        "itemHistory",
+        "listItems"
+      ],
+      "given": "An editor deleted an item of a shared vault after it was edited once",
+      "when": "A viewer or the owner lists deleted items and restores it, and a viewer reads its versions",
+      "then": "The viewer is refused; stale, foreign or plaintext restores change nothing; the owner restores it re-encrypted for its next revision, it leaves the deleted list, and every saved version opens with its own revision, newest first with its author"
+    },
+    {
+      "id": "S21",
+      "rule": "R9",
+      "expect": "refused",
+      "covers": [
+        "listDeletedItems",
+        "restoreItem",
+        "itemHistory"
+      ],
+      "given": "An item was deleted before a revocation",
+      "when": "The owner restores it while the vault is frozen, or after the key rotation finished",
+      "then": "Both are refused and the item is no longer offered; items deleted after the rotation are offered, and versions keep their key version"
     }
   ],
   "answers": {
@@ -690,7 +741,8 @@
     "access": "Items and key grants inherit member rights from the vault. The schema requires nonempty base grants, so the only base principal is app; no app-identity triggers or public actions are planned. No unconditional creator/recipient grant may survive vault revocation.",
     "implementation": "User authorized extending OpenBase.one for the full native vault. Local extension adds secureInput/foreground shell capabilities, masked native inputs, and server-only db.atomic with version checks. Cipher context uses immutable client-generated keyId identifiers because record IDs are assigned by the platform. Vaults have no item limit (target 5,000); items up to 7 KiB, including optional TOTP secrets, extra URLs, tags and labelled custom fields; up to 20 members.",
     "nativeVersions": "Use OpenBase.one’s built-in record.version for concurrency and item authenticated context. Every item write atomically advances the parent vault version with an empty patch; item live events refresh clients. No duplicated revision counters are stored.",
-    "batches": "User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption."
+    "batches": "User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption.",
+    "deletion": "Deleting an item moves it to Recently Deleted, where the vault's owner and editors restore it. The platform keeps deleted records and their history; there is no permanent deletion and no automatic purge. Restores and earlier versions work only under the vault's current key: a rotation does not re-encrypt deleted items or old versions, so the key a removed member held protects nothing that can come back."
   },
   "confirmed": true
 }

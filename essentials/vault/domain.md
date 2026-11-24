@@ -1,6 +1,6 @@
 # Domain
 
-Design version 14, status: confirmed.
+Design version 15, status: confirmed.
 
 Client-encrypted personal and shared team vaults for logins and secure notes. Each person unlocks locally with their own master password. Shared vaults have an owner, editors and viewers, explicit invitations and recipient-specific encrypted key grants. The server stores encrypted names, item contents and private keys; membership, public keys, timestamps and identifiers remain visible metadata. No plaintext secret actions for the assistant. Implementation depends on the local OpenBase.one extension for secure native entry, foreground lifecycle signals and atomic record writes. Hosted validation and real-device verification remain release requirements.
 
@@ -11,9 +11,9 @@ Client-encrypted personal and shared team vaults for logins and secure notes. Ea
 - **R2** Only the vault owner manages membership and key rotation; viewers cannot write or import items; editors cannot grant themselves membership-management powers. All writes go through actions.
   - Enforced by: grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, abortRotation, saveItem, importItems, deleteItem
 - **R3** Writes check current revisions and key versions, including races with membership changes; rejected writes change nothing.
-  - Enforced by: saveItem, importItems, deleteItem, grantAccess, changeRole, revokeAccess, startRotation, rotateItems, finishRotation
+  - Enforced by: saveItem, importItems, deleteItem, grantAccess, changeRole, revokeAccess, startRotation, rotateItems, finishRotation, restoreItem
 - **R4** Actions accept only strictly versioned encrypted envelopes, never plaintext credential fields, master passwords or unencrypted private keys. Envelope validation alone cannot prove encryption.
-  - Enforced by: setupProfile, createVault, saveItem, importItems, grantAccess, startRotation, rotateItems, finishRotation
+  - Enforced by: setupProfile, createVault, saveItem, importItems, grantAccess, startRotation, rotateItems, finishRotation, restoreItem
 - **R5** Revocation removes server access immediately and freezes item writes, imports, grants and further revocations until the owner completes a rotation. While frozen only the owner may delete an item, so an item that cannot be re-encrypted never blocks the rotation. Rotation grants the next key to exactly the remaining members, re-encrypts items in resumable batches, and finishes atomically only after every item uses the new key, then deletes old-version grants. Previously copied secrets cannot be recalled.
   - Enforced by: revokeAccess, startRotation, rotateItems, finishRotation, abortRotation, saveItem, importItems, grantAccess, deleteItem, vaults.access
 - **R6** There is one profile/public key per person and one encrypted key grant per vault/recipient/key version; a member holds two only while a rotation is pending. Setup derives identity from the caller; existing public keys cannot be silently replaced.
@@ -22,6 +22,8 @@ Client-encrypted personal and shared team vaults for logins and secure notes. Ea
   - Enforced by: profiles.access, setupProfile
 - **R8** Each person has one personal vault, created when they set up Vault; it never has other members. Every other vault may be shared. A vault's picture is encrypted with its name, and only its owner changes them.
   - Enforced by: createVault, grantAccess, relabelVault, vaults.unique(personalOwner)
+- **R9** A deleted item stays restorable by the vault's owner and editors: restoring encrypts it again locally for its next revision, checks revisions like any write and is refused while a revocation has frozen the vault. Items deleted, and versions saved, before a key rotation stay under the retired key, whose grants the rotation deleted; they are not offered and cannot be restored. Every member of a vault reads its items' earlier encrypted versions with time and author; restoring a version saves it as a new revision. Deleted items are kept; there is no permanent deletion.
+  - Enforced by: listDeletedItems, restoreItem, itemHistory, saveItem
 
 ## Further decisions
 
@@ -36,6 +38,7 @@ Client-encrypted personal and shared team vaults for logins and secure notes. Ea
 - **implementation**: User authorized extending OpenBase.one for the full native vault. Local extension adds secureInput/foreground shell capabilities, masked native inputs, and server-only db.atomic with version checks. Cipher context uses immutable client-generated keyId identifiers because record IDs are assigned by the platform. Vaults have no item limit (target 5,000); items up to 7 KiB, including optional TOTP secrets, extra URLs, tags and labelled custom fields; up to 20 members.
 - **nativeVersions**: Use OpenBase.one’s built-in record.version for concurrency and item authenticated context. Every item write atomically advances the parent vault version with an empty patch; item live events refresh clients. No duplicated revision counters are stored.
 - **batches**: User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption.
+- **deletion**: Deleting an item moves it to Recently Deleted, where the vault's owner and editors restore it. The platform keeps deleted records and their history; there is no permanent deletion and no automatic purge. Restores and earlier versions work only under the vault's current key: a rotation does not re-encrypt deleted items or old versions, so the key a removed member held protects nothing that can come back.
 
 ## Scenarios
 
@@ -173,3 +176,17 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When The owner revokes another member before the rotation finishes, whether or not it has started
 - Then It is refused; after finishRotation the next revocation is accepted
 - Covers: revokeAccess, startRotation, finishRotation
+
+### S20 (R9)
+
+- Given An editor deleted an item of a shared vault after it was edited once
+- When A viewer or the owner lists deleted items and restores it, and a viewer reads its versions
+- Then The viewer is refused; stale, foreign or plaintext restores change nothing; the owner restores it re-encrypted for its next revision, it leaves the deleted list, and every saved version opens with its own revision, newest first with its author
+- Covers: deleteItem, listDeletedItems, restoreItem, itemHistory, listItems
+
+### S21 (R9) - refused
+
+- Given An item was deleted before a revocation
+- When The owner restores it while the vault is frozen, or after the key rotation finished
+- Then Both are refused and the item is no longer offered; items deleted after the rotation are offered, and versions keep their key version
+- Covers: listDeletedItems, restoreItem, itemHistory
