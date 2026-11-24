@@ -20,7 +20,7 @@ async function pdfjsText(bytes: Uint8Array): Promise<string[]> {
 
 /** An invoice as pdf-lib writes it: the standard Helvetica, amounts right-aligned in a column. */
 async function invoice(): Promise<Uint8Array> {
-  const doc = await PDFDocument.create()
+  const doc = await PDFDocument.create({ updateMetadata: false })
   const page = doc.addPage([595, 842])
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
@@ -42,7 +42,7 @@ const CID_TEXT = 'Rechnung 12.10.2026 Betrag 900,00 € Summe'
  * one by one. The subset lacks 5 and 7.
  */
 async function officePdf(): Promise<Uint8Array> {
-  const doc = await PDFDocument.create()
+  const doc = await PDFDocument.create({ updateMetadata: false })
   const page = doc.addPage([595, 842])
   const ctx = doc.context
   const chars = [...new Set(CID_TEXT)]
