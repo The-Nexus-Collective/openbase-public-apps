@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Button, Dialog, EmptyState, Form, List, ListItem, Menu, Page, PeopleField, Properties, Property, Progress, Select, Stack, Table, TextField, useNavigate, type Tone } from '@openbase/app-sdk/ui'
+import { Badge, Button, Dialog, EmptyState, Form, List, ListItem, Menu, Page, PeopleField, Properties, Property, Progress, Select, Stack, Table, TextField, useNavigate, type ListItemProperty, type StateGroup, type Tone } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { MODULE_STATUSES, type ModuleDetail, type ModuleStatus, type ModuleSummary, type Space } from '../../shared/project'
 import { useT, type Key } from '../i18n'
@@ -8,6 +8,7 @@ import { attempt, priorityLevels } from '../project'
 
 export const STATUS_KEYS: Record<ModuleStatus, Key> = { backlog: 'backlog', planned: 'modPlanned', started: 'inProgress', paused: 'modPaused', completed: 'modCompleted', cancelled: 'cancelled' }
 const STATUS_TONES: Record<ModuleStatus, Tone> = { backlog: 'neutral', planned: 'info', started: 'info', paused: 'warning', completed: 'success', cancelled: 'neutral' }
+const STATUS_STATES: Record<ModuleStatus, StateGroup> = { backlog: 'backlog', planned: 'unstarted', started: 'started', paused: 'started', completed: 'completed', cancelled: 'cancelled' }
 
 type Draft = { id: string | null; name: string; description: string; status: ModuleStatus; lead: string; members: string[]; start: string; target: string }
 const EMPTY: Draft = { id: null, name: '', description: '', status: 'backlog', lead: '', members: [], start: '', target: '' }
@@ -82,9 +83,13 @@ export function ModulesPage({ params }: { params: Record<string, string> }) {
           <ListItem
             key={m.id}
             title={m.name}
-            subtitle={[t(STATUS_KEYS[m.status]), `${p.done}/${p.total}`, m.target ?? ''].filter(Boolean).join(' · ')}
-            person={m.lead ?? undefined}
-            people={m.members ?? undefined}
+            properties={[
+              { type: 'state', name: t('status'), state: { group: STATUS_STATES[m.status], tone: m.status === 'paused' ? 'warning' : undefined, label: t(STATUS_KEYS[m.status]) } },
+              { type: 'text', name: t('progress'), icon: 'chart', label: `${t('doneOf', { done: p.done, total: p.total })} · ${p.total ? Math.round((p.done / p.total) * 100) : 0}%` },
+              ...(m.target ? [{ type: 'date' as const, name: t('modTarget'), date: m.target }] : []),
+              ...(m.lead ? [{ type: 'people' as const, name: t('modLead'), people: [m.lead] }] : []),
+              ...(m.members?.length ? [{ type: 'people' as const, name: t('members', { n: m.members.length }), people: m.members }] : []),
+            ] satisfies ListItemProperty[]}
             onPress={() => navigate(`/modules/${m.id}`)}
           />
         ))}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, useCollection, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Banner, Button, Chart, Dialog, EmptyState, Form, Grid, List, ListItem, Menu, Page, Progress as Bar, Section, Select, Stack, Stat, Table, Text, TextField, useNavigate, type Tone } from '@openbase/app-sdk/ui'
+import { Badge, Banner, Button, Chart, Dialog, EmptyState, Form, Grid, List, ListItem, Menu, Page, Progress as Bar, Section, Select, Stack, Stat, Table, Text, TextField, useNavigate, type StateGroup, type Tone } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { CYCLE_STATUSES, type Cycle, type CycleDetail, type CycleList, type CycleStatus, type Progress, type Stage } from '../../shared/project'
 import { useT, type Key, type T } from '../i18n'
@@ -8,6 +8,8 @@ import { attempt, estimateText, stageStates, useEstimates } from '../project'
 
 const STATUS_TONES: Record<CycleStatus, Tone> = { draft: 'neutral', upcoming: 'info', active: 'success', completed: 'neutral' }
 const STATUS_KEYS: Record<CycleStatus, Key> = { draft: 'cycleDraft', upcoming: 'cycleUpcoming', active: 'cycleActive', completed: 'cycleCompleted' }
+const STATUS_STATES: Record<CycleStatus, StateGroup> = { draft: 'backlog', upcoming: 'unstarted', active: 'started', completed: 'completed' }
+const percent = (p: Progress) => (p.total ? Math.round((p.done / p.total) * 100) : 0)
 type Tab = (typeof CYCLE_STATUSES)[number] | 'archived'
 
 function dates(c: Cycle, t: T): string {
@@ -83,9 +85,11 @@ export function CyclesPage({ params }: { params: Record<string, string> }) {
             <ListItem
               key={cycle.id}
               title={cycle.name}
-              subtitle={dates(cycle, t)}
-              meta={progressText(progress, points, t)}
-              actions={<Badge tone={STATUS_TONES[status]}>{t(STATUS_KEYS[status])}</Badge>}
+              properties={[
+                { type: 'state', name: t('status'), state: { group: STATUS_STATES[status], label: t(STATUS_KEYS[status]) } },
+                { type: 'text', name: t('progress'), icon: 'chart', label: `${progressText(progress, points, t)} · ${percent(progress)}%` },
+                { type: 'text', name: t('dates'), icon: 'calendar', label: dates(cycle, t) },
+              ]}
               onPress={() => navigate(`/cycles/${cycle.id}`)}
             />
           ))}
