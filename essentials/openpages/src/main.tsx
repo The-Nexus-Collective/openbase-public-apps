@@ -16,7 +16,7 @@ mountApp({
     '/': { title: 'Pages', titles: titles('startTitle'), icon: 'document', component: StartPage, visitors: false, nav: false },
     '/all': { title: 'All pages', titles: titles('allPages'), icon: 'list', component: HomePage, visitors: false },
     '/pages/:id': { title: 'Page', titles: titles('page'), icon: 'document', component: PageView },
-    '/new/:parent': { title: 'New page', titles: titles('newPage'), icon: 'add', component: NewPage, visitors: false, nav: false },
+    '/new/:parent/:n': { title: 'New page', titles: titles('newPage'), icon: 'add', component: NewPage, visitors: false, nav: false },
     '/p/:slug': { title: 'Published page', titles: titles('publishedPage'), icon: 'globe', component: PublishedPage, nav: false },
     '/published': { title: 'Pages on the web', titles: titles('managePublished'), icon: 'globe', component: PublishedAdminPage, visitors: false, nav: false },
     '/rows/:id': { title: 'Page', titles: titles('page'), icon: 'document', component: RowOpening, nav: false },

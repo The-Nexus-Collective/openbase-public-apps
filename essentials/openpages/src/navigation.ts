@@ -107,7 +107,7 @@ export function useNavigation(): AppNavigation | null {
       ? [{ id: 'favorites', title: t.favorites, collapsible: true, items: favorites.map((p) => ({ title: label(p), path: `/pages/${p.id}`, icon: p.icon ? undefined : 'star' })) }]
       : []),
     { id: 'spaces', title: t.spaces, collapsible: true, movable: true, items: items(spaces, true) },
-    ...(tree.own ? [{ id: 'private', title: t.privateSpace, collapsible: true, movable: true, items: items(own), add: { title: t.newPage, path: `/new/${tree.own}` } }] : []),
+    ...(tree.own ? [{ id: 'private', title: t.privateSpace, collapsible: true, movable: true, items: items(own), add: { title: t.newPage, path: `/new/${tree.own}/${added}` } }] : []),
     ...(shared.length ? [{ id: 'shared', title: t.sharedWithMe, collapsible: true, items: items(shared) }] : []),
   ]
   return { sections, items: [{ title: t.updates, path: '/updates', icon: 'bell' }, { title: t.deletedPages, path: '/deleted', icon: 'trash' }], page: '/' }
@@ -122,15 +122,21 @@ async function attempt(call: () => Promise<unknown>, done?: string): Promise<voi
   }
 }
 
-export async function addInside(parent: string, replace = false): Promise<void> {
+let added = 0
+
+export async function addInside(parent: string, replace = false): Promise<boolean> {
   const { calls, t, navigate } = nav
-  if (!calls || !t) return
+  if (!calls || !t) return false
+  let ok = false
   await attempt(async () => {
     const made = (await calls.createPage({ parent, title: t.untitled })) as { id: string }
+    ok = true
+    added += 1
     madeNow.add(made.id)
     if (nav.web.has(parent)) void notify({ message: t.webPlaceNew, tone: 'warning' })
     navigate?.(`/pages/${made.id}`, { replace })
   })
+  return ok
 }
 
 function moved(e: Extract<NavigationEvent, { type: 'move' }>): void {

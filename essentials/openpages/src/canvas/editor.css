@@ -87,6 +87,7 @@
 }
 
 .page-head-body {
+  box-sizing: border-box;
   max-width: var(--page-width);
   margin: 0 auto;
   padding: 48px 54px 4px;

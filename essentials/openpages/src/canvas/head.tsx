@@ -59,7 +59,8 @@ function useFileUrl(id: string | null, files: FileRef[], readFile: Props['readFi
 
 function Title({ head, emit, onEnter }: Pick<Props, 'head' | 'emit' | 'onEnter'>) {
   const words = useWords()
-  const [value, setValue] = useState(head.title)
+  const shown = (title: string) => (title === words.untitled ? '' : title)
+  const [value, setValue] = useState(shown(head.title))
   const focused = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
@@ -67,7 +68,7 @@ function Title({ head, emit, onEnter }: Pick<Props, 'head' | 'emit' | 'onEnter'>
 
   useEffect(() => {
     if (!focused.current) {
-      setValue(head.title)
+      setValue(shown(head.title))
       sent.current = head.title
     }
   }, [head.title])
