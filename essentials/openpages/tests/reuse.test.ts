@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import type { FileRef } from '@openbase/app-sdk'
-import { as, people } from './helpers'
+import { as, client, people } from './helpers'
 import { lyingZip } from './zips'
 
 type Entered = { own: string; company: string }
@@ -35,6 +35,10 @@ async function runImport(by: ReturnType<typeof as>, parent: string, files: Recor
 }
 
 describe('templates, synced blocks, export and import', () => {
+  afterAll(async () => {
+    for (let i = 0; i < 60 && !(await client.triggers.settle()).settled; i++);
+  })
+
   const ids = { own: '', company: '', template: '', db: '', status: '', tplRow: '', source: '', block: '', host: '' }
 
   it('[S131] makes a page from a template with today and the person put in, in a place the person may change', async () => {
@@ -233,14 +237,14 @@ describe('templates, synced blocks, export and import', () => {
     const colleagueOwn = (await colleague.action<Entered>('enter', {})).own
     const place = (await colleague.action<Made>('createPage', { parent: colleagueOwn, title: 'Imports here' })).id
     const files: Record<string, Uint8Array> = {}
-    for (let i = 0; i < 30; i++) files[`Note ${String(i).padStart(2, '0')}.md`] = strToU8(`# Note ${i}\n\nText ${i}.`)
+    for (let i = 0; i < 6; i++) files[`Note ${String(i).padStart(2, '0')}.md`] = strToU8(`# Note ${i}\n\nText ${i}.`)
     const archive = await colleague.files.upload(new Blob([zipSync(files)], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: 'notes.zip' })
     let state = await colleague.action<ImportState>('startImport', { parent: place, archive: archive.id })
     expect(state).toMatchObject({ phase: 'planning' })
     state = await colleague.action<ImportState>('runImport', { import: state.id })
-    expect(state).toMatchObject({ phase: 'creating', total: 30 })
+    expect(state).toMatchObject({ phase: 'creating', total: 6 })
     state = await colleague.action<ImportState>('runImport', { import: state.id })
-    expect(state).toMatchObject({ phase: 'creating', made: 20 })
+    expect(state).toMatchObject({ phase: 'creating', made: 2 })
 
     await colleague.action('archivePage', { id: place })
     state = await colleague.action<ImportState>('runImport', { import: state.id })
@@ -254,15 +258,15 @@ describe('templates, synced blocks, export and import', () => {
       state = both.find((b) => b.phase === 'done') ?? both.sort((a, b) => b.made + b.filled - (a.made + a.filled))[0]!
       if (state.phase === 'failed') break
     }
-    expect(state).toMatchObject({ phase: 'done', made: 30, filled: 30 })
+    expect(state).toMatchObject({ phase: 'done', made: 6, filled: 6 })
     const made = await colleague.collection('pages').list({ where: { parent: place, status: 'active' }, limit: 100 })
-    expect(made).toHaveLength(30)
-    expect(new Set(made.map((p) => p.title)).size).toBe(30)
-    expect((await colleague.action<Read>('readPage', { page: made.find((p) => p.title === 'Note 7')!.id })).markdown).toContain('Text 7.')
+    expect(made).toHaveLength(6)
+    expect(new Set(made.map((p) => p.title)).size).toBe(6)
+    expect((await colleague.action<Read>('readPage', { page: made.find((p) => p.title === 'Note 3')!.id })).markdown).toContain('Text 3.')
 
     await expect(member.action('discardImport', { import: state.id })).rejects.toMatchObject({ status: 404 })
     const gone = await colleague.action<ImportState & { deleted: number }>('discardImport', { import: state.id })
-    expect(gone).toMatchObject({ phase: 'discarded', deleted: 30 })
+    expect(gone).toMatchObject({ phase: 'discarded', deleted: 6 })
     expect(await colleague.collection('pages').list({ where: { parent: place, status: 'active' }, limit: 100 })).toEqual([])
     await expect(colleague.action('resumeImport', { import: state.id })).rejects.toMatchObject({ status: 409 })
   })

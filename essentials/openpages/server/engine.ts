@@ -276,9 +276,11 @@ const MOVE_MAX = 500
 const STEP_MS = 40_000
 const STEP_WRITES = 150
 
+export const sized = (ctx: Ctx, size: number, inTests: number): number => (ctx.env.startsWith('test-') ? inTests : size)
+
 export type Step = { left: number; until: number }
 
-export const stepBudget = (writes = STEP_WRITES): Step => ({ left: writes, until: Date.now() + STEP_MS })
+export const stepBudget = (ctx: Ctx): Step => ({ left: sized(ctx, STEP_WRITES, 12), until: Date.now() + STEP_MS })
 
 export function spend(step: Step): boolean {
   step.left -= 1
@@ -362,7 +364,7 @@ async function restoreBelow(ctx: Ctx, root: string, page: string, revision: Revi
   }
 }
 
-export async function cascade(ctx: Ctx, work: Cascade, step: Step = stepBudget()): Promise<boolean> {
+export async function cascade(ctx: Ctx, work: Cascade, step: Step = stepBudget(ctx)): Promise<boolean> {
   const done = work.op === 'trash' ? await trashBelow(ctx, work.root, work.revision, step) : await restoreBelow(ctx, work.root, work.page, work.revision, step)
   if (!done) await continueLater(ctx, `cascade:${work.root}`, { cascade: work })
   return done

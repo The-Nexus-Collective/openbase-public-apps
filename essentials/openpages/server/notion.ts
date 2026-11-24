@@ -1,7 +1,7 @@
 import type { FileRef } from '@openbase/app-sdk'
 import { ARCHIVE_LIMITS, BadArchive, entriesOf, inflate, INVISIBLE, parseCsv, textOf, type Budget, type Entry, type Limits } from './archive'
 import { addProperty, addRow, createDatabase, databaseById } from './database'
-import { archivePage, editPage, isConflict, pageById, refused, type Ctx, type PageState } from './engine'
+import { archivePage, editPage, isConflict, pageById, refused, sized, type Ctx, type PageState } from './engine'
 import type { DatabaseProperty, PropertyType } from '../openbase.app'
 import { newPage } from './tree'
 import { bodyFits, fitBody, sha256 } from './wiki'
@@ -308,7 +308,7 @@ export async function createStep(ctx: Ctx, record: ImportRecord, plan: Plan): Pr
   let count = 0
   for (const item of plan.items) {
     if (claims.get(item.key)?.page) continue
-    if (count === CREATE_BATCH) return { made: [...claims.values()].filter((c) => c.page).length, done: false }
+    if (count === sized(ctx, CREATE_BATCH, 2)) return { made: [...claims.values()].filter((c) => c.page).length, done: false }
     const parent = item.parent ? claims.get(item.parent)?.page : record.parent
     if (!parent) continue
     const held = claims.get(item.key) ?? (await claim(ctx, record, item.key, !item.md))
@@ -404,7 +404,7 @@ export async function fillStep(ctx: Ctx, record: ImportRecord, plan: Plan, budge
   for (const item of plan.items) {
     const at = claims.get(item.key)
     if (!at?.page || at.filled || !item.md) continue
-    if (count === FILL_BATCH) return { filled: filledCount(), done: false }
+    if (count === sized(ctx, FILL_BATCH, 2)) return { filled: filledCount(), done: false }
     archive ??= await readArchive(ctx, record.archive!)
     const page = await pageById(ctx, at.page)
     if (page && page.status === 'active') {

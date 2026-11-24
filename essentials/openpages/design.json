@@ -3111,7 +3111,7 @@
         "setCell"
       ],
       "expect": "allowed",
-      "given": "a database with 310 rows, more than one action takes",
+      "given": "a database with more rows than one step writes (30 in tests, where a step writes 12)",
       "when": "it is deleted and restored",
       "then": "its views show no rows at once, values cannot be written, and all rows go and come back once the steps are done"
     },
@@ -3459,9 +3459,9 @@
         "discardImport"
       ],
       "expect": "allowed",
-      "given": "an import of thirty pages whose place is deleted after its first step",
+      "given": "an import of six pages whose place is deleted after its first step (two pages a step in tests)",
       "when": "the step stops, the place comes back and the import goes on with two steps running at the same time each round, and then its pages are deleted",
-      "then": "it stopped as one that can go on, each page is made once with its text, and deleting takes all thirty; someone else cannot delete it and a deleted import does not go on"
+      "then": "it stopped as one that can go on, each page is made once with its text, and deleting takes all six; someone else cannot delete it and a deleted import does not go on"
     },
     {
       "id": "S139",
@@ -3475,7 +3475,7 @@
         "tree"
       ],
       "expect": "allowed",
-      "given": "a database with 170 rows holding a text value and a select option, and a page with 160 pages inside",
+      "given": "a database with 30 rows holding a text value and a select option, and a page with 30 pages inside (more than one step of 12 in tests)",
       "when": "the option is removed, the text property deleted and a new text property added, and the page deleted and restored, before the steps are done",
       "then": "the removed option reads as empty, the new property shows no old value, the pages inside leave the tree at once, and all comes back after restoring"
     }

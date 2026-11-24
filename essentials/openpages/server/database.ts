@@ -174,7 +174,7 @@ async function dropOptions(ctx: Ctx, database: string, prop: DatabaseProperty, g
   return true
 }
 
-export async function continueClearing(ctx: Ctx, work: Clearing, step: Step = stepBudget()): Promise<boolean> {
+export async function continueClearing(ctx: Ctx, work: Clearing, step: Step = stepBudget(ctx)): Promise<boolean> {
   const db = await ctx.db.collection('pages').get(work.database)
   if (!db || db.kind !== 'database') return true
   const schema = schemaOf(db)
@@ -201,13 +201,13 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
   for (let i = 0; i < SCHEMA_TRIES; i++) {
     const { page, schema } = await changeableDatabase(ctx, input.database)
     const pending = (schema.clearing ?? []).filter((s) => slotOf(input.type).test(s))
-    if (pending.length && !(await finishClearing(ctx, page.id, pending, stepBudget()))) await continueLater(ctx, `clear:${page.id}`, { clearing: { database: page.id } })
+    if (pending.length && !(await finishClearing(ctx, page.id, pending, stepBudget(ctx)))) await continueLater(ctx, `clear:${page.id}`, { clearing: { database: page.id } })
     const { schema: now } = await changeableDatabase(ctx, page.id)
     if (now.properties.length >= PROPERTIES_MAX) throw refused('too_many_properties', `A database has at most ${PROPERTIES_MAX} properties`)
     const slot = freeSlot(now, input.type)
     if (!slot) throw refused('no_free_slot', (now.clearing ?? []).some((s) => slotOf(input.type).test(s)) ? 'A deleted property of this type is still being emptied; try again in a moment' : `A database has at most ${SLOTS[input.type]} properties of this type`)
     if (now.properties.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) throw refused('name_taken', 'Another property has this name')
-    if (!(await clearSlot(ctx, page.id, slot, stepBudget()))) throw refused('busy', 'The property slot is still being emptied; try again in a moment')
+    if (!(await clearSlot(ctx, page.id, slot, stepBudget(ctx)))) throw refused('busy', 'The property slot is still being emptied; try again in a moment')
     const made = await withSchema(ctx, page.id, ({ schema }) => {
       if (schema.properties.some((p) => p.slot === slot) || (schema.clearing ?? []).includes(slot)) return { schema, result: null }
       if (schema.properties.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) throw refused('name_taken', 'Another property has this name')

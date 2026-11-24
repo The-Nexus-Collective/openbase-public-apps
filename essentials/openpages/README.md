@@ -153,7 +153,9 @@ platform allows whoever may change the page.
   database shows no rows and takes no values, pages below a deleted page stay
   out of the tree (search can still list them until their step comes), values
   of a removed option read as empty, and a deleted property's slot waits until
-  it is empty.
+  it is empty. In test environments (`test-…`) a step writes 12 and an import
+  step makes or fills 2 pages, so the tests cross step boundaries with little
+  data.
 - The access flags are always stored as `true` or `false`, never left empty.
 
 ### Databases
