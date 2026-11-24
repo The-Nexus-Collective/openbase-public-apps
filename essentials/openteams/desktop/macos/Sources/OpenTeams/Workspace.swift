@@ -18,6 +18,25 @@ struct WorkspacePane: View {
                 SidebarPane(sheet: $sheet)
             }
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
+            .modifier(TitleBarEdge())
+            // Back and forward walk the sidebar's places, so they sit over the sidebar, at its
+            // right edge where the system can put them (macOS 26), else after the sidebar button.
+            .toolbar {
+                if #available(macOS 26, *) {
+                    ToolbarSpacer(.flexible)
+                }
+                ToolbarItem(placement: .automatic) {
+                    ControlGroup {
+                        Button { model.engine.goBack() } label: { Label(L("Back"), systemImage: "chevron.left") }
+                            .help(L("Back"))
+                            .disabled(!model.sidebar.canGoBack)
+                        Button { model.engine.goForward() } label: { Label(L("Forward"), systemImage: "chevron.right") }
+                            .help(L("Forward"))
+                            .disabled(!model.sidebar.canGoForward)
+                    }
+                    .controlGroupStyle(.navigation)
+                }
+            }
         } detail: {
             Group {
                 switch model.assistant.place {
@@ -27,6 +46,7 @@ struct WorkspacePane: View {
                 }
             }
             .animation(.easeOut(duration: 0.16), value: model.assistantInMain)
+            .modifier(TitleBarEdge())
             .inspector(isPresented: $model.sideOpen) {
                 Group {
                     if model.profileOpen, let profile = model.profile {
@@ -37,23 +57,16 @@ struct WorkspacePane: View {
                         ThreadPane()
                     }
                 }
+                .modifier(TitleBarEdge())
                 .inspectorColumnWidth(min: 320, ideal: 400, max: 640)
             }
         }
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                ControlGroup {
-                    Button { model.engine.goBack() } label: { Label(L("Back"), systemImage: "chevron.left") }
-                        .help(L("Back"))
-                        .disabled(!model.sidebar.canGoBack)
-                    Button { model.engine.goForward() } label: { Label(L("Forward"), systemImage: "chevron.right") }
-                        .help(L("Forward"))
-                        .disabled(!model.sidebar.canGoForward)
-                }
-                .controlGroupStyle(.navigation)
-            }
             ToolbarItem(placement: .principal) { SearchField() }
         }
+        // No bar of its own: each column's ground runs up under the title bar, so the search sits
+        // on the conversation's page and the arrows on the sidebar.
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .sheet(isPresented: $model.shortcuts) { ShortcutsSheet() }
         .sheet(item: $sheet) { sheet in
             switch sheet {
@@ -483,8 +496,12 @@ struct SearchField: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(L("Search (⌘F)"), text: $query)
+            // The field sits on the page now, not on a grey bar, where the field's own prompt is too faint.
+            TextField(L("Search (⌘F)"), text: $query, prompt: Text(""))
                 .textFieldStyle(.plain)
+                .background(alignment: .leading) {
+                    if query.isEmpty { Text(L("Search (⌘F)")).foregroundStyle(.secondary).allowsHitTesting(false) }
+                }
                 .focused($focused)
                 .onSubmit { run() }
             if !query.isEmpty {
@@ -496,7 +513,7 @@ struct SearchField: View {
         .padding(.horizontal, 8)
         .frame(minWidth: 240, idealWidth: 380, maxWidth: 420)
         .frame(height: 26)
-        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 7))
+        .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 7))
         .onChange(of: query) { _, _ in
             Task {
                 let asked = query

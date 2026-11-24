@@ -118,3 +118,31 @@ struct HidesToolbarTitle: ViewModifier {
         }
     }
 }
+
+/// A bar over the top of a message list, part of the title bar above it: the same ground, no line.
+/// Messages scroll on under it and fade out at its edge, so the edge shows only while there is
+/// something under it.
+struct TopBar<Bar: View>: ViewModifier {
+    @ViewBuilder let bar: () -> Bar
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .top, spacing: 0) {
+            bar()
+                .background(.page)
+                .overlay(alignment: .bottom) {
+                    LinearGradient(colors: [.page, .page.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 16)
+                        .offset(y: 16)
+                        .allowsHitTesting(false)
+                }
+        }
+    }
+}
+
+/// The line under the title bar, drawn by each column at its top: the bar has no ground of its own,
+/// so it has no line of its own either.
+struct TitleBarEdge: ViewModifier {
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .top) { Divider() }
+    }
+}

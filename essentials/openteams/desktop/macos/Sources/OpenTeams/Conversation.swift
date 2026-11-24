@@ -9,12 +9,11 @@ struct ConversationPane: View {
         Group {
             if let conv = model.conversation {
                 VStack(spacing: 0) {
-                    ConversationHeader(conv: conv, title: title(conv), peopleShown: $peopleShown)
-                    Divider()
                     // Another conversation takes the place at once: two lists fading over each
                     // other, each at its own place, read as the messages jumping.
                     MessageList(conv: conv, thread: false)
                         .id(conv.channel)
+                        .modifier(TopBar { ConversationHeader(conv: conv, title: title(conv), peopleShown: $peopleShown) })
                     if conv.member {
                         Composer(thread: false, placeholder: conv.placeholder, channel: conv.channel, typing: conv.typing, lastMine: conv.lastMine, attachments: conv.attachments, commands: conv.commands)
                     } else {
@@ -411,20 +410,21 @@ struct ThreadPane: View {
     var body: some View {
         if let thread = model.thread {
             VStack(spacing: 0) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(L("Thread")).font(.headline)
-                        Text(thread.topic).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button { model.engine.closeThread() } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.borderless)
-                        .help(L("Close thread (Esc)"))
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                Divider()
                 MessageList(conv: thread, thread: true)
+                    .modifier(TopBar {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(L("Thread")).font(.headline)
+                                Text(thread.topic).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button { model.engine.closeThread() } label: { Image(systemName: "xmark") }
+                                .buttonStyle(.borderless)
+                                .help(L("Close thread (Esc)"))
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                    })
                 Composer(thread: true, placeholder: thread.placeholder, channel: thread.channel, typing: thread.typing, lastMine: thread.lastMine, attachments: thread.attachments, commands: thread.commands)
             }
             .background(.page)
