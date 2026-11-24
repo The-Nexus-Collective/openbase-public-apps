@@ -35,7 +35,7 @@ import {
   type PageView,
   type TimelineRow,
 } from '@openbase/app-sdk/ui'
-import app, { type DatabaseProperty, type PropertyType, type ViewFilter, type ViewLayout } from '../../openbase.app'
+import app, { type DatabaseProperty, type PropertyType, type SelectChoice, type ViewFilter, type ViewLayout } from '../../openbase.app'
 import type { QueryViewResult, RowResult, TreeResult } from '../../server/index'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
@@ -296,6 +296,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const [moved, setMoved] = useState<{ view: string; layout: ViewLayout } | null>(null)
   const [naming, setNaming] = useState<{ type: ViewKind; name: string } | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
+  const [editing, setEditing] = useState<{ id: string; name: string; options: SelectChoice[]; added: string } | null>(null)
 
   const data = query.data
   const tabsKey = data ? `${data.view.id}|${data.views.map((v) => `${v.id}:${v.name}:${v.type}`).join(',')}` : ''
@@ -363,7 +364,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   ]
   const columnMenu = (p: DatabaseProperty): MenuEntry[] =>
     writable
-      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...sortEntries, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
+      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(p.type === 'select' || p.type === 'multi' ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...sortEntries, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
       : sortEntries
   const placed = [{ key: 'title', label: t.title, sortable: true, menu: sortEntries } as TableColumn, ...shown.map((p) => ({ ...column(p, writable), menu: columnMenu(p) }))]
   const onColumnMenu = ({ key, id }: { key: string; id: string }) => {
@@ -371,9 +372,18 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     const p = properties.find((x) => x.id === key)
     if (!p) return
     if (id === 'rename') setRenaming({ id: p.id, name: p.name })
+    if (id === 'options') setEditing({ id: p.id, name: p.name, options: (p.options ?? []).map((o) => ({ ...o })), added: '' })
     if (id === 'hide') changeView({ shown: shown.map((x) => x.id).filter((x) => x !== p.id) })
     if (id === 'delete') void act(() => deleteProperty.run({ database, property: p.id }), t.propertyDeleted)
   }
+  const saveOptions = async () => {
+    if (!editing || renameProperty.loading) return
+    const extra = editing.added.trim() ? [{ label: editing.added.trim(), color: COLORS[editing.options.length % COLORS.length] }] : []
+    await act(() => renameProperty.run({ database, property: editing.id, options: [...editing.options.filter((o) => o.label.trim()), ...extra] }))
+    setEditing(null)
+  }
+  const setOption = (i: number, patch: Partial<SelectChoice>) => editing && setEditing({ ...editing, options: editing.options.map((o, j) => (j === i ? { ...o, ...patch } : o)) })
+  const colorOptions = COLORS.map((c) => ({ value: c, label: t[`color_${c}` as keyof Strings] as string, color: COLOR_HEX[c] }))
   const saveRename = async () => {
     const name = renaming?.name.trim()
     if (!renaming || !name || renameProperty.loading) return
@@ -801,6 +811,36 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       >
         <Form onSubmit={() => void saveView()}>
           <TextField label={t.viewName} value={naming?.name ?? ''} autoFocus onChange={(name) => naming && setNaming({ ...naming, name })} />
+        </Form>
+      </Dialog>
+
+      <Dialog
+        open={editing !== null}
+        title={editing ? fill(t.optionsOf, { name: editing.name }) : ''}
+        onClose={() => setEditing(null)}
+        actions={
+          <>
+            <Button onPress={() => setEditing(null)}>{t.cancel}</Button>
+            <Button variant="primary" loading={renameProperty.loading} onPress={() => void saveOptions()}>
+              {t.save}
+            </Button>
+          </>
+        }
+      >
+        <Form onSubmit={() => void saveOptions()}>
+          <Stack gap="sm">
+            {(editing?.options ?? []).map((o, i) => (
+              <Stack key={o.id} direction="horizontal" gap="xs" align="end">
+                <Stack grow>
+                  <TextField label={i === 0 ? t.optionName : undefined} value={o.label} onChange={(label) => setOption(i, { label })} />
+                </Stack>
+                <Select label={i === 0 ? t.optionColor : undefined} value={o.color ?? 'gray'} options={colorOptions} onChange={(color) => setOption(i, { color })} />
+                <Button variant="ghost" icon="trash" label={fill(t.removeOption, { name: o.label })} onPress={() => editing && setEditing({ ...editing, options: editing.options.filter((_, j) => j !== i) })} />
+              </Stack>
+            ))}
+            <TextField label={t.addOption} value={editing?.added ?? ''} onChange={(added) => editing && setEditing({ ...editing, added })} />
+            {editing && (properties.find((p) => p.id === editing.id)?.options ?? []).some((o) => !editing.options.some((k) => k.id === o.id)) ? <Text tone="muted">{t.removedOptionsCleared}</Text> : null}
+          </Stack>
         </Form>
       </Dialog>
 
