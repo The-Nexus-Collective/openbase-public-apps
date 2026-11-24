@@ -10,6 +10,8 @@ final class AppModel {
     let engine: Engine
     let biometrics: Bool
     private let bridge = Bridge()
+    private let identities = CredentialIdentities()
+    @ObservationIgnored private var workspaceIds: Set<String>?
 
     var account: AccountView
     var screen: ScreenView
@@ -32,9 +34,7 @@ final class AppModel {
 
     init() {
         Preferences.register()
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        let dir = support.appendingPathComponent("Vault", isDirectory: true)
+        let dir = AutoFillSetup.dataDirectory()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let origin = ProcessInfo.processInfo.environment["OPENBASE_ORIGIN"]
         engine = Engine(config: Config(dataDir: dir.path, accessGroup: Self.accessGroup, origin: origin))
@@ -58,10 +58,31 @@ final class AppModel {
     }
 
     private static var accessGroup: String? {
-        guard let task = SecTaskCreateFromSelf(nil),
-              let groups = SecTaskCopyValueForEntitlement(task, "keychain-access-groups" as CFString, nil) as? [String]
-        else { return nil }
-        return groups.first
+        AutoFillSetup.entitlement("keychain-access-groups")?.first
+    }
+
+    func fillPasswordsChanged(_ on: Bool) {
+        if on {
+            say("Vault suggests your logins in Safari and apps after you next unlock.")
+        } else {
+            identities.clear()
+        }
+    }
+
+    private func accountChanged() {
+        switch account.phase {
+        case .signedOut:
+            workspaceIds = nil
+            identities.clear()
+        case .ready:
+            let ids = Set(account.workspaces.map(\.id))
+            if workspaceIds != ids {
+                workspaceIds = ids
+                identities.keep(only: ids)
+            }
+        case .starting, .signingIn:
+            break
+        }
     }
 
     func toggleQuickAccess() {
@@ -133,7 +154,10 @@ final class AppModel {
 
     func refresh() {
         let account = engine.account()
-        if self.account != account { self.account = account }
+        if self.account != account {
+            self.account = account
+            accountChanged()
+        }
         let screen = engine.screen()
         if self.screen != screen { self.screen = screen }
         let quick = engine.quick()
@@ -145,6 +169,8 @@ final class AppModel {
         let importing = engine.importing()
         if self.importing != importing { self.importing = importing }
         if let text = engine.takeNotice() { say(text) }
+        let sets = engine.takeIdentities()
+        if !sets.isEmpty { identities.received(sets) }
         prefillPending()
     }
 
@@ -178,7 +204,10 @@ final class AppModel {
         workspace.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main, using: lock)
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsLocked"), object: nil, queue: .main, using: sleep)
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.engine.wake() }
+            MainActor.assumeIsolated {
+                self?.engine.wake()
+                self?.identities.resume()
+            }
         }
     }
 }

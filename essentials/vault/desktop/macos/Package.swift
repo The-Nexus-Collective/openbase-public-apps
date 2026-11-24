@@ -21,6 +21,7 @@ let package = Package(
                 .linkedFramework("SystemConfiguration"),
                 .linkedFramework("CoreFoundation"),
                 .linkedFramework("LocalAuthentication"),
+                .linkedFramework("AuthenticationServices"),
             ]
         ),
     ]

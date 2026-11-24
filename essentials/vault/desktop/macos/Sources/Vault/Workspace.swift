@@ -5,6 +5,7 @@ private let tileColors: [UInt32] = [0x2F6FED, 0x7A4DE0, 0x1E9E74, 0xD9822B, 0xC2
 struct WorkspacePane: View {
     @Environment(AppModel.self) private var model
     @State private var offerTouchId = false
+    @State private var offerAutoFill = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -31,18 +32,45 @@ struct WorkspacePane: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .onChange(of: model.screen.state) { _, state in
-            guard state == .unlocked, model.biometrics, model.screen.touchId, !model.screen.quickUnlock,
-                  let workspace = model.account.current else { return }
+            guard state == .unlocked else { return }
+            guard model.biometrics, model.screen.touchId, !model.screen.quickUnlock, let workspace = model.account.current else {
+                hintAutoFill()
+                return
+            }
             let key = "touchIdOffered.\(workspace)"
-            guard !UserDefaults.standard.bool(forKey: key) else { return }
+            guard !UserDefaults.standard.bool(forKey: key) else {
+                hintAutoFill()
+                return
+            }
             UserDefaults.standard.set(true, forKey: key)
             offerTouchId = true
         }
         .alert("Unlock with Touch ID?", isPresented: $offerTouchId) {
-            Button("Use Touch ID") { model.engine.setQuickUnlock(enabled: true) }
-            Button("Not Now", role: .cancel) {}
+            Button("Use Touch ID") {
+                model.engine.setQuickUnlock(enabled: true)
+                hintAutoFill()
+            }
+            Button("Not Now", role: .cancel) { hintAutoFill() }
         } message: {
             Text("Unlock \(model.workspaceName) with your fingerprint instead of your master password. You can change this later in your account menu.")
+        }
+        .alert("Fill passwords with Vault?", isPresented: $offerAutoFill) {
+            Button("Turn On…") { AutoFillSetup.turnOn() }
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text("Turn on Vault in System Settings › General › AutoFill & Passwords to fill your logins and one-time codes in Safari and apps. You can find this later in Vault's Settings.")
+        }
+    }
+}
+
+extension WorkspacePane {
+    fileprivate func hintAutoFill() {
+        guard AutoFillSetup.available, Preferences.fillsPasswords, !UserDefaults.standard.bool(forKey: Preferences.autoFillHint) else { return }
+        Task { @MainActor in
+            guard !(await AutoFillSetup.enabled()) else { return }
+            UserDefaults.standard.set(true, forKey: Preferences.autoFillHint)
+            try? await Task.sleep(for: .milliseconds(400))
+            offerAutoFill = true
         }
     }
 }

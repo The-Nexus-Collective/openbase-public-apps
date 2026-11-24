@@ -8,6 +8,8 @@ enum Preferences {
     static let lockOnSleep = "lockOnSleep"
     static let clipboard = "clipboardSeconds"
     static let shortcut = "quickAccessShortcut"
+    static let fillPasswords = "fillPasswords"
+    static let autoFillHint = "autoFillHintShown"
 
     static let autoLockChoices: [(Int, String)] = [
         (60, "1 minute"), (5 * 60, "5 minutes"), (10 * 60, "10 minutes"),
@@ -18,7 +20,7 @@ enum Preferences {
     ]
 
     static func register() {
-        UserDefaults.standard.register(defaults: [autoLock: 5 * 60, lockOnSleep: true, clipboard: 90])
+        UserDefaults.standard.register(defaults: [autoLock: 5 * 60, lockOnSleep: true, clipboard: 90, fillPasswords: true])
     }
 
     static var autoLockSeconds: Int {
@@ -29,6 +31,8 @@ enum Preferences {
     static var clipboardSeconds: Int { UserDefaults.standard.integer(forKey: clipboard) }
 
     static var locksOnSleep: Bool { UserDefaults.standard.bool(forKey: lockOnSleep) }
+
+    static var fillsPasswords: Bool { UserDefaults.standard.bool(forKey: fillPasswords) }
 }
 
 struct Shortcut: Codable, Equatable {
@@ -104,6 +108,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.autoLock) private var autoLock = 5 * 60
     @AppStorage(Preferences.lockOnSleep) private var lockOnSleep = true
     @AppStorage(Preferences.clipboard) private var clipboard = 90
+    @AppStorage(Preferences.fillPasswords) private var fillPasswords = true
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginProblem: String?
 
@@ -118,6 +123,15 @@ struct SettingsView: View {
                     ForEach(Preferences.clipboardChoices, id: \.0) { Text($0.1).tag($0.0) }
                 }
                 touchId
+            }
+            if AutoFillSetup.available {
+                Section("AutoFill") {
+                    Toggle(isOn: $fillPasswords) {
+                        Text("Fill passwords in Safari and apps")
+                        Text("macOS learns the websites and usernames of your logins, never their passwords or codes.")
+                    }
+                    Button("Open AutoFill Settings…") { AutoFillSetup.openSettings() }
+                }
             }
             Section("General") {
                 Toggle("Open Vault when you log in", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
@@ -140,6 +154,7 @@ struct SettingsView: View {
         .frame(width: 520)
         .fixedSize(horizontal: false, vertical: true)
         .onChange(of: autoLock) { _, seconds in model.engine.setIdle(seconds: UInt64(seconds)) }
+        .onChange(of: fillPasswords) { _, on in model.fillPasswordsChanged(on) }
         .onAppear { refreshLaunchAtLogin() }
     }
 
