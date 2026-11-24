@@ -359,8 +359,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   }))
   const layout = moved?.view === view.id ? moved.layout : view.layout
   const sortEntries: MenuEntry[] = [
-    { id: 'asc', label: t.sortAscending },
-    { id: 'desc', label: t.sortDescending },
+    { id: 'asc', label: t.sortAscending, icon: 'arrow-up' },
+    { id: 'desc', label: t.sortDescending, icon: 'arrow-down' },
   ]
   const columnMenu = (p: DatabaseProperty): MenuEntry[] =>
     writable
