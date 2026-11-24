@@ -9,6 +9,7 @@ export type Head = {
   iconImage: string | null
   cover: string | null
   mayChange: boolean
+  fresh?: boolean
 }
 
 export type HeadMessage =
@@ -70,6 +71,12 @@ function Title({ head, emit, onEnter }: Pick<Props, 'head' | 'emit' | 'onEnter'>
       sent.current = head.title
     }
   }, [head.title])
+
+  useEffect(() => {
+    if (!head.fresh) return
+    area.current?.focus()
+    area.current?.select()
+  }, [head.fresh])
 
   useEffect(() => {
     const el = area.current

@@ -1,6 +1,7 @@
 import { mountApp } from '@openbase/app-sdk/ui'
 import { AboutPage } from './pages/about'
 import { DeletedPage, HomePage } from './pages/home'
+import { NewPage } from './pages/new-page'
 import { RowOpening } from './pages/opening'
 import { PageView } from './pages/page-view'
 import { PublishedPage } from './pages/published'
@@ -12,9 +13,10 @@ import { onNavigation, useNavigation } from './navigation'
 
 mountApp({
   pages: {
-    '/': { title: 'Pages', titles: titles('startTitle'), icon: 'document', component: StartPage, visitors: false },
+    '/': { title: 'Pages', titles: titles('startTitle'), icon: 'document', component: StartPage, visitors: false, nav: false },
     '/all': { title: 'All pages', titles: titles('allPages'), icon: 'list', component: HomePage, visitors: false },
     '/pages/:id': { title: 'Page', titles: titles('page'), icon: 'document', component: PageView },
+    '/new/:parent': { title: 'New page', titles: titles('newPage'), icon: 'add', component: NewPage, visitors: false, nav: false },
     '/p/:slug': { title: 'Published page', titles: titles('publishedPage'), icon: 'globe', component: PublishedPage, nav: false },
     '/published': { title: 'Pages on the web', titles: titles('managePublished'), icon: 'globe', component: PublishedAdminPage, visitors: false, nav: false },
     '/rows/:id': { title: 'Page', titles: titles('page'), icon: 'document', component: RowOpening, nav: false },

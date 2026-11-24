@@ -94,4 +94,15 @@ describe('the sidebar', () => {
     ])
     expect(h.navigations).toEqual(['/pages/c', '/pages/made'])
   })
+
+  it('makes the + of the private pages create an untitled page there, opened with its title to type over', async () => {
+    const { addInside, madeNow, useNavigation } = await import('../src/navigation')
+    const nav = useNavigation()!
+    expect(nav.sections!.find((s) => s.id === 'private')!.add).toEqual({ title: 'New page', path: '/new/own' })
+    madeNow.clear()
+    await addInside('own', true)
+    expect(h.calls).toEqual([{ name: 'createPage', input: { parent: 'own', title: 'Untitled' } }])
+    expect(h.navigations).toEqual(['/pages/made'])
+    expect(madeNow.has('made')).toBe(true)
+  })
 })

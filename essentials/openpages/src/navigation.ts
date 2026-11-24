@@ -14,7 +14,7 @@ const PATH = /^\/pages\/([^/]+)$/
 
 const nav: {
   t: Strings | null
-  navigate: ((path: string) => void) | null
+  navigate: ((path: string, options?: { replace?: boolean }) => void) | null
   nodes: Map<string, Node>
   own: string | null
   favorites: Set<string>
@@ -35,6 +35,8 @@ export function onMoveRequest(page: string, open: () => void): () => void {
     if (nav.moveRequest.listener === listener) nav.moveRequest.listener = null
   }
 }
+
+export const madeNow = new Set<string>()
 
 const pageOf = (path: string | null) => (path ? (PATH.exec(path)?.[1] ?? null) : null)
 const label = (n: { title: string; icon: string | null }) => (n.icon ? `${n.icon} ${n.title}` : n.title)
@@ -105,7 +107,7 @@ export function useNavigation(): AppNavigation | null {
       ? [{ id: 'favorites', title: t.favorites, collapsible: true, items: favorites.map((p) => ({ title: label(p), path: `/pages/${p.id}`, icon: p.icon ? undefined : 'star' })) }]
       : []),
     { id: 'spaces', title: t.spaces, collapsible: true, movable: true, items: items(spaces, true) },
-    ...(tree.own ? [{ id: 'private', title: t.privateSpace, collapsible: true, movable: true, items: items(own), add: { title: t.newPage, path: `/pages/${tree.own}` } }] : []),
+    ...(tree.own ? [{ id: 'private', title: t.privateSpace, collapsible: true, movable: true, items: items(own), add: { title: t.newPage, path: `/new/${tree.own}` } }] : []),
     ...(shared.length ? [{ id: 'shared', title: t.sharedWithMe, collapsible: true, items: items(shared) }] : []),
   ]
   return { sections, items: [{ title: t.updates, path: '/updates', icon: 'bell' }, { title: t.deletedPages, path: '/deleted', icon: 'trash' }], page: '/' }
@@ -120,13 +122,14 @@ async function attempt(call: () => Promise<unknown>, done?: string): Promise<voi
   }
 }
 
-async function addInside(parent: string): Promise<void> {
+export async function addInside(parent: string, replace = false): Promise<void> {
   const { calls, t, navigate } = nav
   if (!calls || !t) return
   await attempt(async () => {
     const made = (await calls.createPage({ parent, title: t.untitled })) as { id: string }
+    madeNow.add(made.id)
     if (nav.web.has(parent)) void notify({ message: t.webPlaceNew, tone: 'warning' })
-    navigate?.(`/pages/${made.id}`)
+    navigate?.(`/pages/${made.id}`, { replace })
   })
 }
 

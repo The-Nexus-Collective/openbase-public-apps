@@ -42,7 +42,7 @@ import type { CommentsResult, PageViewResult, RevisionResult, TreeResult } from 
 import type { EditorMessage, EditorProps } from '../canvas/editor'
 import type { InlineDatabase, SyncedView, TemplateChoice } from '../canvas/blocks'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
-import { onMoveRequest } from '../navigation'
+import { addInside, madeNow, onMoveRequest } from '../navigation'
 import { QuickFind } from '../quick-find'
 import { errorText, readableMarkdown, useConfirm } from '../shared'
 import { PublishSection } from './publish-section'
@@ -107,7 +107,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const setAccess = useAction(app, 'setSpaceAccess')
   const rename = useAction(app, 'renamePage')
   const restore = useAction(app, 'restorePage')
-  const createPage = useAction<{ id: string }>(app, 'createPage')
   const createDatabase = useAction<{ id: string }>(app, 'createDatabase')
   const importPage = useAction<{ id: string }>(app, 'importPage')
   const setLook = useAction(app, 'setPageLook')
@@ -150,7 +149,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [draft, setDraft] = useState<{ title: string; summary: string; body: string } | null>(null)
   const [shown, setShown] = useState<RevisionResult | null>(null)
   const [sharing, setSharing] = useState<ShareDraft | null>(null)
-  const [inside, setInside] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [copying, setCopying] = useState<Copying | null>(null)
   const [moving, setMoving] = useState<string | null | undefined>(undefined)
@@ -240,11 +238,15 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const asked = restoring?.page === id ? restoring : null
   const page = data?.page
   const look = data?.look
+  const justMade = useMemo(() => madeNow.has(id), [id])
+  useEffect(() => {
+    madeNow.delete(id)
+  }, [id])
   const editorProps = useMemo<EditorProps>(
     () => ({
       pages: nodes.filter((n) => n.kind === 'page' && n.id !== id).map((n) => ({ slug: n.slug, title: n.title })),
       restore: asked ? { file: asked.file.id, at: asked.at } : null,
-      head: { title: page?.title ?? '', icon: look?.icon ?? null, iconImage: look?.iconImage?.id ?? null, cover: look?.cover?.id ?? null, mayChange: writes },
+      head: { title: page?.title ?? '', icon: look?.icon ?? null, iconImage: look?.iconImage?.id ?? null, cover: look?.cover?.id ?? null, mayChange: writes, fresh: justMade },
       fullWidth: page?.fullWidth ?? false,
       smallText: page?.smallText ?? false,
       locked: page?.locked ?? false,
@@ -259,7 +261,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       synced: synced.data?.synced ?? [],
       templates: (templates.data?.templates ?? []).map(({ id: tid, title, icon }) => ({ id: tid, title, icon })),
     }),
-    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, failed, aiInsert, members.people, comments.data, focus],
+    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.locked, previews.data, made, failed, aiInsert, members.people, comments.data, focus],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
 
@@ -385,17 +387,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     setSharing(null)
   }
 
-  const addInside = async () => {
-    if (!inside?.trim()) return
-    try {
-      const made = await createPage.run({ parent: page.id, title: inside })
-      setInside(null)
-      navigate(`/pages/${made.id}`)
-    } catch (err) {
-      void notify(errorText(err, t))
-    }
-  }
-
   const bringIn = async () => {
     const [file] = (await openFileDialog({ title: t.importPick, accept: ['.md', '.markdown', '.txt', '.docx', '.pdf'] })) ?? []
     if (!file) return
@@ -508,7 +499,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   }
 
   const more = (choice: string) => {
-    if (choice === 'inside') setInside('')
+    if (choice === 'inside') void addInside(page.id)
     if (choice === 'database') void newDatabase()
     if (choice === 'import') void bringIn()
     if (choice === 'export') setExporting({ format: 'markdown', children: false })
@@ -679,7 +670,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   ) : (
     <>
       {space && mayChange ? (
-        <Button variant="primary" icon="add" onPress={() => setInside('')}>
+        <Button variant="primary" icon="add" onPress={() => void addInside(page.id)}>
           {t.newPage}
         </Button>
       ) : null}
@@ -896,27 +887,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           </Section>
         ) : null}
         {sharing && !space && page.kind !== 'row' ? <PublishSection t={t} page={page.id} canPublish={mayChange && active} /> : null}
-      </Dialog>
-
-      <Dialog
-        open={inside !== null}
-        title={t.newPage}
-        onClose={() => setInside(null)}
-        actions={
-          <>
-            <Button variant="ghost" onPress={() => setInside(null)}>
-              {t.cancel}
-            </Button>
-            <Button variant="primary" loading={createPage.loading} onPress={() => void addInside()}>
-              {t.create}
-            </Button>
-          </>
-        }
-      >
-        {tree?.web?.includes(page.id) ? <Banner tone="warning">{t.webPlaceNew}</Banner> : null}
-        <Form onSubmit={() => void addInside()}>
-          <TextField label={t.title} value={inside ?? ''} onChange={setInside} required />
-        </Form>
       </Dialog>
 
       <Dialog

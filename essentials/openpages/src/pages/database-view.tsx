@@ -10,6 +10,7 @@ import {
   EmptyState,
   Filter,
   FilterBar,
+  Form,
   Grid,
   Image,
   List,
@@ -278,7 +279,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   }
 
   const saveRow = async () => {
-    if (!newRow?.trim()) return
+    if (!newRow?.trim() || addRow.loading) return
     const today = new Date()
     const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
     await act(() => addRow.run({ database, title: newRow.trim(), today: day }))
@@ -286,7 +287,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   }
 
   const saveView = async () => {
-    if (!naming?.name.trim()) return
+    if (!naming?.name.trim() || createView.loading) return
     try {
       const made = await createView.run({ database, name: naming.name.trim(), type: naming.type })
       setNaming(null)
@@ -692,7 +693,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
           </>
         }
       >
-        <TextField label={t.title} value={newRow ?? ''} autoFocus onChange={setNewRow} />
+        <Form onSubmit={() => void saveRow()}>
+          <TextField label={t.title} value={newRow ?? ''} autoFocus onChange={setNewRow} />
+        </Form>
       </Dialog>
 
       <Dialog
@@ -708,7 +711,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
           </>
         }
       >
-        <TextField label={t.viewName} value={naming?.name ?? ''} autoFocus onChange={(name) => naming && setNaming({ ...naming, name })} />
+        <Form onSubmit={() => void saveView()}>
+          <TextField label={t.viewName} value={naming?.name ?? ''} autoFocus onChange={(name) => naming && setNaming({ ...naming, name })} />
+        </Form>
       </Dialog>
     </Stack>
   )
