@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useAction, useCollection, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Button, Dialog, EmptyState, Form, List, ListItem, notify, Page, Properties, Property, RichTextField, Select, Stack, Switch, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Badge, Button, Dialog, EmptyState, Form, List, ListItem, notify, Page, Properties, Property, RichTextField, Select, Stack, Switch, Text, TextField, useNavigate, type ListItemProperty } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import { cycleStatus, type Cycle, type Draft, type FieldValue, type Label, type Module, type Space, type Stage, type TaskList } from '../../shared/project'
+import { cycleStatus, type Cycle, type Draft, type Estimate, type FieldValue, type Label, type Module, type Space, type Stage, type TaskList } from '../../shared/project'
 import { useT } from '../i18n'
-import { attempt, estimateText, priorityOptions, stageOptions, useEstimates } from '../project'
+import { attempt, CATEGORY_STATES, estimateText, priorityLevels, priorityOptions, stageOptions, useEstimates } from '../project'
 import { HomePage } from './home'
 import { useTemplates } from './templates'
 import { TypeProperties, useTypes } from './types'
@@ -211,14 +211,87 @@ function fromDraft(d: Draft): NewTask {
 
 export function DraftsPage() {
   const { t } = useT()
-  const { drafts } = useDrafts()
+  const navigate = useNavigate()
+  const { me, drafts } = useDrafts()
   const items = drafts.items as unknown as Draft[]
-  const spaces = new Map((useCollection(app, 'spaces', { limit: 500 }).items as unknown as Space[]).map((s) => [s.id, s]))
-  const [open, setOpen] = useState<{ space: Space; task: NewTask } | null>(null)
+  const all = useCollection(app, 'spaces', { limit: 500 }).items as unknown as Space[]
+  const spaces = new Map(all.map((s) => [s.id, s]))
+  const writable = all.filter((s) => !s.archived)
+  const ids = [...new Set(items.map((d) => d.space))]
+  const within = ids.length ? { where: { space: { in: ids } }, limit: 500 } : { where: { space: '' }, limit: 1 }
+  const stages = new Map((useCollection(app, 'stages', within).items as unknown as Stage[]).map((s) => [s.id, s]))
+  const cycles = new Map((useCollection(app, 'cycles', within).items as unknown as Cycle[]).map((c) => [c.id, c.name]))
+  const modules = new Map((useCollection(app, 'modules', within).items as unknown as Module[]).map((m) => [m.id, m.name]))
+  const estimates = new Map((useCollection(app, 'estimates', within).items as unknown as Estimate[]).map((e) => [e.id, e]))
+  const create = useAction(app, 'createTask')
+  const levels = priorityLevels(t)
+  const [open, setOpen] = useState<{ space: Space; task: NewTask; pick?: boolean } | null>(null)
+  const [deleting, setDeleting] = useState<string | null>(null)
+  const publish = (d: Draft) =>
+    void attempt(
+      create
+        .run({
+          space: d.space,
+          title: d.title ?? '',
+          ...(d.description ? { description: d.description } : {}),
+          ...(d.stage ? { stage: d.stage } : {}),
+          ...(d.priority ? { priority: d.priority } : {}),
+          ...(d.start ? { start: d.start } : {}),
+          ...(d.due ? { due: d.due } : {}),
+          ...(d.type ? { type: d.type } : {}),
+          ...(d.type && d.values && Object.keys(d.values).length ? { values: d.values } : {}),
+          ...(d.labels?.length ? { labels: d.labels } : {}),
+          ...(d.assignees?.length ? { assignees: d.assignees } : {}),
+          ...(d.cycle ? { cycle: d.cycle } : {}),
+          ...(d.modules?.length ? { modules: d.modules } : {}),
+          ...(d.estimate ? { estimate: d.estimate } : {}),
+          ...(d.parent ? { parent: d.parent } : {}),
+        })
+        .then(() => drafts.remove(d.id)),
+      t,
+    )
+  const select = (d: Draft, id: string) => {
+    const space = spaces.get(d.space)
+    if (id === 'edit') space && setOpen({ space, task: fromDraft(d) })
+    else if (id === 'copy' && me) {
+      const { id: _id, version: _version, createdAt: _created, updatedAt: _updated, ...fields } = d
+      void attempt(drafts.insert({ ...fields, person: me }), t)
+    }
+    else if (id === 'publish') publish(d)
+    else setDeleting(d.id)
+  }
+  const chips = (d: Draft, space: Space | undefined): ListItemProperty[] => [
+    ...(d.stage && stages.get(d.stage) ? [{ type: 'state' as const, name: t('stage'), state: { group: CATEGORY_STATES[stages.get(d.stage)!.category], label: stages.get(d.stage)!.name } }] : []),
+    ...(d.priority ? [{ type: 'level' as const, name: t('priority'), level: levels[String(d.priority)]! }] : []),
+    ...(d.assignees?.length ? [{ type: 'people' as const, name: t('assignees'), people: d.assignees }] : []),
+    ...(d.due ? [{ type: 'date' as const, name: t('due'), date: d.due }] : []),
+    ...(space?.cycles && d.cycle && cycles.get(d.cycle) ? [{ type: 'text' as const, name: t('cycle'), icon: 'refresh', label: cycles.get(d.cycle)! }] : []),
+    ...(space?.modules ? (d.modules ?? []).flatMap((m) => (modules.get(m) ? [{ type: 'text' as const, name: t('module'), icon: 'layers', label: modules.get(m)! }] : [])) : []),
+    ...(space?.estimates && d.estimate && estimates.get(d.estimate) ? [{ type: 'text' as const, name: t('estimate'), icon: 'hash', label: estimateText(estimates.get(d.estimate), t)! }] : []),
+    ...(space ? [{ type: 'text' as const, name: t('space'), icon: 'folder', label: space.name }] : []),
+  ]
   return (
-    <Page width="full" bar title={t('drafts')} count={drafts.loading ? undefined : items.length} icon="edit">
+    <Page
+      width="full"
+      bar
+      title={t('drafts')}
+      count={drafts.loading ? undefined : items.length}
+      icon="edit"
+      actions={
+        <Button size="sm" variant="primary" icon="add" disabled={!writable.length} onPress={() => writable[0] && setOpen({ space: writable[0], task: EMPTY_TASK, pick: true })}>
+          {t('draftTask')}
+        </Button>
+      }
+    >
       {!drafts.loading && !items.length ? (
-        <EmptyState icon="edit" title={t('noDrafts')} description={t('noDraftsText')} />
+        <Stack gap="md" align="center">
+          <EmptyState icon="edit" title={t('noDrafts')} description={writable.length ? t('noDraftsText') : t('draftsNeedSpace')} />
+          {!writable.length ? (
+            <Button variant="primary" icon="add" onPress={() => navigate('/new-space')}>
+              {t('newSpace')}
+            </Button>
+          ) : null}
+        </Stack>
       ) : (
         <List>
           {items.map((d) => {
@@ -226,18 +299,48 @@ export function DraftsPage() {
             return (
               <ListItem
                 key={d.id}
+                caption={space?.key}
                 title={d.title?.trim() || t('untitledDraft')}
-                properties={space ? [{ type: 'text', name: t('space'), icon: 'folder', label: space.name }] : []}
-                menu={[{ id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' }]}
+                properties={chips(d, space)}
+                menu={[
+                  { id: 'edit', label: t('edit'), icon: 'edit', disabled: !space },
+                  { id: 'copy', label: t('makeCopy'), icon: 'copy' },
+                  { id: 'publish', label: t('publishDraft'), icon: 'send', disabled: !d.title?.trim() || !space || !!space.archived },
+                  { type: 'separator' },
+                  { id: 'delete', label: t('delete'), icon: 'trash', tone: 'danger' },
+                ]}
                 quickActions={['delete']}
-                onMenuSelect={() => void attempt(drafts.remove(d.id), t)}
+                onMenuSelect={(id) => select(d, id)}
                 onPress={() => space && setOpen({ space, task: fromDraft(d) })}
               />
             )
           })}
         </List>
       )}
-      {open ? <NewTaskDialog space={open.space} value={open.task} onChange={(task) => setOpen({ ...open, task })} onClose={() => setOpen(null)} /> : null}
+      {open ? (
+        <NewTaskDialog
+          space={open.space}
+          value={open.task}
+          onChange={(task) => setOpen({ ...open, task })}
+          onClose={() => setOpen(null)}
+          {...(open.pick ? { spaces: writable, onSpace: (id: string) => spaces.get(id) && setOpen({ ...open, space: spaces.get(id)!, task: { ...open.task, stage: '', type: '', template: '', values: {} } }) } : {})}
+        />
+      ) : null}
+      <Dialog
+        open={deleting !== null}
+        title={t('deleteDraft')}
+        onClose={() => setDeleting(null)}
+        actions={
+          <>
+            <Button onPress={() => setDeleting(null)}>{t('cancel')}</Button>
+            <Button variant="danger" onPress={() => deleting && void attempt(drafts.remove(deleting), t).then((ok) => ok && setDeleting(null))}>
+              {t('delete')}
+            </Button>
+          </>
+        }
+      >
+        <Text>{t('deleteDraftText')}</Text>
+      </Dialog>
     </Page>
   )
 }

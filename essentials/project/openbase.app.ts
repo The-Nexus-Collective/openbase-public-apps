@@ -24,6 +24,11 @@ export const spaces = defineCollection({
     icon: f.enum(SPACE_ICONS, { label: 'Icon shown for the space; empty: a folder' }),
     color: f.enum(SPACE_COLORS, { label: 'Colour behind the icon' }),
     favorites: f.people({ label: 'Who keeps it among their favourites in the navigation' }),
+    lead: f.person({ label: 'Who leads the space' }),
+    defaultAssignee: f.person({ label: 'Who a new task is assigned to when it names nobody' }),
+    defaultStage: f.string({ maxLength: 64, label: 'Stage new tasks start in; empty: the first to-do stage' }),
+    closeStage: f.string({ maxLength: 64, label: 'Cancelled stage untouched open tasks move to; empty: the first one' }),
+    views: f.boolean({ label: 'false: the space keeps no saved views; empty or true: it does' }),
   },
 })
 
@@ -85,6 +90,8 @@ export const stages = defineCollection({
     name: f.string({ required: true, maxLength: 40, label: 'Name of the column, e.g. In review' }),
     category: f.enum(CATEGORIES, { required: true, label: 'What the stage means: backlog, to do, in progress, done or cancelled' }),
     position: f.number({ required: true, label: 'Order of the stages in the space, lowest first' }),
+    color: f.string({ maxLength: 7, label: 'Colour as a hex value, e.g. #16a34a' }),
+    description: f.text({ maxLength: 500, label: 'What the stage means for the members' }),
   },
 })
 
@@ -344,7 +351,7 @@ export const stickies = defineCollection({
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
   fields: {
     person: f.person({ required: true, label: 'Whose note it is' }),
-    text: f.text({ maxLength: 5000, search: true, label: 'The note' }),
+    text: f.text({ maxLength: 5000, search: true, label: 'The note, Markdown' }),
   },
 })
 

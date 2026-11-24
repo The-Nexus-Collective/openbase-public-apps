@@ -5,6 +5,7 @@ import app from '../../openbase.app'
 import type { PrivateSpace, Space } from '../../shared/project'
 import { useT } from '../i18n'
 import { attempt, errorText } from '../project'
+import { Features } from './settings'
 
 function keyFrom(name: string): string {
   const words = name.toUpperCase().replace(/[^A-Z ]/g, '').split(' ').filter(Boolean)
@@ -95,6 +96,7 @@ export function SpacesPage({ creatingAtStart }: { params?: Record<string, string
   const [description, setDescription] = useState('')
   const [secret, setSecret] = useState(false)
   const [problem, setProblem] = useState('')
+  const [made, setMade] = useState<string | null>(null)
   const all = spaces.items as unknown as Space[]
   const starred = (s: Space) => !!me.user && !!s.favorites?.includes(me.user.id)
   const items = all.filter((s) => (show === 'all' || starred(s)) && (!search.trim() || `${s.name} ${s.key}`.toLowerCase().includes(search.trim().toLowerCase())))
@@ -109,7 +111,7 @@ export function SpacesPage({ creatingAtStart }: { params?: Record<string, string
         setDescription('')
         setSecret(false)
         setProblem('')
-        if (made) navigate(`/spaces/${made.id}`)
+        if (made) setMade(made.id)
       },
       (err: unknown) => setProblem(errorText(err, t)),
     )
@@ -127,6 +129,7 @@ export function SpacesPage({ creatingAtStart }: { params?: Record<string, string
       actions={
         <>
           {admin ? <Button size="sm" variant="ghost" icon="upload" onPress={() => navigate('/import')}>{t('jiraImport')}</Button> : null}
+          <Button size="sm" variant="ghost" icon="archive" onPress={() => navigate('/archives')}>{t('archivedSpaces')}</Button>
           <Button size="sm" variant="primary" icon="add" onPress={() => setCreating(true)}>{t('newSpace')}</Button>
         </>
       }
@@ -159,6 +162,21 @@ export function SpacesPage({ creatingAtStart }: { params?: Record<string, string
           <TextField label={t('description')} value={description} onChange={setDescription} multiline />
           <Switch label={t('privateSpace')} description={t('privateHelp')} checked={secret} onChange={setSecret} />
         </Form>
+      </Dialog>
+      <Dialog
+        open={made !== null}
+        title={t('features')}
+        onClose={() => (creatingAtStart ? navigate('/spaces') : setMade(null))}
+        actions={
+          <>
+            <Button onPress={() => (creatingAtStart ? navigate('/spaces') : setMade(null))}>{t('close')}</Button>
+            <Button variant="primary" onPress={() => made && navigate(`/spaces/${made}`)}>
+              {t('openSpace')}
+            </Button>
+          </>
+        }
+      >
+        {all.find((s) => s.id === made) ? <Features space={all.find((s) => s.id === made)!} /> : null}
       </Dialog>
     </Page>
   )

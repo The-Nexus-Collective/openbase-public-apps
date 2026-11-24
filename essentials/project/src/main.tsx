@@ -8,7 +8,7 @@ import { WorkspaceAnalyticsPage } from './pages/analytics'
 import { ArchivesPage } from './pages/archives'
 import { DraftsPage, NewTaskPage } from './pages/drafts'
 import { CyclePage, CyclesPage, WorkspaceCyclesPage } from './pages/cycles'
-import { HomePage } from './pages/home'
+import { HomePage, StickiesPage } from './pages/home'
 import { IntakePage } from './pages/intake'
 import { JiraPage } from './pages/jira'
 import { LabelsPage } from './pages/labels'
@@ -65,7 +65,7 @@ function useNavigation(): AppNavigation {
             { title: t('spaceTasks'), path: `/spaces/${s.id}/items`, icon: 'list' },
             { title: t('cycles'), path: `/spaces/${s.id}/cycles`, icon: 'refresh' },
             { title: t('modules'), path: `/spaces/${s.id}/modules`, icon: 'layers' },
-            { title: t('views'), path: `/spaces/${s.id}/views`, icon: 'eye' },
+            ...(s.views !== false ? [{ title: t('views'), path: `/spaces/${s.id}/views`, icon: 'eye' }] : []),
             ...(s.intake ? [{ title: t('intake'), path: `/spaces/${s.id}/intake`, icon: 'inbox' }] : []),
           ],
         }
@@ -110,6 +110,8 @@ mountApp({
     '/spaces/:id/modules': { title: 'Modules', titles: { de: 'Module', pl: 'Moduły', nb: 'Moduler' }, component: ModulesPage },
     '/spaces/:id/views': { title: 'Views', titles: { de: 'Ansichten', pl: 'Widoki', nb: 'Visninger' }, component: SpaceViewsPage },
     '/spaces/:id/archives': { title: 'Archives', titles: { de: 'Archiv', pl: 'Archiwum', nb: 'Arkiv' }, component: ArchivesPage },
+    '/archives': { title: 'Archived spaces', titles: { de: 'Archivierte Bereiche', pl: 'Zarchiwizowane przestrzenie', nb: 'Arkiverte områder' }, component: ArchivesPage, nav: false },
+    '/stickies': { title: 'Stickies', titles: { de: 'Notizzettel', pl: 'Karteczki', nb: 'Lapper' }, component: StickiesPage, nav: false },
     '/spaces/:id/intake': { title: 'Intake', titles: { de: 'Eingang', pl: 'Zgłoszenia', nb: 'Innboks' }, component: IntakePage },
     '/modules/:id': { title: 'Module', titles: { de: 'Modul', pl: 'Moduł', nb: 'Modul' }, component: ModulePage },
     '/cycles/:id': { title: 'Cycle', titles: { de: 'Zyklus', pl: 'Cykl', nb: 'Syklus' }, component: CyclePage },

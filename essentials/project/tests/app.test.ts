@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { rankBetween, type TaskTemplate, type TaskField, type TaskType, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList, type RequestList, type Analytics } from '../shared/project'
+import { rankBetween, type TaskTemplate, type TaskField, type TaskType, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList, type RequestList, type Analytics, type AnalyticsOverview } from '../shared/project'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -1125,5 +1125,92 @@ describe('cycles', () => {
     expect(csv.content).toContain(`${t.key},"Ship, ""fast""",To do,todo,high,${TEST_PEOPLE.colleague.name}`)
     const json = JSON.parse(((await employee().action('exportTasks', { space: s.id, format: 'json' })) as { content: string }).content) as Array<{ key: string }>
     expect(json.map((r) => r.key).sort()).toEqual([t.key, copy.key].sort())
+  })
+})
+
+describe('space settings and personal pages', () => {
+  it('[S90] an admin changes the key of a space, and its tasks are found by the new key only; a key is checked and unique', async () => {
+    const s = await space(employee())
+    const other = await space(employee())
+    const t = await task(employee(), { space: s.id, title: 'Keyed' })
+    const key = newKey().slice(0, 6)
+    expect(await failure(colleague().action('updateSpace', { id: s.id, key }))).toMatchObject({ code: 'forbidden' })
+    expect(await failure(employee().action('updateSpace', { id: s.id, key: 'X1' }))).toMatchObject({ code: 'invalid' })
+    expect(await failure(employee().action('updateSpace', { id: s.id, key: other.key }))).toMatchObject({ code: 'conflict' })
+    await employee().action('updateSpace', { id: s.id, key: key.toLowerCase() })
+    expect(((await employee().action('findTask', { key: `${key}-1` })) as Made).id).toBe(t.id)
+    expect(await failure(employee().action('findTask', { key: t.key }))).toMatchObject({ code: 'not_found' })
+  })
+
+  it('[S91] a space has a lead and a default assignee among its members, who gets new tasks that name nobody', async () => {
+    const s = await space(employee())
+    expect(await failure(employee().action('updateSpace', { id: s.id, defaultAssignee: COLLEAGUE }))).toMatchObject({ code: 'invalid' })
+    await employee().action('addMembers', { space: s.id, people: [COLLEAGUE], role: 'admin' })
+    expect(((await employee().collection('members').list({ where: { space: s.id, person: COLLEAGUE } })) as unknown as Member[])[0]?.role).toBe('admin')
+    await employee().action('updateSpace', { id: s.id, lead: EMPLOYEE, defaultAssignee: COLLEAGUE })
+    expect(await employee().collection('spaces').get(s.id)).toMatchObject({ lead: EMPLOYEE, defaultAssignee: COLLEAGUE })
+    expect((await task(employee(), { space: s.id, title: 'Nobody named' })).task.assignees).toEqual([COLLEAGUE])
+    expect((await task(employee(), { space: s.id, title: 'Me', assignees: [EMPLOYEE] })).task.assignees).toEqual([EMPLOYEE])
+    expect((await task(employee(), { space: s.id, title: 'Nobody', assignees: [] })).task.assignees ?? []).toEqual([])
+    await employee().action('updateSpace', { id: s.id, defaultAssignee: '' })
+    expect((await task(employee(), { space: s.id, title: 'Plain' })).task.assignees ?? []).toEqual([])
+  })
+
+  it('[S92] new tasks start in the default stage, which cannot be removed; untouched tasks are cancelled into a cancelled stage only', async () => {
+    const s = await space(employee())
+    const review = stageNamed(s, 'In review')
+    expect(await failure(employee().action('updateSpace', { id: s.id, defaultStage: 'nope' }))).toMatchObject({ code: 'invalid' })
+    await employee().action('updateSpace', { id: s.id, defaultStage: review.id })
+    expect((await task(employee(), { space: s.id, title: 'Starts in review' })).task.stage).toBe(review.id)
+    expect((await task(employee(), { space: s.id, title: 'Chosen', stage: stageNamed(s, 'Done').id })).task.stage).toBe(stageNamed(s, 'Done').id)
+    expect(await failure(employee().action('removeStage', { id: review.id }))).toMatchObject({ code: 'conflict' })
+    expect(await failure(employee().action('updateSpace', { id: s.id, closeStage: stageNamed(s, 'Done').id }))).toMatchObject({ code: 'invalid' })
+    const wontfix = (await employee().action('addStage', { space: s.id, name: 'Won\'t fix', category: 'cancelled' })) as unknown as Stage
+    await employee().action('updateSpace', { id: s.id, closeStage: wontfix.id, autoClose: 4 })
+    expect(await employee().collection('spaces').get(s.id)).toMatchObject({ closeStage: wontfix.id, autoClose: 4 })
+    expect(await employee().action('runAutomation', { space: s.id })).toEqual({ archived: 0, closed: 0 })
+  })
+
+  it('[S93] an admin gives a stage a colour and a description, when adding it or later', async () => {
+    const s = await space(employee())
+    expect(await failure(employee().action('addStage', { space: s.id, name: 'QA', category: 'started', color: 'blue' }))).toMatchObject({ code: 'invalid' })
+    const qa = (await employee().action('addStage', { space: s.id, name: 'QA', category: 'started', color: '#2563eb', description: 'Checked by a tester' })) as unknown as Stage
+    expect([qa.color, qa.description]).toEqual(['#2563eb', 'Checked by a tester'])
+    const todo = stageNamed(s, 'To do')
+    expect(await failure(employee().action('renameStage', { id: todo.id, name: 'To do', color: 'green' }))).toMatchObject({ code: 'invalid' })
+    await employee().action('renameStage', { id: todo.id, name: 'Ready', color: '#16a34a', description: '  Picked for the next days ' })
+    expect(await employee().collection('stages').get(todo.id)).toMatchObject({ name: 'Ready', color: '#16a34a', description: 'Picked for the next days' })
+    await employee().action('renameStage', { id: todo.id, name: 'Ready', color: '', description: '' })
+    const cleared = (await employee().collection('stages').get(todo.id)) as unknown as Stage
+    expect([cleared.color ?? null, cleared.description ?? null]).toEqual([null, null])
+  })
+
+  it('[S94] a space with views turned off takes no new saved views until they are on again', async () => {
+    const s = await space(employee())
+    const state = { display: { layout: 'list' } }
+    await employee().action('updateSpace', { id: s.id, views: false })
+    expect(await failure(employee().action('saveView', { space: s.id, name: 'Blocked', state }))).toMatchObject({ code: 'conflict' })
+    await employee().action('saveView', { name: 'Workspace view', state })
+    await employee().action('updateSpace', { id: s.id, views: true })
+    expect(((await employee().action('saveView', { space: s.id, name: 'Allowed', state })) as unknown as SavedView).name).toBe('Allowed')
+  })
+
+  it('[S95] your work narrows to one space, and analytics count only the spaces named, with totals, active spaces and what was created today', async () => {
+    const a = await space(employee())
+    const b = await space(employee())
+    await task(employee(), { space: a.id, title: 'A one', assignees: [EMPLOYEE] })
+    await task(employee(), { space: a.id, title: 'A two', assignees: [EMPLOYEE] })
+    await task(employee(), { space: b.id, title: 'B one', assignees: [EMPLOYEE] })
+    const found = (await employee().action('findTasks', { mine: 'assigned', space: a.id, group: 'all' })) as { tasks: KeyedTask[]; total: number }
+    expect(found.total).toBe(2)
+    expect(found.tasks.every((x) => x.task.space === a.id)).toBe(true)
+    const only = (await employee().action('workspaceAnalytics', { x: 'space', spaces: [a.id] })) as Analytics
+    expect([only.x.map((g) => g.id), only.total]).toEqual([[a.id], 2])
+    const overview = (await employee().action('analyticsOverview', { spaces: [a.id, b.id] })) as AnalyticsOverview
+    expect(overview).toMatchObject({ spaces: 2, people: 1, tasks: 3, cycles: 0, intake: 0 })
+    expect(overview.active.map((x) => [x.space.id, x.open])).toEqual([[a.id, 2], [b.id, 1]])
+    expect(overview.trend.days).toHaveLength(30)
+    expect(overview.trend.created.at(-1)).toBe(3)
+    expect(await failure(employee().action('analyticsOverview', { spaces: ['nope'] }))).toMatchObject({ code: 'invalid' })
   })
 })

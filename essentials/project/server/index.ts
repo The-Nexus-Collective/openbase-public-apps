@@ -29,6 +29,7 @@ import {
   type SpaceColor,
   type SpaceIcon,
   type Analytics,
+  type AnalyticsOverview,
   GROUP_BYS,
   GROUP_STATES,
   INTAKE_STATUSES,
@@ -239,9 +240,27 @@ const createSpace = defineAction(
 const updateSpace = defineAction(
   app,
   {
-    description: 'Changes the name, the description, who sees a space (everyone in the workspace or only its members), whether it plans in cycles, groups work in modules, takes requests in intake, and after how many months closed tasks are archived and untouched open ones cancelled; for admins of the space',
+    description: 'Changes the name, the key, the description, who sees a space (everyone in the workspace or only its members), its lead and default assignee, the stage new tasks start in, whether it plans in cycles, groups work in modules, keeps saved views, takes requests in intake, and after how many months closed tasks are archived and untouched open ones moved to its close stage; for admins of the space',
     effect: 'write',
-    input: { id: f.string({ required: true }), name: f.string({ maxLength: 80 }), description: f.text({ maxLength: 2000 }), private: f.boolean(), cycles: f.boolean(), modules: f.boolean(), intake: f.boolean(), autoArchive: f.number({ integer: true, min: 0, max: 12, description: 'Months; 0: never' }), autoClose: f.number({ integer: true, min: 0, max: 12, description: 'Months; 0: never' }), icon: f.string({ description: `One of ${SPACE_ICONS.join(', ')}; empty: none` }), color: f.string({ description: `One of ${SPACE_COLORS.join(', ')}; empty: none` }) },
+    input: {
+      id: f.string({ required: true }),
+      name: f.string({ maxLength: 80 }),
+      key: f.string({ maxLength: 6, description: '2 to 6 capital letters; the keys of its tasks change with it' }),
+      description: f.text({ maxLength: 2000 }),
+      private: f.boolean(),
+      cycles: f.boolean(),
+      modules: f.boolean(),
+      views: f.boolean(),
+      intake: f.boolean(),
+      autoArchive: f.number({ integer: true, min: 0, max: 12, description: 'Months; 0: never' }),
+      autoClose: f.number({ integer: true, min: 0, max: 12, description: 'Months; 0: never' }),
+      icon: f.string({ description: `One of ${SPACE_ICONS.join(', ')}; empty: none` }),
+      color: f.string({ description: `One of ${SPACE_COLORS.join(', ')}; empty: none` }),
+      lead: f.string({ description: 'Person id of a member of the space; empty: none' }),
+      defaultAssignee: f.string({ description: 'Person id of a member of the space; empty: none' }),
+      defaultStage: f.string({ description: 'Id of a stage of the space; empty: the first to-do stage' }),
+      closeStage: f.string({ description: 'Id of a cancelled stage of the space; empty: the first cancelled stage' }),
+    },
   },
   async (input, ctx) => {
     const space = await spaceOf(ctx, input.id)
@@ -249,8 +268,20 @@ const updateSpace = defineAction(
     if (input.icon && !(SPACE_ICONS as readonly string[]).includes(input.icon)) throw invalid(`icon is one of ${SPACE_ICONS.join(', ')}`)
     if (input.color && !(SPACE_COLORS as readonly string[]).includes(input.color)) throw invalid(`color is one of ${SPACE_COLORS.join(', ')}`)
     writable(space)
+    const key = input.key != null ? input.key.trim().toUpperCase() : null
+    if (key !== null && !KEY.test(key)) throw invalid('A space key has 2 to 6 capital letters, e.g. DESK')
+    for (const person of [input.lead, input.defaultAssignee]) if (person && !space.owners.includes(person) && !(await memberOf(ctx, space.id, person))) throw invalid('lead and defaultAssignee name members of the space')
+    const stages = input.defaultStage || input.closeStage ? await stagesOf(ctx, space.id) : []
+    if (input.defaultStage && !stages.some((s) => s.id === input.defaultStage)) throw invalid('defaultStage names a stage of the space')
+    if (input.closeStage && !stages.some((s) => s.id === input.closeStage && s.category === 'cancelled')) throw invalid('closeStage names a cancelled stage of the space')
     const patch = {
       ...(input.name != null ? { name: trimmed(input.name, 'name') } : {}),
+      ...(key !== null ? { key } : {}),
+      ...(input.views != null ? { views: input.views } : {}),
+      ...(input.lead != null ? { lead: input.lead || null } : {}),
+      ...(input.defaultAssignee != null ? { defaultAssignee: input.defaultAssignee || null } : {}),
+      ...(input.defaultStage != null ? { defaultStage: input.defaultStage || null } : {}),
+      ...(input.closeStage != null ? { closeStage: input.closeStage || null } : {}),
       ...(input.description != null ? { description: input.description || null } : {}),
       ...(input.private != null ? { open: !input.private } : {}),
       ...(input.cycles != null ? { cycles: input.cycles || null } : {}),
@@ -326,7 +357,7 @@ const setMember = defineAction(
 
 const addMembers = defineAction(
   app,
-  { description: 'Adds several people to a space as members, up to 50 at once; for admins of the space and for workspace admins', effect: 'write', input: { space: f.string({ required: true }), people: f.json({ required: true, description: 'Person ids, e.g. ["…"]' }) } },
+  { description: 'Adds several people to a space as members or admins, up to 50 at once; for admins of the space and for workspace admins', effect: 'write', input: { space: f.string({ required: true }), people: f.json({ required: true, description: 'Person ids, e.g. ["…"]' }), role: f.enum(['admin', 'member'] as const, { description: 'Default: member' }) } },
   async (input, ctx) => {
     await manages(ctx, input.space)
     const people = idList(input.people, 'people', 50)
@@ -336,7 +367,7 @@ const addMembers = defineAction(
     const added: string[] = []
     for (const person of people) {
       if (await memberOf(ctx, input.space, person)) continue
-      await ctx.db.collection('members').insert({ space: input.space, person, role: 'member' })
+      await ctx.db.collection('members').insert({ space: input.space, person, role: input.role ?? 'member' })
       added.push(person)
     }
     return { added }
@@ -398,33 +429,44 @@ async function adminOfStage(ctx: Ctx, stageId: string): Promise<{ stage: Stage; 
   return { stage, space }
 }
 
+function hexColor(color: string | null | undefined): void {
+  if (color && !/^#[0-9a-f]{6}$/i.test(color)) throw invalid('color is a hex colour such as #16a34a')
+}
+
 const addStage = defineAction(
   app,
   {
-    description: 'Adds a stage (a column of the board) to a space, in one of the five categories; for admins of the space',
+    description: 'Adds a stage (a column of the board) to a space, in one of the five categories, with an optional colour and description; for admins of the space',
     effect: 'write',
-    input: { space: f.string({ required: true }), name: f.string({ required: true, maxLength: 40 }), category: f.enum(CATEGORIES, { required: true }) },
+    input: { space: f.string({ required: true }), name: f.string({ required: true, maxLength: 40 }), category: f.enum(CATEGORIES, { required: true }), color: f.string({ maxLength: 7, description: 'Hex colour, e.g. #16a34a' }), description: f.text({ maxLength: 500 }) },
   },
   async (input, ctx) => {
     const space = await spaceOf(ctx, input.space)
     await requireSpaceAdmin(ctx, space)
     writable(space)
+    hexColor(input.color)
     const all = await stagesOf(ctx, space.id)
     if (all.length >= MAX_STAGES) throw conflict(`A space has at most ${MAX_STAGES} stages`)
     const same = all.filter((s) => CATEGORIES.indexOf(s.category) <= CATEGORIES.indexOf(input.category))
     const before = same[same.length - 1]
     const after = all[same.length]
     const position = before && after ? (before.position + after.position) / 2 : before ? before.position + 1 : after ? after.position - 1 : 1
-    return ctx.db.collection('stages').insert({ space: space.id, name: trimmed(input.name, 'name'), category: input.category, position })
+    return ctx.db.collection('stages').insert({ space: space.id, name: trimmed(input.name, 'name'), category: input.category, position, ...(input.color ? { color: input.color } : {}), ...(input.description?.trim() ? { description: input.description.trim() } : {}) })
   },
 )
 
 const renameStage = defineAction(
   app,
-  { description: 'Renames a stage of a space; for admins of the space', effect: 'write', input: { id: f.string({ required: true }), name: f.string({ required: true, maxLength: 40 }) } },
+  {
+    description: 'Renames a stage of a space and sets its colour and description; for admins of the space',
+    effect: 'write',
+    input: { id: f.string({ required: true }), name: f.string({ required: true, maxLength: 40 }), color: f.string({ maxLength: 7, description: 'Hex colour, e.g. #16a34a; empty: none' }), description: f.text({ maxLength: 500 }) },
+  },
   async (input, ctx) => {
     const { stage } = await adminOfStage(ctx, input.id)
-    return ctx.db.collection('stages').update(stage.id, { name: trimmed(input.name, 'name') }, { expectedVersion: stage.version })
+    hexColor(input.color)
+    const patch = { name: trimmed(input.name, 'name'), ...(input.color != null ? { color: input.color || null } : {}), ...(input.description != null ? { description: input.description.trim() || null } : {}) }
+    return ctx.db.collection('stages').update(stage.id, patch, { expectedVersion: stage.version })
   },
 )
 
@@ -474,7 +516,8 @@ const removeStage = defineAction(
   app,
   { description: 'Removes an empty stage from a space; every category keeps at least one stage. For admins of the space', effect: 'write', input: { id: f.string({ required: true }) } },
   async (input, ctx) => {
-    const { stage } = await adminOfStage(ctx, input.id)
+    const { stage, space } = await adminOfStage(ctx, input.id)
+    if (space.defaultStage === stage.id) throw conflict('New tasks start in this stage; make another stage the default first')
     if (!(await stagesOf(ctx, stage.space)).some((s) => s.id !== stage.id && s.category === stage.category)) throw conflict('Every category keeps at least one stage')
     if (await ctx.db.collection('tasks').count({ stage: stage.id })) throw conflict('The stage still has tasks; move them to another stage first')
     await ctx.db.collection('stages').delete(stage.id)
@@ -748,7 +791,7 @@ const removeTemplate = defineAction(
 const createTask = defineAction(
   app,
   {
-    description: 'Creates a task in a space and returns its key, e.g. DESK-12. Without a stage it goes to the first to-do stage. With a parent it becomes a subtask of that task. The assignees are told',
+    description: 'Creates a task in a space and returns its key, e.g. DESK-12. Without a stage it goes to the default stage of the space, else the first to-do stage; without assignees it goes to the default assignee of the space. With a parent it becomes a subtask of that task. The assignees are told',
     effect: 'write',
     input: {
       space: f.string({ required: true }),
@@ -775,11 +818,11 @@ const createTask = defineAction(
     const values = type ? await valuesFor(ctx, type, {}, input.values) : null
     const estimate = input.estimate ? await estimateIn(ctx, space, input.estimate) : null
     const cycle = input.cycle ? await cycleIn(ctx, space, input.cycle) : null
-    const assignees = await peopleIn(ctx, input.assignees)
+    const assignees = input.assignees == null && space.defaultAssignee ? [space.defaultAssignee] : await peopleIn(ctx, input.assignees)
     const modules = input.modules != null ? await modulesIn(ctx, space, input.modules) : []
     span(input.start, input.due)
     const stages = await stagesOf(ctx, space.id)
-    const stage = input.stage ? stages.find((s) => s.id === input.stage) : (stages.find((s) => s.category === 'todo') ?? stages[0])
+    const stage = input.stage ? stages.find((s) => s.id === input.stage) : (stages.find((s) => s.id === space.defaultStage) ?? stages.find((s) => s.category === 'todo') ?? stages[0])
     if (!stage) throw invalid('stage names a stage of the space')
     if (input.parent) {
       const parent = await taskOf(ctx, input.parent)
@@ -1622,15 +1665,59 @@ function chunks<T>(items: T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size))
 }
 
+async function analyticsSpaces(ctx: Ctx, raw: unknown): Promise<Space[]> {
+  const only = idList(raw, 'spaces', IN_MAX)
+  const all = (await ctx.db.collection('spaces').list({ where: { archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 500 })) as unknown as Space[]
+  return only.length ? all.filter((s) => only.includes(s.id)) : all
+}
+
+const TREND_DAYS = 30
+const ACTIVE_SPACES = 5
+
+const analyticsOverview = defineAction(
+  app,
+  {
+    description: `Totals across every space the person reads that is not archived, or only the spaces named: spaces, people in them, tasks, cycles, modules and pending intake requests; the ${ACTIVE_SPACES} spaces with the most open tasks; and tasks created and closed per day over the last ${TREND_DAYS} days`,
+    effect: 'read',
+    input: { spaces: f.json({ description: 'Ids of spaces, e.g. ["…"]; empty: every space' }) },
+  },
+  async (input, ctx): Promise<AnalyticsOverview> => {
+    const spaces = await analyticsSpaces(ctx, input.spaces)
+    const parts = chunks(spaces.map((s) => s.id), IN_MAX)
+    const sum = async (collection: 'tasks' | 'cycles' | 'modules', where: Where) => (await Promise.all(parts.map((ids) => ctx.db.collection(collection).count({ ...where, space: { in: ids } })))).reduce((a, b) => a + b, 0)
+    const people = new Set<string>(spaces.flatMap((s) => s.owners))
+    for (const ids of parts) for (const m of (await ctx.db.collection('members').list({ where: { space: { in: ids } }, limit: 500 })) as unknown as Member[]) people.add(m.person)
+    const open = (await Promise.all(parts.map((ids) => ctx.db.collection('tasks').balance({ sum: ['priority'], groupBy: ['space'], where: { space: { in: ids }, archived: null, intake: null, state: { in: [...OPEN] } } })))).flat()
+    const openBy = new Map(open.map((r) => [String(r.group.space), r.count]))
+    const active = spaces
+      .map((space) => ({ space, open: openBy.get(space.id) ?? 0 }))
+      .filter((a) => a.open > 0)
+      .sort((a, b) => b.open - a.open)
+      .slice(0, ACTIVE_SPACES)
+    const first = new Date(`${today()}T00:00:00.000Z`).getTime() - (TREND_DAYS - 1) * 86_400_000
+    const days = Array.from({ length: TREND_DAYS }, (_, i) => new Date(first + i * 86_400_000).toISOString().slice(0, 10))
+    const within = (day: string) => ({ gte: `${day}T00:00:00.000Z`, lt: new Date(new Date(`${day}T00:00:00.000Z`).getTime() + 86_400_000).toISOString() })
+    const [tasks, cycles, modules, intake, created, closed] = await Promise.all([
+      sum('tasks', { archived: null, intake: null }),
+      sum('cycles', { archived: null }),
+      sum('modules', { archived: null }),
+      sum('tasks', { intake: 'pending' }),
+      Promise.all(days.map((d) => sum('tasks', { intake: null, createdAt: within(d) }))),
+      Promise.all(days.map((d) => sum('tasks', { intake: null, closedAt: within(d) }))),
+    ])
+    return { spaces: spaces.length, people: people.size, tasks, cycles, modules, intake, active, trend: { days, created, closed } }
+  },
+)
+
 const workspaceAnalytics = defineAction(
   app,
   {
-    description: `Counts of tasks across every space the person reads (archived tasks and spaces and intake requests left out): along x by space, state, priority, assignee or label (up to ${GROUPS} groups, the most used assignees and labels), optionally split by state or priority. Only open tasks (backlog, to do, in progress) when open is set`,
+    description: `Counts of tasks across every space the person reads (archived tasks and spaces and intake requests left out): along x by space, state, priority, assignee or label (up to ${GROUPS} groups, the most used assignees and labels), optionally split by state or priority. Only open tasks (backlog, to do, in progress) when open is set; only the spaces named when spaces is set`,
     effect: 'read',
-    input: { x: f.enum(ANALYTICS_X, { required: true }), split: f.enum(ANALYTICS_SPLIT), open: f.boolean() },
+    input: { x: f.enum(ANALYTICS_X, { required: true }), split: f.enum(ANALYTICS_SPLIT), open: f.boolean(), spaces: f.json({ description: 'Ids of spaces to count, e.g. ["…"]; empty: every space' }) },
   },
   async (input, ctx): Promise<Analytics> => {
-    const spaces = (await ctx.db.collection('spaces').list({ where: { archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 500 })) as unknown as Space[]
+    const spaces = await analyticsSpaces(ctx, input.spaces)
     const scope: Where = { archived: null, intake: null, ...(input.open ? { state: { in: [...OPEN] } } : {}) }
     const parts = chunks(spaces.map((s) => s.id), IN_MAX).map((ids): Where => ({ ...scope, space: { in: ids } }))
     const count = async (extra: Where) => (await Promise.all(parts.map((w) => ctx.db.collection('tasks').count({ ...w, ...extra })))).reduce((a, b) => a + b, 0)
@@ -1765,7 +1852,7 @@ const MAX_REQUESTS = 1000
 const findTasks = defineAction(
   app,
   {
-    description: 'Tasks across every space the person reads, 200 per page, with the filters and order of listTasks; mine narrows to tasks assigned to the person, created by them or that they subscribe to, or to another person\'s when person is set',
+    description: 'Tasks across every space the person reads, or of one space, 200 per page, with the filters and order of listTasks; mine narrows to tasks assigned to the person, created by them or that they subscribe to, or to another person\'s when person is set',
     effect: 'read',
     input: { ...FILTERS, space: f.string({ description: 'Only tasks of this space' }), mine: f.enum(MINE), person: f.person({ description: 'Whose tasks mine means; default: the person asking' }), offset: f.number({ integer: true, min: 0 }), limit: f.number({ integer: true, min: 1, max: 200 }) },
   },
@@ -1817,7 +1904,7 @@ const saveView = defineAction(
       await mayChangeView(ctx, view)
       return ctx.db.collection('savedViews').update(view.id, data, { expectedVersion: view.version })
     }
-    if (input.space) await spaceOf(ctx, input.space)
+    if (input.space && (await spaceOf(ctx, input.space)).views === false) throw conflict('The space keeps no saved views; an admin of the space turns them on in its settings')
     if ((await ctx.db.collection('savedViews').count({ space: input.space || null })) >= MAX_VIEWS) throw conflict(`A space has at most ${MAX_VIEWS} saved views`)
     return ctx.db.collection('savedViews').insert({ ...data, owner: ctx.user.id, ...(input.space ? { space: input.space } : {}) })
   },
@@ -2161,7 +2248,7 @@ async function automate(ctx: Ctx, space: Space): Promise<{ archived: number; clo
   }
   if (space.autoClose) {
     const stages = await stagesOf(ctx, space.id)
-    const cancelled = stages.find((s) => s.category === 'cancelled')
+    const cancelled = stages.find((s) => s.id === space.closeStage && s.category === 'cancelled') ?? stages.find((s) => s.category === 'cancelled')
     const active = new Set((space.cycles ? ((await ctx.db.collection('cycles').list({ where: { space: space.id, archived: null }, limit: 200 })) as unknown as Cycle[]) : []).filter((c) => cycleStatus(c) === 'active').map((c) => c.id))
     const stale = cancelled ? ((await ctx.db.collection('tasks').list({ where: { space: space.id, archived: null, intake: null, state: { in: [...OPEN] }, updatedAt: { lt: before(space.autoClose) } }, limit: AUTOMATION_BATCH })) as unknown as Task[]) : []
     let rank = await lastRank(ctx, cancelled?.id ?? '')
@@ -2417,6 +2504,7 @@ export default createWorker(app, {
     archiveCycle,
     listCycles,
     workspaceAnalytics,
+    analyticsOverview,
     workspaceCycles,
     cycleDetail,
     createModule,
