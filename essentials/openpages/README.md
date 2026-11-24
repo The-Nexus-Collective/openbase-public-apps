@@ -20,6 +20,9 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `assets` | Pictures and files people placed on a page in the editor | whoever reads the page |
 | `favorites` | The pages a person keeps at hand, in their order | that person only |
 | `visits` | When a person last opened a page, for their recent pages | that person only |
+| `cells` | One row of a database: its title, icon, status and position (kept in step with the row page) and its property values in typed slots | whoever reads the row, and share-link readers of a shared database (no people) |
+| `relationCells` | The relations of one row of a database, kept apart so share links never reach them | whoever reads the row |
+| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`) | whoever reads the database |
 
 Pages change only through actions; nobody writes records directly. The one
 thing a client writes itself is a new file in `pages.content`, which the
@@ -138,6 +141,53 @@ platform allows whoever may change the page.
   the page it left with (`trashRoot`), so restoring that page restores all.
 - The access flags are always stored as `true` or `false`, never left empty.
 
+### Databases
+
+A database is a page (`kind: 'database'`) whose rows are pages (`kind:
+'row'`) inside it, each with its own content, comments and history. The
+design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
+
+- The database's `schema` (json on its page) lists its properties: id, name,
+  type, the slot of `cells` it keeps its values in, options with colours for
+  selects, the number format, the database a relation links to.
+- `cells` has typed slots: 12 text, 12 number, 8 date (each with an end), 12
+  select, 8 multi-select (written `|id|id|`), 10 checkbox, 6 URL, 4 people and
+  4 relations (relations in `relationCells`). A property takes the first free slot of its type; a full type
+  is refused. Deleting a property empties its slot in every row before
+  another property may take it.
+- A view reads only `cells`: the row's title, icon, status and position are
+  kept there in step with the row page, so the rows, their values and their
+  order come from one query. Filters and sorts run as the platform's `where`
+  and `orderBy`; a second filter on one property that cannot join the first
+  in one condition, and sorts by select (option order) or checkbox, run in the
+  app over the rows read. A view shows up to 2,000 rows. A view whose filters
+  the platform could not read is refused when saved. A board groups by a
+  select, checkbox or people property; moving a card sets that value, and for
+  people swaps the person of the column it left for the one it joined.
+- Properties change with a version check on the database page, so two at once
+  never take the same slot. Deleting a property takes it out of the schema
+  first and marks its slot as clearing; the slot is emptied in every row
+  before another property may take it, also when the first try stopped
+  halfway.
+- Whoever may change the database changes its properties and views and adds
+  rows; whoever may change a row sets its values. A locked database takes no
+  such changes. Values and views change only through actions. A relation
+  always names the database whose rows it links.
+- Rows stay in their database and hold no pages: they are not moved out,
+  pages are not moved or created in a database or a row, and databases and
+  their rows are not copied yet. Deleting or restoring a database takes its
+  rows along in batches. Rows are not listed in the sidebar; the database is.
+- Share links of a page reach the databases inside it: their active rows,
+  without the people properties, the relations (`relationCells`) or the
+  views, whose filters may name people. A link reader's page lists the rows in
+  their order.
+- After writing values, the schema is read again: a value whose property was
+  deleted meanwhile, or whose slot is being emptied, is taken out again.
+  Emptying a slot runs in bounded batches and carries on with the next
+  property of that type added; until then that slot stays taken.
+- Gallery, calendar and timeline views, inline databases, formulas, rollups
+  and editing relations on screen come later.
+
 ### Screens
 
 - Opening the app goes to the last page the person opened, or to their
@@ -155,6 +205,14 @@ platform allows whoever may change the page.
   menu with full width, small text, lock, new page inside, duplicate, move
   to, copy link, export as Markdown, bring in a file, details and delete.
   Comments, History and Details open as panels beside the page.
+- A database page shows its views (table, board, list) with filters, search
+  and sorting. In a table, whoever may change the database edits values in
+  place (SDK 1.57.0), and columns are resized and moved; the view keeps their
+  order and widths. The title column opens the row beside the view with its
+  properties, and the row opens as a page with its properties above what it
+  says: checkboxes, numbers in their currency, addresses, date ranges and
+  relations picked by searching the linked database. New database is in the page
+  menu and the sidebar entry menu.
 - Quick find (Mod+P, and in the command palette) searches titles and what
   pages say, and shows recent pages before anything is typed.
 
@@ -198,6 +256,17 @@ Every action is a described contract, so the assistant can do what the screens d
 | `favorites` | read | The person's favourite pages in their order. |
 | `visit` | write | Notes that the person opened a page. |
 | `recent` | read | The pages the person opened last, newest first. |
+| `createDatabase` | write | A database inside a space or page, with no properties and one table view. |
+| `addProperty` | write | A property of a type, in the first free slot of that type. |
+| `changeProperty` | write | Renames a property or changes its options or number format; a removed option is taken off every row. |
+| `deleteProperty` | write | Deletes a property with its values and takes it out of every view. |
+| `addRow` | write | A row page with property values. |
+| `setCell` | write | One property value of a row, checked against its type. |
+| `row` | read | A row's properties and values, and its database. |
+| `queryView` | read | The rows of a database through a view, filtered, sorted and grouped. |
+| `createView` | write | A view of a database. |
+| `updateView` | write | Changes a view. |
+| `deleteView` | write | Deletes a view; the last one stays. |
 
 The `pageChanged` and `extract` triggers run as the app.
 

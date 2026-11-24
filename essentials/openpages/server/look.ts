@@ -1,4 +1,4 @@
-import { archivePage, commit, notFound, isConflict, pageById, pageState, refused, requireChange, requireUnlocked, type Ctx, type PageState } from './engine'
+import { archivePage, commit, notFound, isConflict, pageById, pageState, refused, requireChange, requireUnlocked, syncRow, type Ctx, type PageState } from './engine'
 import { readEnvelope } from './content'
 import type { Block } from '../shared/blocks/types'
 import { newPage, placeBefore, siblingsIn } from './tree'
@@ -36,7 +36,9 @@ export async function setLook(ctx: Ctx, page: PageState, look: Look): Promise<Pa
   if (look.cover) patch.cover = await ownAsset(ctx, page, look.cover)
   else if (look.removeCover) patch.cover = null
   if (!Object.keys(patch).length) return page
-  return pageState(await ctx.db.collection('pages').update(page.id, patch))
+  const looked = await ctx.db.collection('pages').update(page.id, patch)
+  await syncRow(ctx, looked)
+  return pageState(looked)
 }
 
 export async function setOptions(ctx: Ctx, page: PageState, options: Options): Promise<PageState> {
@@ -79,7 +81,9 @@ async function copyInto(ctx: Ctx, from: PageState, to: PageState): Promise<PageS
     fullWidth: from.fullWidth,
     smallText: from.smallText,
   }
-  return pageState(await ctx.db.collection('pages').update(page.id, look))
+  const looked = await ctx.db.collection('pages').update(page.id, look)
+  await syncRow(ctx, looked)
+  return pageState(looked)
 }
 
 type Copying = { from: PageState; under: string; position: number | null }
@@ -121,9 +125,11 @@ async function placeOf(ctx: Ctx, page: PageState): Promise<string> {
 
 export async function duplicatePage(ctx: Ctx, page: PageState, input: { title: string; children: boolean }): Promise<PageState> {
   if (page.kind === 'space') throw refused('space_stays', 'A space is not copied; copy the pages inside it')
+  if (page.kind === 'database' || page.kind === 'row') throw refused('database_not_copied', 'Databases and their rows are not copied yet')
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page is not copied')
   const under = await placeOf(ctx, page)
   const below = input.children ? await subtree(ctx, page.id) : []
+  if (below.some((b) => b.children.some((c) => c.page.kind === 'database' || c.page.kind === 'row'))) throw refused('database_not_copied', 'Databases and their rows are not copied yet; copy the page without the pages inside it')
   const siblings = await siblingsIn(ctx, under)
   const next = siblings[siblings.findIndex((r) => r.id === page.id) + 1]
   const position = await placeBefore(ctx, siblings, next?.id ?? null)

@@ -51,7 +51,7 @@ export function QuickFind() {
   }, [open, words])
 
   const byTitle: Hit[] = words
-    ? titles.filter((n) => n.kind === 'page' && n.title.toLowerCase().includes(words)).map((n) => ({ id: n.id, title: n.title, icon: null }))
+    ? titles.filter((n) => (n.kind === 'page' || n.kind === 'database') && n.title.toLowerCase().includes(words)).map((n) => ({ id: n.id, title: n.title, icon: null }))
     : []
   const seen = new Set<string>()
   const hits = (words ? [...byTitle, ...found] : recent).filter((h) => (seen.has(h.id) ? false : (seen.add(h.id), true))).slice(0, SHOWN)

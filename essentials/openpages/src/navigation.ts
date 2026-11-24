@@ -18,7 +18,7 @@ const nav: {
   nodes: Map<string, Node>
   own: string | null
   favorites: Set<string>
-  calls: Record<'createPage' | 'movePage' | 'favorite' | 'archivePage' | 'duplicatePage', Run> | null
+  calls: Record<'createPage' | 'movePage' | 'favorite' | 'archivePage' | 'duplicatePage' | 'createDatabase', Run> | null
   moveRequest: { id: string; listener: ((id: string) => void) | null }
 } = { t: null, navigate: null, nodes: new Map(), own: null, favorites: new Set(), calls: null, moveRequest: { id: '', listener: null } }
 
@@ -40,11 +40,11 @@ const label = (n: { title: string; icon: string | null }) => (n.icon ? `${n.icon
 
 function menuFor(n: Node, t: Strings): MenuEntry[] {
   return [
-    { id: 'add', label: t.addInside, icon: 'add' },
+    ...(n.kind === 'database' ? [] : [{ id: 'add', label: t.addInside, icon: 'add' }, { id: 'database', label: t.newDatabase, icon: 'sheet' }]),
     nav.favorites.has(n.id) ? { id: 'unfavorite', label: t.unfavorite, icon: 'star' } : { id: 'favorite', label: t.favorite, icon: 'star' },
-    ...(n.kind === 'page'
+    ...(n.kind !== 'space'
       ? [
-          { id: 'duplicate', label: t.duplicate, icon: 'copy' },
+          ...(n.kind === 'page' ? [{ id: 'duplicate', label: t.duplicate, icon: 'copy' }] : []),
           { id: 'move', label: t.moveTo, icon: 'arrow-right' },
           { id: 'link', label: t.copyPageLink, icon: 'link', share: { path: `/pages/${n.id}`, title: n.title } },
           { type: 'separator' as const },
@@ -65,9 +65,10 @@ export function useNavigation(): AppNavigation | null {
   const favorite = useAction(app, 'favorite')
   const archivePage = useAction(app, 'archivePage')
   const duplicatePage = useAction(app, 'duplicatePage')
+  const createDatabase = useAction(app, 'createDatabase')
   nav.t = t
   nav.navigate = useNavigate()
-  nav.calls = { createPage: createPage.run, movePage: movePage.run, favorite: favorite.run, archivePage: archivePage.run, duplicatePage: duplicatePage.run }
+  nav.calls = { createPage: createPage.run, movePage: movePage.run, favorite: favorite.run, archivePage: archivePage.run, duplicatePage: duplicatePage.run, createDatabase: createDatabase.run }
   if (!member || !tree) return null
 
   nav.nodes = new Map(tree.nodes.map((n) => [n.id, n]))
@@ -86,9 +87,9 @@ export function useNavigation(): AppNavigation | null {
     return {
       title: n.id === tree.own ? t.privateSpace : label(n),
       path: `/pages/${n.id}`,
-      icon: n.icon ? undefined : n.kind === 'space' ? (n.private ? 'lock' : 'folder') : 'document',
+      icon: n.icon ? undefined : n.kind === 'space' ? (n.private ? 'lock' : 'folder') : n.kind === 'database' ? 'sheet' : 'document',
       menu: menuFor(n, t),
-      add: { title: t.addInside },
+      ...(n.kind === 'database' ? {} : { add: { title: t.addInside } }),
       ...(children.length ? { children, expanded: open } : {}),
     }
   }
@@ -148,6 +149,10 @@ export function onNavigation(e: NavigationEvent): void {
     const n = id ? nav.nodes.get(id) : undefined
     if (!id) return
     if (e.entry === 'add') void addInside(id)
+    if (e.entry === 'database') void attempt(async () => {
+      const made = (await calls.createDatabase({ parent: id, title: t.untitledDatabase })) as { id: string }
+      nav.navigate?.(`/pages/${made.id}`)
+    })
     if (e.entry === 'favorite' || e.entry === 'unfavorite') void attempt(() => calls.favorite({ page: id, on: e.entry === 'favorite' }))
     if (e.entry === 'delete') void attempt(() => calls.archivePage({ id }), t.deleted)
     if (e.entry === 'duplicate' && n) void attempt(() => calls.duplicatePage({ id, title: fill(t.copyOf, { title: n.title }).slice(0, 300) }), t.duplicated)

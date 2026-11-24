@@ -42,6 +42,7 @@ import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { onMoveRequest } from '../navigation'
 import { QuickFind } from '../quick-find'
 import { errorText, readableMarkdown, useConfirm } from '../shared'
+import { DatabaseView, RowProperties } from './database-view'
 import { PageReader } from './page-reader'
 
 const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets', 'favorites'] as const
@@ -70,7 +71,7 @@ function moveTargets(nodes: TreeResult['nodes'], from: string, t: Strings, own: 
   const inside = new Map<string, TreeResult['nodes']>()
   const top: TreeResult['nodes'] = []
   for (const n of nodes) {
-    if (n.id === from) continue
+    if (n.id === from || n.kind === 'database') continue
     if (n.parent && known.has(n.parent)) inside.set(n.parent, [...(inside.get(n.parent) ?? []), n])
     else top.push(n)
   }
@@ -98,6 +99,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const rename = useAction(app, 'renamePage')
   const restore = useAction(app, 'restorePage')
   const createPage = useAction<{ id: string }>(app, 'createPage')
+  const createDatabase = useAction<{ id: string }>(app, 'createDatabase')
   const importPage = useAction<{ id: string }>(app, 'importPage')
   const readPage = useAction<{ markdown: string }>(app, 'readPage')
   const setLook = useAction(app, 'setPageLook')
@@ -140,7 +142,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const pinned = useRef<{ page: string; file: FileRef; fresh: number } | null>(null)
 
   const data = view.data
-  const reads = !data || data.page.kind === 'space' || data.page.status !== 'active' || phone
+  const reads = !data || data.page.kind === 'space' || data.page.kind === 'database' || data.page.status !== 'active' || phone
   const content = data?.page.content ?? null
   const writes = data?.access.write === true
   const assets = data?.assets
@@ -373,8 +375,18 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const openSharing = () =>
     setSharing({ viewers: data.sharing.viewers, viewerTeams: data.sharing.viewerTeams, editors: data.sharing.editors, editorTeams: data.sharing.editorTeams, everyone: data.sharing.everyone })
 
+  const newDatabase = async () => {
+    try {
+      const made = await createDatabase.run({ parent: page.id, title: t.untitledDatabase })
+      navigate(`/pages/${made.id}`)
+    } catch (err) {
+      void notify(errorText(err, t))
+    }
+  }
+
   const more = (choice: string) => {
     if (choice === 'inside') setInside('')
+    if (choice === 'database') void newDatabase()
     if (choice === 'import') void bringIn()
     if (choice === 'export') void exportPage()
     if (choice === 'share') openSharing()
@@ -392,6 +404,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const pageMenu: MenuEntry[] = space
     ? [
         { id: 'import', label: t.importFile, icon: 'upload' },
+        ...(mayChange ? [{ id: 'database', label: t.newDatabase, icon: 'sheet' }] : []),
         { id: 'details', label: t.pageDetails, icon: 'list' },
         { id: 'history', label: t.history, icon: 'history' },
         ...(own ? [] : [{ id: 'rename', label: t.rename, icon: 'edit' }]),
@@ -404,9 +417,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
               { id: 'smallText', label: t.smallText, icon: 'type', checked: page.smallText },
               { id: 'lock', label: t.lockPage, icon: 'lock', checked: page.locked },
               { type: 'separator' as const },
-              { id: 'inside', label: t.newPage, icon: 'add' },
-              { id: 'duplicate', label: t.duplicate, icon: 'copy' },
-              { id: 'move', label: t.moveTo, icon: 'arrow-right' },
+              ...(page.kind === 'database' ? [] : [{ id: 'inside', label: t.newPage, icon: 'add' }, { id: 'database', label: t.newDatabase, icon: 'sheet' }]),
+              ...(page.kind === 'database' || page.kind === 'row' ? [] : [{ id: 'duplicate', label: t.duplicate, icon: 'copy' }]),
+              ...(page.kind === 'row' ? [] : [{ id: 'move', label: t.moveTo, icon: 'arrow-right' }]),
             ]
           : []),
         { id: 'link', label: t.copyPageLink, icon: 'link', share: { path: `/pages/${page.id}`, title: page.title } },
@@ -558,7 +571,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   )
 
   return (
-    <Page width={editing ? 'full' : undefined} title={title} icon={space ? (data.sharing.private ? 'lock' : 'folder') : 'document'} onRefresh={view.refresh} actions={actions}>
+    <Page width={editing || page.kind === 'database' ? 'full' : undefined} title={title} icon={space ? (data.sharing.private ? 'lock' : 'folder') : page.kind === 'database' ? 'sheet' : 'document'} onRefresh={view.refresh} actions={actions}>
       <QuickFind />
       {data.path.length ? (
         <Breadcrumbs items={[...data.path.map((p) => ({ id: p.id, label: p.title })), { id: page.id, label: title }]} onSelect={(to) => navigate(`/pages/${to}`)} />
@@ -567,7 +580,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       {own ? <Banner tone="info">{t.privateHint}</Banner> : null}
       {active && page.locked && mayChange && !space ? <Banner tone="info">{t.locked}</Banner> : null}
       {editing && large ? <Banner tone="danger">{t.tooLarge}</Banner> : null}
-      {editing ? (
+      {page.kind === 'row' && active ? <RowProperties page={page.id} run={run} /> : null}
+      {page.kind === 'database' && active ? (
+        <DatabaseView database={page.id} run={run} />
+      ) : editing ? (
         <Canvas<EditorProps, EditorMessage>
           entry="editor"
           fill

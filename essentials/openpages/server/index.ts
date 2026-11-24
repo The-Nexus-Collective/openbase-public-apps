@@ -1,6 +1,6 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
-import app, { SPACE_ACCESS } from '../openbase.app'
+import app, { PROPERTY_TYPES, SPACE_ACCESS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
   assetsOf,
@@ -26,6 +26,7 @@ import {
 } from './engine'
 import { addComment, editComment, listComments, removeComment } from './comments'
 import { duplicatePage, favoritesOf, isFavorite, recentOf, setFavorite, setLook, setOptions, visit } from './look'
+import { addProperty, addRow, changeProperty, createDatabase, createView, deleteProperty, deleteView, queryView, rowOf, setCell, updateView } from './database'
 import { searchPages } from './search'
 import { enter, importFile, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, tree } from './tree'
 
@@ -499,6 +500,157 @@ const duplicatePageAction = defineAction(
   },
 )
 
+const NUMBER_FORMATS = ['number', 'percent', 'euro', 'dollar'] as const
+
+const createDatabaseAction = defineAction(
+  app,
+  {
+    description: 'Creates a database inside a space or a page: a page whose rows are pages with properties, shown through views. It starts with no properties and one table view. The person needs to be allowed to change the place.',
+    effect: 'write',
+    input: { parent: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }) },
+  },
+  async (input, ctx) => {
+    const title = str(input.title, 300)
+    if (!title) throw invalid('The database needs a title', ['title'])
+    return createDatabase(ctx, { parent: input.parent, title })
+  },
+)
+
+const addPropertyAction = defineAction(
+  app,
+  {
+    description:
+      'Adds a property to a database: `type` text, number, date, select, multi (several options), checkbox, url, person (members) or relation (rows of the database `relation`, which it needs). Select and multi take `options` as [{ label, color }]. Each type has a fixed number of places; a full type is refused. Only someone who may change the database does.',
+    effect: 'write',
+    input: {
+      database: f.ref('pages', { required: true }),
+      name: f.string({ required: true, maxLength: 100 }),
+      type: f.enum(PROPERTY_TYPES, { required: true }),
+      options: f.json(),
+      format: f.enum(NUMBER_FORMATS),
+      relation: f.ref('pages'),
+    },
+  },
+  async (input, ctx) => {
+    const name = str(input.name, 100)
+    if (!name) throw invalid('The property needs a name', ['name'])
+    return addProperty(ctx, { database: input.database, name, type: input.type, options: input.options, format: input.format ?? undefined, relation: input.relation ?? null })
+  },
+)
+
+const changePropertyAction = defineAction(
+  app,
+  {
+    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }]; an option left out is taken off every row) or its number format (null takes it away). Only someone who may change the database does.',
+    effect: 'write',
+    input: {
+      database: f.ref('pages', { required: true }),
+      property: f.string({ required: true, maxLength: 20 }),
+      name: f.string({ maxLength: 100 }),
+      options: f.json(),
+      format: f.enum(NUMBER_FORMATS),
+    },
+  },
+  async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format }),
+)
+
+const deletePropertyAction = defineAction(
+  app,
+  {
+    description: 'Deletes a property of a database with its value in every row, and takes it out of every view. Only someone who may change the database does.',
+    effect: 'write',
+    input: { database: f.ref('pages', { required: true }), property: f.string({ required: true, maxLength: 20 }) },
+  },
+  async (input, ctx) => deleteProperty(ctx, input),
+)
+
+const addRowAction = defineAction(
+  app,
+  {
+    description: 'Adds a row to a database: a page titled `title`, with property values in `values` ({ propertyId: value }, a date\'s end under "propertyId:end"), before the row `before` or last. The person needs to be allowed to change the database.',
+    effect: 'write',
+    input: { database: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }), values: f.json<Record<string, unknown>>(), before: f.ref('pages') },
+  },
+  async (input, ctx) => {
+    const title = str(input.title, 300)
+    if (!title) throw invalid('The row needs a title', ['title'])
+    return addRow(ctx, { database: input.database, title, values: input.values ?? null, before: input.before ?? null })
+  },
+)
+
+const setCellAction = defineAction(
+  app,
+  {
+    description:
+      'Sets one property of a row: text, a number, a date (YYYY-MM-DD, `end` for a range), an option id for select, option ids for multi, true or false for checkbox, an http(s) address for url, member ids for person, row ids of the linked database for relation; null clears it. Only someone who may change the row does, and not while the row or its database is locked.',
+    effect: 'write',
+    input: { row: f.ref('pages', { required: true }), property: f.string({ required: true, maxLength: 20 }), value: f.json(), end: f.string({ maxLength: 10 }) },
+  },
+  async (input, ctx) => setCell(ctx, { row: input.row, property: input.property, value: input.value ?? null, end: input.end ?? null }),
+)
+
+const rowAction = defineAction(
+  app,
+  {
+    description: 'The properties and values of a row of a database, and the database it belongs to; nothing for a page that is not a row.',
+    effect: 'read',
+    input: { page: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => ({ row: await rowOf(ctx, input.page) }),
+)
+
+const queryViewAction = defineAction(
+  app,
+  {
+    description:
+      'Reads a database through one of its views (the first when `view` is left out): its properties, its views, and the rows the view\'s filters keep, in its sort order, grouped for a board. `search` narrows by title. Up to 2,000 rows.',
+    effect: 'read',
+    input: { database: f.ref('pages', { required: true }), view: f.string({ maxLength: 64 }), search: f.string({ maxLength: 200 }) },
+  },
+  async (input, ctx) => queryView(ctx, { database: input.database, view: input.view ?? null, search: input.search ?? null }),
+)
+
+const viewInput = {
+  name: f.string({ maxLength: 100 }),
+  type: f.enum(VIEW_TYPES),
+  filters: f.json(),
+  sorts: f.json(),
+  groupBy: f.string({ maxLength: 20 }),
+  shown: f.json(),
+  layout: f.json(),
+}
+
+const createViewAction = defineAction(
+  app,
+  {
+    description:
+      'Adds a view to a database: `type` table, board or list (gallery, calendar and timeline are kept for later), `filters` as [{ property, op, value }] (property "title" filters the title), `sorts` as [{ property, direction }], `groupBy` the property a board groups by, `shown` the properties shown in order. Only someone who may change the database does.',
+    effect: 'write',
+    input: { database: f.ref('pages', { required: true }), ...viewInput, name: f.string({ required: true, maxLength: 100 }), type: f.enum(VIEW_TYPES, { required: true }) },
+  },
+  async (input, ctx) => createView(ctx, { ...input, groupBy: input.groupBy === undefined ? undefined : (input.groupBy ?? null) }),
+)
+
+const updateViewAction = defineAction(
+  app,
+  {
+    description: 'Changes a view of a database: its name, type, filters, sorts, grouping or shown properties, as in createView, or `layout` { order, sizes }: the order of the columns of a table (`title` and property ids) and their widths in pixels. Only someone who may change the database does.',
+    effect: 'write',
+    input: { view: f.string({ required: true, maxLength: 64 }), ...viewInput, clearGroup: f.boolean() },
+  },
+  async (input, ctx) => updateView(ctx, { ...input, groupBy: input.clearGroup ? null : (input.groupBy ?? undefined) }),
+)
+
+const deleteViewAction = defineAction(
+  app,
+  {
+    description: 'Deletes a view of a database; the last view stays. Only someone who may change the database does.',
+    effect: 'write',
+    input: { view: f.string({ required: true, maxLength: 64 }) },
+  },
+  async (input, ctx) => deleteView(ctx, input),
+)
+
 const favoriteAction = defineAction(
   app,
   {
@@ -571,6 +723,8 @@ export type TreeResult = Awaited<ReturnType<typeof treeAction>>
 export type EnterResult = Awaited<ReturnType<typeof enterAction>>
 export type CommentsResult = Awaited<ReturnType<typeof commentsAction>>
 export type PagesResult = Awaited<ReturnType<typeof recentAction>>
+export type QueryViewResult = Awaited<ReturnType<typeof queryViewAction>>
+export type RowResult = Awaited<ReturnType<typeof rowAction>>
 
 export default createWorker(app, {
   actions: {
@@ -608,6 +762,17 @@ export default createWorker(app, {
     favorites: favoritesAction,
     visit: visitAction,
     recent: recentAction,
+    createDatabase: createDatabaseAction,
+    addProperty: addPropertyAction,
+    changeProperty: changePropertyAction,
+    deleteProperty: deletePropertyAction,
+    addRow: addRowAction,
+    setCell: setCellAction,
+    row: rowAction,
+    queryView: queryViewAction,
+    createView: createViewAction,
+    updateView: updateViewAction,
+    deleteView: deleteViewAction,
   },
   triggers: { pageChanged, extract: extractContent },
 })

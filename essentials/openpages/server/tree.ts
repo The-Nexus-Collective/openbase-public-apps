@@ -19,6 +19,7 @@ import {
   rootOf,
   slugsFor,
   snapshot,
+  syncRow,
   type Ctx,
   type PageState,
 } from './engine'
@@ -68,18 +69,19 @@ export async function sharing(ctx: Ctx, id: string): Promise<Sharing> {
   return sharingOf(r, ctx.user.id)
 }
 
-async function writableParent(ctx: Ctx, id: string, levels = 0): Promise<PageState> {
+export async function writableParent(ctx: Ctx, id: string, levels = 0): Promise<PageState> {
   const parent = await pageById(ctx, id)
   if (!parent) throw notFound('Page')
   if (parent.status !== 'active') throw refused('parent_archived', 'The page it should sit in is archived')
+  if (parent.kind === 'row') throw refused('row_holds_none', 'A row of a database holds no pages')
   if (!(await canWrite(ctx, parent.id))) throw forbidden('You may not add pages here')
   if ((await ctx.db.collection('pages').path(parent.id)).length + 2 + levels > MAX_DEPTH) throw refused('too_deep', `Pages nest at most ${MAX_DEPTH} levels deep`)
   return parent
 }
 
-type Placement = { parent: string; kind: 'page' } | { kind: 'space'; adminManaged: true; membersView: boolean; membersEdit: boolean }
+type Placement = { parent: string; kind: 'page' } | { parent: string; kind: 'row'; position: number } | { parent: string; kind: 'database'; schema: { properties: [] } } | { kind: 'space'; adminManaged: true; membersView: boolean; membersEdit: boolean }
 
-async function insertNew(ctx: Ctx, title: string, placement: Placement): Promise<PageState> {
+export async function insertNew(ctx: Ctx, title: string, placement: Placement): Promise<PageState> {
   for (const slug of slugsFor(slugify(title) || crypto.randomUUID().slice(0, 8))) {
     try {
       const created = pageState(await ctx.db.collection('pages').insert({ ...blankPage(title, slug), position: Date.now(), ...placement }))
@@ -94,6 +96,7 @@ async function insertNew(ctx: Ctx, title: string, placement: Placement): Promise
 
 export async function newPage(ctx: Ctx, input: { parent: string; title: string }): Promise<PageState> {
   const parent = await writableParent(ctx, input.parent)
+  if (parent.kind === 'database') throw refused('database_rows', 'A database holds rows; add a row instead')
   return insertNew(ctx, input.title, { parent: parent.id, kind: 'page' })
 }
 
@@ -142,7 +145,14 @@ async function renumber(ctx: Ctx, rows: PageRecord[]): Promise<PageRecord[]> {
   const col = ctx.db.collection('pages')
   const out: PageRecord[] = []
   try {
-    for (const [i, r] of rows.entries()) out.push((r.position ?? null) === (i + 1) * STEP ? r : await col.update(r.id, { position: (i + 1) * STEP }))
+    for (const [i, r] of rows.entries()) {
+      if ((r.position ?? null) === (i + 1) * STEP) out.push(r)
+      else {
+        const moved = await col.update(r.id, { position: (i + 1) * STEP })
+        await syncRow(ctx, moved)
+        out.push(moved)
+      }
+    }
   } catch {
     return rows
   }
@@ -170,14 +180,49 @@ export async function placeBefore(ctx: Ctx, siblings: PageRecord[], before: stri
 export async function movePage(ctx: Ctx, page: PageState, parentId: string, before: string | null = null): Promise<PageState> {
   if (page.kind === 'space') throw refused('space_stays', 'Spaces stay at the top level')
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be moved')
+  if (page.kind === 'row' && parentId !== page.parent) throw refused('row_stays', 'A row stays in its database')
   await requireChange(ctx, page)
   if (page.parent && !(await canWrite(ctx, page.parent))) throw forbidden('You may not take pages out of the place this one sits in')
   const parent = await writableParent(ctx, parentId, await levelsBelow(ctx, page.id))
+  if (parent.kind === 'database' && page.kind !== 'row') throw refused('database_rows', 'A database holds rows; add a row instead')
   const to = await rootOf(ctx, parent)
   if (to.kind !== 'shared' && to.id !== (await rootOf(ctx, page)).id) throw refused('closed_place', 'Pages move into a private or partly shared place only from inside it')
   const own = page.kind === null ? { kind: 'page' as const, membersEdit: false, adminManaged: false } : {}
-  const position = await placeBefore(ctx, (await siblingsIn(ctx, parent.id)).filter((r) => r.id !== page.id), before)
-  return pageState(await ctx.db.collection('pages').update(page.id, { parent: parent.id, position, ...own }))
+  const position = page.kind === 'row' ? await rowPosition(ctx, parent.id, before === page.id ? null : before) : await placeBefore(ctx, (await siblingsIn(ctx, parent.id)).filter((r) => r.id !== page.id), before)
+  const moved = await ctx.db.collection('pages').update(page.id, { parent: parent.id, position, ...own })
+  await syncRow(ctx, moved)
+  return pageState(moved)
+}
+
+const ROWS_RENUMBERED = 20_000
+
+async function renumberRows(ctx: Ctx, database: string): Promise<void> {
+  const col = ctx.db.collection('pages')
+  const ids: string[] = []
+  for (let offset = 0; offset < ROWS_RENUMBERED; offset += 500) {
+    const batch = await col.list({ where: { parent: database, kind: 'row', status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: 500, offset })
+    ids.push(...batch.map((r) => r.id))
+    if (batch.length < 500) break
+  }
+  for (const [i, id] of ids.entries()) await syncRow(ctx, await col.update(id, { position: (i + 1) * STEP }))
+}
+
+/** The position of a row put before the row `before` of its database, or after the last row. */
+export async function rowPosition(ctx: Ctx, database: string, before: string | null, renumbered = false): Promise<number> {
+  const col = ctx.db.collection('pages')
+  const rows = { parent: database, kind: 'row' as const, status: 'active' as const }
+  if (!before) {
+    const [last] = await col.list({ where: rows, orderBy: { field: 'position', direction: 'desc' }, limit: 1 })
+    return (last?.position ?? 0) + STEP
+  }
+  const target = await col.get(before)
+  if (!target || target.parent !== database || target.kind !== 'row' || target.status !== 'active') throw refused('not_a_sibling', 'The row to put it before is not in that database')
+  const next = target.position ?? 0
+  const [prev] = await col.list({ where: { ...rows, position: { lt: next } }, orderBy: { field: 'position', direction: 'desc' }, limit: 1 })
+  if (!prev) return next - STEP
+  if (next - (prev.position ?? 0) >= MIN_GAP * 2 || renumbered) return ((prev.position ?? 0) + next) / 2
+  await renumberRows(ctx, database)
+  return rowPosition(ctx, database, before, true)
 }
 
 export type ShareInput = { [K in (typeof SHARE_FIELDS)[number]]?: string[] | null }
@@ -190,20 +235,20 @@ export async function sharePage(ctx: Ctx, page: PageState, input: ShareInput): P
   return sharingOf(await ctx.db.collection('pages').update(page.id, patch), ctx.user.id)
 }
 
-export type TreeNode = { id: string; slug: string; title: string; parent: string | null; kind: 'page' | 'space'; private: boolean; icon: string | null }
+export type TreeNode = { id: string; slug: string; title: string; parent: string | null; kind: 'page' | 'space' | 'database'; private: boolean; icon: string | null }
 
 export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; truncated: boolean; company: string | null; own: string | null; admin: boolean }> {
   const col = ctx.db.collection('pages')
   const rows: PageRecord[] = []
   for (let offset = 0; offset < TREE_MAX; offset += TREE_PAGE) {
-    const batch = await col.list({ where: { status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: TREE_PAGE, offset })
+    const batch = await col.list({ where: { status: 'active', kind: { in: ['page', 'space', 'database', null] } }, orderBy: { field: 'position', direction: 'asc' }, limit: TREE_PAGE, offset })
     rows.push(...batch)
     if (batch.length < TREE_PAGE) break
   }
   const company = rows.find((r) => r.defaultSpace === true)?.id ?? null
   const own = rows.find((r) => r.kind === 'space' && (r.privateOf ?? []).includes(ctx.user.id))?.id ?? null
   return {
-    nodes: rows.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind ?? 'page', private: (r.privateOf ?? []).length > 0, icon: r.icon ?? null })),
+    nodes: rows.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind === 'row' ? 'page' : (r.kind ?? 'page'), private: (r.privateOf ?? []).length > 0, icon: r.icon ?? null })),
     truncated: rows.length >= TREE_MAX,
     company,
     own,

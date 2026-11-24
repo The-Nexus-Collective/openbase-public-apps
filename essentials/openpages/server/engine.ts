@@ -24,7 +24,7 @@ export type PageState = {
   summaryBodyLength: number
   version: number
   parent: string | null
-  kind: 'page' | 'space' | null
+  kind: 'page' | 'space' | 'database' | 'row' | null
   privateOf: string[]
   defaultSpace: boolean
   trashRoot: string | null
@@ -87,6 +87,13 @@ export const blankPage = (title: string, slug: string) => ({
   membersEdit: false,
   adminManaged: false,
 })
+
+export async function syncRow(ctx: Ctx, r: PageRecord): Promise<void> {
+  if (r.kind !== 'row') return
+  const [cell] = await ctx.db.collection('cells').list({ where: { page: r.id }, limit: 1 })
+  const now = cell ? await ctx.db.collection('pages').get(r.id) : null
+  if (cell && now) await ctx.db.collection('cells').update(cell.id, { title: now.title, icon: now.icon ?? null, status: now.status, position: now.position ?? 0 })
+}
 
 export const slugsFor = (base: string) => [base, ...Array.from({ length: 3 }, () => `${base.slice(0, 75)}-${crypto.randomUUID().slice(0, 4)}`)]
 
@@ -187,7 +194,9 @@ async function writePage(ctx: Ctx, page: PageState, patch: PagePatch): Promise<P
   const { envelope, ...fields } = patch
   const said = envelope ? { envelope } : fields.body !== undefined ? { body: fields.body } : null
   const stored = said ? await storeContent(ctx.files, fields.title ?? page.title, await readEnvelope(ctx.files, page.content?.id), said) : {}
-  const updated = pageState(await ctx.db.collection('pages').update(page.id, { ...fields, ...stored }, { expectedVersion: page.version }))
+  const record = await ctx.db.collection('pages').update(page.id, { ...fields, ...stored }, { expectedVersion: page.version })
+  await syncRow(ctx, record)
+  const updated = pageState(record)
   if (said || patch.status !== undefined) await syncLinks(ctx, updated.id, updated.body, updated.status === 'active')
   return updated
 }
@@ -261,6 +270,7 @@ export async function privateSpace(ctx: Ctx): Promise<PageState> {
 }
 
 const TRASH_MAX = 300
+const ROW_ROUNDS = 40
 const MOVE_MAX = 500
 
 async function below(ctx: Ctx, rootId: string, max: number): Promise<{ pages: PageState[]; levels: number }> {
@@ -270,7 +280,7 @@ async function below(ctx: Ctx, rootId: string, max: number): Promise<{ pages: Pa
   while (level.length) {
     const next: string[] = []
     for (const id of level) {
-      for (const r of await ctx.db.collection('pages').list({ where: { parent: id, status: 'active' }, limit: 500 })) {
+      for (const r of await ctx.db.collection('pages').list({ where: { parent: id, status: 'active', kind: { in: ['page', 'space', 'database', null] } }, limit: 500 })) {
         pages.push(pageState(r))
         next.push(r.id)
       }
@@ -293,7 +303,15 @@ export async function trashPage(ctx: Ctx, page: PageState, revision: RevisionArg
   const { pages } = await below(ctx, page.id, TRASH_MAX)
   const patch = { status: 'archived' as const, trashRoot: page.id }
   const done = await commit(ctx, page, { ...patch, trashedAt: new Date().toISOString() }, revision)
-  for (const p of pages) await commit(ctx, p, patch, { ...revision, changeSummary: `Deleted with "${page.title}"` })
+  const along = { ...revision, changeSummary: `Deleted with "${page.title}"` }
+  for (const p of pages) await commit(ctx, p, patch, along)
+  for (const db of [page, ...pages].filter((p) => p.kind === 'database')) {
+    for (let round = 0; round < ROW_ROUNDS; round++) {
+      const rows = await ctx.db.collection('pages').list({ where: { parent: db.id, kind: 'row', status: 'active' }, limit: 500 })
+      for (const r of rows) await commit(ctx, pageState(r), patch, along)
+      if (rows.length < 500) break
+    }
+  }
   return done
 }
 
@@ -310,8 +328,10 @@ export async function restorePage(ctx: Ctx, page: PageState, revision: RevisionA
     const lead = await pageById(ctx, root)
     if (!lead || lead.status !== 'active') return restored
   }
-  for (const r of await ctx.db.collection('pages').list({ where: { trashRoot: root, status: 'archived' }, limit: 500 })) {
-    if (r.id !== page.id) await commit(ctx, pageState(r), patch, { ...revision, changeSummary: `Restored with "${page.title}"` })
+  for (let round = 0; round < ROW_ROUNDS; round++) {
+    const batch = (await ctx.db.collection('pages').list({ where: { trashRoot: root, status: 'archived' }, limit: 500 })).filter((r) => r.id !== page.id)
+    for (const r of batch) await commit(ctx, pageState(r), patch, { ...revision, changeSummary: `Restored with "${page.title}"` })
+    if (batch.length < 499) break
   }
   return restored
 }

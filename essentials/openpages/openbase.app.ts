@@ -2,8 +2,21 @@ import { defineApp, defineCollection, f } from '@openbase/app-sdk'
 
 export const REVISION_KINDS = ['create', 'manual_edit', 'retract'] as const
 export const REVISION_ACTORS = ['user', 'system'] as const
-export const PAGE_KINDS = ['page', 'space'] as const
+export const PAGE_KINDS = ['page', 'space', 'database', 'row'] as const
+export const PROPERTY_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation'] as const
+export const VIEW_TYPES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline'] as const
+export const SLOTS = { text: 12, number: 12, date: 8, select: 12, multi: 8, checkbox: 10, url: 6, person: 4, relation: 4 } as const
 export const SPACE_ACCESS = ['none', 'view', 'edit'] as const
+
+export type PropertyType = (typeof PROPERTY_TYPES)[number]
+export type SelectChoice = { id: string; label: string; color: string | null }
+export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null }
+export type DatabaseSchema = { properties: DatabaseProperty[]; clearing?: string[] }
+export type FilterOp = 'is' | 'contains' | 'empty' | 'filled' | 'gt' | 'gte' | 'lt' | 'lte' | 'before' | 'after' | 'has'
+export type ViewFilter = { property: string; op: FilterOp; value?: string | number | boolean | string[] | null }
+export type ViewSort = { property: string; direction: 'asc' | 'desc' }
+export type ViewQuery = { filters: ViewFilter[]; sorts: ViewSort[] }
+export type ViewLayout = { order: string[]; sizes: Record<string, number> }
 
 /** One page per subject. The slug is the canonical topic key: two titles with the same slug are the same page. */
 export const pages = defineCollection({
@@ -27,7 +40,7 @@ export const pages = defineCollection({
     status: f.enum(['active', 'archived'], { required: true, label: 'Status' }),
     summaryBodyLength: f.number({ integer: true, min: 0, label: 'Body length when the summary was written', description: '0 when the summary is a snippet and should be rewritten on the next change.' }),
     parent: f.ref('pages', { label: 'Inside', description: 'The page or space this page sits in; whoever may read or change that one may read or change this one.' }),
-    kind: f.enum(PAGE_KINDS, { label: 'Kind', description: 'A space is a top-level page that holds others.' }),
+    kind: f.enum(PAGE_KINDS, { label: 'Kind', description: 'A space is a top-level page that holds others; a database holds rows, pages with properties.' }),
     position: f.number({ label: 'Position', description: 'Order among the pages of the same parent, lowest first.' }),
     viewers: f.people({ label: 'People who can view' }),
     viewerTeams: f.teams({ label: 'Teams that can view' }),
@@ -49,6 +62,7 @@ export const pages = defineCollection({
     fullWidth: f.boolean({ label: 'Full width', description: 'The page uses the whole width of the window.' }),
     smallText: f.boolean({ label: 'Small text' }),
     locked: f.boolean({ label: 'Locked', description: 'The page opens for reading; whoever may change it unlocks it to write.' }),
+    schema: f.json<DatabaseSchema>({ label: 'Properties', description: 'On a database: its properties, each with its type and the slot of `cells` it keeps its values in.' }),
   },
 })
 
@@ -148,6 +162,141 @@ export const visits = defineCollection({
   },
 })
 
+
+/** One row of a database: its title, place and property values except relations, in typed slots the database's schema names; whoever reads the row reads them. */
+export const cells = defineCollection({
+  label: 'Rows',
+  classification: 'internal',
+  writes: 'actions',
+  opens: '/rows/:id',
+  links: { where: { status: 'active' } },
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
+  unique: [['page']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Row' }),
+    database: f.ref('pages', { required: true, label: 'Database' }),
+    title: f.string({ required: true, maxLength: 300, label: 'Title', description: 'The title of the row page.' }),
+    icon: f.string({ maxLength: 16, label: 'Icon', description: 'The emoji of the row page.' }),
+    status: f.enum(['active', 'archived'], { required: true, label: 'Status', description: 'Whether the row page is deleted.' }),
+    position: f.number({ label: 'Position', description: 'The order of the row page in its database, lowest first.' }),
+    text1: f.string({ maxLength: 2_000, label: 'Text 1' }),
+    text2: f.string({ maxLength: 2_000, label: 'Text 2' }),
+    text3: f.string({ maxLength: 2_000, label: 'Text 3' }),
+    text4: f.string({ maxLength: 2_000, label: 'Text 4' }),
+    text5: f.string({ maxLength: 2_000, label: 'Text 5' }),
+    text6: f.string({ maxLength: 2_000, label: 'Text 6' }),
+    text7: f.string({ maxLength: 2_000, label: 'Text 7' }),
+    text8: f.string({ maxLength: 2_000, label: 'Text 8' }),
+    text9: f.string({ maxLength: 2_000, label: 'Text 9' }),
+    text10: f.string({ maxLength: 2_000, label: 'Text 10' }),
+    text11: f.string({ maxLength: 2_000, label: 'Text 11' }),
+    text12: f.string({ maxLength: 2_000, label: 'Text 12' }),
+    number1: f.number({ label: 'Number 1' }),
+    number2: f.number({ label: 'Number 2' }),
+    number3: f.number({ label: 'Number 3' }),
+    number4: f.number({ label: 'Number 4' }),
+    number5: f.number({ label: 'Number 5' }),
+    number6: f.number({ label: 'Number 6' }),
+    number7: f.number({ label: 'Number 7' }),
+    number8: f.number({ label: 'Number 8' }),
+    number9: f.number({ label: 'Number 9' }),
+    number10: f.number({ label: 'Number 10' }),
+    number11: f.number({ label: 'Number 11' }),
+    number12: f.number({ label: 'Number 12' }),
+    date1: f.date({ label: 'Date 1' }),
+    dateEnd1: f.date({ label: 'Date 1 end' }),
+    date2: f.date({ label: 'Date 2' }),
+    dateEnd2: f.date({ label: 'Date 2 end' }),
+    date3: f.date({ label: 'Date 3' }),
+    dateEnd3: f.date({ label: 'Date 3 end' }),
+    date4: f.date({ label: 'Date 4' }),
+    dateEnd4: f.date({ label: 'Date 4 end' }),
+    date5: f.date({ label: 'Date 5' }),
+    dateEnd5: f.date({ label: 'Date 5 end' }),
+    date6: f.date({ label: 'Date 6' }),
+    dateEnd6: f.date({ label: 'Date 6 end' }),
+    date7: f.date({ label: 'Date 7' }),
+    dateEnd7: f.date({ label: 'Date 7 end' }),
+    date8: f.date({ label: 'Date 8' }),
+    dateEnd8: f.date({ label: 'Date 8 end' }),
+    select1: f.string({ maxLength: 40, label: 'Select 1' }),
+    select2: f.string({ maxLength: 40, label: 'Select 2' }),
+    select3: f.string({ maxLength: 40, label: 'Select 3' }),
+    select4: f.string({ maxLength: 40, label: 'Select 4' }),
+    select5: f.string({ maxLength: 40, label: 'Select 5' }),
+    select6: f.string({ maxLength: 40, label: 'Select 6' }),
+    select7: f.string({ maxLength: 40, label: 'Select 7' }),
+    select8: f.string({ maxLength: 40, label: 'Select 8' }),
+    select9: f.string({ maxLength: 40, label: 'Select 9' }),
+    select10: f.string({ maxLength: 40, label: 'Select 10' }),
+    select11: f.string({ maxLength: 40, label: 'Select 11' }),
+    select12: f.string({ maxLength: 40, label: 'Select 12' }),
+    multi1: f.string({ maxLength: 2_000, label: 'Multi-select 1', description: 'Option ids written as |id|id|.' }),
+    multi2: f.string({ maxLength: 2_000, label: 'Multi-select 2', description: 'Option ids written as |id|id|.' }),
+    multi3: f.string({ maxLength: 2_000, label: 'Multi-select 3', description: 'Option ids written as |id|id|.' }),
+    multi4: f.string({ maxLength: 2_000, label: 'Multi-select 4', description: 'Option ids written as |id|id|.' }),
+    multi5: f.string({ maxLength: 2_000, label: 'Multi-select 5', description: 'Option ids written as |id|id|.' }),
+    multi6: f.string({ maxLength: 2_000, label: 'Multi-select 6', description: 'Option ids written as |id|id|.' }),
+    multi7: f.string({ maxLength: 2_000, label: 'Multi-select 7', description: 'Option ids written as |id|id|.' }),
+    multi8: f.string({ maxLength: 2_000, label: 'Multi-select 8', description: 'Option ids written as |id|id|.' }),
+    checkbox1: f.boolean({ label: 'Checkbox 1' }),
+    checkbox2: f.boolean({ label: 'Checkbox 2' }),
+    checkbox3: f.boolean({ label: 'Checkbox 3' }),
+    checkbox4: f.boolean({ label: 'Checkbox 4' }),
+    checkbox5: f.boolean({ label: 'Checkbox 5' }),
+    checkbox6: f.boolean({ label: 'Checkbox 6' }),
+    checkbox7: f.boolean({ label: 'Checkbox 7' }),
+    checkbox8: f.boolean({ label: 'Checkbox 8' }),
+    checkbox9: f.boolean({ label: 'Checkbox 9' }),
+    checkbox10: f.boolean({ label: 'Checkbox 10' }),
+    url1: f.string({ maxLength: 2_000, label: 'URL 1' }),
+    url2: f.string({ maxLength: 2_000, label: 'URL 2' }),
+    url3: f.string({ maxLength: 2_000, label: 'URL 3' }),
+    url4: f.string({ maxLength: 2_000, label: 'URL 4' }),
+    url5: f.string({ maxLength: 2_000, label: 'URL 5' }),
+    url6: f.string({ maxLength: 2_000, label: 'URL 6' }),
+    person1: f.people({ label: 'People 1' }),
+    person2: f.people({ label: 'People 2' }),
+    person3: f.people({ label: 'People 3' }),
+    person4: f.people({ label: 'People 4' }),
+  },
+})
+
+/** The relations of one row of a database, kept apart from its other values so share links never reach them; whoever reads the row reads them. */
+export const relationCells = defineCollection({
+  label: 'Row relations',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
+  unique: [['page']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Row' }),
+    database: f.ref('pages', { required: true, label: 'Database' }),
+    relation1: f.refs('pages', { onDelete: 'remove', label: 'Relation 1' }),
+    relation2: f.refs('pages', { onDelete: 'remove', label: 'Relation 2' }),
+    relation3: f.refs('pages', { onDelete: 'remove', label: 'Relation 3' }),
+    relation4: f.refs('pages', { onDelete: 'remove', label: 'Relation 4' }),
+  },
+})
+
+/** Ways to look at a database: its type, filters, sorts, grouping and shown properties; whoever reads the database reads them. */
+export const views = defineCollection({
+  label: 'Views',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'], inherit: ['database'] },
+  fields: {
+    database: f.ref('pages', { required: true, label: 'Database' }),
+    name: f.string({ required: true, maxLength: 100, label: 'Name' }),
+    type: f.enum(VIEW_TYPES, { required: true, label: 'Type' }),
+    position: f.number({ label: 'Position', description: 'Order among the views of the database, lowest first.' }),
+    query: f.json<ViewQuery>({ label: 'Filters and sorts', description: 'What the view keeps and in which order, read and written as a whole.' }),
+    groupBy: f.string({ maxLength: 20, label: 'Group by', description: 'The property a board groups its cards by.' }),
+    shown: f.json<string[]>({ label: 'Shown properties', description: 'The properties the view shows, in order; empty shows all.' }),
+    layout: f.json<ViewLayout>({ label: 'Columns', description: 'The order of the columns of a table and their widths in pixels.' }),
+  },
+})
+
 export default defineApp({
   name: 'OpenPages',
   description: 'Pages in spaces, written together in a block editor, shared with people, teams or a link.',
@@ -155,5 +304,5 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits },
+  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, cells, relationCells, views },
 })

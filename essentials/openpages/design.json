@@ -88,10 +88,12 @@
           "type": "enum",
           "values": [
             "page",
-            "space"
+            "space",
+            "database",
+            "row"
           ],
           "label": "Kind",
-          "description": "A space is a top-level page that holds others."
+          "description": "A space is a top-level page that holds others; a database holds rows, pages with properties."
         },
         "position": {
           "type": "number",
@@ -200,6 +202,11 @@
           "type": "boolean",
           "label": "Locked",
           "description": "The page opens for reading; whoever may change it unlocks it to write."
+        },
+        "schema": {
+          "type": "json",
+          "label": "Properties",
+          "description": "On a database: its properties, each with its type and the slot of `cells` it keeps its values in."
         }
       },
       "unique": [
@@ -526,6 +533,569 @@
           "label": "Opened at"
         }
       }
+    },
+    "cells": {
+      "label": "Rows",
+      "classification": "internal",
+      "writes": "actions",
+      "opens": "/rows/:id",
+      "links": {
+        "where": {
+          "status": "active"
+        }
+      },
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "page"
+        ]
+      },
+      "unique": [
+        [
+          "page"
+        ]
+      ],
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Row"
+        },
+        "database": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Database"
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "maxLength": 300,
+          "label": "Title",
+          "description": "The title of the row page."
+        },
+        "icon": {
+          "type": "string",
+          "maxLength": 16,
+          "label": "Icon",
+          "description": "The emoji of the row page."
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "active",
+            "archived"
+          ],
+          "required": true,
+          "label": "Status",
+          "description": "Whether the row page is deleted."
+        },
+        "position": {
+          "type": "number",
+          "label": "Position",
+          "description": "The order of the row page in its database, lowest first."
+        },
+        "text1": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Text 1"
+        },
+        "text2": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Text 2"
+        },
+        "text3": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Text 3"
+        },
+        "text4": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Text 4"
+        },
+        "text5": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Text 5"
+        },
+        "text6": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Text 6"
+        },
+        "text7": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Text 7"
+        },
+        "text8": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Text 8"
+        },
+        "text9": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Text 9"
+        },
+        "text10": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Text 10"
+        },
+        "text11": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Text 11"
+        },
+        "text12": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Text 12"
+        },
+        "number1": {
+          "type": "number",
+          "label": "Number 1"
+        },
+        "number2": {
+          "type": "number",
+          "label": "Number 2"
+        },
+        "number3": {
+          "type": "number",
+          "label": "Number 3"
+        },
+        "number4": {
+          "type": "number",
+          "label": "Number 4"
+        },
+        "number5": {
+          "type": "number",
+          "label": "Number 5"
+        },
+        "number6": {
+          "type": "number",
+          "label": "Number 6"
+        },
+        "number7": {
+          "type": "number",
+          "label": "Number 7"
+        },
+        "number8": {
+          "type": "number",
+          "label": "Number 8"
+        },
+        "number9": {
+          "type": "number",
+          "label": "Number 9"
+        },
+        "number10": {
+          "type": "number",
+          "label": "Number 10"
+        },
+        "number11": {
+          "type": "number",
+          "label": "Number 11"
+        },
+        "number12": {
+          "type": "number",
+          "label": "Number 12"
+        },
+        "date1": {
+          "type": "date",
+          "label": "Date 1"
+        },
+        "dateEnd1": {
+          "type": "date",
+          "label": "Date 1 end"
+        },
+        "date2": {
+          "type": "date",
+          "label": "Date 2"
+        },
+        "dateEnd2": {
+          "type": "date",
+          "label": "Date 2 end"
+        },
+        "date3": {
+          "type": "date",
+          "label": "Date 3"
+        },
+        "dateEnd3": {
+          "type": "date",
+          "label": "Date 3 end"
+        },
+        "date4": {
+          "type": "date",
+          "label": "Date 4"
+        },
+        "dateEnd4": {
+          "type": "date",
+          "label": "Date 4 end"
+        },
+        "date5": {
+          "type": "date",
+          "label": "Date 5"
+        },
+        "dateEnd5": {
+          "type": "date",
+          "label": "Date 5 end"
+        },
+        "date6": {
+          "type": "date",
+          "label": "Date 6"
+        },
+        "dateEnd6": {
+          "type": "date",
+          "label": "Date 6 end"
+        },
+        "date7": {
+          "type": "date",
+          "label": "Date 7"
+        },
+        "dateEnd7": {
+          "type": "date",
+          "label": "Date 7 end"
+        },
+        "date8": {
+          "type": "date",
+          "label": "Date 8"
+        },
+        "dateEnd8": {
+          "type": "date",
+          "label": "Date 8 end"
+        },
+        "select1": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Select 1"
+        },
+        "select2": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Select 2"
+        },
+        "select3": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Select 3"
+        },
+        "select4": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Select 4"
+        },
+        "select5": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Select 5"
+        },
+        "select6": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Select 6"
+        },
+        "select7": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Select 7"
+        },
+        "select8": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Select 8"
+        },
+        "select9": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Select 9"
+        },
+        "select10": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Select 10"
+        },
+        "select11": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Select 11"
+        },
+        "select12": {
+          "type": "string",
+          "maxLength": 40,
+          "label": "Select 12"
+        },
+        "multi1": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Multi-select 1",
+          "description": "Option ids written as |id|id|."
+        },
+        "multi2": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Multi-select 2",
+          "description": "Option ids written as |id|id|."
+        },
+        "multi3": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Multi-select 3",
+          "description": "Option ids written as |id|id|."
+        },
+        "multi4": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Multi-select 4",
+          "description": "Option ids written as |id|id|."
+        },
+        "multi5": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Multi-select 5",
+          "description": "Option ids written as |id|id|."
+        },
+        "multi6": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Multi-select 6",
+          "description": "Option ids written as |id|id|."
+        },
+        "multi7": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Multi-select 7",
+          "description": "Option ids written as |id|id|."
+        },
+        "multi8": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "Multi-select 8",
+          "description": "Option ids written as |id|id|."
+        },
+        "checkbox1": {
+          "type": "boolean",
+          "label": "Checkbox 1"
+        },
+        "checkbox2": {
+          "type": "boolean",
+          "label": "Checkbox 2"
+        },
+        "checkbox3": {
+          "type": "boolean",
+          "label": "Checkbox 3"
+        },
+        "checkbox4": {
+          "type": "boolean",
+          "label": "Checkbox 4"
+        },
+        "checkbox5": {
+          "type": "boolean",
+          "label": "Checkbox 5"
+        },
+        "checkbox6": {
+          "type": "boolean",
+          "label": "Checkbox 6"
+        },
+        "checkbox7": {
+          "type": "boolean",
+          "label": "Checkbox 7"
+        },
+        "checkbox8": {
+          "type": "boolean",
+          "label": "Checkbox 8"
+        },
+        "checkbox9": {
+          "type": "boolean",
+          "label": "Checkbox 9"
+        },
+        "checkbox10": {
+          "type": "boolean",
+          "label": "Checkbox 10"
+        },
+        "url1": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "URL 1"
+        },
+        "url2": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "URL 2"
+        },
+        "url3": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "URL 3"
+        },
+        "url4": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "URL 4"
+        },
+        "url5": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "URL 5"
+        },
+        "url6": {
+          "type": "string",
+          "maxLength": 2000,
+          "label": "URL 6"
+        },
+        "person1": {
+          "type": "people",
+          "label": "People 1"
+        },
+        "person2": {
+          "type": "people",
+          "label": "People 2"
+        },
+        "person3": {
+          "type": "people",
+          "label": "People 3"
+        },
+        "person4": {
+          "type": "people",
+          "label": "People 4"
+        }
+      }
+    },
+    "views": {
+      "label": "Views",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "database"
+        ]
+      },
+      "fields": {
+        "database": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Database"
+        },
+        "name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "label": "Name"
+        },
+        "type": {
+          "type": "enum",
+          "values": [
+            "table",
+            "board",
+            "list",
+            "gallery",
+            "calendar",
+            "timeline"
+          ],
+          "required": true,
+          "label": "Type"
+        },
+        "position": {
+          "type": "number",
+          "label": "Position",
+          "description": "Order among the views of the database, lowest first."
+        },
+        "query": {
+          "type": "json",
+          "label": "Filters and sorts",
+          "description": "What the view keeps and in which order, read and written as a whole."
+        },
+        "groupBy": {
+          "type": "string",
+          "maxLength": 20,
+          "label": "Group by",
+          "description": "The property a board groups its cards by."
+        },
+        "shown": {
+          "type": "json",
+          "label": "Shown properties",
+          "description": "The properties the view shows, in order; empty shows all."
+        },
+        "layout": {
+          "type": "json",
+          "label": "Columns",
+          "description": "The order of the columns of a table and their widths in pixels."
+        }
+      }
+    },
+    "relationCells": {
+      "label": "Row relations",
+      "classification": "internal",
+      "writes": "actions",
+      "access": {
+        "read": [
+          "app"
+        ],
+        "write": [
+          "app"
+        ],
+        "inherit": [
+          "page"
+        ]
+      },
+      "unique": [
+        [
+          "page"
+        ]
+      ],
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Row"
+        },
+        "database": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Database"
+        },
+        "relation1": {
+          "type": "refs",
+          "collection": "pages",
+          "onDelete": "remove",
+          "label": "Relation 1"
+        },
+        "relation2": {
+          "type": "refs",
+          "collection": "pages",
+          "onDelete": "remove",
+          "label": "Relation 2"
+        },
+        "relation3": {
+          "type": "refs",
+          "collection": "pages",
+          "onDelete": "remove",
+          "label": "Relation 3"
+        },
+        "relation4": {
+          "type": "refs",
+          "collection": "pages",
+          "onDelete": "remove",
+          "label": "Relation 4"
+        }
+      }
     }
   },
   "actions": {
@@ -664,6 +1234,50 @@
     "recent": {
       "effect": "read",
       "description": "The pages the person opened last that they may still read."
+    },
+    "createDatabase": {
+      "effect": "write",
+      "description": "Creates a database inside a space or a page: a page whose rows are pages with properties, shown through views. It starts with no properties and one table view."
+    },
+    "addProperty": {
+      "effect": "write",
+      "description": "Adds a property of a type to a database; each type has a fixed number of slots and a full type is refused."
+    },
+    "changeProperty": {
+      "effect": "write",
+      "description": "Renames a property or changes its options or number format; a removed option is taken off every row."
+    },
+    "deleteProperty": {
+      "effect": "write",
+      "description": "Deletes a property with its value in every row and takes it out of every view."
+    },
+    "addRow": {
+      "effect": "write",
+      "description": "Adds a row page to a database with property values."
+    },
+    "setCell": {
+      "effect": "write",
+      "description": "Sets one property value of a row, checked against the property type."
+    },
+    "row": {
+      "effect": "read",
+      "description": "The properties and values of a row and its database."
+    },
+    "queryView": {
+      "effect": "read",
+      "description": "Reads the rows of a database through a view: filtered, sorted and grouped by the platform."
+    },
+    "createView": {
+      "effect": "write",
+      "description": "Adds a view to a database."
+    },
+    "updateView": {
+      "effect": "write",
+      "description": "Changes a view of a database, including the order and widths of its table columns."
+    },
+    "deleteView": {
+      "effect": "write",
+      "description": "Deletes a view of a database; the last one stays."
     }
   },
   "rules": [
@@ -962,6 +1576,58 @@
         "favorites",
         "visit",
         "recent"
+      ]
+    },
+    {
+      "id": "R45",
+      "text": "A database is a page whose rows are pages: a row sits in its database and nowhere else, holds no pages itself, pages are not put into a database except as rows, and databases and rows are not copied yet. Deleting or restoring a database takes all its rows along.",
+      "enforcedBy": [
+        "createDatabase",
+        "addRow",
+        "createPage",
+        "movePage",
+        "duplicatePage"
+      ]
+    },
+    {
+      "id": "R46",
+      "text": "Whoever may read a database reads its properties, views, rows and values; whoever may change it changes its properties and views and adds rows; whoever may change a row sets its values. Values and views change only through the app's actions. Someone holding a share link reads the rows of a shared database, without the people, the relations or the views. A locked database takes no new rows, values, properties or views.",
+      "enforcedBy": [
+        "addProperty",
+        "addRow",
+        "cells.access",
+        "createView",
+        "queryView",
+        "relationCells.access",
+        "setCell",
+        "views.access"
+      ]
+    },
+    {
+      "id": "R47",
+      "text": "Every property keeps its values in a slot of its type; a database has at most 12 text, 12 number, 8 date, 12 select, 8 multi-select, 10 checkbox, 6 URL, 4 people and 4 relation properties, and a slot is emptied in every row before another property takes it. Properties added at the same time never share a slot. A value written while its property was deleted does not stay behind, and a slot is emptied once more before a new property takes it.",
+      "enforcedBy": [
+        "addProperty",
+        "deleteProperty",
+        "changeProperty"
+      ]
+    },
+    {
+      "id": "R48",
+      "text": "A value fits its property: a number, a date with an end not before its start, an option of the property, members of the workspace for people, http(s) addresses, and for a relation rows the person may read of the database the relation names, which every relation names.",
+      "enforcedBy": [
+        "setCell",
+        "addRow"
+      ]
+    },
+    {
+      "id": "R49",
+      "text": "A view's filters, sorts and grouping fit the database's properties; a board groups by a select, checkbox or people property, and a database keeps at least one view. A view is refused when saved if the platform could not read its filters; every filter of a view applies, also several on one property; selects sort in the order of their options.",
+      "enforcedBy": [
+        "createView",
+        "updateView",
+        "deleteView",
+        "queryView"
       ]
     }
   ],
@@ -1699,6 +2365,246 @@
       "given": "a page a colleague kept as favourite and may no longer read",
       "when": "the colleague lists their favourites, then takes it out",
       "then": "the list leaves it out, and taking it out removes their favourite"
+    },
+    {
+      "id": "S99",
+      "rule": "R45",
+      "covers": [
+        "createDatabase",
+        "addProperty",
+        "createPage"
+      ],
+      "expect": "allowed",
+      "given": "an employee in the workspace space",
+      "when": "they create a database and add properties of several types",
+      "then": "each property takes the first free slot of its type, the database has one table view, a second property with the same name is refused, and a plain page cannot be put inside the database"
+    },
+    {
+      "id": "S100",
+      "rule": "R47",
+      "covers": [
+        "addProperty"
+      ],
+      "expect": "refused",
+      "given": "a database with four people properties",
+      "when": "a fifth people property is added",
+      "then": "it is refused while a text property still fits"
+    },
+    {
+      "id": "S101",
+      "rule": "R48",
+      "covers": [
+        "addRow",
+        "setCell",
+        "row"
+      ],
+      "expect": "refused",
+      "given": "a database with select, number, date and people properties",
+      "when": "rows are added with values and wrong values are set",
+      "then": "a word for a number, an unknown option, an end before the start and someone outside the workspace are refused; a date range is kept"
+    },
+    {
+      "id": "S102",
+      "rule": "R49",
+      "covers": [
+        "createView",
+        "updateView",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a database with rows",
+      "when": "views sort by a number, filter by a multi-select option, a date and a checkbox, filter by a person, and group a board",
+      "then": "each view shows the rows its filters keep in its order, the board groups by the first select, grouping by a number and a filter that does not fit are refused"
+    },
+    {
+      "id": "S103",
+      "rule": "R47",
+      "covers": [
+        "deleteProperty",
+        "addProperty"
+      ],
+      "expect": "allowed",
+      "given": "a number property with values that a view sorts by",
+      "when": "it is deleted and a new number property is added",
+      "then": "the new property takes the same slot with every value empty and the view no longer sorts by it"
+    },
+    {
+      "id": "S104",
+      "rule": "R47",
+      "covers": [
+        "changeProperty"
+      ],
+      "expect": "allowed",
+      "given": "a multi-select with values on rows",
+      "when": "one option is removed",
+      "then": "every row loses that option and keeps the others"
+    },
+    {
+      "id": "S105",
+      "rule": "R48",
+      "covers": [
+        "setCell",
+        "addProperty"
+      ],
+      "expect": "refused",
+      "given": "a relation property",
+      "when": "it is added without a database, or to a database the person may not read, and rows of another or unreadable database or a plain page are linked, a relation to a deleted database is added, and a view filters by the relation",
+      "then": "each is refused and a row of the named database is linked; the deleted database is refused and the view keeps the linked row"
+    },
+    {
+      "id": "S106",
+      "rule": "R46",
+      "covers": [
+        "queryView",
+        "setCell",
+        "addRow",
+        "row"
+      ],
+      "expect": "refused",
+      "given": "a database in an employee's private space",
+      "when": "another member reads it, its values or views, or changes it",
+      "then": "they find nothing and every change is refused as not found"
+    },
+    {
+      "id": "S107",
+      "rule": "R46",
+      "covers": [
+        "createView",
+        "addRow",
+        "addProperty",
+        "deleteView"
+      ],
+      "expect": "refused",
+      "given": "a database shared with a colleague to view",
+      "when": "values and views are written directly, and the colleague adds a property, a row or a view, and the last view is deleted",
+      "then": "the direct writes and the colleague's changes are refused, and the last view stays"
+    },
+    {
+      "id": "S108",
+      "rule": "R45",
+      "covers": [
+        "movePage",
+        "duplicatePage",
+        "tree"
+      ],
+      "expect": "refused",
+      "given": "a database with rows",
+      "when": "a row is moved out of it, the database is copied, and the tree is listed",
+      "then": "the move and the copy are refused, and the tree lists the database but not its rows"
+    },
+    {
+      "id": "S109",
+      "rule": "R46",
+      "covers": [
+        "queryView",
+        "addRow",
+        "renamePage",
+        "archivePage",
+        "restorePage"
+      ],
+      "expect": "allowed",
+      "given": "a database with rows and values",
+      "when": "a row is added before another, one is deleted and one renamed and one given an icon",
+      "then": "the view shows each row with its own values in order, the new title and icon, and the deleted row again once restored"
+    },
+    {
+      "id": "S110",
+      "rule": "R45",
+      "covers": [
+        "archivePage",
+        "restorePage"
+      ],
+      "expect": "allowed",
+      "given": "a database with 310 rows",
+      "when": "it is deleted and restored",
+      "then": "all rows go and come back with it"
+    },
+    {
+      "id": "S111",
+      "rule": "R47",
+      "covers": [
+        "addProperty"
+      ],
+      "expect": "allowed",
+      "given": "a database",
+      "when": "four number properties are added at the same time",
+      "then": "each takes a slot of its own"
+    },
+    {
+      "id": "S112",
+      "rule": "R46",
+      "covers": [
+        "createShareLink"
+      ],
+      "expect": "allowed",
+      "given": "a database in a private space with a people property, a relation and a deleted row",
+      "when": "someone holding its share link reads its rows and views",
+      "then": "they read the active rows without the people or the related rows, and neither relations nor views nor other databases"
+    },
+    {
+      "id": "S113",
+      "rule": "R49",
+      "covers": [
+        "createView",
+        "queryView"
+      ],
+      "expect": "refused",
+      "given": "a database",
+      "when": "views are saved with empty text, too many options or too many conditions, and with two filters on one property",
+      "then": "the first three are refused and the others keep only rows that meet every filter"
+    },
+    {
+      "id": "S114",
+      "rule": "R49",
+      "covers": [
+        "createView",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "rows with selects and checkboxes",
+      "when": "a view sorts by the select and by the checkbox",
+      "then": "rows follow the order of the options with empty ones last, and checked rows come first when sorted descending"
+    },
+    {
+      "id": "S115",
+      "rule": "R46",
+      "covers": [
+        "setPageOptions",
+        "addRow",
+        "setCell",
+        "addProperty",
+        "createView",
+        "changeProperty"
+      ],
+      "expect": "refused",
+      "given": "a locked database",
+      "when": "rows, values, properties or views are added, and after unlocking a number format is taken away",
+      "then": "each change is refused while locked, and the format goes"
+    },
+    {
+      "id": "S116",
+      "rule": "R45",
+      "covers": [
+        "createPage",
+        "createDatabase",
+        "movePage"
+      ],
+      "expect": "refused",
+      "given": "a row",
+      "when": "a page or a database is created in it or a page moved into it",
+      "then": "each is refused"
+    },
+    {
+      "id": "S117",
+      "rule": "R49",
+      "covers": [
+        "updateView",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a table view",
+      "when": "someone who may change the database saves the order and widths of its columns, with an unknown column and widths out of range",
+      "then": "the view keeps the known columns in that order with widths kept between 40 and 1,200 pixels, everyone reading it sees them, and someone who may not read the database changes nothing"
     }
   ],
   "answers": {},

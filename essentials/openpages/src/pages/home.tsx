@@ -25,7 +25,7 @@ function treeItems(data: TreeResult, t: Strings): { items: TreeNode[]; open: str
   const node = (n: TreeResult['nodes'][number]): TreeNode => ({
     id: n.id,
     label: n.id === data.own ? t.privateSpace : n.title,
-    icon: n.kind === 'space' ? (n.private ? 'lock' : 'folder') : 'document',
+    icon: n.kind === 'space' ? (n.private ? 'lock' : 'folder') : n.kind === 'database' ? 'sheet' : 'document',
     children: (inside.get(n.id) ?? []).map(node),
   })
   const spaces = top.filter((n) => n.kind === 'space')
