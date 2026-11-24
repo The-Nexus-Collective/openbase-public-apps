@@ -90,6 +90,7 @@ export const members = defineCollection({
     space: f.ref('spaces', { required: true, label: 'Space' }),
     person: f.person({ required: true, label: 'Member' }),
     role: f.enum(['admin', 'member'] as const, { required: true, label: 'Admins manage stages and members; members edit tasks' }),
+    rank: f.string({ maxLength: 120, label: 'Where the person keeps the space in their navigation, lowest first' }),
   },
 })
 
@@ -310,7 +311,7 @@ export const savedViews = defineCollection({
   access: { owner: 'owner', read: ['owner', 'members:shared', 'app'], write: ['owner', 'members:shared', 'app'] },
   fields: {
     owner: f.person({ required: true, label: 'Who saved it' }),
-    space: f.ref('spaces', { label: 'The space it shows; empty: tasks of every space' }),
+    space: f.ref('spaces', { onDelete: 'nullify', label: 'The space it shows; empty: tasks of every space' }),
     name: f.string({ required: true, maxLength: 80, search: true, label: 'Name, e.g. My open bugs' }),
     description: f.text({ maxLength: 500, label: 'What the view is for' }),
     state: f.json({ required: true, label: 'Layout, grouping, order, properties and filters of the view' }),
@@ -327,7 +328,7 @@ export const drafts = defineCollection({
   access: { owner: 'person', read: ['owner'], write: ['owner'] },
   fields: {
     person: f.person({ required: true, label: 'Who is writing it' }),
-    space: f.ref('spaces', { required: true, label: 'The space the task will be in' }),
+    space: f.ref('spaces', { onDelete: 'nullify', label: 'The space the task will be in; empty: the space was deleted' }),
     title: f.string({ maxLength: 300, search: true, label: 'Title so far' }),
     description: f.text({ maxLength: 50000, label: 'Description so far, Markdown' }),
     stage: f.string({ maxLength: 64, label: 'Id of the stage it will start in' }),
@@ -365,6 +366,20 @@ export const stickies = defineCollection({
   fields: {
     person: f.person({ required: true, label: 'Whose note it is' }),
     text: f.text({ maxLength: 5000, search: true, label: 'The note, Markdown' }),
+  },
+})
+
+export const favoritePlaces = defineCollection({
+  label: 'Order and folders of favourites',
+  classification: 'internal',
+  writes: 'direct',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  fields: {
+    person: f.person({ required: true, label: 'Whose favourites they are' }),
+    path: f.string({ maxLength: 200, label: 'The favourite it places, by its page, e.g. /spaces/<id>; empty: a folder' }),
+    name: f.string({ maxLength: 80, label: 'Name of the folder' }),
+    folder: f.string({ maxLength: 64, label: 'Id of the folder it sits in; empty: the top level' }),
+    rank: f.string({ required: true, maxLength: 120, label: 'Order among the favourites, lowest first' }),
   },
 })
 
@@ -444,5 +459,5 @@ export default defineApp({
   surfaces: { 'project.panel': { title: 'Tasks' } },
   services: ['http'],
   roles: {},
-  collections: { spaces, members, stages, taskTypes, taskFields, taskTemplates, cycles, modules, moduleLinks, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, quickLinks, stickies, recents, jiraSites, jiraImports, jiraPeople, jiraFiles },
+  collections: { spaces, members, stages, taskTypes, taskFields, taskTemplates, cycles, modules, moduleLinks, estimates, labels, tasks, aliases, relations, links, reactions, comments, attachments, views, savedViews, drafts, quickLinks, stickies, favoritePlaces, recents, jiraSites, jiraImports, jiraPeople, jiraFiles },
 })

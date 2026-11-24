@@ -1251,3 +1251,93 @@ describe('space settings and personal pages', () => {
     expect(await failure(employee().action('analyticsOverview', { spaces: ['nope'] }))).toMatchObject({ code: 'invalid' })
   })
 })
+
+describe('spaces in the navigation and the spaces list', () => {
+  it('[S110] a new space takes its icon, colour and lead at once, and the lead becomes an admin of it', async () => {
+    const key = newKey()
+    const made = (await employee().action('createSpace', { name: `Lead ${key}`, key, lead: COLLEAGUE, icon: 'code', color: 'teal' })) as Made
+    expect(await employee().collection('spaces').get(made.id)).toMatchObject({ lead: COLLEAGUE, icon: 'code', color: 'teal', cycles: true, modules: true })
+    expect(((await employee().collection('members').list({ where: { space: made.id, person: COLLEAGUE } })) as unknown as Member[])[0]?.role).toBe('admin')
+    expect(await failure(employee().action('createSpace', { name: 'Bad', key: newKey(), icon: 'not-an-icon' }))).toMatchObject({ status: 400 })
+    expect(await failure(employee().action('createSpace', { name: 'Bad', key: newKey(), lead: 'nobody' }))).toMatchObject({ status: 400 })
+  })
+
+  it('[S111] an admin deletes a space with its tasks, their comments and relations, its cycles, modules, views, drafts and members; others may not', async () => {
+    const s = await space(employee())
+    const other = await space(employee())
+    await employee().action('setMember', { space: s.id, person: COLLEAGUE, role: 'member' })
+    const a = await task(employee(), { space: s.id, title: 'Goes' })
+    const b = await task(employee(), { space: s.id, title: 'Goes too', parent: a.id })
+    const stays = await task(employee(), { space: other.id, title: 'Stays' })
+    await employee().action('addComment', { task: a.id, text: 'A note' })
+    await employee().action('relate', { task: stays.id, other: a.id, kind: 'relates' })
+    await employee().action('createModule', { space: s.id, name: 'Gone' })
+    await employee().action('saveView', { space: s.id, name: 'Gone', state: { display: {}, filters: {} } })
+    await colleague().action('saveView', { space: s.id, name: 'Only mine', state: { display: {}, filters: {} } })
+    await colleague().collection('drafts').insert({ person: COLLEAGUE, space: s.id, title: 'Half' })
+    expect(await failure(colleague().action('deleteSpace', { id: s.id }))).toMatchObject({ code: 'forbidden' })
+    await employee().action('deleteSpace', { id: s.id })
+    expect(await employee().collection('spaces').get(s.id)).toBeNull()
+    expect(await employee().collection('tasks').get(a.id)).toBeNull()
+    expect(await employee().collection('tasks').get(b.id)).toBeNull()
+    expect((await employee().collection('comments').list({ where: { task: a.id } })).length).toBe(0)
+    expect((await employee().collection('relations').list({ where: { task: stays.id } })).length).toBe(0)
+    expect((await employee().collection('modules').list({ where: { space: s.id } })).length).toBe(0)
+    expect((await employee().collection('members').list({ where: { space: s.id } })).length).toBe(0)
+    expect((await colleague().collection('drafts').list({ where: { space: s.id } })).length).toBe(0)
+    expect(await employee().collection('tasks').get(stays.id)).toMatchObject({ title: 'Stays' })
+  })
+
+  it('[S112] anyone joins an open space as a member and leaves it again; a private or archived space is not joined', async () => {
+    const open = await space(employee())
+    const closed = await space(employee(), { private: true })
+    const joined = (await colleague().action('joinSpace', { id: open.id })) as unknown as Member
+    expect(joined).toMatchObject({ space: open.id, person: COLLEAGUE, role: 'member' })
+    expect(((await colleague().action('joinSpace', { id: open.id })) as unknown as Member).id).toBe(joined.id)
+    expect(await failure(colleague().action('joinSpace', { id: closed.id }))).toBeTruthy()
+    await colleague().action('removeMember', { space: open.id, person: COLLEAGUE })
+    await employee().action('archiveSpace', { id: open.id, archived: true })
+    expect(await failure(colleague().action('joinSpace', { id: open.id }))).toMatchObject({ code: 'conflict' })
+  })
+
+  it('[S113] each person orders the spaces they are a member of for themselves, before another or to the end', async () => {
+    const a = await space(member())
+    const b = await space(member())
+    const c = await space(member())
+    await member().action('setMember', { space: a.id, person: COLLEAGUE, role: 'member' })
+    const order = async (as: Client, person: string) => {
+      const rows = ((await as.collection('members').list({ where: { person }, limit: 500 })) as unknown as Member[]).filter((r) => [a.id, b.id, c.id].includes(r.space))
+      return rows.sort((x, y) => ((x.rank ?? '') < (y.rank ?? '') ? -1 : 1)).map((r) => r.space)
+    }
+    await member().action('moveSpace', { space: c.id, before: a.id })
+    await member().action('moveSpace', { space: a.id })
+    const mine = await order(member(), MEMBER)
+    expect(mine.indexOf(c.id)).toBeLessThan(mine.indexOf(b.id))
+    expect(mine.indexOf(b.id)).toBeLessThan(mine.indexOf(a.id))
+    const theirs = ((await colleague().collection('members').list({ where: { person: COLLEAGUE, space: a.id } })) as unknown as Member[])[0]
+    expect(theirs?.rank ?? null).toBeNull()
+    expect(await failure(colleague().action('moveSpace', { space: b.id }))).toMatchObject({ code: 'conflict' })
+  })
+
+  it('[S115] each person orders their favourites and keeps them in folders only they see; a folder goes with the favourites in it', async () => {
+    const s = await space(employee())
+    const other = await space(employee())
+    await employee().action('favoriteSpace', { id: s.id, on: true })
+    await employee().action('favoriteSpace', { id: other.id, on: true })
+    const folder = (await employee().collection('favoritePlaces').insert({ person: EMPLOYEE, name: 'Launch', rank: rankBetween(null, null) })) as { id: string }
+    expect(await colleague().collection('favoritePlaces').get(folder.id)).toBeNull()
+    await failure(colleague().collection('favoritePlaces').update(folder.id, { name: 'Mine' }))
+    expect(await failure(colleague().action('arrangeFavorites', { folder: folder.id, paths: [`/spaces/${s.id}`] }))).toMatchObject({ code: 'not_found' })
+    await employee().action('arrangeFavorites', { paths: [`/spaces/${other.id}`, `/favorites/${folder.id}`] })
+    await employee().action('arrangeFavorites', { folder: folder.id, paths: [`/spaces/${s.id}`] })
+    expect(await failure(employee().action('arrangeFavorites', { folder: folder.id, paths: [`/favorites/${folder.id}`] }))).toMatchObject({ status: 400 })
+    const rows = (await employee().collection('favoritePlaces').list({ where: { person: EMPLOYEE } })) as unknown as Array<{ id: string; path?: string | null; folder?: string | null; rank: string }>
+    const at = (path: string) => rows.find((r) => r.path === path)
+    expect(at(`/spaces/${s.id}`)?.folder).toBe(folder.id)
+    expect(at(`/spaces/${other.id}`)!.rank < rows.find((r) => r.id === folder.id)!.rank).toBe(true)
+    await employee().action('removeFavoriteFolder', { id: folder.id })
+    expect(await employee().collection('favoritePlaces').get(folder.id)).toBeNull()
+    expect(((await employee().collection('spaces').get(s.id)) as unknown as Space).favorites ?? null).toBeNull()
+    expect(((await employee().collection('spaces').get(other.id)) as unknown as Space).favorites).toEqual([EMPLOYEE])
+  })
+})

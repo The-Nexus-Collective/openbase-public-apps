@@ -211,12 +211,15 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
               ...(space.modules ? [{ id: 'modules', label: t('modules'), icon: 'layout' as const }] : []),
               ...(space.intake ? [{ id: 'intake', label: t('intake'), icon: 'inbox' as const }] : []),
               { id: 'export', label: t('exportTasks'), icon: 'download', items: [{ id: 'export:csv', label: 'CSV' }, { id: 'export:json', label: 'JSON' }] },
+              { id: 'archives', label: t('archives'), icon: 'archive' },
               { id: 'settings', label: t('settings'), icon: 'settings' },
               starred ? { id: 'unstar', label: t('unstarSpace'), icon: 'star-filled' } : { id: 'star', label: t('starSpace'), icon: 'star' },
               { id: 'share', label: t('share'), icon: 'share', share: { path: `/spaces/${space.id}`, title: space.name } },
+              ...(me && !space.owners.includes(me) && memberships.some((m) => m.person === me) ? [{ type: 'separator' as const }, { id: 'leave', label: t('leaveSpace'), icon: 'arrow-right' as const, tone: 'danger' as const }] : []),
             ]}
             onSelect={(a) => {
               if (a.startsWith('export:')) void exportAs(a.slice(7) as 'csv' | 'json')
+              else if (a === 'leave' && me) void attempt(client.action('removeMember', { space: space.id, person: me }), t).then((ok) => ok && navigate('/spaces'))
               else if (a === 'star' || a === 'unstar') void attempt(favorite.run({ id: space.id, on: a === 'star' }), t)
               else if (a !== 'share') navigate(`/spaces/${space.id}/${a}`)
             }}

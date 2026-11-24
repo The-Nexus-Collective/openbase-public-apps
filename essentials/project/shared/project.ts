@@ -118,6 +118,12 @@ export function rankAfter(before: string | null): string {
   return fromHead(head(before) + 1 + Math.floor(Math.random() * DIGITS.length ** 3))
 }
 
+export function placeOrder(a: { rank?: string | null; name: string }, b: { rank?: string | null; name: string }): number {
+  if (a.rank && b.rank) return a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0
+  if (a.rank || b.rank) return a.rank ? -1 : 1
+  return a.name.localeCompare(b.name)
+}
+
 export function taskKey(spaceKey: string, number: string | null | undefined): string {
   return number ? `${spaceKey}-${number}` : spaceKey
 }
@@ -150,7 +156,7 @@ export type WorkspaceCycles = { cycles: Array<CycleSummary & { space: Space }> }
 export type Burndown = { days: string[]; tasks: Array<number | null>; points: Array<number | null> }
 export type CycleDetail = CycleSummary & { space: Space; tasks: KeyedTask[]; burndown: Burndown | null; open: number }
 export type Estimate = { id: string; version: number; space: string; name: string; points?: number | null; position: number }
-export type Member = { id: string; version: number; createdAt?: string; space: string; person: string; role: 'admin' | 'member' }
+export type Member = { id: string; version: number; createdAt?: string; space: string; person: string; role: 'admin' | 'member'; rank?: string | null }
 export type Stage = { id: string; version: number; space: string; name: string; category: Category; position: number; color?: string | null; description?: string | null }
 export const FIELD_KINDS = ['text', 'number', 'select', 'multi-select', 'date', 'person', 'checkbox', 'url'] as const
 export type FieldKind = (typeof FIELD_KINDS)[number]
@@ -208,6 +214,7 @@ export type Comment = { id: string; version: number; createdAt: string; task: st
 export type Draft = { id: string; version: number; createdAt?: string; updatedAt?: string; person: string; space: string; title?: string | null; description?: string | null; stage?: string | null; priority?: number | null; due?: string | null; start?: string | null; assignees?: string[] | null; labels?: string[] | null; cycle?: string | null; modules?: string[] | null; estimate?: string | null; parent?: string | null; type?: string | null; values?: Record<string, FieldValue> | null }
 export type Recent = { id: string; version: number; person: string; kind: 'task' | 'space'; target: string; at: string }
 export type QuickLink = { id: string; version: number; person: string; title: string; url: string }
+export type FavoritePlace = { id: string; version: number; person: string; path?: string | null; name?: string | null; folder?: string | null; rank: string }
 export type Sticky = { id: string; version: number; updatedAt?: string; person: string; text?: string | null }
 export type Label = { id: string; version: number; name: string; color?: string | null; parent?: string | null }
 export type TaskCounts = { subtasks: number; attachments: number; links: number }

@@ -1,4 +1,4 @@
-import { createWorker, defineAction, defineTrigger, OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
+import { createWorker, defineAction, defineTrigger, OpenBaseError, type ActionContext, type AtomicRecordOperation } from '@openbase/app-sdk/server'
 import { f, type AppDefinition, type Where } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { jiraActions } from './jira'
@@ -50,6 +50,7 @@ import {
   TASK_GROUPS,
   TASK_KEY,
   mentionsIn,
+  placeOrder,
   rankAfter,
   rankBetween,
   taskKey,
@@ -67,6 +68,7 @@ import {
   type Category,
   type Comment,
   type DescriptionVersion,
+  type FavoritePlace,
   type ReactionSum,
   type Estimate,
   type FileRef,
@@ -211,26 +213,48 @@ function trimmed(value: string | null | undefined, name: string): string {
   return out
 }
 
+function logo(input: { icon?: string | null; color?: string | null }): void {
+  if (input.icon && !(SPACE_ICONS as readonly string[]).includes(input.icon)) throw invalid(`icon is one of ${SPACE_ICONS.join(', ')}`)
+  if (input.color && !(SPACE_COLORS as readonly string[]).includes(input.color)) throw invalid(`color is one of ${SPACE_COLORS.join(', ')}`)
+}
+
+async function leadOf(ctx: Ctx, person: string | null | undefined): Promise<string | null> {
+  if (!person) return null
+  if (!(await ctx.people.list({ ids: [person], limit: 1 })).length) throw invalid('lead names a member of the workspace')
+  return person
+}
+
 const createSpace = defineAction(
   app,
   {
-    description: 'Creates a space for tasks with its key and the usual stages (Backlog, To do, In progress, In review, Done, Cancelled), planning in cycles and modules; the person becomes its owner and admin',
+    description: 'Creates a space for tasks with its key, icon, colour and lead and the usual stages (Backlog, To do, In progress, In review, Done, Cancelled), planning in cycles and modules; the person becomes its owner and admin, and the lead an admin',
     effect: 'write',
     input: {
       name: f.string({ required: true, maxLength: 80 }),
       key: f.string({ required: true, maxLength: 6, description: '2 to 6 capital letters, e.g. DESK; task keys start with it' }),
       description: f.text({ maxLength: 2000 }),
       private: f.boolean({ description: 'true: only its members see it; otherwise everyone in the workspace' }),
+      lead: f.string({ description: 'Person id of who leads the space; they become an admin of it' }),
+      icon: f.string({ description: `One of ${SPACE_ICONS.join(', ')}` }),
+      color: f.string({ description: `One of ${SPACE_COLORS.join(', ')}` }),
     },
   },
   async (input, ctx) => {
     const key = input.key.trim().toUpperCase()
     if (!KEY.test(key)) throw invalid('A space key has 2 to 6 capital letters, e.g. DESK')
+    logo(input)
+    const lead = await leadOf(ctx, input.lead)
     const me = ctx.user.id
+    const logoAndLead = {
+      ...(input.icon ? { icon: input.icon as SpaceIcon } : {}),
+      ...(input.color ? { color: input.color as SpaceColor } : {}),
+      ...(lead ? { lead } : {}),
+    }
     const out = await ctx.db.atomic({
       operations: [
-        { op: 'insert', collection: 'spaces', as: 'space', data: { name: trimmed(input.name, 'name'), key, open: input.private !== true, owners: [me], cycles: true, modules: true, ...(input.description ? { description: input.description } : {}) } },
+        { op: 'insert', collection: 'spaces', as: 'space', data: { name: trimmed(input.name, 'name'), key, open: input.private !== true, owners: [me], cycles: true, modules: true, ...logoAndLead, ...(input.description ? { description: input.description } : {}) } },
         { op: 'insert', collection: 'members', data: { space: { result: 'space' }, person: me, role: 'admin' } },
+        ...(lead && lead !== me ? [{ op: 'insert' as const, collection: 'members' as const, data: { space: { result: 'space' }, person: lead, role: 'admin' } }] : []),
         ...DEFAULT_STAGES.map((s, i) => ({ op: 'insert' as const, collection: 'stages' as const, data: { space: { result: 'space' }, name: s.name, category: s.category, position: i + 1 } })),
       ],
     })
@@ -266,8 +290,7 @@ const updateSpace = defineAction(
   async (input, ctx) => {
     const space = await spaceOf(ctx, input.id)
     await requireSpaceAdmin(ctx, space)
-    if (input.icon && !(SPACE_ICONS as readonly string[]).includes(input.icon)) throw invalid(`icon is one of ${SPACE_ICONS.join(', ')}`)
-    if (input.color && !(SPACE_COLORS as readonly string[]).includes(input.color)) throw invalid(`color is one of ${SPACE_COLORS.join(', ')}`)
+    logo(input)
     writable(space)
     const key = input.key != null ? input.key.trim().toUpperCase() : null
     if (key !== null && !KEY.test(key)) throw invalid('A space key has 2 to 6 capital letters, e.g. DESK')
@@ -307,6 +330,47 @@ const favoriteSpace = defineAction(
   },
 )
 
+const joinSpace = defineAction(
+  app,
+  { description: 'Joins an open space as a member, so it shows among the person\'s spaces in the navigation', effect: 'write', input: { id: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const space = await spaceOf(ctx, input.id)
+    if (!space.open) throw forbidden('Only the admins of a private space add people to it')
+    writable(space)
+    const row = await memberOf(ctx, space.id, ctx.user.id)
+    if (row) return row
+    return ctx.db.collection('members').insert({ space: space.id, person: ctx.user.id, role: 'member' })
+  },
+)
+
+const moveSpace = defineAction(
+  app,
+  {
+    description: 'Moves a space the person is a member of to another place among their spaces in the navigation: before another of their spaces, or to the end',
+    effect: 'write',
+    input: { space: f.string({ required: true }), before: f.string({ description: 'Id of the space it goes before; empty: the end' }) },
+  },
+  async (input, ctx) => {
+    const rows = (await ctx.db.collection('members').list({ where: { person: ctx.user.id }, limit: 500 })) as unknown as Member[]
+    const moved = rows.find((r) => r.space === input.space)
+    if (!moved) throw conflict('Join the space first')
+    const names = new Map(((await ctx.db.collection('spaces').list({ limit: 500 })) as unknown as Space[]).map((s) => [s.id, s.name]))
+    const order = rows
+      .filter((r) => r !== moved && names.has(r.space))
+      .map((r) => ({ row: r, rank: r.rank, name: names.get(r.space) ?? '' }))
+      .sort(placeOrder)
+      .map((x) => x.row)
+    const at = input.before ? order.findIndex((r) => r.space === input.before) : -1
+    order.splice(at < 0 ? order.length : at, 0, moved)
+    let rank: string | null = null
+    for (const r of order) {
+      rank = rankBetween(rank, null)
+      if (r.rank !== rank) await ctx.db.collection('members').update(r.id, { rank })
+    }
+    return { moved: true }
+  },
+)
+
 const attachSpace = defineAction(
   app,
   {
@@ -329,6 +393,100 @@ const archiveSpace = defineAction(
     const space = await spaceOf(ctx, input.id)
     await requireSpaceAdmin(ctx, space)
     return ctx.db.collection('spaces').update(space.id, { archived: input.archived ? true : null }, { expectedVersion: space.version })
+  },
+)
+
+const SPACE_PARTS = ['taskTemplates', 'taskFields', 'taskTypes', 'estimates', 'cycles', 'modules', 'stages', 'savedViews', 'drafts', 'members'] as const
+
+const deleteSpace = defineAction(
+  app,
+  {
+    description: 'Deletes a space for good with all its tasks and their comments, files, links and relations, and its stages, cycles, modules, work item types, templates, estimates, saved views, drafts and members; for admins of the space',
+    effect: 'write',
+    input: { id: f.string({ required: true }) },
+  },
+  async (input, ctx) => {
+    const space = await spaceOf(ctx, input.id)
+    await requireSpaceAdmin(ctx, space)
+    for (;;) {
+      const tasks = (await ctx.db.collection('tasks').list({ where: { space: space.id }, limit: PAGE })) as unknown as Task[]
+      for (const task of tasks) await purgeTask(ctx, task)
+      if (tasks.length < PAGE) break
+    }
+    for (const name of SPACE_PARTS) {
+      for (;;) {
+        const rows = (await ctx.db.collection(name).list({ where: { space: space.id }, limit: PAGE })) as unknown as Array<{ id: string }>
+        for (const r of rows) await ctx.db.collection(name).delete(r.id)
+        if (rows.length < PAGE) break
+      }
+    }
+    await ctx.db.collection('spaces').delete(space.id)
+    return { deleted: true }
+  },
+)
+
+const MAX_FAVORITES = 100
+const FOLDER = '/favorites/'
+const FAVORITE_OF = { spaces: 'spaces', cycles: 'cycles', modules: 'modules', views: 'savedViews' } as const
+
+async function folderOf(ctx: Ctx, id: string): Promise<FavoritePlace> {
+  const row = (await ctx.db.collection('favoritePlaces').get(id)) as unknown as FavoritePlace | null
+  if (!row || row.person !== ctx.user.id || row.path) throw notFound('folder')
+  return row
+}
+
+async function unfavorite(ctx: Ctx, path: string): Promise<void> {
+  const parts = path.split('/').filter(Boolean)
+  const kind = parts.length === 4 && parts[0] === 'spaces' && parts[2] === 'views' ? 'views' : parts.length === 2 ? parts[0] : ''
+  const name = FAVORITE_OF[kind as keyof typeof FAVORITE_OF]
+  if (!name) return
+  const row = (await ctx.db.collection(name).get(parts[parts.length - 1]!)) as unknown as { id: string; favorites?: string[] | null } | null
+  if (!row) return
+  const rest = (row.favorites ?? []).filter((p) => p !== ctx.user.id)
+  await ctx.db.collection(name).update(row.id, { favorites: rest.length ? rest : null })
+}
+
+const arrangeFavorites = defineAction(
+  app,
+  {
+    description: `Puts the person's favourites in a new order, at the top level or inside one of their folders: each favourite named by its page, e.g. /spaces/<id>, each folder as /favorites/<id>; up to ${MAX_FAVORITES}`,
+    effect: 'write',
+    input: { folder: f.string({ description: 'Id of the folder they go in; empty: the top level' }), paths: f.json({ required: true, description: 'The pages in their new order, e.g. ["/favorites/…", "/spaces/…"]' }) },
+  },
+  async (input, ctx) => {
+    const paths = input.paths
+    if (!Array.isArray(paths) || paths.length > MAX_FAVORITES || paths.some((p) => typeof p !== 'string' || !p.startsWith('/') || p.length > 200)) throw invalid(`paths is a list of at most ${MAX_FAVORITES} pages`)
+    const folder = input.folder ? (await folderOf(ctx, input.folder)).id : null
+    const rows = (await ctx.db.collection('favoritePlaces').list({ where: { person: ctx.user.id }, limit: 500 })) as unknown as FavoritePlace[]
+    const operations: Array<AtomicRecordOperation<typeof app.collections>> = []
+    let rank: string | null = null
+    for (const path of new Set(paths as string[])) {
+      rank = rankBetween(rank, null)
+      if (path.startsWith(FOLDER)) {
+        const row = rows.find((r) => !r.path && `${FOLDER}${r.id}` === path)
+        if (!row) throw notFound('folder')
+        if (folder) throw invalid('A folder sits at the top level')
+        if (row.rank !== rank) operations.push({ op: 'update', collection: 'favoritePlaces', id: row.id, expectedVersion: row.version, patch: { rank } })
+        continue
+      }
+      const row = rows.find((r) => r.path === path)
+      if (!row) operations.push({ op: 'insert', collection: 'favoritePlaces', data: { person: ctx.user.id, path, rank, ...(folder ? { folder } : {}) } })
+      else if (row.rank !== rank || (row.folder ?? null) !== folder) operations.push({ op: 'update', collection: 'favoritePlaces', id: row.id, expectedVersion: row.version, patch: { rank, folder } })
+    }
+    if (operations.length) await ctx.db.atomic({ operations })
+    return { arranged: operations.length }
+  },
+)
+
+const removeFavoriteFolder = defineAction(
+  app,
+  { description: 'Takes a folder out of the person\'s favourites together with every favourite in it', effect: 'write', input: { id: f.string({ required: true }) } },
+  async (input, ctx) => {
+    const folder = await folderOf(ctx, input.id)
+    const inside = (await ctx.db.collection('favoritePlaces').list({ where: { person: ctx.user.id, folder: folder.id }, limit: MAX_FAVORITES })) as unknown as FavoritePlace[]
+    for (const row of inside) if (row.path) await unfavorite(ctx, row.path)
+    await ctx.db.atomic({ operations: [...inside, folder].map((r) => ({ op: 'delete' as const, collection: 'favoritePlaces' as const, id: r.id, expectedVersion: r.version })) })
+    return { removed: inside.length }
   },
 )
 
@@ -1016,6 +1174,21 @@ const archiveTask = defineAction(
 
 const DEPENDENTS = ['comments', 'attachments', 'links', 'reactions', 'aliases'] as const
 
+async function purgeTask(ctx: Ctx, task: Task): Promise<void> {
+  for (const name of DEPENDENTS) {
+    for (;;) {
+      const rows = (await ctx.db.collection(name).list({ where: { task: task.id }, limit: 200 })) as unknown as Array<{ id: string }>
+      for (const r of rows) await ctx.db.collection(name).delete(r.id)
+      if (rows.length < 200) break
+    }
+  }
+  for (const where of [{ task: task.id }, { other: task.id }] as Where[]) {
+    for (const r of (await ctx.db.collection('relations').list({ where, limit: 500 })) as unknown as Array<{ id: string }>) await ctx.db.collection('relations').delete(r.id)
+  }
+  for (const sub of (await ctx.db.collection('tasks').list({ where: { parent: task.id }, limit: 500 })) as unknown as Task[]) await ctx.db.collection('tasks').update(sub.id, { parent: null })
+  await ctx.db.collection('tasks').delete(task.id)
+}
+
 const deleteTask = defineAction(
   app,
   { description: 'Deletes a task for good with its comments, files, links, reactions and relations; its subtasks stay without a parent. For who created it and admins of the space', effect: 'write', input: { id: f.string({ required: true }) } },
@@ -1023,18 +1196,7 @@ const deleteTask = defineAction(
     const task = await taskOf(ctx, input.id)
     const space = await editable(ctx, task.space)
     if (task.author !== ctx.user.id) await requireSpaceAdmin(ctx, space)
-    for (const name of DEPENDENTS) {
-      for (;;) {
-        const rows = (await ctx.db.collection(name).list({ where: { task: task.id }, limit: 200 })) as unknown as Array<{ id: string }>
-        for (const r of rows) await ctx.db.collection(name).delete(r.id)
-        if (rows.length < 200) break
-      }
-    }
-    for (const where of [{ task: task.id }, { other: task.id }] as Where[]) {
-      for (const r of (await ctx.db.collection('relations').list({ where, limit: 500 })) as unknown as Array<{ id: string }>) await ctx.db.collection('relations').delete(r.id)
-    }
-    for (const sub of (await ctx.db.collection('tasks').list({ where: { parent: task.id }, limit: 500 })) as unknown as Task[]) await ctx.db.collection('tasks').update(sub.id, { parent: null })
-    await ctx.db.collection('tasks').delete(task.id)
+    await purgeTask(ctx, task)
     return { deleted: true }
   },
 )
@@ -2544,6 +2706,11 @@ export default createWorker(app, {
     favoriteSpace,
     attachSpace,
     archiveSpace,
+    deleteSpace,
+    joinSpace,
+    moveSpace,
+    arrangeFavorites,
+    removeFavoriteFolder,
     setMember,
     addMembers,
     removeMember,
