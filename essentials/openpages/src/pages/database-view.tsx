@@ -216,6 +216,11 @@ function filterValue(p: DatabaseProperty, filters: ViewFilter[]): FilterValue | 
 
 export type DatabaseTabs = { views: PageView[]; view: string }
 
+function localDay(): string {
+  const today = new Date()
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+}
+
 export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { database: string; run: Run; viewId: string | null; onViewId: (id: string | null) => void; onTabs: (tabs: DatabaseTabs | null) => void }) {
   const t = useStrings()
   const navigate = useNavigate()
@@ -280,9 +285,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
 
   const saveRow = async () => {
     if (!newRow?.trim() || addRow.loading) return
-    const today = new Date()
-    const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-    await act(() => addRow.run({ database, title: newRow.trim(), today: day }))
+    await act(() => addRow.run({ database, title: newRow.trim(), today: localDay() }))
     setNewRow(null)
   }
 
@@ -577,8 +580,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
           <EmptyState icon="image" title={t.noRows} />
         )
       ) : view.type === 'list' ? (
-        rows.length ? (
-          <List>
+        rows.length || writable ? (
+          <List onAdd={writable ? (title) => void act(() => addRow.run({ database, title, today: localDay() })) : undefined} addLabel={t.newRow}>
             {rows.map((r) => (
               <ListItem key={r.id} icon="document" title={r.icon ? `${r.icon} ${r.title}` : r.title} onPress={() => setPeek(r.id)} />
             ))}
@@ -599,6 +602,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
             changeView({ layout: next })
           }}
           emptyText={t.noRows}
+          onAdd={writable ? (title) => void act(() => addRow.run({ database, title, today: localDay() })) : undefined}
+          addLabel={t.newRow}
           sort={sort}
           onSortChange={(s) => changeView({ sorts: [{ property: s.key, direction: s.direction }] })}
           onRowPress={(id) => setPeek(id)}
