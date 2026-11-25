@@ -30,6 +30,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `edits` | Who changed a page within an hour, for the updates of the people following it; kept 90 days | whoever reads the page |
 | `cells` | One row of a database: its title, icon, status and position (kept in step with the row page) and its property values in typed slots | whoever reads the row, and share-link readers of a shared database (no people) |
 | `relationCells` | The relations of one row of a database, kept apart so share links never reach them | whoever reads the row |
+| `automations` | What a database does by itself: when (a row added, a property edited, every day or week at a time), the filters a row passes, what it does, whether it is on, its next run and how its last run went | whoever reads the database |
 | `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`) | whoever reads the database |
 
 Pages change only through actions; nobody writes records directly. The one
@@ -306,6 +307,41 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   rows the person may not change, or that are locked, stay. "Do not shift"
   (`none`) leaves them. Changing dates elsewhere shifts nothing.
 - Formulas, rollups and editing relations in a table cell come later.
+
+### Automations
+
+As Notion's database automations, kept to the rows of OpenPages databases;
+OpenPages is no workflow tool and calls nothing outside itself.
+
+- **Automations** in a database's toolbar lists its automations with on/off,
+  edit, delete, when each last ran and, when it failed, why. Whoever may
+  change the database makes and changes them (`saveAutomation`,
+  `setAutomation`, `deleteAutomation`); whoever reads it reads them
+  (`automations`). A database has at most 20.
+- When: a row is added (`addRow`); a property is edited, any or one, and
+  optionally only when it becomes a value (`setCell`, `setCells`, which a
+  board, calendar or timeline move uses); every day, or every week on a day,
+  at a time in the time zone of the person who saved it. Title edits,
+  imports, type changes and template rows set nothing off.
+- Only rows that pass filters of the same model a view takes.
+- Does, in order: edit the row (set a value, clear it, set a date to today
+  or people to the person who set it off), add a row to a database the
+  person may change, notify people chosen and the people of a people
+  property (`ctx.notify`, only those who may read the row are told), edit
+  the rows linked through a relation.
+- A row change sets the `automate` timer with the properties whose values
+  changed, keyed by the row's versions, so a retried action runs nothing
+  twice; it runs as the person who made the change, with what they may
+  change: an action they may not do fails the run and the automation shows
+  why. A change an automation makes sets off others, never one already in
+  the chain and at most three deep; the platform's trigger depth does not
+  count timers, so this guard is the app's own.
+- One at a time runs as the app (`automationDue`, a timer per automation set
+  for its next time, moved on before each run, so a slot runs once). It edits
+  the rows its filters keep (at most 100), adds rows only to its own
+  database, notifies the people chosen once and the people of a property
+  per row, sets nothing else off and takes no person; with filters and no
+  row passing them it does nothing.
 
 ### On the web, AI and the phone
 

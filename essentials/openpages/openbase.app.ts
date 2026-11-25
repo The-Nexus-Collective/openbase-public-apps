@@ -36,6 +36,19 @@ export type ViewFilter = { property: string; op: FilterOp; value?: string | numb
 export type ViewSort = { property: string; direction: 'asc' | 'desc' }
 export type ViewQuery = { filters: ViewFilter[]; sorts: ViewSort[] }
 export type ViewLayout = { order: string[]; sizes: Record<string, number> }
+export const AUTOMATION_MODES = ['set', 'clear', 'now', 'me'] as const
+export type AutomationValue = { property: string; mode: (typeof AUTOMATION_MODES)[number]; value?: ViewFilter['value']; end?: string | null }
+export type AutomationTrigger =
+  | { kind: 'added' }
+  | { kind: 'edited'; property: string | null; value?: ViewFilter['value'] }
+  | { kind: 'daily'; at: string }
+  | { kind: 'weekly'; at: string; weekday: number }
+export type AutomationStep =
+  | { kind: 'edit'; values: AutomationValue[] }
+  | { kind: 'addRow'; database: string; title: string; values: AutomationValue[] }
+  | { kind: 'notify'; people: string[]; property: string | null; message: string }
+  | { kind: 'editRelated'; relation: string; values: AutomationValue[] }
+export type AutomationRule = { trigger: AutomationTrigger; conditions: ViewFilter[]; steps: AutomationStep[] }
 
 /** One page per subject. The slug is the canonical topic key: two titles with the same slug are the same page. */
 export const pages = defineCollection({
@@ -410,6 +423,25 @@ export const views = defineCollection({
   },
 })
 
+/** What a database does by itself when a row is added or changed, or at a time of day: when, which rows, what it does, and how its last run went; whoever reads the database reads them. */
+export const automations = defineCollection({
+  label: 'Automations',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'], inherit: ['database'] },
+  fields: {
+    database: f.ref('pages', { required: true, label: 'Database' }),
+    name: f.string({ required: true, maxLength: 100, label: 'Name' }),
+    on: f.boolean({ label: 'On' }),
+    rule: f.json<AutomationRule>({ label: 'Rule', description: 'When it runs (a row added, a property edited, every day or week at a time), the filters a row passes, and what it does in order.' }),
+    zone: f.string({ maxLength: 64, label: 'Time zone', description: 'Where its time of day and today are taken.' }),
+    timer: f.string({ maxLength: 200, label: 'Next run', description: 'The waiting timer of an automation that runs at a time; empty otherwise.' }),
+    lastRun: f.datetime({ label: 'Last ran' }),
+    lastStatus: f.enum(['done', 'failed'], { label: 'Last run' }),
+    lastError: f.string({ maxLength: 500, label: 'Why it failed' }),
+  },
+})
+
 /** A Notion export a person brings in as pages: the uploaded archive and how far the import got; only that person sees it. */
 export const imports = defineCollection({
   label: 'Imports',
@@ -539,7 +571,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, views, imports, importItems, published, publications, webHolds, settings, aiCalls },
+  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, views, automations, imports, importItems, published, publications, webHolds, settings, aiCalls },
   services: ['ai'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],

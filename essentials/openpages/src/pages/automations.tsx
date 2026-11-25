@@ -1,0 +1,323 @@
+import { useState } from 'react'
+import { useAction, useReadAction } from '@openbase/app-sdk/react'
+import { Banner, Button, Card, Dialog, EmptyState, Filter, FilterBar, List, ListItem, Menu, PeopleField, Properties, Property, Select, Stack, Switch, Text, TextField, useShellContext, type FilterProps, type MenuEntry } from '@openbase/app-sdk/ui'
+import app, { type AutomationStep, type AutomationTrigger, type AutomationValue, type DatabaseProperty, type ViewFilter } from '../../openbase.app'
+import type { AutomationsResult, TreeResult } from '../../server/index'
+import { fill, useDate, useStrings, type Strings } from '../i18n'
+import { BARE, bareFilter, filterKind, filterOptions, filterValue, operatorsOf, optionsOf, RelationFilter, RelationProperty, savedOperator, viewFilters, type Op } from './database-view'
+
+type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
+type Mode = AutomationValue['mode']
+type StepKind = AutomationStep['kind']
+type When = AutomationTrigger['kind']
+type ValueDraft = { property: string; mode: Mode; value: unknown }
+type StepDraft = { kind: StepKind; values: ValueDraft[]; database: string; title: string; people: string[]; property: string; message: string; relation: string }
+type Draft = { id: string | null; name: string; when: When; property: string; to: string; at: string; weekday: string; conditions: ViewFilter[]; steps: StepDraft[] }
+type Automation = AutomationsResult['automations'][number]
+type Fields = { properties: DatabaseProperty[] }
+
+const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
+const WORKED = ['formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy']
+const stored = (p: DatabaseProperty) => !WORKED.includes(p.type)
+const STEP_KINDS: StepKind[] = ['edit', 'addRow', 'notify', 'editRelated']
+const WHENS: When[] = ['added', 'edited', 'daily', 'weekly']
+const atTime = (when: When) => when === 'daily' || when === 'weekly'
+
+const blankStep = (kind: StepKind, database: string): StepDraft => ({ kind, values: [], database, title: '', people: [], property: '', message: '', relation: '' })
+
+function draftOf(a: Automation | null, database: string): Draft {
+  if (!a) return { id: null, name: '', when: 'added', property: '', to: '', at: '09:00', weekday: '1', conditions: [], steps: [blankStep('edit', database)] }
+  const tr = a.trigger
+  return {
+    id: a.id,
+    name: a.name,
+    when: tr.kind,
+    property: tr.kind === 'edited' ? (tr.property ?? '') : '',
+    to: tr.kind === 'edited' && tr.value !== undefined && tr.value !== null ? String(tr.value) : '',
+    at: tr.kind === 'daily' || tr.kind === 'weekly' ? tr.at : '09:00',
+    weekday: tr.kind === 'weekly' ? String(tr.weekday) : '1',
+    conditions: a.conditions,
+    steps: a.steps.map((s) => ({
+      ...blankStep(s.kind, database),
+      ...(s.kind === 'addRow' ? { database: s.database, title: s.title } : {}),
+      ...(s.kind === 'notify' ? { people: s.people, property: s.property ?? '', message: s.message } : {}),
+      ...(s.kind === 'editRelated' ? { relation: s.relation } : {}),
+      values: 'values' in s ? s.values.map((v) => ({ property: v.property, mode: v.mode, value: v.value ?? null })) : [],
+    })),
+  }
+}
+
+function triggerOf(d: Draft, properties: DatabaseProperty[]): AutomationTrigger {
+  if (d.when === 'daily') return { kind: 'daily', at: d.at }
+  if (d.when === 'weekly') return { kind: 'weekly', at: d.at, weekday: Number(d.weekday) }
+  if (d.when === 'added') return { kind: 'added' }
+  const p = properties.find((x) => x.id === d.property)
+  if (!p || d.to === '') return { kind: 'edited', property: p?.id ?? null }
+  return { kind: 'edited', property: p.id, value: p.type === 'checkbox' ? d.to === 'true' : p.type === 'number' ? Number(d.to) : d.to }
+}
+
+const valuesOut = (values: ValueDraft[]) => values.filter((v) => v.property).map((v) => (v.mode === 'set' ? { property: v.property, mode: v.mode, value: v.value } : { property: v.property, mode: v.mode }))
+
+function stepsOf(d: Draft) {
+  return d.steps.map((s) => {
+    if (s.kind === 'addRow') return { kind: s.kind, database: s.database, title: s.title.trim(), values: valuesOut(s.values) }
+    if (s.kind === 'notify') return { kind: s.kind, people: s.people, property: s.property || null, message: s.message.trim() }
+    if (s.kind === 'editRelated') return { kind: s.kind, relation: s.relation, values: valuesOut(s.values) }
+    return { kind: s.kind, values: valuesOut(s.values) }
+  })
+}
+
+const whenLabel = (t: Strings, when: When) => ({ added: t.whenAdded, edited: t.whenEdited, daily: t.whenDaily, weekly: t.whenWeekly })[when]
+const stepLabel = (t: Strings, kind: StepKind, scheduled: boolean) => ({ edit: scheduled ? t.stepEditMatching : t.stepEdit, addRow: t.stepAddRow, notify: t.stepNotify, editRelated: t.stepEditRelated })[kind]
+const modeLabel = (t: Strings, mode: Mode) => ({ set: t.modeSet, clear: t.modeClear, now: t.modeNow, me: t.modeMe })[mode]
+
+function ValueField({ p, value, onChange }: { p: DatabaseProperty; value: unknown; onChange: (v: unknown) => void }) {
+  if (p.type === 'select' || p.type === 'status') return <Property label={p.name} type="select" options={optionsOf(p)} value={(value as string | null) ?? undefined} onChange={(x) => onChange(x || null)} />
+  if (p.type === 'multi') return <Property label={p.name} type="multi-select" options={optionsOf(p)} value={Array.isArray(value) ? (value as string[]) : []} onChange={onChange} />
+  if (p.type === 'person') return <Property label={p.name} type="people" value={Array.isArray(value) ? (value as string[]) : []} onChange={onChange} />
+  if (p.type === 'date') return <Property label={p.name} type="date" value={typeof value === 'string' ? value : undefined} onChange={(x) => onChange(x || null)} />
+  if (p.type === 'checkbox') return <Property label={p.name} type="checkbox" value={value === true ? 'true' : 'false'} onChange={(x) => onChange(x === 'true')} />
+  if (p.type === 'number') return <Property label={p.name} type="number" value={typeof value === 'number' ? String(value) : undefined} onChange={(x) => onChange(x === '' ? null : Number(x))} />
+  if (p.type === 'relation') return <RelationProperty p={p} value={Array.isArray(value) ? (value as string[]) : []} onChange={onChange} />
+  return <Property label={p.name} type={p.type === 'url' ? 'url' : 'text'} value={typeof value === 'string' ? value : undefined} onChange={(x) => onChange(x || null)} />
+}
+
+function Values({ properties, values, scheduled, onChange }: { properties: DatabaseProperty[]; values: ValueDraft[]; scheduled: boolean; onChange: (values: ValueDraft[]) => void }) {
+  const t = useStrings()
+  const writable = properties.filter(stored)
+  const modes = (p: DatabaseProperty | undefined): Mode[] => ['set', 'clear', ...(p?.type === 'date' ? (['now'] as const) : []), ...(p?.type === 'person' && !scheduled ? (['me'] as const) : [])]
+  const put = (i: number, patch: Partial<ValueDraft>) => onChange(values.map((v, j) => (j === i ? { ...v, ...patch } : v)))
+  return (
+    <Stack gap="xs">
+      {values.map((v, i) => {
+        const p = properties.find((x) => x.id === v.property)
+        return (
+          <Stack key={i} gap="xs">
+            <Stack direction="horizontal" gap="xs" align="end">
+              <Stack grow>
+                <Select label={t.automationProperty} value={v.property || undefined} options={writable.map((x) => ({ value: x.id, label: x.name }))} onChange={(property) => put(i, { property, mode: 'set', value: null })} />
+              </Stack>
+              <Select label={t.automationHow} value={v.mode} options={modes(p).map((m) => ({ value: m, label: modeLabel(t, m) }))} onChange={(mode) => put(i, { mode: mode as Mode })} />
+              <Button variant="ghost" icon="trash" label={t.automationRemove} onPress={() => onChange(values.filter((_, j) => j !== i))} />
+            </Stack>
+            {p && v.mode === 'set' ? (
+              <Properties>
+                <ValueField p={p} value={v.value} onChange={(value) => put(i, { value })} />
+              </Properties>
+            ) : null}
+          </Stack>
+        )
+      })}
+      <Button variant="ghost" icon="add" onPress={() => onChange([...values, { property: '', mode: 'set', value: null }])}>
+        {t.automationAddValue}
+      </Button>
+    </Stack>
+  )
+}
+
+function Conditions({ properties, filters, onChange }: { properties: DatabaseProperty[]; filters: ViewFilter[]; onChange: (filters: ViewFilter[]) => void }) {
+  const t = useStrings()
+  const [chosen, setChosen] = useState<Record<string, Op>>({})
+  return (
+    <FilterBar onClear={() => onChange([])}>
+      {properties.map((p) => {
+        const operators = operatorsOf(p, t)
+        const operator = operators ? (savedOperator(p, filters) ?? chosen[p.id] ?? (operators[0]!.value as Op)) : undefined
+        const pick = (op: string) => {
+          setChosen((c) => ({ ...c, [p.id]: op as Op }))
+          const rest = filters.filter((f) => f.property !== p.id)
+          onChange(BARE.includes(op as Op) ? [...rest, bareFilter(p.id, op as Op)] : rest)
+        }
+        const props: FilterProps = {
+          id: p.id,
+          label: p.name,
+          kind: filterKind(p),
+          multiple: p.type === 'select' || (p.type === 'status' && operator === 'is'),
+          options: filterOptions(p, operator, t),
+          value: filterValue(p, filters),
+          ...(operators ? { operators, operator, onOperatorChange: pick } : {}),
+          onChange: (value) => onChange(viewFilters(properties, filters, p.id, value, operator)),
+        }
+        return p.type === 'relation' && p.relation ? <RelationFilter key={p.id} relation={p.relation} {...props} /> : <Filter key={p.id} {...props} />
+      })}
+    </FilterBar>
+  )
+}
+
+function TriggerValue({ p, value, onChange }: { p: DatabaseProperty; value: string; onChange: (v: string) => void }) {
+  const t = useStrings()
+  const any = { value: '', label: t.automationAnyValue }
+  if (p.type === 'select' || p.type === 'status' || p.type === 'multi') return <Select label={t.automationEditedTo} value={value} options={[any, ...(p.options ?? []).map((o) => ({ value: o.id, label: o.label }))]} onChange={onChange} />
+  if (p.type === 'checkbox') return <Select label={t.automationEditedTo} value={value} options={[any, { value: 'true', label: t.yes }, { value: 'false', label: t.no }]} onChange={onChange} />
+  if (p.type === 'person' || p.type === 'relation') return null
+  return <TextField label={t.automationEditedTo} description={t.automationAnyValueHint} type={p.type === 'number' ? 'number' : p.type === 'date' ? 'date' : 'text'} value={value} onChange={onChange} />
+}
+
+function StepEditor({ step, database, properties, scheduled, onChange, onRemove }: { step: StepDraft; database: string; properties: DatabaseProperty[]; scheduled: boolean; onChange: (s: StepDraft) => void; onRemove: () => void }) {
+  const t = useStrings()
+  const tree = useReadAction<TreeResult>(app, 'tree', step.kind === 'addRow' && !scheduled ? {} : null, { collections: ['pages'] })
+  const relation = properties.find((p) => p.id === step.relation)
+  const target = step.kind === 'addRow' ? step.database : step.kind === 'editRelated' ? (relation?.relation ?? null) : null
+  const other = useReadAction<Fields>(app, 'databaseProperties', target && target !== database ? { database: target } : null, { collections: ['pages'] })
+  const fields = target && target !== database ? (other.data?.properties ?? []) : properties
+  return (
+    <Card padding="sm" menu={[{ id: 'remove', label: t.automationRemove, icon: 'trash', tone: 'danger' }]} onMenuSelect={onRemove}>
+      <Stack gap="sm">
+        <Text weight="medium">{stepLabel(t, step.kind, scheduled)}</Text>
+        {step.kind === 'addRow' ? (
+          <>
+            {!scheduled ? (
+              <Select
+                label={t.automationInto}
+                value={step.database}
+                searchable
+                options={(tree.data?.nodes ?? []).filter((n) => n.kind === 'database').map((n) => ({ value: n.id, label: n.id === database ? fill(t.thisDatabase, { title: n.title }) : n.title, icon: 'sheet' }))}
+                onChange={(db) => onChange({ ...step, database: db, values: [] })}
+              />
+            ) : null}
+            <TextField label={t.title} value={step.title} onChange={(title) => onChange({ ...step, title })} />
+          </>
+        ) : null}
+        {step.kind === 'editRelated' ? (
+          <Select label={t.automationThrough} value={step.relation || undefined} options={properties.filter((p) => p.type === 'relation').map((p) => ({ value: p.id, label: p.name }))} onChange={(rel) => onChange({ ...step, relation: rel, values: [] })} />
+        ) : null}
+        {step.kind === 'notify' ? (
+          <>
+            <PeopleField label={t.automationPeople} value={step.people} onChange={(people) => onChange({ ...step, people })} />
+            <Select label={t.automationPeopleIn} value={step.property} options={[{ value: '', label: t.automationNoProperty }, ...properties.filter((p) => p.type === 'person').map((p) => ({ value: p.id, label: p.name }))]} onChange={(property) => onChange({ ...step, property })} />
+            <TextField label={t.automationMessage} multiline value={step.message} onChange={(message) => onChange({ ...step, message })} />
+          </>
+        ) : step.kind !== 'editRelated' || relation ? (
+          <Values properties={fields as DatabaseProperty[]} values={step.values} scheduled={scheduled} onChange={(values) => onChange({ ...step, values })} />
+        ) : null}
+      </Stack>
+    </Card>
+  )
+}
+
+function statusOf(a: Automation, t: Strings, when: (iso: string) => string): string {
+  if (a.lastStatus === 'failed') return fill(t.automationFailed, { time: a.lastRun ? when(a.lastRun) : '', error: a.lastError ?? '' })
+  const ran = a.lastRun ? fill(t.automationLastRan, { time: when(a.lastRun) }) : t.automationNeverRan
+  return a.on && a.next ? `${ran} · ${fill(t.automationNext, { time: when(a.next) })}` : ran
+}
+
+export function AutomationsPanel({ database, properties, open, onClose, run }: { database: string; properties: DatabaseProperty[]; open: boolean; onClose: () => void; run: Run }) {
+  const t = useStrings()
+  const when = useDate()
+  const { locale } = useShellContext()
+  const listed = useReadAction<AutomationsResult>(app, 'automations', open ? { database } : null, { collections: ['automations', 'pages'] })
+  const save = useAction(app, 'saveAutomation')
+  const toggle = useAction(app, 'setAutomation')
+  const remove = useAction(app, 'deleteAutomation')
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const writable = listed.data?.writable === true
+  const act = (call: () => Promise<unknown>, done?: string) => run(async () => {
+    await call()
+    await listed.refresh()
+  }, done)
+  const scheduled = draft ? atTime(draft.when) : false
+  const weekdays = Array.from({ length: 7 }, (_, d) => ({ value: String(d), label: new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 7 + d))) }))
+  const edited = draft ? properties.find((p) => p.id === draft.property) : undefined
+  const addMenu: MenuEntry[] = STEP_KINDS.filter((k) => !(scheduled && k === 'editRelated')).map((k) => ({ id: k, label: stepLabel(t, k, scheduled) }))
+  const submit = async () => {
+    if (!draft || !draft.name.trim() || save.loading) return
+    await act(() => save.run({ ...(draft.id ? { id: draft.id } : { database }), name: draft.name.trim(), trigger: triggerOf(draft, properties), conditions: draft.conditions, steps: stepsOf(draft), zone: ZONE }), t.automationSaved)
+    setDraft(null)
+  }
+  return (
+    <>
+      <Dialog
+        open={open}
+        title={t.automations}
+        side="right"
+        modal={false}
+        onClose={onClose}
+        actions={
+          writable ? (
+            <Button variant="primary" icon="add" onPress={() => setDraft(draftOf(null, database))}>
+              {t.newAutomation}
+            </Button>
+          ) : undefined
+        }
+      >
+        {listed.data && !listed.data.automations.length ? (
+          <EmptyState icon="refresh" title={t.noAutomations} description={t.noAutomationsHint} />
+        ) : (
+          <List>
+            {(listed.data?.automations ?? []).map((a) => (
+              <ListItem
+                key={a.id}
+                icon={a.lastStatus === 'failed' ? 'x' : 'refresh'}
+                title={a.name}
+                subtitle={whenLabel(t, a.trigger.kind)}
+                preview={statusOf(a, t, when)}
+                menu={writable ? [{ id: 'edit', label: t.edit, icon: 'edit' }, { id: 'delete', label: t.deleteAutomation, icon: 'trash', tone: 'danger' }] : undefined}
+                onMenuSelect={(id) => {
+                  if (id === 'edit') setDraft(draftOf(a, database))
+                  if (id === 'delete') void act(() => remove.run({ id: a.id }), t.automationDeleted)
+                }}
+                onPress={writable ? () => setDraft(draftOf(a, database)) : undefined}
+                actions={<Switch label={t.automationOn} checked={a.on} disabled={!writable} onChange={(on) => void act(() => toggle.run({ id: a.id, on }))} />}
+              />
+            ))}
+          </List>
+        )}
+      </Dialog>
+
+      <Dialog
+        open={draft !== null}
+        title={draft?.id ? t.editAutomation : t.newAutomation}
+        size="lg"
+        onClose={() => setDraft(null)}
+        actions={
+          <>
+            <Button onPress={() => setDraft(null)}>{t.cancel}</Button>
+            <Button variant="primary" loading={save.loading} onPress={() => void submit()}>
+              {t.save}
+            </Button>
+          </>
+        }
+      >
+        {draft ? (
+          <Stack gap="md">
+            <TextField label={t.automationName} value={draft.name} autoFocus onChange={(name) => setDraft({ ...draft, name })} />
+            <Select label={t.automationWhen} value={draft.when} options={WHENS.map((w) => ({ value: w, label: whenLabel(t, w) }))} onChange={(w) => setDraft({ ...draft, when: w as When, steps: atTime(w as When) ? draft.steps.filter((s) => s.kind !== 'editRelated').map((s) => ({ ...s, database, values: s.values.filter((v) => v.mode !== 'me') })) : draft.steps })} />
+            {draft.when === 'edited' ? (
+              <Stack direction="horizontal" gap="xs" align="end">
+                <Select label={t.automationProperty} value={draft.property} options={[{ value: '', label: t.automationAnyProperty }, ...properties.filter(stored).map((p) => ({ value: p.id, label: p.name }))]} onChange={(property) => setDraft({ ...draft, property, to: '' })} />
+                {edited ? <TriggerValue p={edited} value={draft.to} onChange={(to) => setDraft({ ...draft, to })} /> : null}
+              </Stack>
+            ) : null}
+            {scheduled ? (
+              <Stack direction="horizontal" gap="xs" align="end">
+                {draft.when === 'weekly' ? <Select label={t.automationOnDay} value={draft.weekday} options={weekdays} onChange={(weekday) => setDraft({ ...draft, weekday })} /> : null}
+                <TextField label={t.automationAt} type="time" value={draft.at} onChange={(at) => setDraft({ ...draft, at })} />
+              </Stack>
+            ) : null}
+            <Text tone="muted">{scheduled ? t.automationRunsAsApp : t.automationRunsAsPerson}</Text>
+            <Stack gap="xs">
+              <Text weight="medium">{t.automationOnly}</Text>
+              <Conditions properties={properties} filters={draft.conditions} onChange={(conditions) => setDraft({ ...draft, conditions })} />
+            </Stack>
+            <Stack gap="xs">
+              <Text weight="medium">{t.automationDo}</Text>
+              {draft.steps.map((s, i) => (
+                <StepEditor
+                  key={i}
+                  step={s}
+                  database={database}
+                  properties={properties}
+                  scheduled={scheduled}
+                  onChange={(next) => setDraft({ ...draft, steps: draft.steps.map((x, j) => (j === i ? next : x)) })}
+                  onRemove={() => setDraft({ ...draft, steps: draft.steps.filter((_, j) => j !== i) })}
+                />
+              ))}
+              {!draft.steps.length ? <Banner tone="warning">{t.automationNoSteps}</Banner> : null}
+              <Menu label={t.automationAddStep} icon="add" items={addMenu} onSelect={(kind) => setDraft({ ...draft, steps: [...draft.steps, blankStep(kind as StepKind, database)] })} />
+            </Stack>
+          </Stack>
+        ) : null}
+      </Dialog>
+    </>
+  )
+}

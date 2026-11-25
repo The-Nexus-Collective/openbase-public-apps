@@ -71,7 +71,7 @@ export async function databaseById(ctx: Ctx, id: string): Promise<{ page: PageSt
   return { page: pageState(r), schema: schemaOf(r) }
 }
 
-async function changeableDatabase(ctx: Ctx, id: string): Promise<{ page: PageState; schema: DatabaseSchema }> {
+export async function changeableDatabase(ctx: Ctx, id: string): Promise<{ page: PageState; schema: DatabaseSchema }> {
   const db = await databaseById(ctx, id)
   if (db.page.status !== 'active') throw refused('page_archived', 'The database is deleted')
   await requireChange(ctx, db.page)
@@ -719,6 +719,10 @@ async function valuesPatch(ctx: Ctx, schema: DatabaseSchema, values: Record<stri
     sortWrite(written, prop, await valueFor(ctx, prop, value, values[`${id}:end`]))
   }
   return written
+}
+
+export async function checkValues(ctx: Ctx, schema: DatabaseSchema, values: Record<string, unknown>): Promise<void> {
+  await valuesPatch(ctx, schema, values)
 }
 
 export async function setCell(ctx: Ctx, input: { row: string; property: string; value: unknown; end?: unknown }): Promise<RowValues> {
@@ -1391,6 +1395,33 @@ function matches(prop: DatabaseProperty, f: ViewFilter, row: ViewRow, zone: stri
       return !blank(start) && (start as number | string) <= (want as number | string)
   }
   return false
+}
+
+export function rowMatches(schema: DatabaseSchema, filters: ViewFilter[], row: ViewRow, zone: string | null): boolean {
+  return filters.every((f) => {
+    const prop = schema.properties.find((p) => p.id === f.property) ?? (f.property === 'title' ? TITLE : null)
+    return !prop || matches(prop, f, row, zone)
+  })
+}
+
+export async function matchingRows(ctx: Ctx, database: string, filters: ViewFilter[], zone: string | null, max: number): Promise<ViewRow[]> {
+  const { page, schema } = await databaseById(ctx, database)
+  const { where, extra } = compile(schema, page.id, filters, '')
+  const fetched: CellRecord[] = []
+  for (let offset = 0; offset < ROWS_MAX; offset += ROWS_PAGE) {
+    const batch = await ctx.db.collection('cells').list({ where: where as never, orderBy: { field: 'position', direction: 'asc' }, limit: ROWS_PAGE, offset })
+    fetched.push(...batch)
+    if (batch.length < ROWS_PAGE || (!extra.length && fetched.length >= max)) break
+  }
+  const relations = new Map<string, RelationRecord>()
+  if (schema.properties.some((p) => p.type === 'relation')) {
+    const ids = fetched.map((c) => c.page)
+    for (let i = 0; i < ids.length; i += IN_MAX) {
+      for (const r of await ctx.db.collection('relationCells').list({ where: { database: page.id, page: { in: ids.slice(i, i + IN_MAX) } }, limit: IN_MAX })) relations.set(r.page, r)
+    }
+  }
+  const rows: ViewRow[] = await withComputed(ctx, schema, fetched.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null, values: valuesOf(schema, c, relations.get(c.page) ?? null) })))
+  return rows.filter((r) => extra.every(({ prop, filter }) => matches(prop, filter, r, zone))).slice(0, max)
 }
 
 function groupsOf(prop: DatabaseProperty, rows: ViewRow[]): ViewGroup[] {

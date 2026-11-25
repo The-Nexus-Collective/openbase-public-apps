@@ -41,6 +41,7 @@ import app, { CONVERTIBLE_TYPES, STATUS_GROUPS, TEXTLIKE_TYPES, type DatabasePro
 import type { QueryViewResult, RowResult, TreeResult } from '../../server/index'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
+import { AutomationsPanel } from './automations'
 
 const WATCHED = ['pages', 'cells', 'views'] as const
 const COLOR_HEX: Record<string, string> = {
@@ -89,7 +90,7 @@ type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 
 const typeLabel = (t: Strings, type: PropertyType) => t[`propType_${type}` as keyof Strings] as string
 
-function optionsOf(p: DatabaseProperty): SelectOption[] {
+export function optionsOf(p: DatabaseProperty): SelectOption[] {
   return (p.options ?? []).map((o) => ({ value: o.id, label: o.label, color: o.color ? COLOR_HEX[o.color] : undefined }))
 }
 
@@ -158,7 +159,7 @@ function cellOf(p: DatabaseProperty, v: unknown, editable: boolean, t: Strings, 
 
 const NUMBER_FORMATS: Record<string, { style: 'currency' | 'percent'; currency?: string }> = { euro: { style: 'currency', currency: 'EUR' }, dollar: { style: 'currency', currency: 'USD' }, percent: { style: 'percent' } }
 
-function RelationProperty({ p, value, onChange }: { p: DatabaseProperty; value: string[]; onChange: (ids: string[]) => void }) {
+export function RelationProperty({ p, value, onChange }: { p: DatabaseProperty; value: string[]; onChange: (ids: string[]) => void }) {
   const t = useStrings()
   const [search, setSearch] = useState('')
   const found = useReadAction<Choices>(app, 'relationChoices', p.relation ? { database: p.relation, browse: true, ...(value.length ? { ids: value } : {}), ...(search.trim() ? { search: search.trim() } : {}) } : null, { collections: WATCHED })
@@ -233,13 +234,13 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
   )
 }
 
-type Op = ViewFilter['op'] | 'checked' | 'unchecked'
-const BARE: Op[] = ['empty', 'filled', 'checked', 'unchecked']
+export type Op = ViewFilter['op'] | 'checked' | 'unchecked'
+export const BARE: Op[] = ['empty', 'filled', 'checked', 'unchecked']
 const SYMBOLS: Partial<Record<Op, string>> = { isNot: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }
 const worked = (p: DatabaseProperty) => p.type === 'formula' || p.type === 'rollup'
 const typed = (p: DatabaseProperty) => TEXTLIKE_TYPES.includes(p.type as (typeof TEXTLIKE_TYPES)[number]) || p.type === 'url'
 
-function operatorsOf(p: DatabaseProperty, t: Strings): FilterOperator[] | undefined {
+export function operatorsOf(p: DatabaseProperty, t: Strings): FilterOperator[] | undefined {
   const words: Partial<Record<Op, string>> = { contains: t.filterContains, has: t.filterContains, is: p.type === 'number' ? '=' : t.filterIs, empty: t.filterEmpty, filled: t.filterFilled, group: t.filterInGroup, checked: t.filterChecked, unchecked: t.filterUnchecked }
   const of = (ops: Op[]) => ops.map((value) => ({ value, label: SYMBOLS[value] ?? words[value] ?? value, ...(BARE.includes(value) ? { noValue: true } : {}) }))
   if (typed(p)) return of(['contains', 'is', 'empty', 'filled'])
@@ -250,14 +251,14 @@ function operatorsOf(p: DatabaseProperty, t: Strings): FilterOperator[] | undefi
   return undefined
 }
 
-function savedOperator(p: DatabaseProperty, filters: ViewFilter[]): Op | undefined {
+export function savedOperator(p: DatabaseProperty, filters: ViewFilter[]): Op | undefined {
   const f = filters.find((x) => x.property === p.id)
   if (!f) return undefined
   if (worked(p) && f.op === 'is' && typeof f.value === 'boolean') return f.value ? 'checked' : 'unchecked'
   return f.op
 }
 
-function filterKind(p: DatabaseProperty): FilterProps['kind'] {
+export function filterKind(p: DatabaseProperty): FilterProps['kind'] {
   if (p.type === 'person' || p.type === 'createdBy' || p.type === 'editedBy') return 'person'
   if (p.type === 'date' || stamped(p)) return 'date-range'
   if (p.type === 'number') return 'number'
@@ -265,17 +266,17 @@ function filterKind(p: DatabaseProperty): FilterProps['kind'] {
   return 'select'
 }
 
-function filterOptions(p: DatabaseProperty, op: Op | undefined, t: Strings): FilterProps['options'] {
+export function filterOptions(p: DatabaseProperty, op: Op | undefined, t: Strings): FilterProps['options'] {
   if (p.type === 'checkbox') return [{ value: 'yes', label: t.yes }, { value: 'no', label: t.no }]
   if (p.type === 'status' && op === 'group') return STATUS_GROUPS.map((g) => ({ value: g, label: t[`statusGroup_${g}`] }))
   return (p.options ?? []).map((o) => ({ value: o.id, label: o.label }))
 }
 
-function bareFilter(id: string, op: Op): ViewFilter {
+export function bareFilter(id: string, op: Op): ViewFilter {
   return op === 'checked' || op === 'unchecked' ? { property: id, op: 'is', value: op === 'checked' } : { property: id, op: op as ViewFilter['op'] }
 }
 
-function viewFilters(properties: DatabaseProperty[], filters: ViewFilter[], id: string, value: FilterValue, op?: Op): ViewFilter[] {
+export function viewFilters(properties: DatabaseProperty[], filters: ViewFilter[], id: string, value: FilterValue, op?: Op): ViewFilter[] {
   const rest = filters.filter((f) => f.property !== id)
   const p = properties.find((x) => x.id === id)
   const empty = value === '' || (Array.isArray(value) && value.length === 0) || (typeof value === 'object' && !Array.isArray(value) && !value.from && !value.to)
@@ -298,7 +299,7 @@ function viewFilters(properties: DatabaseProperty[], filters: ViewFilter[], id: 
   return rest
 }
 
-function filterValue(p: DatabaseProperty, filters: ViewFilter[]): FilterValue | undefined {
+export function filterValue(p: DatabaseProperty, filters: ViewFilter[]): FilterValue | undefined {
   const mine = filters.filter((f) => f.property === p.id)
   if (!mine.length) return undefined
   if (p.type === 'date' || stamped(p)) return { from: (mine.find((f) => f.op === 'gte')?.value as string) ?? undefined, to: (mine.find((f) => f.op === 'lte')?.value as string) ?? undefined }
@@ -324,7 +325,7 @@ function filledByFilters(properties: DatabaseProperty[], filters: ViewFilter[]):
 
 type Choices = { rows: { id: string; title: string; icon: string | null }[]; more: boolean }
 
-function RelationFilter({ relation, ...props }: FilterProps & { relation: string }) {
+export function RelationFilter({ relation, ...props }: FilterProps & { relation: string }) {
   const t = useStrings()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -415,6 +416,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const [retyping, setRetyping] = useState<{ id: string; name: string; type: PropertyType } | null>(null)
   const [editing, setEditing] = useState<{ id: string; name: string; options: SelectChoice[]; added: string; addedGroup: StatusGroup } | null>(null)
   const [chosen, setChosen] = useState<Record<string, Op>>({})
+  const [automating, setAutomating] = useState(false)
 
   const data = query.data
   const tabsKey = data ? `${data.view.id}|${data.views.map((v) => `${v.id}:${v.name}:${v.type}`).join(',')}` : ''
@@ -748,7 +750,11 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
         ) : null}
         {writable && templates.length ? <Menu label={t.newRowFromTemplate} icon="copy" items={templateMenu} onSelect={onTemplateMenu} /> : null}
         {writable ? <Menu label={t.databaseMore} icon="layers" items={linksMenu} onSelect={onLinksMenu} /> : null}
+        <Button icon="refresh" onPress={() => setAutomating(true)}>
+          {t.automations}
+        </Button>
       </Stack>
+      <AutomationsPanel database={database} properties={properties} open={automating} onClose={() => setAutomating(false)} run={run} />
 
       <FilterBar search={search} searchPlaceholder={t.searchRows} onSearchChange={setSearch} onClear={writable ? () => changeView({ filters: [] }) : undefined}>
         {writable ? properties.map(filterOf) : null}

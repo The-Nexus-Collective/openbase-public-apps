@@ -38,6 +38,7 @@ import { exportTree } from './exporting'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
 import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, continueClearing, continueConversion, type Conversion, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
 import { searchPages } from './search'
+import { automate, automationsOf, deleteAutomation, noticeAdded, noticeEdit, runDue, saveAutomation, setAutomation, watchRow, type RowEvent } from './automations'
 import { stripComments } from './wiki'
 import { readEnvelope } from './content'
 import { dropPublished, extendPublished, guardPublished, rewritePublished, waitingPublish, webPlaces, republishSoon, sealPublished, publicationOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
@@ -749,14 +750,14 @@ const deletePropertyAction = defineAction(
 const databasePropertiesAction = defineAction(
   app,
   {
-    description: 'The properties of a database the person may read, with their ids and types, for building a rollup over a relation to it.',
+    description: 'The properties of a database the person may read, with their ids, types, options and the database a relation links to, for building a rollup over a relation to it or an automation that edits its rows.',
     effect: 'read',
     input: { database: f.ref('pages', { required: true }) },
   },
   async (input, ctx) => {
     const db = await ctx.db.collection('pages').get(input.database)
     if (!db || db.kind !== 'database') throw new OpenBaseError(404, 'not_found', 'Database not found')
-    return { properties: schemaOf(db).properties.map((p) => ({ id: p.id, name: p.name, type: p.type })) }
+    return { properties: schemaOf(db).properties.map((p) => ({ id: p.id, name: p.name, type: p.type, options: p.options ?? [], relation: p.relation ?? null })) }
   },
 )
 
@@ -784,6 +785,7 @@ const addRowAction = defineAction(
     const vars = await variablesFor(ctx, input.today)
     const made = await addRow(ctx, { database: input.database, title, values: input.values ?? null, before: input.before ?? null, template: input.template ?? null, blank: input.blank === true, vars })
     await republishSoon(ctx, input.database)
+    await noticeAdded(ctx, input.database, made.id)
     return made
   },
 )
@@ -974,7 +976,9 @@ const setCellAction = defineAction(
     input: { row: f.ref('pages', { required: true }), property: f.string({ required: true, maxLength: 20 }), value: f.json(), end: f.string({ maxLength: 10 }) },
   },
   async (input, ctx) => {
+    const watched = await watchRow(ctx, input.row)
     const values = await setCell(ctx, { row: input.row, property: input.property, value: input.value ?? null, end: input.end ?? null })
+    await noticeEdit(ctx, watched)
     await republishRow(ctx, input.row)
     return values
   },
@@ -1021,8 +1025,10 @@ const setCellsAction = defineAction(
   async (input, ctx) => {
     const values = input.values
     if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length > 20) throw invalid('Values map up to 20 property ids to values')
+    const watched = await watchRow(ctx, input.row)
     const written = await setCells(ctx, { row: input.row, values: values as Record<string, unknown> })
     if (input.view) await shiftDependents(ctx, { row: input.row, view: input.view })
+    await noticeEdit(ctx, watched)
     await republishRow(ctx, input.row)
     return written
   },
@@ -1054,6 +1060,56 @@ const setDependenciesAction = defineAction(
     await republishSoon(ctx, input.database)
     return { dependencies: set }
   },
+)
+
+const automationsAction = defineAction(
+  app,
+  {
+    description: 'The automations of a database, oldest first: when each runs, which rows it keeps, what it does, whether it is on, when it last ran and whether that failed; and whether the person may change them.',
+    effect: 'read',
+    input: { database: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => automationsOf(ctx, input.database),
+)
+
+const saveAutomationAction = defineAction(
+  app,
+  {
+    description:
+      'Makes an automation of a database, or changes one by `id`, as Notion\'s: `trigger` says when, `conditions` which rows (a view\'s filters), `steps` what it does in order: { kind: "edit", values } edits the row (at a time: the rows kept); { kind: "addRow", database?, title, values? } (at a time: this database only); { kind: "notify", people?, property?: a people property, message? }; { kind: "editRelated", relation, values } (row triggers only). `values`: [{ property, mode: "set" with `value` (`end` for a date range), "clear", "now" (today) or "me" (who triggered it) }]. A row trigger runs as the person who made the change, with what they may change; one at a time runs as the app. Only someone who may change the database does.',
+    effect: 'write',
+    input: {
+      id: f.ref('automations'),
+      database: f.ref('pages'),
+      name: f.string({ required: true, maxLength: 100 }),
+      trigger: f.json({ required: true, description: 'When it runs: { kind: "added" }, { kind: "edited", property?, value? }, { kind: "daily", at: "09:00" } or { kind: "weekly", at: "09:00", weekday: 1 }.' }),
+      conditions: f.json({ description: 'Filters as a view takes them: [{ property, op, value }].' }),
+      steps: f.json({ required: true, description: 'What it does, e.g. [{ kind: "edit", values: [{ property: "p1", mode: "now" }] }, { kind: "notify", people: ["<member id>"], message: "Done" }].' }),
+      zone: f.string({ maxLength: 64, description: 'The time zone of its time of day and of today, e.g. Europe/Oslo.' }),
+      on: f.boolean(),
+    },
+  },
+  async (input, ctx) => saveAutomation(ctx, { id: input.id ?? null, database: input.database ?? null, name: input.name, trigger: input.trigger, conditions: input.conditions ?? null, steps: input.steps, zone: input.zone ?? null, on: input.on ?? null }),
+)
+
+const setAutomationAction = defineAction(
+  app,
+  {
+    description: 'Turns an automation of a database on or off. Only someone who may change the database does.',
+    effect: 'write',
+    input: { id: f.ref('automations', { required: true }), on: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => setAutomation(ctx, { id: input.id, on: input.on }),
+)
+
+const deleteAutomationAction = defineAction(
+  app,
+  {
+    description: 'Deletes an automation of a database. Only someone who may change the database does.',
+    effect: 'write',
+    input: { id: f.ref('automations', { required: true }) },
+  },
+  async (input, ctx) => deleteAutomation(ctx, input.id),
 )
 
 const databasePreviewsAction = defineAction(
@@ -1418,6 +1474,28 @@ const remindTrigger = defineTrigger(
   },
 )
 
+const automateTrigger = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'actor', description: 'Runs the automations of a database that a row added or edited sets off, as the person who changed it, never one automation twice in a chain and at most three deep' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const data = (event.data ?? {}) as Partial<RowEvent>
+    if (typeof data.row !== 'string' || typeof data.database !== 'string' || (data.event !== 'added' && data.event !== 'edited')) return
+    const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+    await automate(ctx, { row: data.row, database: data.database, event: data.event, changed: strings(data.changed), chain: strings(data.chain) }, event.key)
+  },
+)
+
+const automationDue = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Runs an automation of a database every day or week at its time, as the app, and sets its next run' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const data = (event.data ?? {}) as { automation?: unknown; key?: unknown }
+    if (typeof data.automation === 'string' && typeof data.key === 'string') await runDue(ctx, data.automation, data.key)
+  },
+)
+
 const continueWork = defineTrigger(
   app,
   { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring the pages and rows below a page, and emptying the values of a deleted property or option, and moving the values of a property into its new type' },
@@ -1439,6 +1517,7 @@ export type UpdatesResult = Awaited<ReturnType<typeof updatesAction>>
 export type PagesResult = Awaited<ReturnType<typeof recentAction>>
 export type QueryViewResult = Awaited<ReturnType<typeof queryViewAction>>
 export type RowResult = Awaited<ReturnType<typeof rowAction>>
+export type AutomationsResult = Awaited<ReturnType<typeof automationsAction>>
 
 export default createWorker(app, {
   actions: {
@@ -1494,6 +1573,10 @@ export default createWorker(app, {
     queryView: queryViewAction,
     relationChoices: relationChoicesAction,
     databasePreviews: databasePreviewsAction,
+    automations: automationsAction,
+    saveAutomation: saveAutomationAction,
+    setAutomation: setAutomationAction,
+    deleteAutomation: deleteAutomationAction,
     setTemplate: setTemplateAction,
     templates: templatesAction,
     fromTemplate: fromTemplateAction,
@@ -1520,6 +1603,6 @@ export default createWorker(app, {
     setPublishSettings: setPublishSettingsAction,
     writeWithAi: writeWithAiAction,
   },
-  triggers: { pageChanged, pageCreated, pageDeleted, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, remind: remindTrigger, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger },
+  triggers: { pageChanged, pageCreated, pageDeleted, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, remind: remindTrigger, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger, automate: automateTrigger, automationDue },
   pages,
 })

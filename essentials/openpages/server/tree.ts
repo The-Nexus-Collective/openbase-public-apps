@@ -1,4 +1,4 @@
-import type { RecordOf } from '@openbase/app-sdk'
+import { APP_ACTOR_ID, type RecordOf } from '@openbase/app-sdk'
 import type { pages, SPACE_ACCESS } from '../openbase.app'
 import {
   blankPage,
@@ -85,7 +85,7 @@ export async function insertNew(ctx: Ctx, title: string, placement: Placement): 
   for (const slug of slugsFor(slugify(title) || crypto.randomUUID().slice(0, 8))) {
     try {
       const created = pageState(await ctx.db.collection('pages').insert({ ...blankPage(title, slug), position: Date.now(), ...placement }))
-      await snapshot(ctx, created, 0, { kind: 'create', actorKind: 'user', actor: ctx.user.id, changeSummary: `Created "${title}"` })
+      await snapshot(ctx, created, 0, { kind: 'create', actorKind: ctx.user.id === APP_ACTOR_ID ? 'system' : 'user', actor: ctx.user.id === APP_ACTOR_ID ? null : ctx.user.id, changeSummary: `Created "${title}"` })
       return created
     } catch (err) {
       if (!isConflict(err)) throw err
