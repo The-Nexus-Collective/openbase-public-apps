@@ -8,6 +8,9 @@ mod bridge;
 mod core;
 mod crypto;
 mod device;
+mod exposure;
+#[cfg(test)]
+mod exposure_tests;
 #[cfg(any(test, feature = "walkthrough"))]
 mod fake;
 mod field_kinds;

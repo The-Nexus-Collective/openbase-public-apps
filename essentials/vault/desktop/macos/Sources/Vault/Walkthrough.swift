@@ -77,11 +77,16 @@ enum Walkthrough {
             }
         }
 
-        await sidebar(model, total: total)
-
         if !model.breachCheck { model.setBreachCheck(true) }
         let checked = await settled { model.watchtower.breachCheck && model.watchtower.checking == 0 && !model.watchtower.breached.isEmpty }
         if !checked { fail(model, "the breach check did not finish") }
+        let titles = { (rows: [WatchRow]) in rows.map(\.title) }
+        await step(model, "watchtower passkey issues", until: {
+            titles(model.watchtower.passkeyAvailable).contains("Cloud Console") && titles(model.watchtower.sharedAfterRemoval).contains("GitHub")
+                && titles(model.watchtower.weakBesidePasskey).contains("GitHub")
+        }) {
+            log("passkey issues: \(titles(model.watchtower.passkeyAvailable)) \(titles(model.watchtower.sharedAfterRemoval)) \(titles(model.watchtower.weakBesidePasskey))")
+        }
         for filter in WatchFilter.allCases {
             await step(model, "watchtower \(filter.title)", until: { model.watch == filter }) {
                 model.selectSidebar(filter.tag)
@@ -94,6 +99,8 @@ enum Walkthrough {
         }
         await step(model, "breach check off", until: { !model.watchtower.breachCheck }) { model.setBreachCheck(false) }
         await step(model, "breach check on", until: { model.watchtower.breachCheck && model.watchtower.checking == 0 }) { model.setBreachCheck(true) }
+
+        await sidebar(model, total: total)
 
         await step(model, "Recently Deleted", until: { model.trash?.loading == false && model.trash?.rows.isEmpty == false }) {
             model.selectSidebar(RecentlyDeleted.tag)

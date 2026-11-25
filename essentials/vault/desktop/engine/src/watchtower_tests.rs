@@ -5,10 +5,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Deserialize;
+use serde_json::{Map, Value};
 use sha1::{Digest, Sha1};
 
 use crate::core::blank;
-use crate::item::{Contents, Kind, Link};
+use crate::item::{Contents, Kind, Link, Passkey};
 use crate::strength::{MIN_PASSWORD, score};
 use crate::watchtower::{Assessed, Ranges, WORKERS, WatchRow, Watchtower, WatchtowerView};
 
@@ -82,7 +83,7 @@ fn row(id: &str) -> WatchRow {
 }
 
 fn check(tower: &mut Watchtower, logins: &[(&str, Contents)]) -> WatchtowerView {
-    let assessed: Vec<Assessed> = logins.iter().filter_map(|(id, contents)| tower.assess(row(id), contents)).collect();
+    let assessed: Vec<Assessed> = logins.iter().filter_map(|(id, contents)| tower.assess(row(id), contents, false)).collect();
     tower.view(assessed)
 }
 
@@ -217,7 +218,7 @@ fn finds_weak_reused_and_unsecured_logins() {
 fn reuse_digests_are_keyed_per_watchtower() {
     let (first, _, _) = tower(Box::new(|_| None));
     let (second, _, _) = tower(Box::new(|_| None));
-    let digest = |tower: &Watchtower| tower.assess(row("a"), &login(STRONG, "")).and_then(|a| a.reuse_digest());
+    let digest = |tower: &Watchtower| tower.assess(row("a"), &login(STRONG, ""), false).and_then(|a| a.reuse_digest());
     assert!(digest(&first).is_some());
     assert_ne!(digest(&first), digest(&second));
 }
@@ -252,4 +253,75 @@ fn looks_up_at_most_a_few_prefixes_at_once() {
     settle(&mut tower, &answers, prefixes.len());
     assert!(most.load(Ordering::SeqCst) <= WORKERS);
     assert_eq!(fake.asked.lock().unwrap().len(), prefixes.len());
+}
+
+fn passkey(contents: Contents) -> Contents {
+    Contents {
+        passkey: Some(Passkey {
+            v: 1,
+            rp_id: "github.com".into(),
+            credential_id: "Y3JlZA".into(),
+            user_handle: "aGFuZGxl".into(),
+            user_name: "ana".into(),
+            user_display_name: "Ana".into(),
+            algorithm: -7,
+            private_key: "a2V5".into(),
+            created: 1_764_000_000_000,
+            extra: Map::new(),
+        }),
+        ..contents
+    }
+}
+
+#[test]
+fn the_bundled_passkey_list_is_sorted_lowercase_and_names_its_source() {
+    let list: Value = serde_json::from_str(include_str!("passkey_sites.json")).unwrap();
+    assert!(list["source"].as_str().unwrap().contains("passkeys.2fa.directory"));
+    assert!(list["license"].as_str().unwrap().starts_with("CC BY 4.0"));
+    let domains: Vec<&str> = list["domains"].as_array().unwrap().iter().map(|d| d.as_str().unwrap()).collect();
+    assert!(domains.len() > 100);
+    assert!(domains.windows(2).all(|pair| pair[0] < pair[1]));
+    assert!(domains.iter().all(|d| *d == d.to_lowercase() && !d.contains('/') && d.contains('.')));
+    assert!(domains.contains(&"github.com"));
+}
+
+#[test]
+fn suggests_a_passkey_for_logins_with_a_password_at_a_listed_site() {
+    let (mut tower, _, _) = tower(Box::new(|_| None));
+    tower.enabled = false;
+    let mut linked = login(STRONG, "https://intranet.example");
+    linked.urls.push(Link { label: String::new(), url: "https://signin.aws.amazon.com/console".into(), extra: Default::default() });
+    let mut note = login(STRONG, "https://github.com");
+    note.kind = Kind::Note;
+    let logins = [
+        ("github", login(STRONG, "https://github.com/login")),
+        ("bare", login(&format!("{STRONG}1"), "GitHub.com")),
+        ("mail", login(&format!("{STRONG}2"), "https://accounts.google.com")),
+        ("linked", linked),
+        ("elsewhere", login(&format!("{STRONG}3"), "https://example.com")),
+        ("no password", login("", "https://github.com")),
+        ("has one", passkey(login(&format!("{STRONG}4"), "https://github.com"))),
+        ("note", note),
+    ];
+    let view = check(&mut tower, &logins);
+    assert_eq!(ids(&view.passkey_available), [("bare", 0), ("github", 0), ("linked", 0), ("mail", 0)]);
+    assert!(view.shared_after_removal.is_empty() && view.weak_beside_passkey.is_empty());
+}
+
+#[test]
+fn flags_passkeys_a_removed_member_could_use_and_weak_passwords_beside_passkeys() {
+    let (mut tower, _, _) = tower(Box::new(|_| None));
+    tower.enabled = false;
+    let logins = [
+        ("weak", passkey(login("password", "https://github.com"))),
+        ("only", passkey(login("", "https://github.com"))),
+        ("strong", passkey(login(STRONG, "https://github.com"))),
+        ("plain", login("password1", "https://example.com")),
+    ];
+    let assessed: Vec<Assessed> = logins.iter().filter_map(|(id, contents)| tower.assess(row(id), contents, *id != "strong")).collect();
+    let view = tower.view(assessed);
+    assert_eq!(ids(&view.shared_after_removal), [("only", 0), ("weak", 0)]);
+    assert_eq!(ids(&view.weak_beside_passkey), [("weak", 0)]);
+    assert_eq!(ids(&view.weak), [("plain", 0), ("weak", 0)]);
+    assert!(view.passkey_available.is_empty());
 }

@@ -1,15 +1,17 @@
 use std::collections::{BTreeSet, HashMap};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use blake2::Blake2bMac;
 use blake2::digest::Mac;
 use blake2::digest::consts::U32;
+use serde::Deserialize;
 use sha1::{Digest, Sha1};
 use zeroize::Zeroizing;
 
 use crate::crypto::random;
 use crate::item::{Contents, Kind};
+use crate::matching;
 use crate::strength::{self, FAIR};
 
 pub const RANGE_URL: &str = "https://api.pwnedpasswords.com/range/";
@@ -36,6 +38,32 @@ pub struct WatchtowerView {
     pub reused: Vec<WatchRow>,
     pub breached: Vec<WatchRow>,
     pub unsecured: Vec<WatchRow>,
+    pub passkey_available: Vec<WatchRow>,
+    pub shared_after_removal: Vec<WatchRow>,
+    pub weak_beside_passkey: Vec<WatchRow>,
+}
+
+#[derive(Deserialize)]
+struct PasskeySites {
+    domains: Vec<String>,
+}
+
+static PASSKEY_SITES: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
+    serde_json::from_str::<PasskeySites>(include_str!("passkey_sites.json"))
+        .map(|list| list.domains.iter().map(|domain| registrable(domain)).collect())
+        .unwrap_or_default()
+});
+
+fn registrable(host: &str) -> String {
+    psl::domain(host.as_bytes())
+        .filter(|domain| domain.suffix().is_known())
+        .and_then(|domain| std::str::from_utf8(domain.as_bytes()).ok())
+        .unwrap_or(host)
+        .to_string()
+}
+
+pub fn offers_passkeys(contents: &Contents) -> bool {
+    matching::sites(contents).iter().any(|site| PASSKEY_SITES.contains(&registrable(matching::host(site))))
 }
 
 pub trait Ranges: Send + Sync {
@@ -108,6 +136,9 @@ pub struct Assessed {
     row: WatchRow,
     weak: bool,
     unsecured: bool,
+    passkey: bool,
+    available: bool,
+    exposed: bool,
     reuse: Option<[u8; 32]>,
     hash: Option<Zeroizing<String>>,
 }
@@ -163,7 +194,7 @@ impl Watchtower {
         Some(mac.finalize().into_bytes().into())
     }
 
-    pub fn assess(&self, row: WatchRow, contents: &Contents) -> Option<Assessed> {
+    pub fn assess(&self, row: WatchRow, contents: &Contents, exposed: bool) -> Option<Assessed> {
         if contents.kind != Kind::Login {
             return None;
         }
@@ -175,14 +206,18 @@ impl Watchtower {
             digest.iter_mut().for_each(|b| *b = 0);
             hex
         });
+        let passkey = contents.passkey.is_some();
         let assessed = Assessed {
             row,
             weak: has && strength::score(password) < FAIR,
             unsecured: unsecured(contents),
+            passkey,
+            available: has && !passkey && offers_passkeys(contents),
+            exposed: passkey && exposed,
             reuse: if has { self.reuse(password) } else { None },
             hash,
         };
-        (assessed.weak || assessed.unsecured || assessed.hash.is_some()).then_some(assessed)
+        (assessed.weak || assessed.unsecured || assessed.available || assessed.exposed || assessed.hash.is_some()).then_some(assessed)
     }
 
     pub fn retry(&mut self) {
@@ -247,6 +282,15 @@ impl Watchtower {
             if a.unsecured {
                 view.unsecured.push(a.row.clone());
             }
+            if a.available {
+                view.passkey_available.push(a.row.clone());
+            }
+            if a.exposed {
+                view.shared_after_removal.push(a.row.clone());
+            }
+            if a.weak && a.passkey {
+                view.weak_beside_passkey.push(a.row.clone());
+            }
             if let Some(digest) = a.reuse
                 && let Some(count) = shared.get(&digest).copied().filter(|&count| count > 1)
             {
@@ -265,7 +309,14 @@ impl Watchtower {
         if !wanted.is_empty() {
             self.look_up(wanted);
         }
-        for rows in [&mut view.weak, &mut view.breached, &mut view.unsecured] {
+        for rows in [
+            &mut view.weak,
+            &mut view.breached,
+            &mut view.unsecured,
+            &mut view.passkey_available,
+            &mut view.shared_after_removal,
+            &mut view.weak_beside_passkey,
+        ] {
             rows.sort_by_cached_key(order);
         }
         reused.sort_by_cached_key(|(_, row)| order(row));

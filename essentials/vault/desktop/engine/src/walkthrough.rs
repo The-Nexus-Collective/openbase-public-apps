@@ -19,6 +19,7 @@ use crate::fill::Failure;
 use crate::importer::Importer;
 use crate::item::{Contents, Field, Kind, Link, Passkey, Section};
 use crate::local::Local;
+use crate::manage::{Role, Rotation};
 use crate::outbox::Outbox;
 use crate::passkeys::{self, Create};
 use crate::session::Session;
@@ -35,6 +36,7 @@ const PASSWORD: &str = "walkthrough-master";
 const BREACHED: &str = "password123";
 const REUSED: &str = "Correct-Horse-7-Battery";
 const PASSKEY_SITE: &str = "passkeys.example.com";
+const FORMER: &str = "former";
 
 struct Breaches;
 
@@ -75,11 +77,13 @@ fn start(data_dir: String, inbox: Sender<Input>, shared: Arc<Shared>) -> Core {
 fn space(core: &Core) -> Result<(Space, Session), String> {
     let scope = Scope { workspace: TENANT.into(), person: PERSON.into() };
     let (profile, identity) = Identity::create(PERSON, PASSWORD.as_bytes()).map_err(crypto_message)?;
+    let (former, _) = Identity::create(FORMER, PASSWORD.as_bytes()).map_err(crypto_message)?;
     let fake = Arc::new(Fake::default());
     {
         let mut state = fake.state();
         state.me = PERSON.into();
         state.profiles.insert(PERSON.into(), profile);
+        state.profiles.insert(FORMER.into(), former);
     }
     let backend: Arc<dyn VaultBackend> = fake;
     let store = match &core.store {
@@ -166,9 +170,15 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
             favorite: true,
             notes: "Recovery codes are in the safe.".into(),
             passkey: Some(passkey("github.com", "walker")?),
-            ..login("GitHub", "walker", "kV7pQ2xM9wL4zN8rT3yB6cF1", "https://github.com/login")
+            ..login("GitHub", "walker", "github1", "https://github.com/login")
         },
     )?;
+    let key = vaults.person_key(session, FORMER)?;
+    vaults.grant(session, &personal, &key, Role::Viewer)?;
+    vaults.revoke(session, &personal, FORMER)?;
+    let keys = vaults.rotation_keys(session, &personal)?;
+    vaults.start_rotation(session, &personal, &keys)?;
+    while vaults.rotate(session, &personal)? != Rotation::Settled {}
     let bank = vaults.create(session, &personal, login("Bank", "walker@example.com", BREACHED, "https://bank.example.com"))?;
     vaults.create(session, &personal, login("Email", "walker@example.com", REUSED, "https://mail.example.com"))?;
     vaults.create(session, &personal, login("Home Router", "admin", "admin", "http://192.168.1.1"))?;
@@ -220,7 +230,7 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
                 section("", &[("Account", "123456789012", false)]),
             ],
             tags: vec!["work".into(), "cloud".into()],
-            ..login("Cloud Console", "walker", "Rm4#tY8!vQ2@pL6$", "https://signin.example.com")
+            ..login("Cloud Console", "walker", "Rm4#tY8!vQ2@pL6$", "https://signin.aws.amazon.com")
         },
     )?;
     let tracker = vaults.create(session, &work, login("Issue Tracker", "walker", "first-Pass-2024", "https://tracker.example.com"))?;
@@ -293,6 +303,9 @@ mod tests {
         assert_eq!(titles(&views.watchtower.reused).len(), 2);
         assert!(titles(&views.watchtower.weak).contains(&"Home Router".to_string()));
         assert_eq!(titles(&views.watchtower.unsecured).len(), 2);
+        assert_eq!(titles(&views.watchtower.passkey_available), ["Cloud Console"]);
+        assert_eq!(titles(&views.watchtower.shared_after_removal), ["GitHub"]);
+        assert_eq!(titles(&views.watchtower.weak_beside_passkey), ["GitHub"]);
         assert_eq!(views.trash.as_ref().map(|t| t.rows.iter().map(|r| r.title.clone()).collect::<Vec<_>>()), Some(vec!["Old Build Server".into()]));
     }
 

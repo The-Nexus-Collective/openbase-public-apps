@@ -1007,7 +1007,9 @@ impl Space {
     fn assess(&mut self, watch: &Watchtower, tenant: &str, out: &mut Vec<Assessed>) {
         let Some(session) = self.session.as_mut() else { return };
         let names: BTreeMap<String, String> = self.vaults.vaults(session).into_iter().map(|v| (v.id, v.name)).collect();
+        let exposed = self.vaults.exposed();
         out.extend(self.vaults.logins(session).into_iter().filter_map(|(listed, contents)| {
+            let shared = exposed.contains(&(listed.vault.clone(), listed.item.clone()));
             let row = WatchRow {
                 workspace: tenant.into(),
                 vault_name: names.get(&listed.vault).cloned().unwrap_or_default(),
@@ -1018,7 +1020,7 @@ impl Space {
                 count: 0,
                 group: 0,
             };
-            watch.assess(row, contents)
+            watch.assess(row, contents, shared)
         }));
     }
 
@@ -1925,6 +1927,7 @@ impl Core {
         let synced = space.sync();
         space.syncing = false;
         space.upload_outbox();
+        space.vaults.learn_bases();
         self.recheck(false);
         match synced {
             Ok(()) => self.offer_identities(tenant),

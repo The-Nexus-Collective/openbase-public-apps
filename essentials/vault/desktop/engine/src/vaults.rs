@@ -8,6 +8,7 @@ use zeroize::Zeroizing;
 use crate::backend::{ItemRecord, ItemsPage, SaveItem, VaultBackend, VaultGrants, VaultRecord};
 use crate::crypto::{Ciphertext, Error, ItemContext, VaultKey, digest, random_uuid};
 use crate::device::{Access, Device, DeviceStore, Grant, Scope, VaultAccess};
+use crate::exposure::Base;
 use crate::item::{Contents, parse_json, read_contents};
 use crate::sealing::{VaultAvatar, name_context, read_label, seal};
 use crate::session::Session;
@@ -109,6 +110,7 @@ pub struct Vaults<S: DeviceStore> {
     pub(crate) store: Store,
     pub(crate) device: Device<S>,
     pub(crate) open: BTreeMap<String, Opened>,
+    pub(crate) bases: BTreeMap<Base, u64>,
 }
 
 pub(crate) fn editable(vault: &VaultRecord, me: &str) -> bool {
@@ -191,7 +193,7 @@ fn envelope_digest(envelope: &Ciphertext) -> Result<String, Error> {
 
 impl<S: DeviceStore> Vaults<S> {
     pub fn new(scope: Scope, backend: Arc<dyn VaultBackend>, store: Store, device: Device<S>) -> Vaults<S> {
-        Vaults { scope, backend, store, device, open: BTreeMap::new() }
+        Vaults { scope, backend, store, device, open: BTreeMap::new(), bases: BTreeMap::new() }
     }
 
     pub fn cached(&mut self, session: &mut Session) -> Result<Report, VaultError> {

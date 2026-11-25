@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum WatchFilter: String, CaseIterable {
-    case all, breached, reused, weak, unsecured
+    case all, breached, reused, weak, unsecured, passkeyAvailable, sharedAfterRemoval, weakBesidePasskey
 
     static let tagPrefix = "watchtower:"
 
@@ -19,6 +19,9 @@ enum WatchFilter: String, CaseIterable {
         case .reused: return "Reused passwords"
         case .weak: return "Weak passwords"
         case .unsecured: return "Unsecured websites"
+        case .passkeyAvailable: return "Passkeys available"
+        case .sharedAfterRemoval: return "Passkeys removed members could use"
+        case .weakBesidePasskey: return "Weak passwords next to passkeys"
         }
     }
 
@@ -29,14 +32,18 @@ enum WatchFilter: String, CaseIterable {
         case .reused: return "arrow.triangle.2.circlepath"
         case .weak: return "lock.open"
         case .unsecured: return "globe"
+        case .passkeyAvailable: return "person.badge.key"
+        case .sharedAfterRemoval: return "person.crop.circle.badge.xmark"
+        case .weakBesidePasskey: return "key"
         }
     }
 
     var tint: Color {
         switch self {
-        case .breached: return .red
-        case .reused, .weak: return .orange
+        case .breached, .sharedAfterRemoval: return .red
+        case .reused, .weak, .weakBesidePasskey: return .orange
         case .unsecured: return .yellow
+        case .passkeyAvailable: return .blue
         case .all: return .secondary
         }
     }
@@ -48,10 +55,13 @@ enum WatchFilter: String, CaseIterable {
         case .reused: return view.reused
         case .weak: return view.weak
         case .unsecured: return view.unsecured
+        case .passkeyAvailable: return view.passkeyAvailable
+        case .sharedAfterRemoval: return view.sharedAfterRemoval
+        case .weakBesidePasskey: return view.weakBesidePasskey
         }
     }
 
-    static let issues: [WatchFilter] = [.breached, .reused, .weak, .unsecured]
+    static let issues: [WatchFilter] = [.breached, .reused, .weak, .unsecured, .sharedAfterRemoval, .weakBesidePasskey, .passkeyAvailable]
 }
 
 extension AppModel {
@@ -135,6 +145,12 @@ struct WatchtowerList: View {
                     }
                 } header: {
                     Label("\(issue.title) (\(rows.count))", systemImage: issue.symbol)
+                } footer: {
+                    if issue == .passkeyAvailable {
+                        Text("Sites from the Passkeys Directory (passkeys.2fa.directory), CC BY 4.0, bundled with Vault. No website is asked.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -148,6 +164,9 @@ struct WatchtowerList: View {
         case .reused: return "No password is used for more than one login."
         case .weak: return "No weak passwords."
         case .unsecured: return "No login uses an http:// website."
+        case .passkeyAvailable: return "No login with a password is for a site that offers passkeys."
+        case .sharedAfterRemoval: return "No passkey was in a vault when someone was removed from it."
+        case .weakBesidePasskey: return "No login with a passkey has a weak password."
         case .all: return ""
         }
     }
@@ -185,6 +204,9 @@ struct WatchRowView: View {
         switch issue {
         case .breached: return "Seen \(row.count.formatted()) times in breaches"
         case .reused: return "Same password as \(row.count - 1) other \(row.count == 2 ? "item" : "items")"
+        case .passkeyAvailable: return "This site offers passkeys. Create one to sign in without the password."
+        case .sharedAfterRemoval: return "Someone removed from this vault could use this passkey. Create a new passkey at the site and delete this one."
+        case .weakBesidePasskey: return "The password still signs in. Change it, or remove it at the site if it offers that."
         default: return ""
         }
     }
@@ -242,6 +264,9 @@ private extension WatchFilter {
         case .reused: return "Reused"
         case .weak: return "Weak"
         case .unsecured: return "Unsecured website"
+        case .passkeyAvailable: return "Passkey available"
+        case .sharedAfterRemoval: return "Replace passkey"
+        case .weakBesidePasskey: return "Weak password next to passkey"
         case .all: return ""
         }
     }
