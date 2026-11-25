@@ -46,7 +46,7 @@ import { dropPublished, extendPublished, guardPublished, rewritePublished, waiti
 import { AI_MODES, writeWithAi } from './ai'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
-import { enter, importFile, movePage, newPage, newSpace, requireShare, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
+import { enter, importFile, movePage, newPage, newSpace, requireShare, setInherit, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
 
@@ -611,12 +611,23 @@ const sharePageAction = defineAction(
   app,
   {
     description:
-      'Shares a page and everything inside it, as Notion does: sets the people and teams that may view it (`viewers`), view and comment (`commenters`), edit but not share (`contributors`), and edit and share it, full access (`editors`). Each list given replaces the earlier one; a list left out stays. Sharing only adds to who may already read the place the page sits in. Only someone with full access shares.',
+      'Shares a page and everything inside it, as Notion does: sets the people and teams that may view it (`viewers`), view and comment (`commenters`), edit but not share (`contributors`), and edit and share it, full access (`editors`). Each list given replaces the earlier one; a list left out stays. Sharing adds to who may already read the place the page sits in, unless the page stops taking access from there (`setInherit`); then `everyone` also sets what everyone in the workspace may do with it: `none`, `view`, `comment`, `edit` or `full`. Only someone with full access shares.',
     effect: 'write',
-    input: { id: f.ref('pages', { required: true }), viewers: f.people(), viewerTeams: f.teams(), commenters: f.people(), commenterTeams: f.teams(), contributors: f.people(), contributorTeams: f.teams(), editors: f.people(), editorTeams: f.teams() },
+    input: { id: f.ref('pages', { required: true }), viewers: f.people(), viewerTeams: f.teams(), commenters: f.people(), commenterTeams: f.teams(), contributors: f.people(), contributorTeams: f.teams(), editors: f.people(), editorTeams: f.teams(), everyone: f.enum(SPACE_ACCESS) },
   },
   async (input, ctx) =>
-    sharePage(ctx, await requirePage(ctx, input.id), { viewers: input.viewers, viewerTeams: input.viewerTeams, commenters: input.commenters, commenterTeams: input.commenterTeams, contributors: input.contributors, contributorTeams: input.contributorTeams, editors: input.editors, editorTeams: input.editorTeams }),
+    sharePage(ctx, await requirePage(ctx, input.id), { viewers: input.viewers, viewerTeams: input.viewerTeams, commenters: input.commenters, commenterTeams: input.commenterTeams, contributors: input.contributors, contributorTeams: input.contributorTeams, editors: input.editors, editorTeams: input.editorTeams }, input.everyone ?? undefined),
+)
+
+const setInheritAction = defineAction(
+  app,
+  {
+    description:
+      'Whether a page takes access from the place it sits in (`inherit: true`, the default) or only from its own sharing (`inherit: false`), like Notion\'s "Remove inherited access". Stopping keeps everyone who reaches the page now, at their level, as the page\'s own access, to remove one by one; the pages inside it follow it, and it keeps its own access when it moves. Only someone with full access; not on spaces or database rows.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }), inherit: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => setInherit(ctx, await requirePage(ctx, input.id), input.inherit),
 )
 
 const revertPageAction = defineAction(
@@ -1723,6 +1734,7 @@ export default createWorker(app, {
     createShareLink: createShareLinkAction,
     revokeShareLink: revokeShareLinkAction,
     addComment: addCommentAction,
+    setInherit: setInheritAction,
     editComment: editCommentAction,
     removeComment: removeCommentAction,
     createSpace: createSpaceAction,

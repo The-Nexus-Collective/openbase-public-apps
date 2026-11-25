@@ -155,7 +155,7 @@ const view = (p: Stored) => ({
   page: { id: p.id, slug: p.id.toLowerCase(), title: p.title, summary: '', body: `body of ${p.id}`, aliases: [], status: p.status, kind: 'page', content: p.content, defaultSpace: false },
   access: { read: true, comment: p.write, write: p.write },
   admin: false,
-  sharing: { own: false, private: false, viewers: [], viewerTeams: [], commenters: [], commenterTeams: [], contributors: [], contributorTeams: [], editors: [], editorTeams: [], everyone: 'none', adminManaged: false, mayShare: p.write },
+  sharing: { own: false, private: false, viewers: [], viewerTeams: [], commenters: [], commenterTeams: [], contributors: [], contributorTeams: [], editors: [], editorTeams: [], everyone: 'none', adminManaged: false, mayShare: p.write, restricted: false, inherited: null },
   path: [],
   children: [],
   backlinks: [],

@@ -168,6 +168,15 @@ platform allows whoever may change the page.
   it there or on a place above, owns the private space, or everyone or the
   admins have it there; only they share the page and manage its share links.
   People who were editors before this level existed keep full access.
+- A page can stop taking access from its place (`restricted`, the
+  platform's `access.stopInherit`), like Notion's "Remove inherited
+  access": the share dialog shows what the page takes from its place next
+  to its own sharing, and "Remove inherited access" keeps everyone who
+  reaches the page now, at their level, as its own access, to take people
+  off one by one. The pages inside it follow it, it keeps its own access
+  when it moves, and someone with full access can then also set what
+  everyone in the workspace may do with it. "Inherit access again" undoes
+  it.
   Commenting is a level of the platform (`access.comment`): only people who
   may comment on a page, or change it, add comments to it (`comments` is
   written by `commenters:page`). Sharing only adds access.
@@ -701,7 +710,8 @@ Every action is a described contract, so the assistant can do what the screens d
 | `createSpace` | write | A space, with what everyone may do in it. Admins only. |
 | `setSpaceAccess` | write | What everyone may do in a shared space: `none`, `view`, `comment`, `edit` or `full`. Admins only. |
 | `movePage` | write | Moves a page with everything inside it, at the end or `before` a page there; within the same place it only changes the order. Needs the right to change the page and the new place. |
-| `sharePage` | write | Sets the people and teams that may view, comment on, edit or fully access a page and everything inside it. Full access only. |
+| `sharePage` | write | Sets the people and teams that may view, comment on, edit or fully access a page and everything inside it; on a page that stops taking access from its place, also what everyone may do (`everyone`). Full access only. |
+| `setInherit` | write | Whether a page takes access from its place; stopping keeps everyone who reaches it now as its own access. Full access only; not on spaces or rows. |
 | `revertPage` | write | Restores a page to an earlier revision, as a new revision. |
 | `setPageLook` | write | The emoji or picture before the title and the cover, from pictures placed on the page; not while locked. |
 | `setPageOptions` | write | Full width, small text and the lock. |

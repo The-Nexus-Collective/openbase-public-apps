@@ -113,6 +113,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const loadRevision = useAction<RevisionResult>(app, 'revision')
   const share = useAction(app, 'sharePage')
   const setAccess = useAction(app, 'setSpaceAccess')
+  const setInherit = useAction<PageViewResult['sharing']>(app, 'setInherit')
   const rename = useAction(app, 'renamePage')
   const restore = useAction(app, 'restorePage')
   const createDatabase = useAction<{ id: string }>(app, 'createDatabase')
@@ -297,6 +298,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const own = data.sharing.own && space
   const mayChange = data.access.write
   const ownEveryone = space && !data.sharing.private && data.admin
+  const inherited = !space && page.kind !== 'row' ? data.sharing.inherited : null
+  const narrowed = inherited !== null && data.sharing.restricted
+  const everyoneHere = ownEveryone || (narrowed && data.sharing.mayShare)
   if (reads) pinned.current = null
   else if (content && (pinned.current?.page !== page.id || pinned.current.fresh !== fresh)) pinned.current = { page: page.id, file: content, fresh }
   const editing = !reads && pinned.current?.page === page.id ? pinned.current.file : null
@@ -439,7 +443,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const saveSharing = async () => {
     if (!sharing) return
     const { everyone, ...lists } = sharing
-    await run(() => share.run({ id: page.id, ...lists }), t.shared)
+    await run(() => share.run({ id: page.id, ...lists, ...(narrowed && everyone !== data.sharing.everyone ? { everyone } : {}) }), t.shared)
     if (ownEveryone && everyone !== data.sharing.everyone) await run(() => setAccess.run({ id: page.id, access: everyone }))
     setSharing(null)
   }
@@ -542,6 +546,23 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     await run(() => rename.run({ id: page.id, title: renaming }), t.renamed)
     setRenaming(null)
   }
+
+  const draftOf = (s: PageViewResult['sharing']): ShareDraft => ({ viewers: s.viewers, viewerTeams: s.viewerTeams, commenters: s.commenters, commenterTeams: s.commenterTeams, contributors: s.contributors, contributorTeams: s.contributorTeams, editors: s.editors, editorTeams: s.editorTeams, everyone: s.everyone })
+
+  const changeInherit = (inherit: boolean) =>
+    confirm({
+      text: inherit ? t.restoreInheritedConfirm : fill(t.removeInheritedConfirm, { place: inherited?.from?.title ?? '' }),
+      confirm: inherit ? t.restoreInherited : t.removeInherited,
+      danger: !inherit,
+      run: async () => {
+        try {
+          setSharing(draftOf(await setInherit.run({ id: page.id, inherit })))
+          await view.refresh()
+        } catch (err) {
+          void notify(errorText(err, t))
+        }
+      },
+    })
 
   const openSharing = () =>
     setSharing({ viewers: data.sharing.viewers, viewerTeams: data.sharing.viewerTeams, commenters: data.sharing.commenters, commenterTeams: data.sharing.commenterTeams, contributors: data.sharing.contributors, contributorTeams: data.sharing.contributorTeams, editors: data.sharing.editors, editorTeams: data.sharing.editorTeams, everyone: data.sharing.everyone })
@@ -918,7 +939,35 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       >
         {sharing ? (
           <Form onSubmit={() => void saveSharing()}>
-            {ownEveryone ? (
+            {inherited && !narrowed ? (
+              <Section title={fill(t.inheritedFrom, { place: inherited.from?.title ?? '' })}>
+                {inherited.everyone !== 'none' ? <Text tone="muted">{`${t.everyone}: ${inherited.everyone === 'full' ? t.everyone_full : inherited.everyone === 'edit' ? t.everyone_edit : inherited.everyone === 'comment' ? t.everyone_comment : t.everyone_view}`}</Text> : null}
+                {inherited.editors.length ? <PeopleField label={t.editors} value={inherited.editors} disabled /> : null}
+                {inherited.editorTeams.length ? <TeamField label={t.editorTeams} value={inherited.editorTeams} disabled /> : null}
+                {inherited.contributors.length ? <PeopleField label={t.contributors} value={inherited.contributors} disabled /> : null}
+                {inherited.contributorTeams.length ? <TeamField label={t.contributorTeams} value={inherited.contributorTeams} disabled /> : null}
+                {inherited.commenters.length ? <PeopleField label={t.commenters} value={inherited.commenters} disabled /> : null}
+                {inherited.commenterTeams.length ? <TeamField label={t.commenterTeams} value={inherited.commenterTeams} disabled /> : null}
+                {inherited.viewers.length ? <PeopleField label={t.viewers} value={inherited.viewers} disabled /> : null}
+                {inherited.viewerTeams.length ? <TeamField label={t.viewerTeams} value={inherited.viewerTeams} disabled /> : null}
+                {data.sharing.mayShare && active ? (
+                  <Button variant="ghost" icon="lock" loading={setInherit.loading} onPress={() => changeInherit(false)}>
+                    {t.removeInherited}
+                  </Button>
+                ) : null}
+              </Section>
+            ) : null}
+            {narrowed ? (
+              <Stack gap="sm">
+                <Banner tone="info">{fill(t.notInherited, { place: inherited?.from?.title ?? '' })}</Banner>
+                {data.sharing.mayShare && active ? (
+                  <Button variant="ghost" icon="restore" loading={setInherit.loading} onPress={() => changeInherit(true)}>
+                    {t.restoreInherited}
+                  </Button>
+                ) : null}
+              </Stack>
+            ) : null}
+            {everyoneHere ? (
               <Select
                 label={t.everyone}
                 value={sharing.everyone}

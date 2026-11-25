@@ -66,6 +66,7 @@ export const pages = defineCollection({
     comment: ['field:commenters', 'field:commenterTeams', 'members:membersComment'],
     write: ['field:contributors', 'field:contributorTeams', 'field:editors', 'field:editorTeams', 'field:privateOf', 'members:membersContribute', 'members:membersEdit', 'admin:adminManaged', 'app'],
     inherit: ['parent'],
+    stopInherit: 'restricted',
   },
   unique: [['slug'], ['defaultSpace']],
   fields: {
@@ -93,6 +94,7 @@ export const pages = defineCollection({
     membersContribute: f.boolean({ label: 'Everyone can edit', description: 'Everyone in the workspace changes it, but does not share it.' }),
     membersEdit: f.boolean({ label: 'Everyone has full access', description: 'Everyone in the workspace changes and shares it.', backfill: true }),
     adminManaged: f.boolean({ label: 'Admins manage it', backfill: true }),
+    restricted: f.boolean({ label: 'Not inherited', description: 'True on a page that takes no access from the place it sits in: only the people, teams and settings on it reach it and the pages inside it.' }),
     defaultSpace: f.boolean({ label: 'Workspace space', description: 'True on the one space everyone in the workspace starts with; empty everywhere else.' }),
     trashRoot: f.string({ maxLength: 40, label: 'Deleted with', description: 'The page whose deletion took this one along; its own id on that page.' }),
     trashedAt: f.datetime({ label: 'Deleted at' }),

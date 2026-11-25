@@ -19,7 +19,7 @@ const PICTURES_MAX = 20
 const PICTURE_MB = 10
 const PICTURE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 const PICTURE = /!\[[^\]]*\]\(file:([0-9A-Za-z-]{1,64})(?:\s+"[^"]*")?\)/g
-const SHARING = ['parent', 'status', 'viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams', 'privateOf', 'membersView', 'membersComment', 'membersContribute', 'membersEdit', 'adminManaged'] as const
+const SHARING = ['parent', 'status', 'viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams', 'privateOf', 'membersView', 'membersComment', 'membersContribute', 'membersEdit', 'adminManaged', 'restricted'] as const
 
 type PubRow = { id: string; version: number; page: string; root: string; published: string; publisher: string; parent?: string | null; chain?: string[] | null; sharing?: string | null; inside?: boolean | null; pictures?: string | null }
 type Planned = { page: PageState; above: string | null; pub: PubRow | null; slug: string; published: string | null }
@@ -349,7 +349,10 @@ export async function sealPublished(ctx: Ctx, root: string, pages: string[] | nu
   for (const pub of await treeOf(ctx, root)) {
     if (pages && (!pages.includes(pub.page) || pub.sharing)) continue
     const chain = await chainOf(ctx, pub.page)
-    await ctx.db.collection('publications').update(pub.id, { chain, sharing: (await sharingOf(ctx, chain)) ?? '' })
+    await ctx.db.collection('publications').update(pub.id, { chain, sharing: (await sharingOf(ctx, chain)) ?? '' }).catch((err: unknown) => {
+      // A page moved right after publishing is taken off the web meanwhile; the rest of the tree is still sealed.
+      if ((err as { status?: number }).status !== 404) throw err
+    })
   }
 }
 

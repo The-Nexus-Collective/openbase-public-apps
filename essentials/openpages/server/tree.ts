@@ -39,6 +39,20 @@ async function requireAdmin(ctx: Ctx): Promise<void> {
 
 const memberFlags = (access: SpaceAccess) => ({ membersView: access === 'view', membersComment: access === 'comment', membersContribute: access === 'edit', membersEdit: access === 'full' })
 
+export type Inherited = {
+  from: { id: string; title: string } | null
+  viewers: string[]
+  viewerTeams: string[]
+  commenters: string[]
+  commenterTeams: string[]
+  contributors: string[]
+  contributorTeams: string[]
+  editors: string[]
+  editorTeams: string[]
+  everyone: SpaceAccess
+  admins: boolean
+}
+
 export type Sharing = {
   viewers: string[]
   viewerTeams: string[]
@@ -53,6 +67,44 @@ export type Sharing = {
   own: boolean
   adminManaged: boolean
   mayShare: boolean
+  restricted: boolean
+  inherited: Inherited | null
+}
+
+const LEVELS: SpaceAccess[] = ['none', 'view', 'comment', 'edit', 'full']
+const higher = (a: SpaceAccess, b: SpaceAccess): SpaceAccess => (LEVELS.indexOf(a) >= LEVELS.indexOf(b) ? a : b)
+const union = (a: string[], b: string[]) => [...new Set([...a, ...b])]
+
+/** The page, then the places above it it takes access from, nearest first, up to the first that stops inheriting. */
+async function placesOf(ctx: Ctx, r: PageRecord): Promise<PageRecord[]> {
+  const chain = [r]
+  if (r.restricted === true) return chain
+  for (const p of (await ctx.db.collection('pages').path(r.id)).reverse()) {
+    chain.push(p)
+    if (p.restricted === true) break
+  }
+  return chain
+}
+
+async function inheritedOf(ctx: Ctx, r: PageRecord): Promise<Inherited | null> {
+  if (!r.parent) return null
+  const above = (await ctx.db.collection('pages').path(r.id)).reverse()
+  const out: Inherited = { from: above[0] ? { id: above[0].id, title: above[0].title } : null, viewers: [], viewerTeams: [], commenters: [], commenterTeams: [], contributors: [], contributorTeams: [], editors: [], editorTeams: [], everyone: 'none', admins: false }
+  for (const a of above) {
+    const s = sharingOf(a, '')
+    out.viewers = union(out.viewers, s.viewers)
+    out.viewerTeams = union(out.viewerTeams, s.viewerTeams)
+    out.commenters = union(out.commenters, s.commenters)
+    out.commenterTeams = union(out.commenterTeams, s.commenterTeams)
+    out.contributors = union(out.contributors, s.contributors)
+    out.contributorTeams = union(out.contributorTeams, s.contributorTeams)
+    out.editors = union(out.editors, union(s.editors, a.privateOf ?? []))
+    out.editorTeams = union(out.editorTeams, s.editorTeams)
+    out.everyone = higher(out.everyone, s.everyone)
+    out.admins ||= s.adminManaged
+    if (s.restricted) break
+  }
+  return out
 }
 
 /** Full access, as in Notion: whoever may change the page and is named for full access on it or on a place above it. */
@@ -60,8 +112,7 @@ async function fullAccess(ctx: Ctx, r: PageRecord): Promise<boolean> {
   const col = ctx.db.collection('pages')
   if (!(await col.can(r.id)).write) return false
   const me = await ctx.access.me()
-  const chain = [r, ...(await col.path(r.id)).reverse()]
-  return chain.some(
+  return (await placesOf(ctx, r)).some(
     (p) =>
       (me.userId !== null && ((p.editors ?? []).includes(me.userId) || (p.privateOf ?? []).includes(me.userId))) ||
       (p.editorTeams ?? []).some((t) => me.teams.includes(t)) ||
@@ -76,7 +127,7 @@ export async function requireShare(ctx: Ctx, page: PageState): Promise<void> {
   if (!r || !(await fullAccess(ctx, r))) throw forbidden('Only people with full access share this page')
 }
 
-function sharingOf(r: PageRecord, me: string, mayShare = false): Sharing {
+function sharingOf(r: PageRecord, me: string, mayShare = false, inherited: Inherited | null = null): Sharing {
   return {
     viewers: r.viewers ?? [],
     viewerTeams: r.viewerTeams ?? [],
@@ -91,13 +142,48 @@ function sharingOf(r: PageRecord, me: string, mayShare = false): Sharing {
     own: (r.privateOf ?? []).includes(me),
     adminManaged: r.adminManaged === true,
     mayShare,
+    restricted: r.restricted === true,
+    inherited,
   }
 }
 
 export async function sharing(ctx: Ctx, id: string): Promise<Sharing> {
   const r = await ctx.db.collection('pages').get(id)
   if (!r) throw notFound('Page')
-  return sharingOf(r, ctx.user.id, await fullAccess(ctx, r))
+  return sharingOf(r, ctx.user.id, await fullAccess(ctx, r), await inheritedOf(ctx, r))
+}
+
+/** Stops or restores what a page takes from the place it sits in. Stopping keeps everyone who reaches it now, at their level, as the page's own access, to remove one by one. */
+export async function setInherit(ctx: Ctx, page: PageState, inherit: boolean): Promise<Sharing> {
+  if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be shared')
+  if (page.kind === 'space' || !page.parent) throw refused('takes_nothing', 'A space takes access from no place above it')
+  if (page.kind === 'row') throw refused('row_follows', 'A row follows its database')
+  await requireShare(ctx, page)
+  const col = ctx.db.collection('pages')
+  const r = await col.get(page.id)
+  if (!r) throw notFound('Page')
+  if (inherit === (r.restricted !== true)) return sharing(ctx, page.id)
+  if (inherit) {
+    await col.update(page.id, { restricted: false })
+    return sharing(ctx, page.id)
+  }
+  const from = await inheritedOf(ctx, r)
+  if (!from) throw refused('takes_nothing', 'This page takes access from no place above it')
+  const own = sharingOf(r, ctx.user.id)
+  await col.update(page.id, {
+    restricted: true,
+    viewers: union(own.viewers, from.viewers),
+    viewerTeams: union(own.viewerTeams, from.viewerTeams),
+    commenters: union(own.commenters, from.commenters),
+    commenterTeams: union(own.commenterTeams, from.commenterTeams),
+    contributors: union(own.contributors, from.contributors),
+    contributorTeams: union(own.contributorTeams, from.contributorTeams),
+    editors: union(own.editors, from.editors),
+    editorTeams: union(own.editorTeams, from.editorTeams),
+    ...memberFlags(higher(own.everyone, from.everyone)),
+    adminManaged: own.adminManaged || from.admins,
+  })
+  return sharing(ctx, page.id)
 }
 
 export async function writableParent(ctx: Ctx, id: string, levels = 0): Promise<PageState> {
@@ -259,11 +345,15 @@ export async function rowPosition(ctx: Ctx, database: string, before: string | n
 
 export type ShareInput = { [K in (typeof SHARE_FIELDS)[number]]?: string[] | null }
 
-export async function sharePage(ctx: Ctx, page: PageState, input: ShareInput): Promise<Sharing> {
+export async function sharePage(ctx: Ctx, page: PageState, input: ShareInput, everyone?: SpaceAccess): Promise<Sharing> {
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be shared')
   await requireShare(ctx, page)
-  const patch: ShareInput = {}
+  const patch: ShareInput & Partial<ReturnType<typeof memberFlags>> = {}
   for (const field of SHARE_FIELDS) if (Array.isArray(input[field])) patch[field] = input[field]
+  if (everyone !== undefined) {
+    if (page.kind === 'space' || (await ctx.db.collection('pages').get(page.id))?.restricted !== true) throw refused('everyone_from_place', 'Everyone in the workspace reaches a page through its place, unless it stops taking access from there')
+    Object.assign(patch, memberFlags(everyone))
+  }
   await ctx.db.collection('pages').update(page.id, patch)
   return sharing(ctx, page.id)
 }
