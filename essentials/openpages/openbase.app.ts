@@ -541,4 +541,5 @@ export default defineApp({
   models: [AI_MODEL],
   site: { sitemaps: ['sitemap.xml'] },
   canvas: { frames: EMBED_FRAMES },
+  tests: { shards: 4 },
 })
