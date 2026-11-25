@@ -469,6 +469,13 @@ OpenPages is no workflow tool and calls nothing outside itself.
   visitors. Which page each one came from, who published it and how the
   pages above it were shared then sit in `publications`, which only the
   publisher, readers of the page and admins read.
+- The published text keeps columns as `::::columns` / `:::column` directives
+  (written from the page's content, since the page's stored text lists
+  column blocks in order), equations as `$$…$$` and `$…$`, and an embed as a
+  link titled `embed` to its provider's embed address. The shell's
+  `RichText` draws them as the editor does, for visitors, members and on the
+  phone, and frames only the origins in `canvas.frames`; the page for search
+  engines writes columns side by side and equations as MathML.
 - Publishing writes new pages off the web first and puts them on only once
   every text is written, the published page itself last; a failure puts
   back what was on the web. Right after, a timer running as the app keeps
@@ -562,16 +569,17 @@ OpenPages is no workflow tool and calls nothing outside itself.
   other. HTML writes equations as MathML, so the file needs no fonts or
   styles, columns side by side (one under the other on a narrow screen), and
   an embed as a sandboxed frame of its provider with the link below; Markdown
-  keeps `$$…$$` and the link. HTML escapes any HTML the text holds; a CSV cell that starts with
+  keeps `$$…$$`, the link and the columns as `::::columns` / `:::column`
+  directives, which reading Markdown turns back into columns. HTML escapes any HTML the text holds; a CSV cell that starts with
   `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading
   `'` so spreadsheets do not run it. There is no PDF: BlockNote's PDF
   exporter is GPL-3.0 or commercial and the platform renders none, so export
   HTML and print it.
 - HTML export draws Mermaid diagrams as pictures in the browser exporting
   them; a diagram that cannot be drawn keeps its code, and Markdown keeps
-  the code. Pages on the web show the code of a diagram: the page for
-  search engines is written on the server, which has no browser to draw
-  in, and members read it through the shell's text view.
+  the code. Pages on the web draw diagrams through the shell's `RichText`;
+  the page for search engines shows their code, as the server has no
+  browser to draw in.
 - "Import a Notion export" takes the `.zip` Notion's "Markdown & CSV" export
   makes, up to 25 MB; an archive holding one part `.zip` is read as that
   part, one holding several is refused (bring in each part). The client

@@ -2,6 +2,9 @@ import type { DatabaseProperty } from '../openbase.app'
 import { databaseById, previewText, queryView, viewsOf } from './database'
 import { canWrite, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, slugsFor, type Ctx, type PageState } from './engine'
 import { isComputed } from './computed'
+import { readEnvelope } from './content'
+import { framedEmbeds } from '../shared/blocks/embeds'
+import { toMarkdown } from '../shared/blocks/markdown'
 
 export type Publication = { slug: string; live: boolean; indexed: boolean; pages: number; root: string; title: string }
 export type PublishedView = { slug: string; title: string; icon: string | null; body: string; inside: { slug: string; title: string; icon: string | null }[]; above: { slug: string; title: string } | null }
@@ -38,7 +41,7 @@ const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/!\[/g, '!\\['
 const said = (en: string, de: string, nb: string, pl: string) => ({ title: en, translations: { en: { title: en }, de: { title: de }, nb: { title: nb }, pl: { title: pl } } })
 
 export function visitorMarkdown(body: string, published: Map<string, string>, pictures: Map<string, string> = new Map()): string {
-  return body
+  return framedEmbeds(body)
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/!\[([^\]]*)\]\(file:([0-9A-Za-z-]{1,64})(?:\s+"[^"]*")?\)/g, (_m, alt: string, id: string) => {
       const copy = pictures.get(id)
@@ -64,6 +67,7 @@ export function visitorMarkdown(body: string, published: Map<string, string>, pi
 
 export function descriptionOf(markdown: string): string {
   return markdown
+    .replace(/^:{3,}(?:columns|column(?:\{[^}\n]*\})?)?[ \t]*$/gm, ' ')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[#>*_`|~-]+/g, ' ')
@@ -129,8 +133,13 @@ async function picturesFor(ctx: Ctx, page: PageState, before: Map<string, string
   return out
 }
 
+async function laidOut(ctx: Ctx, page: PageState): Promise<string> {
+  const envelope = page.content ? await readEnvelope(ctx.files, page.content.id) : null
+  return envelope?.blocks.some((b) => b.type === 'columnList') ? toMarkdown(envelope.blocks, envelope.provenance, { columns: true }) : page.body
+}
+
 async function bodyFor(ctx: Ctx, page: PageState, known: Map<string, string>, pictures: Map<string, string> = new Map()): Promise<string> {
-  const text = visitorMarkdown(page.body, known, pictures).slice(0, BODY_MAX)
+  const text = visitorMarkdown(await laidOut(ctx, page), known, pictures).slice(0, BODY_MAX)
   if (page.kind !== 'database') return text
   const table = await tableOf(ctx, page, BODY_MAX - text.length - 2)
   return [text, table].filter(Boolean).join('\n\n')

@@ -1,7 +1,7 @@
 import { definePages, type PageResult } from '@openbase/app-sdk/server'
 import { Marked } from 'marked'
 import app from '../openbase.app'
-import { MATH_HTML } from '../shared/blocks/html'
+import { COLUMNS_HTML, MATH_HTML } from '../shared/blocks/html'
 
 const SLUG = /^\/p\/([a-z0-9-]{1,80})\/?$/
 const SITEMAP_MAX = 1_000
@@ -25,7 +25,7 @@ export function htmlOfMarkdown(markdown: string, url: (path: string) => string, 
         return id && pictures.has(id) ? `<img src="${esc(url(`/api/_files/${id}`))}" alt="${esc(text)}" loading="lazy">` : ''
       },
     },
-  }, MATH_HTML)
+  }, MATH_HTML, COLUMNS_HTML)
   return marked.parse(markdown, { async: false }) as string
 }
 

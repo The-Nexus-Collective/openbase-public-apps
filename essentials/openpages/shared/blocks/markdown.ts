@@ -44,6 +44,13 @@ const ADDRESS = /^[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>|]*$/
 export const BLOCK_MATH = /^\$\$[ \t]*\n([\s\S]*?)\n\$\$[ \t]*(?:\n+|$)|^\$\$([^$\n]+?)\$\$[ \t]*(?:\n+|$)/
 export const INLINE_MATH = /^\$\$([^$\n]+?)\$\$|^\$(?![\s$])((?:\\[^\n]|[^$\\\n])+?)(?<!\s)\$(?!\d)/
 const MATH_IN_TEXT = /\$\$[^$\n]+?\$\$|\$(?![\s$])(?:\\[^\n]|[^$\\\n])+?(?<!\s)\$(?!\d)/g
+const COLUMNS_OPEN = /^(:{4,})columns[ \t]*$/
+const COLUMN_OPEN = /^(:{3,})column(?:\{width=(\d{1,3}(?:\.\d{1,4})?)\})?[ \t]*$/
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/
+const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
+const MOST_COLUMNS = 6
+const MIN_WIDTH = 0.1
+const MOST_WIDTH = 10
 const MATH = {
   block: [
     (src: string): Token | undefined => {
@@ -494,7 +501,99 @@ function convert(tokens: Token[], provenance: Provenance, depth: number, under =
   return { blocks: out, loose: [...above, ...waiting] }
 }
 
+export type Columns = { raw: string; columns: { width: number; markdown: string }[] }
+
+const widthOf = (value: unknown) => Math.min(Math.max(Number(value) > 0 ? Number(value) : 1, MIN_WIDTH), MOST_WIDTH)
+const closes = (line: string, colons: number) => line.trimEnd() === ':'.repeat(colons)
+
+function fenceAfter(line: string, fence: string | null): string | null {
+  if (!fence) return FENCE_OPEN.exec(line)?.[1] ?? null
+  const close = FENCE_CLOSE.exec(line)
+  return close && close[1]![0] === fence[0] && close[1]!.length >= fence.length ? null : fence
+}
+
+function columnsIn(lines: string[], start: number): { columns: Columns['columns']; end: number } | null {
+  const colons = COLUMNS_OPEN.exec(lines[start] ?? '')?.[1]?.length
+  if (!colons) return null
+  const columns: Columns['columns'] = []
+  let open: { colons: number; width: number; lines: string[] } | null = null
+  let fence: string | null = null
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i]!
+    if (open && (fence || FENCE_OPEN.test(line))) {
+      fence = fenceAfter(line, fence)
+      open.lines.push(line)
+    } else if (open && closes(line, open.colons)) {
+      columns.push({ width: open.width, markdown: open.lines.join('\n').trim() })
+      open = null
+    } else if (closes(line, colons)) {
+      if (open) columns.push({ width: open.width, markdown: open.lines.join('\n').trim() })
+      return columns.length && columns.length <= MOST_COLUMNS ? { columns, end: i } : null
+    } else if (open) open.lines.push(line)
+    else {
+      const column = COLUMN_OPEN.exec(line)
+      if (column && column[1]!.length < colons) open = { colons: column[1]!.length, width: widthOf(column[2] ?? 1), lines: [] }
+      else if (line.trim()) return null
+    }
+  }
+  return null
+}
+
+export function columnsAt(src: string): Columns | null {
+  const lines = src.split('\n')
+  const found = columnsIn(lines, 0)
+  if (!found) return null
+  return { raw: lines.slice(0, found.end + 1).join('\n') + (found.end + 1 < lines.length ? '\n' : ''), columns: found.columns }
+}
+
+function layoutParts(markdown: string): ({ text: string } | { columns: Columns['columns'] })[] {
+  if (!markdown.includes('::::')) return [{ text: markdown }]
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const out: ({ text: string } | { columns: Columns['columns'] })[] = []
+  let text: string[] = []
+  let fence: string | null = null
+  for (let i = 0; i < lines.length; i++) {
+    const found = fence ? null : columnsIn(lines, i)
+    if (!found) {
+      fence = fenceAfter(lines[i]!, fence)
+      text.push(lines[i]!)
+      continue
+    }
+    if (text.length) out.push({ text: text.join('\n') })
+    text = []
+    out.push({ columns: found.columns })
+    i = found.end
+  }
+  if (text.length) out.push({ text: text.join('\n') })
+  return out
+}
+
 export function fromMarkdown(markdown: string): { blocks: Block[]; provenance: Provenance } {
+  const parts = layoutParts(markdown)
+  if (parts.length === 1 && 'text' in parts[0]!) return fromFlat(markdown)
+  const blocks: Block[] = []
+  const provenance: Provenance = {}
+  const read = (text: string) => {
+    const found = fromFlat(text)
+    Object.assign(provenance, found.provenance)
+    return found.blocks
+  }
+  for (const part of parts) {
+    if ('text' in part) {
+      blocks.push(...read(part.text))
+      continue
+    }
+    const columns = part.columns.map((c) => {
+      const inside = read(c.markdown)
+      return block('column', { width: c.width }, undefined, inside.length ? inside : [block('paragraph', {}, [])])
+    })
+    if (columns.length > 1) blocks.push(block('columnList', {}, undefined, columns))
+    else blocks.push(...columns.flatMap((c) => c.children))
+  }
+  return { blocks, provenance }
+}
+
+function fromFlat(markdown: string): { blocks: Block[]; provenance: Provenance } {
   const tokens = lex(markdown)
   try {
     const provenance: Provenance = {}
@@ -646,8 +745,20 @@ const PLAYED = new Set(['video', 'audio'])
 
 const label = (value: unknown) => escapeText(String(value ?? '').replace(/\s+/g, ' ').trim(), false)
 
-function blockText(b: Block, provenance: Provenance, number: number): string {
-  const inside = () => blocksText(b.children, provenance)
+function columnsText(b: Block, provenance: Provenance): string {
+  const columns = b.children
+    .filter((c) => c.type === 'column')
+    .slice(0, MOST_COLUMNS)
+    .map((c) => {
+      const width = widthOf(c.props.width)
+      return `:::column${width === 1 ? '' : `{width=${Number(width.toFixed(2))}}`}\n${blocksText(c.children, provenance, true)}\n:::`
+    })
+  return columns.length ? `::::columns\n${columns.join('\n')}\n::::` : ''
+}
+
+function blockText(b: Block, provenance: Provenance, number: number, columns: boolean): string {
+  if (columns && b.type === 'columnList') return columnsText(b, provenance)
+  const inside = () => blocksText(b.children, provenance, columns)
   const sourced = (text: string) => (text ? sourcesOf(provenance, b.id).reduce((all, id) => `${all}\n<!-- contrib:${id} -->`, text) : '')
   const item = (marker: string, width: number, box = false) => {
     const text = inlineText(b.content)
@@ -728,14 +839,14 @@ function blockText(b: Block, provenance: Provenance, number: number): string {
   return own
 }
 
-function blocksText(blocks: Block[], provenance: Provenance): string {
+function blocksText(blocks: Block[], provenance: Provenance, columns: boolean): string {
   let number = 0
   let prev: Block | undefined
   let out = ''
   for (const b of blocks) {
     const start = Math.trunc(Number(b.props.start))
     const own = b.type !== 'numberedListItem' ? 0 : prev?.type === 'numberedListItem' ? number + 1 : start > 1 && start < 1e9 ? start : 1
-    const text = blockText(b, provenance, own)
+    const text = blockText(b, provenance, own, columns)
     if (!text) continue
     number = own
     const tight = prev !== undefined && LIST_ITEMS.has(b.type) && prev.type === b.type && !sourcesOf(provenance, prev.id).length
@@ -745,6 +856,6 @@ function blocksText(blocks: Block[], provenance: Provenance): string {
   return out
 }
 
-export function toMarkdown(blocks: Block[], provenance: Provenance = {}): string {
-  return blocksText(blocks, provenance)
+export function toMarkdown(blocks: Block[], provenance: Provenance = {}, options: { columns?: boolean } = {}): string {
+  return blocksText(blocks, provenance, options.columns === true)
 }

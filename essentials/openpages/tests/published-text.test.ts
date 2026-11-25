@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { htmlOfMarkdown } from '../server/pages'
-import { picturesIn, visitorMarkdown } from '../server/publish'
+import { descriptionOf, picturesIn, visitorMarkdown } from '../server/publish'
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
 
@@ -19,5 +19,24 @@ describe('pictures on the web', () => {
   it('puts copies in place of pictures and drops pictures without one', () => {
     const out = visitorMarkdown(`![a](file:${id(1)}) ![b](file:${id(2)})`, new Map(), new Map([[id(1), id(5)]]))
     expect(out).toBe(`![a](file:${id(5)})`)
+  })
+})
+
+describe('layout and embeds on the web', () => {
+  it('frames an embed at its provider\'s embed address, and leaves other links alone', () => {
+    expect(visitorMarkdown('[YouTube](https://www.youtube.com/watch?v=dQw4w9WgXcQ "embed")', new Map())).toBe('[YouTube](https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ "embed")')
+    expect(visitorMarkdown('[Site](https://example.org/x "embed")', new Map())).toBe('[Site](https://example.org/x "embed")')
+  })
+
+  it('keeps the column markers out of the description', () => {
+    expect(descriptionOf('::::columns\n:::column\nLeft\n:::\n:::column{width=2}\nRight\n:::\n::::')).toBe('Left Right')
+  })
+
+  it('draws columns side by side for search engines', () => {
+    const html = htmlOfMarkdown('::::columns\n:::column\n**Left**\n:::\n:::column{width=2}\nRight $x^2$\n:::\n::::', (p) => p)
+    expect(html).toContain('<div class="columns"')
+    expect(html).toContain('<div class="column" style="flex:1 1 0"><p><strong>Left</strong></p>')
+    expect(html).toContain('<div class="column" style="flex:2 1 0"><p>Right <span class="katex"><math')
+    expect(html).not.toContain(':::')
   })
 })

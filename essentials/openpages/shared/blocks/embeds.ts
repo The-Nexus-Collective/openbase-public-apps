@@ -160,3 +160,12 @@ export const EMBED_FRAMES = [
   'https://open.spotify.com',
 ]
 export const EMBED_PROVIDERS = ['YouTube', 'Vimeo', 'Loom', 'Figma', 'Google Maps', 'Google Docs', 'Google Sheets', 'Google Slides', 'CodePen', 'Miro', 'Spotify']
+
+const EMBED_LINK = /\[([^\]\n]*)\]\(<?(https?:\/\/[^\s<>]+?)>? "embed"\)/g
+
+export function framedEmbeds(markdown: string): string {
+  return markdown.replace(EMBED_LINK, (all, label: string, url: string) => {
+    const found = embedOf(url)
+    return found ? `[${label}](${found.src} "embed")` : all
+  })
+}

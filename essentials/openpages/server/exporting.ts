@@ -1,6 +1,6 @@
 import { toMarkdown } from '../shared/blocks/markdown'
 import type { Block, Provenance } from '../shared/blocks/types'
-import { readEnvelope, markdownOf } from './content'
+import { readEnvelope } from './content'
 import { databaseCsv } from './database'
 import { pageState, refused, type Ctx, type PageState } from './engine'
 import { expandSynced } from './synced'
@@ -114,7 +114,7 @@ export async function exportTree(ctx: Ctx, root: PageState, children: boolean): 
   for (const { page, path, folder } of pages) {
     const envelope = await readEnvelope(ctx.files, page.content?.id)
     const blocks = envelope ? await expandSynced(ctx, envelope.blocks, page.id) : null
-    const markdown = stripComments(envelope && blocks ? markdownOf({ ...envelope, blocks }) : page.body)
+    const markdown = stripComments(envelope && blocks ? toMarkdown(blocks, envelope.provenance, { columns: true }) : page.body)
     const layout = envelope && blocks?.some((b) => b.type === 'columnList') ? layoutOf(blocks, envelope.provenance) : null
     const assets = await ctx.db.collection('assets').list({ where: { page: page.id }, limit: 500 })
     const moved: [string, string][] = []

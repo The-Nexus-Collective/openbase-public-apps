@@ -226,6 +226,28 @@ describe('synced blocks and buttons in markdown', () => {
     expect(carryOver(old, { v: 1, ...fromMarkdown(`Before\n\n${md}`) }).blocks.map((b) => b.type)).toEqual(['paragraph', 'paragraph', 'columnList'])
   })
 
+  it('writes columns side by side as directives when asked, and reads them back into columns', () => {
+    const para = (id: string, value: string): Block => ({ id, type: 'paragraph', props: {}, content: [text(value)], children: [] })
+    const column = (id: string, width: number, children: Block[]): Block => ({ id, type: 'column', props: { width }, children })
+    const list: Block = { id: A, type: 'columnList', props: {}, children: [column('c1', 1, [para('p1', 'Left'), para('p2', 'More left')]), column('c2', 2.5, [para('p3', 'Right')])] }
+    const md = toMarkdown([para('p0', 'Intro'), list], {}, { columns: true })
+    expect(md).toBe('Intro\n\n::::columns\n:::column\nLeft\n\nMore left\n:::\n:::column{width=2.5}\nRight\n:::\n::::')
+    expect(toMarkdown([para('p0', 'Intro'), list])).toBe('Intro\n\nLeft\n\nMore left\n\nRight')
+    const back = fromMarkdown(`${md}\n\nOutro`).blocks
+    expect(back.map((b) => b.type)).toEqual(['paragraph', 'columnList', 'paragraph'])
+    expect(shape([back[1]!])).toEqual(shape([{ ...list, children: [column('c1', 1, [para('p1', 'Left'), para('p2', 'More left')]), column('c2', 2.5, [para('p3', 'Right')])] }]))
+    expect(toMarkdown(back, {}, { columns: true })).toBe(`${md}\n\nOutro`)
+  })
+
+  it('reads directives that do not close, or columns inside code, as they are', () => {
+    expect(fromMarkdown('::::columns\n:::column\nOpen').blocks.map((b) => b.type)).toEqual(['paragraph'])
+    expect(fromMarkdown('```\n::::columns\n:::column\nx\n:::\n::::\n```').blocks.map((b) => b.type)).toEqual(['codeBlock'])
+    const one = fromMarkdown('::::columns\n:::column\nOnly\n:::\n::::').blocks
+    expect(one.map((b) => [b.type, b.content])).toEqual([['paragraph', [text('Only')]]])
+    const code = fromMarkdown('::::columns\n:::column\n```\n:::\n```\n:::\n:::column\n:::\n::::').blocks[0]!
+    expect(code.children.map((c) => c.children.map((b) => b.type))).toEqual([['codeBlock'], ['paragraph']])
+  })
+
   describe('a markdown edit inside columns', () => {
     const para = (id: string, value: string, props: Block['props'] = {}): Block => ({ id, type: 'paragraph', props, content: [text(value)], children: [] })
     const column = (id: string, width: number, children: Block[]): Block => ({ id, type: 'column', props: { width }, children })
