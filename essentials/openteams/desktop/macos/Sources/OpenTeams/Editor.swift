@@ -140,6 +140,13 @@ final class ComposerTextView: NSTextView {
         return "\(n + 1). "
     }
 
+    /// A plain-text view turns Paste off when the clipboard holds only a picture (a screenshot),
+    /// so ⌘V would never reach `paste`, which makes the picture an attachment.
+    override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(paste(_:)), NSImage.canInit(with: NSPasteboard.general) { return true }
+        return super.validateMenuItem(item)
+    }
+
     override func paste(_ sender: Any?) {
         let board = NSPasteboard.general
         if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
