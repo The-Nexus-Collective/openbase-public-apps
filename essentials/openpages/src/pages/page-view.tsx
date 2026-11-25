@@ -130,6 +130,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const share = useAction(app, 'sharePage')
   const setAccess = useAction(app, 'setSpaceAccess')
   const setInherit = useAction<PageViewResult['sharing']>(app, 'setInherit')
+  const invite = useAction<PageViewResult['sharing'] & { invited: { name: string; guest: boolean } }>(app, 'inviteToPage')
+  const [inviting, setInviting] = useState<{ email: string; level: 'full' | 'edit' | 'comment' | 'view' }>({ email: '', level: 'view' })
   const rename = useAction(app, 'renamePage')
   const restore = useAction(app, 'restorePage')
   const createDatabase = useAction<{ id: string }>(app, 'createDatabase')
@@ -626,6 +628,20 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         }
       },
     })
+
+  const sendInvite = async () => {
+    const email = inviting.email.trim()
+    if (!email) return
+    try {
+      const done = await invite.run({ page: page.id, email, level: inviting.level })
+      setSharing(draftOf(done))
+      setInviting({ email: '', level: inviting.level })
+      void notify(fill(done.invited.guest ? t.guestInvited : t.memberAdded, { name: done.invited.name }))
+      await view.refresh()
+    } catch (err) {
+      void notify(errorText(err, t))
+    }
+  }
 
   const openSharing = () =>
     setSharing({ viewers: data.sharing.viewers, viewerTeams: data.sharing.viewerTeams, commenters: data.sharing.commenters, commenterTeams: data.sharing.commenterTeams, contributors: data.sharing.contributors, contributorTeams: data.sharing.contributorTeams, editors: data.sharing.editors, editorTeams: data.sharing.editorTeams, everyone: data.sharing.everyone })
@@ -1152,6 +1168,26 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
             <TeamField label={t.commenterTeams} value={sharing.commenterTeams} onChange={(commenterTeams) => setSharing({ ...sharing, commenterTeams })} />
             <PeopleField label={t.viewers} value={sharing.viewers} onChange={(viewers) => setSharing({ ...sharing, viewers })} />
             <TeamField label={t.viewerTeams} value={sharing.viewerTeams} onChange={(viewerTeams) => setSharing({ ...sharing, viewerTeams })} />
+            {active ? (
+              <Section title={t.inviteByEmail}>
+                <TextField label={t.inviteEmail} value={inviting.email} onChange={(email) => setInviting({ ...inviting, email })} />
+                <Select
+                  label={t.inviteLevel}
+                  value={inviting.level}
+                  options={[
+                    { value: 'full', label: t.everyone_full },
+                    { value: 'edit', label: t.everyone_edit },
+                    { value: 'comment', label: t.everyone_comment },
+                    { value: 'view', label: t.everyone_view },
+                  ]}
+                  onChange={(level) => setInviting({ ...inviting, level: level === 'full' || level === 'edit' || level === 'comment' ? level : 'view' })}
+                />
+                <Button icon="add" loading={invite.loading} onPress={() => void sendInvite()}>
+                  {t.invite}
+                </Button>
+                <Text tone="muted">{t.inviteHint}</Text>
+              </Section>
+            ) : null}
           </Form>
         ) : null}
         {sharing && linksAllowed ? (

@@ -20,7 +20,8 @@ export function StartPage() {
       try {
         const { own } = await enter.run({})
         const { pages } = await recent.run({})
-        if (live) navigate(`/pages/${pages[0]?.id ?? own}`, { replace: true })
+        const first = pages[0]?.id ?? own
+        if (live && first) navigate(`/pages/${first}`, { replace: true })
       } catch (err) {
         if (live) setFailed(err)
       }

@@ -47,7 +47,7 @@ import { dropPublished, extendPublished, guardPublished, rewritePublished, waiti
 import { AI_MODES, writeWithAi } from './ai'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
-import { enter, importFile, movePage, newPage, newSpace, requireShare, restoreInto, setInherit, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
+import { enter, importFile, movePage, newPage, newSpace, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
 import { deletedPages } from './trash'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
@@ -309,7 +309,7 @@ const enterAction = defineAction(
   app,
   {
     description:
-      'Prepares the pages for the person opening them: makes their private space on first use and names the space of the workspace.',
+      'Prepares the pages for the person opening them: makes their private space on first use and names the space of the workspace. A guest from outside the workspace gets neither.',
     effect: 'write',
     input: {},
   },
@@ -646,6 +646,17 @@ const sharePageAction = defineAction(
   },
   async (input, ctx) =>
     sharePage(ctx, await requirePage(ctx, input.id), { viewers: input.viewers, viewerTeams: input.viewerTeams, commenters: input.commenters, commenterTeams: input.commenterTeams, contributors: input.contributors, contributorTeams: input.contributorTeams, editors: input.editors, editorTeams: input.editorTeams }, input.everyone ?? undefined),
+)
+
+const inviteToPageAction = defineAction(
+  app,
+  {
+    description:
+      'Shares a page by e-mail, as Notion does: whoever signs in with that address, a member of the workspace or a guest from outside it, gets `level` on the page and what is inside it: `full` (change and share), `edit`, `comment` or `view`. A guest is sent an invitation and sees only what is shared with them. Only someone with full access; the workspace may let only admins invite guests or turn guests off.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), email: f.string({ required: true, maxLength: 254 }), level: f.enum(INVITE_LEVELS, { required: true }) },
+  },
+  async (input, ctx) => inviteToPage(ctx, await requirePage(ctx, input.page), input.email, input.level),
 )
 
 const setInheritAction = defineAction(
@@ -1802,6 +1813,7 @@ export default createWorker(app, {
     revokeShareLink: revokeShareLinkAction,
     addComment: addCommentAction,
     setInherit: setInheritAction,
+    inviteToPage: inviteToPageAction,
     editComment: editCommentAction,
     removeComment: removeCommentAction,
     reactToComment: reactToCommentAction,

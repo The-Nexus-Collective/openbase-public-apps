@@ -358,6 +358,28 @@ export async function rowPosition(ctx: Ctx, database: string, before: string | n
   return rowPosition(ctx, database, before, true)
 }
 
+export const INVITE_LEVELS = ['full', 'edit', 'comment', 'view'] as const
+export type InviteLevel = (typeof INVITE_LEVELS)[number]
+const LEVEL_FIELD = { full: 'editors', edit: 'contributors', comment: 'commenters', view: 'viewers' } as const
+
+/** Shares a page by e-mail, as Notion does: a member who signs in with the address, or a guest from outside the workspace, at the level chosen. Only someone with full access. */
+export async function inviteToPage(ctx: Ctx, page: PageState, email: string, level: InviteLevel): Promise<Sharing & { invited: { id: string; name: string; guest: boolean } }> {
+  if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be shared')
+  await requireShare(ctx, page)
+  const { person, guest } = await ctx.people.inviteGuest({ email, collection: 'pages', id: page.id })
+  const col = ctx.db.collection('pages')
+  const r = await col.get(page.id)
+  if (!r) throw notFound('Page')
+  const patch: ShareInput = {}
+  for (const field of SHARE_FIELDS) {
+    if (field.endsWith('Teams')) continue
+    const now = (r[field] ?? []).filter((id) => id !== person.id)
+    patch[field] = field === LEVEL_FIELD[level] ? [...now, person.id] : now
+  }
+  await col.update(page.id, patch)
+  return { ...(await sharing(ctx, page.id)), invited: { id: person.id, name: person.name, guest } }
+}
+
 export type ShareInput = { [K in (typeof SHARE_FIELDS)[number]]?: string[] | null }
 
 export async function sharePage(ctx: Ctx, page: PageState, input: ShareInput, everyone?: SpaceAccess): Promise<Sharing> {
@@ -418,7 +440,8 @@ async function withoutDeletedPlaces(ctx: Ctx, rows: PageRecord[]): Promise<PageR
   return rows.filter((r) => !hidden.has(r.id))
 }
 
-export async function enter(ctx: Ctx): Promise<{ own: string; company: string | null }> {
+export async function enter(ctx: Ctx): Promise<{ own: string | null; company: string | null }> {
+  if ((await ctx.access.me()).isGuest) return { own: null, company: null }
   const own = await privateSpace(ctx)
   const company = await companySpace(ctx)
   return { own: own.id, company: company?.id ?? null }

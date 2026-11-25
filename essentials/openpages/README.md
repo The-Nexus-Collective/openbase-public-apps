@@ -169,6 +169,12 @@ platform allows whoever may change the page.
   it there or on a place above, owns the private space, or everyone or the
   admins have it there; only they share the page and manage its share links.
   People who were editors before this level existed keep full access.
+- A page can be shared by e-mail, as in Notion: someone outside the
+  workspace becomes a guest (`ctx.people.inviteGuest`), gets the level
+  chosen, and sees only that page and what is inside it, nothing else of
+  the workspace. Guests have no private space and invite nobody; only
+  people with full access invite, and the workspace may let only admins
+  invite guests or turn guests off.
 - A page can stop taking access from its place (`restricted`, the
   platform's `access.stopInherit`), like Notion's "Remove inherited
   access": the share dialog shows what the page takes from its place next
@@ -749,6 +755,7 @@ Every action is a described contract, so the assistant can do what the screens d
 | `setSpaceAccess` | write | What everyone may do in a shared space: `none`, `view`, `comment`, `edit` or `full`. Admins only. |
 | `movePage` | write | Moves a page with everything inside it, at the end or `before` a page there; within the same place it only changes the order. Needs the right to change the page and the new place. |
 | `sharePage` | write | Sets the people and teams that may view, comment on, edit or fully access a page and everything inside it; on a page that stops taking access from its place, also what everyone may do (`everyone`). Full access only. |
+| `inviteToPage` | write | Shares a page by e-mail at a level (`full`, `edit`, `comment`, `view`): a member who signs in with the address, or a guest from outside the workspace who is sent an invitation. Full access only. |
 | `setInherit` | write | Whether a page takes access from its place; stopping keeps everyone who reaches it now as its own access. Full access only; not on spaces or rows. |
 | `revertPage` | write | Restores a page to an earlier revision, as a new revision. |
 | `setPageLook` | write | The emoji or picture before the title and the cover, from pictures placed on the page; not while locked. |
