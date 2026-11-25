@@ -17,7 +17,7 @@ use crate::backend::{Backend, why};
 use crate::conv::{Conv, Load};
 use crate::core::Input;
 use crate::history::History;
-use crate::model::{self, BrowseRow, ChannelDetail, Extras, FileRef, Found, Meeting, Message, Sidebar};
+use crate::model::{self, BrowseRow, ChannelDetail, Extras, FileRef, Found, Meeting, Message, Notices, Sidebar};
 use crate::outbox::{self, ConvKey, Draft, Pending, Saved, State, Upload};
 use crate::slack::{self, Ephemeral, FormRow, SlackApp, Slash};
 use crate::store::Store;
@@ -55,6 +55,9 @@ pub const NOTICE: u16 = 1 << 7;
 pub const ALERT: u16 = 1 << 8;
 pub const ASSISTANT: u16 = 1 << 9;
 pub const MEETING: u16 = 1 << 10;
+pub const ACTIVITY: u16 = 1 << 11;
+/// How many of the person's notifications the activity lists.
+const ACTIVITY_LIMIT: u32 = 50;
 /// Older messages arriving live (after a reconnect) are not announced any more.
 const ALERT_WITHIN: i64 = 120;
 pub const ALL: u16 = u16::MAX;
@@ -140,6 +143,10 @@ pub enum Reply {
     ThreadAt(String, String, Answer<Message>),
     /// The workspace's Slack apps, and the answers and forms of apps for the person.
     Slack(Answer<SlackState>),
+    /// The person's notifications from the app.
+    Activity(Answer<Notices>),
+    /// Notifications were marked read on the server.
+    NoticesRead(Answer<()>),
 }
 
 #[derive(Debug, Default)]
@@ -255,6 +262,11 @@ pub struct Space {
     slack_busy: bool,
     /// The person's own status here, once read.
     pub own_status: Option<OwnStatus>,
+    /// The person's notifications here, newest first, once read.
+    pub activity: Option<Notices>,
+    activity_busy: bool,
+    /// Asked for again while a load ran: it loads once more when that one answers.
+    activity_again: bool,
 }
 
 impl Drop for Space {
@@ -339,6 +351,9 @@ impl Space {
             slack_due: None,
             slack_busy: false,
             own_status: None,
+            activity: None,
+            activity_busy: false,
+            activity_again: false,
         };
         if !space.not_installed
             && let Some(open) = open.filter(|id| space.sidebar.as_ref().is_some_and(|s| s.row(id).is_some()))
@@ -1326,6 +1341,13 @@ impl Space {
                 }
             }
             Reply::Live(event) => self.live(event, now),
+            Reply::Activity(got) => self.activity_came(got),
+            Reply::NoticesRead(got) => {
+                if let Err(e) = got {
+                    log::info!("notifications not marked read: {e}");
+                }
+                self.load_activity();
+            }
             Reply::Slack(got) => {
                 self.slack_busy = false;
                 match got {
@@ -1816,6 +1838,13 @@ impl Space {
             self.sidebar_asked = now;
             self.sidebar_busy = true;
             self.run(|b| Reply::Sidebar(answer(b.read("sidebar", &json!({})))));
+            // Notifications come with the same changes that move the unread counts.
+            if in_front {
+                self.load_activity();
+            }
+        }
+        if in_front && self.activity.is_none() && !self.activity_busy {
+            self.load_activity();
         }
         if !self.slack_busy
             && let Some(me) = self.me.clone()
@@ -1988,8 +2017,71 @@ impl Space {
             return;
         }
         c.read_sent = Some(last.id.clone());
+        let group = format!("channel:{}", c.key.channel);
         let input = json!({ "channel": c.key.channel, "message": last.id });
         self.act("read", input);
+        // Reading a conversation reads its notifications on every device, as on the web.
+        if self.activity.as_ref().is_none_or(|a| a.items.iter().any(|n| n.read_at.is_none() && n.group.as_deref() == Some(group.as_str()))) {
+            self.read_notices(json!({ "group": group }));
+        }
+    }
+
+    fn load_activity(&mut self) {
+        if self.activity_busy {
+            self.activity_again = true;
+            return;
+        }
+        self.activity_busy = true;
+        self.run(|b| Reply::Activity(answer(b.notices(false, ACTIVITY_LIMIT))));
+    }
+
+    fn activity_came(&mut self, got: Answer<Notices>) {
+        self.activity_busy = false;
+        match got {
+            Ok(notices) => {
+                self.people_wanted.extend(notices.items.iter().filter_map(|n| n.sender.clone()).filter(|p| !self.people.contains_key(p)));
+                if self.activity.as_ref() != Some(&notices) {
+                    self.activity = Some(notices);
+                    self.dirty |= ACTIVITY;
+                }
+            }
+            Err(e) => log::info!("no notifications: {e}"),
+        }
+        if std::mem::take(&mut self.activity_again) {
+            self.load_activity();
+        }
+    }
+
+    /// Marks notifications read (`{ ids }`, `{ group }` or `{ all: true }`): here at once, on
+    /// the server and so on every device after.
+    pub fn read_notices(&mut self, target: Value) {
+        if let Some(a) = &mut self.activity {
+            let ids: Vec<&str> = target["ids"].as_array().map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+            let group = target["group"].as_str();
+            let now = time::now();
+            let mut read = 0;
+            for n in a.items.iter_mut().filter(|n| n.read_at.is_none()) {
+                if target["all"] == true || ids.contains(&n.id.as_str()) || (group.is_some() && n.group.as_deref() == group) {
+                    n.read_at = Some(now.clone());
+                    read += 1;
+                }
+            }
+            a.unread = if target["all"] == true { 0 } else { a.unread.saturating_sub(read) };
+            self.dirty |= ACTIVITY;
+        }
+        self.run(move |b| Reply::NoticesRead(answer(b.read_notices(&target))));
+    }
+
+    /// Opens what a notification of the activity points to and marks it read.
+    pub fn open_notice(&mut self, id: &str) {
+        let Some(n) = self.activity.as_ref().and_then(|a| a.items.iter().find(|n| n.id == id)) else {
+            return;
+        };
+        let (path, unread) = (n.path.clone(), n.read_at.is_none());
+        if unread {
+            self.read_notices(json!({ "ids": [id] }));
+        }
+        self.open_path(&path);
     }
 
     pub fn attention(&self) -> u32 {

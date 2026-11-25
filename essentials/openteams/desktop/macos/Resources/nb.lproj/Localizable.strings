@@ -277,3 +277,14 @@
 "Join the huddle with %@" = "Bli med i huddle med %@";
 "Huddle going on" = "Huddle pågår";
 "Huddle in %@" = "Huddle i %@";
+"Home" = "Hjem";
+"DMs" = "DM-er";
+"Activity" = "Aktivitet";
+"Direct messages" = "Direktemeldinger";
+"No direct messages yet" = "Ingen direktemeldinger ennå";
+"Write to someone in your workspace." = "Skriv til noen i arbeidsområdet ditt.";
+"Mark all as read" = "Merk alt som lest";
+"Unread only" = "Bare uleste";
+"No activity" = "Ingen aktivitet";
+"Mentions, replies in your threads and direct messages show up here." = "Omtaler, svar i trådene dine og direktemeldinger vises her.";
+"Unread: %@" = "Ulest: %@";

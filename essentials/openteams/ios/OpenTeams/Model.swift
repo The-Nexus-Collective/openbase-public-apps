@@ -22,6 +22,8 @@ final class AppModel {
     var conversation: ConversationView?
     var thread: ConversationView?
     var search: SearchView
+    /// The person's notifications in the workspace in front: Slack's Activity.
+    var activity: ActivityView
     /// The huddle the person is in or going into.
     var meeting: MeetingView?
     /// The huddle fills the screen; otherwise a bar above the app shows it.
@@ -69,6 +71,7 @@ final class AppModel {
         conversation = engine.conversation()
         thread = engine.thread()
         search = engine.searchResults()
+        activity = engine.activity()
         bridge.model = self
         engine.listen(listener: bridge)
         if !demo { Uploads.shared.attach(engine) }
@@ -106,6 +109,7 @@ final class AppModel {
                 if active, let last = alerts.last { show(last) }
             case .meeting: follow(engine.meeting())
             case .assistant: break
+            case .activity: assign(\.activity, engine.activity())
             }
         }
     }

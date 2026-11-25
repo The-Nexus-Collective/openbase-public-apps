@@ -241,6 +241,30 @@ pub struct Found {
     pub total: u32,
 }
 
+/// One of the person's notifications from the app (`_notifications`), as the web's Activity lists them.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Notice {
+    pub id: String,
+    pub title: String,
+    pub body: Option<String>,
+    /// Where it points: `/c/{channel}`, `/c/{channel}/m/{message}` or a thread's path.
+    pub path: String,
+    /// `channel:{id}`: the conversation it is about, read together when the person reads it.
+    pub group: Option<String>,
+    pub sender: Option<String>,
+    pub created_at: String,
+    pub read_at: Option<String>,
+}
+
+/// A page of the person's notifications; `unread` counts all their unread, unmuted ones.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Notices {
+    pub items: Vec<Notice>,
+    pub unread: u32,
+}
+
 /// Puts `m` into `list` (oldest first) in the place its time gives it, replacing an older state.
 pub fn upsert(list: &mut Vec<Message>, m: Message) {
     if let Some(at) = list.iter().position(|x| x.id == m.id) {

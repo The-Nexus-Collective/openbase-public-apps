@@ -162,3 +162,9 @@
 "Speaking" = "Mówi";
 "Muted" = "Wyciszony";
 "Leave" = "Opuść";
+"Activity" = "Aktywność";
+"Mark all as read" = "Oznacz wszystko jako przeczytane";
+"Unread only" = "Tylko nieprzeczytane";
+"No activity" = "Brak aktywności";
+"Mentions, replies in your threads and direct messages show up here." = "Pojawiają się tu wzmianki, odpowiedzi w twoich wątkach i wiadomości bezpośrednie.";
+"Unread: %@" = "Nieprzeczytane: %@";

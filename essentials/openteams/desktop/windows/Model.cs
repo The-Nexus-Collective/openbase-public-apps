@@ -21,6 +21,8 @@ internal sealed class Model
     public BrowseView[] Browse { get; private set; } = [];
     public PersonView[] Found { get; private set; } = [];
     public AssistantView Assistant { get; private set; }
+    /// The person's notifications in the workspace in front: Slack's Activity.
+    public ActivityView Activity { get; private set; }
 
     public event Action? AccountChanged;
     public event Action? SidebarChanged;
@@ -31,6 +33,7 @@ internal sealed class Model
     public event Action? PeopleChanged;
     public event Action? AssistantChanged;
     public event Action? MeetingChanged;
+    public event Action? ActivityChanged;
     /// A draft the assistant wrote, for the composer of the conversation or thread.
     public event Action<AssistantDraft>? DraftReady;
     public event Action<string>? Notice;
@@ -55,6 +58,7 @@ internal sealed class Model
         Sidebar = Engine.Sidebar();
         Search = Engine.SearchResults();
         Assistant = Engine.Assistant();
+        Activity = Engine.Activity();
         bridge = new Bridge(ui, this);
         Engine.Listen(bridge);
     }
@@ -82,6 +86,7 @@ internal sealed class Model
                     if (Engine.TakeAssistantDraft() is AssistantDraft draft) DraftReady?.Invoke(draft);
                     break;
                 case Topic.Meeting: Meeting = Engine.Meeting(); MeetingChanged?.Invoke(); break;
+                case Topic.Activity: Activity = Engine.Activity(); ActivityChanged?.Invoke(); break;
                 case Topic.Notice:
                     var text = Engine.TakeNotice();
                     if (text != null) Notice?.Invoke(text);

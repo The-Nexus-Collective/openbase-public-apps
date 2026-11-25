@@ -23,6 +23,13 @@ enum Tour {
             model.engine.open(channel: "c-produkt")
             try? await Task.sleep(for: .seconds(3))
             shot("02-channel", folder)
+            model.place = .direct
+            try? await Task.sleep(for: .seconds(1))
+            shot("02a-dms", folder)
+            model.place = .activity
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("02b-activity", folder)
+            model.place = .home
             if let m = model.conversation?.messages.last(where: { $0.replies > 0 }) {
                 model.engine.openThread(message: m.id)
                 try? await Task.sleep(for: .seconds(2.5))

@@ -16,7 +16,7 @@ use openbase_desktop::meet::{Admission, MeetTarget, MeetTicket};
 use openbase_desktop::{TurnEvent, WindowContext};
 
 use crate::backend::{Backend, Result, WindowRun};
-use crate::model::{Found, Hit};
+use crate::model::{Found, Hit, Notices};
 use crate::sample_assistant::SampleAssistant;
 
 pub const ME: &str = "p-anna";
@@ -208,6 +208,8 @@ struct World {
     /// What the Slack app answered the person alone, and the forms it opened.
     ephemerals: Vec<Value>,
     forms: Vec<Value>,
+    /// The person's notifications, newest first, as `_notifications` lists them.
+    notices: Vec<Value>,
 }
 
 /// Small, fixed pseudo-random numbers, so the sample workspace is the same on every computer.
@@ -389,7 +391,50 @@ impl World {
             messages.push(line);
         }
         messages.sort_by(|a, b| a["createdAt"].as_str().cmp(&b["createdAt"].as_str()));
-        World { channels, messages, seq: 1, next: n + 1, streams: Vec::new(), uploads: BTreeMap::new(), ephemerals: Vec::new(), forms: Vec::new() }
+        let mut world = World {
+            channels,
+            messages,
+            seq: 1,
+            next: n + 1,
+            streams: Vec::new(),
+            uploads: BTreeMap::new(),
+            ephemerals: Vec::new(),
+            forms: Vec::new(),
+            notices: Vec::new(),
+        };
+        // The unread direct message and mentions have their notifications; older ones were read.
+        for (channel, count, read) in [("d-chris", 1, true), ("d-dana", 1, true), ("c-vertrieb", 2, false), ("d-ben", 2, false)] {
+            let found: Vec<Value> = world
+                .messages
+                .iter()
+                .rev()
+                .filter(|m| m["channel"] == channel && m["kind"] == "message" && m["author"] != ME && m["parent"].is_null())
+                .take(count)
+                .cloned()
+                .collect();
+            for m in found.iter().rev() {
+                world.notify(m, read);
+            }
+        }
+        world.notices.sort_by(|a, b| b["createdAt"].as_str().cmp(&a["createdAt"].as_str()));
+        world
+    }
+
+    /// Notifies the person of a message, as the server's `delivered` does.
+    fn notify(&mut self, m: &Value, read: bool) {
+        let (channel, id, author) =
+            (m["channel"].as_str().unwrap_or_default(), m["id"].as_str().unwrap_or_default(), m["author"].as_str().unwrap_or_default());
+        let Some(c) = self.channels.get(channel) else {
+            return;
+        };
+        let who = PEOPLE.iter().find(|p| p.0 == author).map_or("Jemand", |p| p.1);
+        let title = if c.row["kind"] == "direct" { who.to_string() } else { format!("{who} in #{}", c.row["name"].as_str().unwrap_or_default()) };
+        self.notices.insert(
+            0,
+            json!({ "id": format!("n-{id}"), "title": title, "body": crate::model::plain(m["text"].as_str().unwrap_or_default()),
+                    "path": format!("/c/{channel}/m/{id}"), "group": format!("channel:{channel}"), "sender": author,
+                    "createdAt": m["createdAt"], "readAt": if read { m["createdAt"].clone() } else { Value::Null } }),
+        );
     }
 
     fn emit(&mut self, event: LiveEvent) {
@@ -425,6 +470,7 @@ impl World {
             let mut r = c.row.clone();
             r["unread"] = json!(c.unread);
             r["mentions"] = json!(c.mentions);
+            r["lastMessageAt"] = self.messages.iter().rev().find(|m| m["channel"] == r["id"]).map_or(Value::Null, |m| m["createdAt"].clone());
             let list = if r["starred"] == true {
                 "starred"
             } else if r["kind"] == "direct" {
@@ -481,6 +527,10 @@ impl World {
             && let Some(c) = self.channels.get_mut(channel)
         {
             c.unread += 1;
+            let direct = c.row["kind"] == "direct";
+            if direct || m["text"].as_str().is_some_and(|t| t.contains(&format!("(person:{ME})"))) {
+                self.notify(&m, false);
+            }
             self.changed("unread", channel, Some(json!({ "channel": channel })));
         }
         m
@@ -997,6 +1047,35 @@ impl Backend for Demo {
         }
     }
 
+    fn notices(&self, unread: bool, limit: u32) -> Result<Notices> {
+        let w = self.world();
+        let items = w.notices.iter().filter(|n| !unread || n["readAt"].is_null()).take(limit as usize).cloned().collect();
+        Ok(Notices {
+            items: serde_json::from_value(Value::Array(items)).map_err(|e| ApiError::Invalid(e.to_string()))?,
+            unread: w.notices.iter().filter(|n| n["readAt"].is_null()).count() as u32,
+        })
+    }
+
+    fn read_notices(&self, target: &Value) -> Result<()> {
+        let mut w = self.world();
+        let now = json!(at(now_millis()));
+        let ids: Vec<&str> = target["ids"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let mut read = false;
+        for n in w.notices.iter_mut().filter(|n| n["readAt"].is_null()) {
+            if target["all"] == true
+                || ids.contains(&n["id"].as_str().unwrap_or_default())
+                || (!target["group"].is_null() && n["group"] == target["group"])
+            {
+                n["readAt"] = now.clone();
+                read = true;
+            }
+        }
+        if read {
+            w.changed("unread", "notices", Some(json!({})));
+        }
+        Ok(())
+    }
+
     fn search(&self, query: &str, _filter: &Value, limit: u32) -> Result<Found> {
         let q = query.to_lowercase();
         let w = self.world();
@@ -1042,6 +1121,14 @@ impl Backend for Bare {
     }
 
     fn live(&self, _cursor: Option<u64>, _on: &mut dyn FnMut(LiveEvent) -> bool) -> Result<()> {
+        Err(ApiError::NotFound)
+    }
+
+    fn notices(&self, _unread: bool, _limit: u32) -> Result<Notices> {
+        Err(ApiError::NotFound)
+    }
+
+    fn read_notices(&self, _target: &Value) -> Result<()> {
         Err(ApiError::NotFound)
     }
 

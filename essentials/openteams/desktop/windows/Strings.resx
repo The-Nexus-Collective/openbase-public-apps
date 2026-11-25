@@ -15,6 +15,7 @@
   <data name="+%@ more" xml:space="preserve"><value>+%@ more</value></data>
   <data name=", hand raised" xml:space="preserve"><value>, hand raised</value></data>
   <data name=", muted" xml:space="preserve"><value>, muted</value></data>
+  <data name="Activity" xml:space="preserve"><value>Activity</value></data>
   <data name="Add reaction" xml:space="preserve"><value>Add reaction</value></data>
   <data name="Add workspace" xml:space="preserve"><value>Add workspace</value></data>
   <data name="All chats" xml:space="preserve"><value>All chats</value></data>
@@ -73,7 +74,9 @@
   <data name="Direct message" xml:space="preserve"><value>Direct message</value></data>
   <data name="Direct message to %@" xml:space="preserve"><value>Direct message to %@</value></data>
   <data name="Direct message …" xml:space="preserve"><value>Direct message …</value></data>
+  <data name="Direct messages" xml:space="preserve"><value>Direct messages</value></data>
   <data name="Discard" xml:space="preserve"><value>Discard</value></data>
+  <data name="DMs" xml:space="preserve"><value>DMs</value></data>
   <data name="Done" xml:space="preserve"><value>Done</value></data>
   <data name="Draft a reply to the last message" xml:space="preserve"><value>Draft a reply to the last message</value></data>
   <data name="e.g. team-north" xml:space="preserve"><value>e.g. team-north</value></data>
@@ -87,6 +90,7 @@
   <data name="Guest" xml:space="preserve"><value>Guest</value></data>
   <data name="Hand raised" xml:space="preserve"><value>Hand raised</value></data>
   <data name="Hide chats" xml:space="preserve"><value>Hide chats</value></data>
+  <data name="Home" xml:space="preserve"><value>Home</value></data>
   <data name="Image %@" xml:space="preserve"><value>Image %@</value></data>
   <data name="In a meeting" xml:space="preserve"><value>In a meeting</value></data>
   <data name="In a meeting, muted" xml:space="preserve"><value>In a meeting, muted</value></data>
@@ -107,11 +111,13 @@
   <data name="Loading" xml:space="preserve"><value>Loading</value></data>
   <data name="Lower hand" xml:space="preserve"><value>Lower hand</value></data>
   <data name="Lower hand (Ctrl+Shift+K)" xml:space="preserve"><value>Lower hand (Ctrl+Shift+K)</value></data>
+  <data name="Mark all as read" xml:space="preserve"><value>Mark all as read</value></data>
   <data name="Meeting" xml:space="preserve"><value>Meeting</value></data>
   <data name="Back to meeting" xml:space="preserve"><value>Back to meeting</value></data>
   <data name="Members · %@" xml:space="preserve"><value>Members · %@</value></data>
   <data name="Mention someone" xml:space="preserve"><value>Mention someone</value></data>
   <data name="Mention someone (@)" xml:space="preserve"><value>Mention someone (@)</value></data>
+  <data name="Mentions, replies in your threads and direct messages show up here." xml:space="preserve"><value>Mentions, replies in your threads and direct messages show up here.</value></data>
   <data name="Message" xml:space="preserve"><value>Message</value></data>
   <data name="Message to everyone" xml:space="preserve"><value>Message to everyone</value></data>
   <data name="Messages here are seen by everyone in the meeting while it lasts." xml:space="preserve"><value>Messages here are seen by everyone in the meeting while it lasts.</value></data>
@@ -128,9 +134,12 @@
   <data name="New channel …" xml:space="preserve"><value>New channel …</value></data>
   <data name="New chat" xml:space="preserve"><value>New chat</value></data>
   <data name="New chat with the assistant" xml:space="preserve"><value>New chat with the assistant</value></data>
+  <data name="New direct message" xml:space="preserve"><value>New direct message</value></data>
   <data name="New line" xml:space="preserve"><value>New line</value></data>
+  <data name="No activity" xml:space="preserve"><value>No activity</value></data>
   <data name="No chats yet" xml:space="preserve"><value>No chats yet</value></data>
   <data name="No connection – what you write is sent as soon as it is back." xml:space="preserve"><value>No connection – what you write is sent as soon as it is back.</value></data>
+  <data name="No direct messages yet" xml:space="preserve"><value>No direct messages yet</value></data>
   <data name="Nothing found" xml:space="preserve"><value>Nothing found</value></data>
   <data name="Numbered list (Ctrl+Shift+7)" xml:space="preserve"><value>Numbered list (Ctrl+Shift+7)</value></data>
   <data name="Open" xml:space="preserve"><value>Open</value></data>
@@ -218,6 +227,8 @@
   <data name="Turn on microphone" xml:space="preserve"><value>Turn on microphone</value></data>
   <data name="Unmute" xml:space="preserve"><value>Unmute</value></data>
   <data name="Unpin" xml:space="preserve"><value>Unpin</value></data>
+  <data name="Unread only" xml:space="preserve"><value>Unread only</value></data>
+  <data name="Unread: %@" xml:space="preserve"><value>Unread: %@</value></data>
   <data name="Unstar" xml:space="preserve"><value>Unstar</value></data>
   <data name="Until" xml:space="preserve"><value>Until</value></data>
   <data name="Upload a file from the computer …" xml:space="preserve"><value>Upload a file from the computer …</value></data>
@@ -232,6 +243,7 @@
   <data name="What is still open here?" xml:space="preserve"><value>What is still open here?</value></data>
   <data name="What's your status?" xml:space="preserve"><value>What's your status?</value></data>
   <data name="With %@ · only visible to you" xml:space="preserve"><value>With %@ · only visible to you</value></data>
+  <data name="Write to someone in your workspace." xml:space="preserve"><value>Write to someone in your workspace.</value></data>
   <data name="Writing a reply" xml:space="preserve"><value>Writing a reply</value></data>
   <data name="You" xml:space="preserve"><value>You</value></data>
   <data name="You are also in this meeting on another device." xml:space="preserve"><value>You are also in this meeting on another device.</value></data>

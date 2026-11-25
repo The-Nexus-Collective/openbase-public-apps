@@ -3,6 +3,11 @@ import Observation
 import SwiftUI
 import UserNotifications
 
+/// What the sidebar column lists, as the rail's Home, DMs and Activity choose it.
+enum Place: Hashable {
+    case home, direct, activity
+}
+
 /// The engine's views on the main thread. The engine tells which views changed; only those are
 /// read again, and only what differs is assigned, so SwiftUI redraws no more than changed.
 @Observable
@@ -19,6 +24,8 @@ final class AppModel {
     var thread: ConversationView?
     var search: SearchView
     var assistant: AssistantView
+    var activity: ActivityView
+    var place = Place.home
     var browse: [BrowseView] = []
     var found: [PersonView] = []
     /// Whose card is up beside the picture or name the pointer rests on, as the engine knows
@@ -58,6 +65,7 @@ final class AppModel {
         sidebar = engine.sidebar()
         search = engine.searchResults()
         assistant = engine.assistant()
+        activity = engine.activity()
         bridge.model = self
         meeting.app = self
         engine.listen(listener: bridge)
@@ -100,6 +108,7 @@ final class AppModel {
                     NotificationCenter.default.post(name: .assistantDraft, object: draft)
                 }
             case .meeting: meeting.refresh()
+            case .activity: assign(\.activity, engine.activity())
             }
         }
     }

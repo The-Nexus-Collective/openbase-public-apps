@@ -49,7 +49,8 @@ use crate::meet::{Act, JoinChoice, MeetingView};
 use crate::meet_room::{DeviceView, ScreenSourceView, VideoFrame};
 pub use crate::transfer::{Header, NewFile, UploadJob};
 use crate::view::{
-    AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, ProfileView, RowKind, SearchView, SidebarView, Span,
+    AccountView, ActivityView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, PersonView, ProfileView, RowKind, SearchView,
+    SidebarView, Span,
 };
 
 uniffi::setup_scaffolding!();
@@ -83,6 +84,8 @@ pub enum Topic {
     Assistant,
     /// The meeting the person is in, or none any more.
     Meeting,
+    /// The person's notifications in the workspace in front.
+    Activity,
 }
 
 /// What the program hears from the engine, on the engine's thread: it hops to its UI thread.
@@ -277,6 +280,21 @@ impl Engine {
 
     pub fn browse_results(&self) -> Vec<BrowseView> {
         self.shared.views().browse.clone()
+    }
+
+    /// The person's notifications in the workspace in front, newest first: Slack's Activity.
+    pub fn activity(&self) -> ActivityView {
+        self.shared.views().activity.clone()
+    }
+
+    /// Opens what a notification points to and marks it read.
+    pub fn open_notice(&self, id: String) {
+        self.send(Command::OpenNotice(id));
+    }
+
+    /// Marks all the person's notifications in the workspace in front read, on every device.
+    pub fn read_all_notices(&self) {
+        self.send(Command::ReadAllNotices);
     }
 
     /// People the server found for [`Engine::find_people`].

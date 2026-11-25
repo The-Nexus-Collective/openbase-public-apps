@@ -52,6 +52,8 @@ internal sealed partial class MainWindow : Window
     private string sidebarShape = "";
     private int noticeSerial;
     private FrameworkElement? peopleButton;
+    private readonly Button addButton = Ui.IconButton("\uE710", L("Channel or direct message"), () => { });
+    private readonly Grid sidebarHost;
 
     /// The window's handle, which the file picker needs to open over it.
     public static nint Handle { get; private set; }
@@ -61,6 +63,7 @@ internal sealed partial class MainWindow : Window
         Title = "OpenTeams";
         Handle = WinRT.Interop.WindowNative.GetWindowHandle(this);
         model = new Model(DispatcherQueue);
+        sidebarHost = new Glide(sidebar, Ui.Subtle, pill: true).Host;
         SystemBackdrop = new MicaBackdrop();
         ExtendsContentIntoTitleBar = true;
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
@@ -101,6 +104,7 @@ internal sealed partial class MainWindow : Window
         model.ThreadChanged += ShowThread;
         model.SearchChanged += ShowSearch;
         model.AssistantChanged += ShowAssistant;
+        model.ActivityChanged += ShowActivity;
         model.DraftReady += d => (d.Thread ? thread : conversation).Draft(d.Text);
         model.Notice += Say;
         MeetingWindow.Follow(model);
@@ -110,6 +114,7 @@ internal sealed partial class MainWindow : Window
         ShowConversation();
         ShowThread();
         ShowAssistant();
+        ShowActivity();
 
         if (Tour.Folder is string folder) _ = RunTour(folder);
 
@@ -249,12 +254,16 @@ internal sealed partial class MainWindow : Window
         shell.Children.Add(body);
 
         var railColumn = new Grid();
+        railColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        railColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         railColumn.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         railColumn.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         railColumn.Children.Add(rail);
+        Grid.SetRow(places, 1);
+        railColumn.Children.Add(places);
         account.Margin = new Thickness(0, 0, 0, 14);
         account.HorizontalAlignment = HorizontalAlignment.Center;
-        Grid.SetRow(account, 1);
+        Grid.SetRow(account, 3);
         railColumn.Children.Add(account);
         body.Children.Add(railColumn);
 
@@ -265,18 +274,17 @@ internal sealed partial class MainWindow : Window
         sideHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         sideHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         sideHeader.Children.Add(workspaceName);
-        var add = Ui.IconButton("\uE710", L("Channel or direct message"), () => { });
         var addMenu = new MenuFlyout();
         AddItem(addMenu, L("New channel …"), "\uE8F4", NewChannel);
         AddItem(addMenu, L("Direct message …"), "\uE8BD", NewDirect);
         AddItem(addMenu, L("Browse channels …"), "\uE721", Browse);
-        add.Flyout = addMenu;
-        Grid.SetColumn(add, 1);
-        sideHeader.Children.Add(add);
+        addButton.Flyout = addMenu;
+        Grid.SetColumn(addButton, 1);
+        sideHeader.Children.Add(addButton);
         side.Children.Add(sideHeader);
-        var glide = new Glide(sidebar, Ui.Subtle, pill: true);
-        Grid.SetRow(glide.Host, 1);
-        side.Children.Add(glide.Host);
+        Grid.SetRow(sidebarHost, 1);
+        side.Children.Add(sidebarHost);
+        BuildPlaces(side, sideHeader);
         sidebar.SelectionChanged += (_, _) =>
         {
             if (selecting) return;
@@ -542,7 +550,6 @@ internal sealed partial class MainWindow : Window
     private void ShowSidebar()
     {
         var s = model.Sidebar;
-        workspaceName.Text = s.Workspace;
         backButton.IsEnabled = s.CanGoBack;
         forwardButton.IsEnabled = s.CanGoForward;
         var assistant = AssistantRows();
@@ -583,6 +590,8 @@ internal sealed partial class MainWindow : Window
         }
         sidebar.SelectedItem = sidebar.Items.OfType<ListViewItem>().FirstOrDefault(i => i.Tag as string == model.Selection);
         selecting = false;
+        ShowDirect();
+        ShowPlace();
     }
 
     /// The assistant at the top of the direct messages, its newest chats under it.
@@ -1125,6 +1134,13 @@ internal sealed partial class MainWindow
         model.Engine.Open("c-produkt");
         await Task.Delay(3000);
         await Tour.Shot(root, folder, "02-channel");
+        Go(Place.Direct);
+        await Task.Delay(1000);
+        await Tour.Shot(root, folder, "02a-dms");
+        Go(Place.Activity);
+        await Task.Delay(1500);
+        await Tour.Shot(root, folder, "02b-activity");
+        Go(Place.Home);
         var withReplies = model.Conversation?.Messages.LastOrDefault(m => m.Replies > 0);
         if (withReplies != null)
         {

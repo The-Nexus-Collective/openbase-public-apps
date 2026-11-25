@@ -15,6 +15,7 @@
   <data name="+%@ more" xml:space="preserve"><value>+%@ til</value></data>
   <data name=", hand raised" xml:space="preserve"><value>, hånd rakt opp</value></data>
   <data name=", muted" xml:space="preserve"><value>, dempet</value></data>
+  <data name="Activity" xml:space="preserve"><value>Aktivitet</value></data>
   <data name="Add reaction" xml:space="preserve"><value>Legg til reaksjon</value></data>
   <data name="Add workspace" xml:space="preserve"><value>Legg til arbeidsområde</value></data>
   <data name="All chats" xml:space="preserve"><value>Alle chatter</value></data>
@@ -73,7 +74,9 @@
   <data name="Direct message" xml:space="preserve"><value>Direktemelding</value></data>
   <data name="Direct message to %@" xml:space="preserve"><value>Direktemelding til %@</value></data>
   <data name="Direct message …" xml:space="preserve"><value>Direktemelding …</value></data>
+  <data name="Direct messages" xml:space="preserve"><value>Direktemeldinger</value></data>
   <data name="Discard" xml:space="preserve"><value>Forkast</value></data>
+  <data name="DMs" xml:space="preserve"><value>DM-er</value></data>
   <data name="Done" xml:space="preserve"><value>Ferdig</value></data>
   <data name="Draft a reply to the last message" xml:space="preserve"><value>Skriv et utkast til svar på den siste meldingen</value></data>
   <data name="e.g. team-north" xml:space="preserve"><value>f.eks. team-nord</value></data>
@@ -87,6 +90,7 @@
   <data name="Guest" xml:space="preserve"><value>Gjest</value></data>
   <data name="Hand raised" xml:space="preserve"><value>Hånd rakt opp</value></data>
   <data name="Hide chats" xml:space="preserve"><value>Skjul chatter</value></data>
+  <data name="Home" xml:space="preserve"><value>Hjem</value></data>
   <data name="Image %@" xml:space="preserve"><value>Bilde %@</value></data>
   <data name="In a meeting" xml:space="preserve"><value>I et møte</value></data>
   <data name="In a meeting, muted" xml:space="preserve"><value>I et møte, dempet</value></data>
@@ -107,11 +111,13 @@
   <data name="Loading" xml:space="preserve"><value>Laster inn</value></data>
   <data name="Lower hand" xml:space="preserve"><value>Senk hånden</value></data>
   <data name="Lower hand (Ctrl+Shift+K)" xml:space="preserve"><value>Senk hånden (Ctrl+Shift+K)</value></data>
+  <data name="Mark all as read" xml:space="preserve"><value>Merk alt som lest</value></data>
   <data name="Meeting" xml:space="preserve"><value>Møte</value></data>
   <data name="Back to meeting" xml:space="preserve"><value>Tilbake til møtet</value></data>
   <data name="Members · %@" xml:space="preserve"><value>Medlemmer · %@</value></data>
   <data name="Mention someone" xml:space="preserve"><value>Nevn noen</value></data>
   <data name="Mention someone (@)" xml:space="preserve"><value>Nevn noen (@)</value></data>
+  <data name="Mentions, replies in your threads and direct messages show up here." xml:space="preserve"><value>Omtaler, svar i trådene dine og direktemeldinger vises her.</value></data>
   <data name="Message" xml:space="preserve"><value>Melding</value></data>
   <data name="Message to everyone" xml:space="preserve"><value>Melding til alle</value></data>
   <data name="Messages here are seen by everyone in the meeting while it lasts." xml:space="preserve"><value>Meldinger her ser alle i møtet så lenge det varer.</value></data>
@@ -128,9 +134,12 @@
   <data name="New channel …" xml:space="preserve"><value>Ny kanal …</value></data>
   <data name="New chat" xml:space="preserve"><value>Ny chat</value></data>
   <data name="New chat with the assistant" xml:space="preserve"><value>Ny chat med assistenten</value></data>
+  <data name="New direct message" xml:space="preserve"><value>Ny direktemelding</value></data>
   <data name="New line" xml:space="preserve"><value>Ny linje</value></data>
+  <data name="No activity" xml:space="preserve"><value>Ingen aktivitet</value></data>
   <data name="No chats yet" xml:space="preserve"><value>Ingen chatter ennå</value></data>
   <data name="No connection – what you write is sent as soon as it is back." xml:space="preserve"><value>Ingen forbindelse – det du skriver, sendes så snart den er tilbake.</value></data>
+  <data name="No direct messages yet" xml:space="preserve"><value>Ingen direktemeldinger ennå</value></data>
   <data name="Nothing found" xml:space="preserve"><value>Ingenting funnet</value></data>
   <data name="Numbered list (Ctrl+Shift+7)" xml:space="preserve"><value>Nummerert liste (Ctrl+Shift+7)</value></data>
   <data name="Open" xml:space="preserve"><value>Åpne</value></data>
@@ -218,6 +227,8 @@
   <data name="Turn on microphone" xml:space="preserve"><value>Slå på mikrofonen</value></data>
   <data name="Unmute" xml:space="preserve"><value>Slå på lyd</value></data>
   <data name="Unpin" xml:space="preserve"><value>Løsne</value></data>
+  <data name="Unread only" xml:space="preserve"><value>Bare uleste</value></data>
+  <data name="Unread: %@" xml:space="preserve"><value>Ulest: %@</value></data>
   <data name="Unstar" xml:space="preserve"><value>Fjern stjerne</value></data>
   <data name="Until" xml:space="preserve"><value>Til</value></data>
   <data name="Upload a file from the computer …" xml:space="preserve"><value>Last opp en fil fra datamaskinen …</value></data>
@@ -232,6 +243,7 @@
   <data name="What is still open here?" xml:space="preserve"><value>Hva er fortsatt åpent her?</value></data>
   <data name="What's your status?" xml:space="preserve"><value>Hva er statusen din?</value></data>
   <data name="With %@ · only visible to you" xml:space="preserve"><value>Med %@ · bare synlig for deg</value></data>
+  <data name="Write to someone in your workspace." xml:space="preserve"><value>Skriv til noen i arbeidsområdet ditt.</value></data>
   <data name="Writing a reply" xml:space="preserve"><value>Skriver et svar</value></data>
   <data name="You" xml:space="preserve"><value>Du</value></data>
   <data name="You are also in this meeting on another device." xml:space="preserve"><value>Du er også med i dette møtet på en annen enhet.</value></data>

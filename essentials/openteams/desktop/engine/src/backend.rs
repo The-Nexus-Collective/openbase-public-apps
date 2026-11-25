@@ -12,7 +12,7 @@ use openbase_desktop::{
 };
 use serde_json::Value;
 
-use crate::model::Found;
+use crate::model::{Found, Notices};
 use crate::transfer::UploadJob;
 
 pub type Result<T> = std::result::Result<T, ApiError>;
@@ -31,6 +31,10 @@ pub trait Backend: Send + Sync {
     /// Follows the live changes from `cursor` until `on` answers false or the stream ends.
     fn live(&self, cursor: Option<u64>, on: &mut dyn FnMut(LiveEvent) -> bool) -> Result<()>;
     fn search(&self, query: &str, filter: &Value, limit: u32) -> Result<Found>;
+    /// The person's notifications from the app, newest first, only unread ones with `unread`.
+    fn notices(&self, unread: bool, limit: u32) -> Result<Notices>;
+    /// Marks notifications read on every device: `{ ids }`, `{ group }` or `{ all: true }`.
+    fn read_notices(&self, target: &Value) -> Result<()>;
     /// An attachment's bytes.
     fn file(&self, id: &str) -> Result<Vec<u8>>;
     /// A profile picture's bytes from [`AppPerson::image`].
@@ -152,6 +156,15 @@ impl Backend for Server {
 
     fn file(&self, id: &str) -> Result<Vec<u8>> {
         self.client.file(id)
+    }
+
+    fn notices(&self, unread: bool, limit: u32) -> Result<Notices> {
+        let path = format!("_notifications?limit={limit}{}", if unread { "&unread=1" } else { "" });
+        serde_json::from_value(self.client.call("GET", &path, None)?).map_err(|e| ApiError::Invalid(e.to_string()))
+    }
+
+    fn read_notices(&self, target: &Value) -> Result<()> {
+        self.client.call("POST", "_notifications/read", Some(target)).map(|_| ())
     }
 
     fn person_image(&self, link: &str) -> Result<Vec<u8>> {

@@ -7,11 +7,11 @@ enum Sheet: String, Identifiable {
 }
 
 enum PhoneTab: Hashable {
-    case home, direct, you, search
+    case home, direct, activity, you, search
 }
 
 /// The conversations: on an iPad beside the open one, on an iPhone in tabs (home, direct
-/// messages, the person, search), each with its own stack, the way Slack's app is laid out. The
+/// messages, activity, the person, search), each with its own stack, the way Slack's app is laid out. The
 /// workspaces slide in from the leading edge on both.
 struct MainView: View {
     @Environment(AppModel.self) private var model
@@ -91,6 +91,7 @@ struct PhoneLayout: View {
     @State private var tab: PhoneTab = .home
     @State private var homePath: [String] = []
     @State private var directPath: [String] = []
+    @State private var activityPath: [String] = []
 
     var body: some View {
         TabView(selection: $tab) {
@@ -108,6 +109,13 @@ struct PhoneLayout: View {
                 }
             }
             .badge(Int(directCount))
+            Tab(L("Activity"), systemImage: "bell.fill", value: PhoneTab.activity) {
+                NavigationStack(path: $activityPath) {
+                    ActivityList { openNotice($0) }
+                        .navigationDestination(for: String.self) { ConversationHost(id: $0) }
+                }
+            }
+            .badge(Int(model.activity.unread))
             Tab(L("You"), systemImage: "person.crop.circle", value: PhoneTab.you) {
                 NavigationStack { YouView() }
             }
@@ -129,7 +137,9 @@ struct PhoneLayout: View {
             tab = .home
             homePath = []
             directPath = []
+            activityPath = []
         }
+        .onReceive(NotificationCenter.default.publisher(for: .tourActivity)) { _ in tab = .activity }
     }
 
     private var homeCount: UInt32 {
@@ -145,10 +155,22 @@ struct PhoneLayout: View {
         if model.sidebar.selected != id || model.conversation?.channel != id { model.engine.open(channel: id) }
     }
 
+    /// The engine opens what the notification is about; the conversation is pushed on this tab.
+    private func openNotice(_ notice: NoticeView) {
+        if let channel = notice.channel {
+            activityPath = [channel]
+        } else {
+            model.awaitingPush = true
+        }
+        model.engine.openNotice(id: notice.id)
+    }
+
     private func follow(_ id: String) {
         switch tab {
         case .direct:
             if directPath.last != id { directPath = [id] }
+        case .activity:
+            if activityPath.last != id { activityPath = [id] }
         case .home:
             if homePath.last != id { homePath = [id] }
         case .you, .search:
@@ -656,7 +678,7 @@ struct DirectList: View {
     let open: (String) -> Void
 
     var body: some View {
-        let rows = model.rows.filter { $0.kind == .direct || $0.kind == .group }
+        let rows = model.sidebar.direct
         List {
             ForEach(rows, id: \.id) { row in
                 DirectRow(row: row) { open(row.id) }
@@ -705,7 +727,10 @@ private struct DirectRow: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                if unread && row.unread > 0 { Badge(count: row.unread) }
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(row.when).font(.caption).foregroundStyle(unread ? .primary : .secondary).lineLimit(1)
+                    if unread && row.unread > 0 { Badge(count: row.unread) }
+                }
             }
             .padding(.vertical, 4)
             .contentShape(Rectangle())
@@ -725,6 +750,92 @@ private struct DirectRow: View {
         if row.kind == .group { return L("Group") }
         guard let person = row.person else { return "" }
         return person.online ? L("Active") : L("Away")
+    }
+}
+
+// MARK: Activity
+
+/// Slack's Activity: the person's notifications here, the newest first. A tap opens what one is
+/// about and marks it read; swiping down reads them again.
+struct ActivityList: View {
+    @Environment(AppModel.self) private var model
+    let open: (NoticeView) -> Void
+    @AppStorage("activityUnreadOnly") private var unreadOnly = false
+
+    var body: some View {
+        let items = model.activity.items.filter { !unreadOnly || $0.unread }
+        List {
+            ForEach(items, id: \.id) { notice in
+                NoticeRow(notice: notice) { open(notice) }
+            }
+        }
+        .listStyle(.plain)
+        .overlay {
+            if !model.activity.loaded {
+                ProgressView()
+            } else if items.isEmpty {
+                ContentUnavailableView(
+                    L("No activity"),
+                    systemImage: "bell",
+                    description: Text(L("Mentions, replies in your threads and direct messages show up here."))
+                )
+            }
+        }
+        .refreshable { model.engine.wake() }
+        .navigationTitle(L("Activity"))
+        .navigationBarTitleDisplayMode(.large)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Toggle(L("Unread only"), isOn: $unreadOnly)
+                    Button(L("Mark all as read"), systemImage: "checkmark.circle") { model.engine.readAllNotices() }
+                        .disabled(model.activity.unread == 0)
+                } label: {
+                    Image(systemName: unreadOnly ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                }
+                .accessibilityLabel(L("Unread only"))
+            }
+        }
+    }
+}
+
+private struct NoticeRow: View {
+    let notice: NoticeView
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(alignment: .top, spacing: 12) {
+                Group {
+                    if let sender = notice.sender {
+                        Avatar(person: sender, size: 40)
+                    } else {
+                        Image(systemName: "bell.fill").foregroundStyle(.secondary).frame(width: 40, height: 40)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(notice.title)
+                            .font(.body.weight(notice.unread ? .semibold : .regular))
+                            .lineLimit(2)
+                        Spacer(minLength: 6)
+                        Text(notice.when).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    if !notice.body.isEmpty {
+                        Text(notice.body).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+            .overlay(alignment: .leading) {
+                if notice.unread {
+                    Circle().fill(Color.accentColor).frame(width: 8, height: 8).offset(x: -14).accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowPress())
+        .accessibilityLabel(notice.unread ? L("Unread: %@", notice.title) : notice.title)
     }
 }
 

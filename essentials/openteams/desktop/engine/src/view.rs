@@ -128,6 +128,8 @@ pub struct RowView {
     pub person: Option<PersonView>,
     /// Someone is in the conversation's huddle.
     pub huddle: bool,
+    /// When its newest message came, short (`14:05`, `Yesterday, 09:12`); empty before any.
+    pub when: String,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -147,6 +149,30 @@ pub struct SidebarView {
     pub can_go_back: bool,
     /// The person went back and can go forward again.
     pub can_go_forward: bool,
+    /// Every direct message and group, starred ones too, the newest first: Slack's DMs.
+    pub direct: Vec<RowView>,
+}
+
+/// One of the person's notifications: who it is from, what about, and whether it is unread.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct NoticeView {
+    pub id: String,
+    pub title: String,
+    pub body: String,
+    pub sender: Option<PersonView>,
+    pub when: String,
+    pub unread: bool,
+    /// The conversation it opens, when its path names it (a thread's path names only its root).
+    pub channel: Option<String>,
+}
+
+/// The person's notifications in the workspace in front, newest first.
+#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
+pub struct ActivityView {
+    pub items: Vec<NoticeView>,
+    /// All their unread notifications here, also those not listed.
+    pub unread: u32,
+    pub loaded: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -727,6 +753,7 @@ pub fn sidebar(ctx: &Ctx, workspace: &str, selected: Option<&str>) -> SidebarVie
         selected: selected == Some(r.id.as_str()),
         person: (r.is_direct() && r.people.len() == 1).then(|| ctx.person(&r.people[0])),
         huddle: !r.huddle.is_empty(),
+        when: r.last_message_at.as_deref().map(time::short_time).unwrap_or_default(),
     };
     let t = lang::t();
     let sections = [("starred", t.starred, &s.starred), ("channels", t.channels, &s.channels), ("direct", t.direct, &s.direct)]
@@ -734,7 +761,30 @@ pub fn sidebar(ctx: &Ctx, workspace: &str, selected: Option<&str>) -> SidebarVie
         .filter(|(id, _, rows)| *id != "starred" || !rows.is_empty())
         .map(|(id, title, rows)| SectionView { id: id.into(), title: title.into(), rows: rows.iter().map(row).collect() })
         .collect();
-    SidebarView { workspace: workspace.to_string(), sections, selected: selected.map(str::to_string), loaded: true, ..Default::default() }
+    let mut direct: Vec<&ChannelRow> = s.starred.iter().filter(|r| r.is_direct()).chain(&s.direct).collect();
+    direct.sort_by(|a, b| b.last_message_at.cmp(&a.last_message_at));
+    let direct = direct.into_iter().map(row).collect();
+    SidebarView { workspace: workspace.to_string(), sections, selected: selected.map(str::to_string), loaded: true, direct, ..Default::default() }
+}
+
+pub fn activity(ctx: &Ctx, notices: Option<&crate::model::Notices>) -> ActivityView {
+    let Some(n) = notices else {
+        return ActivityView::default();
+    };
+    let items = n
+        .items
+        .iter()
+        .map(|x| NoticeView {
+            id: x.id.clone(),
+            title: x.title.clone(),
+            body: x.body.clone().unwrap_or_default(),
+            sender: x.sender.as_deref().map(|p| ctx.person(p)),
+            when: time::short_time(&x.created_at),
+            unread: x.read_at.is_none(),
+            channel: x.path.strip_prefix("/c/").and_then(|p| p.split(['/', '?', '#']).next()).filter(|c| !c.is_empty()).map(str::to_string),
+        })
+        .collect();
+    ActivityView { items, unread: n.unread, loaded: true }
 }
 
 pub fn typing(ctx: &Ctx, typing: &[String]) -> Option<String> {

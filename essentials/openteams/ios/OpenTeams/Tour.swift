@@ -95,6 +95,11 @@ enum Tour {
             NotificationCenter.default.post(name: .tourHome, object: nil)
             try? await Task.sleep(for: .seconds(1.5))
             shot("07-home-dark", folder)
+            NotificationCenter.default.post(name: .tourActivity, object: nil)
+            try? await Task.sleep(for: .seconds(1.5))
+            shot("07b-activity", folder)
+            NotificationCenter.default.post(name: .tourHome, object: nil)
+            try? await Task.sleep(for: .seconds(1))
             NotificationCenter.default.post(name: .tourDrawer, object: nil)
             try? await Task.sleep(for: .seconds(1.2))
             shot("08-workspaces", folder)
@@ -145,4 +150,5 @@ extension Notification.Name {
     static let tourSheet = Notification.Name("OpenTeamsTourSheet")
     static let tourHome = Notification.Name("OpenTeamsTourHome")
     static let tourDrawer = Notification.Name("OpenTeamsTourDrawer")
+    static let tourActivity = Notification.Name("OpenTeamsTourActivity")
 }

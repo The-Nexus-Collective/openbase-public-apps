@@ -162,3 +162,9 @@
 "Speaking" = "Speaking";
 "Muted" = "Muted";
 "Leave" = "Leave";
+"Activity" = "Activity";
+"Mark all as read" = "Mark all as read";
+"Unread only" = "Unread only";
+"No activity" = "No activity";
+"Mentions, replies in your threads and direct messages show up here." = "Mentions, replies in your threads and direct messages show up here.";
+"Unread: %@" = "Unread: %@";

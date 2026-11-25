@@ -19,12 +19,12 @@ use crate::backend::{Backend, SLUG, Server};
 use crate::demo::{self, Demo};
 use crate::meet::{Act, JoinChoice, LiveRoom, MeetInput, Meeting, MeetingView, Start};
 use crate::meet_room::Connector;
-use crate::space::{ACCOUNT, ALERT, ALL, ASSISTANT, BROWSE, Inbox, MAIN, MEETING, NOTICE, PEOPLE, Reply, SEARCH, SIDEBAR, Space, THREAD};
+use crate::space::{ACCOUNT, ACTIVITY, ALERT, ALL, ASSISTANT, BROWSE, Inbox, MAIN, MEETING, NOTICE, PEOPLE, Reply, SEARCH, SIDEBAR, Space, THREAD};
 use crate::store::Store;
 use crate::transfer::NewFile;
 use crate::view::{
-    self, AccountView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, HitView, PersonView, Phase, ProfileView, SearchView,
-    SidebarView, WorkspaceView,
+    self, AccountView, ActivityView, AlertView, AssistantDraft, AssistantView, BrowseView, ConversationView, HitView, PersonView, Phase, ProfileView,
+    SearchView, SidebarView, WorkspaceView,
 };
 use crate::{Config, Listener, StatusEnd, Topic, Uploader, lang, time};
 
@@ -95,6 +95,10 @@ pub enum Command {
     React(String, String),
     Act(&'static str, Value),
     Search(String, bool),
+    /// Opens what a notification of the activity points to.
+    OpenNotice(String),
+    /// Marks all the person's notifications here read.
+    ReadAllNotices,
     Reveal(String),
     Browse(String),
     FindPeople(String),
@@ -170,6 +174,7 @@ pub struct Views {
     pub assistant: AssistantView,
     pub draft: Option<AssistantDraft>,
     pub meeting: Option<MeetingView>,
+    pub activity: ActivityView,
 }
 
 impl Default for AccountView {
@@ -963,6 +968,7 @@ impl Core {
             (ALERT, Topic::Alert),
             (ASSISTANT, Topic::Assistant),
             (MEETING, Topic::Meeting),
+            (ACTIVITY, Topic::Activity),
         ]
         .into_iter()
         .filter(|(flag, _)| dirty & flag != 0)
@@ -1027,6 +1033,11 @@ fn on_space(space: &mut Space, command: Command, now: f64) {
         Command::React(id, emoji) => space.react(&id, &emoji),
         Command::Act(name, input) => space.act(name, input),
         Command::Search(query, here) => space.run_search(&query, here),
+        Command::OpenNotice(id) => {
+            space.open_notice(&id);
+            space.assistant_make_room(false);
+        }
+        Command::ReadAllNotices => space.read_notices(serde_json::json!({ "all": true })),
         Command::Reveal(id) => {
             space.reveal(&id);
             space.assistant_make_room(false);
@@ -1103,6 +1114,9 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) {
                 .collect(),
             error: s.error.clone(),
         };
+    }
+    if dirty & (ACTIVITY | PEOPLE) != 0 {
+        v.activity = view::activity(&ctx, space.activity.as_ref());
     }
     if dirty & BROWSE != 0 {
         v.browse = space

@@ -364,6 +364,29 @@ fn a_notification_opens_its_thread() {
 }
 
 #[test]
+fn the_activity_opens_a_notification_and_reads_them_all() {
+    let (engine, rx) = demo();
+    let sidebar = until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));
+    assert!(sidebar.direct.iter().any(|r| r.id == "d-ben"));
+    assert!(sidebar.direct.iter().all(|r| matches!(r.kind, RowKind::Direct | RowKind::Group)), "only direct messages");
+    assert!(sidebar.direct.iter().all(|r| !r.when.is_empty()), "each with the time of its newest message");
+
+    let activity = until(&engine, &rx, "the activity", |e| Some(e.activity()).filter(|a| a.loaded && a.unread > 0));
+    let ben = activity.items.iter().find(|n| n.unread && n.title == "Ben Okafor").cloned().expect("Ben's direct message");
+    assert_eq!(ben.sender.as_ref().map(|p| p.id.as_str()), Some("p-ben"));
+    assert_eq!(ben.channel.as_deref(), Some("d-ben"));
+    assert!(activity.items.iter().any(|n| !n.unread), "read ones stay listed");
+
+    engine.open_notice(ben.id.clone());
+    until(&engine, &rx, "Ben's conversation", |e| e.conversation().filter(|c| c.channel == "d-ben"));
+    until(&engine, &rx, "the notification read", |e| e.activity().items.into_iter().find(|n| n.id == ben.id).filter(|n| !n.unread));
+
+    let listed: Vec<String> = engine.activity().items.into_iter().map(|n| n.id).collect();
+    engine.read_all_notices();
+    until(&engine, &rx, "all read", |e| e.activity().items.iter().filter(|n| listed.contains(&n.id)).all(|n| !n.unread).then_some(()));
+}
+
+#[test]
 fn a_file_put_into_the_composer_goes_with_the_message() {
     let (engine, rx) = demo();
     until(&engine, &rx, "the sidebar", |e| Some(e.sidebar()).filter(|s| s.loaded));

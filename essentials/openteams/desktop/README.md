@@ -16,7 +16,7 @@ so scrolling, text, menus, focus, accessibility and transitions are the system's
 The apps only draw what the engine hands them and tell it what the person did. The engine
 (`engine/`, exposed through [UniFFI](https://mozilla.github.io/uniffi-rs/)) runs on its own thread,
 does every network and disk access there, and after each change says which views changed
-(account, sidebar, conversation, thread, search, browse, people, notice). The app reads just those
+(account, sidebar, conversation, thread, search, browse, people, notice, activity). The app reads just those
 again and redraws the rows whose content changed.
 
 ## What it does
@@ -26,6 +26,15 @@ again and redraws the rows whose content changed.
   was kept, and the server's newest page takes over when it arrives.
 - **Workspace rail** with each workspace's unread direct messages and mentions; every workspace
   keeps its own connection, so switching is instant and badges stay current in the background.
+- **Home, DMs and Activity**, as in Slack: on the Mac and on Windows three places in the rail under
+  the workspaces choose what the sidebar column lists, on the iPhone they are tabs. *Home* is the
+  sidebar below; *DMs* lists every direct message and group, the newest first, with the time of its
+  newest message; *Activity* lists the person's notifications of the app (`_notifications`, the same
+  the web's Activity page and the bell read), newest first, with *Unread only* and *Mark all as
+  read*. Opening one opens its conversation or thread and marks it read. Reading a conversation
+  marks its notifications read (group `channel:<id>`), as the web does, so the rail's count and the
+  bell agree on every device. Home shows the mentions in channels (a dot for anything new there),
+  DMs the unread direct messages, Activity the unread notifications.
 - **Sidebar**: starred, channels, direct messages, unread in bold with counts; a context menu
   stars, mutes and leaves. *Neuer Kanal*, *Direktnachricht* and *Kanäle durchsuchen* open dialogs.
 - **Back and forward** (⌘[ and ⌘] / Alt+← and Alt+→, and the arrows in the toolbar or title bar)

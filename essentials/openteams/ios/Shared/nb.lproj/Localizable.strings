@@ -162,3 +162,9 @@
 "Speaking" = "Snakker";
 "Muted" = "Dempet";
 "Leave" = "Forlat";
+"Activity" = "Aktivitet";
+"Mark all as read" = "Merk alt som lest";
+"Unread only" = "Bare uleste";
+"No activity" = "Ingen aktivitet";
+"Mentions, replies in your threads and direct messages show up here." = "Omtaler, svar i trådene dine og direktemeldinger vises her.";
+"Unread: %@" = "Ulest: %@";

@@ -15,6 +15,7 @@
   <data name="+%@ more" xml:space="preserve"><value>+%@ więcej</value></data>
   <data name=", hand raised" xml:space="preserve"><value>, ręka podniesiona</value></data>
   <data name=", muted" xml:space="preserve"><value>, mikrofon wyciszony</value></data>
+  <data name="Activity" xml:space="preserve"><value>Aktywność</value></data>
   <data name="Add reaction" xml:space="preserve"><value>Dodaj reakcję</value></data>
   <data name="Add workspace" xml:space="preserve"><value>Dodaj obszar roboczy</value></data>
   <data name="All chats" xml:space="preserve"><value>Wszystkie czaty</value></data>
@@ -73,7 +74,9 @@
   <data name="Direct message" xml:space="preserve"><value>Wiadomość prywatna</value></data>
   <data name="Direct message to %@" xml:space="preserve"><value>Wiadomość prywatna do %@</value></data>
   <data name="Direct message …" xml:space="preserve"><value>Wiadomość prywatna …</value></data>
+  <data name="Direct messages" xml:space="preserve"><value>Wiadomości prywatne</value></data>
   <data name="Discard" xml:space="preserve"><value>Odrzuć</value></data>
+  <data name="DMs" xml:space="preserve"><value>Prywatne</value></data>
   <data name="Done" xml:space="preserve"><value>Gotowe</value></data>
   <data name="Draft a reply to the last message" xml:space="preserve"><value>Napisz projekt odpowiedzi na ostatnią wiadomość</value></data>
   <data name="e.g. team-north" xml:space="preserve"><value>np. zespol-polnoc</value></data>
@@ -87,6 +90,7 @@
   <data name="Guest" xml:space="preserve"><value>Gość</value></data>
   <data name="Hand raised" xml:space="preserve"><value>Ręka podniesiona</value></data>
   <data name="Hide chats" xml:space="preserve"><value>Ukryj czaty</value></data>
+  <data name="Home" xml:space="preserve"><value>Start</value></data>
   <data name="Image %@" xml:space="preserve"><value>Obraz %@</value></data>
   <data name="In a meeting" xml:space="preserve"><value>Na spotkaniu</value></data>
   <data name="In a meeting, muted" xml:space="preserve"><value>Na spotkaniu, mikrofon wyciszony</value></data>
@@ -107,11 +111,13 @@
   <data name="Loading" xml:space="preserve"><value>Wczytywanie</value></data>
   <data name="Lower hand" xml:space="preserve"><value>Opuść rękę</value></data>
   <data name="Lower hand (Ctrl+Shift+K)" xml:space="preserve"><value>Opuść rękę (Ctrl+Shift+K)</value></data>
+  <data name="Mark all as read" xml:space="preserve"><value>Oznacz wszystko jako przeczytane</value></data>
   <data name="Meeting" xml:space="preserve"><value>Spotkanie</value></data>
   <data name="Back to meeting" xml:space="preserve"><value>Wróć do spotkania</value></data>
   <data name="Members · %@" xml:space="preserve"><value>Członkowie · %@</value></data>
   <data name="Mention someone" xml:space="preserve"><value>Wspomnij osobę</value></data>
   <data name="Mention someone (@)" xml:space="preserve"><value>Wspomnij osobę (@)</value></data>
+  <data name="Mentions, replies in your threads and direct messages show up here." xml:space="preserve"><value>Pojawiają się tu wzmianki, odpowiedzi w twoich wątkach i wiadomości bezpośrednie.</value></data>
   <data name="Message" xml:space="preserve"><value>Wiadomość</value></data>
   <data name="Message to everyone" xml:space="preserve"><value>Wiadomość do wszystkich</value></data>
   <data name="Messages here are seen by everyone in the meeting while it lasts." xml:space="preserve"><value>Wiadomości tutaj widzą wszyscy na spotkaniu, dopóki ono trwa.</value></data>
@@ -128,9 +134,12 @@
   <data name="New channel …" xml:space="preserve"><value>Nowy kanał …</value></data>
   <data name="New chat" xml:space="preserve"><value>Nowy czat</value></data>
   <data name="New chat with the assistant" xml:space="preserve"><value>Nowy czat z asystentem</value></data>
+  <data name="New direct message" xml:space="preserve"><value>Nowa wiadomość prywatna</value></data>
   <data name="New line" xml:space="preserve"><value>Nowy wiersz</value></data>
+  <data name="No activity" xml:space="preserve"><value>Brak aktywności</value></data>
   <data name="No chats yet" xml:space="preserve"><value>Brak czatów</value></data>
   <data name="No connection – what you write is sent as soon as it is back." xml:space="preserve"><value>Brak połączenia – to, co napiszesz, zostanie wysłane, gdy wróci.</value></data>
+  <data name="No direct messages yet" xml:space="preserve"><value>Brak wiadomości prywatnych</value></data>
   <data name="Nothing found" xml:space="preserve"><value>Nic nie znaleziono</value></data>
   <data name="Numbered list (Ctrl+Shift+7)" xml:space="preserve"><value>Lista numerowana (Ctrl+Shift+7)</value></data>
   <data name="Open" xml:space="preserve"><value>Otwórz</value></data>
@@ -218,6 +227,8 @@
   <data name="Turn on microphone" xml:space="preserve"><value>Włącz mikrofon</value></data>
   <data name="Unmute" xml:space="preserve"><value>Wyłącz wyciszenie</value></data>
   <data name="Unpin" xml:space="preserve"><value>Odepnij</value></data>
+  <data name="Unread only" xml:space="preserve"><value>Tylko nieprzeczytane</value></data>
+  <data name="Unread: %@" xml:space="preserve"><value>Nieprzeczytane: %@</value></data>
   <data name="Unstar" xml:space="preserve"><value>Usuń oznaczenie</value></data>
   <data name="Until" xml:space="preserve"><value>Do</value></data>
   <data name="Upload a file from the computer …" xml:space="preserve"><value>Prześlij plik z komputera …</value></data>
@@ -232,6 +243,7 @@
   <data name="What is still open here?" xml:space="preserve"><value>Co tu jest jeszcze otwarte?</value></data>
   <data name="What's your status?" xml:space="preserve"><value>Jaki jest twój status?</value></data>
   <data name="With %@ · only visible to you" xml:space="preserve"><value>Z %@ · widoczne tylko dla Ciebie</value></data>
+  <data name="Write to someone in your workspace." xml:space="preserve"><value>Napisz do kogoś ze swojego obszaru roboczego.</value></data>
   <data name="Writing a reply" xml:space="preserve"><value>Pisanie odpowiedzi</value></data>
   <data name="You" xml:space="preserve"><value>Ty</value></data>
   <data name="You are also in this meeting on another device." xml:space="preserve"><value>Jesteś też w tym spotkaniu na innym urządzeniu.</value></data>

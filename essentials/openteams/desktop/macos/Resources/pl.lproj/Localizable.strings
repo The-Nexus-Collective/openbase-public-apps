@@ -277,3 +277,14 @@
 "Join the huddle with %@" = "Dołącz do huddle z: %@";
 "Huddle going on" = "Trwa huddle";
 "Huddle in %@" = "Huddle w %@";
+"Home" = "Start";
+"DMs" = "Prywatne";
+"Activity" = "Aktywność";
+"Direct messages" = "Wiadomości prywatne";
+"No direct messages yet" = "Brak wiadomości prywatnych";
+"Write to someone in your workspace." = "Napisz do kogoś ze swojego obszaru roboczego.";
+"Mark all as read" = "Oznacz wszystko jako przeczytane";
+"Unread only" = "Tylko nieprzeczytane";
+"No activity" = "Brak aktywności";
+"Mentions, replies in your threads and direct messages show up here." = "Pojawiają się tu wzmianki, odpowiedzi w twoich wątkach i wiadomości bezpośrednie.";
+"Unread: %@" = "Nieprzeczytane: %@";

@@ -15,7 +15,12 @@ struct WorkspacePane: View {
             HStack(spacing: 0) {
                 RailPane()
                 Divider()
-                SidebarPane(sheet: $sheet)
+                // Switched at once, as in Slack: the column's list is replaced, never slid.
+                switch model.place {
+                case .home: SidebarPane(sheet: $sheet)
+                case .direct: DirectPane(sheet: $sheet)
+                case .activity: ActivityPane()
+                }
             }
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 420)
             .modifier(TitleBarEdge())
@@ -231,6 +236,10 @@ struct RailPane: View {
                 .buttonStyle(Springy())
                 .help(L("Add workspace"))
             }
+            Divider().frame(width: 32).padding(.vertical, 2)
+            PlaceButton(place: .home, title: L("Home"), symbol: "house", count: homeCount, dot: homeDot)
+            PlaceButton(place: .direct, title: L("DMs"), symbol: "bubble.left.and.bubble.right", count: directCount, dot: false)
+            PlaceButton(place: .activity, title: L("Activity"), symbol: "bell", count: model.activity.unread, dot: false)
             Spacer()
             if let person = model.account.person {
                 Button {
@@ -288,11 +297,64 @@ struct RailPane: View {
             }
         }
         .padding(.vertical, 12)
-        .frame(width: 64)
+        .frame(width: 68)
         .onReceive(NotificationCenter.default.publisher(for: .tourStatus)) { note in
             editingStatus = note.object as? Bool ?? false
             accountShown = note.object != nil
         }
+    }
+}
+
+extension RailPane {
+    private var channels: [RowView] { model.rows.filter { $0.kind == .channel || $0.kind == .private } }
+
+    /// Mentions in channels; without any, a dot for a channel with something new.
+    private var homeCount: UInt32 { channels.reduce(0) { $0 + $1.mentions } }
+    private var homeDot: Bool { channels.contains(where: \.isNew) }
+    private var directCount: UInt32 { model.sidebar.direct.reduce(0) { $0 + ($1.badge ?? 0) } }
+}
+
+/// Home, DMs or Activity in the rail: what the sidebar column lists, with what is new there.
+struct PlaceButton: View {
+    @Environment(AppModel.self) private var model
+    let place: Place
+    let title: String
+    let symbol: String
+    let count: UInt32
+    let dot: Bool
+
+    var body: some View {
+        let chosen = model.place == place
+        Button { model.place = place } label: {
+            VStack(spacing: 3) {
+                Image(systemName: chosen ? "\(symbol).fill" : symbol)
+                    .font(.system(size: 16, weight: .medium))
+                    .frame(width: 38, height: 32)
+                    .background(chosen ? Color.primary.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        if count > 0 {
+                            Badge(count: count).offset(x: 7, y: -5).transition(Motion.pop(0.4))
+                        } else if dot {
+                            Circle().fill(Color.red).frame(width: 8, height: 8)
+                                .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
+                                .offset(x: 2, y: -1)
+                                .transition(Motion.pop(0.4))
+                        }
+                    }
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(width: 64)
+            .foregroundStyle(chosen ? .primary : .secondary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Springy())
+        .help(title)
+        .accessibilityLabel(count > 0 ? "\(title), \(count)" : title)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .animation(Motion.spring(response: 0.3, damping: 0.6), value: count > 0 || dot)
     }
 }
 
@@ -425,13 +487,7 @@ struct SidebarPane: View {
             set: { id in if let id, id != model.selection { model.select(id) } }
         )
         VStack(alignment: .leading, spacing: 0) {
-            Text(model.sidebar.workspace)
-                .font(.system(size: 15, weight: .bold))
-                .lineLimit(1)
-                .padding(.horizontal, 18)
-                .padding(.top, 6)
-                .padding(.bottom, 4)
-                .contentTransition(.opacity)
+            ColumnTitle(title: model.sidebar.workspace)
             List(selection: selection) {
                 ForEach(model.sidebar.sections, id: \.id) { section in
                     let isFolded = folded.contains(section.id)
@@ -492,6 +548,210 @@ struct SidebarPane: View {
         }
         .navigationTitle(model.sidebar.workspace)
         .animation(.snappy(duration: 0.2), value: model.sidebar.sections)
+    }
+}
+
+/// The title over the sidebar column, with what acts on its list at the right.
+struct ColumnTitle<Accessory: View>: View {
+    let title: String
+    @ViewBuilder var accessory: Accessory
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 15, weight: .bold))
+                .lineLimit(1)
+                .contentTransition(.opacity)
+            Spacer(minLength: 4)
+            accessory
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 12)
+        .padding(.top, 14)
+        .padding(.bottom, 8)
+    }
+}
+
+extension ColumnTitle where Accessory == EmptyView {
+    init(title: String) {
+        self.init(title: title) { EmptyView() }
+    }
+}
+
+/// Slack's DMs: every direct message and group, the newest first, with when it last moved.
+struct DirectPane: View {
+    @Environment(AppModel.self) private var model
+    @Binding var sheet: Sheet?
+
+    var body: some View {
+        let selection = Binding<String?>(
+            get: { model.selection },
+            set: { id in if let id, id != model.selection { model.select(id) } }
+        )
+        VStack(alignment: .leading, spacing: 0) {
+            ColumnTitle(title: L("Direct messages")) {
+                Button { sheet = .newDirect } label: { Image(systemName: "square.and.pencil") }
+                    .buttonStyle(.borderless)
+                    .help(L("New direct message"))
+                    .accessibilityLabel(L("New direct message"))
+            }
+            List(selection: selection) {
+                ForEach(model.sidebar.direct, id: \.id) { row in
+                    DirectRow(row: row).tag(row.id)
+                }
+            }
+            .listStyle(.sidebar)
+            .overlay {
+                if !model.sidebar.loaded {
+                    ProgressView().controlSize(.small)
+                } else if model.sidebar.direct.isEmpty {
+                    ContentUnavailableView {
+                        Label(L("No direct messages yet"), systemImage: "bubble.left.and.bubble.right")
+                    } description: {
+                        Text(L("Write to someone in your workspace."))
+                    } actions: {
+                        Button(L("New direct message")) { sheet = .newDirect }
+                    }
+                }
+            }
+        }
+        .navigationTitle(model.sidebar.workspace)
+    }
+}
+
+struct DirectRow: View {
+    @Environment(AppModel.self) private var model
+    let row: RowView
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Group {
+                if let person = row.person {
+                    Avatar(person: person, size: 28)
+                } else {
+                    Image(systemName: "person.2").font(.system(size: 14)).foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.title)
+                    .fontWeight(row.isNew ? .semibold : .regular)
+                    .foregroundStyle(row.muted ? .secondary : .primary)
+                    .lineLimit(1)
+                if !row.when.isEmpty {
+                    Text(row.when).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 4)
+            if row.huddle {
+                Image(systemName: "headphones")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.green)
+                    .help(L("Huddle going on"))
+                    .accessibilityLabel(L("Huddle going on"))
+            }
+            if let count = row.badge {
+                Badge(count: count).transition(Motion.pop(0.4))
+            }
+        }
+        .padding(.vertical, 2)
+        .contextMenu {
+            Button(row.starred ? L("Unstar") : L("Star")) { model.engine.star(channel: row.id, starred: !row.starred) }
+            Button(row.muted ? L("Unmute") : L("Mute")) { model.engine.mute(channel: row.id, muted: !row.muted) }
+        }
+    }
+}
+
+/// Slack's Activity: the person's notifications here, the newest first; a click opens what one
+/// is about and marks it read.
+struct ActivityPane: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage("activityUnreadOnly") private var unreadOnly = false
+
+    var body: some View {
+        let items = model.activity.items.filter { !unreadOnly || $0.unread }
+        VStack(alignment: .leading, spacing: 0) {
+            ColumnTitle(title: L("Activity")) {
+                Button { model.engine.readAllNotices() } label: { Image(systemName: "checkmark.circle") }
+                    .buttonStyle(.borderless)
+                    .help(L("Mark all as read"))
+                    .accessibilityLabel(L("Mark all as read"))
+                    .disabled(model.activity.unread == 0)
+            }
+            Toggle(L("Unread only"), isOn: $unreadOnly)
+                .toggleStyle(.checkbox)
+                .font(.callout)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 6)
+            List {
+                ForEach(items, id: \.id) { notice in
+                    NoticeRow(notice: notice) { model.engine.openNotice(id: notice.id) }
+                }
+            }
+            .listStyle(.sidebar)
+            .overlay {
+                if !model.activity.loaded {
+                    ProgressView().controlSize(.small)
+                } else if items.isEmpty {
+                    ContentUnavailableView(
+                        L("No activity"),
+                        systemImage: "bell",
+                        description: Text(L("Mentions, replies in your threads and direct messages show up here."))
+                    )
+                }
+            }
+        }
+        .navigationTitle(model.sidebar.workspace)
+    }
+}
+
+struct NoticeRow: View {
+    let notice: NoticeView
+    let open: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: open) {
+            HStack(alignment: .top, spacing: 10) {
+                Group {
+                    if let sender = notice.sender {
+                        Avatar(person: sender, size: 28)
+                    } else {
+                        Image(systemName: "bell").foregroundStyle(.secondary).frame(width: 28, height: 28)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(notice.when).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(notice.title)
+                        .fontWeight(notice.unread ? .semibold : .regular)
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(2)
+                    if !notice.body.isEmpty {
+                        Text(notice.body)
+                            .font(.callout)
+                            .foregroundStyle(Color.secondary)
+                            .lineLimit(2)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 5)
+            .padding(.horizontal, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(hover ? Color.primary.opacity(0.07) : notice.unread ? Color.accentColor.opacity(0.09) : .clear)
+            )
+            .overlay(alignment: .leading) {
+                if notice.unread {
+                    Circle().fill(Color.accentColor).frame(width: 6, height: 6).offset(x: -6).accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .accessibilityLabel(notice.unread ? L("Unread: %@", notice.title) : notice.title)
     }
 }
 
