@@ -760,8 +760,11 @@ OpenPages is no workflow tool and calls nothing outside itself.
   tree, with the pages the person visited last, search and the deleted
   pages. Deleted pages are searched by title and narrowed to who deleted
   them (`trashedBy`) and the space they came from; each is restored where
-  it was or, with Restore to, into another place. Pages are not deleted
-  for good: the platform keeps every page's revisions and history.
+  it was or, with Restore to, into another place. Delete forever, on one
+  page or the selected ones, erases a page with every page inside it, its
+  revisions, comments, files and history, for people with full access and
+  workspace admins. Pages left in the trash for 30 days, or the days
+  workspace admins choose, are deleted forever by themselves.
 - The app's navigation holds the page tree (`src/navigation.ts`, nested
   entries of SDK 1.55.0): Favourites, the spaces with their pages, the
   person's private pages, the pages shared with them from places they cannot
@@ -875,7 +878,9 @@ Every action is a described contract, so the assistant can do what the screens d
 | `attachAsset` | write | Keeps a picture or file placed on a page with that page. |
 | `archivePage` | write | Deletes a page with every page inside it. |
 | `restorePage` | write | Brings a deleted page back, with the pages deleted with it: where it was, or at the end of another place the person may change (`parent`). |
-| `deletedPages` | read | The deleted pages the person may read, newest first, with who deleted each, the space and page it sat in and whether they may restore it; `query`, `by` and `space` narrow it. |
+| `deletedPages` | read | The deleted pages the person may read, newest first, with who deleted each, the space and page it sat in and whether they may restore it or delete it forever; `query`, `by` and `space` narrow it. Also how many days pages stay in the trash. |
+| `deleteForever` | write | Erases pages in the trash for good with every page inside them; people with full access and workspace admins only. |
+| `setTrashDays` | write | Workspace admins set how many days deleted pages stay in the trash. |
 | `renamePage` | write | Gives a page or space another title; the slug stays. |
 | `enter` | write | Makes the person's private space on first use and names the space of the workspace. |
 | `tree` | read | The spaces and pages the person may read, each with the place it sits in. |

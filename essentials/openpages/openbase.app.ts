@@ -109,6 +109,7 @@ export const pages = defineCollection({
     stopInherit: 'restricted',
   },
   unique: [['slug'], ['defaultSpace']],
+  trash: {},
   fields: {
     title: f.string({ required: true, maxLength: 300, search: 'semantic', label: 'Title' }),
     slug: f.string({ required: true, maxLength: 80, label: 'Slug', description: 'Lowercase letters, digits and hyphens; how other pages link here as [[slug]].' }),
@@ -256,7 +257,7 @@ export const reactions = defineCollection({
 export const favorites = defineCollection({
   label: 'Favourites',
   classification: 'internal',
-  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
   unique: [['person', 'page']],
   fields: {
     page: f.ref('pages', { required: true, label: 'Page' }),
@@ -269,7 +270,7 @@ export const favorites = defineCollection({
 export const visits = defineCollection({
   label: 'Recent pages',
   classification: 'internal',
-  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
   unique: [['person', 'page']],
   fields: {
     page: f.ref('pages', { required: true, label: 'Page' }),
@@ -753,6 +754,7 @@ export const settings = defineCollection({
   fields: {
     membersPublish: f.boolean({ label: 'Members publish to the web', description: 'Whether members may publish pages to the web; on when not set.' }),
     viewHistory: f.boolean({ label: 'View history', description: 'Whether the app keeps who viewed pages, for people who may change them; on when not set.' }),
+    trashDays: f.number({ integer: true, min: 1, max: 3650, label: 'Days in the trash', description: 'How long a deleted page stays in the trash before it is deleted for good; 30 when not set. Pages deleted before a change keep their date.' }),
   },
 })
 
@@ -761,7 +763,7 @@ export const pageViews = defineCollection({
   label: 'Page views',
   classification: 'internal',
   writes: 'actions',
-  access: { owner: 'person', read: ['owner', 'writers:page'], write: ['owner'] },
+  access: { owner: 'person', read: ['owner', 'writers:page', 'app'], write: ['owner', 'app'] },
   unique: [['page', 'person', 'day']],
   fields: {
     page: f.ref('pages', { required: true, label: 'Page' }),

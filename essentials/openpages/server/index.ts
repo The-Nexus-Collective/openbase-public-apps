@@ -34,7 +34,7 @@ import { autoFollow, changedBy, following, isPerson, setFollow, tellCommentFollo
 import { duplicatePage, favoritesOf, isFavorite, pageFromTemplate, recentOf, setFavorite, setLook, setOptions, visit } from './look'
 import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, templateById, templatesOf, variablesFor } from './templates'
 import { syncedOf } from './synced'
-import { dropReminders, remind, remindersOf, setReminder, syncReminders } from './reminders'
+import { remind, remindersOf, setReminder, syncReminders } from './reminders'
 import { exportTree } from './exporting'
 import { pdfFiles, pdfRendered, pdfState, startPdf } from './pdf'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
@@ -51,7 +51,7 @@ import { AI_MODES, writeWithAi } from './ai'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
 import { enter, importFile, movePage, newPage, newSpace, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
-import { deletedPages } from './trash'
+import { deleteForever, deletedPages, emptyTrash, erasing, setTrashDays } from './trash'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
 
@@ -311,6 +311,28 @@ const deletedPagesAction = defineAction(
     input: { query: f.string({ maxLength: 200 }), by: f.person(), space: f.ref('pages') },
   },
   async (input, ctx) => deletedPages(ctx, { query: input.query ?? null, by: input.by ?? null, space: input.space ?? null }),
+)
+
+const deleteForeverAction = defineAction(
+  app,
+  {
+    description:
+      'Deletes pages in the trash for good, each with every page inside it, their versions, comments, files and everything kept about them. It cannot be undone. Only people with full access to a page and workspace admins may; `ids` are pages deleted on their own, as the trash lists them.',
+    title: 'Delete forever',
+    effect: 'write',
+    input: { ids: f.json<string[]>({ required: true, description: 'The pages in the trash, at most 200' }) },
+  },
+  async (input, ctx) => deleteForever(ctx, Array.isArray(input.ids) ? input.ids.filter((id): id is string => typeof id === 'string') : []),
+)
+
+const setTrashDaysAction = defineAction(
+  app,
+  {
+    description: 'Sets how many days deleted pages stay in the trash before they are deleted for good, for the whole workspace. Workspace admins only. Pages already in the trash keep the date they had.',
+    effect: 'write',
+    input: { days: f.number({ required: true, integer: true, min: 1, max: 3650 }) },
+  },
+  async (input, ctx) => setTrashDays(ctx, input.days),
 )
 
 const renamePageAction = defineAction(
@@ -1831,11 +1853,12 @@ const sealPublishedTrigger = defineTrigger(
 
 const dropPublishedTrigger = defineTrigger(
   app,
-  { on: { timer: true }, as: 'app', description: 'Deletes the pages taken off the web' },
+  { on: { timer: true }, as: 'app', description: 'Deletes the pages taken off the web; and deletes a page for good once it has been in the trash for the days the workspace keeps deleted pages, or tries again an erase that stopped' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const group = (event.data as { group?: unknown } | null)?.group
-    if (typeof group === 'string') await dropPublished(ctx, group)
+    const data = (event.data ?? {}) as { group?: unknown; trash?: unknown }
+    if (typeof data.group === 'string') await dropPublished(ctx, data.group)
+    if (data.trash && typeof data.trash === 'object') await emptyTrash(ctx, data.trash as Record<string, unknown>)
   },
 )
 
@@ -1925,9 +1948,9 @@ const extractContent = defineTrigger(
 
 const pageDeleted = defineTrigger(
   app,
-  { on: { collection: 'pages', event: 'deleted' }, as: 'app', description: 'Drops the reminders on a page deleted for good' },
+  { on: { collection: 'pages', event: 'deleted' }, as: 'app', description: 'Erases a page deleted for good with the pages inside it: their reminders, favourites, visits, follows and exports, then the pages with their versions, comments and files' },
   async (event, ctx) => {
-    if (event.kind === 'record') await dropReminders(ctx, event.recordId)
+    if (event.kind === 'record') await erasing(ctx, event.recordId)
   },
 )
 
@@ -2045,6 +2068,8 @@ export default createWorker(app, {
     archivePage: archivePageAction,
     restorePage: restorePageAction,
     deletedPages: deletedPagesAction,
+    deleteForever: deleteForeverAction,
+    setTrashDays: setTrashDaysAction,
     renamePage: renamePageAction,
     enter: enterAction,
     tree: treeAction,

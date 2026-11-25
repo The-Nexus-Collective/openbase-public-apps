@@ -109,7 +109,7 @@ async function inheritedOf(ctx: Ctx, r: PageRecord): Promise<Inherited | null> {
 }
 
 /** Full access, as in Notion: whoever may change the page and is named for full access on it or on a place above it. */
-async function fullAccess(ctx: Ctx, r: PageRecord): Promise<boolean> {
+export async function fullAccess(ctx: Ctx, r: PageRecord): Promise<boolean> {
   const col = ctx.db.collection('pages')
   if (!(await col.can(r.id)).write) return false
   const me = await ctx.access.me()

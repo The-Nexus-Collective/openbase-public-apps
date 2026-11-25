@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAction, usePeople, useReadAction, useSearch } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Menu, notify, Page, Section, Select, Stack, TextField, Tree, useNavigate, type TreeNode } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Menu, notify, Page, Section, Select, SelectionBar, Stack, Text, TextField, Tree, useNavigate, type TreeNode } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { DeletedResult, PagesResult, TreeResult } from '../../server/index'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
@@ -16,6 +16,7 @@ const WATCHED = ['pages'] as const
 const SHARED = 'shared-with-me'
 const ALL = 'all'
 const RECENT_SHOWN = 5
+const TRASH_DAYS = [7, 14, 30, 60, 90, 180, 365]
 type Restoring = { id: string; to: string | null }
 
 function treeItems(data: TreeResult, t: Strings): { items: TreeNode[]; open: string[] } {
@@ -66,6 +67,9 @@ function Pages({ start }: { start: View }) {
   const [trashBy, setTrashBy] = useState(ALL)
   const [trashSpace, setTrashSpace] = useState(ALL)
   const [restoring, setRestoring] = useState<Restoring | null>(null)
+  const [chosen, setChosen] = useState<string[]>([])
+  const erase = useAction(app, 'deleteForever')
+  const keep = useAction(app, 'setTrashDays')
   const people = usePeople(app)
   const recent = useReadAction<PagesResult>(app, 'recent', {}, { collections: ['visits', 'pages'] })
   const deleted = useReadAction<DeletedResult>(
@@ -87,6 +91,14 @@ function Pages({ start }: { start: View }) {
   const home = data?.company ?? data?.own ?? null
   const trash = deleted.data
   const filtering = trashQuery.trim() !== '' || trashBy !== ALL || trashSpace !== ALL
+  const picked = chosen.filter((id) => trash?.pages.some((p) => p.id === id && p.erasable))
+  const eraseForever = (ids: string[], title: string | null) =>
+    confirm({
+      text: title ? fill(t.deleteForeverConfirm, { title }) : fill(t.deleteForeverSome, { count: ids.length }),
+      confirm: t.deleteForever,
+      danger: true,
+      run: () => run(() => erase.run({ ids }), t.deletedForever).then(() => setChosen((c) => c.filter((id) => !ids.includes(id)))),
+    })
 
   const run = async (call: () => Promise<unknown>, done?: string) => {
     try {
@@ -140,6 +152,18 @@ function Pages({ start }: { start: View }) {
       <QuickFind />
       {view === 'trash' ? (
         <>
+          {trash ? <Banner tone="info">{fill(t.trashRetention, { days: trash.days })}</Banner> : null}
+          {trash?.admin ? (
+            <>
+              <Select
+                label={t.trashDays}
+                value={String(trash.days)}
+                options={[...new Set([...TRASH_DAYS, trash.days])].sort((a, b) => a - b).map((d) => ({ value: String(d), label: fill(t.daysCount, { days: d }) }))}
+                onChange={(v) => void run(() => keep.run({ days: Number(v) }).then(() => deleted.refresh()))}
+              />
+              <Text tone="muted">{t.trashDaysHint}</Text>
+            </>
+          ) : null}
           {trash?.total ? (
             <>
               <TextField label={t.searchDeleted} value={trashQuery} onChange={setTrashQuery} placeholder={t.searchDeleted} />
@@ -162,15 +186,27 @@ function Pages({ start }: { start: View }) {
                   meta={date(p.trashedAt)}
                   quiet
                   onPress={() => navigate(`/pages/${p.id}`)}
-                  menu={p.restorable ? [{ id: 'restore', label: t.restore, icon: 'restore' }, ...(p.kind === 'space' ? [] : [{ id: 'restoreTo', label: t.restoreTo, icon: 'arrow-right' }])] : []}
+                  selectable={p.erasable}
+                  checked={chosen.includes(p.id)}
+                  onCheckChange={(on) => setChosen((c) => (on ? [...c, p.id] : c.filter((id) => id !== p.id)))}
+                  menu={[
+                    ...(p.restorable ? [{ id: 'restore', label: t.restore, icon: 'restore' as const }, ...(p.kind === 'space' ? [] : [{ id: 'restoreTo', label: t.restoreTo, icon: 'arrow-right' as const }])] : []),
+                    ...(p.erasable ? [{ id: 'erase', label: t.deleteForever, icon: 'trash' as const, tone: 'danger' as const }] : []),
+                  ]}
                   onMenuSelect={(choice) => {
                     if (choice === 'restore') void run(() => restore.run({ id: p.id }), t.restored)
                     if (choice === 'restoreTo') setRestoring({ id: p.id, to: null })
+                    if (choice === 'erase') eraseForever([p.id], p.title)
                   }}
                 />
               ))}
             </List>
           )}
+          {picked.length ? (
+            <SelectionBar count={picked.length} label={fill(t.selectedPages, { count: picked.length })} onClear={() => setChosen([])}>
+              <Button variant="danger" size="sm" icon="trash" label={t.deleteForever} onPress={() => eraseForever(picked, null)} />
+            </SelectionBar>
+          ) : null}
         </>
       ) : (
         <>

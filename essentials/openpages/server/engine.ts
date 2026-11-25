@@ -283,6 +283,8 @@ export async function privateSpace(ctx: Ctx): Promise<PageState> {
 }
 
 const TRASH_MAX = 300
+export const TRASH_DAYS = 30
+const DAY_MS = 86_400_000
 const MOVE_MAX = 500
 const STEP_MS = 40_000
 const STEP_WRITES = 150
@@ -386,9 +388,17 @@ export async function trashPage(ctx: Ctx, page: PageState, revision: RevisionArg
   if (page.kind === 'space' && (page.defaultSpace || page.privateOf.length > 0)) throw refused('space_kept', 'This space cannot be deleted')
   await requireChange(ctx, page)
   await below(ctx, page.id, TRASH_MAX)
-  const done = await commit(ctx, page, { status: 'archived', trashRoot: page.id, trashedAt: new Date().toISOString(), trashedBy: editorOf(ctx) }, revision)
+  const trashedAt = new Date().toISOString()
+  const done = await commit(ctx, page, { status: 'archived', trashRoot: page.id, trashedAt, trashedBy: editorOf(ctx) }, revision)
   await cascade(ctx, { op: 'trash', root: page.id, page: page.id, revision: { ...revision, changeSummary: `Deleted with "${page.title}"`.slice(0, 500) } })
+  const days = await trashDays(ctx)
+  await ctx.timers.set({ trigger: 'dropPublished', key: `emptyTrash:${page.id}`, at: new Date(Date.parse(trashedAt) + days * DAY_MS), data: { trash: { page: page.id, trashedAt } } })
   return done
+}
+
+export async function trashDays(ctx: Ctx): Promise<number> {
+  const [s] = await ctx.db.collection('settings').list({ limit: 1 })
+  return s?.trashDays ?? TRASH_DAYS
 }
 
 export async function restorePage(ctx: Ctx, page: PageState, revision: RevisionArgs, place: { parent: string; position: number } | null = null): Promise<PageState> {
