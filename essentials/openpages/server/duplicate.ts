@@ -98,7 +98,7 @@ export async function duplicateDatabase(ctx: Ctx, input: { id: string; title: st
   }
   if (!shown.length) await ctx.db.collection('views').insert({ database: made.id, name: 'Table', type: 'table', position: 1 })
   if (input.automations) {
-    for (const a of await ctx.db.collection('automations').list({ where: { database: page.id, holder: null }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 50 })) {
+    for (const a of await ctx.db.collection('automations').list({ where: { database: page.id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 50 })) {
       if (!a.rule) continue
       const steps = a.rule.steps.map((s) => (s.kind === 'addRow' && s.database === page.id ? { ...s, database: made.id } : s))
       await saveAutomation(ctx, { database: made.id, name: a.name, trigger: a.rule.trigger, conditions: a.rule.conditions, steps, zone: a.zone ?? null, on: a.on ?? false }).catch(() => null)

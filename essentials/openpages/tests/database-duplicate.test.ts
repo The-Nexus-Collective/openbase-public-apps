@@ -82,7 +82,7 @@ describe('duplicating a database', () => {
     await employee.action('setDefaultTemplate', { database: db, template: ship })
     const board = await employee.action<{ id: string }>('createView', { database: db, name: 'Open work', type: 'table', filters: [{ property: stage.id, op: 'is', value: [option(stage, 'Open')] }], openIn: 'center' })
     await employee.action('createView', { database: db, name: 'Ask', type: 'form' })
-    await employee.action('saveAutomation', { database: db, name: 'Close', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: hours, mode: 'set', value: 1 }] }] })
+    await employee.action('saveAutomation', { database: db, name: 'Close', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: hours, mode: 'set', value: 1 }] }], on: false })
     for (let i = 0; i < 12; i++) await employee.action('addRow', { database: db, title: `Extra ${i}`, blank: true })
 
     const made = await employee.action<{ id: string; copying: boolean }>('duplicateDatabase', { id: db, title: 'Work (copy)' })

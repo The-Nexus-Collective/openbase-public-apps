@@ -759,7 +759,7 @@ export const linkShares = defineCollection({
   label: 'Share links made',
   classification: 'internal',
   writes: 'actions',
-  access: { read: ['admin', 'app'], write: ['app'] },
+  access: { read: ['admin', 'app'], write: ['app'], inherit: ['page'] },
   unique: [['link']],
   fields: {
     page: f.ref('pages', { required: true, label: 'Page' }),
