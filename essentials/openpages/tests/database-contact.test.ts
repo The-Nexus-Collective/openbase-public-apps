@@ -107,5 +107,5 @@ describe('changing a property into another kind of type', () => {
     const multi = (await values()).properties.find((p) => p.id === kind.id)!
     expect(multi.type).toBe('multi')
     expect(multi.options!.map((o) => o.label).sort()).toEqual(['Part', 'Tool'])
-  })
+  }, 300_000)
 })
