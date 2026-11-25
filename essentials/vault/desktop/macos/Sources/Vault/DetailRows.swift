@@ -103,3 +103,34 @@ func groupedCode(_ code: String) -> String {
     let half = code.count / 2
     return "\(code.prefix(half)) \(code.dropFirst(half))"
 }
+
+enum IsoDay {
+    private static let parser: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .gmt
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    static func date(_ value: String) -> Date? {
+        fieldWarning(kind: "date", value: value) == nil ? parser.date(from: value.trimmingCharacters(in: .whitespaces)) : nil
+    }
+
+    static func text(_ date: Date) -> String {
+        parser.string(from: date)
+    }
+
+    static func shown(_ value: String) -> String {
+        guard let date = date(value) else { return value }
+        var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
+        style.timeZone = .gmt
+        return date.formatted(style)
+    }
+}
+
+func contactLink(kind: String, value: String) -> URL? {
+    let text = value.trimmingCharacters(in: .whitespaces)
+    guard ["email", "phone"].contains(kind), !text.isEmpty, fieldWarning(kind: kind, value: text) == nil else { return nil }
+    return kind == "email" ? URL(string: "mailto:\(text)") : URL(string: "tel:\(text.filter { $0.isASCII && ($0.isNumber || $0 == "+") })")
+}

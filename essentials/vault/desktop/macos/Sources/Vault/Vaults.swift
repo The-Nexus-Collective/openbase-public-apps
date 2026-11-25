@@ -266,7 +266,7 @@ struct ItemDetail: View {
                 Section(section.title) {
                     ForEach(section.fields, id: \.index) { field in
                         let label = field.brand.map { "\(field.label) · \($0)" } ?? field.label
-                        let shown = field.value.map { fieldDisplay(kind: field.kind, value: $0) }
+                        let shown = field.value.map { field.kind == "date" ? IsoDay.shown($0) : fieldDisplay(kind: field.kind, value: $0) }
                         let at = Field.concealed(section: section.index, field: field.index)
                         if field.kind == "otp" {
                             if let otp = field.oneTime {
@@ -293,6 +293,9 @@ struct ItemDetail: View {
                             } actions: {
                                 if field.kind == "url", let url = URL(string: field.value ?? ""), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
                                     IconButton(symbol: "arrow.up.forward.square", label: "Open \(label)") { NSWorkspace.shared.open(url) }
+                                }
+                                if let url = contactLink(kind: field.kind, value: field.value ?? "") {
+                                    IconButton(symbol: field.kind == "email" ? "envelope" : "phone", label: field.kind == "email" ? "Email \(label)" : "Call \(label)") { NSWorkspace.shared.open(url) }
                                 }
                             }
                         }

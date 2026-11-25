@@ -54,8 +54,8 @@
         { "id": "credential", "label": "Credential", "kind": "password" },
         { "id": "type", "label": "Type", "kind": "menu", "options": ["Bearer", "JWT", "Other"] },
         { "id": "filename", "label": "Filename" },
-        { "id": "validFrom", "label": "Valid from" },
-        { "id": "expires", "label": "Expires" },
+        { "id": "validFrom", "label": "Valid from", "kind": "date" },
+        { "id": "expires", "label": "Expires", "kind": "date" },
         { "id": "hostname", "label": "Hostname" }
       ] }
     ] },
@@ -71,11 +71,95 @@
         { "id": "disk_password", "label": "Attached storage password", "kind": "password" }
       ] }
     ] },
-    { "name": "SSH Key", "label": "SSH Key", "kind": "note", "symbol": "terminal", "icon": "unlock", "creatable": false },
-    { "name": "Bank Account", "label": "Bank Account", "kind": "note", "symbol": "building.columns", "icon": "building", "creatable": false },
-    { "name": "Database", "label": "Database", "kind": "note", "symbol": "cylinder.split.1x2", "icon": "layers", "creatable": false },
-    { "name": "Identity", "label": "Identity", "kind": "note", "symbol": "person.text.rectangle", "icon": "user", "creatable": false },
-    { "name": "Email Account", "label": "Email Account", "kind": "note", "symbol": "envelope", "icon": "mail", "creatable": false },
+    { "name": "SSH Key", "label": "SSH Key", "kind": "note", "symbol": "terminal", "icon": "unlock", "creatable": true, "primary": "public_key", "summary": ["key_type"], "sections": [
+      { "name": "", "title": "", "fields": [
+        { "id": "private_key", "label": "Private key", "kind": "multiline", "concealed": true },
+        { "id": "public_key", "label": "Public key", "kind": "multiline" },
+        { "id": "fingerprint", "label": "Fingerprint" },
+        { "id": "key_type", "label": "Key type" }
+      ] }
+    ] },
+    { "name": "Bank Account", "label": "Bank Account", "kind": "note", "symbol": "building.columns", "icon": "building", "creatable": true, "primary": "iban", "summary": ["bankName", "owner"], "sections": [
+      { "name": "", "title": "", "fields": [
+        { "id": "bankName", "label": "Bank name" },
+        { "id": "owner", "label": "Name on account" },
+        { "id": "accountType", "key": "type", "label": "Type", "kind": "menu", "options": ["Checking", "Savings", "Line of credit", "ATM", "Money market", "Other"] },
+        { "id": "routingNo", "label": "Routing number" },
+        { "id": "accountNo", "label": "Account number" },
+        { "id": "swift", "label": "SWIFT" },
+        { "id": "iban", "label": "IBAN", "kind": "iban" },
+        { "id": "telephonePin", "key": "pin", "label": "PIN", "kind": "pin" }
+      ] },
+      { "name": "branchInfo", "title": "Branch information", "fields": [
+        { "id": "branchPhone", "key": "phone", "label": "Phone", "kind": "phone" },
+        { "id": "branchAddress", "key": "address", "label": "Address" }
+      ] }
+    ] },
+    { "name": "Database", "label": "Database", "kind": "note", "symbol": "cylinder.split.1x2", "icon": "layers", "creatable": true, "primary": "password", "summary": ["hostname", "database", "username"], "sections": [
+      { "name": "", "title": "", "fields": [
+        { "id": "database_type", "key": "type", "label": "Type", "kind": "menu", "options": ["DB2", "FileMaker", "Microsoft Access", "Microsoft SQL Server", "MySQL", "Oracle", "PostgreSQL", "SQLite", "Other"] },
+        { "id": "hostname", "key": "serverHost", "label": "Server" },
+        { "id": "port", "label": "Port" },
+        { "id": "database", "label": "Database" },
+        { "id": "username", "label": "Username" },
+        { "id": "password", "label": "Password", "kind": "password" },
+        { "id": "sid", "label": "SID" },
+        { "id": "alias", "label": "Alias" },
+        { "id": "options", "label": "Connection options" }
+      ] }
+    ] },
+    { "name": "Identity", "label": "Identity", "kind": "note", "symbol": "person.text.rectangle", "icon": "user", "creatable": true, "summary": ["email", "company"], "sections": [
+      { "name": "", "title": "", "fields": [
+        { "id": "firstname", "label": "First name" },
+        { "id": "initial", "label": "Initial" },
+        { "id": "lastname", "label": "Last name" },
+        { "id": "sex", "label": "Sex" },
+        { "id": "birthdate", "label": "Birth date", "kind": "date" },
+        { "id": "occupation", "label": "Occupation" },
+        { "id": "company", "label": "Company" },
+        { "id": "department", "label": "Department" },
+        { "id": "jobtitle", "label": "Job title" }
+      ] },
+      { "name": "address", "title": "Address", "fields": [
+        { "id": "address", "label": "Address" },
+        { "id": "defphone", "label": "Default phone", "kind": "phone" },
+        { "id": "homephone", "label": "Home", "kind": "phone" },
+        { "id": "cellphone", "label": "Mobile", "kind": "phone" },
+        { "id": "busphone", "label": "Business", "kind": "phone" }
+      ] },
+      { "name": "internet", "title": "Internet details", "fields": [
+        { "id": "username", "label": "Username" },
+        { "id": "reminderq", "label": "Reminder question" },
+        { "id": "remindera", "label": "Reminder answer" },
+        { "id": "email", "label": "Email", "kind": "email" },
+        { "id": "website", "label": "Website", "kind": "url" }
+      ] }
+    ] },
+    { "name": "Email Account", "label": "Email Account", "kind": "note", "symbol": "envelope", "icon": "mail", "creatable": true, "primary": "pop_password", "summary": ["pop_username", "pop_server"], "sections": [
+      { "name": "", "title": "", "fields": [
+        { "id": "pop_type", "key": "type", "label": "Type", "kind": "menu", "options": ["IMAP", "POP3"] },
+        { "id": "pop_username", "key": "username", "label": "Username" },
+        { "id": "pop_server", "key": "serverHost", "label": "Server" },
+        { "id": "pop_port", "key": "portNumber", "label": "Port number" },
+        { "id": "pop_password", "key": "password", "label": "Password", "kind": "password" },
+        { "id": "pop_security", "key": "security", "label": "Security", "kind": "menu", "options": ["None", "SSL", "TLS"] },
+        { "id": "pop_authentication", "key": "authMethod", "label": "Auth method", "kind": "menu", "options": ["Password", "MD5 challenge-response", "Kerberos 4", "Kerberos 5", "NTLM", "None"] }
+      ] },
+      { "name": "smtp", "title": "SMTP", "fields": [
+        { "id": "smtp_server", "label": "SMTP server" },
+        { "id": "smtp_port", "key": "portNumber", "label": "Port number" },
+        { "id": "smtp_username", "key": "username", "label": "Username" },
+        { "id": "smtp_password", "key": "password", "label": "Password", "kind": "password" },
+        { "id": "smtp_security", "key": "security", "label": "Security", "kind": "menu", "options": ["None", "SSL", "TLS"] },
+        { "id": "smtp_authentication", "key": "authMethod", "label": "Auth method", "kind": "menu", "options": ["Password", "MD5 challenge-response", "Kerberos 4", "Kerberos 5", "NTLM", "None"] }
+      ] },
+      { "name": "contactInfo", "title": "Contact information", "fields": [
+        { "id": "provider", "label": "Provider" },
+        { "id": "provider_website", "label": "Provider's website", "kind": "url" },
+        { "id": "phone_local", "key": "phoneLocal", "label": "Phone (local)", "kind": "phone" },
+        { "id": "phone_tollfree", "key": "phoneTollFree", "label": "Phone (toll free)", "kind": "phone" }
+      ] }
+    ] },
     { "name": "Software License", "label": "Software License", "kind": "note", "symbol": "app.badge.checkmark", "icon": "archive", "creatable": false },
     { "name": "Passport", "label": "Passport", "kind": "note", "symbol": "book.closed", "icon": "plane", "creatable": false },
     { "name": "Driver License", "label": "Driver License", "kind": "note", "symbol": "car", "icon": "car", "creatable": false },

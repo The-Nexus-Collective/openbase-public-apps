@@ -189,6 +189,23 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
         },
     )?;
     vaults.create(session, &personal, Contents { item_type: "Passport".into(), ..note("Passport", "Number P1234567, renew in 2031.") })?;
+    vaults.create(
+        session,
+        &personal,
+        Contents {
+            sections: vec![section(
+                "Details",
+                &[
+                    ("bank name", "Northwind", false),
+                    ("name on account", "Walker", false),
+                    ("IBAN", "DE89370400440532013000", false),
+                    ("PIN", "4711", true),
+                ],
+            )],
+            item_type: "Bank Account".into(),
+            ..note("Household Account", "")
+        },
+    )?;
     vaults.create(session, &work, Contents { tags: vec!["Work".into()], ..login("Intranet", "walker", REUSED, "http://intranet.example.com") })?;
     vaults.create(
         session,
@@ -294,7 +311,7 @@ mod tests {
 
         let all = send(Command::SelectScope(ItemScope::All));
         assert_eq!(all.selected, None);
-        assert_eq!(all.items.len(), 11);
+        assert_eq!(all.items.len(), 12);
         assert_eq!(all.items.iter().map(|r| r.vault_name.as_str()).collect::<std::collections::BTreeSet<_>>().len(), 3);
         assert_eq!(all.adds_to.as_deref(), all.vaults.first().map(|v| v.id.as_str()));
         let tags: Vec<(String, u32)> = all.tags.iter().map(|t| (t.name.clone(), t.count)).collect();
@@ -346,6 +363,7 @@ mod tests {
                 ("Login".into(), "Login".into(), 8),
                 ("Secure Note".into(), "Secure Note".into(), 1),
                 ("Wireless Router".into(), "Wi-Fi".into(), 1),
+                ("Bank Account".into(), "Bank Account".into(), 1),
                 ("Passport".into(), "Passport".into(), 1),
             ]
         );
@@ -438,7 +456,20 @@ mod tests {
         let titles: Vec<String> = shared.views().quick.items.iter().map(|r| r.title.clone()).collect();
         assert_eq!(
             titles,
-            ["Bank", "Email", "Intranet", "Issue Tracker", "Passport", "Streaming", "Cloud Console", "GitHub", "Home Router", "Recipes", "Wi-Fi"]
+            [
+                "Bank",
+                "Email",
+                "Household Account",
+                "Intranet",
+                "Issue Tracker",
+                "Passport",
+                "Streaming",
+                "Cloud Console",
+                "GitHub",
+                "Home Router",
+                "Recipes",
+                "Wi-Fi"
+            ]
         );
     }
 

@@ -276,13 +276,18 @@ private struct FieldRow: View {
     let remove: () -> Void
     @State private var shown = false
     @State private var generating = false
+    @State private var picking = false
+
+    private var day: Binding<Date> {
+        Binding(get: { IsoDay.date(value) ?? Date() }, set: { value = IsoDay.text($0) })
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let template {
                 LabeledContent(template.label) {
                     HStack(spacing: 6) {
-                        input(prompt: kind == "expiry" ? "MM/YY" : template.label)
+                        input(prompt: kind == "expiry" ? "MM/YY" : kind == "date" ? "YYYY-MM-DD" : template.label)
                         if !template.options.isEmpty {
                             Menu {
                                 ForEach(template.options, id: \.self) { option in
@@ -337,6 +342,16 @@ private struct FieldRow: View {
                             value = password
                             generating = false
                         }
+                    }
+            }
+            if kind == "date" {
+                IconButton(symbol: "calendar", label: "Choose Date") { picking = true }
+                    .popover(isPresented: $picking, arrowEdge: .bottom) {
+                        DatePicker("Date", selection: day, displayedComponents: .date)
+                            .datePickerStyle(.graphical)
+                            .labelsHidden()
+                            .environment(\.timeZone, .gmt)
+                            .padding(12)
                     }
             }
         }

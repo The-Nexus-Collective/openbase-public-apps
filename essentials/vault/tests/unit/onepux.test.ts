@@ -85,7 +85,7 @@ it('maps servers, API credentials and Wi-Fi by 1Password’s field ids, keeps ex
   expect([a!.kind, a!.type, a!.totp, a!.username, a!.password]).toEqual(['note', 'Server', 'JBSWY3DPEHPK3PXP', '', ''])
   expect(b!.sections[0]!.fields).toEqual([
     { label: 'username', value: 'bot', concealed: false, id: 'username' }, { label: 'credential', value: 'sk-1', concealed: true, kind: 'password', id: 'credential' },
-    { label: 'type', value: 'jwt', concealed: false, kind: 'menu', id: 'type' }, { label: 'expires', value: '2031-04-01', concealed: false, id: 'expires' }, { label: 'hostname', value: 'api.example', concealed: false, id: 'hostname' },
+    { label: 'type', value: 'jwt', concealed: false, kind: 'menu', id: 'type' }, { label: 'expires', value: '2031-04-01', concealed: false, kind: 'date', id: 'expires' }, { label: 'hostname', value: 'api.example', concealed: false, id: 'hostname' },
   ])
   expect(c!.sections[0]!.fields.map((f) => [f.id, f.kind, f.concealed])).toEqual([['name', undefined, false], ['network_name', undefined, false], ['wireless_security', 'menu', false], ['wireless_password', 'password', true], ['disk_password', 'password', true]])
   expect(d!.sections[0]!.fields[0]!.value).toBe('bankcard')
@@ -97,10 +97,55 @@ it('keeps identity dates, addresses, emails and SSH keys', () => {
   const [a, b] = one([identity, ssh]).vaults[0]!.items
   expect(a!.content.sections[0]!.fields).toEqual([
     { label: 'birth date', value: '2000-01-01', concealed: false },
-    { label: 'address', value: '1 Main, Town, 00-001, pl', concealed: false },
-    { label: 'email', value: 'me@x', concealed: false },
+    { label: 'address', value: '1 Main, Town, 00-001, pl', concealed: false, id: 'address' },
+    { label: 'email', value: 'me@x', concealed: false, kind: 'email', id: 'email' },
   ])
-  expect(b!.content).toMatchObject({ type: 'SSH Key', sections: [{ fields: [{ label: 'private key', value: '-----BEGIN KEY-----', concealed: true }, { label: 'public key', value: 'ssh-ed25519 AAA', concealed: false }] }] })
+  expect(b!.content).toMatchObject({ type: 'SSH Key', sections: [{ fields: [
+    { label: 'private key', value: '-----BEGIN KEY-----', concealed: true },
+    { label: 'public key', value: 'ssh-ed25519 AAA', concealed: false, kind: 'multiline', id: 'public_key' },
+    { label: 'fingerprint', value: 'SHA256:x', concealed: false, id: 'fingerprint' },
+  ] }] })
+})
+
+it('maps SSH keys, bank accounts, databases, identities and email accounts by 1Password’s field ids, with dates, IBANs, emails and phones typed', () => {
+  const real = (id: string, title: string, value: Raw) => ({ title, id, value })
+  const ssh = item('114', { title: 'Deploy key' }, { sections: [{ title: '', fields: [real('private_key', 'private key', { sshKey: { privateKey: '-----BEGIN KEY-----', metadata: { privateKey: '-----BEGIN KEY-----', publicKey: 'ssh-ed25519 AAA', fingerprint: 'SHA256:x', keyType: 'ed25519' } } })] }] })
+  const bank = item('101', { title: 'Household' }, { sections: [
+    { title: '', fields: [real('bankName', 'bank name', { string: 'Northwind' }), real('accountType', 'type', { menu: 'checking' }), real('iban', 'IBAN', { string: 'DE89370400440532013000' }), real('telephonePin', 'PIN', { concealed: '4711' })] },
+    { title: 'Branch Information', name: 'branchInfo', fields: [real('branchPhone', 'phone', { phone: '+49 30 1234' }), real('branchAddress', 'address', { string: 'Main St 1' })] },
+  ] })
+  const database = item('102', { title: 'Orders' }, { sections: [{ title: '', fields: [real('database_type', 'type', { menu: 'postgresql' }), real('hostname', 'server', { string: 'db.internal' }), real('port', 'port', { string: '5432' }), real('password', 'password', { concealed: 'pw' })] }] })
+  const identity = item('004', { title: 'Me' }, { sections: [
+    { title: 'Identification', name: 'name', fields: [real('firstname', 'first name', { string: 'Ada' }), real('birthdate', 'birth date', { date: 946684800 })] },
+    { title: 'Address', name: 'address', fields: [real('address', 'address', { address: { street: '1 Main', city: 'Town', zip: '00-001', country: 'pl', state: '' } }), real('cellphone', 'mobile', { phone: '+48 600 100 200' })] },
+    { title: 'Internet Details', name: 'internet', fields: [real('email', 'email', { email: { email_address: 'ada@example.com', provider: null } })] },
+  ] })
+  const mail = item('111', { title: 'Mail' }, { sections: [
+    { title: '', fields: [real('pop_type', 'type', { menu: 'imap' }), real('pop_username', 'username', { string: 'walker' }), real('pop_server', 'server', { string: 'imap.example.com' }), real('pop_password', 'password', { concealed: 'pw' })] },
+    { title: 'SMTP', name: 'SMTP', fields: [real('smtp_server', 'SMTP server', { string: 'smtp.example.com' }), real('smtp_password', 'password', { concealed: 'pw2' })] },
+    { title: 'Contact Information', name: 'Contact Information', fields: [real('provider_website', 'provider\'s website', { string: 'https://mail.example.com' }), real('phone_local', 'phone (local)', { string: '123 456' })] },
+  ] })
+  const [a, b, c, d, e] = one([ssh, bank, database, identity, mail]).vaults[0]!.items.map((i) => i.content)
+  const ids = (content: typeof a) => content!.sections.map((section) => section.fields.map((f) => [f.id, f.kind, f.concealed]))
+  expect(a!.sections[0]!.fields).toEqual([
+    { label: 'private key', value: '-----BEGIN KEY-----', concealed: true, kind: 'multiline', id: 'private_key' },
+    { label: 'public key', value: 'ssh-ed25519 AAA', concealed: false, kind: 'multiline', id: 'public_key' },
+    { label: 'fingerprint', value: 'SHA256:x', concealed: false, id: 'fingerprint' },
+    { label: 'key type', value: 'ed25519', concealed: false, id: 'key_type' },
+  ])
+  expect(ids(b)).toEqual([[['bankName', undefined, false], ['accountType', 'menu', false], ['iban', 'iban', false], ['telephonePin', 'pin', true]], [['branchPhone', 'phone', false], ['branchAddress', undefined, false]]])
+  expect(ids(c)).toEqual([[['database_type', 'menu', false], ['hostname', undefined, false], ['port', undefined, false], ['password', 'password', true]]])
+  expect(d!.sections.map((section) => section.fields.map((f) => [f.id, f.kind, f.value]))).toEqual([
+    [['firstname', undefined, 'Ada'], ['birthdate', 'date', '2000-01-01']],
+    [['address', undefined, '1 Main, Town, 00-001, pl'], ['cellphone', 'phone', '+48 600 100 200']],
+    [['email', 'email', 'ada@example.com']],
+  ])
+  expect(ids(e)).toEqual([
+    [['pop_type', 'menu', false], ['pop_username', undefined, false], ['pop_server', undefined, false], ['pop_password', 'password', true]],
+    [['smtp_server', undefined, false], ['smtp_password', 'password', true]],
+    [['provider_website', 'url', false], ['phone_local', 'phone', false]],
+  ])
+  expect([a, b, c, d, e].map((content) => [content!.kind, content!.type])).toEqual([['note', 'SSH Key'], ['note', 'Bank Account'], ['note', 'Database'], ['note', 'Identity'], ['note', 'Email Account']])
 })
 
 it('skips archived items unless asked, documents always, and reports why', () => {
@@ -187,6 +232,11 @@ function sampleExport(): Uint8Array {
     at('110', { title: 'Database server' }, { sections: [{ title: '', fields: [{ title: 'URL', id: 'url', value: { string: 'https://db.example' } }, { title: 'username', id: 'username', value: { string: 'root' } }, { title: 'password', id: 'password', value: { concealed: 'pw' } }] }, { title: 'Admin Console', name: 'admin_console', fields: [{ title: 'console password', id: 'admin_console_password', value: { concealed: 'cpw' } }] }] }),
     at('112', { title: 'Deploy token' }, { sections: [{ title: '', fields: [{ title: 'credential', id: 'credential', value: { concealed: 'sk-1' } }, { title: 'type', id: 'type', value: { menu: 'jwt' } }, { title: 'expires', id: 'expires', value: { date: 1932811260 } }, { title: 'hostname', id: 'hostname', value: { string: 'api.example' } }] }] }),
     at('109', { title: 'Office Wi-Fi' }, { sections: [{ title: '', fields: [{ title: 'network name', id: 'network_name', value: { string: 'Office' } }, { title: 'wireless security', id: 'wireless_security', value: { menu: 'WPA' } }, { title: 'wireless network password', id: 'wireless_password', value: { concealed: 'w1f1' } }] }] }),
+    at('101', { title: 'Household account' }, { sections: [{ title: '', fields: [{ title: 'bank name', id: 'bankName', value: { string: 'Northwind' } }, { title: 'IBAN', id: 'iban', value: { string: 'DE89370400440532013000' } }, { title: 'PIN', id: 'telephonePin', value: { concealed: '4711' } }] }, { title: 'Branch Information', name: 'branchInfo', fields: [{ title: 'phone', id: 'branchPhone', value: { phone: '+49 30 1234' } }] }] }),
+    at('102', { title: 'Orders database' }, { sections: [{ title: '', fields: [{ title: 'type', id: 'database_type', value: { menu: 'postgresql' } }, { title: 'server', id: 'hostname', value: { string: 'db.internal' } }, { title: 'password', id: 'password', value: { concealed: 'pw' } }] }] }),
+    at('111', { title: 'Mail account' }, { sections: [{ title: '', fields: [{ title: 'username', id: 'pop_username', value: { string: 'walker' } }, { title: 'password', id: 'pop_password', value: { concealed: 'pw' } }] }, { title: 'SMTP', name: 'SMTP', fields: [{ title: 'SMTP server', id: 'smtp_server', value: { string: 'smtp.example.com' } }] }] }),
+    at('004', { title: 'Ada' }, { sections: [{ title: 'Identification', name: 'name', fields: [{ title: 'birth date', id: 'birthdate', value: { date: 946684800 } }] }, { title: 'Internet Details', name: 'internet', fields: [{ title: 'email', id: 'email', value: { email: { email_address: 'ada@example.com' } } }] }] }),
+    at('114', { title: 'Deploy key' }, { sections: [{ title: '', fields: [{ title: 'private key', id: 'private_key', value: { sshKey: { privateKey: '-----BEGIN KEY-----', metadata: { publicKey: 'ssh-ed25519 AAA', fingerprint: 'SHA256:x', keyType: 'ed25519' } } } }] }] }),
     at('004', { title: '' }, { sections: [{ title: 'Identity', fields: [field('birth date', { date: 946684800 }), field('moon', { date: -14182940 }), field('far', { date: 253402300800 }), field('address', { address: { street: '1 Main', city: 'Town', zip: '00-001', country: 'pl', state: '' } }), field('no address', { address: {} }), field('email', { email: { email_address: 'me@x', provider: null } }), field('no email', { email: {} }), { title: '', id: '', value: { string: 'unnamed' } }, { id: 'only-id', value: { string: 'id label' } }, field('empty', {}), field('weird', { someNewKind: 1 })] }, { title: 'Nothing', fields: [] }] }),
     at('114', { title: 'Server key' }, { sections: [{ title: 'Key', fields: [field('private key', { sshKey: { privateKey: '-----BEGIN KEY-----', metadata: { publicKey: 'ssh-ed25519 AAA' } } }), field('public only', { sshKey: { metadata: { publicKey: 'ssh-rsa B' } } })] }] }),
     at('003', { title: 'Has file' }, { notesPlain: 'y', sections: [{ title: '', fields: [field('copy', { file: { fileName: 'a.pdf' } }), field('passkey', { passkey: { rpId: 'x' } })] }] }),

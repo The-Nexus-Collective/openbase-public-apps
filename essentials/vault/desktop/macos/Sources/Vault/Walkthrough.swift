@@ -396,7 +396,7 @@ enum Walkthrough {
     private static func categories(_ model: AppModel) async {
         let titles = { model.screen.items.map(\.title) }
         let names = model.screen.categories.map(\.name)
-        guard names == ["Login", "Secure Note", "Wireless Router", "Passport"], model.screen.categories.first(where: { $0.name == "Wireless Router" })?.label == "Wi-Fi" else {
+        guard names == ["Login", "Secure Note", "Wireless Router", "Bank Account", "Passport"], model.screen.categories.first(where: { $0.name == "Wireless Router" })?.label == "Wi-Fi" else {
             fail(model, "the seeded categories are \(names)")
         }
         for category in model.screen.categories {
@@ -482,6 +482,8 @@ enum Walkthrough {
             ("Server", "Database Server", ["url": "https://db.example.com", "username": "root", "password": "Srv-Pass-2026-x7"], "https://db.example.com", 2, "Srv-Pass-2026-x7"),
             ("API Credential", "Deploy Token", ["credential": "sk-walkthrough-0001", "type": "Bearer", "hostname": "api.example.com"], "api.example.com", 1, "sk-walkthrough-0001"),
             ("Wireless Router", "Office Wi-Fi", ["network_name": "Walker Office", "wireless_security": "WPA3 Personal", "wireless_password": "Office-WiFi-2026"], "Walker Office", 6, "Office-WiFi-2026"),
+            ("Database", "Orders Database", ["database_type": "PostgreSQL", "hostname": "db.internal", "username": "app", "password": "Db-Pass-2026-q4"], "db.internal", 5, "Db-Pass-2026-q4"),
+            ("Email Account", "Team Mail", ["pop_username": "team@example.com", "pop_server": "imap.example.com", "pop_password": "Mail-Pass-2026-z9"], "team@example.com", 4, "Mail-Pass-2026-z9"),
         ]
         for (type, title, values, detail, at, secret) in items {
             let primary = Field.concealed(section: 0, field: at)
@@ -529,6 +531,64 @@ enum Walkthrough {
         }
         await step(model, "reveal the imported Wi-Fi password", until: { field("Wireless network password")?.value == "q8Lr-Wd2t-Zp6v" }) {
             model.engine.reveal(field: .concealed(section: 0, field: 2), shown: true)
+        }
+        await moreTypes(model)
+    }
+
+    private static func make(_ model: AppModel, _ type: String, _ title: String, _ values: [String: String]) async {
+        let ids = { Set(model.screen.editor?.draft.sections.flatMap { $0.fields.map(\.id) } ?? []) }
+        await step(model, "new \(type)", until: { model.screen.editor?.draft.itemType == type && model.screen.editor?.item == nil && ids().isSuperset(of: values.keys) }) {
+            model.engine.newItemOf(itemType: type)
+        }
+        await step(model, "save the \(type)", until: { model.screen.editor == nil && model.screen.item?.title == title && model.screen.item?.category == type }) {
+            guard let draft = model.screen.editor?.draft else { return }
+            var item = filled(draft, values)
+            item.title = title
+            model.engine.saveItem(draft: item)
+        }
+    }
+
+    private static func moreTypes(_ model: AppModel) async {
+        let fields = { model.screen.item?.sections.flatMap(\.fields) ?? [] }
+        let field = { (label: String) in fields().first { $0.label == label } }
+        let detail = { (title: String) in model.screen.items.first { $0.title == title }?.detail }
+
+        let banks = ItemScope.category(name: "Bank Account")
+        await step(model, "category Bank Account with the imported account", until: { model.screen.scope == banks && detail("Household Account") == "Northwind" }) {
+            model.selectSidebar(banks.sidebarTag)
+        }
+        guard let household = model.screen.items.first(where: { $0.title == "Household Account" }) else { fail(model, "the imported bank account is not listed") }
+        await step(model, "open the imported bank account", until: { model.screen.item?.id == household.id && field("IBAN") != nil }) {
+            model.engine.openItem(vault: household.vault, item: household.id)
+        }
+        guard let iban = field("IBAN"), iban.kind == "iban", fieldDisplay(kind: iban.kind, value: iban.value ?? "") == "DE89 3704 0044 0532 0130 00",
+              field("PIN")?.kind == "pin", field("PIN")?.value == nil, field("Bank name") != nil, model.screen.item?.primary == .concealed(section: 0, field: 2)
+        else { fail(model, "the imported bank account fields are not recognised") }
+        guard fieldWarning(kind: "iban", value: "DE89 3704 0044 0532 0130 01") != nil, fieldWarning(kind: "iban", value: "DE89 3704 0044 0532 0130 00") == nil,
+              fieldWarning(kind: "date", value: "2023-02-29") != nil, fieldWarning(kind: "email", value: "walker@example") != nil, fieldWarning(kind: "phone", value: "+48 600 100 200") == nil
+        else { fail(model, "the IBAN, date, email or phone warnings are wrong") }
+
+        await make(model, "Identity", "Walker", ["firstname": "Walker", "birthdate": "1990-05-17", "email": "walker@example.com", "cellphone": "+48 600 100 200"])
+        guard field("Birth date")?.kind == "date", field("Birth date")?.value == "1990-05-17", IsoDay.shown("1990-05-17") != "1990-05-17",
+              field("Email")?.kind == "email", contactLink(kind: "email", value: field("Email")?.value ?? "") != nil,
+              field("Mobile")?.kind == "phone", contactLink(kind: "phone", value: field("Mobile")?.value ?? "")?.absoluteString == "tel:+48600100200",
+              model.screen.item?.primary == nil
+        else { fail(model, "the identity does not show its date, email and phone") }
+        let identities = ItemScope.category(name: "Identity")
+        await step(model, "category Identity", until: { model.screen.scope == identities && detail("Walker") == "walker@example.com" }) {
+            model.selectSidebar(identities.sidebarTag)
+        }
+
+        await make(model, "SSH Key", "Deploy Key", ["private_key": "-----BEGIN KEY-----\nwalkthrough\n-----END KEY-----", "public_key": "ssh-ed25519 AAAAwalkthrough walker", "key_type": "ed25519"])
+        guard field("Private key")?.kind == "multiline", field("Private key")?.value == nil, field("Public key")?.value == "ssh-ed25519 AAAAwalkthrough walker",
+              model.screen.item?.primary == .concealed(section: 0, field: 1)
+        else { fail(model, "the SSH key does not hide its private key and copy its public key") }
+        await step(model, "reveal the SSH private key", until: { field("Private key")?.value?.hasPrefix("-----BEGIN KEY") == true }) {
+            model.engine.reveal(field: .concealed(section: 0, field: 0), shown: true)
+        }
+        let keys = ItemScope.category(name: "SSH Key")
+        await step(model, "category SSH Key", until: { model.screen.scope == keys && detail("Deploy Key") == "ed25519" }) {
+            model.selectSidebar(keys.sidebarTag)
         }
     }
 }

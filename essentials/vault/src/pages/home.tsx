@@ -20,7 +20,7 @@ import { Locked } from './locked'
 import { itemSubtitle, moreEntries, vaultAccess, vaultSummary } from '../screen'
 import { useT, type Key, type T } from '../i18n'
 import { categories, categoryOf, creatable, fieldKey, hasTemplate, passwordOnly, template, templateField, typed, typeIcon, typeName } from '../item-types'
-import { cardBrand, displayed, warning, type Warning } from '../field-kinds'
+import { cardBrand, dateValid, displayed, localDate, warning, type Warning } from '../field-kinds'
 import { STRENGTH_TEXT, passwordStrength } from '../strength'
 
 type Vault = RecordOf<typeof app.collections.vaults>
@@ -31,7 +31,7 @@ type ItemsPage = Omit<Details, 'items'> & { items: Item[]; next: string | null }
 type Row = { record: Item; content: Contents; damaged?: true }
 type Loaded = { data: Details; rows: Map<string, Row> }
 const PAGE = 200
-const WARNINGS: Record<Warning, Key> = { cardDigits: 'warnCardDigits', cardCheck: 'warnCardCheck', cvv: 'warnCvv', pin: 'warnPin', expiry: 'warnExpiry' }
+const WARNINGS: Record<Warning, Key> = { cardDigits: 'warnCardDigits', cardCheck: 'warnCardCheck', cvv: 'warnCvv', pin: 'warnPin', expiry: 'warnExpiry', iban: 'warnIban', date: 'warnDate', email: 'warnEmail', phone: 'warnPhone' }
 const api = createClient(app)
 const itemContext = (v: Vault, item: Item): ItemContext => ({ vaultId: v.keyId, itemId: item.keyId, keyVersion: item.keyVersion, revision: item.version })
 const DAMAGED: Contents = { ...EMPTY, kind: 'note', title: '' }
@@ -446,11 +446,13 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
               ? <Line key={key} label={label} value={`${code.code.slice(0, 3)} ${code.code.slice(3)} · ${code.remaining}s`}><Button icon="copy" copy={code.code} onPress={touch}>{t('copy')}</Button></Line>
               : <Line key={key} label={label} value={t('totpUnsupported')} />
           }
-          const shown = field.kind === 'multiline' ? lines(field.value) : displayed(field.kind, field.value)
+          const shown = field.kind === 'multiline' ? lines(field.value) : field.kind === 'date' ? localDate(field.value, locale) : displayed(field.kind, field.value)
           return field.concealed
             ? secret(key, label, field.value, shown)
             : <Line key={key} label={label} value={shown}>
               {field.kind === 'url' && /^https?:\/\//i.test(field.value) && <Button icon="external" href={field.value} onPress={touch}>{t('open')}</Button>}
+              {field.kind === 'email' && !warning('email', field.value) && <Button icon="mail" href={`mailto:${field.value.trim()}`} onPress={touch}>{t('writeEmail')}</Button>}
+              {field.kind === 'phone' && !warning('phone', field.value) && <Button icon="phone" href={`tel:${field.value.replace(/[^\d+]/g, '')}`} onPress={touch}>{t('call')}</Button>}
               <Button icon="copy" copy={field.value} onPress={touch}>{t('copy')}</Button>
             </Line>
         })}</Stack></Section>)}
@@ -475,7 +477,7 @@ function VaultScreen({ generation, vaultId }: { generation: number; vaultId?: st
           const warned = warning(field.kind, field.value)
           const multiline = field.kind === 'multiline'
           const strength = field.kind === 'password' && field.value ? passwordStrength(field.value) : null
-          const value = <TextField label={fixed ? fieldLabel(field) : t('fieldValue')} type={multiline ? 'text' : field.concealed ? 'password' : field.kind === 'url' ? 'url' : 'text'} multiline={multiline} value={field.value} disabled={!canEdit} placeholder={field.kind === 'expiry' ? t('expiryFormat') : undefined}
+          const value = <TextField label={fixed ? fieldLabel(field) : t('fieldValue')} type={multiline ? 'text' : field.concealed ? 'password' : field.kind === 'url' || field.kind === 'email' ? field.kind : field.kind === 'date' && (!field.value || dateValid(field.value)) ? 'date' : 'text'} multiline={multiline} value={field.value} disabled={!canEdit} placeholder={field.kind === 'expiry' ? t('expiryFormat') : undefined}
             description={warned ? t(WARNINGS[warned]) : undefined} onChange={(s) => editSections((all) => changeField(all, i, j, { value: s }))} />
           const copy = <>
             {field.kind === 'password' && <Button icon="sliders" disabled={!canEdit} onPress={() => { touch(); setGeneratingField([i, j]) }}>{t('generatePassword')}</Button>}

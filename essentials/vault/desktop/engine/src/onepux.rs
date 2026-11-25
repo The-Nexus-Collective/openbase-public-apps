@@ -232,9 +232,15 @@ fn convert(label: &str, value: Option<&Value>, totp: &mut String, skip: &mut Vec
             if truthy(get(raw, "privateKey")) {
                 fields.push(field(label, text(get(raw, "privateKey")), true));
             }
-            let public = get(get(raw, "metadata"), "publicKey");
-            if truthy(public) {
-                fields.push(field("public key", text(public), false));
+            for (key, id, name) in
+                [("publicKey", "public_key", "public key"), ("fingerprint", "fingerprint", "fingerprint"), ("keyType", "key_type", "key type")]
+            {
+                let found = get(get(raw, "metadata"), key);
+                if truthy(found) {
+                    let mut extra = field(name, text(found), false);
+                    extra.extra.insert("id".into(), Value::String(id.into()));
+                    fields.push(extra);
+                }
             }
             fields
         }
@@ -269,11 +275,13 @@ fn label_of(value: &Value, first: &str) -> String {
 }
 
 fn known(item_type: &str, id: &str, mut fields: Vec<Field>) -> Vec<Field> {
-    if let (Some(found), Some(first)) = (item_types::template_field(item_type, id), fields.first_mut()) {
+    for (i, field) in fields.iter_mut().enumerate() {
+        let own = field.extra.remove("id").and_then(|v| v.as_str().map(String::from)).unwrap_or_default();
+        let Some(found) = item_types::template_field(item_type, if !own.is_empty() || i > 0 { &own } else { id }) else { continue };
         if !found.kind.is_empty() {
-            first.extra.insert("kind".into(), Value::String(found.kind.clone()));
+            field.extra.insert("kind".into(), Value::String(found.kind.clone()));
         }
-        first.extra.insert("id".into(), Value::String(found.id.clone()));
+        field.extra.insert("id".into(), Value::String(found.id.clone()));
     }
     fields
 }

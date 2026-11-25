@@ -264,6 +264,238 @@
       "stored": "  as typed ",
       "warning": null,
       "brand": null
+    },
+    {
+      "kind": "iban",
+      "value": "DE89370400440532013000",
+      "display": "DE89 3704 0044 0532 0130 00",
+      "stored": "DE89370400440532013000",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "iban",
+      "value": "de89 3704 0044 0532 0130 00",
+      "display": "DE89 3704 0044 0532 0130 00",
+      "stored": "de89370400440532013000",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "iban",
+      "value": "GB82 WEST 1234 5698 7654 32",
+      "display": "GB82 WEST 1234 5698 7654 32",
+      "stored": "GB82WEST12345698765432",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "iban",
+      "value": "NO93 8601 1117 947",
+      "display": "NO93 8601 1117 947",
+      "stored": "NO9386011117947",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "iban",
+      "value": "PL61 1090 1014 0000 0712 1981 2874",
+      "display": "PL61 1090 1014 0000 0712 1981 2874",
+      "stored": "PL61109010140000071219812874",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "iban",
+      "value": "DE89370400440532013001",
+      "display": "DE89 3704 0044 0532 0130 01",
+      "stored": "DE89370400440532013001",
+      "warning": "iban",
+      "brand": null
+    },
+    {
+      "kind": "iban",
+      "value": "DE8937",
+      "display": "DE89 37",
+      "stored": "DE8937",
+      "warning": "iban",
+      "brand": null
+    },
+    {
+      "kind": "iban",
+      "value": "1289370400440532013000",
+      "display": "1289 3704 0044 0532 0130 00",
+      "stored": "1289370400440532013000",
+      "warning": "iban",
+      "brand": null
+    },
+    {
+      "kind": "iban",
+      "value": "DE89-3704-0044",
+      "display": "DE89-3704-0044",
+      "stored": "DE89-3704-0044",
+      "warning": "iban",
+      "brand": null
+    },
+    {
+      "kind": "iban",
+      "value": "",
+      "display": "",
+      "stored": "",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "date",
+      "value": "2031-04-01",
+      "display": "2031-04-01",
+      "stored": "2031-04-01",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "date",
+      "value": "2024-02-29",
+      "display": "2024-02-29",
+      "stored": "2024-02-29",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "date",
+      "value": "2023-02-29",
+      "display": "2023-02-29",
+      "stored": "2023-02-29",
+      "warning": "date",
+      "brand": null
+    },
+    {
+      "kind": "date",
+      "value": "2000-13-01",
+      "display": "2000-13-01",
+      "stored": "2000-13-01",
+      "warning": "date",
+      "brand": null
+    },
+    {
+      "kind": "date",
+      "value": "01.04.2031",
+      "display": "01.04.2031",
+      "stored": "01.04.2031",
+      "warning": "date",
+      "brand": null
+    },
+    {
+      "kind": "date",
+      "value": "2031-4-1",
+      "display": "2031-4-1",
+      "stored": "2031-4-1",
+      "warning": "date",
+      "brand": null
+    },
+    {
+      "kind": "date",
+      "value": " 2031-04-01 ",
+      "display": " 2031-04-01 ",
+      "stored": " 2031-04-01 ",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "email",
+      "value": "walker@example.com",
+      "display": "walker@example.com",
+      "stored": "walker@example.com",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "email",
+      "value": "walker@localhost",
+      "display": "walker@localhost",
+      "stored": "walker@localhost",
+      "warning": "email",
+      "brand": null
+    },
+    {
+      "kind": "email",
+      "value": "walker example.com",
+      "display": "walker example.com",
+      "stored": "walker example.com",
+      "warning": "email",
+      "brand": null
+    },
+    {
+      "kind": "email",
+      "value": "@example.com",
+      "display": "@example.com",
+      "stored": "@example.com",
+      "warning": "email",
+      "brand": null
+    },
+    {
+      "kind": "email",
+      "value": "a@b@example.com",
+      "display": "a@b@example.com",
+      "stored": "a@b@example.com",
+      "warning": "email",
+      "brand": null
+    },
+    {
+      "kind": "email",
+      "value": "walker@example..com",
+      "display": "walker@example..com",
+      "stored": "walker@example..com",
+      "warning": "email",
+      "brand": null
+    },
+    {
+      "kind": "phone",
+      "value": "+48 22 123 45 67",
+      "display": "+48 22 123 45 67",
+      "stored": "+48 22 123 45 67",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "phone",
+      "value": "(030) 1234-567",
+      "display": "(030) 1234-567",
+      "stored": "(030) 1234-567",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "phone",
+      "value": "22.33.44.55",
+      "display": "22.33.44.55",
+      "stored": "22.33.44.55",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "phone",
+      "value": "0800 FLOWERS",
+      "display": "0800 FLOWERS",
+      "stored": "0800 FLOWERS",
+      "warning": "phone",
+      "brand": null
+    },
+    {
+      "kind": "phone",
+      "value": "12",
+      "display": "12",
+      "stored": "12",
+      "warning": "phone",
+      "brand": null
+    },
+    {
+      "kind": "phone",
+      "value": "48+22 123",
+      "display": "48+22 123",
+      "stored": "48+22 123",
+      "warning": "phone",
+      "brand": null
     }
   ]
 }

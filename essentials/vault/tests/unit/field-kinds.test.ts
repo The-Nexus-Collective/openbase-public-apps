@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
-import { cardBrand, displayed, luhn, stored, warning } from '../../src/field-kinds'
+import { cardBrand, displayed, localDate, luhn, stored, warning } from '../../src/field-kinds'
 import { tidySections } from '../../src/fields'
 
 type Vector = { kind: string; value: string; display: string; stored: string; warning: string | null; brand: string | null }
@@ -39,4 +39,19 @@ it('saves a Luhn-invalid card number anyway, without spaces, and an expiry as MM
   ] }])
   expect(warning('cardNumber', '4242 4242 4242 4241')).toBe('cardCheck')
   expect(sections[0]!.fields.map((f) => f.value)).toEqual(['4242424242424241', '08/2028', ' 8/28 '])
+})
+
+it('shows a date in the reader’s language and keeps a date it cannot read as stored', () => {
+  expect(['en', 'de', 'pl', 'nb'].map((locale) => localDate('2031-04-01', locale))).toEqual(['Apr 1, 2031', '01.04.2031', '1 kwi 2031', '1. apr. 2031'])
+  expect(localDate('1999-12-31', 'en')).toBe('Dec 31, 1999')
+  expect(localDate('01.04.2031', 'de')).toBe('01.04.2031')
+})
+
+it('saves an IBAN without spaces and a date as typed, warning on a wrong check digit', () => {
+  const sections = tidySections([{ title: '', fields: [
+    { label: 'IBAN', value: 'DE89 3704 0044 0532 0130 01', concealed: false, kind: 'iban', id: 'iban' },
+    { label: 'Birth date', value: '2000-01-01', concealed: false, kind: 'date', id: 'birthdate' },
+  ] }])
+  expect(warning('iban', 'DE89 3704 0044 0532 0130 01')).toBe('iban')
+  expect(sections[0]!.fields.map((f) => f.value)).toEqual(['DE89370400440532013001', '2000-01-01'])
 })

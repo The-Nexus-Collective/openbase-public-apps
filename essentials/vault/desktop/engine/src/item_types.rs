@@ -25,6 +25,8 @@ pub(crate) struct TemplateField {
     pub kind: String,
     #[serde(default)]
     pub options: Vec<String>,
+    #[serde(default)]
+    pub concealed: bool,
 }
 
 #[derive(Deserialize)]
@@ -143,7 +145,7 @@ fn new_field(field: &TemplateField) -> Field {
         extra.insert("kind".into(), Value::String(field.kind.clone()));
     }
     extra.insert("id".into(), Value::String(field.id.clone()));
-    Field { label: field.label.clone(), value: String::new(), concealed: conceals(&field.kind), extra }
+    Field { label: field.label.clone(), value: String::new(), concealed: field.concealed || conceals(&field.kind), extra }
 }
 
 pub(crate) fn template(name: &str) -> Option<Contents> {

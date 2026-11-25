@@ -148,9 +148,9 @@ fn imports_into_a_new_or_owned_vault_in_batches_and_skips_what_is_already_there(
     let parsed = parse_onepux(&archive(), true).unwrap();
     let work = &parsed[0];
     let mut import = vaults.import_into(&mut session, None, work).unwrap();
-    assert_eq!((import.total, import.already), (13, 0));
+    assert_eq!((import.total, import.already), (18, 0));
     while vaults.import_batch(&mut session, &mut import).unwrap() {}
-    assert_eq!(import.imported, 13);
+    assert_eq!(import.imported, 18);
 
     let record = fake.state().vaults[&import.vault].clone();
     let context = GrantContext { vault_id: record.key_id.clone(), key_version: 1, recipient_id: "me".into() };
@@ -175,7 +175,7 @@ fn imports_into_a_new_or_owned_vault_in_batches_and_skips_what_is_already_there(
     assert_eq!(titles, expected);
 
     let again = vaults.import_into(&mut session, Some(&import.vault), work).unwrap();
-    assert_eq!((again.total, again.already), (0, 13));
+    assert_eq!((again.total, again.already), (0, 18));
 
     let many = ParsedVault {
         items: (0..200).map(|n| crate::onepux::ParsedItem { source: format!("s-{n}"), contents: work.items[0].contents.clone() }).collect(),
@@ -184,7 +184,7 @@ fn imports_into_a_new_or_owned_vault_in_batches_and_skips_what_is_already_there(
     let mut big = vaults.import_into(&mut session, Some(&import.vault), &many).unwrap();
     while vaults.import_batch(&mut session, &mut big).unwrap() {}
     let batches: Vec<String> = fake.state().calls.iter().filter(|c| c.starts_with("importItems")).cloned().collect();
-    assert_eq!(batches, ["importItems 13", "importItems 90", "importItems 90", "importItems 20"]);
+    assert_eq!(batches, ["importItems 18", "importItems 90", "importItems 90", "importItems 20"]);
 
     let shared = vaults.create_vault(&mut session, &VaultLabel { name: "Shared".into(), avatar: default_avatar("x") }).unwrap();
     let key = vaults.person_key(&mut session, "bob").unwrap();
@@ -203,5 +203,5 @@ fn imports_into_a_new_or_owned_vault_in_batches_and_skips_what_is_already_there(
         .unwrap();
     fake.state().vaults.get_mut(&import.vault).unwrap().version += 1;
     assert!(vaults.import_batch(&mut session, &mut stale).is_err());
-    assert_eq!(fake.state().items.values().filter(|i| i.vault == import.vault).count(), 213);
+    assert_eq!(fake.state().items.values().filter(|i| i.vault == import.vault).count(), 218);
 }

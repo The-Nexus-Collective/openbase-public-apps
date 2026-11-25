@@ -42,8 +42,8 @@ it('categories list only the types present, with counts, in table order and unkn
   ])
 })
 
-it('new item offers Login, Secure Note, Password, Credit Card, Server, API Credential and Wi-Fi', () => {
-  expect(creatable().map((type) => type.name)).toEqual(['Login', 'Secure Note', 'Password', 'Credit Card', 'Server', 'API Credential', 'Wireless Router'])
+it('new item offers Login, Secure Note, Password, the card, server, API and Wi-Fi types, and SSH Key, Bank Account, Database, Identity and Email Account', () => {
+  expect(creatable().map((type) => type.name)).toEqual(['Login', 'Secure Note', 'Password', 'Credit Card', 'Server', 'API Credential', 'Wireless Router', 'SSH Key', 'Bank Account', 'Database', 'Identity', 'Email Account'])
 })
 
 it('a new Password is a login typed Password with only a password, and a new Login or Secure Note stays untyped', () => {
@@ -98,7 +98,7 @@ it('an older imported card gets field kinds and ids from 1Password’s English l
 })
 
 it('inference leaves other types and fields that already have an id alone', () => {
-  const note = parseContents({ ...EMPTY, kind: 'note', type: 'Database', sections: [{ title: '', fields: [{ label: 'number', value: '1', concealed: false }] }] })
+  const note = parseContents({ ...EMPTY, kind: 'note', type: 'Medical Record', sections: [{ title: '', fields: [{ label: 'number', value: '1', concealed: false }] }] })
   expect(typed(note)).toBe(note)
   const card = parseContents({ ...EMPTY, kind: 'note', type: 'Credit Card', sections: [{ title: '', fields: [{ label: 'number', value: '1', concealed: false, id: 'custom' }] }] })
   expect(typed(card).sections[0]!.fields[0]).toEqual({ label: 'number', value: '1', concealed: false, id: 'custom' })
@@ -124,7 +124,7 @@ it('a new Server, API Credential and Wi-Fi have 1Password’s fields in order, a
     ['Hosting provider', [['name', 'Name', '', false], ['website', 'Website', 'url', false], ['support_contact_url', 'Support URL', 'url', false], ['support_contact_phone', 'Support phone', '', false]]],
   ])
   expect(shape('API Credential')).toEqual([
-    ['', [['username', 'Username', '', false], ['credential', 'Credential', 'password', true], ['type', 'Type', 'menu', false], ['filename', 'Filename', '', false], ['validFrom', 'Valid from', '', false], ['expires', 'Expires', '', false], ['hostname', 'Hostname', '', false]]],
+    ['', [['username', 'Username', '', false], ['credential', 'Credential', 'password', true], ['type', 'Type', 'menu', false], ['filename', 'Filename', '', false], ['validFrom', 'Valid from', 'date', false], ['expires', 'Expires', 'date', false], ['hostname', 'Hostname', '', false]]],
   ])
   expect(shape('Wireless Router')).toEqual([
     ['', [['name', 'Base station name', '', false], ['password', 'Base station password', 'password', true], ['server', 'Server / IP address', '', false], ['airport_id', 'AirPort ID', '', false],
@@ -155,4 +155,62 @@ it('1Password’s card type codes show as names, also on cards imported before, 
   expect(typed(card).sections[0]!.fields.map((f) => f.value)).toEqual(['American Express', 'mc'])
   const old = parseContents({ ...EMPTY, kind: 'note', type: 'Credit Card', sections: [{ title: '', fields: [{ label: 'type', value: 'diners', concealed: false }] }] })
   expect(typed(old).sections[0]!.fields[0]!.value).toBe('Diners Club')
+})
+
+it('a new SSH Key, Bank Account, Database, Identity and Email Account have 1Password’s fields in order, as notes, with secrets concealed', () => {
+  expect(['SSH Key', 'Bank Account', 'Database', 'Identity', 'Email Account'].map((name) => template(name, textFor('en')).kind)).toEqual(['note', 'note', 'note', 'note', 'note'])
+  expect(shape('SSH Key')).toEqual([
+    ['', [['private_key', 'Private key', 'multiline', true], ['public_key', 'Public key', 'multiline', false], ['fingerprint', 'Fingerprint', '', false], ['key_type', 'Key type', '', false]]],
+  ])
+  expect(shape('Bank Account')).toEqual([
+    ['', [['bankName', 'Bank name', '', false], ['owner', 'Name on account', '', false], ['accountType', 'Type', 'menu', false], ['routingNo', 'Routing number', '', false],
+      ['accountNo', 'Account number', '', false], ['swift', 'SWIFT', '', false], ['iban', 'IBAN', 'iban', false], ['telephonePin', 'PIN', 'pin', true]]],
+    ['Branch information', [['branchPhone', 'Phone', 'phone', false], ['branchAddress', 'Address', '', false]]],
+  ])
+  expect(shape('Database')).toEqual([
+    ['', [['database_type', 'Type', 'menu', false], ['hostname', 'Server', '', false], ['port', 'Port', '', false], ['database', 'Database', '', false], ['username', 'Username', '', false],
+      ['password', 'Password', 'password', true], ['sid', 'SID', '', false], ['alias', 'Alias', '', false], ['options', 'Connection options', '', false]]],
+  ])
+  expect(shape('Identity')).toEqual([
+    ['', [['firstname', 'First name', '', false], ['initial', 'Initial', '', false], ['lastname', 'Last name', '', false], ['sex', 'Sex', '', false], ['birthdate', 'Birth date', 'date', false],
+      ['occupation', 'Occupation', '', false], ['company', 'Company', '', false], ['department', 'Department', '', false], ['jobtitle', 'Job title', '', false]]],
+    ['Address', [['address', 'Address', '', false], ['defphone', 'Default phone', 'phone', false], ['homephone', 'Home', 'phone', false], ['cellphone', 'Mobile', 'phone', false], ['busphone', 'Business', 'phone', false]]],
+    ['Internet details', [['username', 'Username', '', false], ['reminderq', 'Reminder question', '', false], ['remindera', 'Reminder answer', '', false], ['email', 'Email', 'email', false], ['website', 'Website', 'url', false]]],
+  ])
+  expect(shape('Email Account')).toEqual([
+    ['', [['pop_type', 'Type', 'menu', false], ['pop_username', 'Username', '', false], ['pop_server', 'Server', '', false], ['pop_port', 'Port number', '', false],
+      ['pop_password', 'Password', 'password', true], ['pop_security', 'Security', 'menu', false], ['pop_authentication', 'Auth method', 'menu', false]]],
+    ['SMTP', [['smtp_server', 'SMTP server', '', false], ['smtp_port', 'Port number', '', false], ['smtp_username', 'Username', '', false], ['smtp_password', 'Password', 'password', true],
+      ['smtp_security', 'Security', 'menu', false], ['smtp_authentication', 'Auth method', 'menu', false]]],
+    ['Contact information', [['provider', 'Provider', '', false], ['provider_website', 'Provider’s website', 'url', false], ['phone_local', 'Phone (local)', 'phone', false], ['phone_tollfree', 'Phone (toll free)', 'phone', false]]],
+  ])
+  expect(template('Bank Account', textFor('de')).sections.map((s) => [s.title, s.fields[0]!.label])).toEqual([['', 'Name der Bank'], ['Filiale', 'Telefon']])
+})
+
+it.each(LANGUAGES)('every field and section of every type that can be made has a name in %s', (language) => {
+  const t = textFor(language)
+  for (const type of creatable()) {
+    for (const section of type.sections ?? []) {
+      if (section.name) expect(t(sectionKey(section.name))).not.toBe(sectionKey(section.name))
+      for (const field of section.fields) expect(t(fieldKey(field))).not.toBe(fieldKey(field))
+    }
+  }
+})
+
+it('older imported SSH keys, bank accounts, databases, identities and email accounts get kinds and ids from 1Password’s labels, a subtitle and a Quick Access field', () => {
+  const ssh = older('SSH Key', [['private key', '-----BEGIN KEY-----', true], ['public key', 'ssh-ed25519 AAA', false], ['key type', 'ed25519', false]])
+  expect(typed(ssh).sections[0]!.fields.map((f) => [f.id, f.kind])).toEqual([['private_key', 'multiline'], ['public_key', 'multiline'], ['key_type', undefined]])
+  expect([summary(ssh), primaryField(ssh)?.value]).toEqual(['ed25519', 'ssh-ed25519 AAA'])
+  const bank = older('Bank Account', [['bank name', 'Northwind', false], ['IBAN', 'DE89370400440532013000', false], ['PIN', '4711', true]])
+  expect(typed(bank).sections[0]!.fields.map((f) => [f.id, f.kind])).toEqual([['bankName', undefined], ['iban', 'iban'], ['telephonePin', 'pin']])
+  expect([summary(bank), primaryField(bank)?.value]).toEqual(['Northwind', 'DE89370400440532013000'])
+  const database = older('Database', [['type', 'postgresql', false], ['server', 'db.internal', false], ['password', 'pw', true]])
+  expect(typed(database).sections[0]!.fields.map((f) => [f.id, f.kind])).toEqual([['database_type', 'menu'], ['hostname', undefined], ['password', 'password']])
+  expect([summary(database), primaryField(database)?.value]).toEqual(['db.internal', 'pw'])
+  const identity = older('Identity', [['first name', 'Ada', false], ['birth date', '1815-12-10', false], ['email', 'ada@example.com', false], ['mobile', '+44 20 7946 0000', false]])
+  expect(typed(identity).sections[0]!.fields.map((f) => [f.id, f.kind])).toEqual([['firstname', undefined], ['birthdate', 'date'], ['email', 'email'], ['cellphone', 'phone']])
+  expect([summary(identity), primaryField(identity)]).toEqual(['ada@example.com', undefined])
+  const mail = older('Email Account', [['username', 'walker', false], ['server', 'imap.example.com', false], ['password', 'pw', true], ['SMTP server', 'smtp.example.com', false], ['username', 'walker-out', false], ['password', 'pw2', true]])
+  expect(typed(mail).sections[0]!.fields.map((f) => f.id)).toEqual(['pop_username', 'pop_server', 'pop_password', 'smtp_server', 'smtp_username', 'smtp_password'])
+  expect([summary(mail), primaryField(mail)?.value]).toEqual(['walker', 'pw'])
 })

@@ -102,9 +102,25 @@ fn search_finds_an_item_by_its_stored_type_and_its_shown_name() {
 }
 
 #[test]
-fn new_item_offers_login_secure_note_password_credit_card_server_api_credential_and_wi_fi() {
+fn new_item_offers_the_first_two_batches_of_types_ssh_key_bank_account_database_identity_and_email_account_included() {
     let names: Vec<String> = creatable().into_iter().map(|t| t.name).collect();
-    assert_eq!(names, ["Login", "Secure Note", "Password", "Credit Card", "Server", "API Credential", "Wireless Router"]);
+    assert_eq!(
+        names,
+        [
+            "Login",
+            "Secure Note",
+            "Password",
+            "Credit Card",
+            "Server",
+            "API Credential",
+            "Wireless Router",
+            "SSH Key",
+            "Bank Account",
+            "Database",
+            "Identity",
+            "Email Account"
+        ]
+    );
 }
 
 #[test]
@@ -124,7 +140,7 @@ fn a_new_password_is_a_login_typed_password_and_keeps_its_type_when_saved() {
 fn a_new_login_or_secure_note_stays_untyped_and_types_without_a_template_cannot_be_made_yet() {
     assert_eq!(template("Login").map(|c| (c.kind == Kind::Login, c.item_type)), Some((true, String::new())));
     assert_eq!(template("Secure Note").map(|c| (c.kind == Kind::Note, c.item_type)), Some((true, String::new())));
-    assert!(template("Database").is_none());
+    assert!(template("Medical Record").is_none());
     assert!(template("Boarding Pass").is_none());
 }
 
@@ -363,8 +379,8 @@ fn a_new_server_api_credential_and_wi_fi_have_1password_s_fields_in_order_with_p
                 row("credential", "Credential", "password", true),
                 row("type", "Type", "menu", false),
                 row("filename", "Filename", "", false),
-                row("validFrom", "Valid from", "", false),
-                row("expires", "Expires", "", false),
+                row("validFrom", "Valid from", "date", false),
+                row("expires", "Expires", "date", false),
                 row("hostname", "Hostname", "", false),
             ]
         )]
@@ -470,4 +486,185 @@ fn an_extra_one_time_password_field_shows_a_live_code_and_copies_the_code() {
         (vaults.field_kind(&vault, &id, 0, 0), vaults.field_kind(&vault, &id, 0, 1), vaults.field_kind(&vault, &id, 9, 9)),
         (String::new(), "otp".into(), String::new())
     );
+}
+
+type Ids = Vec<(String, String, bool)>;
+
+fn shape(c: &Contents) -> Vec<(String, Ids)> {
+    layout(c).into_iter().map(|(title, rows)| (title, rows.into_iter().map(|(id, _, kind, concealed)| (id, kind, concealed)).collect())).collect()
+}
+
+fn plain(ids: &[(&str, &str, bool)]) -> Ids {
+    ids.iter().map(|(id, kind, concealed)| ((*id).into(), (*kind).into(), *concealed)).collect()
+}
+
+#[test]
+fn a_new_ssh_key_bank_account_database_identity_and_email_account_have_1password_s_fields_in_order_with_secrets_concealed() {
+    for name in ["SSH Key", "Bank Account", "Database", "Identity", "Email Account"] {
+        let made = template(name).unwrap();
+        assert!(made.kind == Kind::Note && made.item_type == name, "{name}");
+    }
+    assert_eq!(
+        shape(&template("SSH Key").unwrap()),
+        [(
+            String::new(),
+            plain(&[("private_key", "multiline", true), ("public_key", "multiline", false), ("fingerprint", "", false), ("key_type", "", false)])
+        )]
+    );
+    assert_eq!(
+        shape(&template("Bank Account").unwrap()),
+        [
+            (
+                String::new(),
+                plain(&[
+                    ("bankName", "", false),
+                    ("owner", "", false),
+                    ("accountType", "menu", false),
+                    ("routingNo", "", false),
+                    ("accountNo", "", false),
+                    ("swift", "", false),
+                    ("iban", "iban", false),
+                    ("telephonePin", "pin", true),
+                ])
+            ),
+            ("Branch information".into(), plain(&[("branchPhone", "phone", false), ("branchAddress", "", false)])),
+        ]
+    );
+    assert_eq!(
+        shape(&template("Database").unwrap()),
+        [(
+            String::new(),
+            plain(&[
+                ("database_type", "menu", false),
+                ("hostname", "", false),
+                ("port", "", false),
+                ("database", "", false),
+                ("username", "", false),
+                ("password", "password", true),
+                ("sid", "", false),
+                ("alias", "", false),
+                ("options", "", false),
+            ])
+        )]
+    );
+    assert_eq!(
+        shape(&template("Identity").unwrap()),
+        [
+            (
+                String::new(),
+                plain(&[
+                    ("firstname", "", false),
+                    ("initial", "", false),
+                    ("lastname", "", false),
+                    ("sex", "", false),
+                    ("birthdate", "date", false),
+                    ("occupation", "", false),
+                    ("company", "", false),
+                    ("department", "", false),
+                    ("jobtitle", "", false),
+                ])
+            ),
+            (
+                "Address".into(),
+                plain(&[
+                    ("address", "", false),
+                    ("defphone", "phone", false),
+                    ("homephone", "phone", false),
+                    ("cellphone", "phone", false),
+                    ("busphone", "phone", false)
+                ])
+            ),
+            (
+                "Internet details".into(),
+                plain(&[
+                    ("username", "", false),
+                    ("reminderq", "", false),
+                    ("remindera", "", false),
+                    ("email", "email", false),
+                    ("website", "url", false)
+                ])
+            ),
+        ]
+    );
+    assert_eq!(
+        shape(&template("Email Account").unwrap()),
+        [
+            (
+                String::new(),
+                plain(&[
+                    ("pop_type", "menu", false),
+                    ("pop_username", "", false),
+                    ("pop_server", "", false),
+                    ("pop_port", "", false),
+                    ("pop_password", "password", true),
+                    ("pop_security", "menu", false),
+                    ("pop_authentication", "menu", false),
+                ])
+            ),
+            (
+                "SMTP".into(),
+                plain(&[
+                    ("smtp_server", "", false),
+                    ("smtp_port", "", false),
+                    ("smtp_username", "", false),
+                    ("smtp_password", "password", true),
+                    ("smtp_security", "menu", false),
+                    ("smtp_authentication", "menu", false),
+                ])
+            ),
+            (
+                "Contact information".into(),
+                plain(&[
+                    ("provider", "", false),
+                    ("provider_website", "url", false),
+                    ("phone_local", "phone", false),
+                    ("phone_tollfree", "phone", false)
+                ])
+            ),
+        ]
+    );
+    let labels: Vec<String> = template("Bank Account").unwrap().sections[0].fields.iter().map(|f| f.label.clone()).collect();
+    assert_eq!(labels, ["Bank name", "Name on account", "Type", "Routing number", "Account number", "SWIFT", "IBAN", "PIN"]);
+}
+
+#[test]
+fn older_imported_ssh_keys_bank_accounts_databases_identities_and_email_accounts_get_kinds_from_1password_s_labels_a_subtitle_and_a_quick_access_field()
+ {
+    let kinds = |c: &Contents| shape(c)[0].1.iter().map(|(id, kind, _)| (id.clone(), kind.clone())).collect::<Vec<_>>();
+    let pairs = |list: &[(&str, &str)]| list.iter().map(|(id, kind)| ((*id).to_string(), (*kind).to_string())).collect::<Vec<_>>();
+    let ssh =
+        older("SSH Key", &[("private key", "-----BEGIN KEY-----", true), ("public key", "ssh-ed25519 AAA", false), ("key type", "ed25519", false)]);
+    assert_eq!(kinds(&ssh), pairs(&[("private_key", "multiline"), ("public_key", "multiline"), ("key_type", "")]));
+    assert_eq!((summary(&ssh).as_deref(), primary(&ssh, &metas(&ssh))), (Some("ed25519"), Some((0, 1))));
+    let bank = older("Bank Account", &[("bank name", "Northwind", false), ("IBAN", "DE89370400440532013000", false), ("PIN", "4711", true)]);
+    assert_eq!(kinds(&bank), pairs(&[("bankName", ""), ("iban", "iban"), ("telephonePin", "pin")]));
+    assert_eq!((summary(&bank).as_deref(), primary(&bank, &metas(&bank))), (Some("Northwind"), Some((0, 1))));
+    let database = older("Database", &[("type", "postgresql", false), ("server", "db.internal", false), ("password", "pw", true)]);
+    assert_eq!(kinds(&database), pairs(&[("database_type", "menu"), ("hostname", ""), ("password", "password")]));
+    assert_eq!((summary(&database).as_deref(), primary(&database, &metas(&database))), (Some("db.internal"), Some((0, 2))));
+    let identity = older(
+        "Identity",
+        &[
+            ("first name", "Ada", false),
+            ("birth date", "1815-12-10", false),
+            ("email", "ada@example.com", false),
+            ("mobile", "+44 20 7946 0000", false),
+        ],
+    );
+    assert_eq!(kinds(&identity), pairs(&[("firstname", ""), ("birthdate", "date"), ("email", "email"), ("cellphone", "phone")]));
+    assert_eq!((summary(&identity).as_deref(), primary(&identity, &metas(&identity))), (Some("ada@example.com"), None));
+    let mail = older(
+        "Email Account",
+        &[
+            ("username", "walker", false),
+            ("server", "imap.example.com", false),
+            ("password", "pw", true),
+            ("SMTP server", "smtp.example.com", false),
+            ("username", "walker-out", false),
+            ("password", "pw2", true),
+        ],
+    );
+    let ids: Vec<String> = kinds(&mail).into_iter().map(|(id, _)| id).collect();
+    assert_eq!(ids, ["pop_username", "pop_server", "pop_password", "smtp_server", "smtp_username", "smtp_password"]);
+    assert_eq!((summary(&mail).as_deref(), primary(&mail, &metas(&mail))), (Some("walker"), Some((0, 2))));
 }

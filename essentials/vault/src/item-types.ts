@@ -3,7 +3,7 @@ import { EMPTY, type Contents, type Field, type ItemSection } from './item'
 import { cardBrand, cardDigits } from './field-kinds'
 import type { Key, T } from './i18n'
 
-export type TemplateField = { id: string; key?: string; label: string; kind?: string; options?: string[] }
+export type TemplateField = { id: string; key?: string; label: string; kind?: string; options?: string[]; concealed?: boolean }
 export type TemplateSection = { name: string; title: string; fields: TemplateField[] }
 export type ItemType = { name: string; label: string; kind: 'login' | 'note'; symbol: string; icon: string; creatable: boolean; primary?: string; summary?: string[]; sections?: TemplateSection[] }
 export type Category = { name: string; count: number }
@@ -36,7 +36,7 @@ export const templateField = (type: string, id: string | undefined) => (id ? tem
 export const hasTemplate = (type: string) => templateFields(type).length > 0
 
 function newField(field: TemplateField, t: T): Field {
-  return { label: t(fieldKey(field)), value: '', concealed: !!field.kind && table.concealed.includes(field.kind), ...(field.kind ? { kind: field.kind } : {}), id: field.id }
+  return { label: t(fieldKey(field)), value: '', concealed: !!field.concealed || (!!field.kind && table.concealed.includes(field.kind)), ...(field.kind ? { kind: field.kind } : {}), id: field.id }
 }
 
 export function template(name: string, t: T): Contents {

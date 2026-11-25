@@ -51,7 +51,9 @@ function convert(label: string, value: Raw, item: { totp: string }, skip: (reaso
   if (kind === 'sshKey') {
     const fields: Field[] = []
     if (raw?.privateKey) fields.push({ label, value: text(raw.privateKey), concealed: true })
-    if (raw?.metadata?.publicKey) fields.push({ label: 'public key', value: text(raw.metadata.publicKey), concealed: false })
+    for (const [key, id, name] of [['publicKey', 'public_key', 'public key'], ['fingerprint', 'fingerprint', 'fingerprint'], ['keyType', 'key_type', 'key type']] as const) {
+      if (raw?.metadata?.[key]) fields.push({ label: name, value: text(raw.metadata[key]), concealed: false, id })
+    }
     return fields
   }
   skip(kind === 'file' ? `attachment "${label}" not imported` : kind === 'passkey' ? `passkey "${label}" not imported` : `field "${label}" (${kind}) not imported`)
@@ -59,9 +61,10 @@ function convert(label: string, value: Raw, item: { totp: string }, skip: (reaso
 }
 
 function known(type: string, id: string, fields: Field[]): Field[] {
-  const match = templateField(type, id)
-  if (!match || !fields.length) return fields
-  return [{ ...fields[0]!, ...(match.kind ? { kind: match.kind } : {}), id: match.id }, ...fields.slice(1)]
+  return fields.map(({ id: own, ...field }, i) => {
+    const match = templateField(type, own ?? (i ? undefined : id))
+    return match ? { ...field, ...(match.kind ? { kind: match.kind } : {}), id: match.id } : field
+  })
 }
 
 function mapItem(raw: Raw, skip: (reason: string) => void): Contents {
