@@ -6,7 +6,7 @@ export type Skipped = { title: string; reason: string }
 export type ParsedVault = { name: string; shared: boolean; personal: boolean; items: ParsedItem[]; skipped: Skipped[] }
 
 type Raw = Record<string, any>
-const CATEGORIES: Record<string, string> = {
+export const CATEGORIES: Record<string, string> = {
   '001': 'Login', '002': 'Credit Card', '003': 'Secure Note', '004': 'Identity', '005': 'Password', '006': 'Document',
   '100': 'Software License', '101': 'Bank Account', '102': 'Database', '103': 'Driver License', '104': 'Outdoor License',
   '105': 'Membership', '106': 'Passport', '107': 'Reward Program', '108': 'Social Security Number', '109': 'Wireless Router',

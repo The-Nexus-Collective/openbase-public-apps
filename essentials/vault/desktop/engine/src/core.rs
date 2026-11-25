@@ -20,6 +20,7 @@ use crate::device::{Access, Device, Scope};
 use crate::history::{Removed, Version};
 use crate::importer::{ImportAct, Importer};
 use crate::item::{Contents, Field as ItemField, Kind, Section};
+use crate::item_types;
 use crate::listing::{self, Showing};
 use crate::local::Local;
 use crate::matching;
@@ -58,6 +59,7 @@ pub enum Command {
     Confirm(String),
     Touch,
     Edit(Option<(String, String)>),
+    NewItem(String),
     Save(Draft),
     CancelEdit,
     Delete(String, String),
@@ -144,6 +146,7 @@ fn screen(state: LockState) -> ScreenView {
         all_count: 0,
         favorite_count: 0,
         tags: Vec::new(),
+        categories: Vec::new(),
         adds_to: None,
         query: String::new(),
         items: Vec::new(),
@@ -185,6 +188,7 @@ pub(crate) fn draft(contents: &Contents) -> Draft {
     Draft {
         title: contents.title.clone(),
         kind: item_kind(contents.kind),
+        item_type: contents.item_type.clone(),
         username: contents.username.clone(),
         password: contents.password.clone(),
         url: contents.url.clone(),
@@ -217,6 +221,7 @@ pub(crate) fn apply(draft: Draft, contents: &mut Contents) {
         ItemKind::Login => Kind::Login,
         ItemKind::Note => Kind::Note,
     };
+    contents.item_type = draft.item_type;
     contents.username = draft.username;
     contents.password = draft.password;
     contents.url = draft.url;
@@ -269,6 +274,9 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
         supported: contents.is_some(),
         kind: ItemKind::Login,
         item_type: String::new(),
+        category: listed.category.clone(),
+        category_label: item_types::label(&listed.category),
+        symbol: item_types::symbol(&listed.category),
         username: None,
         has_password: false,
         password: None,
@@ -339,6 +347,8 @@ fn quick_row(listed: Listed, workspace: &WorkspaceView, names: &BTreeMap<String,
         title: listed.title,
         detail: listed.detail,
         website: listed.website,
+        symbol: item_types::symbol(&listed.category),
+        category: listed.category,
     }
 }
 
@@ -747,6 +757,10 @@ impl Space {
     }
 
     fn edit(&mut self, target: Option<(String, String)>) {
+        self.edit_with(target, blank());
+    }
+
+    fn edit_with(&mut self, target: Option<(String, String)>, template: Contents) {
         let (vault, item, contents) = match target {
             Some((vault, item)) => match self.session.as_mut().and_then(|session| self.vaults.item(session, &vault, &item)) {
                 Some((listed, Some(contents))) if listed.editable => (vault, Some(item), contents),
@@ -755,7 +769,7 @@ impl Space {
             None => {
                 let rows = self.vault_rows();
                 match self.adds_to(&rows) {
-                    Some(vault) => (vault, None, blank()),
+                    Some(vault) => (vault, None, template),
                     None => return,
                 }
             }
@@ -1027,6 +1041,7 @@ impl Space {
         if let Some(session) = self.session.as_mut() {
             let entries = self.vaults.entries(session);
             view.tags = listing::tags(entries.iter().filter_map(|(_, contents)| *contents));
+            view.categories = item_types::categories(entries.iter().filter_map(|(_, contents)| *contents));
             view.all_count = entries.len().try_into().unwrap_or(u32::MAX);
             view.favorite_count = listing::favorites(entries.iter().filter_map(|(_, contents)| *contents));
             view.items = listing::list(entries, &names, &showing, sort);
@@ -1378,6 +1393,13 @@ impl Core {
             Command::Edit(target) => {
                 if let Some(space) = self.space() {
                     space.edit(target);
+                }
+            }
+            Command::NewItem(name) => {
+                if let Some(space) = self.space()
+                    && let Some(template) = item_types::template(&name)
+                {
+                    space.edit_with(None, template);
                 }
             }
             Command::Save(draft) => self.save(draft),

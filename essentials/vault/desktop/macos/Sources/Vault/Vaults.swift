@@ -24,6 +24,7 @@ struct VaultsPane: View {
                     }
                 }
                 TagSidebar()
+                CategorySidebar()
                 Section {
                     RecentlyDeletedSidebar()
                 }
@@ -67,9 +68,15 @@ struct VaultsPane: View {
                 if model.screen.syncing { ProgressView().controlSize(.small) }
                 SortMenu()
                     .help("Sort items")
-                Button { model.engine.newItem() } label: { Label("New item", systemImage: "plus") }
-                    .help("New item (⌘N)")
-                    .disabled(!model.canAddItem)
+                Menu {
+                    NewItemMenu(engine: model.engine)
+                } label: {
+                    Label("New item", systemImage: "plus")
+                } primaryAction: {
+                    model.engine.newItem()
+                }
+                .help("New item (⌘N)")
+                .disabled(!model.canAddItem)
                 Button { model.engine.lock() } label: { Label("Lock", systemImage: "lock") }
                     .help("Lock (⌘L)")
             }
@@ -171,7 +178,7 @@ struct ItemList: View {
         } else {
             List(model.screen.items, id: \.self, selection: selection) { row in
                 HStack(spacing: 10) {
-                    ItemIcon(title: row.title, website: row.website)
+                    ItemIcon(title: row.title, website: row.website, symbol: typeSymbol(category: row.category, symbol: row.symbol))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(row.title).lineLimit(1)
                         let caption = caption(row)
@@ -198,9 +205,6 @@ struct ItemDetail: View {
     var body: some View {
         Form {
             Section {
-                if !item.itemType.isEmpty {
-                    Text(item.itemType).foregroundStyle(.secondary)
-                }
                 if let username = item.username {
                     DetailRow(label: "Username", copy: { model.engine.copy(vault: item.vault, item: item.id, field: .username) }) {
                         Text(username).lineLimit(1)
@@ -235,9 +239,12 @@ struct ItemDetail: View {
                 }
             } header: {
                 HStack(spacing: 12) {
-                    ItemIcon(title: item.title, website: item.links.first { !$0.url.isEmpty }?.url ?? "", size: 44)
+                    ItemIcon(title: item.title, website: item.links.first { !$0.url.isEmpty }?.url ?? "", symbol: typeSymbol(category: item.category, symbol: item.symbol), size: 44)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(item.title).font(.title2.weight(.semibold)).textCase(nil)
+                        if !item.categoryLabel.isEmpty {
+                            Text(item.categoryLabel).font(.callout).foregroundStyle(.secondary).textCase(nil)
+                        }
                         WatchtowerBadges(item: item)
                     }
                 }

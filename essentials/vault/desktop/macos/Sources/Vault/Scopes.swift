@@ -4,18 +4,22 @@ import SwiftUI
 extension ItemScope {
     private static let prefix = "items:"
     private static let tagPrefix = "items:tag:"
+    private static let categoryPrefix = "items:category:"
 
     var sidebarTag: String {
         switch self {
         case .all: return Self.prefix + "all"
         case .favorites: return Self.prefix + "favorites"
         case .tag(let name): return Self.tagPrefix + name
+        case .category(let name): return Self.categoryPrefix + name
         }
     }
 
     init?(sidebarTag: String) {
         if sidebarTag.hasPrefix(Self.tagPrefix) {
             self = .tag(name: String(sidebarTag.dropFirst(Self.tagPrefix.count)))
+        } else if sidebarTag.hasPrefix(Self.categoryPrefix) {
+            self = .category(name: String(sidebarTag.dropFirst(Self.categoryPrefix.count)))
         } else if sidebarTag == Self.all.sidebarTag {
             self = .all
         } else if sidebarTag == Self.favorites.sidebarTag {
@@ -30,6 +34,7 @@ extension ItemScope {
         case .all: return "all"
         case .favorites: return "favorites"
         case .tag: return "tag"
+        case .category: return "category"
         }
     }
 
@@ -38,6 +43,7 @@ extension ItemScope {
         case .all: return ("No items", "square.grid.2x2", "Items in every vault of this workspace show here.")
         case .favorites: return ("No favorites", "star", "Mark an item as a favorite to find it here.")
         case .tag: return ("No items with this tag", "tag", "Items with this tag show here.")
+        case .category: return ("No items of this kind", "square.grid.2x2", "Items of this kind show here.")
         }
     }
 }
@@ -119,6 +125,39 @@ struct TagSidebar: View {
                         .badge(Int(tag.count))
                         .tag(ItemScope.tag(name: tag.name).sidebarTag)
                 }
+            }
+        }
+    }
+}
+
+struct CategorySidebar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if !model.screen.categories.isEmpty {
+            Section("Categories") {
+                ForEach(model.screen.categories, id: \.name) { category in
+                    Label(category.label, systemImage: category.symbol)
+                        .lineLimit(1)
+                        .badge(Int(category.count))
+                        .tag(ItemScope.category(name: category.name).sidebarTag)
+                }
+            }
+        }
+    }
+}
+
+struct NewItemMenu: View {
+    let engine: Engine
+    var shortcut = false
+
+    var body: some View {
+        ForEach(newItemTypes(), id: \.name) { type in
+            let button = Button { engine.newItemOf(itemType: type.name) } label: { Label(type.label, systemImage: type.symbol) }
+            if shortcut && type.name == "Login" {
+                button.keyboardShortcut("n", modifiers: .command)
+            } else {
+                button
             }
         }
     }

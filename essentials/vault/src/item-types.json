@@ -1,0 +1,27 @@
+{
+  "generic": { "symbol": "square.dashed", "icon": "square" },
+  "types": [
+    { "name": "Login", "label": "Login", "kind": "login", "symbol": "person.badge.key", "icon": "lock", "creatable": true },
+    { "name": "Secure Note", "label": "Secure Note", "kind": "note", "symbol": "note.text", "icon": "document", "creatable": true },
+    { "name": "Password", "label": "Password", "kind": "login", "symbol": "key.horizontal", "icon": "eye-off", "creatable": true },
+    { "name": "Credit Card", "label": "Credit Card", "kind": "note", "symbol": "creditcard", "icon": "ticket", "creatable": false },
+    { "name": "Server", "label": "Server", "kind": "note", "symbol": "server.rack", "icon": "monitor", "creatable": false },
+    { "name": "API Credential", "label": "API Credential", "kind": "note", "symbol": "curlybraces.square", "icon": "code", "creatable": false },
+    { "name": "Wireless Router", "label": "Wi-Fi", "kind": "note", "symbol": "wifi", "icon": "globe", "creatable": false },
+    { "name": "SSH Key", "label": "SSH Key", "kind": "note", "symbol": "terminal", "icon": "unlock", "creatable": false },
+    { "name": "Bank Account", "label": "Bank Account", "kind": "note", "symbol": "building.columns", "icon": "building", "creatable": false },
+    { "name": "Database", "label": "Database", "kind": "note", "symbol": "cylinder.split.1x2", "icon": "layers", "creatable": false },
+    { "name": "Identity", "label": "Identity", "kind": "note", "symbol": "person.text.rectangle", "icon": "user", "creatable": false },
+    { "name": "Email Account", "label": "Email Account", "kind": "note", "symbol": "envelope", "icon": "mail", "creatable": false },
+    { "name": "Software License", "label": "Software License", "kind": "note", "symbol": "app.badge.checkmark", "icon": "archive", "creatable": false },
+    { "name": "Passport", "label": "Passport", "kind": "note", "symbol": "book.closed", "icon": "plane", "creatable": false },
+    { "name": "Driver License", "label": "Driver License", "kind": "note", "symbol": "car", "icon": "car", "creatable": false },
+    { "name": "Membership", "label": "Membership", "kind": "note", "symbol": "wallet.pass", "icon": "users", "creatable": false },
+    { "name": "Outdoor License", "label": "Outdoor License", "kind": "note", "symbol": "leaf", "icon": "map", "creatable": false },
+    { "name": "Reward Program", "label": "Reward Program", "kind": "note", "symbol": "gift", "icon": "gift", "creatable": false },
+    { "name": "Social Security Number", "label": "Social Security Number", "kind": "note", "symbol": "number.square", "icon": "hash", "creatable": false },
+    { "name": "Medical Record", "label": "Medical Record", "kind": "note", "symbol": "cross.case", "icon": "bed", "creatable": false },
+    { "name": "Crypto Wallet", "label": "Crypto Wallet", "kind": "note", "symbol": "bitcoinsign.circle", "icon": "briefcase", "creatable": false },
+    { "name": "Document", "label": "Document", "kind": "note", "symbol": "doc", "icon": "file", "creatable": false }
+  ]
+}

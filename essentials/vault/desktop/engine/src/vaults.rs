@@ -9,10 +9,10 @@ use crate::backend::{ItemRecord, ItemsPage, SaveItem, VaultBackend, VaultGrants,
 use crate::crypto::{Ciphertext, Error, ItemContext, VaultKey, digest, random_uuid};
 use crate::device::{Access, Device, DeviceStore, Grant, Scope, VaultAccess};
 use crate::item::{Contents, parse_json, read_contents};
-use crate::listing;
 use crate::sealing::{VaultAvatar, name_context, read_label, seal};
 use crate::session::Session;
 use crate::store::Store;
+use crate::{item_types, listing};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum VaultError {
@@ -77,6 +77,7 @@ pub struct Listed {
     pub created: Option<String>,
     pub modified: Option<String>,
     pub website: String,
+    pub category: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,10 +118,16 @@ pub(crate) fn editable(vault: &VaultRecord, me: &str) -> bool {
 }
 
 fn listed(vault: &str, id: &str, entry: &Entry, editable: bool) -> Listed {
-    let (title, detail, editable, website) = match entry {
-        Entry::Item(_, c) => (c.title.clone(), if c.username.is_empty() { c.url.clone() } else { c.username.clone() }, editable, listing::website(c)),
-        Entry::Unsupported(_, title) => (title.clone(), String::new(), false, String::new()),
-        Entry::Damaged(_) => ("Damaged item".into(), String::new(), false, String::new()),
+    let (title, detail, editable, website, category) = match entry {
+        Entry::Item(_, c) => (
+            c.title.clone(),
+            if c.username.is_empty() { c.url.clone() } else { c.username.clone() },
+            editable,
+            listing::website(c),
+            item_types::category(c).to_string(),
+        ),
+        Entry::Unsupported(_, title) => (title.clone(), String::new(), false, String::new(), String::new()),
+        Entry::Damaged(_) => ("Damaged item".into(), String::new(), false, String::new(), String::new()),
     };
     let (Entry::Item(record, _) | Entry::Unsupported(record, _) | Entry::Damaged(record)) = entry;
     Listed {
@@ -132,10 +139,17 @@ fn listed(vault: &str, id: &str, entry: &Entry, editable: bool) -> Listed {
         created: record.created_at.clone(),
         modified: record.updated_at.clone(),
         website,
+        category,
     }
 }
 
 pub(crate) fn found(contents: &Contents, query: &str) -> bool {
+    let typed = !contents.item_type.is_empty()
+        && [contents.item_type.clone(), item_types::label(&contents.item_type)].iter().any(|text| text.to_lowercase().contains(query));
+    typed || found_in_fields(contents, query)
+}
+
+fn found_in_fields(contents: &Contents, query: &str) -> bool {
     let sections = contents.sections.iter().flat_map(|section| {
         std::iter::once(&section.title)
             .chain(section.fields.iter().flat_map(|field| [Some(&field.label), (!field.concealed).then_some(&field.value)].into_iter().flatten()))

@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::bridge::{ItemRow, ItemScope, ItemSort, SortBy, TagRow};
 use crate::item::Contents;
+use crate::item_types;
 use crate::vaults::{Listed, found, titled};
 
 pub(crate) enum Showing<'a> {
@@ -21,6 +22,7 @@ impl Showing<'_> {
                 let name = name.trim().to_lowercase();
                 c.tags.iter().any(|tag| tag.trim().to_lowercase() == name)
             }),
+            Showing::Scope(ItemScope::Category { name }) => listed.category == *name,
             Showing::Vault(vault) => *vault == Some(listed.vault.as_str()),
         }
     }
@@ -95,6 +97,8 @@ pub(crate) fn list(entries: Vec<(Listed, Option<&Contents>)>, names: &BTreeMap<S
             has_password: contents.is_some_and(|c| !c.password.is_empty()),
             has_totp: contents.is_some_and(|c| !c.totp.is_empty()),
             website: contents.map(website).unwrap_or_default(),
+            symbol: item_types::symbol(&listed.category),
+            category: listed.category,
         })
         .collect()
 }

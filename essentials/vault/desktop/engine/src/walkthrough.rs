@@ -153,10 +153,11 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
         &personal,
         Contents {
             sections: vec![section("Network", &[("Name", "Walker Home", false), ("Password", "q8Lr-Wd2t-Zp6v", true)])],
+            item_type: "Wireless Router".into(),
             ..note("Wi-Fi", "The guest network has no password.")
         },
     )?;
-    vaults.create(session, &personal, note("Passport", "Number P1234567, renew in 2031."))?;
+    vaults.create(session, &personal, Contents { item_type: "Passport".into(), ..note("Passport", "Number P1234567, renew in 2031.") })?;
     vaults.create(session, &work, Contents { tags: vec!["Work".into()], ..login("Intranet", "walker", REUSED, "http://intranet.example.com") })?;
     vaults.create(
         session,
@@ -271,6 +272,43 @@ mod tests {
 
         let vault = send(Command::SelectVault(bank.vault.clone()));
         assert_eq!((vault.scope, vault.selected.as_deref(), vault.adds_to.as_deref()), (None, Some(bank.vault.as_str()), Some(bank.vault.as_str())));
+    }
+
+    #[test]
+    fn walkthrough_categories_list_each_seeded_type_and_a_new_password_item_is_saved_as_a_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let mut send = |command| {
+            core.handle(Input::Cmd(command));
+            core.publish();
+            shared.views().screen.clone()
+        };
+        let all = send(Command::SelectScope(ItemScope::All));
+        let rows: Vec<(String, String, u32)> = all.categories.iter().map(|c| (c.name.clone(), c.label.clone(), c.count)).collect();
+        assert_eq!(
+            rows,
+            [
+                ("Login".into(), "Login".into(), 8),
+                ("Secure Note".into(), "Secure Note".into(), 1),
+                ("Wireless Router".into(), "Wi-Fi".into(), 1),
+                ("Passport".into(), "Passport".into(), 1),
+            ]
+        );
+        let wifi = send(Command::SelectScope(ItemScope::Category { name: "Wireless Router".into() }));
+        assert_eq!(wifi.items.iter().map(|r| (r.title.as_str(), r.symbol.as_str())).collect::<Vec<_>>(), [("Wi-Fi", "wifi")]);
+
+        let editing = send(Command::NewItem("Password".into()));
+        let mut draft = editing.editor.unwrap().draft;
+        assert_eq!(draft.item_type, "Password");
+        draft.title = "Office Door".into();
+        draft.password = "Vx8-Qm4-Lt7".into();
+        let saved = send(Command::Save(draft));
+        let item = saved.item.unwrap();
+        assert_eq!((item.title.as_str(), item.category.as_str(), item.symbol.as_str()), ("Office Door", "Password", "key.horizontal"));
+        let passwords = send(Command::SelectScope(ItemScope::Category { name: "Password".into() }));
+        assert_eq!(passwords.items.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Office Door"]);
     }
 
     #[test]

@@ -13,6 +13,10 @@ struct ItemEditor: View {
     @State private var passwordShown = false
     @State private var generating = false
 
+    private var passwordOnly: Bool {
+        draft.itemType == "Password" && draft.username.isEmpty && draft.url.isEmpty
+    }
+
     init(editor: EditorView) {
         self.editor = editor
         _draft = State(initialValue: editor.draft)
@@ -24,16 +28,20 @@ struct ItemEditor: View {
             Form {
                 Section {
                     TextField("Title", text: $draft.title)
-                    Picker("Type", selection: $draft.kind) {
-                        Text("Login").tag(ItemKind.login)
-                        Text("Secure note").tag(ItemKind.note)
+                    if draft.itemType.isEmpty {
+                        Picker("Type", selection: $draft.kind) {
+                            Text("Login").tag(ItemKind.login)
+                            Text("Secure note").tag(ItemKind.note)
+                        }
                     }
                 } header: {
                     Text(editor.item == nil ? "New item" : "Edit item").font(.title2.weight(.semibold)).textCase(nil)
                 }
                 if draft.kind == .login {
                     Section("Credentials") {
-                        TextField("Username", text: $draft.username)
+                        if !passwordOnly {
+                            TextField("Username", text: $draft.username)
+                        }
                         LabeledContent("Password") {
                             HStack(spacing: 6) {
                                 Group {
@@ -60,7 +68,9 @@ struct ItemEditor: View {
                                     }
                                 }
                         }
-                        TextField("Website", text: $draft.url)
+                        if !passwordOnly {
+                            TextField("Website", text: $draft.url)
+                        }
                     }
                 }
                 if !draft.urls.isEmpty {
@@ -70,7 +80,7 @@ struct ItemEditor: View {
                         }
                     }
                 }
-                if draft.kind == .login || !draft.totp.isEmpty {
+                if (draft.kind == .login && !passwordOnly) || !draft.totp.isEmpty {
                     Section("One-time password") {
                         SecureField("One-time password secret", text: $draft.totp)
                         HStack {

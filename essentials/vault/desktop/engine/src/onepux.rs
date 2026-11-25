@@ -9,7 +9,7 @@ use crate::item::{Contents, Field, Kind, Link, MAX_ITEM_TEXT, Section};
 pub const MAX_EXPORT_BYTES: usize = 50 * 1024 * 1024;
 const MAX_UNPACKED_BYTES: u64 = 256 * 1024 * 1024;
 const PLAIN: [&str; 7] = ["string", "url", "phone", "menu", "gender", "creditCardType", "reference"];
-const CATEGORIES: [(&str, &str); 22] = [
+pub(crate) const CATEGORIES: [(&str, &str); 22] = [
     ("001", "Login"),
     ("002", "Credit Card"),
     ("003", "Secure Note"),

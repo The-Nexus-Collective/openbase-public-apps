@@ -113,10 +113,15 @@ private struct IconAsk: Equatable {
     let generation: Int
 }
 
+func typeSymbol(category: String, symbol: String) -> String? {
+    category == "Login" ? nil : symbol
+}
+
 struct ItemIcon: View {
     @Environment(AppModel.self) private var model
     let title: String
     let website: String
+    var symbol: String? = nil
     var size: CGFloat = 28
 
     private var letter: String {
@@ -129,10 +134,14 @@ struct ItemIcon: View {
     }
 
     var body: some View {
-        let host = iconHost(website: website)
+        let host = symbol == nil ? iconHost(website: website) : nil
         let shape = RoundedRectangle(cornerRadius: size * 0.22, style: .continuous)
         Group {
-            if let image = model.icons.image(for: host) {
+            if let symbol {
+                shape
+                    .fill(Color.secondary.opacity(0.18))
+                    .overlay(Image(systemName: symbol).font(.system(size: size * 0.46, weight: .medium)).foregroundStyle(.secondary))
+            } else if let image = model.icons.image(for: host) {
                 Image(decorative: image, scale: 1)
                     .resizable()
                     .interpolation(.high)

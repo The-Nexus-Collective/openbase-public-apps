@@ -561,7 +561,7 @@ struct QuickRowView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            ItemIcon(title: row.title, website: row.website, size: 26)
+            ItemIcon(title: row.title, website: row.website, symbol: typeSymbol(category: row.category, symbol: row.symbol), size: 26)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.title).lineLimit(1)
                 if !row.detail.isEmpty {

@@ -45,6 +45,9 @@ it.each([
   [{ username: 'deploy-bot', kind: 'login' as const }, 'deploy-bot'],
   [{ username: '', kind: 'login' as const }, 'Login'],
   [{ username: '', kind: 'note' as const }, 'Secure note'],
+  [{ username: '', kind: 'note' as const, type: 'Wireless Router' }, 'Wi-Fi'],
+  [{ username: '', kind: 'login' as const, type: 'Password' }, 'Password'],
+  [{ username: '', kind: 'note' as const, type: 'Boarding Pass' }, 'Boarding Pass'],
 ])('labels item %j as %j', (content, text) => {
   expect(itemSubtitle(content, t)).toBe(text)
 })

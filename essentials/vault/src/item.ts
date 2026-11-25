@@ -1,4 +1,4 @@
-export type Field = { label: string; value: string; concealed: boolean }
+export type Field = { label: string; value: string; concealed: boolean; kind?: string; id?: string }
 export type ItemSection = { title: string; fields: Field[] }
 export type Contents = {
   title: string
@@ -22,6 +22,7 @@ const isList = <T>(v: unknown, item: (x: unknown) => x is T): v is T[] => Array.
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const isLink = (v: unknown): v is Contents['urls'][number] => isRecord(v) && isString(v.label) && isString(v.url)
 const isField = (v: unknown): v is Field => isRecord(v) && isString(v.label) && isString(v.value) && typeof v.concealed === 'boolean'
+  && (v.kind === undefined || isString(v.kind)) && (v.id === undefined || isString(v.id))
 const isSection = (v: unknown): v is ItemSection => isRecord(v) && isString(v.title) && isList(v.fields, isField)
 
 export function parseContents(data: unknown): Contents {

@@ -29,6 +29,9 @@ mod import;
 mod import_tests;
 mod importer;
 mod item;
+mod item_types;
+#[cfg(test)]
+mod item_types_tests;
 #[cfg(target_os = "macos")]
 mod keychain;
 mod listing;

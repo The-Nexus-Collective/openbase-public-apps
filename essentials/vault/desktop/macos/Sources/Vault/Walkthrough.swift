@@ -332,6 +332,34 @@ enum Walkthrough {
             model.engine.editItem(vault: intranet.vault, item: intranet.id)
         }
         await step(model, "cancel the edit", until: { model.screen.editor == nil }) { model.engine.cancelEdit() }
+        await categories(model)
+    }
+
+    private static func categories(_ model: AppModel) async {
+        let titles = { model.screen.items.map(\.title) }
+        let names = model.screen.categories.map(\.name)
+        guard names == ["Login", "Secure Note", "Wireless Router", "Passport"], model.screen.categories.first(where: { $0.name == "Wireless Router" })?.label == "Wi-Fi" else {
+            fail(model, "the seeded categories are \(names)")
+        }
+        for category in model.screen.categories {
+            let scope = ItemScope.category(name: category.name)
+            await step(model, "category \(category.label)", until: { model.screen.scope == scope && titles().count == Int(category.count) }) {
+                model.selectSidebar(scope.sidebarTag)
+            }
+        }
+        await step(model, "new Password item", until: { model.screen.editor?.draft.itemType == "Password" && model.screen.editor?.item == nil }) {
+            model.engine.newItemOf(itemType: "Password")
+        }
+        await step(model, "save the Password item", until: { model.screen.editor == nil && model.screen.item?.category == "Password" }) {
+            guard var draft = model.screen.editor?.draft else { return }
+            draft.title = "Office Door"
+            draft.password = "Vx8-Qm4-Lt7-Pz2"
+            model.engine.saveItem(draft: draft)
+        }
+        let passwords = ItemScope.category(name: "Password")
+        await step(model, "category Password", until: { model.screen.scope == passwords && titles() == ["Office Door"] }) {
+            model.selectSidebar(passwords.sidebarTag)
+        }
     }
 }
 #endif

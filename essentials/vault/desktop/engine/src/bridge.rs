@@ -11,7 +11,7 @@ use crate::generator::{self, Recipe};
 use crate::importer::ImportAct;
 use crate::sealing::{VAULT_COLORS, VAULT_ICONS};
 use crate::watchtower::WatchtowerView;
-use crate::{icons, strength, totp};
+use crate::{icons, item_types, strength, totp};
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Config {
@@ -82,6 +82,8 @@ pub struct ItemRow {
     pub has_password: bool,
     pub has_totp: bool,
     pub website: String,
+    pub category: String,
+    pub symbol: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -89,12 +91,28 @@ pub enum ItemScope {
     All,
     Favorites,
     Tag { name: String },
+    Category { name: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TagRow {
     pub name: String,
     pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CategoryRow {
+    pub name: String,
+    pub label: String,
+    pub symbol: String,
+    pub count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ItemTypeView {
+    pub name: String,
+    pub label: String,
+    pub symbol: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -158,6 +176,9 @@ pub struct ItemView {
     pub supported: bool,
     pub kind: ItemKind,
     pub item_type: String,
+    pub category: String,
+    pub category_label: String,
+    pub symbol: String,
     pub username: Option<String>,
     pub has_password: bool,
     pub password: Option<String>,
@@ -193,6 +214,7 @@ pub struct SectionDraft {
 pub struct Draft {
     pub title: String,
     pub kind: ItemKind,
+    pub item_type: String,
     pub username: String,
     pub password: String,
     pub url: String,
@@ -223,6 +245,8 @@ pub struct QuickRow {
     pub title: String,
     pub detail: String,
     pub website: String,
+    pub category: String,
+    pub symbol: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -253,6 +277,7 @@ pub struct ScreenView {
     pub all_count: u32,
     pub favorite_count: u32,
     pub tags: Vec<TagRow>,
+    pub categories: Vec<CategoryRow>,
     pub adds_to: Option<String>,
     pub query: String,
     pub items: Vec<ItemRow>,
@@ -586,6 +611,10 @@ impl Engine {
         self.send(Command::Edit(None));
     }
 
+    pub fn new_item_of(&self, item_type: String) {
+        self.send(Command::NewItem(item_type));
+    }
+
     pub fn edit_item(&self, vault: String, item: String) {
         self.send(Command::Edit(Some((vault, item))));
     }
@@ -776,6 +805,11 @@ pub fn website_icon(cache_dir: String, host: String) -> Option<Vec<u8>> {
 #[uniffi::export]
 pub fn clear_website_icons(cache_dir: String) {
     icons::clear(Path::new(&cache_dir));
+}
+
+#[uniffi::export]
+pub fn new_item_types() -> Vec<ItemTypeView> {
+    item_types::creatable()
 }
 
 #[uniffi::export]
