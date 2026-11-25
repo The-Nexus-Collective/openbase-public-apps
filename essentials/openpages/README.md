@@ -173,7 +173,11 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
 - `cells` has typed slots: 12 text, 12 number, 8 date (each with an end), 12
   select, 8 multi-select (written `|id|id|`), 10 checkbox, 6 URL, 4 people and
   4 relations (relations in `relationCells`). A property takes the first free slot of its type; a full type
-  is refused. Deleting a property empties its slot in every row before
+  is refused. Email and phone share the text slots, status the select slots:
+  a status is a select whose options each sit in one of three groups,
+  `todo`, `progress` and `done` (Notion's To-do, In progress and Complete),
+  kept in group order; it starts with one option a group, in the reader's
+  language as the client names them. Deleting a property empties its slot in every row before
   another property may take it.
 - A view reads only `cells`: the row's title, icon, status and position are
   kept there in step with the row page, so the rows, their values and their
@@ -181,8 +185,14 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   and `orderBy`; a second filter on one property that cannot join the first
   in one condition, and sorts by select (option order) or checkbox, run in the
   app over the rows read. A view shows up to 2,000 rows. A view whose filters
-  the platform could not read is refused when saved. A board groups by a
-  select, checkbox or people property; moving a card sets that value, and for
+  the platform could not read is refused when saved. Every property filters:
+  text, URL, email and phone by contains, is, empty and not empty; numbers by
+  =, ≠, >, ≥, <, ≤ and empty; a status by its options or its group (`group`);
+  relations by a linked row or being empty; created and edited times by a
+  range of days (UTC) and their people by a person. Filters by relations,
+  formulas, rollups, those times and people, and ≠ run in the app over the
+  rows read. A board groups by a select, status, checkbox or people property
+  (a new board by the first status); moving a card sets that value, and for
   people swaps the person of the column it left for the one it joined.
 - Formulas and rollups (`type: 'formula'` and `'rollup'`, at most 20 per
   database) take no slot and are never stored: `queryView`, `row` and the CSV
@@ -210,11 +220,12 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   formulas and rollups out, as they could repeat a hidden column or another
   database.
 - A property changes type (`changeProperty` `type`) among text, number,
-  date, select, multi, checkbox, url, email and phone. Text, Email and Phone
+  date, select, multi, checkbox, url, email, phone and status. Text, Email and Phone
   keep their slot and values at once. Any other change takes a free slot of
   the new kind (`schema.converting`), writes every row's value converted
   into it (`server/convert.ts`: through text, select and multi keep option
-  ids, text makes options, what does not fit is left out), in steps with
+  ids, a select becoming a status puts every option in To-do, text makes
+  options, what does not fit is left out), in steps with
   `continueWork` for a large database, then switches the property to the new
   slot and clears the old one. Edits to the property are refused until then.
   People and relations do not change type.

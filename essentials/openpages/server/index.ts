@@ -35,7 +35,7 @@ import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, template
 import { syncedOf } from './synced'
 import { exportTree } from './exporting'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
-import { addProperty, addRow, continueClearing, continueConversion, type Conversion, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
+import { relationChoices, addProperty, addRow, continueClearing, continueConversion, type Conversion, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
 import { searchPages } from './search'
 import { stripComments } from './wiki'
 import { readEnvelope } from './content'
@@ -668,7 +668,7 @@ const addPropertyAction = defineAction(
   app,
   {
     description:
-      'Adds a property to a database: `type` text, number, date, select, multi (several options), checkbox, url, person (members), relation (rows of the database `relation`, which it needs), formula (worked out from `formula`, e.g. `prop("Price") * prop("Count")`) or rollup (`rollup`: { relation: a relation property of this database, property: a property of the linked database or "title", aggregate: count, countValues, sum, average, min, max, earliest, latest or original }). Select and multi take `options` as [{ label, color }]. Each stored type has a fixed number of places and a database has at most 20 formulas and rollups; a full type is refused. Formulas and rollups are worked out when rows are read, from what the reader may read. Only someone who may change the database does.',
+      'Adds a property to a database: `type` text, number, date, select, multi (several options), status (options in the groups todo, progress and done, as in Notion), checkbox, url, person (members), relation (rows of the database `relation`, which it needs), formula (worked out from `formula`, e.g. `prop("Price") * prop("Count")`) or rollup (`rollup`: { relation: a relation property of this database, property: a property of the linked database or "title", aggregate: count, countValues, sum, average, min, max, earliest, latest or original }). Select and multi take `options` as [{ label, color }], status as [{ label, color, group }] and without them starts with Not started, In progress and Done. Each stored type has a fixed number of places and a database has at most 20 formulas and rollups; a full type is refused. Formulas and rollups are worked out when rows are read, from what the reader may read. Only someone who may change the database does.',
     effect: 'write',
     input: {
       database: f.ref('pages', { required: true }),
@@ -691,7 +691,7 @@ const addPropertyAction = defineAction(
 const changePropertyAction = defineAction(
   app,
   {
-    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }]; an option left out is taken off every row), its number format (null takes it away), its `formula` or its `rollup`, or its `type` among text, number, date, select, multi, checkbox, url, email and phone: text, email and phone keep their values at once; other changes move every value into the new type, dropping what does not fit, in steps for a large database, and the property refuses edits until done. Renaming a property rewrites the formulas that name it. Only someone who may change the database does.',
+    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }], status also a `group` todo, progress or done; an option left out is taken off every row), its number format (null takes it away), its `formula` or its `rollup`, or its `type` among text, number, date, select, multi, checkbox, url, email, phone and status: text, email and phone keep their values at once; other changes move every value into the new type, dropping what does not fit, in steps for a large database, and the property refuses edits until done. Renaming a property rewrites the formulas that name it. Only someone who may change the database does.',
     effect: 'write',
     input: {
       database: f.ref('pages', { required: true }),
@@ -967,9 +967,19 @@ const queryViewAction = defineAction(
     description:
       'Reads a database through one of its views (the first when `view` is left out): its properties, its views, and the rows the view\'s filters keep, in its sort order, grouped for a board. `search` narrows by title. Up to 2,000 rows.',
     effect: 'read',
-    input: { database: f.ref('pages', { required: true }), view: f.string({ maxLength: 64 }), search: f.string({ maxLength: 200 }) },
+    input: { database: f.ref('pages', { required: true }), view: f.string({ maxLength: 64 }), search: f.string({ maxLength: 200 }), timeZone: f.string({ maxLength: 64, description: 'The reader\'s time zone, e.g. Europe/Oslo, for filters by the day a row was made or changed; UTC without it.' }) },
   },
-  async (input, ctx) => queryView(ctx, { database: input.database, view: input.view ?? null, search: input.search ?? null }),
+  async (input, ctx) => queryView(ctx, { database: input.database, view: input.view ?? null, search: input.search ?? null, timeZone: input.timeZone ?? null }),
+)
+
+const relationChoicesAction = defineAction(
+  app,
+  {
+    description: 'Rows of a database to pick from, e.g. when filtering by a relation to it: with `browse` the first 50 in order whose title contains `search` (`more` when there are others), and always the rows `ids` names, all as the person may read them, never through a view\'s filters.',
+    effect: 'read',
+    input: { database: f.ref('pages', { required: true }), search: f.string({ maxLength: 200 }), ids: f.json<string[]>(), browse: f.boolean() },
+  },
+  async (input, ctx) => relationChoices(ctx, { database: input.database, search: input.search ?? null, ids: input.ids, browse: input.browse === true }),
 )
 
 const setCellsAction = defineAction(
@@ -1015,7 +1025,7 @@ const createViewAction = defineAction(
   app,
   {
     description:
-      'Adds a view to a database: `type` table, board, list, gallery, calendar or timeline, `filters` as [{ property, op, value }] (property "title" filters the title), `sorts` as [{ property, direction }], `groupBy` the property a board groups by, `shown` the properties shown in order, `dateBy` the date property a calendar or timeline places rows by (the first date property when left out), `endBy` a second date property a timeline ends rows by (else the end of the date range), `coverBy` `page` to show each row\'s cover on a gallery card or `none`. Only someone who may change the database does.',
+      'Adds a view to a database: `type` table, board, list, gallery, calendar or timeline, `filters` as [{ property, op, value }] (op is, isNot, contains, empty, filled, gt, gte, lt, lte, before, after, has, or group with todo, progress or done for a status; property "title" filters the title), `sorts` as [{ property, direction }], `groupBy` the property a board groups by, `shown` the properties shown in order, `dateBy` the date property a calendar or timeline places rows by (the first date property when left out), `endBy` a second date property a timeline ends rows by (else the end of the date range), `coverBy` `page` to show each row\'s cover on a gallery card or `none`. Only someone who may change the database does.',
     effect: 'write',
     input: { database: f.ref('pages', { required: true }), ...viewInput, name: f.string({ required: true, maxLength: 100 }), type: f.enum(VIEW_TYPES, { required: true }) },
   },
@@ -1401,6 +1411,7 @@ export default createWorker(app, {
     setCell: setCellAction,
     row: rowAction,
     queryView: queryViewAction,
+    relationChoices: relationChoicesAction,
     databasePreviews: databasePreviewsAction,
     setTemplate: setTemplateAction,
     templates: templatesAction,

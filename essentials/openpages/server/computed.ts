@@ -17,7 +17,7 @@ export type Linked = { schema: DatabaseSchema; rows: Map<string, { title: string
 
 const NUMERIC: RollupAggregate[] = ['sum', 'average', 'min', 'max']
 const DATED: RollupAggregate[] = ['earliest', 'latest']
-export const ROLLUP_TARGETS: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person']
+export const ROLLUP_TARGETS: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'status']
 
 export function rollupFits(target: RollupTarget, aggregate: RollupAggregate): boolean {
   const type = target === 'title' ? 'text' : target.type
@@ -69,6 +69,7 @@ function plain(p: DatabaseProperty, v: unknown): Value {
   if (isCellError(v)) throw new FormulaError(`${p.name} has an error`)
   switch (p.type) {
     case 'select':
+    case 'status':
       return (p.options ?? []).find((o) => o.id === v)?.label ?? null
     case 'multi':
       return (v as string[]).map((id) => (p.options ?? []).find((o) => o.id === id)?.label).filter(Boolean).join(', ')

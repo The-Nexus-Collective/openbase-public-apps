@@ -27,6 +27,8 @@ import {
   Timeline,
   useNavigate,
   type BoardColumn,
+  type FilterOperator,
+  type FilterProps,
   type FilterValue,
   type MenuEntry,
   type SelectOption,
@@ -35,7 +37,7 @@ import {
   type PageView,
   type TimelineRow,
 } from '@openbase/app-sdk/ui'
-import app, { CONVERTIBLE_TYPES, TEXTLIKE_TYPES, type DatabaseProperty, type PropertyType, type SelectChoice, type ViewFilter, type ViewLayout } from '../../openbase.app'
+import app, { CONVERTIBLE_TYPES, STATUS_GROUPS, TEXTLIKE_TYPES, type DatabaseProperty, type PropertyType, type SelectChoice, type StatusGroup, type ViewFilter, type ViewLayout } from '../../openbase.app'
 import type { QueryViewResult, RowResult, TreeResult } from '../../server/index'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
@@ -53,10 +55,12 @@ const COLOR_HEX: Record<string, string> = {
   red: '#dc2626',
 }
 const COLORS = Object.keys(COLOR_HEX)
-const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'person', 'relation', 'formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy']
+const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'person', 'relation', 'formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy']
 const AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
 const computed = (p: DatabaseProperty) => p.type === 'formula' || p.type === 'rollup' || p.type === 'created' || p.type === 'createdBy' || p.type === 'edited' || p.type === 'editedBy'
 const stamped = (p: DatabaseProperty) => p.type === 'created' || p.type === 'edited'
+const single = (p: DatabaseProperty) => p.type === 'select' || p.type === 'status'
+const choosing = (p: DatabaseProperty) => single(p) || p.type === 'multi'
 
 function stampText(v: unknown): string | null {
   if (typeof v !== 'string' || Number.isNaN(Date.parse(v))) return null
@@ -77,6 +81,7 @@ const dayOf = (iso: string) => {
 const shift = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY)
 const NO_VALUE = '__none'
+const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 type Values = Record<string, unknown>
 type Draft = { name: string; type: PropertyType; options: string; relation: string; formula: string; rollupRelation: string; rollupProperty: string; aggregate: string }
@@ -104,7 +109,7 @@ function shownText(p: DatabaseProperty, v: unknown, t: Strings, linked: Linked =
   if (p.type === 'createdBy' || p.type === 'editedBy') return typeof v === 'string' ? [v] : []
   if (computed(p)) return computedText(v)
   if (v === null || v === undefined) return null
-  if (p.type === 'select') return (p.options ?? []).find((o) => o.id === v)?.label ?? null
+  if (single(p)) return (p.options ?? []).find((o) => o.id === v)?.label ?? null
   if (p.type === 'multi') return (v as string[]).map((id) => (p.options ?? []).find((o) => o.id === id)?.label).filter((l): l is string => !!l)
   if (p.type === 'checkbox') return v === true ? '✓' : null
   if (p.type === 'date') {
@@ -124,8 +129,8 @@ function column(p: DatabaseProperty, editable: boolean): TableColumn {
   if (p.type === 'createdBy' || p.type === 'editedBy') return { ...base, type: 'people', sortable: false }
   if (computed(p)) return base
   if (p.type === 'relation') return { ...base, type: 'tag' }
-  if (p.type === 'select' || p.type === 'multi') {
-    const editor = { type: p.type === 'select' ? ('select' as const) : ('multi-select' as const), options: optionsOf(p) }
+  if (choosing(p)) {
+    const editor = { type: single(p) ? ('select' as const) : ('multi-select' as const), options: optionsOf(p) }
     return editable ? { ...base, editor } : { ...base, type: 'tag', colors: Object.fromEntries((p.options ?? []).filter((o) => o.color).map((o) => [o.label, COLOR_HEX[o.color!]!])) }
   }
   const shown: TableColumn =
@@ -193,7 +198,7 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
         if (p.type === 'createdBy' || p.type === 'editedBy') return <Property key={p.id} label={p.name} type="people" readOnly value={typeof v === 'string' ? [v] : []} />
         if (stamped(p)) return <Property key={p.id} label={p.name} readOnly value={stampText(v) ?? undefined} />
         if (computed(p)) return <Property key={p.id} label={p.name} readOnly value={computedText(v) ?? undefined} />
-        if (p.type === 'select') return <Property key={p.id} label={p.name} type="select" options={optionsOf(p)} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} onOptionCreate={create(p, v)} />
+        if (single(p)) return <Property key={p.id} label={p.name} type="select" options={optionsOf(p)} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} onOptionCreate={create(p, v)} />
         if (p.type === 'multi') return <Property key={p.id} label={p.name} type="multi-select" options={optionsOf(p)} value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} onOptionCreate={create(p, v)} />
         if (p.type === 'person') return <Property key={p.id} label={p.name} type="people" value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} />
         if (p.type === 'date') {
@@ -224,16 +229,65 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
   )
 }
 
-function viewFilters(properties: DatabaseProperty[], filters: ViewFilter[], id: string, value: FilterValue): ViewFilter[] {
+type Op = ViewFilter['op'] | 'checked' | 'unchecked'
+const BARE: Op[] = ['empty', 'filled', 'checked', 'unchecked']
+const SYMBOLS: Partial<Record<Op, string>> = { isNot: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }
+const worked = (p: DatabaseProperty) => p.type === 'formula' || p.type === 'rollup'
+const typed = (p: DatabaseProperty) => TEXTLIKE_TYPES.includes(p.type as (typeof TEXTLIKE_TYPES)[number]) || p.type === 'url'
+
+function operatorsOf(p: DatabaseProperty, t: Strings): FilterOperator[] | undefined {
+  const words: Partial<Record<Op, string>> = { contains: t.filterContains, has: t.filterContains, is: p.type === 'number' ? '=' : t.filterIs, empty: t.filterEmpty, filled: t.filterFilled, group: t.filterInGroup, checked: t.filterChecked, unchecked: t.filterUnchecked }
+  const of = (ops: Op[]) => ops.map((value) => ({ value, label: SYMBOLS[value] ?? words[value] ?? value, ...(BARE.includes(value) ? { noValue: true } : {}) }))
+  if (typed(p)) return of(['contains', 'is', 'empty', 'filled'])
+  if (p.type === 'number') return of(['is', 'isNot', 'gt', 'gte', 'lt', 'lte', 'empty', 'filled'])
+  if (p.type === 'relation') return of(['has', 'empty', 'filled'])
+  if (p.type === 'status') return of(['is', 'group'])
+  if (worked(p)) return of(['contains', 'is', 'gt', 'gte', 'lt', 'lte', 'checked', 'unchecked', 'empty', 'filled'])
+  return undefined
+}
+
+function savedOperator(p: DatabaseProperty, filters: ViewFilter[]): Op | undefined {
+  const f = filters.find((x) => x.property === p.id)
+  if (!f) return undefined
+  if (worked(p) && f.op === 'is' && typeof f.value === 'boolean') return f.value ? 'checked' : 'unchecked'
+  return f.op
+}
+
+function filterKind(p: DatabaseProperty): FilterProps['kind'] {
+  if (p.type === 'person' || p.type === 'createdBy' || p.type === 'editedBy') return 'person'
+  if (p.type === 'date' || stamped(p)) return 'date-range'
+  if (p.type === 'number') return 'number'
+  if (typed(p) || worked(p)) return 'text'
+  return 'select'
+}
+
+function filterOptions(p: DatabaseProperty, op: Op | undefined, t: Strings): FilterProps['options'] {
+  if (p.type === 'checkbox') return [{ value: 'yes', label: t.yes }, { value: 'no', label: t.no }]
+  if (p.type === 'status' && op === 'group') return STATUS_GROUPS.map((g) => ({ value: g, label: t[`statusGroup_${g}`] }))
+  return (p.options ?? []).map((o) => ({ value: o.id, label: o.label }))
+}
+
+function bareFilter(id: string, op: Op): ViewFilter {
+  return op === 'checked' || op === 'unchecked' ? { property: id, op: 'is', value: op === 'checked' } : { property: id, op: op as ViewFilter['op'] }
+}
+
+function viewFilters(properties: DatabaseProperty[], filters: ViewFilter[], id: string, value: FilterValue, op?: Op): ViewFilter[] {
   const rest = filters.filter((f) => f.property !== id)
   const p = properties.find((x) => x.id === id)
   const empty = value === '' || (Array.isArray(value) && value.length === 0) || (typeof value === 'object' && !Array.isArray(value) && !value.from && !value.to)
   if (!p || empty) return rest
+  if (op && BARE.includes(op)) return [...rest, bareFilter(id, op)]
+  if (p.type === 'number' || (worked(p) && op !== 'is' && op !== 'contains')) {
+    const n = Number(value)
+    if (Number.isFinite(n) && String(value).trim()) return [...rest, { property: id, op: op as ViewFilter['op'], value: n }]
+    return p.type === 'number' ? filters : [...rest, { property: id, op: op as ViewFilter['op'], value: String(value) }]
+  }
+  if (op) return [...rest, { property: id, op: op as ViewFilter['op'], value: value as string | string[] }]
   if (p.type === 'select') return [...rest, { property: id, op: 'is', value: value as string[] }]
   if (p.type === 'multi') return [...rest, { property: id, op: 'has', value: value as string }]
-  if (p.type === 'person') return [...rest, { property: id, op: 'is', value: value as string }]
+  if (p.type === 'person' || p.type === 'createdBy' || p.type === 'editedBy') return [...rest, { property: id, op: 'is', value: value as string }]
   if (p.type === 'checkbox') return [...rest, { property: id, op: 'is', value: value === 'yes' }]
-  if (p.type === 'date') {
+  if (p.type === 'date' || stamped(p)) {
     const r = value as { from?: string; to?: string }
     return [...rest, ...(r.from ? [{ property: id, op: 'gte' as const, value: r.from }] : []), ...(r.to ? [{ property: id, op: 'lte' as const, value: r.to }] : [])]
   }
@@ -243,9 +297,11 @@ function viewFilters(properties: DatabaseProperty[], filters: ViewFilter[], id: 
 function filterValue(p: DatabaseProperty, filters: ViewFilter[]): FilterValue | undefined {
   const mine = filters.filter((f) => f.property === p.id)
   if (!mine.length) return undefined
-  if (p.type === 'date') return { from: (mine.find((f) => f.op === 'gte')?.value as string) ?? undefined, to: (mine.find((f) => f.op === 'lte')?.value as string) ?? undefined }
+  if (p.type === 'date' || stamped(p)) return { from: (mine.find((f) => f.op === 'gte')?.value as string) ?? undefined, to: (mine.find((f) => f.op === 'lte')?.value as string) ?? undefined }
   if (p.type === 'checkbox') return mine[0]!.value === true ? 'yes' : 'no'
-  return (mine[0]!.value as FilterValue) ?? undefined
+  const v = mine[0]!.value
+  if (typeof v === 'number') return String(v)
+  return typeof v === 'boolean' || v === null ? undefined : v
 }
 
 function filledByFilters(properties: DatabaseProperty[], filters: ViewFilter[]): Record<string, unknown> {
@@ -253,13 +309,32 @@ function filledByFilters(properties: DatabaseProperty[], filters: ViewFilter[]):
   for (const f of filters) {
     const p = properties.find((x) => x.id === f.property)
     if (!p) continue
-    if (p.type === 'select' && Array.isArray(f.value) && f.value.length === 1) values[p.id] = f.value[0]
+    if (single(p) && f.op === 'is' && Array.isArray(f.value) && f.value.length === 1) values[p.id] = f.value[0]
     else if (p.type === 'multi' && typeof f.value === 'string') values[p.id] = [f.value]
     else if (p.type === 'person' && typeof f.value === 'string') values[p.id] = [f.value]
     else if (p.type === 'checkbox' && typeof f.value === 'boolean') values[p.id] = f.value
     else if (p.type === 'date' && f.op === 'gte' && typeof f.value === 'string') values[p.id] = f.value
   }
   return values
+}
+
+type Choices = { rows: { id: string; title: string; icon: string | null }[]; more: boolean }
+
+function RelationFilter({ relation, ...props }: FilterProps & { relation: string }) {
+  const t = useStrings()
+  const [open, setOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const picked = typeof props.value === 'string' && props.value ? [props.value] : []
+  const found = useReadAction<Choices>(app, 'relationChoices', open || picked.length ? { database: relation, browse: open, ...(picked.length ? { ids: picked } : {}), ...(open && search.trim() ? { search: search.trim() } : {}) } : null, { collections: WATCHED })
+  return (
+    <Filter
+      {...props}
+      options={(found.data?.rows ?? []).map((r) => ({ value: r.id, label: `${r.icon ? `${r.icon} ` : ''}${r.title || t.untitled}` }))}
+      onOpenChange={setOpen}
+      onSearch={setSearch}
+      note={found.data?.more ? t.relationChoicesMore : undefined}
+    />
+  )
 }
 
 export type DatabaseTabs = { views: PageView[]; view: string; add?: () => void }
@@ -274,7 +349,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const navigate = useNavigate()
   const setViewId = onViewId
   const [search, setSearch] = useState('')
-  const query = useReadAction<QueryViewResult>(app, 'queryView', { database, ...(viewId ? { view: viewId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }, { collections: WATCHED })
+  const query = useReadAction<QueryViewResult>(app, 'queryView', { database, timeZone: ZONE, ...(viewId ? { view: viewId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }, { collections: WATCHED })
   const addRow = useAction<{ id: string }>(app, 'addRow')
   const rowTemplates = useReadAction<{ templates: { id: string; title: string; icon: string | null }[]; defaultTemplate: string | null }>(app, 'rowTemplates', { database }, { collections: ['pages'] })
   const setDefault = useAction(app, 'setDefaultTemplate')
@@ -298,7 +373,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const [naming, setNaming] = useState<{ type: ViewKind; name: string } | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const [retyping, setRetyping] = useState<{ id: string; name: string; type: PropertyType } | null>(null)
-  const [editing, setEditing] = useState<{ id: string; name: string; options: SelectChoice[]; added: string } | null>(null)
+  const [editing, setEditing] = useState<{ id: string; name: string; options: SelectChoice[]; added: string; addedGroup: StatusGroup } | null>(null)
+  const [chosen, setChosen] = useState<Record<string, Op>>({})
 
   const data = query.data
   const tabsKey = data ? `${data.view.id}|${data.views.map((v) => `${v.id}:${v.name}:${v.type}`).join(',')}` : ''
@@ -327,7 +403,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     if (!draft?.name.trim()) return
     const options = draft.type === 'select' || draft.type === 'multi'
       ? draft.options.split(',').map((l, i) => ({ label: l.trim(), color: COLORS[i % COLORS.length] })).filter((o) => o.label)
-      : undefined
+      : draft.type === 'status'
+        ? [{ label: t.statusNotStarted, color: 'gray', group: 'todo' }, { label: t.statusInProgress, color: 'blue', group: 'progress' }, { label: t.statusDone, color: 'green', group: 'done' }]
+        : undefined
     if (draft.type === 'relation' && !draft.relation) return
     if (draft.type === 'formula' && !draft.formula.trim()) return
     if (draft.type === 'rollup' && (!draft.rollupRelation || !draft.rollupProperty)) return
@@ -366,7 +444,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   ]
   const columnMenu = (p: DatabaseProperty): MenuEntry[] =>
     writable
-      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(p.type === 'select' || p.type === 'multi' ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(CONVERTIBLE_TYPES.includes(p.type as (typeof CONVERTIBLE_TYPES)[number]) ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...sortEntries, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
+      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(choosing(p) ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(CONVERTIBLE_TYPES.includes(p.type as (typeof CONVERTIBLE_TYPES)[number]) ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...sortEntries, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
       : sortEntries
   const placed = [{ key: 'title', label: t.title, sortable: true, menu: sortEntries } as TableColumn, ...shown.map((p) => ({ ...column(p, writable), menu: columnMenu(p) }))]
   const onColumnMenu = ({ key, id }: { key: string; id: string }) => {
@@ -375,18 +453,19 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     if (!p) return
     if (id === 'rename') setRenaming({ id: p.id, name: p.name })
     if (id === 'type') setRetyping({ id: p.id, name: p.name, type: p.type })
-    if (id === 'options') setEditing({ id: p.id, name: p.name, options: (p.options ?? []).map((o) => ({ ...o })), added: '' })
+    if (id === 'options') setEditing({ id: p.id, name: p.name, options: (p.options ?? []).map((o) => ({ ...o })), added: '', addedGroup: 'todo' })
     if (id === 'hide') changeView({ shown: shown.map((x) => x.id).filter((x) => x !== p.id) })
     if (id === 'delete') void act(() => deleteProperty.run({ database, property: p.id }), t.propertyDeleted)
   }
   const saveOptions = async () => {
     if (!editing || renameProperty.loading) return
-    const extra = editing.added.trim() ? [{ label: editing.added.trim(), color: COLORS[editing.options.length % COLORS.length] }] : []
+    const extra = editing.added.trim() ? [{ label: editing.added.trim(), color: COLORS[editing.options.length % COLORS.length], group: editing.addedGroup }] : []
     await act(() => renameProperty.run({ database, property: editing.id, options: [...editing.options.filter((o) => o.label.trim()), ...extra] }))
     setEditing(null)
   }
   const setOption = (i: number, patch: Partial<SelectChoice>) => editing && setEditing({ ...editing, options: editing.options.map((o, j) => (j === i ? { ...o, ...patch } : o)) })
   const colorOptions = COLORS.map((c) => ({ value: c, label: t[`color_${c}` as keyof Strings] as string, color: COLOR_HEX[c] }))
+  const groupOptions = STATUS_GROUPS.map((g) => ({ value: g, label: t[`statusGroup_${g}`] }))
   const newProperty = () => setDraft({ name: '', type: 'text', options: '', relation: '', formula: '', rollupRelation: '', rollupProperty: '', aggregate: 'count' })
   const saveType = async () => {
     if (!retyping || renameProperty.loading) return
@@ -481,7 +560,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     id: g.id,
     title: groupLabel(g),
     cards: g.rows.map((r) => {
-      const tags = shown.filter((p) => p.id !== view.groupBy && (p.type === 'select' || p.type === 'multi')).flatMap((p) => {
+      const tags = shown.filter((p) => p.id !== view.groupBy && choosing(p)).flatMap((p) => {
         const text = shownText(p, (r.values as Values)[p.id], t, linked)
         return (Array.isArray(text) ? text : text ? [text] : []).map((label) => ({ label, color: COLOR_HEX[(p.options ?? []).find((o) => o.label === label)?.color ?? ''] }))
       })
@@ -538,7 +617,37 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   })
   const cardProps = shown.filter((p) => p.type !== 'relation').slice(0, 3)
 
-  const filterable = properties.filter((p) => p.type === 'select' || p.type === 'multi' || p.type === 'person' || p.type === 'checkbox' || p.type === 'date')
+  const groupable = properties.filter((p) => single(p) || p.type === 'checkbox' || p.type === 'person')
+  const setFilter = (p: DatabaseProperty, value: FilterValue, op: Op | undefined) => {
+    const next = viewFilters(properties, view.filters, p.id, value, op)
+    if (!next.some((f) => f.property === p.id)) setChosen((c) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== p.id)))
+    changeView({ filters: next })
+  }
+  const pickOperator = (p: DatabaseProperty, op: Op) => {
+    setChosen((c) => ({ ...c, [p.id]: op }))
+    const rest = view.filters.filter((f) => f.property !== p.id)
+    if (BARE.includes(op)) return changeView({ filters: [...rest, bareFilter(p.id, op)] })
+    const was = savedOperator(p, view.filters)
+    if (!was) return
+    const value = filterValue(p, view.filters)
+    const keeps = !BARE.includes(was) && p.type !== 'status' && value !== undefined
+    changeView({ filters: keeps ? viewFilters(properties, view.filters, p.id, value, op) : rest })
+  }
+  const filterOf = (p: DatabaseProperty) => {
+    const operators = operatorsOf(p, t)
+    const operator = operators ? (savedOperator(p, view.filters) ?? chosen[p.id] ?? (operators[0]!.value as Op)) : undefined
+    const props: FilterProps = {
+      id: p.id,
+      label: p.name,
+      kind: filterKind(p),
+      multiple: p.type === 'select' || (p.type === 'status' && operator === 'is'),
+      options: filterOptions(p, operator, t),
+      value: filterValue(p, view.filters),
+      ...(operators ? { operators, operator, onOperatorChange: (op: string) => pickOperator(p, op as Op) } : {}),
+      onChange: (value) => setFilter(p, value, operator),
+    }
+    return p.type === 'relation' && p.relation ? <RelationFilter key={p.id} relation={p.relation} {...props} /> : <Filter key={p.id} {...props} />
+  }
 
   return (
     <Stack>
@@ -562,20 +671,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       </Stack>
 
       <FilterBar search={search} searchPlaceholder={t.searchRows} onSearchChange={setSearch} onClear={writable ? () => changeView({ filters: [] }) : undefined}>
-        {writable
-          ? filterable.map((p) => (
-              <Filter
-                key={p.id}
-                id={p.id}
-                label={p.name}
-                kind={p.type === 'person' ? 'person' : p.type === 'date' ? 'date-range' : 'select'}
-                multiple={p.type === 'select'}
-                options={p.type === 'checkbox' ? [{ value: 'yes', label: t.yes }, { value: 'no', label: t.no }] : (p.options ?? []).map((o) => ({ value: o.id, label: o.label }))}
-                value={filterValue(p, view.filters)}
-                onChange={(value) => changeView({ filters: viewFilters(properties, view.filters, p.id, value) })}
-              />
-            ))
-          : null}
+        {writable ? properties.map(filterOf) : null}
       </FilterBar>
 
       {writable && (view.type === 'calendar' || view.type === 'timeline') && dates.length ? (
@@ -590,6 +686,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
             />
           ) : null}
         </Stack>
+      ) : null}
+      {writable && view.type === 'board' && groupable.length ? (
+        <Select label={t.groupBy} value={view.groupBy ?? undefined} options={groupable.map((p) => ({ value: p.id, label: p.name }))} onChange={(groupBy) => changeView({ groupBy })} />
       ) : null}
       {writable && view.type === 'gallery' ? (
         <Select
@@ -854,10 +953,16 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
                   <TextField label={i === 0 ? t.optionName : undefined} value={o.label} onChange={(label) => setOption(i, { label })} />
                 </Stack>
                 <Select label={i === 0 ? t.optionColor : undefined} value={o.color ?? 'gray'} options={colorOptions} onChange={(color) => setOption(i, { color })} />
+                {o.group ? <Select label={i === 0 ? t.optionGroup : undefined} value={o.group} options={groupOptions} onChange={(group) => setOption(i, { group: group as StatusGroup })} /> : null}
                 <Button variant="ghost" icon="trash" label={fill(t.removeOption, { name: o.label })} onPress={() => editing && setEditing({ ...editing, options: editing.options.filter((_, j) => j !== i) })} />
               </Stack>
             ))}
-            <TextField label={t.addOption} value={editing?.added ?? ''} onChange={(added) => editing && setEditing({ ...editing, added })} />
+            <Stack direction="horizontal" gap="xs" align="end">
+              <Stack grow>
+                <TextField label={t.addOption} value={editing?.added ?? ''} onChange={(added) => editing && setEditing({ ...editing, added })} />
+              </Stack>
+              {editing && properties.find((p) => p.id === editing.id)?.type === 'status' ? <Select label={t.optionGroup} value={editing.addedGroup} options={groupOptions} onChange={(group) => setEditing({ ...editing, addedGroup: group as StatusGroup })} /> : null}
+            </Stack>
             {editing && (properties.find((p) => p.id === editing.id)?.options ?? []).some((o) => !editing.options.some((k) => k.id === o.id)) ? <Text tone="muted">{t.removedOptionsCleared}</Text> : null}
           </Stack>
         </Form>

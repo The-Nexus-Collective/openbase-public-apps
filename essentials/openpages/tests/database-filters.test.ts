@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest'
+import { as, people } from './helpers'
+
+type Made = { id: string }
+type Property = { id: string }
+type Queried = { rows: { id: string; title: string }[]; views: { id: string }[] }
+
+const employee = as('employee')
+
+async function filtered(db: string, filters: unknown[]): Promise<string[]> {
+  const view = (await employee.action<Queried>('queryView', { database: db })).views[0]!.id
+  await employee.action('updateView', { view, filters })
+  return (await employee.action<Queried>('queryView', { database: db, view })).rows.map((r) => r.title).sort()
+}
+
+describe('filters on every property type', () => {
+  it('filters text, url and numbers by their operators', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Shops' })).id
+    const city = (await employee.action<Property>('addProperty', { database: db, name: 'City', type: 'text' })).id
+    const site = (await employee.action<Property>('addProperty', { database: db, name: 'Site', type: 'url' })).id
+    const staff = (await employee.action<Property>('addProperty', { database: db, name: 'Staff', type: 'number' })).id
+    await employee.action('addRow', { database: db, title: 'Bakery', values: { [city]: 'Oslo', [site]: 'https://bakery.example', [staff]: 4 } })
+    await employee.action('addRow', { database: db, title: 'Florist', values: { [city]: 'Bergen', [staff]: 2 } })
+    await employee.action('addRow', { database: db, title: 'Grocer', values: { [city]: 'Oslo', [staff]: 9 } })
+    await employee.action('addRow', { database: db, title: 'Kiosk' })
+
+    expect(await filtered(db, [{ property: city, op: 'is', value: 'Oslo' }])).toEqual(['Bakery', 'Grocer'])
+    expect(await filtered(db, [{ property: city, op: 'contains', value: 'erg' }])).toEqual(['Florist'])
+    expect(await filtered(db, [{ property: city, op: 'empty' }])).toEqual(['Kiosk'])
+    expect(await filtered(db, [{ property: site, op: 'filled' }])).toEqual(['Bakery'])
+    expect(await filtered(db, [{ property: staff, op: 'is', value: 4 }])).toEqual(['Bakery'])
+    expect(await filtered(db, [{ property: staff, op: 'isNot', value: 4 }])).toEqual(['Florist', 'Grocer', 'Kiosk'])
+    expect(await filtered(db, [{ property: staff, op: 'gt', value: 4 }])).toEqual(['Grocer'])
+    expect(await filtered(db, [{ property: staff, op: 'gte', value: 4 }])).toEqual(['Bakery', 'Grocer'])
+    expect(await filtered(db, [{ property: staff, op: 'lt', value: 4 }])).toEqual(['Florist'])
+    expect(await filtered(db, [{ property: staff, op: 'lte', value: 4 }, { property: city, op: 'is', value: 'Oslo' }])).toEqual(['Bakery'])
+    expect(await filtered(db, [{ property: staff, op: 'empty' }])).toEqual(['Kiosk'])
+    await expect(filtered(db, [{ property: staff, op: 'isNot', value: 'four' }])).rejects.toMatchObject({ status: 422 })
+  })
+
+  it('filters relations by a linked row or by being empty', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const clients = (await employee.action<Made>('createDatabase', { parent: own, title: 'Clients' })).id
+    const acme = (await employee.action<Made>('addRow', { database: clients, title: 'Acme' })).id
+    const globex = (await employee.action<Made>('addRow', { database: clients, title: 'Globex' })).id
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Invoices' })).id
+    const client = (await employee.action<Property>('addProperty', { database: db, name: 'Client', type: 'relation', relation: clients })).id
+    await employee.action('addRow', { database: db, title: 'March', values: { [client]: [acme] } })
+    await employee.action('addRow', { database: db, title: 'April', values: { [client]: [acme, globex] } })
+    await employee.action('addRow', { database: db, title: 'Draft' })
+
+    expect(await filtered(db, [{ property: client, op: 'has', value: globex }])).toEqual(['April'])
+    expect(await filtered(db, [{ property: client, op: 'has', value: acme }])).toEqual(['April', 'March'])
+    expect(await filtered(db, [{ property: client, op: 'empty' }])).toEqual(['Draft'])
+    expect(await filtered(db, [{ property: client, op: 'filled' }])).toEqual(['April', 'March'])
+  })
+
+  it('filters when and by whom a row was made or changed, and formulas by their result', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Orders' })).id
+    const count = (await employee.action<Property>('addProperty', { database: db, name: 'Count', type: 'number' })).id
+    const made = (await employee.action<Property>('addProperty', { database: db, name: 'Made', type: 'created' })).id
+    const edited = (await employee.action<Property>('addProperty', { database: db, name: 'Changed', type: 'edited' })).id
+    const by = (await employee.action<Property>('addProperty', { database: db, name: 'Made by', type: 'createdBy' })).id
+    const changer = (await employee.action<Property>('addProperty', { database: db, name: 'Changed by', type: 'editedBy' })).id
+    const double = (await employee.action<Property>('addProperty', { database: db, name: 'Double', type: 'formula', formula: 'prop("Count") * 2' })).id
+    const label = (await employee.action<Property>('addProperty', { database: db, name: 'Label', type: 'formula', formula: 'if(prop("Count") > 2, "big", "small")' })).id
+    const big = (await employee.action<Property>('addProperty', { database: db, name: 'Big', type: 'formula', formula: 'prop("Count") > 2' })).id
+    await employee.action('addRow', { database: db, title: 'Pens', values: { [count]: 1 } })
+    await employee.action('addRow', { database: db, title: 'Paper', values: { [count]: 5 } })
+
+    const today = new Date().toISOString().slice(0, 10)
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+    expect(await filtered(db, [{ property: made, op: 'gte', value: today }, { property: made, op: 'lte', value: today }])).toEqual(['Paper', 'Pens'])
+    expect(await filtered(db, [{ property: made, op: 'lte', value: yesterday }])).toEqual([])
+    expect(await filtered(db, [{ property: edited, op: 'before', value: tomorrow }])).toEqual(['Paper', 'Pens'])
+    expect(await filtered(db, [{ property: edited, op: 'after', value: today }])).toEqual([])
+    expect(await filtered(db, [{ property: by, op: 'is', value: people.employee.id }])).toEqual(['Paper', 'Pens'])
+    expect(await filtered(db, [{ property: changer, op: 'is', value: people.colleague.id }])).toEqual([])
+
+    expect(await filtered(db, [{ property: double, op: 'gt', value: 4 }])).toEqual(['Paper'])
+    expect(await filtered(db, [{ property: double, op: 'is', value: '2' }])).toEqual(['Pens'])
+    expect(await filtered(db, [{ property: label, op: 'contains', value: 'sma' }])).toEqual(['Pens'])
+    expect(await filtered(db, [{ property: big, op: 'is', value: true }])).toEqual(['Paper'])
+    expect(await filtered(db, [{ property: big, op: 'is', value: false }])).toEqual(['Pens'])
+  })
+})
+
+describe('choices for a relation filter', () => {
+  it('lists the linked rows unfiltered by any view, searches them, says when there are more, and keeps the picked one', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const projects = (await employee.action<Made>('createDatabase', { parent: own, title: 'Projects' })).id
+    const archived = (await employee.action<Property>('addProperty', { database: projects, name: 'Archived', type: 'checkbox' })).id
+    const ids: string[] = []
+    for (let i = 0; i < 51; i++) ids.push((await employee.action<Made>('addRow', { database: projects, title: `Project ${String(i).padStart(2, '0')}`, values: i === 0 ? { [archived]: true } : {} })).id)
+    await filtered(projects, [{ property: archived, op: 'is', value: false }])
+
+    type Choices = { rows: { id: string; title: string }[]; more: boolean }
+    const first = await employee.action<Choices>('relationChoices', { database: projects, browse: true })
+    expect(first.rows).toHaveLength(50)
+    expect(first.rows[0]!.id).toBe(ids[0])
+    expect(first.more).toBe(true)
+
+    const found = await employee.action<Choices>('relationChoices', { database: projects, browse: true, search: 'Project 5', ids: [ids[0]] })
+    expect(found.rows.map((r) => r.title)).toEqual(['Project 50', 'Project 00'])
+    expect(found.more).toBe(false)
+
+    const only = await employee.action<Choices>('relationChoices', { database: projects, ids: [ids[7]] })
+    expect(only.rows.map((r) => r.title)).toEqual(['Project 07'])
+  })
+})
+
+describe("when a row was made, in the reader's time zone", () => {
+  it('compares the day the reader sees, not the UTC day', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Diary' })).id
+    const made = (await employee.action<Property>('addProperty', { database: db, name: 'Made', type: 'created' })).id
+    await employee.action('addRow', { database: db, title: 'Entry' })
+    const east = 'Pacific/Kiritimati'
+    const west = 'Etc/GMT+12'
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: east, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+    const view = (await employee.action<Queried>('queryView', { database: db })).views[0]!.id
+    await employee.action('updateView', { view, filters: [{ property: made, op: 'gte', value: day }, { property: made, op: 'lte', value: day }] })
+    const titles = async (timeZone?: string) => (await employee.action<Queried>('queryView', { database: db, view, ...(timeZone ? { timeZone } : {}) })).rows.map((r) => r.title)
+    expect(await titles(east)).toEqual(['Entry'])
+    expect(await titles(west)).toEqual([])
+    expect(await titles('Not/AZone')).toEqual(await titles())
+  })
+})

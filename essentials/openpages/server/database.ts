@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
-import { ROLLUP_AGGREGATES, SLOTS, TEXTLIKE_TYPES, type Rollup, type StoredType, type ViewLayout, type cells, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
+import { ROLLUP_AGGREGATES, SLOTS, STATUS_GROUPS, TEXTLIKE_TYPES, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type cells, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
@@ -28,7 +28,12 @@ const SCHEMA_TRIES = 10
 const IN_MAX = 50
 const PROPERTIES_MAX = Object.values(SLOTS).reduce((a, b) => a + b, 0) + COMPUTED_MAX
 const COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const
-const GROUPABLE: PropertyType[] = ['select', 'checkbox', 'person']
+const GROUPABLE: PropertyType[] = ['select', 'status', 'checkbox', 'person']
+const STATUS_DEFAULTS = [
+  { label: 'Not started', color: 'gray', group: 'todo' },
+  { label: 'In progress', color: 'blue', group: 'progress' },
+  { label: 'Done', color: 'green', group: 'done' },
+]
 const SQL_SORTED: PropertyType[] = ['text', 'number', 'date', 'url']
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const NO_VALUE = '__none'
@@ -88,7 +93,7 @@ const endSlot = (slot: string) => slot.replace(/^date/, 'dateEnd')
 const TEXTLIKE = new Set<PropertyType>(TEXTLIKE_TYPES)
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE = /^\+?[0-9 ()./-]{3,40}$/
-const familyOf = (type: StoredType): keyof typeof SLOTS => (type === 'email' || type === 'phone' ? 'text' : type)
+const familyOf = (type: StoredType): keyof typeof SLOTS => (type === 'email' || type === 'phone' ? 'text' : type === 'status' ? 'select' : type)
 const slotOf = (type: StoredType) => new RegExp(`^${familyOf(type)}\\d+$`)
 
 function freeSlot(schema: DatabaseSchema, type: StoredType): string | null {
@@ -98,7 +103,11 @@ function freeSlot(schema: DatabaseSchema, type: StoredType): string | null {
   return null
 }
 
-function cleanOptions(raw: unknown, before: SelectChoice[] = []): SelectChoice[] {
+const isGroup = (g: unknown): g is StatusGroup => typeof g === 'string' && (STATUS_GROUPS as readonly string[]).includes(g)
+const choosing = (type: PropertyType) => type === 'select' || type === 'multi' || type === 'status'
+const singleChoice = (type: PropertyType) => type === 'select' || type === 'status'
+
+function cleanOptions(raw: unknown, before: SelectChoice[] = [], status = false): SelectChoice[] {
   if (!Array.isArray(raw)) return before
   const out: SelectChoice[] = []
   const seen = new Set<string>()
@@ -108,9 +117,9 @@ function cleanOptions(raw: unknown, before: SelectChoice[] = []): SelectChoice[]
     seen.add(label.toLowerCase())
     const id = typeof o?.id === 'string' && before.some((b) => b.id === o.id) ? o.id : newId('o')
     const color = typeof o?.color === 'string' && (COLORS as readonly string[]).includes(o.color) ? o.color : null
-    out.push({ id, label, color })
+    out.push(status ? { id, label, color, group: isGroup(o?.group) ? o.group : (before.find((b) => b.id === id)?.group ?? 'todo') } : { id, label, color })
   }
-  return out
+  return status ? STATUS_GROUPS.flatMap((g) => out.filter((o) => o.group === g)) : out
 }
 
 export async function createDatabase(ctx: Ctx, input: { parent: string; title: string }): Promise<{ id: string; view: string }> {
@@ -180,7 +189,7 @@ async function finishClearing(ctx: Ctx, database: string, slots: string[], step:
 }
 
 async function dropOptions(ctx: Ctx, database: string, prop: DatabaseProperty, gone: string[], step: Step): Promise<boolean> {
-  if (prop.type === 'select') {
+  if (singleChoice(prop.type)) {
     return eachCell(ctx, { database, [prop.slot]: { in: gone } }, step, async (cell) => {
       await ctx.db.collection('cells').update(cell.id, { [prop.slot]: null } as never)
     })
@@ -202,7 +211,7 @@ export async function continueClearing(ctx: Ctx, work: Clearing, step: Step = st
   if (work.drop) {
     const { key, property, options } = work.drop
     const prop = schema.properties.find((p) => p.id === property)
-    if (!prop || (prop.type !== 'select' && prop.type !== 'multi')) return true
+    if (!prop || !choosing(prop.type)) return true
     const left = options.filter((o) => !(prop.options ?? []).some((k) => k.id === o))
     if (!left.length || (await dropOptions(ctx, db.id, prop, left, step))) return true
     await continueLater(ctx, key, { clearing: { database: db.id, drop: { key, property, options: left } } })
@@ -303,6 +312,7 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
       if (schema.properties.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) return { schema: { ...schema, reserved }, result: 'name_taken' }
       const made: DatabaseProperty = { id: newId('p'), name: input.name, type: input.type, slot: mine.slot }
       if (input.type === 'select' || input.type === 'multi') made.options = cleanOptions(input.options)
+      if (input.type === 'status') made.options = cleanOptions(Array.isArray(input.options) && input.options.length ? input.options : STATUS_DEFAULTS, [], true)
       if (input.type === 'number' && input.format) made.format = input.format
       if (input.type === 'relation') made.relation = input.relation!
       return { schema: { ...schema, reserved, properties: [...schema.properties, made] }, result: made }
@@ -340,7 +350,7 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
     }
     if (input.formula !== undefined && input.formula !== null && before.type === 'formula') next.formula = formulaOf({ ...schema, properties: others }, next, input.formula)
     if (rollup && before.type === 'rollup') next.rollup = rollup
-    if (input.options !== undefined && input.options !== null && (before.type === 'select' || before.type === 'multi')) next.options = cleanOptions(input.options, before.options ?? [])
+    if (input.options !== undefined && input.options !== null && choosing(before.type)) next.options = cleanOptions(input.options, before.options ?? [], before.type === 'status')
     if (input.type && input.type !== before.type && TEXTLIKE.has(before.type) && TEXTLIKE.has(input.type)) next.type = input.type
     if (input.format !== undefined && before.type === 'number') {
       if (input.format) next.format = input.format
@@ -370,7 +380,7 @@ const requireSettled = (schema: DatabaseSchema, prop: DatabaseProperty) => {
 async function startConversion(ctx: Ctx, database: string, prop: DatabaseProperty, type: PropertyType): Promise<DatabaseProperty> {
   if (!CONVERTIBLE.has(prop.type) || !CONVERTIBLE.has(type)) throw refused('type_change', 'This property cannot change into that type')
   const target = type as StoredType
-  const keep = (prop.type === 'select' || prop.type === 'multi') && (type === 'select' || type === 'multi') ? (prop.options ?? []) : []
+  const keep = choosing(prop.type) && choosing(type) ? (prop.options ?? []) : []
   const slot = await withSchema(ctx, database, ({ schema: now }) => {
     property(now, prop.id)
     if (isConverting(now, prop.id)) throw refused('converting', `${prop.name} is already changing its type`)
@@ -409,7 +419,7 @@ export async function continueConversion(ctx: Ctx, work: Conversion, step: Step 
     const found = options.find((o) => o.label.toLowerCase() === label.toLowerCase())
     if (found) return found.id
     if (options.length >= OPTIONS_MAX) return null
-    const made = { id: newId('o'), label, color: COLORS[options.length % COLORS.length] ?? null }
+    const made: SelectChoice = { id: newId('o'), label, color: COLORS[options.length % COLORS.length] ?? null }
     options.push(made)
     return made.id
   }
@@ -443,7 +453,8 @@ export async function continueConversion(ctx: Ctx, work: Conversion, step: Step 
     const before = schema.properties.find((p) => p.id === prop.id)
     if (!before) return { schema: { ...schema, converting: (schema.converting ?? []).filter((c) => c.property !== prop.id) }, result: null }
     const next: DatabaseProperty = { id: before.id, name: before.name, type: conv.type, slot: conv.slot }
-    if (conv.type === 'select' || conv.type === 'multi') next.options = options
+    if (conv.type === 'select' || conv.type === 'multi') next.options = options.map((o) => ({ id: o.id, label: o.label, color: o.color }))
+    if (conv.type === 'status') next.options = cleanOptions(options, options, true)
     return {
       schema: {
         ...schema,
@@ -658,7 +669,8 @@ async function valueFor(ctx: Ctx, prop: DatabaseProperty, value: unknown, end: u
       if (end !== undefined && end !== null && end !== '' && (typeof end !== 'string' || !DATE.test(end) || end < value)) throw invalid(`${prop.name} ends on or after it starts`, [prop.id])
       return { [prop.slot]: value, [endSlot(prop.slot)]: typeof end === 'string' && end ? end : null }
     }
-    case 'select': {
+    case 'select':
+    case 'status': {
       if (typeof value !== 'string' || !(prop.options ?? []).some((o) => o.id === value)) throw invalid(`${prop.name} has no such option`, [prop.id])
       return set(value)
     }
@@ -756,7 +768,7 @@ export function valuesOf(schema: DatabaseSchema, cell: CellRecord | null, relati
     const v = raw[p.slot]
     const known = (id: unknown) => (p.options ?? []).some((o) => o.id === id)
     if (p.type === 'multi') out[p.id] = typeof v === 'string' ? v.split('|').filter((id) => id && known(id)) : []
-    else if (p.type === 'select') out[p.id] = known(v) ? (v as string) : null
+    else if (singleChoice(p.type)) out[p.id] = known(v) ? (v as string) : null
     else if (p.type === 'person' || p.type === 'relation') out[p.id] = Array.isArray(v) ? (v as string[]) : []
     else if (p.type === 'checkbox') out[p.id] = v === true
     else if (p.type === 'date') out[p.id] = typeof v === 'string' ? { start: v, end: typeof raw[endSlot(p.slot)] === 'string' ? (raw[endSlot(p.slot)] as string) : null } : null
@@ -817,6 +829,11 @@ function checkComputedFilter(prop: DatabaseProperty, f: ViewFilter): void {
   if (!fits) throw invalid(`The filter on ${prop.name} does not fit its type`, [prop.id])
 }
 
+function groupIds(prop: DatabaseProperty, group: StatusGroup): string[] {
+  const ids = (prop.options ?? []).filter((o) => (o.group ?? 'todo') === group).map((o) => o.id)
+  return ids.length ? ids : [NO_VALUE]
+}
+
 function conditionFor(prop: DatabaseProperty, f: ViewFilter): Where {
   const slot = prop.slot
   const v = f.value
@@ -839,6 +856,7 @@ function conditionFor(prop: DatabaseProperty, f: ViewFilter): Where {
     case 'number':
       if (typeof v !== 'number' || !Number.isFinite(v)) break
       if (f.op === 'is') return { [slot]: v }
+      if (f.op === 'isNot') return {}
       if (f.op === 'gt' || f.op === 'gte' || f.op === 'lt' || f.op === 'lte') return { [slot]: { [f.op]: v } }
       break
     case 'date':
@@ -852,6 +870,8 @@ function conditionFor(prop: DatabaseProperty, f: ViewFilter): Where {
       if (f.op !== 'is' || typeof v !== 'boolean') break
       return v ? { [slot]: true } : { [slot]: { in: [false, null] } }
     case 'select':
+    case 'status':
+      if (f.op === 'group' && prop.type === 'status' && isGroup(v)) return { [slot]: { in: groupIds(prop, v) } }
       if (f.op !== 'is') break
       if (Array.isArray(v)) return { [slot]: { in: list(v) } }
       if (typeof v === 'string' && v) return { [slot]: v }
@@ -864,6 +884,10 @@ function conditionFor(prop: DatabaseProperty, f: ViewFilter): Where {
     }
     case 'formula':
     case 'rollup':
+    case 'created':
+    case 'edited':
+    case 'createdBy':
+    case 'editedBy':
       checkComputedFilter(prop, f)
       return {}
     case 'person':
@@ -913,7 +937,7 @@ function compile(schema: DatabaseSchema, database: string, filters: ViewFilter[]
     const prop = schema.properties.find((p) => p.id === filter.property) ?? (filter.property === 'title' ? TITLE : null)
     if (!prop) continue
     const cond = conditionFor(prop, filter)
-    if (prop.type === 'relation' || isComputed(prop) || !mergeInto(where, cond)) extra.push({ prop, filter })
+    if (prop.type === 'relation' || isComputed(prop) || filter.op === 'isNot' || !mergeInto(where, cond)) extra.push({ prop, filter })
   }
   if (search) {
     const filter: ViewFilter = { property: 'title', op: 'contains', value: search }
@@ -922,7 +946,7 @@ function compile(schema: DatabaseSchema, database: string, filters: ViewFilter[]
   return { where, extra }
 }
 
-const FILTER_OPS: FilterOp[] = ['is', 'contains', 'empty', 'filled', 'gt', 'gte', 'lt', 'lte', 'before', 'after', 'has']
+const FILTER_OPS: FilterOp[] = ['is', 'contains', 'empty', 'filled', 'gt', 'gte', 'lt', 'lte', 'before', 'after', 'has', 'isNot', 'group']
 
 export function cleanFilters(schema: DatabaseSchema, raw: unknown): ViewFilter[] {
   if (!Array.isArray(raw)) throw invalid('Filters are a list')
@@ -1042,12 +1066,12 @@ function viewPatch(schema: DatabaseSchema, input: ViewInput, type: ViewType, bef
   if (input.groupBy !== undefined) {
     if (input.groupBy) {
       const prop = property(schema, input.groupBy)
-      if (!GROUPABLE.includes(prop.type)) throw invalid(`A board groups by a select, checkbox or people property`, [prop.id])
+      if (!GROUPABLE.includes(prop.type)) throw invalid(`A board groups by a select, status, checkbox or people property`, [prop.id])
     }
     patch.groupBy = input.groupBy ?? null
   }
   if (type === 'board' && input.groupBy === undefined && !patch.groupBy && !before?.groupBy) {
-    const first = schema.properties.find((p) => GROUPABLE.includes(p.type))
+    const first = schema.properties.find((p) => p.type === 'status') ?? schema.properties.find((p) => GROUPABLE.includes(p.type))
     if (first) patch.groupBy = first.id
   }
   if (input.dateBy !== undefined) patch.dateBy = input.dateBy ? dateProperty(schema, input.dateBy).id : null
@@ -1135,7 +1159,7 @@ function sortKey(prop: DatabaseProperty | null, row: ViewRow, created: string): 
   if (prop === TITLE) return row.title.toLowerCase()
   const v = row.values[prop.id] ?? null
   if (isComputed(prop)) return isCellError(v) ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v
-  if (prop.type === 'select') {
+  if (singleChoice(prop.type)) {
     const at = (prop.options ?? []).findIndex((o) => o.id === v)
     return at < 0 ? null : at
   }
@@ -1153,14 +1177,33 @@ function compare(a: unknown, b: unknown): number {
   return String(a).localeCompare(String(b))
 }
 
-function matches(prop: DatabaseProperty, f: ViewFilter, row: ViewRow): boolean {
+const DAYS = new Map<string, Intl.DateTimeFormat>()
+
+export function zoneOf(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !raw) return null
+  try {
+    if (!DAYS.has(raw)) DAYS.set(raw, new Intl.DateTimeFormat('en-CA', { timeZone: raw, year: 'numeric', month: '2-digit', day: '2-digit' }))
+    return raw
+  } catch {
+    return null
+  }
+}
+
+const dayIn = (iso: string, zone: string | null) => (zone && !Number.isNaN(Date.parse(iso)) ? DAYS.get(zone)!.format(new Date(iso)) : iso.slice(0, 10))
+
+function matches(prop: DatabaseProperty, f: ViewFilter, row: ViewRow, zone: string | null = null): boolean {
   const raw = prop === TITLE ? row.title : (row.values[prop.id] ?? null)
   const v = isCellError(raw) ? null : raw
   if (f.op === 'empty') return prop.type === 'checkbox' ? v !== true : blank(v)
   if (f.op === 'filled') return prop.type === 'checkbox' ? v === true : !blank(v)
   const want = f.value
-  const start = v && typeof v === 'object' && !Array.isArray(v) ? v.start : v
+  const at = v && typeof v === 'object' && !Array.isArray(v) ? v.start : v
+  const start = (prop.type === 'created' || prop.type === 'edited') && typeof at === 'string' && typeof want === 'string' && DATE.test(want) ? dayIn(at, zone) : at
   switch (f.op) {
+    case 'isNot':
+      return blank(start) || start !== want
+    case 'group':
+      return prop.type === 'status' && isGroup(want) && groupIds(prop, want).includes(start as string)
     case 'is':
       if (prop.type === 'checkbox') return (v === true) === want
       if (isComputed(prop) && typeof v === 'number' && typeof want === 'string' && want.trim() && Number.isFinite(Number(want))) return v === Number(want)
@@ -1189,7 +1232,7 @@ function matches(prop: DatabaseProperty, f: ViewFilter, row: ViewRow): boolean {
 function groupsOf(prop: DatabaseProperty, rows: ViewRow[]): ViewGroup[] {
   const groups: ViewGroup[] = []
   const add = (id: string, label: string, color: string | null, test: (v: CellValue) => boolean) => groups.push({ id, label, color, rows: rows.filter((r) => test(r.values[prop.id] ?? null)) })
-  if (prop.type === 'select') {
+  if (singleChoice(prop.type)) {
     add(NO_VALUE, '', null, (v) => !v)
     for (const o of prop.options ?? []) add(o.id, o.label, o.color, (v) => v === o.id)
   } else if (prop.type === 'checkbox') {
@@ -1212,7 +1255,8 @@ function ordering(schema: DatabaseSchema, sorts: ViewSort[]) {
   return { sorted, inSql, orderBy }
 }
 
-export async function queryView(ctx: Ctx, input: { database: string; view?: string | null; search?: string | null }): Promise<QueriedView> {
+export async function queryView(ctx: Ctx, input: { database: string; view?: string | null; search?: string | null; timeZone?: string | null }): Promise<QueriedView> {
+  const zone = zoneOf(input.timeZone)
   const { page, schema } = await databaseById(ctx, input.database)
   const all = await viewsOf(ctx, page.id)
   const view = (input.view ? all.find((v) => v.id === input.view) : all[0]) ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' as const }
@@ -1239,7 +1283,7 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
     }
   }
   let rows: ViewRow[] = await withComputed(ctx, schema, fetched.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null, values: valuesOf(schema, c, relations.get(c.page) ?? null) })))
-  if (extra.length) rows = rows.filter((r) => extra.every(({ prop, filter }) => matches(prop, filter, r)))
+  if (extra.length) rows = rows.filter((r) => extra.every(({ prop, filter }) => matches(prop, filter, r, zone)))
   if (!inSql) {
     rows = [...rows].sort((a, b) => {
       for (const s of sorted) {
@@ -1265,6 +1309,23 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
   }
 }
 
+const CHOICES = 50
+const PICKED_MAX = 20
+
+export async function relationChoices(ctx: Ctx, input: { database: string; search?: string | null; ids?: unknown; browse: boolean }): Promise<{ rows: { id: string; title: string; icon: string | null }[]; more: boolean }> {
+  const { page } = await databaseById(ctx, input.database)
+  const base = { database: page.id, status: 'active', template: null }
+  const ids = Array.isArray(input.ids) ? [...new Set(input.ids.filter((x): x is string => typeof x === 'string' && !!x))].slice(0, PICKED_MAX) : []
+  const search = input.search?.trim().slice(0, 200) ?? ''
+  const [listed, picked] = await Promise.all([
+    input.browse ? ctx.db.collection('cells').list({ where: { ...base, ...(search ? { title: { contains: search } } : {}) } as never, orderBy: { field: 'position', direction: 'asc' }, limit: CHOICES + 1 }) : [],
+    ids.length ? ctx.db.collection('cells').list({ where: { ...base, page: { in: ids } } as never, limit: PICKED_MAX }) : [],
+  ])
+  const shown = listed.slice(0, CHOICES)
+  const rows = [...shown, ...picked.filter((c) => !shown.some((s) => s.page === c.page))].map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null }))
+  return { rows, more: listed.length > CHOICES }
+}
+
 export type DatabasePreview = { id: string; title: string; icon: string | null; columns: string[]; rows: { id: string; title: string; icon: string | null; cells: string[] }[]; total: number; truncated: boolean }
 
 const PREVIEW_DATABASES = 50
@@ -1280,7 +1341,7 @@ export function previewText(prop: DatabaseProperty, value: CellValue, linked: Qu
   if (isCellError(value)) return `⚠ ${value.error}`
   if (prop.type === 'createdBy' || prop.type === 'editedBy') return typeof value === 'string' ? (names.get(value) ?? '') : ''
   if (isComputed(prop)) return value === true ? '✓' : value === false ? '' : String(value)
-  if (prop.type === 'select') return (prop.options ?? []).find((o) => o.id === value)?.label ?? ''
+  if (singleChoice(prop.type)) return (prop.options ?? []).find((o) => o.id === value)?.label ?? ''
   if (prop.type === 'multi') return (value as string[]).map((id) => (prop.options ?? []).find((o) => o.id === id)?.label).filter(Boolean).join(', ')
   if (prop.type === 'checkbox') return value === true ? '✓' : ''
   if (prop.type === 'date') {

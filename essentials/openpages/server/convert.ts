@@ -1,6 +1,6 @@
 import type { DatabaseProperty, PropertyType, SelectChoice } from '../openbase.app'
 
-export const CONVERTIBLE: ReadonlySet<PropertyType> = new Set<PropertyType>(['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone'])
+export const CONVERTIBLE: ReadonlySet<PropertyType> = new Set<PropertyType>(['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'status'])
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE = /^\+?[0-9 ()./-]{3,40}$/
@@ -27,6 +27,7 @@ export function textOf(from: DatabaseProperty, cell: Record<string, unknown>): s
       return typeof raw === 'string' ? (typeof end === 'string' && end ? `${raw} → ${end}` : raw) : null
     }
     case 'select':
+    case 'status':
       return label(raw)
     case 'multi': {
       const labels = idsOf(raw).map(label).filter((l): l is string => !!l)
@@ -94,7 +95,8 @@ function fromText(to: Target, text: string, addOption: AddOption): Record<string
     }
     case 'checkbox':
       return YES.test(v) ? { [to.slot]: true } : null
-    case 'select': {
+    case 'select':
+    case 'status': {
       const id = addOption(v.slice(0, LABEL_MAX))
       return id ? { [to.slot]: id } : null
     }
@@ -110,8 +112,10 @@ function fromText(to: Target, text: string, addOption: AddOption): Record<string
 /** The fields to write into the target slot for one row, or null when the value does not fit the new type. */
 export function converted(from: DatabaseProperty, cell: Record<string, unknown>, to: Target, addOption: AddOption): Record<string, unknown> | null {
   const raw = cell[from.slot]
-  if (from.type === 'select' && to.type === 'multi') return typeof raw === 'string' && raw ? { [to.slot]: `|${raw}|` } : null
-  if (from.type === 'multi' && to.type === 'select') {
+  const single = (t: string) => t === 'select' || t === 'status'
+  if (single(from.type) && single(to.type)) return typeof raw === 'string' && raw ? { [to.slot]: raw } : null
+  if (single(from.type) && to.type === 'multi') return typeof raw === 'string' && raw ? { [to.slot]: `|${raw}|` } : null
+  if (from.type === 'multi' && single(to.type)) {
     const first = idsOf(raw)[0]
     return first ? { [to.slot]: first } : null
   }
