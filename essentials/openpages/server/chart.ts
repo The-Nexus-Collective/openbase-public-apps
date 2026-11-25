@@ -1,0 +1,148 @@
+import { OpenBaseError } from '@openbase/app-sdk/server'
+import { CHART_KINDS, CHART_MEASURES, CHART_ORDERS, CHART_STEPS, type ChartSpec, type DatabaseProperty, type DatabaseSchema, type PropertyType } from '../openbase.app'
+import { isCellError } from './computed'
+
+export type ChartGroup = { id: string; label: string; color: string | null; value: number; rows: number }
+export type ChartData = { by: PropertyType | null; groups: ChartGroup[]; total: number; more: boolean }
+type Row = { values: Record<string, unknown> }
+
+export const CHART_NONE = '__none'
+const GROUPS_MAX = 200
+const CHOICES: PropertyType[] = ['select', 'status', 'multi']
+const PEOPLE: PropertyType[] = ['person', 'createdBy', 'editedBy']
+const DATES: PropertyType[] = ['date', 'created', 'edited']
+const TEXTS: PropertyType[] = ['text', 'email', 'phone', 'url']
+export const CHART_GROUPABLE: PropertyType[] = [...CHOICES, ...PEOPLE, ...DATES, 'checkbox', ...TEXTS]
+export const CHART_MEASURABLE: PropertyType[] = ['number', 'formula', 'rollup']
+const DAY_MS = 86_400_000
+
+const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
+const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === 'string' && (list as readonly string[]).includes(v)
+
+export function defaultChart(schema: DatabaseSchema): ChartSpec {
+  const by = schema.properties.find((p) => p.type === 'status') ?? schema.properties.find((p) => p.type === 'select') ?? schema.properties.find((p) => CHART_GROUPABLE.includes(p.type))
+  return { kind: 'column', groupBy: by?.id ?? null, step: 'month', measure: 'count', of: null, order: 'property', labels: false, legend: true, hideEmpty: false }
+}
+
+export function fitChart(schema: DatabaseSchema, spec: ChartSpec | null | undefined): ChartSpec {
+  const base = { ...defaultChart(schema), ...(spec ?? {}) }
+  const by = base.groupBy ? schema.properties.find((p) => p.id === base.groupBy) : null
+  const of = base.of ? schema.properties.find((p) => p.id === base.of) : null
+  return {
+    ...base,
+    groupBy: by && CHART_GROUPABLE.includes(by.type) ? by.id : null,
+    ...(base.measure !== 'count' && !(of && CHART_MEASURABLE.includes(of.type)) ? { measure: 'count' as const, of: null } : {}),
+  }
+}
+
+export function cleanChart(schema: DatabaseSchema, raw: unknown, before: ChartSpec | null | undefined): ChartSpec {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw invalid('A chart is described by an object')
+  const given = raw as Record<string, unknown>
+  const next: ChartSpec = { ...defaultChart(schema), ...(before ?? {}) }
+  if (given.kind !== undefined) {
+    if (!oneOf(CHART_KINDS, given.kind)) throw invalid('A chart is a column, bar, line or donut chart', ['kind'])
+    next.kind = given.kind
+  }
+  if (given.groupBy !== undefined) {
+    if (given.groupBy === null) next.groupBy = null
+    else {
+      const p = schema.properties.find((x) => x.id === given.groupBy)
+      if (!p || !CHART_GROUPABLE.includes(p.type)) throw invalid('A chart groups rows by a select, status, people, date, checkbox or text property', ['groupBy'])
+      next.groupBy = p.id
+    }
+  }
+  if (given.step !== undefined) {
+    if (!oneOf(CHART_STEPS, given.step)) throw invalid('Dates are grouped by day, week, month or year', ['step'])
+    next.step = given.step
+  }
+  if (given.measure !== undefined) {
+    if (!oneOf(CHART_MEASURES, given.measure)) throw invalid('A chart counts rows or takes the sum, average, minimum or maximum of a number', ['measure'])
+    next.measure = given.measure
+  }
+  if (given.of !== undefined) {
+    if (given.of === null) next.of = null
+    else {
+      const p = schema.properties.find((x) => x.id === given.of)
+      if (!p || !CHART_MEASURABLE.includes(p.type)) throw invalid('A chart measures a number, formula or rollup property', ['of'])
+      next.of = p.id
+    }
+  }
+  if (next.measure !== 'count' && !next.of) throw invalid('Name the number property the chart measures', ['of'])
+  if (next.measure === 'count') next.of = null
+  if (given.order !== undefined) {
+    if (!oneOf(CHART_ORDERS, given.order)) throw invalid('Groups are sorted as the property orders them, or by value', ['order'])
+    next.order = given.order
+  }
+  for (const flag of ['labels', 'legend', 'hideEmpty'] as const) {
+    if (given[flag] === undefined) continue
+    if (typeof given[flag] !== 'boolean') throw invalid(`${flag} is true or false`, [flag])
+    next[flag] = given[flag]
+  }
+  return next
+}
+
+function bucket(day: string, step: ChartSpec['step']): string {
+  if (step === 'year') return day.slice(0, 4)
+  if (step === 'month') return day.slice(0, 7)
+  if (step === 'day') return day
+  const at = Date.parse(`${day}T00:00:00Z`)
+  const back = (new Date(at).getUTCDay() + 6) % 7
+  return new Date(at - back * DAY_MS).toISOString().slice(0, 10)
+}
+
+function nextBucket(key: string, step: ChartSpec['step']): string {
+  if (step === 'year') return String(Number(key) + 1)
+  if (step === 'month') {
+    const [y, m] = key.split('-').map(Number) as [number, number]
+    return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
+  }
+  return new Date(Date.parse(`${key}T00:00:00Z`) + (step === 'week' ? 7 : 1) * DAY_MS).toISOString().slice(0, 10)
+}
+
+function keysOf(prop: DatabaseProperty, v: unknown, step: ChartSpec['step'], dayOf: (iso: string) => string): string[] {
+  if (isCellError(v)) return [CHART_NONE]
+  if (prop.type === 'checkbox') return [v === true ? 'true' : 'false']
+  if (prop.type === 'multi' || prop.type === 'person') return Array.isArray(v) && v.length ? (v as string[]) : [CHART_NONE]
+  if (typeof v === 'string' && v && (prop.type === 'created' || prop.type === 'edited')) return [bucket(dayOf(v), step)]
+  if (prop.type === 'date') {
+    const start = v && typeof v === 'object' && !Array.isArray(v) ? (v as { start?: unknown }).start : null
+    return typeof start === 'string' && start ? [bucket(start.slice(0, 10), step)] : [CHART_NONE]
+  }
+  if (typeof v === 'string' && v.trim()) return [TEXTS.includes(prop.type) ? v.trim().slice(0, 100) : v]
+  return [CHART_NONE]
+}
+
+function measureOf(spec: ChartSpec, rows: Row[]): number {
+  if (spec.measure === 'count') return rows.length
+  const nums = rows.map((r) => r.values[spec.of ?? '']).filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+  if (!nums.length) return 0
+  const sum = nums.reduce((a, b) => a + b, 0)
+  if (spec.measure === 'sum') return sum
+  if (spec.measure === 'average') return sum / nums.length
+  return spec.measure === 'min' ? Math.min(...nums) : Math.max(...nums)
+}
+
+export function chartOf(schema: DatabaseSchema, spec: ChartSpec, rows: Row[], dayOf: (iso: string) => string): ChartData {
+  const prop = spec.groupBy ? schema.properties.find((p) => p.id === spec.groupBy) : null
+  const total = measureOf(spec, rows)
+  if (!prop) return { by: null, groups: [{ id: 'all', label: '', color: null, value: total, rows: rows.length }], total, more: false }
+  const members = new Map<string, Row[]>()
+  for (const r of rows) for (const key of new Set(keysOf(prop, r.values[prop.id], spec.step, dayOf))) members.set(key, [...(members.get(key) ?? []), r])
+  const keys: { id: string; label: string; color: string | null }[] = []
+  if (CHOICES.includes(prop.type)) keys.push(...(prop.options ?? []).map((o) => ({ id: o.id, label: o.label, color: o.color })))
+  else if (prop.type === 'checkbox') keys.push({ id: 'false', label: '', color: null }, { id: 'true', label: '', color: null })
+  else if (DATES.includes(prop.type)) {
+    const found = [...members.keys()].filter((k) => k !== CHART_NONE).sort()
+    if (found.length && !spec.hideEmpty) {
+      for (let k = found[0]!; k <= found.at(-1)! && keys.length <= GROUPS_MAX; k = nextBucket(k, spec.step)) keys.push({ id: k, label: k, color: null })
+    } else keys.push(...found.map((k) => ({ id: k, label: k, color: null })))
+  } else keys.push(...[...members.keys()].filter((k) => k !== CHART_NONE).sort((a, b) => a.localeCompare(b)).map((k) => ({ id: k, label: k, color: null })))
+  if (members.has(CHART_NONE) && prop.type !== 'checkbox') keys.push({ id: CHART_NONE, label: '', color: null })
+  let groups = keys.map((k) => {
+    const mine = members.get(k.id) ?? []
+    return { ...k, value: mine.length ? measureOf(spec, mine) : 0, rows: mine.length }
+  })
+  if (spec.hideEmpty) groups = groups.filter((g) => g.rows > 0)
+  if (spec.order !== 'property') groups = [...groups].sort((a, b) => (spec.order === 'asc' ? a.value - b.value : b.value - a.value))
+  return { by: prop.type, groups: groups.slice(0, GROUPS_MAX), total, more: groups.length > GROUPS_MAX }
+}

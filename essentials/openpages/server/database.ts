@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
-import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type AiFill, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
+import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type AiFill, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES, type ChartSpec } from '../openbase.app'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
@@ -8,6 +8,7 @@ import { fillBlocks, fillPlain, fillTitle, type Variables } from './templates'
 import { CONVERTIBLE, converted } from './convert'
 import { checkFormula, COMPUTED_MAX, computeRows, isCellError, isComputed, renameInFormula, ROLLUP_LINKS, ROLLUP_TARGETS, rollupFits, type CellError, type Linked } from './computed'
 import { FormulaError } from './formula'
+import { chartOf, cleanChart, fitChart, type ChartData } from './chart'
 
 type CellRecord = RecordOf<typeof cells>
 type RelationRecord = RecordOf<typeof relationCells>
@@ -1476,6 +1477,7 @@ export type ViewState = {
   dateBy: string | null
   endBy: string | null
   coverBy: 'page' | 'none'
+  chart: ChartSpec | null
 }
 
 const viewState = (v: ViewRecord): ViewState => ({
@@ -1491,6 +1493,7 @@ const viewState = (v: ViewRecord): ViewState => ({
   dateBy: v.dateBy ?? null,
   endBy: v.endBy ?? null,
   coverBy: v.coverBy ?? 'page',
+  chart: v.chart ?? null,
 })
 
 export async function viewsOf(ctx: Ctx, database: string): Promise<ViewState[]> {
@@ -1514,6 +1517,7 @@ type ViewInput = {
   dateBy?: string | null
   endBy?: string | null
   coverBy?: 'page' | 'none' | null
+  chart?: unknown
 }
 const COLUMN_MIN = 40
 const COLUMN_MAX = 1_200
@@ -1577,6 +1581,8 @@ function viewPatch(schema: DatabaseSchema, input: ViewInput, type: ViewType, bef
   if (type !== 'timeline' && end) patch.endBy = null
   if (!DATED.includes(type) && start) patch.dateBy = null
   if (input.coverBy) patch.coverBy = input.coverBy
+  if (input.chart !== undefined && input.chart !== null) patch.chart = cleanChart(schema, input.chart, before?.chart ?? null)
+  else if (type === 'chart' && !before?.chart) patch.chart = fitChart(schema, null)
   return patch
 }
 
@@ -1594,15 +1600,17 @@ export async function updateView(ctx: Ctx, input: ViewInput & { view: string }):
   return viewState(await ctx.db.collection('views').update(view.id, viewPatch(schema, input, input.type ?? view.type, view) as never))
 }
 
-export async function deleteView(ctx: Ctx, input: { view: string }): Promise<{ deleted: string }> {
+export async function deleteView(ctx: Ctx, input: { view: string }, before?: (view: string) => Promise<void>): Promise<{ deleted: string }> {
   const view = await viewById(ctx, input.view)
   await changeableDatabase(ctx, view.database)
   if ((await viewsOf(ctx, view.database)).length <= 1) throw refused('last_view', 'A database keeps at least one view')
+  if (before) await before(view.id)
   await ctx.db.collection('views').delete(view.id)
   return { deleted: view.id }
 }
 
 export type ViewRow = { id: string; title: string; icon: string | null; values: RowValues }
+export type Post = { preview: string; by: string | null; at: string; more: boolean }
 export type ViewGroup = { id: string; label: string; color: string | null; rows: ViewRow[] }
 export type QueriedView = {
   database: { id: string; title: string; writable: boolean }
@@ -1613,6 +1621,8 @@ export type QueriedView = {
   groups: ViewGroup[] | null
   linked: Record<string, { title: string; icon: string | null }>
   covers: Record<string, FileRef>
+  chart: ChartData | null
+  posts: Record<string, Post>
   truncated: boolean
   subItems: SubItems | null
   dependencies: Dependencies | null
@@ -1640,6 +1650,26 @@ async function coversOf(ctx: Ctx, rows: ViewRow[]): Promise<QueriedView['covers'
     }),
   )
   return Object.fromEntries(found.filter((f): f is readonly [string, FileRef] => f !== null))
+}
+
+const POSTS_MAX = 300
+const PREVIEW_CHARS = 600
+
+function excerpt(body: string): { preview: string; more: boolean } {
+  const text = body.replace(/<!--[\s\S]*?-->/g, '').replace(/\n{3,}/g, '\n\n').trim()
+  if (text.length <= PREVIEW_CHARS) return { preview: text, more: false }
+  const cut = text.lastIndexOf('\n\n', PREVIEW_CHARS)
+  return { preview: (cut > PREVIEW_CHARS / 3 ? text.slice(0, cut) : `${text.slice(0, PREVIEW_CHARS).replace(/\s+\S*$/, '')} …`).trim(), more: true }
+}
+
+async function postsOf(ctx: Ctx, rows: ViewRow[], cells: Map<string, CellRecord>, size: number): Promise<QueriedView['posts']> {
+  const pages = await Promise.all(rows.slice(0, size).map((r) => ctx.db.collection('pages').get(r.id)))
+  return Object.fromEntries(
+    pages.flatMap((p) => {
+      const cell = p ? cells.get(p.id) : undefined
+      return p && cell ? [[p.id, { ...excerpt(p.body ?? ''), by: cell.createdBy ?? null, at: cell.createdAt }] as const] : []
+    }),
+  )
 }
 
 const blank = (v: unknown) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0)
@@ -1773,11 +1803,11 @@ function ordering(schema: DatabaseSchema, sorts: ViewSort[]) {
   return { sorted, inSql, orderBy }
 }
 
-export async function queryView(ctx: Ctx, input: { database: string; view?: string | null; search?: string | null; timeZone?: string | null }): Promise<QueriedView> {
+export async function queryView(ctx: Ctx, input: { database: string; view?: string | null; search?: string | null; timeZone?: string | null; posts?: number | null }): Promise<QueriedView> {
   const zone = zoneOf(input.timeZone)
   const { page, schema } = await databaseById(ctx, input.database)
   const all = await viewsOf(ctx, page.id)
-  const view = (input.view ? all.find((v) => v.id === input.view) : all[0]) ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' as const }
+  const view = (input.view ? all.find((v) => v.id === input.view) : all[0]) ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' as const, chart: null }
   const { where, extra } = compile(schema, page.id, view.filters, input.search?.trim().slice(0, 200) ?? '')
   const { sorted, inSql, orderBy } = ordering(schema, view.sorts)
   const fetched: CellRecord[] = []
@@ -1814,6 +1844,8 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
   const groupProp = view.type === 'board' && view.groupBy ? schema.properties.find((p) => p.id === view.groupBy) : null
   const linked = await linkedTitles(ctx, schema, rows)
   const covers = view.type === 'gallery' && view.coverBy === 'page' ? await coversOf(ctx, rows) : {}
+  const chart = view.type === 'chart' ? chartOf(schema, fitChart(schema, view.chart), rows, (iso) => dayIn(iso, zone)) : null
+  const posts = view.type === 'feed' ? await postsOf(ctx, rows, new Map(fetched.map((c) => [c.page, c])), Math.min(POSTS_MAX, Math.max(1, Math.floor(input.posts ?? 30)))) : {}
   return {
     database: { id: page.id, title: page.title, writable: page.status === 'active' && !page.locked && (await canWrite(ctx, page.id)) },
     properties: schema.properties,
@@ -1823,6 +1855,8 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
     groups: groupProp ? groupsOf(groupProp, rows) : null,
     linked,
     covers,
+    chart,
+    posts,
     truncated,
     subItems: linking(schema, page.id, schema.subItems) ? schema.subItems! : null,
     dependencies: linking(schema, page.id, schema.dependencies) ? schema.dependencies! : null,

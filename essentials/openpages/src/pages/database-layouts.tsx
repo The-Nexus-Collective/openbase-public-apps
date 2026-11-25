@@ -1,0 +1,306 @@
+import { useEffect, useState } from 'react'
+import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
+import { Avatar, Banner, Button, Canvas, Card, Checkbox, EmptyState, Form, RichText, Select, Stack, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
+import app, { CHART_KINDS, CHART_MEASURES, CHART_ORDERS, CHART_STEPS, FORM_AUDIENCES, type ChartSpec, type DatabaseProperty, type FormQuestion } from '../../openbase.app'
+import type { FormResult, QueryViewResult } from '../../server/index'
+import type { ChartCanvasProps, ChartMessage } from '../canvas/chart'
+import { fill, useDate, type Strings } from '../i18n'
+import { errorText, readableMarkdown } from '../shared'
+
+type Data = QueryViewResult
+const NONE = '__none'
+const GROUPABLE = ['select', 'status', 'multi', 'person', 'createdBy', 'editedBy', 'date', 'created', 'edited', 'checkbox', 'text', 'email', 'phone', 'url']
+const MEASURABLE = ['number', 'formula', 'rollup']
+const DATED = ['date', 'created', 'edited']
+const PEOPLE = ['person', 'createdBy', 'editedBy']
+const ASKABLE = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone']
+const CURRENCY: Record<string, string> = { euro: 'EUR', dollar: 'USD' }
+
+function bucketLabel(key: string, step: ChartSpec['step'], locale: string): string {
+  if (step === 'year') return key
+  if (step === 'month') return new Date(`${key}-01T00:00:00Z`).toLocaleDateString(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' })
+  return new Date(`${key}T00:00:00Z`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+}
+
+export function ChartLayout({ data, t, hex, writable, change }: { data: Data; t: Strings; hex: Record<string, string>; writable: boolean; change: (patch: Record<string, unknown>) => void }) {
+  const { locale } = useShellContext()
+  const chart = data.chart
+  const spec = data.view.chart
+  const by = chart?.by ?? null
+  const prop = spec?.groupBy ? data.properties.find((p) => p.id === spec.groupBy) : undefined
+  const of = spec?.of ? data.properties.find((p) => p.id === spec.of) : undefined
+  const people = usePeople(app, { ids: by && PEOPLE.includes(by) ? (chart?.groups ?? []).map((g) => g.id).filter((id) => id !== NONE) : [] })
+  const numbers = new Intl.NumberFormat(locale, of?.format && CURRENCY[of.format] && spec?.measure !== 'count' ? { style: 'currency', currency: CURRENCY[of.format] } : { maximumFractionDigits: 2 })
+  const shown = (v: number) => (of?.format === 'percent' && spec?.measure !== 'count' ? `${numbers.format(v)} %` : numbers.format(v))
+  const label = (g: { id: string; label: string }) => {
+    if (!by) return t.chartAll
+    if (g.id === NONE) return fill(t.noValue, { name: prop?.name ?? '' })
+    if (by === 'checkbox') return g.id === 'true' ? t.yes : t.no
+    if (PEOPLE.includes(by)) return people.name(g.id)
+    if (DATED.includes(by) && spec) return bucketLabel(g.id, spec.step, locale)
+    return g.label
+  }
+  const measure = spec ? (spec.measure === 'count' ? t.chartMeasure_count : `${t[`chartMeasure_${spec.measure}`]} · ${of?.name ?? ''}`) : ''
+  const props: ChartCanvasProps = {
+    kind: spec?.kind ?? 'column',
+    groups: (chart?.groups ?? []).map((g) => ({ label: label(g), value: g.value, text: shown(g.value), color: g.color ? (hex[g.color] ?? null) : null })),
+    labels: spec?.labels ?? false,
+    legend: spec?.legend ?? true,
+    series: measure,
+    total: shown(chart?.total ?? 0),
+    totalLabel: t.chartTotal,
+    empty: t.chartEmpty,
+  }
+  const set = (patch: Partial<ChartSpec>) => change({ chart: patch })
+  const groupable = data.properties.filter((p) => GROUPABLE.includes(p.type))
+  const measurable = data.properties.filter((p) => MEASURABLE.includes(p.type))
+  return (
+    <Stack>
+      {writable && spec ? (
+        <Stack direction="horizontal" wrap>
+          <Select label={t.chartKind} value={spec.kind} options={CHART_KINDS.map((k) => ({ value: k, label: t[`chartKind_${k}`] }))} onChange={(kind) => set({ kind: kind as ChartSpec['kind'] })} />
+          <Select label={t.groupBy} value={spec.groupBy ?? ''} options={[{ value: '', label: t.chartNone }, ...groupable.map((p) => ({ value: p.id, label: p.name }))]} onChange={(groupBy) => set({ groupBy: groupBy || null })} />
+          {prop && DATED.includes(prop.type) ? <Select label={t.chartStep} value={spec.step} options={CHART_STEPS.map((s) => ({ value: s, label: t[`chartStep_${s}`] }))} onChange={(step) => set({ step: step as ChartSpec['step'] })} /> : null}
+          <Select
+            label={t.chartMeasure}
+            value={spec.measure}
+            options={CHART_MEASURES.filter((m) => m === 'count' || measurable.length).map((m) => ({ value: m, label: t[`chartMeasure_${m}`] }))}
+            onChange={(m) => set(m === 'count' ? { measure: 'count' } : { measure: m as ChartSpec['measure'], of: spec.of ?? measurable[0]?.id ?? null })}
+          />
+          {spec.measure !== 'count' ? <Select label={t.chartOf} value={spec.of ?? undefined} options={measurable.map((p) => ({ value: p.id, label: p.name }))} onChange={(o) => set({ of: o })} /> : null}
+          <Select label={t.chartOrder} value={spec.order} options={CHART_ORDERS.map((o) => ({ value: o, label: t[`chartOrder_${o}`] }))} onChange={(order) => set({ order: order as ChartSpec['order'] })} />
+          <Checkbox label={t.chartLabels} checked={spec.labels} onChange={(labels) => set({ labels })} />
+          <Checkbox label={t.chartLegend} checked={spec.legend} onChange={(legend) => set({ legend })} />
+          <Checkbox label={t.chartHideEmpty} checked={spec.hideEmpty} onChange={(hideEmpty) => set({ hideEmpty })} />
+        </Stack>
+      ) : null}
+      {chart?.more ? <Banner tone="warning">{t.chartMore}</Banner> : null}
+      <Canvas<ChartCanvasProps, ChartMessage> entry="chart" height={380} label={`${data.view.name}: ${measure}`} props={props} />
+    </Stack>
+  )
+}
+
+export function FeedLayout({ data, t, size, onMore, onOpen, tags }: { data: Data; t: Strings; size: number; onMore: () => void; onOpen: (id: string) => void; tags: (row: Data['rows'][number]) => string[] }) {
+  const date = useDate()
+  const rows = data.rows.slice(0, size)
+  const people = usePeople(app, { ids: [...new Set(rows.map((r) => data.posts[r.id]?.by).filter((b): b is string => !!b))] })
+  if (!data.rows.length) return <EmptyState icon="inbox" title={t.noRows} />
+  return (
+    <Stack>
+      {rows.map((r) => {
+        const post = data.posts[r.id]
+        const labels = tags(r)
+        return (
+          <Card key={r.id} label={r.title}>
+            <Stack gap="sm">
+              {post ? (
+                <Stack direction="horizontal" gap="sm" align="center">
+                  {post.by ? <Avatar person={post.by} size="sm" /> : null}
+                  <Text size="sm" weight="medium">
+                    {post.by ? people.name(post.by) : t.someone}
+                  </Text>
+                  <Text size="sm" tone="muted">
+                    {date(post.at)}
+                  </Text>
+                </Stack>
+              ) : null}
+              <Text weight="medium">{r.icon ? `${r.icon} ${r.title}` : r.title || t.untitled}</Text>
+              {labels.length ? (
+                <Text size="sm" tone="muted">
+                  {labels.join(' · ')}
+                </Text>
+              ) : null}
+              {post?.preview ? <RichText value={readableMarkdown(post.preview)} size="sm" /> : null}
+              <Stack direction="horizontal">
+                <Button variant="ghost" size="sm" icon="external" onPress={() => onOpen(r.id)}>
+                  {t.feedReadMore}
+                </Button>
+              </Stack>
+            </Stack>
+          </Card>
+        )
+      })}
+      {data.rows.length > size ? (
+        <Button onPress={onMore}>{t.feedMore}</Button>
+      ) : null}
+    </Stack>
+  )
+}
+
+const formAddress = (id: string): string | null => {
+  const base = typeof document === 'undefined' ? null : document.baseURI
+  return base ? new URL(`f/${id}`, base).href : null
+}
+
+type Draft = { title: string; description: string; questions: FormQuestion[]; audience: (typeof FORM_AUDIENCES)[number]; open: boolean }
+
+export function FormEditor({ data, t, run }: { data: Data; t: Strings; run: (call: () => Promise<unknown>, done?: string) => Promise<void> }) {
+  const navigate = useNavigate()
+  const form = data.form
+  const setForm = useAction(app, 'setForm')
+  const [draft, setDraft] = useState<Draft | null>(null)
+  useEffect(() => setDraft(form ? { title: form.title, description: form.description, questions: form.questions, audience: form.audience, open: form.open } : null), [form?.id, JSON.stringify(form)])
+  if (!form || !draft) return null
+  const nameOf = (q: FormQuestion) => (q.property === 'title' ? t.title : (data.properties.find((p) => p.id === q.property)?.name ?? q.name))
+  const asked = new Set(draft.questions.map((q) => q.property))
+  const addable: { value: string; label: string }[] = [...(asked.has('title') ? [] : [{ value: 'title', label: t.title }]), ...data.properties.filter((p) => ASKABLE.includes(p.type) && !asked.has(p.id)).map((p) => ({ value: p.id, label: p.name }))]
+  const put = (i: number, patch: Partial<FormQuestion>) => setDraft({ ...draft, questions: draft.questions.map((q, j) => (j === i ? { ...q, ...patch } : q)) })
+  const move = (i: number, by: number) => {
+    const qs = [...draft.questions]
+    const [q] = qs.splice(i, 1)
+    qs.splice(i + by, 0, q!)
+    setDraft({ ...draft, questions: qs })
+  }
+  const add = (id: string) => {
+    const p: DatabaseProperty | undefined = data.properties.find((x) => x.id === id)
+    if (id !== 'title' && !p) return
+    setDraft({ ...draft, questions: [...draft.questions, { property: id, name: p?.name ?? '', type: p?.type ?? 'text', required: false, description: '' }] })
+  }
+  const save = () =>
+    run(
+      () => setForm.run({ form: form.id, title: draft.title, description: draft.description, questions: draft.questions.map((q) => ({ property: q.property, required: q.required, description: q.description })), audience: draft.audience, open: draft.open }),
+      t.formSaved,
+    )
+  const address = formAddress(form.id)
+  return (
+    <Stack>
+      <Text tone="muted">{fill(t.formHint, { title: data.database.title })}</Text>
+      <TextField label={t.formTitle} value={draft.title} onChange={(title) => setDraft({ ...draft, title })} />
+      <TextField label={t.formDescription} multiline value={draft.description} onChange={(description) => setDraft({ ...draft, description })} />
+      <Text weight="medium">{t.formQuestions}</Text>
+      {draft.questions.length ? null : <Text tone="muted">{t.formEmpty}</Text>}
+      {draft.questions.map((q, i) => (
+        <Card key={q.property}>
+          <Stack gap="sm">
+            <Stack direction="horizontal" align="center" justify="between">
+              <Text weight="medium">{nameOf(q)}</Text>
+              <Stack direction="horizontal" gap="xs">
+                <Button variant="ghost" size="sm" icon="arrow-up" label={t.moveQuestionUp} disabled={i === 0} onPress={() => move(i, -1)} />
+                <Button variant="ghost" size="sm" icon="arrow-down" label={t.moveQuestionDown} disabled={i === draft.questions.length - 1} onPress={() => move(i, 1)} />
+                <Button variant="ghost" size="sm" icon="trash" label={fill(t.removeQuestion, { name: nameOf(q) })} onPress={() => setDraft({ ...draft, questions: draft.questions.filter((_, j) => j !== i) })} />
+              </Stack>
+            </Stack>
+            <TextField label={t.questionDescription} value={q.description} onChange={(description) => put(i, { description })} />
+            <Checkbox label={t.questionRequired} checked={q.required} onChange={(required) => put(i, { required })} />
+          </Stack>
+        </Card>
+      ))}
+      {addable.length ? <Select label={t.addQuestion} placeholder={t.formChoose} value="" options={addable} onChange={add} /> : null}
+      <Select label={t.formAudience} value={draft.audience} options={FORM_AUDIENCES.map((a) => ({ value: a, label: t[`audience_${a}`] }))} onChange={(audience) => setDraft({ ...draft, audience: audience as Draft['audience'] })} />
+      <Checkbox label={t.formOpen} checked={draft.open} onChange={(open) => setDraft({ ...draft, open })} />
+      <Stack direction="horizontal" wrap>
+        <Button variant="primary" loading={setForm.loading} onPress={() => void save()}>
+          {t.save}
+        </Button>
+        <Button icon="external" onPress={() => navigate(`/f/${form.id}`)}>
+          {t.openForm}
+        </Button>
+        {address ? (
+          <Button icon="copy" copy={address}>
+            {t.copyLink}
+          </Button>
+        ) : null}
+      </Stack>
+      {address ? <TextField label={t.formLink} value={address} onChange={() => {}} /> : null}
+    </Stack>
+  )
+}
+
+type Answer = string | boolean | string[]
+
+export function FormFill({ id, t }: { id: string; t: Strings }) {
+  const form = useReadAction<FormResult>(app, 'form', { form: id }, { collections: ['forms'] })
+  const submit = useAction<{ id: string | null; sent: true }>(app, 'submitForm')
+  const [answers, setAnswers] = useState<Record<string, Answer>>({})
+  const [sent, setSent] = useState<'now' | 'later' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const data = form.data
+  if (form.error && !data) return <EmptyState icon="edit" title={t.formNotFound} />
+  if (!data) return null
+  if (sent) {
+    return (
+      <Stack>
+        <Banner tone="success">{sent === 'now' ? t.formSent : t.formSentLater}</Banner>
+        {data.open ? (
+          <Stack direction="horizontal">
+            <Button onPress={() => setSent(null)}>{t.formAnswerAgain}</Button>
+          </Stack>
+        ) : null}
+      </Stack>
+    )
+  }
+  const put = (property: string, value: Answer) => setAnswers({ ...answers, [property]: value })
+  const send = async () => {
+    setError(null)
+    const out: Record<string, unknown> = {}
+    for (const q of data.questions) {
+      const v = answers[q.property]
+      if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) continue
+      out[q.property] = q.type === 'number' && typeof v === 'string' ? Number(v) : v
+    }
+    try {
+      const made = await submit.run({ form: id, answers: out })
+      setAnswers({})
+      setSent(made.id || data.writable ? 'now' : 'later')
+    } catch (err) {
+      setError(errorText(err, t))
+    }
+  }
+  const field = (q: FormQuestion) => {
+    const name = q.property === 'title' ? t.title : q.name
+    const label = q.required ? `${name} *` : name
+    const v = answers[q.property]
+    const note = q.description ? (
+      <Text size="sm" tone="muted">
+        {q.description}
+      </Text>
+    ) : null
+    if (q.type === 'checkbox') {
+      return (
+        <Stack key={q.property} gap="xs">
+          <Checkbox label={label} checked={v === true} onChange={(c) => put(q.property, c)} />
+          {note}
+        </Stack>
+      )
+    }
+    if (q.type === 'select' || q.type === 'status') {
+      return (
+        <Stack key={q.property} gap="xs">
+          <Select label={label} placeholder={t.formChoose} value={typeof v === 'string' ? v : undefined} options={(q.options ?? []).map((o) => ({ value: o.id, label: o.label }))} onChange={(x) => put(q.property, x)} />
+          {note}
+        </Stack>
+      )
+    }
+    if (q.type === 'multi') {
+      const picked = Array.isArray(v) ? v : []
+      return (
+        <Stack key={q.property} gap="xs">
+          <Text weight="medium">{label}</Text>
+          {note}
+          {(q.options ?? []).map((o) => (
+            <Checkbox key={o.id} label={o.label} checked={picked.includes(o.id)} onChange={(c) => put(q.property, c ? [...picked, o.id] : picked.filter((x) => x !== o.id))} />
+          ))}
+        </Stack>
+      )
+    }
+    const type = q.type === 'number' ? 'number' : q.type === 'date' ? 'date' : q.type === 'email' ? 'email' : q.type === 'url' ? 'url' : 'text'
+    return <TextField key={q.property} label={name} type={type} required={q.required} description={q.description || undefined} value={typeof v === 'string' ? v : ''} onChange={(x) => put(q.property, x)} />
+  }
+  return (
+    <Stack>
+      {data.description ? <Text>{data.description}</Text> : null}
+      {data.open ? null : <Banner tone="warning">{t.formClosed}</Banner>}
+      {error ? <Banner tone="danger">{error}</Banner> : null}
+      <Form onSubmit={() => void send()}>
+        <Stack>
+          {data.questions.map(field)}
+          <Stack direction="horizontal">
+            <Button variant="primary" loading={submit.loading} disabled={!data.open} onPress={() => void send()}>
+              {t.formSubmit}
+            </Button>
+          </Stack>
+        </Stack>
+      </Form>
+    </Stack>
+  )
+}

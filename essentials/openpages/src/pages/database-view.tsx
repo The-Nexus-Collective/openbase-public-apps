@@ -47,6 +47,7 @@ import type { QueryViewResult, RowResult, TreeResult } from '../../server/index'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
 import { AutomationsPanel } from './automations'
+import { ChartLayout, FeedLayout, FormEditor, FormFill } from './database-layouts'
 
 const WATCHED = ['pages', 'cells', 'views', 'cellFiles'] as const
 const COLOR_HEX: Record<string, string> = {
@@ -125,8 +126,8 @@ function stampText(v: unknown): string | null {
   return new Date(v).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 const isError = (v: unknown): v is { error: string } => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { error?: unknown }).error === 'string'
-const VIEW_ICONS: Record<string, string> = { table: 'grid', board: 'layout', list: 'list', gallery: 'image', calendar: 'calendar', timeline: 'chart' }
-type ViewKind = 'table' | 'board' | 'list' | 'gallery' | 'calendar' | 'timeline'
+const VIEW_ICONS: Record<string, string> = { table: 'grid', board: 'layout', list: 'list', gallery: 'image', calendar: 'calendar', timeline: 'chart', chart: 'chart', form: 'edit', feed: 'inbox' }
+type ViewKind = 'table' | 'board' | 'list' | 'gallery' | 'calendar' | 'timeline' | 'chart' | 'form' | 'feed'
 const VIEW_LABEL = (t: Strings, type: ViewKind) => t[`view${type[0]!.toUpperCase()}${type.slice(1)}` as keyof Strings] as string
 type Linked = Record<string, { title: string; icon: string | null }>
 const DAY = 86_400_000
@@ -666,7 +667,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const navigate = useNavigate()
   const setViewId = onViewId
   const [search, setSearch] = useState('')
-  const query = useReadAction<QueryViewResult>(app, 'queryView', { database, timeZone: ZONE, ...(viewId ? { view: viewId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }, { collections: WATCHED })
+  const [posts, setPosts] = useState(30)
+  const query = useReadAction<QueryViewResult>(app, 'queryView', { database, timeZone: ZONE, posts, ...(viewId ? { view: viewId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }, { collections: WATCHED })
   const addRow = useAction<{ id: string }>(app, 'addRow')
   const rowTemplates = useReadAction<{ templates: { id: string; title: string; icon: string | null }[]; defaultTemplate: string | null }>(app, 'rowTemplates', { database }, { collections: ['pages'] })
   const setDefault = useAction(app, 'setDefaultTemplate')
@@ -919,6 +921,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     { id: 'new-gallery', label: t.newGalleryView, icon: 'image' },
     { id: 'new-calendar', label: t.newCalendarView, icon: 'calendar' },
     { id: 'new-timeline', label: t.newTimelineView, icon: 'chart' },
+    { id: 'new-chart', label: t.newChartView, icon: 'chart' },
+    { id: 'new-form', label: t.newFormView, icon: 'edit' },
+    { id: 'new-feed', label: t.newFeedView, icon: 'inbox' },
     ...(data.views.length > 1 && view.id ? [{ id: 'delete-view', label: t.deleteView, icon: 'trash', tone: 'danger' as const }] : []),
   ]
   const propertyMenu: MenuEntry[] = properties.map((p) => ({ id: `delete:${p.id}`, label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }))
@@ -945,6 +950,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     if (id === 'new-gallery') setNaming({ type: 'gallery', name: t.viewGallery })
     if (id === 'new-calendar') setNaming({ type: 'calendar', name: t.viewCalendar })
     if (id === 'new-timeline') setNaming({ type: 'timeline', name: t.viewTimeline })
+    if (id === 'new-chart') setNaming({ type: 'chart', name: t.viewChart })
+    if (id === 'new-form') setNaming({ type: 'form', name: t.viewForm })
+    if (id === 'new-feed') setNaming({ type: 'feed', name: t.viewFeed })
     if (id === 'delete-view') void act(() => deleteView.run({ view: view.id }).then(() => setViewId(null)))
   }
 
@@ -1088,9 +1096,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       </Stack>
       <AutomationsPanel database={database} properties={properties} open={automating} onClose={() => setAutomating(false)} run={run} />
 
-      <FilterBar search={search} searchPlaceholder={t.searchRows} onSearchChange={setSearch} onClear={writable ? () => changeView({ filters: [] }) : undefined}>
+      {view.type === 'form' ? null : <FilterBar search={search} searchPlaceholder={t.searchRows} onSearchChange={setSearch} onClear={writable ? () => changeView({ filters: [] }) : undefined}>
         {writable ? properties.filter((p) => p.type !== 'button').map(filterOf) : null}
-      </FilterBar>
+      </FilterBar>}
 
       {writable && (view.type === 'calendar' || view.type === 'timeline') && dates.length ? (
         <Stack direction="horizontal">
@@ -1119,7 +1127,16 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
 
       {data.truncated ? <Banner tone="warning">{t.rowsTruncated}</Banner> : null}
 
-      {view.type === 'board' ? (
+      {view.type === 'chart' ? (
+        <ChartLayout data={data} t={t} hex={COLOR_HEX} writable={writable} change={changeView} />
+      ) : view.type === 'feed' ? (
+        <FeedLayout data={data} t={t} size={posts} onMore={() => setPosts((n) => Math.min(300, n + 30))} onOpen={setPeek} tags={(r) => cardProps.filter((p) => p.type !== 'person' && p.type !== 'createdBy' && p.type !== 'editedBy').flatMap((p) => {
+          const text = shownText(p, (r.values as Values)[p.id], t, linked)
+          return Array.isArray(text) ? text : text ? [text] : []
+        })} />
+      ) : view.type === 'form' ? (
+        writable ? <FormEditor data={data} t={t} run={act} /> : data.form ? <FormFill id={data.form.id} t={t} /> : null
+      ) : view.type === 'board' ? (
         groupProp ? (
           <Board
             label={view.name}

@@ -16,7 +16,12 @@ export const COMPUTED_TYPES = ['formula', 'rollup', 'created', 'createdBy', 'edi
 export const UNSLOTTED_TYPES = ['files', 'uniqueId', 'button', 'verification'] as const
 export const PROPERTY_TYPES = [...STORED_TYPES, ...UNSLOTTED_TYPES, ...COMPUTED_TYPES] as const
 export const ROLLUP_AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
-export const VIEW_TYPES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline'] as const
+export const VIEW_TYPES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline', 'chart', 'form', 'feed'] as const
+export const CHART_KINDS = ['column', 'bar', 'line', 'donut'] as const
+export const CHART_MEASURES = ['count', 'sum', 'average', 'min', 'max'] as const
+export const CHART_STEPS = ['day', 'week', 'month', 'year'] as const
+export const CHART_ORDERS = ['property', 'asc', 'desc'] as const
+export const FORM_AUDIENCES = ['database', 'workspace', 'anyone'] as const
 export const SLOTS = { text: 12, number: 12, date: 8, select: 12, multi: 8, checkbox: 10, url: 6, person: 4, relation: 4 } as const
 export const SPACE_ACCESS = ['none', 'view', 'comment', 'edit', 'full'] as const
 
@@ -55,6 +60,14 @@ export type AutomationStep =
   | { kind: 'notify'; people: string[]; property: string | null; message: string }
   | { kind: 'editRelated'; relation: string; values: AutomationValue[] }
 export type AutomationRule = { trigger: AutomationTrigger; conditions: ViewFilter[]; steps: AutomationStep[] }
+export type ChartKind = (typeof CHART_KINDS)[number]
+export type ChartMeasure = (typeof CHART_MEASURES)[number]
+export type ChartStep = (typeof CHART_STEPS)[number]
+export type ChartOrder = (typeof CHART_ORDERS)[number]
+export type ChartSpec = { kind: ChartKind; groupBy: string | null; step: ChartStep; measure: ChartMeasure; of: string | null; order: ChartOrder; labels: boolean; legend: boolean; hideEmpty: boolean }
+export type FormAudience = (typeof FORM_AUDIENCES)[number]
+export type FormQuestion = { property: string; name: string; type: PropertyType; options?: SelectChoice[]; required: boolean; description: string }
+export type FormQuestions = { list: FormQuestion[] }
 
 /** One page per subject. The slug is the canonical topic key: two titles with the same slug are the same page. */
 export const pages = defineCollection({
@@ -501,6 +514,40 @@ export const views = defineCollection({
     dateBy: f.string({ maxLength: 20, label: 'Dates from', description: 'The date property a calendar or timeline places its rows by.' }),
     endBy: f.string({ maxLength: 20, label: 'Ends from', description: 'A second date property a timeline takes the end of a row from; without it the end of the date range.' }),
     coverBy: f.enum(['page', 'none'], { label: 'Card picture', description: 'What a gallery shows on top of each card: the cover of the row page or nothing.' }),
+    chart: f.json<ChartSpec>({ label: 'Chart', description: 'What a chart draws: its kind, the property it groups rows by, what it measures and how it shows the groups.' }),
+  },
+})
+
+/** The form a form view of a database shows: its questions and who may answer it; whoever reads the database reads it, and every member while it is open to the workspace. */
+export const forms = defineCollection({
+  label: 'Forms',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members:members', 'app'], write: ['app'], inherit: ['database'] },
+  unique: [['view']],
+  fields: {
+    view: f.ref('views', { required: true, label: 'View' }),
+    database: f.ref('pages', { required: true, label: 'Database' }),
+    title: f.string({ required: true, maxLength: 200, label: 'Title' }),
+    description: f.text({ maxLength: 2_000, label: 'Description' }),
+    questions: f.json<FormQuestions>({ label: 'Questions', description: 'The properties asked for, in order, with their names, types and options as they were when the form was saved, whether each is required and a line about it.' }),
+    audience: f.enum(FORM_AUDIENCES, { required: true, label: 'Who may answer', description: 'People who may read the database, every member of the workspace, or anyone with the link.' }),
+    members: f.boolean({ label: 'Open to the workspace', description: 'True while every member may open and answer the form.' }),
+    open: f.boolean({ label: 'Taking answers', description: 'False once the form takes no more answers.' }),
+  },
+})
+
+/** An answer to a form by someone who may not add rows to its database, until the app has made the row; only that person sees it. */
+export const responses = defineCollection({
+  label: 'Form answers',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  fields: {
+    form: f.ref('forms', { onDelete: 'nullify', label: 'Form' }),
+    person: f.person({ required: true, label: 'Answered by' }),
+    title: f.string({ maxLength: 300, label: 'Title' }),
+    answers: f.json<Record<string, unknown>>({ label: 'Answers', description: 'The values given, by property id.' }),
   },
 })
 
@@ -686,7 +733,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, reactions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, automations, imports, importItems, published, publications, webHolds, settings, pageViews, aiCalls, pdfExports },
+  collections: { pages, revisions, links, attachments, assets, comments, reactions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, forms, responses, automations, imports, importItems, published, publications, webHolds, settings, pageViews, aiCalls, pdfExports },
   services: ['ai'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],

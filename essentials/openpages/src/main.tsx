@@ -1,5 +1,6 @@
 import { mountApp } from '@openbase/app-sdk/ui'
 import { AboutPage } from './pages/about'
+import { FormPage } from './pages/form'
 import { DeletedPage, HomePage } from './pages/home'
 import { NewPage } from './pages/new-page'
 import { RowOpening } from './pages/opening'
@@ -18,6 +19,7 @@ mountApp({
     '/pages/:id': { title: 'Page', titles: titles('page'), icon: 'document', component: PageView },
     '/pages/:id/:block': { title: 'Page', titles: titles('page'), icon: 'document', component: PageView, nav: false },
     '/new/:parent/:n': { title: 'New page', titles: titles('newPage'), icon: 'add', component: NewPage, visitors: false, nav: false },
+    '/f/:id': { title: 'Form', titles: titles('viewForm'), icon: 'edit', component: FormPage, nav: false },
     '/p/:slug': { title: 'Published page', titles: titles('publishedPage'), icon: 'globe', component: PublishedPage, nav: false },
     '/published': { title: 'Pages on the web', titles: titles('managePublished'), icon: 'globe', component: PublishedAdminPage, visitors: false, nav: false },
     '/rows/:id': { title: 'Page', titles: titles('page'), icon: 'document', component: RowOpening, nav: false },

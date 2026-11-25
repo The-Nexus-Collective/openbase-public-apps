@@ -41,6 +41,7 @@ import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, 
 import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, continueClearing, continueConversion, continueDropping, type Conversion, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, pressButton, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, type Clearing } from './database'
 import { searchPages } from './search'
 import { automate, automationsOf, deleteAutomation, noticeAdded, noticeEdit, runDue, saveAutomation, setAutomation, watchRow, type RowEvent } from './automations'
+import { dropForm, ensureForm, filledForm, formOfView, rowFromResponse, setForm, submitForm } from './forms'
 import { stripComments } from './wiki'
 import { readEnvelope } from './content'
 import { dropPublished, extendPublished, guardPublished, rewritePublished, waitingPublish, webPlaces, republishSoon, sealPublished, publicationOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
@@ -1168,11 +1169,20 @@ const queryViewAction = defineAction(
   app,
   {
     description:
-      'Reads a database through one of its views (the first when `view` is left out): its properties, its views, and the rows the view\'s filters keep, in its sort order, grouped for a board. `search` narrows by title. Up to 2,000 rows.',
+      'Reads a database through one of its views (the first when `view` is left out): its properties, its views, and the rows the view\'s filters keep, in its sort order, grouped for a board. `search` narrows by title. Up to 2,000 rows. A chart view adds `chart`: its groups, each with what it measures; a feed view adds `posts`: the start of what the first `posts` rows (30 unless given, up to 300) say, who made each and when; a form view adds `form`.',
     effect: 'read',
-    input: { database: f.ref('pages', { required: true }), view: f.string({ maxLength: 64 }), search: f.string({ maxLength: 200 }), timeZone: f.string({ maxLength: 64, description: 'The reader\'s time zone, e.g. Europe/Oslo, for filters by the day a row was made or changed; UTC without it.' }) },
+    input: {
+      database: f.ref('pages', { required: true }),
+      view: f.string({ maxLength: 64 }),
+      search: f.string({ maxLength: 200 }),
+      timeZone: f.string({ maxLength: 64, description: 'The reader\'s time zone, e.g. Europe/Oslo, for filters by the day a row was made or changed and for a chart by those days; UTC without it.' }),
+      posts: f.number({ integer: true, min: 1, max: 300, description: 'How many rows of a feed come with the start of what they say.' }),
+    },
   },
-  async (input, ctx) => queryView(ctx, { database: input.database, view: input.view ?? null, search: input.search ?? null, timeZone: input.timeZone ?? null }),
+  async (input, ctx) => {
+    const queried = await queryView(ctx, { database: input.database, view: input.view ?? null, search: input.search ?? null, timeZone: input.timeZone ?? null, posts: input.posts ?? null })
+    return { ...queried, form: queried.view.type === 'form' && queried.view.id ? await formOfView(ctx, queried.view.id) : null }
+  },
 )
 
 const relationChoicesAction = defineAction(
@@ -1303,18 +1313,20 @@ const viewInput = {
   dateBy: f.string({ maxLength: 20 }),
   endBy: f.string({ maxLength: 20 }),
   coverBy: f.enum(['page', 'none']),
+  chart: f.json(),
 }
 
 const createViewAction = defineAction(
   app,
   {
     description:
-      'Adds a view to a database: `type` table, board, list, gallery, calendar or timeline, `filters` as [{ property, op, value }] (op is, isNot, contains, empty, filled, gt, gte, lt, lte, before, after, has, or group with todo, progress or done for a status; property "title" filters the title), `sorts` as [{ property, direction }], `groupBy` the property a board groups by, `shown` the properties shown in order, `dateBy` the date property a calendar or timeline places rows by (the first date property when left out), `endBy` a second date property a timeline ends rows by (else the end of the date range), `coverBy` `page` to show each row\'s cover on a gallery card or `none`. Only someone who may change the database does.',
+      'Adds a view to a database: `type` table, board, list, gallery, calendar, timeline, chart, form or feed, `filters` as [{ property, op, value }] (op is, isNot, contains, empty, filled, gt, gte, lt, lte, before, after, has, or group with todo, progress or done for a status; property "title" filters the title), `sorts` as [{ property, direction }], `groupBy` the property a board groups by, `shown` the properties shown in order, `dateBy` the date property a calendar or timeline places rows by (the first date property when left out), `endBy` a second date property a timeline ends rows by (else the end of the date range), `coverBy` `page` to show each row\'s cover on a gallery card or `none`, `chart` { kind (column, bar, line, donut), groupBy, step (day, week, month, year), measure (count, sum, average, min, max), of, order (property, asc, desc), labels, legend, hideEmpty }. A form view gets a form; setForm changes it. Only someone who may change the database does.',
     effect: 'write',
     input: { database: f.ref('pages', { required: true }), ...viewInput, name: f.string({ required: true, maxLength: 100 }), type: f.enum(VIEW_TYPES, { required: true }) },
   },
   async (input, ctx) => {
     const made = await createView(ctx, { ...input, groupBy: input.groupBy === undefined ? undefined : (input.groupBy ?? null), dateBy: input.dateBy ?? undefined, endBy: input.endBy ?? undefined, coverBy: input.coverBy ?? undefined })
+    if (made.type === 'form') await ensureForm(ctx, { id: made.id, database: input.database }, (await ctx.db.collection('pages').get(input.database))?.title ?? '')
     await republishSoon(ctx, input.database)
     return made
   },
@@ -1323,13 +1335,15 @@ const createViewAction = defineAction(
 const updateViewAction = defineAction(
   app,
   {
-    description: 'Changes a view of a database: its name, type, filters, sorts, grouping, shown properties, dates or card picture, as in createView, or `layout` { order, sizes }: the order of the columns of a table (`title` and property ids) and their widths in pixels. `clearEnd` takes a timeline\'s `endBy` away. Only someone who may change the database does.',
+    description: 'Changes a view of a database: its name, type, filters, sorts, grouping, shown properties, dates, card picture or chart, as in createView, or `layout` { order, sizes }: the order of the columns of a table (`title` and property ids) and their widths in pixels. `clearEnd` takes a timeline\'s `endBy` away. Only someone who may change the database does.',
     effect: 'write',
     input: { view: f.string({ required: true, maxLength: 64 }), ...viewInput, clearGroup: f.boolean(), clearEnd: f.boolean() },
   },
   async (input, ctx) => {
     const view = await ctx.db.collection('views').get(input.view)
     const changed = await updateView(ctx, { ...input, groupBy: input.clearGroup ? null : (input.groupBy ?? undefined), dateBy: input.dateBy ?? undefined, endBy: input.clearEnd ? null : (input.endBy ?? undefined), coverBy: input.coverBy ?? undefined })
+    if (view && changed.type === 'form') await ensureForm(ctx, { id: changed.id, database: view.database }, (await ctx.db.collection('pages').get(view.database))?.title ?? '')
+    else if (view?.type === 'form') await dropForm(ctx, changed.id)
     if (view) await republishSoon(ctx, view.database)
     return changed
   },
@@ -1344,10 +1358,51 @@ const deleteViewAction = defineAction(
   },
   async (input, ctx) => {
     const view = await ctx.db.collection('views').get(input.view)
-    const deleted = await deleteView(ctx, input)
+    const deleted = await deleteView(ctx, input, (id) => dropForm(ctx, id))
     if (view) await republishSoon(ctx, view.database)
     return deleted
   },
+)
+
+const setFormAction = defineAction(
+  app,
+  {
+    description:
+      'Changes the form of a form view: its `title` and `description`, `questions` in order as [{ property, required, description }] (property "title" asks for the row\'s title; text, number, date, select, multi-select, status, checkbox, URL, email and phone properties can be asked), `audience` who may answer (`database`: people who may read the database, `workspace`: every member, `anyone`: also people outside the workspace with the link) and `open` whether it takes answers. Only someone who may change the database does.',
+    effect: 'write',
+    input: {
+      form: f.ref('forms', { required: true }),
+      title: f.string({ maxLength: 200 }),
+      description: f.text({ maxLength: 2_000 }),
+      questions: f.json(),
+      audience: f.enum(['database', 'workspace', 'anyone']),
+      open: f.boolean(),
+    },
+  },
+  async (input, ctx) => setForm(ctx, input),
+)
+
+const formAction = defineAction(
+  app,
+  {
+    description: 'A form to answer: its title, description and questions with the names and options of their properties, whether it takes answers, and whether the person may change its database. People outside the workspace open only forms for anyone with the link.',
+    effect: 'read',
+    public: true,
+    input: { form: f.string({ required: true, maxLength: 64 }) },
+  },
+  async (input, ctx) => filledForm(ctx, input.form),
+)
+
+const submitFormAction = defineAction(
+  app,
+  {
+    description:
+      'Answers a form: `answers` maps the property ids it asks for (and "title") to values as in addRow. The answer becomes a row of the database: made by the person when they may add rows, else by the app for them, shown as the last editor; for people outside the workspace by the app. Answers `id` of the new row when the person made it.',
+    effect: 'write',
+    public: true,
+    input: { form: f.string({ required: true, maxLength: 64 }), answers: f.json({ required: true }) },
+  },
+  async (input, ctx) => submitForm(ctx, input),
 )
 
 const publishPageAction = defineAction(
@@ -1709,11 +1764,12 @@ const automateTrigger = defineTrigger(
 
 const automationDue = defineTrigger(
   app,
-  { on: { timer: true }, as: 'app', description: 'Runs an automation of a database every day or week at its time, as the app, and sets its next run' },
+  { on: { timer: true }, as: 'app', description: 'Runs an automation of a database every day or week at its time, as the app, and sets its next run; and makes the row for an answer to a form given by someone who may not add rows to its database' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = (event.data ?? {}) as { automation?: unknown; key?: unknown }
-    if (typeof data.automation === 'string' && typeof data.key === 'string') await runDue(ctx, data.automation, data.key)
+    const data = (event.data ?? {}) as { automation?: unknown; key?: unknown; response?: unknown }
+    if (typeof data.response === 'string') await rowFromResponse(ctx, data.response)
+    else if (typeof data.automation === 'string' && typeof data.key === 'string') await runDue(ctx, data.automation, data.key)
   },
 )
 
@@ -1778,6 +1834,7 @@ export type EnterResult = Awaited<ReturnType<typeof enterAction>>
 export type CommentsResult = Awaited<ReturnType<typeof commentsAction>>
 export type UpdatesResult = Awaited<ReturnType<typeof updatesAction>>
 export type PagesResult = Awaited<ReturnType<typeof recentAction>>
+export type FormResult = Awaited<ReturnType<typeof formAction>>
 export type QueryViewResult = Awaited<ReturnType<typeof queryViewAction>>
 export type RowResult = Awaited<ReturnType<typeof rowAction>>
 export type AutomationsResult = Awaited<ReturnType<typeof automationsAction>>
@@ -1872,6 +1929,9 @@ export default createWorker(app, {
     createView: createViewAction,
     updateView: updateViewAction,
     deleteView: deleteViewAction,
+    setForm: setFormAction,
+    form: formAction,
+    submitForm: submitFormAction,
     publishPage: publishPageAction,
     unpublishPage: unpublishPageAction,
     publication: publicationAction,

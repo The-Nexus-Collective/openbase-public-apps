@@ -36,7 +36,9 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `cellFiles` | The files of a row's Files & media properties, one record a file | whoever reads the row |
 | `verifications` | Who verified a row, when, until when, and whether it ran out; one per row and verification property | whoever reads the row |
 | `aiFills` | A fingerprint of what the AI read when it last filled a cell, so it fills again only when that changed | whoever reads the row |
-| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`) | whoever reads the database |
+| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`), what a chart draws (`chart`) | whoever reads the database |
+| `forms` | The form of a form view: title, description, the questions (properties with their names, types and options as saved, required, a line about each), who may answer (`audience`) and whether it takes answers (`open`) | whoever reads the database, and every member while `members` is set |
+| `responses` | An answer to a form by someone who may not add rows to its database, until the app has made the row | that person only |
 
 Pages change only through actions; nobody writes records directly. The one
 thing a client writes itself is a new file in `pages.content`, which the
@@ -407,6 +409,38 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   to people who may read the row. Linked rows are named by their titles only
   to people who may read them; `queryView` returns those titles (`linked`)
   and the gallery covers (`covers`).
+- A chart view (`chart`) draws the rows its filters keep as a vertical or
+  horizontal bar, line or donut chart, grouped by a select, status,
+  multi-select (a row counts under each option), people, created or edited by,
+  checkbox, text, email, phone, URL or date property (dates and created and
+  edited times by day, week from Monday, month or year, in the reader's time
+  zone; the steps between are filled), counting rows or taking the sum,
+  average, minimum or maximum of a number, formula or rollup. Groups keep the
+  property's order (options, dates, alphabet; rows with no value last) or sort
+  by value; options keep their colours; empty groups can be hidden, at most
+  200 show. `queryView` works the groups out on the server (`chart`). The
+  chart is drawn in the canvas as SVG (`src/canvas/chart.tsx`): the SDK's
+  `Chart` has no horizontal bars, donut or data labels and is not drawn on the
+  phone, the canvas is. Legend and data labels switch per view.
+- A feed view (`feed`) shows rows as cards one under another: who made the
+  row and when, its title, up to three of its shown properties and the start
+  of what its page says (about 600 characters, cut at a paragraph);
+  `queryView` returns that for the first `posts` rows (30, up to 300), and
+  Show more asks for 30 more.
+- A form view (`form`) comes with a `forms` record asking for the title.
+  Whoever may change the database picks the questions (title, text, number,
+  date, select, multi-select, status, checkbox, URL, email, phone; not people
+  or relations), marks them required, describes them, and sets who may answer:
+  people who may read the database, every member, or anyone with the link
+  (`/f/<form id>`, public actions `form` and `submitForm`, as visitors read
+  published pages). An answer is checked against the questions and becomes a
+  row. Someone who may add rows makes it as themselves; a member who may not
+  leaves a `responses` record that a timer of the `automationDue` trigger turns into the
+  row as the app, with the member as Last edited by (Created by is the app),
+  and deletes; an answer that no longer fits the database is dropped then.
+  Visitors' rows are made by the app at once. People reading the database
+  without changing it see the form to fill in; the questions read live names
+  and options when the person may read the database, else as saved.
 - An inline database is a `database` block in a page naming a database
   inside that page. `/Database – inline` makes the database and the block.
   On the web the block is the live database, as on its own page: the canvas
@@ -691,7 +725,7 @@ OpenPages is no workflow tool and calls nothing outside itself.
   the page is then neither kept nor shown, and the views counted before stay
   in the chart.
 - A database page shows its views (table, board, list, gallery, calendar,
-  timeline) as tabs in the page header, with filters, search and sorting.
+  timeline, chart, form, feed) as tabs in the page header, with filters, search and sorting.
   A calendar adds a row on the day clicked, and entries and timeline bars
   are dragged to new dates. In a table, whoever may change the database edits values in
   place (SDK 1.57.0), and columns are resized and moved; the view keeps their
@@ -819,6 +853,9 @@ Every action is a described contract, so the assistant can do what the screens d
 | `createView` | write | A view of a database. |
 | `updateView` | write | Changes a view. |
 | `deleteView` | write | Deletes a view; the last one stays. |
+| `setForm` | write | The title, description, questions, audience and whether a form view's form takes answers. |
+| `form` | read | A form to answer; public, people outside the workspace open only forms for anyone with the link. |
+| `submitForm` | write | Answers a form; the answer becomes a row of its database. Public. |
 | `databasePreviews` | read | The databases inside a page with their first rows as text, for inline databases. |
 
 The `pageChanged` and `extract` triggers run as the app.
