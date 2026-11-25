@@ -5,12 +5,10 @@ use crate::crypto::{Ciphertext, Error, GrantContext, ItemContext, VaultKey, publ
 use crate::device::{Access, DeviceStore};
 use crate::sealing::{MAX_BATCH, MAX_BATCH_CHARS, VaultAvatar, VaultLabel, default_avatar, name_context, seal_label};
 use crate::session::Session;
+use crate::text::msg;
 use crate::vaults::{Entry, Opened, VaultError, Vaults};
 
 pub const MAX_MEMBERS: usize = 20;
-const FROZEN: &str = "Removing people and changing roles is paused until the vault key rotation finishes.";
-const KEY_CHANGED: &str =
-    "This person's Vault key changed since you verified it on this Mac, so Vault refused it. Ask them on a call or in person what happened.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
@@ -60,8 +58,8 @@ pub struct PersonKey {
     pub verified: bool,
 }
 
-fn refused(reason: &str) -> VaultError {
-    VaultError::Refused(reason.into())
+fn refused(key: &str) -> VaultError {
+    VaultError::Refused(msg(key))
 }
 
 fn json(value: &impl serde::Serialize) -> Result<String, VaultError> {
@@ -101,7 +99,7 @@ fn held(entry: &Entry) -> &ItemRecord {
 fn label(name: &str, label: &VaultLabel) -> Result<VaultLabel, VaultError> {
     let name = name.trim();
     if name.is_empty() {
-        return Err(refused("Give the vault a name"));
+        return Err(refused("vaultNameNeeded"));
     }
     Ok(VaultLabel { name: name.into(), avatar: label.avatar.clone() })
 }
@@ -126,7 +124,7 @@ impl<S: DeviceStore> Vaults<S> {
     fn owned(&self, vault: &str) -> Result<&Opened, VaultError> {
         let opened = self.open.get(vault).ok_or(VaultError::NotFound)?;
         if opened.held.vault.owner != self.scope.person {
-            return Err(refused("Only the owner of this vault can change it"));
+            return Err(refused("ownerOnly"));
         }
         Ok(opened)
     }
@@ -134,7 +132,7 @@ impl<S: DeviceStore> Vaults<S> {
     fn settled(&self, vault: &str) -> Result<&Opened, VaultError> {
         let opened = self.owned(vault)?;
         if opened.held.vault.rotation_required || opened.held.vault.pending_key_version.is_some() {
-            return Err(refused("Rotate the vault key before changing the vault"));
+            return Err(refused("rotateFirst"));
         }
         Ok(opened)
     }
@@ -192,7 +190,7 @@ impl<S: DeviceStore> Vaults<S> {
         let identity = session.identity()?;
         let known = if person == identity.person_id() { Some(identity.public_key().to_owned()) } else { self.device.pinned(&self.scope, person)? };
         match known {
-            Some(known) if known != public_key => Err(refused(KEY_CHANGED)),
+            Some(known) if known != public_key => Err(refused("memberKeyChanged")),
             known => Ok(PersonKey { person: person.into(), public_key, fingerprint, verified: known.is_some() }),
         }
     }
@@ -200,18 +198,18 @@ impl<S: DeviceStore> Vaults<S> {
     pub fn grant(&mut self, session: &mut Session, vault: &str, key: &PersonKey, role: Role) -> Result<(), VaultError> {
         session.touch()?;
         let record = self.settled(vault)?.held.vault.clone();
-        let role = role.action().ok_or_else(|| refused("A vault has one owner"))?;
+        let role = role.action().ok_or_else(|| refused("oneOwner"))?;
         if record.kind != "shared" {
-            return Err(refused("Your personal vault is never shared"));
+            return Err(refused("personalNeverShared"));
         }
         let all = members(&record);
         if all.iter().any(|m| m.person == key.person) {
-            return Err(refused("This person already has access"));
+            return Err(refused("alreadyMember"));
         }
         if all.len() >= MAX_MEMBERS {
-            return Err(refused("A vault can have up to 20 people"));
+            return Err(refused("memberLimit"));
         }
-        self.device.confirm_owner(&self.scope, &key.person, &key.public_key).map_err(|_| refused(KEY_CHANGED))?;
+        self.device.confirm_owner(&self.scope, &key.person, &key.public_key).map_err(|_| refused("memberKeyChanged"))?;
         let context = GrantContext { vault_id: record.key_id.clone(), key_version: record.key_version, recipient_id: key.person.clone() };
         let wrapped_key = json(&session.grant(&key.public_key, &context)?)?;
         let grant = GrantAccess {
@@ -230,10 +228,10 @@ impl<S: DeviceStore> Vaults<S> {
         session.touch()?;
         let record = self.owned(vault)?.held.vault.clone();
         if record.rotation_required || record.pending_key_version.is_some() {
-            return Err(refused(FROZEN));
+            return Err(refused("rotationFreezesMembers"));
         }
         if person == record.owner || !members(&record).iter().any(|m| m.person == person) {
-            return Err(refused("This person is not a member of the vault"));
+            return Err(refused("notMember"));
         }
         let outcome = self.backend.revoke_access(vault, record.version, person);
         self.api(session, vault, outcome)
@@ -243,12 +241,12 @@ impl<S: DeviceStore> Vaults<S> {
         session.touch()?;
         let opened = self.owned(vault)?;
         if opened.held.vault.rotation_required || opened.held.vault.pending_key_version.is_some() {
-            return Err(refused(FROZEN));
+            return Err(refused("rotationFreezesMembers"));
         }
         let record = opened.held.vault.clone();
-        let role = role.action().ok_or_else(|| refused("A vault has one owner"))?;
+        let role = role.action().ok_or_else(|| refused("oneOwner"))?;
         if record.kind != "shared" || person == record.owner || !members(&record).iter().any(|m| m.person == person) {
-            return Err(refused("This person is not a member of the vault"));
+            return Err(refused("notMember"));
         }
         let outcome = self.backend.change_role(vault, record.version, person, role);
         self.api(session, vault, outcome)
@@ -257,7 +255,7 @@ impl<S: DeviceStore> Vaults<S> {
     pub fn rotation_keys(&mut self, session: &mut Session, vault: &str) -> Result<Vec<PersonKey>, VaultError> {
         let record = self.owned(vault)?.held.vault.clone();
         if !record.rotation_required || record.pending_key_version.is_some() {
-            return Err(refused("This vault has no key rotation to start"));
+            return Err(refused("noRotationToStart"));
         }
         members(&record).iter().map(|m| self.person_key(session, &m.person)).collect()
     }
@@ -266,20 +264,20 @@ impl<S: DeviceStore> Vaults<S> {
         session.touch()?;
         let record = self.owned(vault)?.held.vault.clone();
         if !record.rotation_required || record.pending_key_version.is_some() {
-            return Err(refused("This vault has no key rotation to start"));
+            return Err(refused("noRotationToStart"));
         }
         let all = members(&record);
         if keys.len() != all.len() || all.iter().any(|m| keys.iter().filter(|k| k.person == m.person).count() != 1) {
-            return Err(refused("The members changed. Check their fingerprints again."));
+            return Err(refused("membersChanged"));
         }
         for key in keys.iter().filter(|k| k.person != self.scope.person) {
-            self.device.confirm_owner(&self.scope, &key.person, &key.public_key).map_err(|_| refused(KEY_CHANGED))?;
+            self.device.confirm_owner(&self.scope, &key.person, &key.public_key).map_err(|_| refused("memberKeyChanged"))?;
         }
         let next_version = record.key_version + 1;
         let next = VaultKey::create(&record.key_id, next_version)?;
         let identity = session.identity()?;
         if keys.iter().any(|k| k.person == identity.person_id() && k.public_key != identity.public_key()) {
-            return Err(refused(KEY_CHANGED));
+            return Err(refused("memberKeyChanged"));
         }
         let grants = keys
             .iter()
@@ -296,10 +294,10 @@ impl<S: DeviceStore> Vaults<S> {
         session.touch()?;
         let opened = self.owned(vault)?;
         let record = opened.held.vault.clone();
-        let pending = record.pending_key_version.ok_or_else(|| refused("Start the key rotation first"))?;
+        let pending = record.pending_key_version.ok_or_else(|| refused("startRotationFirst"))?;
         let todo: Vec<&Entry> = opened.entries.values().filter(|entry| held(entry).key_version != pending).collect();
         if todo.iter().any(|entry| matches!(entry, Entry::Damaged(_))) {
-            return Err(refused("Delete the damaged items first. They can't be re-encrypted."));
+            return Err(refused("deleteDamagedFirst"));
         }
         if todo.is_empty() {
             return self.finish(session, &record, pending);
@@ -381,9 +379,9 @@ impl<S: DeviceStore> Vaults<S> {
         session.touch()?;
         let opened = self.owned(vault)?;
         let record = opened.held.vault.clone();
-        let pending = record.pending_key_version.ok_or_else(|| refused("No key rotation is running"))?;
+        let pending = record.pending_key_version.ok_or_else(|| refused("noRotationRunning"))?;
         if opened.entries.values().any(|entry| held(entry).key_version == pending) {
-            return Err(refused("Items already use the new key. Continue the rotation instead."));
+            return Err(refused("alreadyNewKey"));
         }
         let outcome = self.backend.abort_rotation(vault, record.version);
         if outcome.is_ok() {

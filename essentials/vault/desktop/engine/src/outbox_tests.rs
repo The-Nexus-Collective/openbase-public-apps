@@ -176,13 +176,13 @@ fn viewers_sign_in_but_cannot_create_and_a_refused_upload_waits_until_saved_to_a
     assert!(!uploaded);
     assert_eq!(left.len(), 1);
     assert_eq!((left[0].site.as_str(), left[0].user_name.as_str(), left[0].vault.as_str()), ("bank.com", "ana", "Team"));
-    assert_eq!(left[0].problem.as_deref(), Some("You can view Team but not change it"));
+    assert_eq!(left[0].problem, Some(crate::text::msg_with("vaultViewOnlyNamed", &[("vault", "Team")])));
     assert_eq!(left[0].identity.as_ref().map(|i| i.record.clone()), Some(created.record.clone()));
 
     let mut picker = browse(&mac);
     assert_eq!(names(picker.targets("bank.com").0), ["Personal"]);
     let refused = picker.create(&create(&team), NOW).err();
-    assert_eq!(refused, Some(Failure::Refused("You can view Team but not add passkeys to it".into())));
+    assert_eq!(refused, Some(Failure::Refused(crate::text::msg_with("viewOnlyNoPasskeys", &[("vault", "Team")]))));
     let rows = browse(&mac).passkeys("bank.com", &[]);
     assert_eq!(rows.iter().map(|r| (r.vault_name.as_str(), r.pending)).collect::<Vec<_>>(), [("Team", true)]);
     assert!(browse(&mac).sign("bank.com", &created.credential_id, &[5; 32]).is_ok());
@@ -214,7 +214,7 @@ fn the_outbox_lists_only_this_persons_entries_reports_unreadable_ones_and_sign_o
     assert!(!uploaded);
     assert_eq!(left.len(), 2);
     let tampered = left.iter().find(|u| u.id.ends_with("0002")).unwrap();
-    assert!(tampered.problem.as_deref().is_some_and(|p| p.contains("no longer have access")));
+    assert!(tampered.problem.as_deref().is_some_and(|p| p.contains("passkeyVaultLost")));
     assert_eq!(left.iter().find(|u| u.id == mine.id).map(|u| (u.site.as_str(), u.problem.is_none())), Some(("bank.com", true)));
 
     box_.clear(&scope());

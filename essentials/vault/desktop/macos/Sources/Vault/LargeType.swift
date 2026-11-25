@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import SwiftUI
+import VaultText
 
 struct LargeTypeView: View {
     let text: String
@@ -15,7 +16,7 @@ struct LargeTypeView: View {
                     Text(String(characters[index]))
                         .font(.system(size: 46, weight: .medium, design: .monospaced))
                         .foregroundStyle(PasswordText.colour(characters[index]) ?? .primary)
-                    Text("\(index + 1)")
+                    Text((index + 1).formatted(.number.locale(Language.shared.locale)))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
@@ -29,7 +30,7 @@ struct LargeTypeView: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: close)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Password in large type. Press Escape to close.")
+        .accessibilityLabel(tr("largeType.label"))
     }
 }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import VaultText
 
 let tileColors: [UInt32] = [0x2F6FED, 0x7A4DE0, 0x1E9E74, 0xD9822B, 0xC2416B, 0x3B8BA5]
 
@@ -16,12 +17,12 @@ struct WorkspacePane: View {
                 case .loading:
                     ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .unavailable(let reason):
-                    ContentUnavailableView("Vault isn't available here", systemImage: "exclamationmark.triangle", description: Text(reason))
+                    ContentUnavailableView(tr("workspace.unavailable"), systemImage: "exclamationmark.triangle", description: Text(shown(reason)))
                 case .noProfile:
                     ContentUnavailableView(
-                        "Set up Vault first",
+                        tr("workspace.setUpFirst"),
                         systemImage: "lock.open",
-                        description: Text("Open Vault in the browser to choose your master password, then come back.")
+                        description: Text(tr("workspace.setUpDetail"))
                     )
                 case .locked, .unlocking:
                     LockPane()
@@ -45,20 +46,20 @@ struct WorkspacePane: View {
             UserDefaults.standard.set(true, forKey: key)
             offerTouchId = true
         }
-        .alert("Unlock with Touch ID?", isPresented: $offerTouchId) {
-            Button("Use Touch ID") {
+        .alert(tr("workspace.offerTouchId"), isPresented: $offerTouchId) {
+            Button(tr("workspace.useTouchId")) {
                 model.engine.setQuickUnlock(enabled: true)
                 hintAutoFill()
             }
-            Button("Not Now", role: .cancel) { hintAutoFill() }
+            Button(tr("workspace.notNow"), role: .cancel) { hintAutoFill() }
         } message: {
-            Text("Unlock \(model.workspaceName) with your fingerprint instead of your master password. You can change this later in your account menu.")
+            Text(tr("workspace.offerTouchIdDetail", ["workspace": model.workspaceName]))
         }
-        .alert("Fill passwords with Vault?", isPresented: $offerAutoFill) {
-            Button("Turn On…") { AutoFillSetup.turnOn() }
-            Button("Not Now", role: .cancel) {}
+        .alert(tr("workspace.offerAutoFill"), isPresented: $offerAutoFill) {
+            Button(tr("workspace.turnOn")) { AutoFillSetup.turnOn() }
+            Button(tr("workspace.notNow"), role: .cancel) {}
         } message: {
-            Text("Turn on Vault in System Settings › General › AutoFill & Passwords to fill your logins and one-time codes in Safari and apps. You can find this later in Vault's Settings.")
+            Text(tr("workspace.offerAutoFillDetail"))
         }
     }
 }
@@ -118,14 +119,14 @@ struct AccountPopover: View {
             }
             if model.screen.touchId && model.biometrics {
                 Divider()
-                Toggle("Unlock with Touch ID", isOn: Binding(
+                Toggle(tr("lock.touchId"), isOn: Binding(
                     get: { model.screen.quickUnlock },
                     set: { model.engine.setQuickUnlock(enabled: $0) }
                 ))
                 .disabled(!model.screen.quickUnlock && model.screen.state != .unlocked)
             }
             Divider()
-            Button("Sign out") {
+            Button(tr("account.signOut")) {
                 done()
                 model.engine.signOut()
             }

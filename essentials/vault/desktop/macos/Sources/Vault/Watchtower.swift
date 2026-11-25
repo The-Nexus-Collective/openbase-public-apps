@@ -1,4 +1,5 @@
 import SwiftUI
+import VaultText
 
 enum WatchFilter: String, CaseIterable {
     case all, breached, reused, weak, unsecured, passkeyAvailable, sharedAfterRemoval, weakBesidePasskey
@@ -14,14 +15,14 @@ enum WatchFilter: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .all: return "All issues"
-        case .breached: return "Breached passwords"
-        case .reused: return "Reused passwords"
-        case .weak: return "Weak passwords"
-        case .unsecured: return "Unsecured websites"
-        case .passkeyAvailable: return "Passkeys available"
-        case .sharedAfterRemoval: return "Passkeys removed members could use"
-        case .weakBesidePasskey: return "Weak passwords next to passkeys"
+        case .all: return tr("watch.all")
+        case .breached: return tr("watch.breached")
+        case .reused: return tr("watch.reused")
+        case .weak: return tr("watch.weak")
+        case .unsecured: return tr("watch.unsecured")
+        case .passkeyAvailable: return tr("watch.passkeyAvailable")
+        case .sharedAfterRemoval: return tr("watch.sharedAfterRemoval")
+        case .weakBesidePasskey: return tr("watch.weakBesidePasskey")
         }
     }
 
@@ -102,7 +103,7 @@ struct WatchtowerSidebar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Section("Watchtower") {
+        Section(tr("watch.title")) {
             ForEach(WatchFilter.allCases, id: \.self) { filter in
                 Label(filter.title, systemImage: filter.symbol)
                     .badge(model.count(filter))
@@ -144,10 +145,10 @@ struct WatchtowerList: View {
                         WatchRowView(row: row, issue: issue).tag("\(issue.rawValue)/\(row.key)")
                     }
                 } header: {
-                    Label("\(issue.title) (\(rows.count))", systemImage: issue.symbol)
+                    Label(tr("watch.sectionCount", ["title": issue.title, "n": rows.count]), systemImage: issue.symbol)
                 } footer: {
                     if issue == .passkeyAvailable {
-                        Text("Sites from the Passkeys Directory (passkeys.2fa.directory), CC BY 4.0, bundled with Vault. No website is asked.")
+                        Text(tr("watch.passkeySource"))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -158,15 +159,15 @@ struct WatchtowerList: View {
 
     private func empty(_ issue: WatchFilter) -> String {
         switch issue {
-        case .breached where !model.watchtower.breachCheck: return "Breach check is off."
-        case .breached where model.watchtower.checking > 0: return "Checking…"
-        case .breached: return "No password was found in a known breach."
-        case .reused: return "No password is used for more than one login."
-        case .weak: return "No weak passwords."
-        case .unsecured: return "No login uses an http:// website."
-        case .passkeyAvailable: return "No login with a password is for a site that offers passkeys."
-        case .sharedAfterRemoval: return "No passkey was in a vault when someone was removed from it."
-        case .weakBesidePasskey: return "No login with a passkey has a weak password."
+        case .breached where !model.watchtower.breachCheck: return tr("watch.breachCheckOff")
+        case .breached where model.watchtower.checking > 0: return tr("watch.checking")
+        case .breached: return tr("watch.noBreached")
+        case .reused: return tr("watch.noReused")
+        case .weak: return tr("watch.noWeak")
+        case .unsecured: return tr("watch.noUnsecured")
+        case .passkeyAvailable: return tr("watch.noPasskeyAvailable")
+        case .sharedAfterRemoval: return tr("watch.noSharedAfterRemoval")
+        case .weakBesidePasskey: return tr("watch.noWeakBesidePasskey")
         case .all: return ""
         }
     }
@@ -177,16 +178,16 @@ struct WatchtowerHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Toggle("Check for breached passwords", isOn: Binding(get: { model.breachCheck }, set: { model.setBreachCheck($0) }))
-            Text("Sends only the first 5 characters of each password's SHA-1 hash to Have I Been Pwned. Your passwords never leave this Mac.")
+            Toggle(tr("watch.checkBreached"), isOn: Binding(get: { model.breachCheck }, set: { model.setBreachCheck($0) }))
+            Text(tr("watch.breachExplain"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if model.watchtower.breachCheck && model.watchtower.checking > 0 {
-                Label("Checking \(model.watchtower.checking) passwords…", systemImage: "hourglass").font(.caption)
+                Label(tr("watch.checkingCount", count: Int(model.watchtower.checking)), systemImage: "hourglass").font(.caption)
             }
             if model.watchtower.breachCheck && model.watchtower.unchecked > 0 {
-                Label("\(model.watchtower.unchecked) passwords not checked. Vault tries again after the next sync or save.", systemImage: "wifi.slash")
+                Label(tr("watch.unchecked", count: Int(model.watchtower.unchecked)), systemImage: "wifi.slash")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -202,25 +203,25 @@ struct WatchRowView: View {
 
     private var note: String {
         switch issue {
-        case .breached: return "Seen \(row.count.formatted()) times in breaches"
-        case .reused: return "Same password as \(row.count - 1) other \(row.count == 2 ? "item" : "items")"
-        case .passkeyAvailable: return "This site offers passkeys. Create one to sign in without the password."
-        case .sharedAfterRemoval: return "Someone removed from this vault could use this passkey. Create a new passkey at the site and delete this one."
-        case .weakBesidePasskey: return "The password still signs in. Change it, or remove it at the site if it offers that."
+        case .breached: return tr("watch.seen", count: Int(row.count))
+        case .reused: return tr("watch.samePassword", count: Int(row.count) - 1)
+        case .passkeyAvailable: return tr("watch.notePasskeyAvailable")
+        case .sharedAfterRemoval: return tr("watch.noteSharedAfterRemoval")
+        case .weakBesidePasskey: return tr("watch.noteWeakBesidePasskey")
         default: return ""
         }
     }
 
     private var place: String {
         let workspace = row.workspace == model.account.current ? nil : model.account.workspaces.first { $0.id == row.workspace }?.name
-        return ([workspace, row.vaultName, row.detail.isEmpty ? nil : row.detail] as [String?]).compactMap { $0 }.joined(separator: " · ")
+        return ([workspace, shown(row.vaultName), row.detail.isEmpty ? nil : shown(row.detail)] as [String?]).compactMap { $0 }.joined(separator: " · ")
     }
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: issue.symbol).foregroundStyle(issue.tint)
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).lineLimit(1)
+                Text(shown(row.title)).lineLimit(1)
                 Text(place).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 if !note.isEmpty {
                     Text(note).font(.caption).foregroundStyle(issue.tint)
@@ -228,7 +229,7 @@ struct WatchRowView: View {
             }
             if issue == .reused {
                 Spacer()
-                Text("#\(row.group + 1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text("#\((row.group + 1).formatted(.number.locale(Language.shared.locale)))").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 2)
@@ -260,13 +261,13 @@ struct WatchtowerBadges: View {
 private extension WatchFilter {
     var badge: String {
         switch self {
-        case .breached: return "Breached"
-        case .reused: return "Reused"
-        case .weak: return "Weak"
-        case .unsecured: return "Unsecured website"
-        case .passkeyAvailable: return "Passkey available"
-        case .sharedAfterRemoval: return "Replace passkey"
-        case .weakBesidePasskey: return "Weak password next to passkey"
+        case .breached: return tr("watch.badgeBreached")
+        case .reused: return tr("watch.badgeReused")
+        case .weak: return tr("watch.badgeWeak")
+        case .unsecured: return tr("watch.badgeUnsecured")
+        case .passkeyAvailable: return tr("watch.badgePasskeyAvailable")
+        case .sharedAfterRemoval: return tr("watch.badgeSharedAfterRemoval")
+        case .weakBesidePasskey: return tr("watch.badgeWeakBesidePasskey")
         case .all: return ""
         }
     }

@@ -5,6 +5,7 @@ use crate::device::DeviceStore;
 use crate::import::{Import, default_targets};
 use crate::onepux::{MAX_EXPORT_BYTES, ParsedVault, parse_onepux};
 use crate::session::Session;
+use crate::text::{msg, msg_with};
 use crate::vaults::Vaults;
 
 pub enum ImportAct {
@@ -57,7 +58,7 @@ impl Importer {
             ImportAct::File(bytes, include_archived) => {
                 *self = Importer { open: true, ..Importer::default() };
                 if bytes.len() > MAX_EXPORT_BYTES {
-                    self.problem = Some("This file is larger than 50 MB, which is too large to import here.".into());
+                    self.problem = Some(msg("importFileTooLarge"));
                     return false;
                 }
                 match parse_onepux(&bytes, include_archived) {
@@ -133,8 +134,10 @@ impl Importer {
         let progress = self.running.then(|| {
             let name = self.sources.get(self.index).map_or_else(String::new, |s| s.name.clone());
             match &self.current {
-                Some(import) => format!("Importing {name}: {} of {}", import.imported, import.total),
-                None => format!("Preparing {name} …"),
+                Some(import) => {
+                    msg_with("importingProgress", &[("name", &name), ("done", &import.imported.to_string()), ("total", &import.total.to_string())])
+                }
+                None => msg_with("importPreparing", &[("name", &name)]),
             }
         });
         Some(ImportView {

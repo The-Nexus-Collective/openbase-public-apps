@@ -33,6 +33,14 @@ info="$appex/Contents/Info.plist"
   fail "the extension does not provide passkeys"
 [ "$(value "$app/Contents/Info.plist" ASCredentialProviderExtensionCapabilities:ProvidesPasskeys)" = true ] ||
   fail "the app does not declare that it provides passkeys"
+for b in "$app" "$appex"; do
+  count="$(value "$b/Contents/Info.plist" CFBundleLocalizations | grep -c '^ ')" || fail "$(basename "$b") lists no languages"
+  for i in $(seq 0 $((count - 1))); do
+    lang="$(value "$b/Contents/Info.plist" "CFBundleLocalizations:$i")"
+    test -f "$b/Contents/Resources/$lang.lproj/Localizable.strings" || fail "$(basename "$b") has no $lang strings"
+  done
+done
+test -f "$app/Contents/Resources/en.lproj/InfoPlist.strings" || fail "the app has no InfoPlist.strings"
 archs="$(lipo -archs "$appex/Contents/MacOS/VaultAutoFill")"
 [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "the extension is not universal ($archs)"
 

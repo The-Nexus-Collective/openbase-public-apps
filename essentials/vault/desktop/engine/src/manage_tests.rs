@@ -15,8 +15,7 @@ use crate::session_tests::{ManualClock, MemoryStore, PASSWORD, Person, person};
 use crate::store::Store;
 use crate::vaults::{Secret, VaultError, Vaults};
 
-const KEY_CHANGED: &str =
-    "This person's Vault key changed since you verified it on this Mac, so Vault refused it. Ask them on a call or in person what happened.";
+const KEY_CHANGED: &str = "memberKeyChanged";
 
 struct Team {
     fake: Arc<Fake>,
@@ -122,8 +121,8 @@ impl Team {
     }
 }
 
-fn refused(reason: &str) -> VaultError {
-    VaultError::Refused(reason.into())
+fn refused(key: &str) -> VaultError {
+    VaultError::Refused(crate::text::msg(key))
 }
 
 fn server_label(team: &Team, vault: &str, key: &VaultKey) -> VaultLabel {
@@ -138,7 +137,7 @@ fn creates_a_shared_vault_whose_name_and_picture_only_its_key_opens() {
     let trust = MemoryStore::default();
     let mut me = team.client(&team.me, &trust);
     team.act(&me);
-    assert_eq!(me.vaults.create_vault(&mut me.session, &label("  ")), Err(refused("Give the vault a name")));
+    assert_eq!(me.vaults.create_vault(&mut me.session, &label("  ")), Err(refused("vaultNameNeeded")));
     let vault = me.vaults.create_vault(&mut me.session, &label(" Team ")).unwrap();
 
     let record = team.fake.state().vaults[&vault].clone();
@@ -166,7 +165,7 @@ fn a_granted_member_opens_the_vault_and_their_key_stays_pinned() {
     assert!(!key.verified);
     me.vaults.grant(&mut me.session, &vault, &key, Role::Editor).unwrap();
     assert!(me.vaults.person_key(&mut me.session, "bob").unwrap().verified);
-    assert_eq!(me.vaults.grant(&mut me.session, &vault, &key, Role::Viewer), Err(refused("This person already has access")));
+    assert_eq!(me.vaults.grant(&mut me.session, &vault, &key, Role::Viewer), Err(refused("alreadyMember")));
     let carol = me.vaults.person_key(&mut me.session, "carol").unwrap();
     me.vaults.grant(&mut me.session, &vault, &carol, Role::Viewer).unwrap();
     let members = me.vaults.settings(&mut me.session, &vault).unwrap().members;
@@ -210,7 +209,7 @@ fn the_rotation_refuses_a_member_whose_key_changed() {
         .map(|k| if k.person == "bob" { PersonKey { public_key: team.carol.profile.public_key.clone(), ..k.clone() } } else { k.clone() })
         .collect();
     assert_eq!(me.vaults.start_rotation(&mut me.session, &vault, &forged), Err(refused(KEY_CHANGED)));
-    assert_eq!(me.vaults.start_rotation(&mut me.session, &vault, &keys[..1]), Err(refused("The members changed. Check their fingerprints again.")));
+    assert_eq!(me.vaults.start_rotation(&mut me.session, &vault, &keys[..1]), Err(refused("membersChanged")));
     assert_eq!(team.fake.state().vaults[&vault].pending_key_version, None);
 }
 
@@ -224,7 +223,7 @@ fn only_the_owner_manages_and_a_viewer_cannot_write() {
 
     let mut bob = team.client(&team.bob, &bobs);
     team.open(&mut bob, &vault);
-    let owner_only = refused("Only the owner of this vault can change it");
+    let owner_only = refused("ownerOnly");
     assert_eq!(bob.vaults.revoke(&mut bob.session, &vault, "carol"), Err(owner_only.clone()));
     assert_eq!(bob.vaults.relabel(&mut bob.session, &vault, &label("Mine now")), Err(owner_only.clone()));
     assert!(!bob.vaults.settings(&mut bob.session, &vault).unwrap().owner);
@@ -280,7 +279,7 @@ fn the_personal_vault_is_never_shared_and_a_vault_holds_at_most_twenty_people() 
     };
     me.vaults.load(&mut me.session, &personal).unwrap();
     let bob = me.vaults.person_key(&mut me.session, "bob").unwrap();
-    assert_eq!(me.vaults.grant(&mut me.session, &personal, &bob, Role::Viewer), Err(refused("Your personal vault is never shared")));
+    assert_eq!(me.vaults.grant(&mut me.session, &personal, &bob, Role::Viewer), Err(refused("personalNeverShared")));
     assert!(!me.vaults.settings(&mut me.session, &personal).unwrap().shared);
 
     let vault = team.shared(&mut me, &[]);
@@ -293,7 +292,7 @@ fn the_personal_vault_is_never_shared_and_a_vault_holds_at_most_twenty_people() 
         if n < 19 {
             outcome.unwrap();
         } else {
-            assert_eq!(outcome, Err(refused("A vault can have up to 20 people")));
+            assert_eq!(outcome, Err(refused("memberLimit")));
         }
     }
     assert_eq!(me.vaults.settings(&mut me.session, &vault).unwrap().members.len(), 20);
@@ -339,10 +338,7 @@ fn revocation_freezes_writes_and_a_resumed_rotation_re_encrypts_every_item() {
     let mut me = team.client(&team.me, &mine);
     team.open(&mut me, &vault);
     assert_eq!(me.vaults.settings(&mut me.session, &vault).unwrap().rotation, Rotation::Pending { done: 90, total: 100 });
-    assert_eq!(
-        me.vaults.revoke(&mut me.session, &vault, "bob"),
-        Err(refused("Removing people and changing roles is paused until the vault key rotation finishes."))
-    );
+    assert_eq!(me.vaults.revoke(&mut me.session, &vault, "bob"), Err(refused("rotationFreezesMembers")));
     let version = team.fake.state().vaults[&vault].version;
     assert!(matches!(team.fake.revoke_access(&vault, version, "bob"), Err(ApiError::Status(409, _))));
     assert_eq!(me.vaults.rotate(&mut me.session, &vault), Ok(Rotation::Pending { done: 100, total: 100 }));
@@ -478,7 +474,7 @@ fn a_rotation_can_be_aborted_only_before_an_item_moved() {
     let keys = me.vaults.rotation_keys(&mut me.session, &vault).unwrap();
     me.vaults.start_rotation(&mut me.session, &vault, &keys).unwrap();
     me.vaults.rotate(&mut me.session, &vault).unwrap();
-    assert_eq!(me.vaults.abort_rotation(&mut me.session, &vault), Err(refused("Items already use the new key. Continue the rotation instead.")));
+    assert_eq!(me.vaults.abort_rotation(&mut me.session, &vault), Err(refused("alreadyNewKey")));
     let version = team.fake.state().vaults[&vault].version;
     assert!(matches!(team.fake.abort_rotation(&vault, version), Err(ApiError::Status(422, _))));
     while me.vaults.rotate(&mut me.session, &vault).unwrap() != Rotation::Settled {}
@@ -496,7 +492,7 @@ fn the_owner_changes_the_name_and_picture_but_not_while_frozen() {
     assert_eq!(server_label(&team, &vault, &team.key_of(&vault, &team.bob, 1)), renamed);
 
     me.vaults.revoke(&mut me.session, &vault, "bob").unwrap();
-    assert_eq!(me.vaults.relabel(&mut me.session, &vault, &label("Later")), Err(refused("Rotate the vault key before changing the vault")));
+    assert_eq!(me.vaults.relabel(&mut me.session, &vault, &label("Later")), Err(refused("rotateFirst")));
     team.rotate_all(&mut me, &vault);
     assert_eq!(server_label(&team, &vault, &team.key_of(&vault, &team.me, 2)), renamed);
 }
@@ -507,17 +503,17 @@ fn only_the_owner_changes_a_role_with_no_new_key_and_never_while_frozen() {
     let (mine, bobs) = (MemoryStore::default(), MemoryStore::default());
     let mut me = team.client(&team.me, &mine);
     let vault = team.shared(&mut me, &[(&team.bob, Role::Editor), (&team.carol, Role::Viewer)]);
-    let frozen = refused("Removing people and changing roles is paused until the vault key rotation finishes.");
+    let frozen = refused("rotationFreezesMembers");
 
     let mut bob = team.client(&team.bob, &bobs);
     team.open(&mut bob, &vault);
-    assert_eq!(bob.vaults.change_role(&mut bob.session, &vault, "carol", Role::Editor), Err(refused("Only the owner of this vault can change it")));
+    assert_eq!(bob.vaults.change_role(&mut bob.session, &vault, "carol", Role::Editor), Err(refused("ownerOnly")));
     let version = team.fake.state().vaults[&vault].version;
     assert_eq!(team.fake.change_role(&vault, version, "carol", "editor"), Err(ApiError::Forbidden));
 
     team.act(&me);
-    assert_eq!(me.vaults.change_role(&mut me.session, &vault, "me", Role::Viewer), Err(refused("This person is not a member of the vault")));
-    assert_eq!(me.vaults.change_role(&mut me.session, &vault, "bob", Role::Owner), Err(refused("A vault has one owner")));
+    assert_eq!(me.vaults.change_role(&mut me.session, &vault, "me", Role::Viewer), Err(refused("notMember")));
+    assert_eq!(me.vaults.change_role(&mut me.session, &vault, "bob", Role::Owner), Err(refused("oneOwner")));
     for (person, expected) in [("me", 422), ("nobody", 422)] {
         assert!(matches!(team.fake.change_role(&vault, version, person, "viewer"), Err(ApiError::Status(code, _)) if code == expected));
     }

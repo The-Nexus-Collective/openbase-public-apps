@@ -1,4 +1,5 @@
 import SwiftUI
+import VaultText
 
 struct VaultsPane: View {
     @Environment(AppModel.self) private var model
@@ -17,7 +18,7 @@ struct VaultsPane: View {
             List(selection: selection) {
                 ScopeSidebar()
                 WatchtowerSidebar()
-                Section("Vaults") {
+                Section(tr("vaults.title")) {
                     ForEach(model.screen.vaults, id: \.id) { row in
                         VaultLabel(row: row).tag(row.id)
                             .contextMenu { VaultMenu(row: row) }
@@ -39,7 +40,7 @@ struct VaultsPane: View {
             if let item = model.screen.item {
                 ItemDetail(item: item)
             } else {
-                ContentUnavailableView("No item selected", systemImage: "key")
+                ContentUnavailableView(tr("vaults.noItemSelected"), systemImage: "key")
             }
         }
         .sheet(isPresented: Binding(
@@ -61,25 +62,25 @@ struct VaultsPane: View {
         .vaultManagement()
         .vaultImport()
         .moveConfirmation(model)
-        .searchable(text: $query, placement: .toolbar, prompt: "Search all vaults")
+        .searchable(text: $query, placement: .toolbar, prompt: tr("vaults.searchAll"))
         .onChange(of: query) { _, text in model.engine.search(query: text) }
         .onAppear { query = model.screen.query }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 if model.screen.syncing { ProgressView().controlSize(.small) }
                 SortMenu()
-                    .help("Sort items")
+                    .help(tr("vaults.sortItems"))
                 Menu {
                     NewItemMenu(engine: model.engine)
                 } label: {
-                    Label("New item", systemImage: "plus")
+                    Label(tr("vaults.newItem"), systemImage: "plus")
                 } primaryAction: {
                     model.engine.newItem()
                 }
-                .help("New item (⌘N)")
+                .help(tr("vaults.newItemHelp"))
                 .disabled(!model.canAddItem)
-                Button { model.engine.lock() } label: { Label("Lock", systemImage: "lock") }
-                    .help("Lock (⇧⌘L)")
+                Button { model.engine.lock() } label: { Label(tr("lock"), systemImage: "lock") }
+                    .help(tr("vaults.lockHelp"))
             }
         }
     }
@@ -116,7 +117,7 @@ struct VaultLabel: View {
     }
 
     var body: some View {
-        Label(row.name, systemImage: symbol)
+        Label(shown(row.name), systemImage: symbol)
             .foregroundStyle(row.status == .open ? .primary : .secondary)
             .lineLimit(1)
     }
@@ -144,7 +145,7 @@ struct VaultContent: View {
             case .keyChanged(let owner, let pinned, let current):
                 KeyChangedPane(owner: owner, pinned: pinned, current: current)
             case .failed(let message):
-                ContentUnavailableView("This vault could not be opened", systemImage: "exclamationmark.triangle", description: Text(message))
+                ContentUnavailableView(tr("vaults.couldNotOpen"), systemImage: "exclamationmark.triangle", description: Text(shown(message)))
             }
         } else {
             ItemList(searching: searching)
@@ -160,7 +161,7 @@ struct ItemList: View {
     private var place: Bool { searching || model.screen.scope != nil }
 
     private func caption(_ row: ItemRow) -> String {
-        ([row.detail, place ? row.vaultName : ""] as [String]).filter { !$0.isEmpty }.joined(separator: " · ")
+        ([shown(row.detail), place ? shown(row.vaultName) : ""] as [String]).filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     var body: some View {
@@ -174,7 +175,7 @@ struct ItemList: View {
             } else if let scope = model.screen.scope {
                 ContentUnavailableView(scope.empty.title, systemImage: scope.empty.symbol, description: Text(scope.empty.description))
             } else {
-                ContentUnavailableView("No items", systemImage: "key", description: Text("Items you add in Vault show here."))
+                ContentUnavailableView(tr("vaults.noItems"), systemImage: "key", description: Text(tr("vaults.noItemsHint")))
             }
         } else {
             List(model.screen.items, id: \.self, selection: selection) { row in
@@ -182,13 +183,13 @@ struct ItemList: View {
                     ItemIcon(title: row.title, website: row.website, symbol: typeSymbol(category: row.category, symbol: row.symbol))
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 4) {
-                            Text(row.title).lineLimit(1)
+                            Text(shown(row.title)).lineLimit(1)
                             if row.hasPasskey {
                                 Image(systemName: "person.badge.key")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                    .accessibilityLabel("Passkey")
-                                    .toolTip("Passkey")
+                                    .accessibilityLabel(tr("item.passkey"))
+                                    .toolTip(tr("item.passkey"))
                             }
                         }
                         let caption = caption(row)
@@ -216,15 +217,15 @@ struct ItemDetail: View {
         Form {
             Section {
                 if let username = item.username {
-                    DetailRow(label: "Username", copy: { model.engine.copy(vault: item.vault, item: item.id, field: .username) }) {
+                    DetailRow(label: tr("item.username"), copy: { model.engine.copy(vault: item.vault, item: item.id, field: .username) }) {
                         Text(username).lineLimit(1)
                     }
                 }
                 if item.hasPassword {
-                    SecretRow(label: "Password", value: item.password, field: .password, item: item, largeType: true)
+                    SecretRow(label: tr("item.password"), value: item.password, field: .password, item: item, largeType: true)
                 }
                 if let otp = item.oneTime {
-                    DetailRow(label: "One-time code", copy: { model.engine.copy(vault: item.vault, item: item.id, field: .totp) }) {
+                    DetailRow(label: tr("item.oneTimeCode"), copy: { model.engine.copy(vault: item.vault, item: item.id, field: .totp) }) {
                         HStack(spacing: 8) {
                             Text(groupedCode(otp.code))
                                 .font(.title3.monospacedDigit().weight(.medium))
@@ -233,27 +234,27 @@ struct ItemDetail: View {
                         }
                     }
                 } else if item.hasTotp {
-                    Text("This one-time password secret is not in a supported format.").foregroundStyle(.secondary)
+                    Text(tr("item.otpUnsupported")).foregroundStyle(.secondary)
                 }
                 ForEach(Array(item.links.enumerated()), id: \.offset) { _, link in
-                    DetailRow(label: link.label, copy: { model.copied(link.url) }) {
+                    DetailRow(label: shown(link.label), copy: { model.copied(link.url) }) {
                         Text(link.url).lineLimit(1).truncationMode(.middle)
                     } actions: {
                         if let url = URL(string: link.url), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-                            IconButton(symbol: "arrow.up.forward.square", label: "Open \(link.label)") { NSWorkspace.shared.open(url) }
+                            IconButton(symbol: "arrow.up.forward.square", label: tr("item.openLabel", ["label": shown(link.label)])) { NSWorkspace.shared.open(url) }
                         }
                     }
                 }
                 if !item.supported {
-                    Text("Open this item in Vault in the browser to see the rest.").foregroundStyle(.secondary)
+                    Text(tr("item.openInBrowser")).foregroundStyle(.secondary)
                 }
             } header: {
                 HStack(spacing: 12) {
-                    ItemIcon(title: item.title, website: item.links.first { !$0.url.isEmpty }?.url ?? "", symbol: typeSymbol(category: item.category, symbol: item.symbol), size: 44)
+                    ItemIcon(title: shown(item.title), website: item.links.first { !$0.url.isEmpty }?.url ?? "", symbol: typeSymbol(category: item.category, symbol: item.symbol), size: 44)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(item.title).font(.title2.weight(.semibold)).textCase(nil)
+                        Text(shown(item.title)).font(.title2.weight(.semibold)).textCase(nil)
                         if !item.categoryLabel.isEmpty {
-                            Text(item.categoryLabel).font(.callout).foregroundStyle(.secondary).textCase(nil)
+                            Text(shown(item.categoryLabel)).font(.callout).foregroundStyle(.secondary).textCase(nil)
                         }
                         WatchtowerBadges(item: item)
                     }
@@ -263,10 +264,10 @@ struct ItemDetail: View {
                 PasskeySection(item: item, passkey: passkey)
             }
             ForEach(item.sections, id: \.index) { section in
-                Section(section.title) {
+                Section(shown(section.title)) {
                     ForEach(section.fields, id: \.index) { field in
-                        let label = field.brand.map { "\(field.label) · \($0)" } ?? field.label
-                        let shown = field.value.map { field.kind == "date" ? IsoDay.shown($0) : fieldDisplay(kind: field.kind, value: $0) }
+                        let label = field.brand.map { "\(shown(field.label)) · \($0)" } ?? shown(field.label)
+                        let displayed = field.value.map { field.kind == "date" ? IsoDay.shown($0) : fieldDisplay(kind: field.kind, value: $0) }
                         let at = Field.concealed(section: section.index, field: field.index)
                         if field.kind == "otp" {
                             if let otp = field.oneTime {
@@ -279,23 +280,23 @@ struct ItemDetail: View {
                                     }
                                 }
                             } else {
-                                LabeledContent(label) { Text("Not a supported one-time password secret").foregroundStyle(.secondary) }
+                                LabeledContent(label) { Text(tr("item.otpNotSupported")).foregroundStyle(.secondary) }
                             }
                         } else if field.concealed {
-                            SecretRow(label: label, value: shown, field: at, item: item, largeType: field.kind == "password", multiline: field.kind == "multiline")
+                            SecretRow(label: label, value: displayed, field: at, item: item, largeType: field.kind == "password", multiline: field.kind == "multiline")
                         } else if field.kind == "multiline" {
                             DetailRow(label: label, copy: { model.copied(field.value ?? "") }) {
-                                Text(shown ?? "").font(.body.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                Text(displayed ?? "").font(.body.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                             }
                         } else {
                             DetailRow(label: label, copy: { model.copied(field.value ?? "") }) {
-                                Text(shown ?? "").lineLimit(field.kind == "url" ? 1 : nil).truncationMode(.middle)
+                                Text(displayed ?? "").lineLimit(field.kind == "url" ? 1 : nil).truncationMode(.middle)
                             } actions: {
                                 if field.kind == "url", let url = URL(string: field.value ?? ""), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
-                                    IconButton(symbol: "arrow.up.forward.square", label: "Open \(label)") { NSWorkspace.shared.open(url) }
+                                    IconButton(symbol: "arrow.up.forward.square", label: tr("item.openLabel", ["label": label])) { NSWorkspace.shared.open(url) }
                                 }
                                 if let url = contactLink(kind: field.kind, value: field.value ?? "") {
-                                    IconButton(symbol: field.kind == "email" ? "envelope" : "phone", label: field.kind == "email" ? "Email \(label)" : "Call \(label)") { NSWorkspace.shared.open(url) }
+                                    IconButton(symbol: field.kind == "email" ? "envelope" : "phone", label: field.kind == "email" ? tr("item.emailLabel", ["label": label]) : tr("item.callLabel", ["label": label])) { NSWorkspace.shared.open(url) }
                                 }
                             }
                         }
@@ -307,20 +308,20 @@ struct ItemDetail: View {
                     Text(item.notes).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 } header: {
                     HStack {
-                        Text("Notes")
+                        Text(tr("item.notes"))
                         Spacer()
-                        IconButton(symbol: "doc.on.doc", label: "Copy notes") { model.copied(item.notes) }
+                        IconButton(symbol: "doc.on.doc", label: tr("item.copyNotes")) { model.copied(item.notes) }
                     }
                 }
             }
             if !item.tags.isEmpty {
                 Section {
-                    LabeledContent("Tags", value: item.tags.joined(separator: ", "))
+                    LabeledContent(tr("item.tags"), value: item.tags.joined(separator: ", "))
                 }
             }
             if let readOnly = item.readOnly {
                 Section {
-                    Label(readOnly, systemImage: "lock").foregroundStyle(.secondary)
+                    Label(shown(readOnly), systemImage: "lock").foregroundStyle(.secondary)
                 }
             }
             if item.created != nil || item.modified != nil {
@@ -334,16 +335,16 @@ struct ItemDetail: View {
         .formStyle(.grouped)
         .toolbar {
             ToolbarItem {
-                Button { model.engine.openHistory(vault: item.vault, item: item.id) } label: { Label("Item History", systemImage: "clock.arrow.circlepath") }
-                    .help("Item History")
+                Button { model.engine.openHistory(vault: item.vault, item: item.id) } label: { Label(tr("item.history"), systemImage: "clock.arrow.circlepath") }
+                    .help(tr("item.history"))
             }
             if item.editable {
                 ToolbarItemGroup {
-                    Button { model.engine.editItem(vault: item.vault, item: item.id) } label: { Label("Edit", systemImage: "pencil") }
-                        .help("Edit (⌘E)")
+                    Button { model.engine.editItem(vault: item.vault, item: item.id) } label: { Label(tr("edit"), systemImage: "pencil") }
+                        .help(tr("item.editHelp"))
                         .keyboardShortcut("e", modifiers: .command)
-                    Button(role: .destructive) { deleting = true } label: { Label("Delete", systemImage: "trash") }
-                        .help("Delete")
+                    Button(role: .destructive) { deleting = true } label: { Label(tr("delete"), systemImage: "trash") }
+                        .help(tr("delete"))
                 }
             }
         }
@@ -359,17 +360,17 @@ struct PasskeySection: View {
 
     var body: some View {
         Section {
-            LabeledContent("Site", value: passkey.site)
+            LabeledContent(tr("passkey.site"), value: passkey.site)
             if !passkey.userName.isEmpty {
-                LabeledContent("Username", value: passkey.userName)
+                LabeledContent(tr("item.username"), value: passkey.userName)
             }
-            LabeledContent("Created", value: Date(timeIntervalSince1970: Double(passkey.created) / 1000).formatted(date: .long, time: .shortened))
+            LabeledContent(tr("item.created"), value: Date(timeIntervalSince1970: Double(passkey.created) / 1000).formatted(Date.FormatStyle(date: .long, time: .shortened).locale(Language.shared.locale)))
         } header: {
             HStack {
-                Label("Passkey", systemImage: "person.badge.key")
+                Label(tr("item.passkey"), systemImage: "person.badge.key")
                 Spacer()
                 if item.editable {
-                    Button("Delete Passkey…", role: .destructive) { model.deletingPasskey = item }
+                    Button(tr("passkey.deleteEllipsis"), role: .destructive) { model.deletingPasskey = item }
                         .buttonStyle(.borderless)
                         .textCase(nil)
                 }
@@ -381,17 +382,17 @@ struct PasskeySection: View {
 extension View {
     func passkeyDeleteConfirmation(_ model: AppModel) -> some View {
         confirmationDialog(
-            "Delete the passkey?",
+            tr("passkey.deleteTitle"),
             isPresented: Binding(get: { model.deletingPasskey != nil }, set: { if !$0 { model.deletingPasskey = nil } }),
             titleVisibility: .visible,
             presenting: model.deletingPasskey
         ) { item in
-            Button("Delete Passkey", role: .destructive) {
+            Button(tr("passkey.delete"), role: .destructive) {
                 Log.info("passkey delete")
                 model.engine.deletePasskey(vault: item.vault, item: item.id)
             }
         } message: { _ in
-            Text("Vault removes the passkey from this login and keeps everything else. The site still lists it: remove it in your account settings there too. Earlier versions in the item's history keep the passkey, readable by the vault's owner and editors.")
+            Text(tr("passkey.deleteMessage"))
         }
     }
 }
@@ -415,13 +416,13 @@ struct SecretRow: View {
                 Text("••••••••••••").font(.body.monospaced()).foregroundStyle(.secondary).lineLimit(1)
             }
         } actions: {
-            IconButton(symbol: value == nil ? "eye" : "eye.slash", label: value == nil ? "Show \(label)" : "Hide \(label)") {
+            IconButton(symbol: value == nil ? "eye" : "eye.slash", label: value == nil ? tr("item.showLabel", ["label": label]) : tr("item.hideLabel", ["label": label])) {
                 model.engine.reveal(field: field, shown: value == nil)
             }
             if largeType, field == .password {
-                IconButton(symbol: "textformat.size", label: "Show in Large Type") { model.largeType() }
+                IconButton(symbol: "textformat.size", label: tr("item.showLargeType")) { model.largeType() }
             } else if largeType, let value {
-                IconButton(symbol: "textformat.size", label: "Show in Large Type") { model.largeType(text: value) }
+                IconButton(symbol: "textformat.size", label: tr("item.showLargeType")) { model.largeType(text: value) }
             }
         }
     }
@@ -429,10 +430,10 @@ struct SecretRow: View {
 
 extension View {
     func deleteConfirmation(isPresented: Binding<Bool>, delete: @escaping () -> Void) -> some View {
-        confirmationDialog("Delete this item?", isPresented: isPresented, titleVisibility: .visible) {
-            Button("Delete item", role: .destructive, action: delete)
+        confirmationDialog(tr("item.deleteTitle"), isPresented: isPresented, titleVisibility: .visible) {
+            Button(tr("item.delete"), role: .destructive, action: delete)
         } message: {
-            Text("The item is removed from this vault for everyone and moves to Recently Deleted, where the vault's owner and editors can restore it.")
+            Text(tr("item.deleteMessage"))
         }
     }
 }
@@ -446,11 +447,11 @@ struct VerifyPane: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("Verify \(owner)'s key", systemImage: "checkmark.shield")
+            Label(tr("verify.title", ["owner": shown(owner)]), systemImage: "checkmark.shield")
         } description: {
-            Text("\(owner) shared this vault with you. Check their fingerprint once before Vault opens it on this Mac.")
+            Text(tr("verify.sharedWithYou", ["owner": shown(owner)]))
         } actions: {
-            Button("Verify …") { verifying = true }
+            Button(tr("verify.button")) { verifying = true }
                 .buttonStyle(.borderedProminent)
         }
         .sheet(isPresented: $verifying) {
@@ -470,21 +471,21 @@ struct FingerprintSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Verify \(owner)'s key").font(.title2.weight(.bold))
-            Text("Compare this fingerprint with \(owner) on a call or in person. It must match exactly.")
+            Text(tr("verify.title", ["owner": shown(owner)])).font(.title2.weight(.bold))
+            Text(tr("verify.compare", ["owner": shown(owner)]))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(formatFingerprint(fingerprint))
                 .font(.title3.monospaced().weight(.medium))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-            Toggle("I compared it with \(owner) and it matches", isOn: $matches)
+            Toggle(tr("verify.matches", ["owner": shown(owner)]), isOn: $matches)
                 .toggleStyle(.checkbox)
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }
+                Button(tr("cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Trust") {
+                Button(tr("verify.trust")) {
                     confirm()
                     dismiss()
                 }
@@ -504,16 +505,16 @@ struct KeyChangedPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("\(owner)'s Vault key changed unexpectedly", systemImage: "exclamationmark.shield")
+            Label(tr("keyChanged.title", ["owner": shown(owner)]), systemImage: "exclamationmark.shield")
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(.red)
-            Text("Vault keeps this vault closed on this Mac, because it was shared with a key other than the one you verified. Ask \(owner) on a call or in person what happened.")
+            Text(tr("keyChanged.message", ["owner": shown(owner)]))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            LabeledContent("Verified before") {
+            LabeledContent(tr("keyChanged.verifiedBefore")) {
                 Text(formatFingerprint(pinned)).font(.body.monospaced()).textSelection(.enabled)
             }
-            LabeledContent("Now") {
+            LabeledContent(tr("keyChanged.now")) {
                 Text(formatFingerprint(current)).font(.body.monospaced()).textSelection(.enabled)
             }
         }

@@ -2,6 +2,7 @@ import AppKit
 import CoreGraphics
 import ScreenCaptureKit
 import Vision
+import VaultText
 
 enum ScanOutcome {
     case found(String, OtpAuth)
@@ -22,18 +23,18 @@ enum ScreenScan {
         do {
             payloads = try await capture()
         } catch {
-            return CGPreflightScreenCaptureAccess() ? .problem("Vault could not read the screen: \(error.localizedDescription)") : .denied
+            return CGPreflightScreenCaptureAccess() ? .problem(tr("scan.failed", ["reason": error.localizedDescription])) : .denied
         }
         let links = payloads.filter { $0.lowercased().hasPrefix("otpauth://") }
         guard let url = links.first(where: { $0.lowercased().hasPrefix("otpauth://totp/") }) ?? links.first else {
             return .problem(payloads.isEmpty
-                ? "No QR code was found on screen. Show the QR code from the website, then try again."
-                : "The QR code on screen is not a one-time password code.")
+                ? tr("scan.noCode")
+                : tr("scan.notOneTimeCode"))
         }
         do {
             return .found(url, try parseOtpauth(url: url))
         } catch let error as OtpAuthError {
-            return .problem(error.message)
+            return .problem(shown(error.message))
         } catch {
             return .problem(error.localizedDescription)
         }

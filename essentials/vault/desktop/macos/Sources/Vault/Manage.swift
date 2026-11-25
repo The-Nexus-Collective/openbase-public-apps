@@ -1,4 +1,5 @@
 import SwiftUI
+import VaultText
 
 private let symbols: [String: String] = [
     "lock": "lock", "briefcase": "briefcase", "building": "building.2", "code": "chevron.left.forwardslash.chevron.right",
@@ -10,6 +11,43 @@ private let tints: [String: Color] = [
     "gray": .gray, "red": .red, "orange": .orange, "amber": .yellow, "green": .green, "teal": .teal,
     "blue": .blue, "indigo": .indigo, "violet": .purple, "pink": .pink,
 ]
+
+private func colorName(_ color: String) -> String {
+    switch color {
+    case "gray": return tr("manage.colorGray")
+    case "red": return tr("manage.colorRed")
+    case "orange": return tr("manage.colorOrange")
+    case "amber": return tr("manage.colorAmber")
+    case "green": return tr("manage.colorGreen")
+    case "teal": return tr("manage.colorTeal")
+    case "blue": return tr("manage.colorBlue")
+    case "indigo": return tr("manage.colorIndigo")
+    case "violet": return tr("manage.colorViolet")
+    case "pink": return tr("manage.colorPink")
+    default: return color.capitalized
+    }
+}
+
+private func iconName(_ icon: String) -> String {
+    switch icon {
+    case "lock": return tr("manage.iconLock")
+    case "briefcase": return tr("manage.iconBriefcase")
+    case "building": return tr("manage.iconBuilding")
+    case "code": return tr("manage.iconCode")
+    case "globe": return tr("manage.iconGlobe")
+    case "home": return tr("manage.iconHome")
+    case "mail": return tr("manage.iconMail")
+    case "monitor": return tr("manage.iconMonitor")
+    case "plane": return tr("manage.iconPlane")
+    case "star": return tr("manage.iconStar")
+    case "chart": return tr("manage.iconChart")
+    case "folder": return tr("manage.iconFolder")
+    case "gift": return tr("manage.iconGift")
+    case "ship": return tr("manage.iconShip")
+    case "map": return tr("manage.iconMap")
+    default: return icon.capitalized
+    }
+}
 
 struct VaultPicture: View {
     let color: String
@@ -29,14 +67,14 @@ struct PicturePicker: View {
     @Binding var icon: String
 
     var body: some View {
-        Picker("Colour", selection: $color) {
+        Picker(tr("manage.colour"), selection: $color) {
             ForEach(vaultColors(), id: \.self) { c in
-                Label(c.capitalized, systemImage: "circle.fill").foregroundStyle(tints[c] ?? .blue).tag(c)
+                Label(colorName(c), systemImage: "circle.fill").foregroundStyle(tints[c] ?? .blue).tag(c)
             }
         }
-        Picker("Picture", selection: $icon) {
+        Picker(tr("manage.picture"), selection: $icon) {
             ForEach(vaultIcons(), id: \.self) { i in
-                Label(i.capitalized, systemImage: symbols[i] ?? "lock").tag(i)
+                Label(iconName(i), systemImage: symbols[i] ?? "lock").tag(i)
             }
         }
     }
@@ -53,21 +91,21 @@ struct NewVaultSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 VaultPicture(color: color, icon: icon)
-                Text("New Vault").font(.title2.weight(.bold))
+                Text(tr("manage.newVault")).font(.title2.weight(.bold))
             }
-            Text("Vault encrypts the name and picture on this Mac. You can share the vault with people in your workspace afterwards.")
+            Text(tr("manage.newVaultHint"))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Form {
-                TextField("Name", text: $name)
+                TextField(tr("manage.name"), text: $name)
                 PicturePicker(color: $color, icon: $icon)
             }
             .formStyle(.grouped)
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }
+                Button(tr("cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Create Vault") {
+                Button(tr("manage.createVault")) {
                     model.engine.createVault(name: name, color: color, icon: icon)
                     dismiss()
                 }
@@ -95,8 +133,8 @@ struct VaultSettingsSheet: View {
             HStack(spacing: 12) {
                 VaultPicture(color: view.picture.color, icon: view.picture.icon)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(view.name).font(.title2.weight(.bold)).lineLimit(1)
-                    Text(view.shared ? "\(view.members.count) of 20 people" : "Personal vault, never shared")
+                    Text(shown(view.name)).font(.title2.weight(.bold)).lineLimit(1)
+                    Text(view.shared ? tr("manage.peopleOfLimit", ["count": view.members.count]) : tr("manage.personalNeverShared"))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -106,40 +144,40 @@ struct VaultSettingsSheet: View {
             Divider()
             Form {
                 if let problem = view.problem {
-                    Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                    Section { Label(shown(problem), systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
                 }
                 RotationSection(view: view)
                 if view.owner && settled {
-                    Section("Name and picture") {
-                        TextField("Name", text: $name)
+                    Section(tr("manage.nameAndPicture")) {
+                        TextField(tr("manage.name"), text: $name)
                         PicturePicker(color: $color, icon: $icon)
                         HStack {
                             Spacer()
-                            Button("Save") { model.engine.relabelVault(name: name, color: color, icon: icon) }
+                            Button(tr("save")) { model.engine.relabelVault(name: name, color: color, icon: icon) }
                                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty
                                     || (name == view.name && color == view.picture.color && icon == view.picture.icon))
                         }
                     }
                 }
                 if view.shared {
-                    Section("People") {
+                    Section(tr("manage.people")) {
                         ForEach(view.members, id: \.id) { member in
                             HStack {
                                 Image(systemName: "person.crop.circle").foregroundStyle(.secondary)
-                                Text(member.me ? "\(member.name) (you)" : member.name).lineLimit(1)
+                                Text(member.me ? tr("manage.memberYou", ["name": shown(member.name)]) : shown(member.name)).lineLimit(1)
                                 Spacer()
                                 if view.owner && member.role != .owner {
-                                    Picker("Access", selection: Binding(
+                                    Picker(tr("manage.access"), selection: Binding(
                                         get: { member.role },
                                         set: { model.engine.changeMemberRole(person: member.id, role: $0) }
                                     )) {
-                                        Text("Can view").tag(MemberRole.viewer)
-                                        Text("Can edit").tag(MemberRole.editor)
+                                        Text(tr("manage.canView")).tag(MemberRole.viewer)
+                                        Text(tr("manage.canEdit")).tag(MemberRole.editor)
                                     }
                                     .labelsHidden()
                                     .fixedSize()
                                     .disabled(!settled || view.busy)
-                                    Button("Remove", role: .destructive) { removing = member }
+                                    Button(tr("remove"), role: .destructive) { removing = member }
                                         .buttonStyle(.borderless)
                                         .disabled(!settled || view.busy)
                                 } else {
@@ -148,7 +186,7 @@ struct VaultSettingsSheet: View {
                             }
                         }
                         if view.owner && !settled {
-                            Label("Removing people and changing roles is paused until the vault key rotation finishes.", systemImage: "pause.circle")
+                            Label(tr("manage.membersPaused"), systemImage: "pause.circle")
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -162,7 +200,7 @@ struct VaultSettingsSheet: View {
             Divider()
             HStack {
                 Spacer()
-                Button("Done") { model.engine.manageVault(vault: nil) }
+                Button(tr("done")) { model.engine.manageVault(vault: nil) }
                     .keyboardShortcut(.defaultAction)
             }
             .padding(16)
@@ -171,16 +209,16 @@ struct VaultSettingsSheet: View {
         .onAppear(perform: reset)
         .onChange(of: view.name) { _, _ in reset() }
         .onChange(of: view.picture) { _, _ in reset() }
-        .confirmationDialog("Remove \(removing?.name ?? "this person")?", isPresented: Binding(
+        .confirmationDialog(removing.map { tr("manage.removeNamed", ["name": shown($0.name)]) } ?? tr("manage.removeThisPerson"), isPresented: Binding(
             get: { removing != nil },
             set: { if !$0 { removing = nil } }
         ), titleVisibility: .visible) {
-            Button("Remove Access", role: .destructive) {
+            Button(tr("manage.removeAccess"), role: .destructive) {
                 if let person = removing?.id { model.engine.removeMember(person: person) }
                 removing = nil
             }
         } message: {
-            Text("They lose access right away. Changes to the vault are paused until you rotate its key, so they can't read anything added later. Secrets they already copied can't be recalled.")
+            Text(tr("manage.removeExplain"))
         }
     }
 
@@ -192,9 +230,9 @@ struct VaultSettingsSheet: View {
 
     private func role(_ role: MemberRole) -> String {
         switch role {
-        case .owner: return "Owner"
-        case .editor: return "Can edit"
-        case .viewer: return "Can view"
+        case .owner: return tr("manage.owner")
+        case .editor: return tr("manage.canEdit")
+        case .viewer: return tr("manage.canView")
         }
     }
 }
@@ -209,60 +247,60 @@ struct RotationSection: View {
         case .settled:
             EmptyView()
         case .required:
-            Section("Key rotation needed") {
+            Section(tr("manage.rotationNeeded")) {
                 if view.owner {
-                    Text("Someone was removed. Rotate the vault key so they can't read anything added later. Until then, nobody can change items here.")
+                    Text(tr("manage.rotationNeededOwner"))
                         .fixedSize(horizontal: false, vertical: true)
                     if view.rotationKeys.isEmpty {
-                        Button("Rotate Key …") {
+                        Button(tr("manage.rotateKeyEllipsis")) {
                             compared = false
                             model.engine.prepareRotation()
                         }
                         .disabled(view.busy)
                     } else {
-                        Text("Compare each fingerprint with the person on a call or in person. The new key goes to exactly these people.")
+                        Text(tr("manage.compareFingerprints"))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         ForEach(view.rotationKeys, id: \.person) { key in
-                            LabeledContent(key.name) {
+                            LabeledContent(shown(key.name)) {
                                 VStack(alignment: .trailing, spacing: 2) {
                                     Text(formatFingerprint(key.fingerprint)).font(.caption.monospaced()).textSelection(.enabled)
-                                    if key.verified { Text("Verified on this Mac").font(.caption2).foregroundStyle(.secondary) }
+                                    if key.verified { Text(tr("manage.verifiedOnMac")).font(.caption2).foregroundStyle(.secondary) }
                                 }
                             }
                         }
-                        Toggle("I compared every fingerprint and they match", isOn: $compared)
+                        Toggle(tr("manage.comparedAll"), isOn: $compared)
                             .toggleStyle(.checkbox)
                         HStack {
                             Spacer()
-                            Button("Rotate Key") { model.engine.startRotation() }
+                            Button(tr("manage.rotateKey")) { model.engine.startRotation() }
                                 .disabled(!compared || view.busy)
                         }
                     }
                 } else {
-                    Text("Someone was removed from this vault. Changes are paused until the owner rotates its key.")
+                    Text(tr("manage.rotationNeededMember"))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
         case .pending(let done, let total, let running):
-            Section("Rotating the vault key") {
+            Section(tr("manage.rotating")) {
                 ProgressView(value: Double(done), total: Double(max(total, 1))) {
-                    Text("Re-encrypted \(done) of \(total) items")
+                    Text(tr("manage.reencrypted", ["done": done, "total": total]))
                 }
                 if view.owner && !running {
-                    Text("The rotation was interrupted. Continue it to re-enable changes.")
+                    Text(tr("manage.rotationInterrupted"))
                         .foregroundStyle(.secondary)
                     HStack {
                         if done == 0 {
-                            Button("Cancel Rotation", role: .destructive) { model.engine.abortRotation() }
+                            Button(tr("manage.cancelRotation"), role: .destructive) { model.engine.abortRotation() }
                                 .disabled(view.busy)
                         }
                         Spacer()
-                        Button("Continue Rotation") { model.engine.continueRotation() }
+                        Button(tr("manage.continueRotation")) { model.engine.continueRotation() }
                             .disabled(view.busy)
                     }
                 } else if !view.owner {
-                    Text("Changes are paused until the owner finishes the rotation.").foregroundStyle(.secondary)
+                    Text(tr("manage.pausedUntilOwner")).foregroundStyle(.secondary)
                 }
             }
         }
@@ -277,29 +315,29 @@ struct AddPersonSection: View {
     @State private var compared = false
 
     var body: some View {
-        Section("Add someone") {
+        Section(tr("manage.addSomeone")) {
             if let candidate = view.candidate {
-                LabeledContent("Person", value: candidate.name)
-                LabeledContent("Fingerprint") {
+                LabeledContent(tr("manage.person"), value: shown(candidate.name))
+                LabeledContent(tr("manage.fingerprint")) {
                     Text(formatFingerprint(candidate.fingerprint)).font(.caption.monospaced()).textSelection(.enabled)
                 }
                 if candidate.verified {
-                    Label("You verified this key on this Mac before", systemImage: "checkmark.shield").foregroundStyle(.secondary)
+                    Label(tr("manage.verifiedBefore"), systemImage: "checkmark.shield").foregroundStyle(.secondary)
                 } else {
-                    Toggle("I compared it with \(candidate.name) and it matches", isOn: $compared)
+                    Toggle(tr("manage.comparedWith", ["name": shown(candidate.name)]), isOn: $compared)
                         .toggleStyle(.checkbox)
                 }
-                Picker("Access", selection: $role) {
-                    Text("Can view").tag(MemberRole.viewer)
-                    Text("Can edit").tag(MemberRole.editor)
+                Picker(tr("manage.access"), selection: $role) {
+                    Text(tr("manage.canView")).tag(MemberRole.viewer)
+                    Text(tr("manage.canEdit")).tag(MemberRole.editor)
                 }
                 HStack {
-                    Button("Choose Someone Else") {
+                    Button(tr("manage.chooseSomeoneElse")) {
                         compared = false
                         model.engine.manageVault(vault: view.vault)
                     }
                     Spacer()
-                    Button("Give Access") {
+                    Button(tr("manage.giveAccess")) {
                         model.engine.addMember(role: role)
                         compared = false
                         query = ""
@@ -307,14 +345,14 @@ struct AddPersonSection: View {
                     .disabled(!(candidate.verified || compared) || view.busy)
                 }
             } else {
-                TextField("Name", text: $query, prompt: Text("Search people, then press Return"))
+                TextField(tr("manage.name"), text: $query, prompt: Text(tr("manage.searchPeople")))
                     .onSubmit { model.engine.findPeople(query: query) }
                 ForEach(view.found, id: \.id) { person in
                     Button {
                         compared = false
                         model.engine.checkPerson(person: person.id)
                     } label: {
-                        Label(person.name, systemImage: "person.crop.circle.badge.plus")
+                        Label(shown(person.name), systemImage: "person.crop.circle.badge.plus")
                     }
                     .buttonStyle(.borderless)
                 }
@@ -343,9 +381,9 @@ struct VaultManagement: ViewModifier {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { model.engine.manageVault(vault: model.screen.selected) } label: {
-                        Label("Vault Settings", systemImage: "person.2.badge.gearshape")
+                        Label(tr("manage.vaultSettings"), systemImage: "person.2.badge.gearshape")
                     }
-                    .help("Vault settings and people")
+                    .help(tr("manage.vaultSettingsHelp"))
                     .disabled(!model.canManage)
                 }
             }
@@ -357,9 +395,9 @@ struct VaultMenu: View {
     let row: VaultRow
 
     var body: some View {
-        Button("Vault Settings …") { model.engine.manageVault(vault: row.id) }
+        Button(tr("manage.vaultSettingsEllipsis")) { model.engine.manageVault(vault: row.id) }
             .disabled(row.status != .open)
-        Button("New Vault …") { model.creatingVault = true }
+        Button(tr("manage.newVaultEllipsis")) { model.creatingVault = true }
     }
 }
 
@@ -368,7 +406,7 @@ struct NewVaultButton: View {
 
     var body: some View {
         Button { model.creatingVault = true } label: {
-            Label("New Vault", systemImage: "plus")
+            Label(tr("manage.newVault"), systemImage: "plus")
         }
         .buttonStyle(.borderless)
         .padding(10)

@@ -198,7 +198,7 @@ fn an_older_or_forked_revision_is_refused_and_marks_outlive_deletion() {
 
     world.fake.state().items.insert(item.clone(), first.clone());
     assert_eq!(vaults.load(&mut session, &vault), Err(VaultError::Older));
-    assert_eq!(VaultError::Older.to_string(), "This item is older than one you already saw");
+    assert_eq!(VaultError::Older.to_string(), crate::text::msg("itemOlder"));
 
     let forked = ItemRecord { payload: sealed(&key, &second.key_id, 2, &login("Bank", "ana", "pw-evil")), ..second.clone() };
     world.fake.state().items.insert(item.clone(), forked);
@@ -242,7 +242,7 @@ fn lost_access_forgets_the_vault_but_keeps_its_key_version_and_revision_marks() 
     world.fake.state().vaults.remove(gamma);
     let report = vaults.sync(&mut session).unwrap();
     assert!(report.contains(&(gamma.clone(), Err(VaultError::NoAccess("Gamma".into())))));
-    assert_eq!(VaultError::NoAccess("Gamma".into()).to_string(), "You no longer have access to Gamma");
+    assert_eq!(VaultError::NoAccess("Gamma".into()).to_string(), crate::text::msg_with("noAccessTo", &[("vault", "Gamma")]));
 
     for ((_, (vault, key)), old) in named.iter().zip(&first) {
         assert_eq!(vaults.store.vault(&scope(), vault).unwrap(), None);
@@ -344,7 +344,7 @@ fn a_pending_rotation_makes_the_vault_read_only() {
     let access = vaults.vaults(&mut session).pop();
     let (listed, contents) = vaults.item(&mut session, &vault, &item).unwrap();
     let view = item_view(listed, contents.as_ref(), &[], access.as_ref());
-    assert!(!view.editable && view.read_only.unwrap().contains("rotation"));
+    assert!(!view.editable && view.read_only.unwrap().contains("vaultRotatingReadOnly"));
     assert_eq!(vaults.edit(&mut session, &vault, &item, |c| c.title = "x".into()), Err(VaultError::ReadOnly));
     assert_eq!(vaults.create(&mut session, &vault, parse_contents(login("New", "", "")).unwrap()), Err(VaultError::ReadOnly));
     assert_eq!(vaults.delete(&mut session, &vault, &item), Err(VaultError::ReadOnly));

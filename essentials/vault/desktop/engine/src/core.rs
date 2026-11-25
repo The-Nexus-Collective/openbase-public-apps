@@ -4,6 +4,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use openbase_desktop::signin::SignInError;
 use openbase_desktop::{ApiError, AppClient, Desktop};
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
@@ -29,6 +30,7 @@ use crate::outbox::Outbox;
 use crate::passkeys::{self, Unsynced};
 use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
 use crate::store::Store;
+use crate::text::{api_code, msg, msg_with, render};
 use crate::totp::{self, Totp};
 use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults, titled};
 use crate::watchtower::{Assessed, Pwned, Ranges, WatchRow, Watchtower, WatchtowerView};
@@ -97,6 +99,7 @@ pub enum Recover {
 pub enum Input {
     Cmd(Command),
     SignedIn(Result<(), String>),
+    Locale(String, Option<String>),
     Range(String, Option<String>),
     Quit,
 }
@@ -117,7 +120,7 @@ pub struct Views {
 impl Default for Views {
     fn default() -> Views {
         Views {
-            account: AccountView { phase: Phase::Starting, person: None, workspaces: Vec::new(), current: None },
+            account: AccountView { phase: Phase::Starting, person: None, workspaces: Vec::new(), current: None, locale: None },
             screen: screen(LockState::Loading),
             quick: QuickView::default(),
             watchtower: WatchtowerView::default(),
@@ -289,10 +292,10 @@ fn sections(before: Vec<Section>, edited: Vec<SectionDraft>) -> Vec<Section> {
 
 fn read_only(supported: bool, vault: Option<&VaultView>) -> Option<String> {
     match vault {
-        _ if !supported => Some("Vault for Mac can't change this kind of item. Open it in Vault in the browser.".into()),
+        _ if !supported => Some(msg("itemTypeReadOnly")),
         Some(vault) if vault.editable => None,
-        Some(vault) if vault.rotating => Some("Changes are paused until the owner finishes this vault's key rotation.".into()),
-        _ => Some("You can view this vault but not change it.".into()),
+        Some(vault) if vault.rotating => Some(msg("vaultRotatingReadOnly")),
+        _ => Some(msg("vaultViewOnly")),
     }
 }
 
@@ -421,17 +424,17 @@ pub(crate) fn remember<T: PartialEq>(recent: &mut Vec<T>, used: T) {
 
 pub fn keychain_message(code: i32) -> String {
     match code {
-        -25293 => "Touch ID did not recognize you".into(),
-        -25308 => "The keychain can't be used while this Mac is locked".into(),
-        -34018 => "This copy of Vault is not signed for the keychain".into(),
-        code => format!("The keychain refused the request ({code})"),
+        -25293 => msg("touchIdNotRecognized"),
+        -25308 => msg("keychainMacLocked"),
+        -34018 => msg("keychainNotSigned"),
+        status => msg_with("keychainRefusedStatus", &[("status", &status.to_string())]),
     }
 }
 
 pub fn crypto_message(e: Error) -> String {
     match e {
         Error::Keychain(code) => keychain_message(code),
-        Error::Inconsistent => "The server sent vault keys that don't match what this Mac saw before, so Vault refused them".into(),
+        Error::Inconsistent => msg("serverKeysMismatch"),
         e => e.to_string(),
     }
 }
@@ -443,15 +446,35 @@ pub fn message(e: &VaultError) -> String {
     }
 }
 
+fn account_locale(desktop: &Desktop, tenant: &str) -> Option<Option<String>> {
+    #[derive(serde::Deserialize)]
+    struct Out {
+        locale: Option<String>,
+    }
+    let token = desktop.token(tenant).ok()?;
+    let agent = openbase_desktop::agent().timeout(Duration::from_secs(20)).build();
+    let res = agent.get(&format!("{}/api/me/locale", desktop.api().origin())).set("authorization", &format!("Bearer {token}")).call().ok()?;
+    Some(res.into_json::<Out>().ok()?.locale)
+}
+
+fn sign_in_code(e: &SignInError) -> String {
+    match e {
+        SignInError::NoWorkspace => msg("signInNoWorkspace"),
+        SignInError::TimedOut => msg("signInTimedOut"),
+        SignInError::Browser(_) => msg("signInNoBrowser"),
+        SignInError::Failed(_) => msg("signInFailed"),
+    }
+}
+
 fn unavailable(e: &ApiError) -> String {
     match e {
-        ApiError::Forbidden | ApiError::NotFound => "Vault is not installed in this workspace".into(),
-        e => e.to_string(),
+        ApiError::Forbidden | ApiError::NotFound => msg("vaultNotInstalled"),
+        e => api_code(e),
     }
 }
 
 fn profile(backend: &dyn VaultBackend) -> Result<LockedProfile, String> {
-    backend.get_profile().map_err(|e| e.to_string())?.ok_or_else(|| "Set up Vault in the browser first".into())
+    backend.get_profile().map_err(|e| api_code(&e))?.ok_or_else(|| msg("setUpInBrowser"))
 }
 
 struct Client(Arc<AppClient>);
@@ -530,8 +553,8 @@ impl Space {
 
     fn row(&self, id: &str, outcome: &Result<Access, VaultError>) -> VaultRow {
         let name = match outcome {
-            Ok(Access::NeedsVerification { owner, .. } | Access::KeyChanged { owner, .. }) => format!("Shared by {}", self.owner(owner)),
-            _ => "Vault that could not be opened".into(),
+            Ok(Access::NeedsVerification { owner, .. } | Access::KeyChanged { owner, .. }) => msg_with("sharedBy", &[("owner", &self.owner(owner))]),
+            _ => msg("vaultNotOpened"),
         };
         VaultRow { id: id.into(), name, status: self.status(outcome), editable: false, rotating: false }
     }
@@ -563,9 +586,9 @@ impl Space {
 
     fn who(&self, person: Option<&str>) -> String {
         match person {
-            Some(p) if p == self.scope.person => "You".into(),
-            Some(p) => self.owners.get(p).cloned().unwrap_or_else(|| "Someone else".into()),
-            None => "Someone".into(),
+            Some(p) if p == self.scope.person => msg("you"),
+            Some(p) => self.owners.get(p).cloned().unwrap_or_else(|| msg("someoneElse")),
+            None => msg("someone"),
         }
     }
 
@@ -595,7 +618,7 @@ impl Space {
             .as_ref()
             .and_then(|trash| trash.rows.iter().find(|(v, r)| v == vault && r.record.id == item))
             .map(|(_, r)| r.clone())
-            .ok_or("This item is no longer in Recently Deleted")?;
+            .ok_or_else(|| msg("notInRecentlyDeleted"))?;
         match self.vaults.restore(session, vault, &removed.record) {
             Ok(_) => {
                 if let Some(trash) = self.trash.as_mut() {
@@ -644,10 +667,10 @@ impl Space {
     }
 
     fn restore_version(&mut self, version: u64) -> Result<(), String> {
-        let history = self.history.as_ref().ok_or("This item's history is closed")?;
+        let history = self.history.as_ref().ok_or_else(|| msg("historyClosed"))?;
         let (vault, item) = (history.vault.clone(), history.item.clone());
         let record =
-            history.versions.iter().find(|v| v.record.version == version).map(|v| v.record.clone()).ok_or("This version is no longer listed")?;
+            history.versions.iter().find(|v| v.record.version == version).map(|v| v.record.clone()).ok_or_else(|| msg("versionNotListed"))?;
         let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
         let restored = self.vaults.restore_version(session, &vault, &item, &record).map_err(|e| message(&e));
         self.reopen();
@@ -661,9 +684,9 @@ impl Space {
             .as_ref()
             .and_then(|h| h.versions.iter().find(|v| v.record.version == version))
             .and_then(|v| v.peek.as_ref()?.contents.as_ref())
-            .ok_or("This version can't be opened")?;
+            .ok_or_else(|| msg("versionNotOpened"))?;
         if contents.password.is_empty() {
-            return Err("This version has no password".into());
+            return Err(msg("versionNoPassword"));
         }
         Ok(Zeroizing::new(contents.password.clone()))
     }
@@ -706,7 +729,7 @@ impl Space {
     fn unlock(&mut self, password: &str, binding: Option<&str>, idle: Duration, clock: Arc<dyn Clock>) -> Result<Session, String> {
         let profile = profile(self.backend.as_ref())?;
         let identity = Identity::unlock(&profile, &self.scope.person, password.as_bytes()).map_err(|e| match e {
-            Error::Crypto => "That master password is not right".to_string(),
+            Error::Crypto => msg("wrongMasterPassword"),
             e => crypto_message(e),
         })?;
         self.vaults.device.check_sign_in(&self.scope, binding).map_err(crypto_message)?;
@@ -717,7 +740,7 @@ impl Space {
     }
 
     fn quick_unlock(&mut self, binding: Option<&str>, idle: Duration, clock: Arc<dyn Clock>) -> Result<Session, Option<String>> {
-        let binding = binding.ok_or_else(|| Some(ApiError::Unauthorized.to_string()))?;
+        let binding = binding.ok_or_else(|| Some(api_code(&ApiError::Unauthorized)))?;
         let profile = profile(self.backend.as_ref()).map_err(Some)?;
         let outcome = self.vaults.device.quick_unlock(&self.scope, &profile, binding, idle, clock);
         self.quick = self.vaults.device.quick_unlock_enabled(&self.scope).unwrap_or(false);
@@ -735,7 +758,7 @@ impl Space {
             self.quick = false;
             return Ok(());
         }
-        let binding = binding.ok_or_else(|| ApiError::Unauthorized.to_string())?;
+        let binding = binding.ok_or_else(|| api_code(&ApiError::Unauthorized))?;
         let profile = profile(self.backend.as_ref())?;
         let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
         self.vaults.device.enable_quick_unlock(&self.scope, session, &profile, binding).map_err(crypto_message)?;
@@ -784,14 +807,14 @@ impl Space {
     fn copy(&mut self, vault: &str, item: &str, field: Field) -> Result<Zeroizing<String>, String> {
         let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
         let (secret, empty) = match field {
-            Field::Username => (Secret::Username, "This item has no username"),
-            Field::Password => (Secret::Password, "This item has no password"),
-            Field::Totp => (Secret::Totp, "This item has no one-time password"),
-            Field::Concealed { section, field } => (Secret::Field { section: section as usize, field: field as usize }, "This field is empty"),
+            Field::Username => (Secret::Username, msg("noUsername")),
+            Field::Password => (Secret::Password, msg("noPassword")),
+            Field::Totp => (Secret::Totp, msg("noOneTimePassword")),
+            Field::Concealed { section, field } => (Secret::Field { section: section as usize, field: field as usize }, msg("emptyField")),
         };
         let value = self.vaults.copy(session, vault, item, secret).map_err(|e| message(&e))?;
         if value.is_empty() {
-            return Err(empty.into());
+            return Err(empty);
         }
         let otp = match field {
             Field::Concealed { section, field } => self.vaults.field_kind(vault, item, section as usize, field as usize) == "otp",
@@ -800,7 +823,7 @@ impl Space {
         if !otp {
             return Ok(value);
         }
-        let code = totp::parse(&value).and_then(|t| t.code(now())).ok_or("This one-time password secret is not in a supported format.")?;
+        let code = totp::parse(&value).and_then(|t| t.code(now())).ok_or_else(|| msg("otpSecretUnsupported"))?;
         Ok(Zeroizing::new(code.0))
     }
 
@@ -848,7 +871,7 @@ impl Space {
         let Some(editor) = self.editor.clone() else { return };
         let Some(session) = self.session.as_mut() else { return };
         let result = if draft.title.trim().is_empty() {
-            Err("Give the item a title".to_string())
+            Err(msg("itemTitleNeeded"))
         } else {
             match &editor.item {
                 Some(item) => self.vaults.edit(session, &editor.vault, item, |contents| apply(draft, contents)),
@@ -930,14 +953,12 @@ impl Space {
         let names: BTreeMap<String, String> = self.vaults.vaults(session).into_iter().map(|v| (v.id, v.name)).collect();
         let name = |id: &str| names.get(id).cloned().unwrap_or_default();
         let outcome = if keep {
-            self.vaults.copy_to(session, from, item, to).map(|id| (id, format!("Copied to {}", name(to))))
+            self.vaults.copy_to(session, from, item, to).map(|id| (id, msg_with("copiedTo", &[("vault", &name(to))])))
         } else {
             self.vaults.move_to(session, from, item, to).map(|(id, deleted)| {
                 let text = match deleted {
-                    Ok(()) => format!("Moved to {}", name(to)),
-                    Err(e) => {
-                        format!("Copied to {}, but it could not be removed from {}, so both copies are kept: {}", name(to), name(from), message(&e))
-                    }
+                    Ok(()) => msg_with("movedTo", &[("vault", &name(to))]),
+                    Err(e) => msg_with("copiedNotRemoved", &[("to", &name(to)), ("from", &name(from)), ("reason", &message(&e))]),
                 };
                 (id, text)
             })
@@ -1220,6 +1241,7 @@ struct Core {
     watch: Watchtower,
     watchtower: WatchtowerView,
     sort: ItemSort,
+    locale: Option<String>,
 }
 
 pub fn spawn(config: Config, inbox: Sender<Input>, rx: Receiver<Input>, shared: Arc<Shared>) {
@@ -1299,6 +1321,7 @@ impl Core {
             watch: Watchtower::new(ranges, done),
             watchtower: WatchtowerView::default(),
             sort: ItemSort::default(),
+            locale: None,
         }
     }
 
@@ -1342,6 +1365,7 @@ impl Core {
         self.desktop.set_last_workspace(tenant);
         self.current = Some(tenant.into());
         self.unavailable = None;
+        self.fetch_locale();
         if self.spaces.contains_key(tenant) {
             return;
         }
@@ -1363,7 +1387,10 @@ impl Core {
             Some(path) => Store::open(path).map_err(|e| message(&e.into()))?,
             None => Store::memory(),
         };
-        let local = Local::new(self.config.access_group.as_deref(), &format!("unlock your vaults in {name}"));
+        let local = Local::new(
+            self.config.access_group.as_deref(),
+            &render("touchIdUnlockReason", "unlock your vaults in {workspace}", &[("workspace", name)]),
+        );
         let vaults = Vaults::new(scope.clone(), Arc::clone(&backend), store, Device::new(local));
         vaults.device.check_sign_in(&scope, self.binding(tenant).as_deref()).map_err(crypto_message)?;
         let state = match backend.get_profile() {
@@ -1431,6 +1458,11 @@ impl Core {
                 self.recheck(false);
             }
             Input::SignedIn(Ok(())) => self.signed_in(),
+            Input::Locale(tenant, locale) => {
+                if self.current.as_deref() == Some(tenant.as_str()) {
+                    self.locale = locale;
+                }
+            }
             Input::SignedIn(Err(e)) => {
                 self.phase = Phase::SignedOut;
                 self.say(e);
@@ -1611,7 +1643,7 @@ impl Core {
             }
             Recover::RestoreDeleted(vault, item) => match self.space().map(|space| space.restore_deleted(&vault, &item)) {
                 Some(Ok(title)) => {
-                    self.say(format!("Restored {title}."));
+                    self.say(msg_with("restoredItem", &[("title", &title)]));
                     self.offer_current();
                 }
                 Some(Err(e)) => self.say(e),
@@ -1629,7 +1661,7 @@ impl Core {
             }
             Recover::RestoreVersion(version) => match self.space().map(|space| space.restore_version(version)) {
                 Some(Ok(())) => {
-                    self.say("Restored the earlier version. It is now the current one.".into());
+                    self.say(msg("restoredVersion"));
                     self.offer_current();
                 }
                 Some(Err(e)) => self.say(e),
@@ -1685,7 +1717,7 @@ impl Core {
     fn save_unsynced(&mut self, id: &str, vault: &str) {
         match self.space().map(|space| space.save_unsynced(id, vault)) {
             Some(Ok(())) => {
-                self.say("Saved the passkey.".into());
+                self.say(msg("passkeySaved"));
                 self.offer_current();
             }
             Some(Err(e)) => self.say(e),
@@ -1842,7 +1874,7 @@ impl Core {
         self.phase = Phase::SigningIn;
         let (desktop, inbox) = (Arc::clone(&self.desktop), self.inbox.clone());
         let _ = std::thread::Builder::new().name("vault-sign-in".into()).spawn(move || {
-            let _ = inbox.send(Input::SignedIn(desktop.sign_in().map_err(|e| e.to_string())));
+            let _ = inbox.send(Input::SignedIn(desktop.sign_in().map_err(|e| sign_in_code(&e))));
         });
     }
 
@@ -1864,7 +1896,18 @@ impl Core {
         self.quick_selected = None;
         self.current = None;
         self.unavailable = None;
+        self.locale = None;
         self.phase = Phase::SignedOut;
+    }
+
+    fn fetch_locale(&self) {
+        let Some(tenant) = self.current.clone() else { return };
+        let (desktop, inbox) = (Arc::clone(&self.desktop), self.inbox.clone());
+        let _ = std::thread::Builder::new().name("vault-locale".into()).spawn(move || {
+            if let Some(locale) = account_locale(&desktop, &tenant) {
+                let _ = inbox.send(Input::Locale(tenant, locale));
+            }
+        });
     }
 
     fn wake(&mut self) {
@@ -1872,6 +1915,7 @@ impl Core {
         match (self.phase, self.desktop.signed_in()) {
             (Phase::Ready, false) => self.forget_all(),
             (Phase::SignedOut, true) => self.signed_in(),
+            (Phase::Ready, true) => self.fetch_locale(),
             _ => {}
         }
     }
@@ -1931,7 +1975,7 @@ impl Core {
         self.recheck(false);
         match synced {
             Ok(()) => self.offer_identities(tenant),
-            Err(e) => self.say(format!("{e} Showing the copy on this Mac.")),
+            Err(e) => self.say(msg_with("syncFailedLocalCopy", &[("reason", &e)])),
         }
     }
 
@@ -1959,6 +2003,7 @@ impl Core {
                 Vec::new()
             },
             current: self.current.clone(),
+            locale: self.locale.clone().filter(|_| ready),
         }
     }
 

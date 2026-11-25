@@ -3,6 +3,7 @@ use crate::crypto::{Ciphertext, Error, ItemContext, VaultKey};
 use crate::device::DeviceStore;
 use crate::item::{Contents, parse_json, read_contents};
 use crate::session::Session;
+use crate::text::msg;
 use crate::vaults::{Entry, VaultError, Vaults, editable};
 
 #[derive(Clone, PartialEq)]
@@ -38,7 +39,7 @@ fn peek(key: &VaultKey, payload: &str, context: &ItemContext) -> Option<Peek> {
     Some(match read_contents(&plain) {
         Some(contents) => Peek { title: contents.title.clone(), contents: Some(contents) },
         None => Peek {
-            title: parse_json(&plain).and_then(|v| v.get("title")?.as_str().map(String::from)).unwrap_or_else(|| "Unsupported item".into()),
+            title: parse_json(&plain).and_then(|v| v.get("title")?.as_str().map(String::from)).unwrap_or_else(|| msg("unsupportedItem")),
             contents: None,
         },
     })
@@ -95,7 +96,7 @@ impl<S: DeviceStore> Vaults<S> {
             return Err(VaultError::ReadOnly);
         }
         if removed.vault != vault || removed.key_version != held.key_version || removed.version < 2 {
-            return Err(VaultError::Refused("This item was deleted before the vault key was rotated, so it can't be restored".into()));
+            return Err(VaultError::Refused(msg("deletedBeforeRotation")));
         }
         let from = context(&held, &removed.key_id, held.key_version, removed.version - 1);
         let to = context(&held, &removed.key_id, held.key_version, removed.version + 2);

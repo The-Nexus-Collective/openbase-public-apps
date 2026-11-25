@@ -76,13 +76,13 @@ fn takes_the_issuer_from_the_label_or_leaves_it_empty() {
 #[test]
 fn explains_why_an_otpauth_link_cannot_be_used() {
     for (value, problem) in [
-        ("https://example.com/?secret=X".to_string(), "not a one-time password link"),
-        (format!("otpauth://hotp/x?secret={SHA1}&counter=1"), "HOTP"),
-        ("otpauth://totp/x".into(), "no secret"),
-        ("otpauth://totp/x?secret=not-base32!".into(), "Base32"),
+        ("https://example.com/?secret=X".to_string(), "otpNotLink"),
+        (format!("otpauth://hotp/x?secret={SHA1}&counter=1"), "otpHotp"),
+        ("otpauth://totp/x".into(), "otpNoSecret"),
+        ("otpauth://totp/x?secret=not-base32!".into(), "otpBadBase32"),
         (format!("otpauth://totp/x?secret={SHA1}&algorithm=MD5"), "MD5"),
-        (format!("otpauth://totp/x?secret={SHA1}&digits=12"), "6 to 8 digits"),
-        (format!("otpauth://totp/x?secret={SHA1}&period=0"), "1 to 300 seconds"),
+        (format!("otpauth://totp/x?secret={SHA1}&digits=12"), "otpDigits"),
+        (format!("otpauth://totp/x?secret={SHA1}&period=0"), "otpPeriod"),
     ] {
         let error = link(&value).err().unwrap();
         assert!(error.contains(problem), "{value}: {error}");

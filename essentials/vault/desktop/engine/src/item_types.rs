@@ -8,6 +8,7 @@ use crate::bridge::{CategoryRow, ItemTypeView, TemplateFieldView};
 use crate::core::blank;
 use crate::field_kinds::{card_brand, card_digits};
 use crate::item::{Contents, Field, Kind, Section};
+use crate::text;
 
 pub(crate) const LOGIN: &str = "Login";
 pub(crate) const SECURE_NOTE: &str = "Secure Note";
@@ -20,6 +21,8 @@ struct Icons {
 #[derive(Deserialize, Clone)]
 pub(crate) struct TemplateField {
     pub id: String,
+    #[serde(default)]
+    pub key: Option<String>,
     pub label: String,
     #[serde(default)]
     pub kind: String,
@@ -31,6 +34,8 @@ pub(crate) struct TemplateField {
 
 #[derive(Deserialize)]
 pub(crate) struct TemplateSection {
+    #[serde(default)]
+    pub name: String,
     pub title: String,
     pub fields: Vec<TemplateField>,
 }
@@ -83,8 +88,37 @@ pub(crate) fn category(contents: &Contents) -> &str {
     }
 }
 
+fn capital(text: &str) -> String {
+    let mut out = String::new();
+    let mut upper = true;
+    for c in text.chars() {
+        if c == '_' {
+            upper = true;
+        } else if upper {
+            out.extend(c.to_uppercase());
+            upper = false;
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn type_label(t: &ItemType) -> String {
+    let key: String = t.name.chars().filter(char::is_ascii_alphabetic).collect();
+    text::label(&format!("type{key}")).unwrap_or_else(|| t.label.clone())
+}
+
+fn field_label(f: &TemplateField) -> String {
+    text::label(&format!("field{}", capital(f.key.as_deref().unwrap_or(&f.id)))).unwrap_or_else(|| f.label.clone())
+}
+
+fn section_title(s: &TemplateSection) -> String {
+    if s.name.is_empty() { s.title.clone() } else { text::label(&format!("section{}", capital(&s.name))).unwrap_or_else(|| s.title.clone()) }
+}
+
 pub(crate) fn label(name: &str) -> String {
-    find(name).map_or_else(|| name.to_string(), |t| t.label.clone())
+    find(name).map_or_else(|| name.to_string(), type_label)
 }
 
 pub(crate) fn symbol(name: &str) -> String {
@@ -107,7 +141,7 @@ pub(crate) fn creatable() -> Vec<ItemTypeView> {
         .types
         .iter()
         .filter(|t| t.creatable)
-        .map(|t| ItemTypeView { name: t.name.clone(), label: t.label.clone(), symbol: t.symbol.clone() })
+        .map(|t| ItemTypeView { name: t.name.clone(), label: type_label(t), symbol: t.symbol.clone() })
         .collect()
 }
 
@@ -124,7 +158,7 @@ pub(crate) fn has_template(item_type: &str) -> bool {
 }
 
 pub(crate) fn template_field_view(item_type: &str, id: &str) -> Option<TemplateFieldView> {
-    template_field(item_type, id).map(|f| TemplateFieldView { label: f.label.clone(), kind: f.kind.clone(), options: f.options.clone() })
+    template_field(item_type, id).map(|f| TemplateFieldView { label: field_label(f), kind: f.kind.clone(), options: f.options.clone() })
 }
 
 pub(crate) fn card_type_name(value: &str) -> String {
@@ -145,7 +179,7 @@ fn new_field(field: &TemplateField) -> Field {
         extra.insert("kind".into(), Value::String(field.kind.clone()));
     }
     extra.insert("id".into(), Value::String(field.id.clone()));
-    Field { label: field.label.clone(), value: String::new(), concealed: field.concealed || conceals(&field.kind), extra }
+    Field { label: field_label(field), value: String::new(), concealed: field.concealed || conceals(&field.kind), extra }
 }
 
 pub(crate) fn template(name: &str) -> Option<Contents> {
@@ -155,7 +189,7 @@ pub(crate) fn template(name: &str) -> Option<Contents> {
     let sections = found
         .sections
         .iter()
-        .map(|s| Section { title: s.title.clone(), fields: s.fields.iter().map(new_field).collect(), extra: Map::new() })
+        .map(|s| Section { title: section_title(s), fields: s.fields.iter().map(new_field).collect(), extra: Map::new() })
         .collect();
     Some(Contents { kind, item_type, sections, ..blank() })
 }

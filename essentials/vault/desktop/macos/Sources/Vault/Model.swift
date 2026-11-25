@@ -3,6 +3,7 @@ import LocalAuthentication
 import Observation
 import Security
 import SwiftUI
+import VaultText
 
 @Observable
 @MainActor
@@ -70,6 +71,7 @@ final class AppModel {
         quickAccess = QuickAccess(model: self)
         applyShortcut()
         Self.shared = self
+        AppLanguage.apply(account)
     }
 
     private static func makeEngine() -> Engine {
@@ -88,13 +90,14 @@ final class AppModel {
 
     func fillPasswordsChanged(_ on: Bool) {
         if on {
-            say("Vault suggests your logins in Safari and apps after you next unlock.")
+            say(tr("notice.autoFillOn"))
         } else {
             identities.clear()
         }
     }
 
     private func accountChanged() {
+        AppLanguage.apply(account)
         switch account.phase {
         case .signedOut:
             if workspaceIds != nil { icons.clear() }
@@ -118,7 +121,7 @@ final class AppModel {
 
     func clearIconCache() {
         icons.clear()
-        say("Vault removed the website icons it saved.")
+        say(tr("notice.iconsCleared"))
     }
 
     func toggleQuickAccess() {
@@ -133,7 +136,7 @@ final class AppModel {
 
     private func applyShortcut() {
         shortcutProblem = quickAccess?.register(shortcut) == false
-            ? "macOS refused \(shortcut.display), so Quick Access has no shortcut. Another app may use it; choose a different one."
+            ? tr("notice.shortcutRefused", ["shortcut": shortcut.display])
             : nil
     }
 
@@ -143,9 +146,9 @@ final class AppModel {
         do {
             pendingLink = (url.absoluteString, try parseOtpauth(url: url.absoluteString))
             prefillPending()
-            if pendingLink != nil { say("Unlock Vault to add the one-time code for \(pendingLink?.link.issuer ?? "this account").") }
+            if pendingLink != nil { say(tr("notice.unlockForCode", ["account": pendingLink?.link.issuer ?? tr("notice.thisAccount")])) }
         } catch let error as OtpAuthError {
-            say(error.message)
+            say(shown(error.message))
         } catch {
             say(error.localizedDescription)
         }
@@ -155,7 +158,7 @@ final class AppModel {
         guard let pending = pendingLink, account.phase == .ready, screen.state == .unlocked, screen.editor == nil else { return }
         pendingLink = nil
         guard let vault = screen.addsTo ?? screen.vaults.first(where: \.editable)?.id else {
-            say("None of your vaults in \(workspaceName) lets you add items.")
+            say(tr("notice.noWritableVault", ["workspace": workspaceName]))
             return
         }
         if screen.scope == nil, vault != screen.selected { engine.selectVault(id: vault) }
@@ -261,7 +264,7 @@ final class AppModel {
         let history = engine.history()
         if self.history != history { self.history = history }
         trace()
-        if let text = engine.takeNotice() { say(text) }
+        if let text = engine.takeNotice() { say(shown(text)) }
         let sets = engine.takeIdentities()
         if !sets.isEmpty { identities.received(sets) }
         prefillPending()
@@ -271,7 +274,7 @@ final class AppModel {
         let seconds = Preferences.clipboardSeconds
         Clipboard.write(text, clearAfter: seconds)
         if quickAccess?.copied(seconds: seconds) == true { return }
-        say(seconds > 0 ? "Copied. Vault clears the clipboard in \(Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide)))." : "Copied.")
+        say(seconds > 0 ? tr("notice.copiedClears", ["time": Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide).locale(Language.shared.locale))]) : tr("notice.copied"))
     }
 
     func say(_ text: String) {

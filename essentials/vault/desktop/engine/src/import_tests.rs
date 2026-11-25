@@ -4,7 +4,7 @@ use std::sync::Arc;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::crypto::{Ciphertext, GrantContext, Identity, ItemContext};
 use crate::device::{Device, Scope};
@@ -42,6 +42,21 @@ fn archive() -> Vec<u8> {
     URL_SAFE_NO_PAD.decode(vectors().archive).unwrap()
 }
 
+fn web_reason(reason: &str) -> String {
+    let Some(message) = reason.strip_prefix(crate::text::MARK).and_then(|m| serde_json::from_str::<Value>(m).ok()) else { return reason.into() };
+    let template = match message["k"].as_str().unwrap_or_default() {
+        "skipAttachment" => "attachment \"{label}\" not imported",
+        "skipPasskey" => "passkey \"{label}\" not imported",
+        "skipField" => "field \"{label}\" ({kind}) not imported",
+        "skipTooLarge" => "too large (over 7 KiB)",
+        "skipArchived" => "archived",
+        "skipDocument" => "document",
+        other => other,
+    };
+    let args = message["a"].as_object().cloned().unwrap_or_else(Map::new);
+    args.iter().fold(template.to_string(), |text, (name, value)| text.replace(&format!("{{{name}}}"), value.as_str().unwrap_or_default()))
+}
+
 fn as_json(vaults: &[ParsedVault]) -> Value {
     Value::Array(
         vaults
@@ -52,7 +67,7 @@ fn as_json(vaults: &[ParsedVault]) -> Value {
                     "shared": v.shared,
                     "personal": v.personal,
                     "items": v.items.iter().map(|i| json!({ "source": i.source, "content": serde_json::to_value(&i.contents).unwrap() })).collect::<Vec<_>>(),
-                    "skipped": v.skipped.iter().map(|s| json!({ "title": s.title, "reason": s.reason })).collect::<Vec<_>>(),
+                    "skipped": v.skipped.iter().map(|s| json!({ "title": s.title, "reason": web_reason(&s.reason) })).collect::<Vec<_>>(),
                 })
             })
             .collect(),
@@ -115,7 +130,7 @@ fn refuses_what_is_not_a_1pux_export_and_never_panics_on_a_cut_file() {
     let mut corrupt = stored(b"export.data", data, None);
     corrupt[60] ^= 1;
     assert_eq!(parse_onepux(&corrupt, false).err(), Some(ImportError::NotAnExport));
-    assert_eq!(ImportError::TooLarge.to_string(), "This export unpacks to more than 256 MB, which is too large to import here.");
+    assert_eq!(ImportError::TooLarge.to_string(), crate::text::msg("exportTooLarge"));
     let real = archive();
     for cut in (0..real.len()).step_by(7) {
         let _ = parse_onepux(&real[..cut], true);

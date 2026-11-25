@@ -1,5 +1,6 @@
 use std::fmt;
 
+use crate::text::msg;
 use argon2::{Algorithm, Argon2, Params, Version};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -48,22 +49,22 @@ pub enum Error {
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Error::Crypto => "Unable to unlock or authenticate encrypted data",
-            Error::Random => "Secure random generation is unavailable",
-            Error::InvalidIdentifier => "Invalid identifier",
-            Error::InvalidVersion => "Invalid version",
-            Error::InvalidPasswordLength => "Invalid master password length",
-            Error::PasswordTooShort => "Use a master password of at least 14 UTF-8 bytes",
-            Error::InvalidRecipientKey => "Invalid recipient key",
-            Error::ItemTooLarge => "Item is too large",
-            Error::TextTooLarge => "An item can contain up to 7 KiB of text",
-            Error::Locked => "Vault is locked",
-            Error::Inconsistent => "Vault key metadata is inconsistent",
-            Error::InvalidSession => "Invalid session",
-            Error::NeedsPassword => "Unlock with your master password",
-            Error::ProfileMismatch => "The server returned a different Vault profile than the one this Mac unlocked",
-            Error::Keychain(_) => "The keychain refused the request",
+        f.write_str(&match self {
+            Error::Crypto => msg("cryptoFailed"),
+            Error::Random => msg("randomUnavailable"),
+            Error::InvalidIdentifier => msg("invalidIdentifier"),
+            Error::InvalidVersion => msg("invalidVersion"),
+            Error::InvalidPasswordLength => msg("invalidPasswordLength"),
+            Error::PasswordTooShort => msg("passwordTooShort"),
+            Error::InvalidRecipientKey => msg("invalidRecipientKey"),
+            Error::ItemTooLarge => msg("itemTooLarge"),
+            Error::TextTooLarge => msg("textTooLarge"),
+            Error::Locked => msg("vaultLocked"),
+            Error::Inconsistent => msg("keyMetadataInconsistent"),
+            Error::InvalidSession => msg("invalidSession"),
+            Error::NeedsPassword => msg("unlockWithMasterPassword"),
+            Error::ProfileMismatch => msg("profileMismatch"),
+            Error::Keychain(_) => msg("keychainRefused"),
         })
     }
 }

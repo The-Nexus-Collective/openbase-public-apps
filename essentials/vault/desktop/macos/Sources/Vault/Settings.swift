@@ -2,6 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import ServiceManagement
 import SwiftUI
+import VaultText
 
 enum Preferences {
     static let autoLock = "autoLockSeconds"
@@ -12,13 +13,15 @@ enum Preferences {
     static let autoFillHint = "autoFillHintShown"
     static let websiteIcons = "showWebsiteIcons"
 
-    static let autoLockChoices: [(Int, String)] = [
-        (60, "1 minute"), (5 * 60, "5 minutes"), (10 * 60, "10 minutes"),
-        (30 * 60, "30 minutes"), (60 * 60, "1 hour"), (4 * 60 * 60, "4 hours"),
-    ]
-    static let clipboardChoices: [(Int, String)] = [
-        (30, "30 seconds"), (90, "90 seconds"), (3 * 60, "3 minutes"), (0, "Never"),
-    ]
+    static let autoLockOptions: [Int] = [60, 5 * 60, 10 * 60, 30 * 60, 60 * 60, 4 * 60 * 60]
+    static let clipboardOptions: [Int] = [30, 90, 3 * 60, 0]
+
+    static func label(seconds: Int) -> String {
+        if seconds == 0 { return tr("settings.never") }
+        if seconds % 3600 == 0 { return tr("settings.hours", count: seconds / 3600) }
+        if seconds % 60 == 0 { return tr("settings.minutes", count: seconds / 60) }
+        return tr("settings.seconds", count: seconds)
+    }
 
     static func register() {
         UserDefaults.standard.register(defaults: [autoLock: 5 * 60, lockOnSleep: true, clipboard: 90, fillPasswords: true, websiteIcons: true])
@@ -26,7 +29,7 @@ enum Preferences {
 
     static var autoLockSeconds: Int {
         let value = UserDefaults.standard.integer(forKey: autoLock)
-        return autoLockChoices.contains { $0.0 == value } ? value : 5 * 60
+        return autoLockOptions.contains(value) ? value : 5 * 60
     }
 
     static var clipboardSeconds: Int { UserDefaults.standard.integer(forKey: clipboard) }
@@ -63,7 +66,7 @@ struct Shortcut: Codable, Equatable {
         if modifiers & UInt32(optionKey) != 0 { text += "⌥" }
         if modifiers & UInt32(shiftKey) != 0 { text += "⇧" }
         if modifiers & UInt32(cmdKey) != 0 { text += "⌘" }
-        return text + key
+        return text + (keyCode == UInt32(kVK_Space) ? tr("shortcut.space") : key)
     }
 
     var equivalent: KeyEquivalent? {
@@ -120,42 +123,42 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Security") {
-                Picker("Lock after the Mac is idle for", selection: $autoLock) {
-                    ForEach(Preferences.autoLockChoices, id: \.0) { Text($0.1).tag($0.0) }
+            Section(tr("settings.security")) {
+                Picker(tr("settings.lockAfterIdle"), selection: $autoLock) {
+                    ForEach(Preferences.autoLockOptions, id: \.self) { Text(Preferences.label(seconds: $0)).tag($0) }
                 }
-                Toggle("Lock when the Mac sleeps or the screen locks", isOn: $lockOnSleep)
-                Picker("Clear the clipboard after copying", selection: $clipboard) {
-                    ForEach(Preferences.clipboardChoices, id: \.0) { Text($0.1).tag($0.0) }
+                Toggle(tr("settings.lockOnSleep"), isOn: $lockOnSleep)
+                Picker(tr("settings.clearClipboard"), selection: $clipboard) {
+                    ForEach(Preferences.clipboardOptions, id: \.self) { Text(Preferences.label(seconds: $0)).tag($0) }
                 }
                 touchId
             }
             if AutoFillSetup.available {
-                Section("AutoFill") {
+                Section(tr("settings.autoFill")) {
                     Toggle(isOn: $fillPasswords) {
-                        Text("Fill passwords in Safari and apps")
-                        Text("macOS learns the websites and usernames of your logins, never their passwords or codes.")
+                        Text(tr("settings.fillPasswords"))
+                        Text(tr("settings.fillPasswordsDetail"))
                     }
-                    Button("Open AutoFill Settings…") { AutoFillSetup.openSettings() }
+                    Button(tr("settings.openAutoFill")) { AutoFillSetup.openSettings() }
                 }
             }
-            Section("Website Icons") {
+            Section(tr("settings.websiteIcons")) {
                 Toggle(isOn: $websiteIcons) {
-                    Text("Show website icons")
-                    Text("Vault downloads each login's icon directly from its website.")
+                    Text(tr("settings.showWebsiteIcons"))
+                    Text(tr("settings.websiteIconsDetail"))
                 }
-                Button("Clear Icon Cache") { model.clearIconCache() }
+                Button(tr("settings.clearIconCache")) { model.clearIconCache() }
             }
-            Section("General") {
-                Toggle("Open Vault when you log in", isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+            Section(tr("settings.general")) {
+                Toggle(tr("settings.openAtLogin"), isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
                 if let loginProblem {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(loginProblem).font(.callout).foregroundStyle(.secondary)
-                        Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() }
+                        Button(tr("settings.openLoginItems")) { SMAppService.openSystemSettingsLoginItems() }
                             .buttonStyle(.link)
                     }
                 }
-                LabeledContent("Quick Access shortcut") {
+                LabeledContent(tr("settings.quickAccessShortcut")) {
                     ShortcutRecorder(shortcut: model.shortcut) { model.setShortcut($0) }
                 }
                 if let problem = model.shortcutProblem {
@@ -178,9 +181,9 @@ struct SettingsView: View {
                 get: { model.screen.quickUnlock },
                 set: { model.engine.setQuickUnlock(enabled: $0) }
             )) {
-                Text("Unlock \(model.workspaceName) with Touch ID")
+                Text(tr("settings.touchIdWorkspace", ["workspace": model.workspaceName]))
                 if !model.screen.quickUnlock && model.screen.state != .unlocked {
-                    Text("Unlock this workspace first to turn on Touch ID.")
+                    Text(tr("settings.touchIdUnlockFirst"))
                 }
             }
             .disabled(!model.screen.quickUnlock && model.screen.state != .unlocked)
@@ -193,8 +196,8 @@ struct SettingsView: View {
             loginProblem = nil
         } catch {
             loginProblem = enabled
-                ? "macOS did not let Vault open at login: \(error.localizedDescription)"
-                : "macOS did not remove Vault from login items: \(error.localizedDescription)"
+                ? tr("settings.loginAddFailed", ["reason": error.localizedDescription])
+                : tr("settings.loginRemoveFailed", ["reason": error.localizedDescription])
         }
         refreshLaunchAtLogin()
     }
@@ -203,7 +206,7 @@ struct SettingsView: View {
         let status = SMAppService.mainApp.status
         launchAtLogin = status == .enabled || status == .requiresApproval
         if status == .requiresApproval {
-            loginProblem = "Allow Vault in System Settings › General › Login Items to finish."
+            loginProblem = tr("settings.loginNeedsApproval")
         }
     }
 }
@@ -219,12 +222,12 @@ struct ShortcutRecorder: View {
             Button {
                 recording ? stop() : start()
             } label: {
-                Text(recording ? "Type a shortcut…" : shortcut.display)
+                Text(recording ? tr("settings.typeShortcut") : shortcut.display)
                     .frame(minWidth: 120)
             }
-            .toolTip(recording ? "Press keys with ⌘, ⌥ or ⌃. Esc cancels." : "Click to record a new shortcut")
+            .toolTip(recording ? tr("settings.shortcutHelp") : tr("settings.recordShortcut"))
             if shortcut != .standard && !recording {
-                Button("Reset") { change(.standard) }
+                Button(tr("settings.reset")) { change(.standard) }
                     .buttonStyle(.link)
             }
         }

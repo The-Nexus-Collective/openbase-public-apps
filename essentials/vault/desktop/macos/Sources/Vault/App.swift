@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import VaultText
 
 @main
 struct VaultApp: App {
@@ -16,74 +17,74 @@ struct VaultApp: App {
         .defaultSize(width: 1100, height: 700)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Menu("New Item") {
+                Menu(tr("menu.newItem")) {
                     NewItemMenu(engine: model.engine, shortcut: true)
                 }
                 .disabled(model.screen.state != .unlocked || !model.canAddItem)
-                Button("New Vault …") { model.creatingVault = true }
+                Button(tr("menu.newVault")) { model.creatingVault = true }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                     .disabled(model.screen.state != .unlocked)
-                Button("Import from 1Password …") { model.importShown = true }
+                Button(tr("menu.import")) { model.importShown = true }
                     .disabled(model.screen.state != .unlocked)
-                Button("Lock") { model.engine.lock() }
+                Button(tr("lock")) { model.engine.lock() }
                     .keyboardShortcut("l", modifiers: [.command, .shift])
                     .disabled(model.screen.state != .unlocked)
                 Divider()
-                Button("Password Generator…") { model.showGenerator() }
+                Button(tr("menu.generator")) { model.showGenerator() }
                     .keyboardShortcut("g", modifiers: [.command, .option])
             }
-            CommandMenu("Item") {
+            CommandMenu(tr("menu.item")) {
                 let item = model.screen.state == .unlocked ? model.screen.item : nil
-                Button("Copy Username") { model.copy(.username) }
+                Button(tr("menu.copyUsername")) { model.copy(.username) }
                     .keyboardShortcut("c", modifiers: .command)
                     .disabled(item?.username == nil)
-                Button("Copy Password") { model.copy(.password) }
+                Button(tr("menu.copyPassword")) { model.copy(.password) }
                     .keyboardShortcut("c", modifiers: [.command, .shift])
                     .disabled(item?.hasPassword != true)
-                Button("Copy One-Time Code") { model.copy(.totp) }
+                Button(tr("menu.copyCode")) { model.copy(.totp) }
                     .keyboardShortcut("c", modifiers: [.command, .option])
                     .disabled(item?.oneTime == nil)
                 Divider()
-                Button("Reveal or Conceal Secure Fields") { model.toggleSecrets() }
+                Button(tr("menu.reveal")) { model.toggleSecrets() }
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(item?.hasSecrets != true)
-                Button("Show Password in Large Type") { model.largeType() }
+                Button(tr("menu.largeType")) { model.largeType() }
                     .disabled(item?.hasPassword != true)
                 if let item {
                     ItemCopyMenu(model: model, vault: item.vault, item: item.id, title: item.title, shortcut: true)
                 }
             }
             CommandGroup(replacing: .pasteboard) {
-                Button("Cut") { NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil) }
+                Button(tr("menu.cut")) { NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil) }
                     .keyboardShortcut("x", modifiers: .command)
-                Button("Copy") { model.copyShortcut(in: NSApp.keyWindow) }
+                Button(tr("copy")) { model.copyShortcut(in: NSApp.keyWindow) }
                     .keyboardShortcut("c", modifiers: .command)
-                Button("Paste") { NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil) }
+                Button(tr("menu.paste")) { NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil) }
                     .keyboardShortcut("v", modifiers: .command)
-                Button("Select All") { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
+                Button(tr("menu.selectAll")) { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
                     .keyboardShortcut("a", modifiers: .command)
             }
             CommandGroup(before: .sidebar) {
                 let unlocked = model.screen.state == .unlocked
-                Button("All Items") { model.selectSidebar(ItemScope.all.sidebarTag) }
+                Button(tr("menu.allItems")) { model.selectSidebar(ItemScope.all.sidebarTag) }
                     .keyboardShortcut("1", modifiers: .command)
                     .disabled(!unlocked)
                 ForEach(Array(model.screen.vaults.prefix(8).enumerated()), id: \.element.id) { index, vault in
-                    Button(vault.name) { model.selectSidebar(vault.id) }
+                    Button(shown(vault.name)) { model.selectSidebar(vault.id) }
                         .keyboardShortcut(KeyEquivalent(Character(String(index + 2))), modifiers: .command)
                         .disabled(!unlocked)
                 }
                 Divider()
-                Button("Keyboard Shortcuts") { model.showShortcuts() }
+                Button(tr("menu.keyboardShortcuts")) { model.showShortcuts() }
                     .keyboardShortcut("/", modifiers: .command)
                 Divider()
             }
             CommandGroup(replacing: .help) {
-                Button("Show Log in Finder") { Log.reveal() }
+                Button(tr("menu.showLog")) { Log.reveal() }
             }
             CommandGroup(after: .appInfo) {
                 if model.account.phase == .ready {
-                    Button("Sign out") { model.engine.signOut() }
+                    Button(tr("account.signOut")) { model.engine.signOut() }
                 }
             }
         }
@@ -103,25 +104,25 @@ struct MenuBarMenu: View {
 
     var body: some View {
         if let key = model.shortcut.equivalent, model.shortcutProblem == nil {
-            Button("Quick Access") { model.toggleQuickAccess() }
+            Button(tr("menu.quickAccess")) { model.toggleQuickAccess() }
                 .keyboardShortcut(key, modifiers: model.shortcut.eventModifiers)
         } else {
-            Button("Quick Access") { model.toggleQuickAccess() }
+            Button(tr("menu.quickAccess")) { model.toggleQuickAccess() }
         }
-        Button("Open Vault") {
+        Button(tr("menu.openVault")) {
             model.openMain = openWindow
             model.showMain()
         }
-        Button("Password Generator…") { model.showGenerator() }
+        Button(tr("menu.generator")) { model.showGenerator() }
         if model.screen.state == .unlocked {
-            Button("Lock") { model.engine.lock() }
+            Button(tr("lock")) { model.engine.lock() }
         }
-        Button("Settings…") {
+        Button(tr("menu.settings")) {
             NSApp.activate(ignoringOtherApps: true)
             openSettings()
         }
         Divider()
-        Button("Quit Vault") { NSApp.terminate(nil) }
+        Button(tr("menu.quit")) { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
 }
@@ -213,21 +214,21 @@ struct SignInPane: View {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
                 .frame(width: 96, height: 96)
-            Text("Welcome to Vault")
+            Text(tr("signIn.welcome"))
                 .font(.largeTitle.weight(.semibold))
-            Text("Your workspace's passwords and secrets, decrypted only on this Mac.")
+            Text(tr("signIn.detail"))
                 .foregroundStyle(.secondary)
             if model.account.phase == .signingIn {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text("Sign in in the browser …").foregroundStyle(.secondary)
+                    Text(tr("signIn.waiting")).foregroundStyle(.secondary)
                 }
                 .frame(height: 36)
             } else {
                 Button {
                     model.engine.signIn()
                 } label: {
-                    Text("Sign in with OpenBase.one").frame(minWidth: 220)
+                    Text(tr("signIn.button")).frame(minWidth: 220)
                 }
                 .controlSize(.large)
                 .buttonStyle(.borderedProminent)

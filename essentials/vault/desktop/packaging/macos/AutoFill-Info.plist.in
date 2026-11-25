@@ -4,6 +4,13 @@
 <dict>
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
+  <key>CFBundleLocalizations</key>
+  <array>
+    <string>en</string>
+    <string>de</string>
+    <string>pl</string>
+    <string>nb</string>
+  </array>
   <key>CFBundleDisplayName</key>
   <string>@NAME@</string>
   <key>CFBundleName</key>

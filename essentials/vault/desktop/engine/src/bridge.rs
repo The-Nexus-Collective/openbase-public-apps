@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -11,7 +12,7 @@ use crate::generator::{self, Recipe};
 use crate::importer::ImportAct;
 use crate::sealing::{VAULT_COLORS, VAULT_ICONS};
 use crate::watchtower::WatchtowerView;
-use crate::{field_kinds, icons, item_types, strength, totp};
+use crate::{field_kinds, icons, item_types, strength, text, totp};
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Config {
@@ -40,6 +41,7 @@ pub struct AccountView {
     pub person: Option<String>,
     pub workspaces: Vec<WorkspaceView>,
     pub current: Option<String>,
+    pub locale: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -854,6 +856,11 @@ impl Engine {
     pub fn walkthrough_passkey(&self) {
         self.send(Command::WalkthroughPasskey);
     }
+}
+
+#[uniffi::export]
+pub fn set_labels(labels: HashMap<String, String>) {
+    text::set_labels(labels);
 }
 
 #[uniffi::export]

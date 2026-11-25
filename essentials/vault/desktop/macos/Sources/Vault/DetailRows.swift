@@ -1,4 +1,5 @@
 import SwiftUI
+import VaultText
 
 struct DetailRow<Value: View, Actions: View>: View {
     let label: String
@@ -24,15 +25,15 @@ struct DetailRow<Value: View, Actions: View>: View {
                     .contentShape(Rectangle())
                     .onTapGesture(perform: copyValue)
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityHint("Copies \(label)")
+                    .accessibilityHint(tr("item.copiesLabel", ["label": label]))
                 ZStack(alignment: .trailing) {
                     HStack(spacing: 4) {
                         actions
-                        IconButton(symbol: "doc.on.doc", label: "Copy \(label)", action: copyValue)
+                        IconButton(symbol: "doc.on.doc", label: tr("item.copyLabel", ["label": label]), action: copyValue)
                     }
                     .opacity(hovering && !copied ? 1 : 0)
                     if copied {
-                        Text("Copied").font(.caption.weight(.semibold)).foregroundStyle(.green).transition(.opacity)
+                        Text(tr("item.copied")).font(.caption.weight(.semibold)).foregroundStyle(.green).transition(.opacity)
                     }
                 }
             }
@@ -74,7 +75,7 @@ struct CountdownRing: View {
         .frame(width: 15, height: 15)
         .animation(remaining >= period ? nil : .linear(duration: 1), value: remaining)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(remaining) seconds left")
+        .accessibilityLabel(tr("item.secondsLeft", count: Int(remaining)))
     }
 }
 
@@ -91,10 +92,10 @@ struct ItemDates: View {
 
     var body: some View {
         if let modified = Self.parse(modified) {
-            LabeledContent("Last modified", value: modified.formatted(date: .long, time: .shortened))
+            LabeledContent(tr("item.lastModified"), value: modified.formatted(Date.FormatStyle(date: .long, time: .shortened).locale(Language.shared.locale)))
         }
         if let created = Self.parse(created) {
-            LabeledContent("Created", value: created.formatted(date: .long, time: .shortened))
+            LabeledContent(tr("item.created"), value: created.formatted(Date.FormatStyle(date: .long, time: .shortened).locale(Language.shared.locale)))
         }
     }
 }
@@ -123,7 +124,7 @@ enum IsoDay {
 
     static func shown(_ value: String) -> String {
         guard let date = date(value) else { return value }
-        var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
+        var style = Date.FormatStyle(date: .abbreviated, time: .omitted).locale(Language.shared.locale)
         style.timeZone = .gmt
         return date.formatted(style)
     }

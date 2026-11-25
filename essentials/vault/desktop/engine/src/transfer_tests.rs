@@ -65,7 +65,7 @@ fn copy_to_another_vault_keeps_the_original() {
     let copy = vaults.copy_to(&mut session, &personal, &item, &work).unwrap();
     assert_eq!(world.server_item(&copy, &work_key)["title"], "Bank");
     assert_eq!(world.server_item(&item, &personal_key)["title"], "Bank");
-    assert_eq!(vaults.copy_to(&mut session, &personal, &item, &personal), Err(VaultError::Refused("The item is already in this vault".into())));
+    assert_eq!(vaults.copy_to(&mut session, &personal, &item, &personal), Err(VaultError::Refused(crate::text::msg("alreadyInVault"))));
 }
 
 #[test]
@@ -105,8 +105,8 @@ fn moving_refuses_a_view_only_or_rotating_vault_before_writing_anything() {
     vaults.confirm(&mut session, &team).unwrap();
     let before = world.fake.state().items.clone();
 
-    let view_only = VaultError::Refused("You can view Team but not change it".into());
-    let rotating = VaultError::Refused("Changes to Frozen are paused until its owner finishes the key rotation".into());
+    let view_only = VaultError::Refused(crate::text::msg_with("vaultViewOnlyNamed", &[("vault", "Team")]));
+    let rotating = VaultError::Refused(crate::text::msg_with("vaultRotatingNamed", &[("vault", "Frozen")]));
     assert_eq!(vaults.move_to(&mut session, &personal, &mine, &team), Err(view_only.clone()));
     assert_eq!(vaults.move_to(&mut session, &personal, &mine, &frozen), Err(rotating.clone()));
     assert_eq!(vaults.move_to(&mut session, &team, &shared, &personal), Err(view_only.clone()));

@@ -167,17 +167,16 @@ pub(crate) fn warning(kind: &str, value: &str) -> Option<&'static str> {
     }
 }
 
-pub(crate) fn message(code: &str) -> String {
-    match code {
-        "cardDigits" => "A card number has only digits. You can still save it.",
-        "cardCheck" => "This card number fails the check digit test. Check it; you can still save it.",
-        "cvv" => "A verification number has 3 or 4 digits. You can still save it.",
-        "pin" => "A PIN has only digits. You can still save it.",
-        "iban" => "This IBAN fails its check digit test. Check it; you can still save it.",
-        "date" => "Enter the date as YYYY-MM-DD. You can still save it.",
-        "email" => "This does not look like an email address. You can still save it.",
-        "phone" => "A phone number has digits, spaces and + ( ) - . / only. You can still save it.",
-        _ => "Enter the date as MM/YY. You can still save it.",
+pub(crate) fn message(kind: &str) -> String {
+    match kind {
+        "cardDigits" => crate::text::msg("warnCardDigits"),
+        "cardCheck" => crate::text::msg("warnCardCheck"),
+        "cvv" => crate::text::msg("warnCvv"),
+        "pin" => crate::text::msg("warnPin"),
+        "iban" => crate::text::msg("warnIban"),
+        "date" => crate::text::msg("warnDate"),
+        "email" => crate::text::msg("warnEmail"),
+        "phone" => crate::text::msg("warnPhone"),
+        _ => crate::text::msg("warnExpiry"),
     }
-    .into()
 }

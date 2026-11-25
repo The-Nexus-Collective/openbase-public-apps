@@ -1,15 +1,16 @@
 import AppKit
 import Carbon.HIToolbox
 import SwiftUI
+import VaultText
 
 enum GeneratorKind: String, Codable, CaseIterable {
     case random, memorable, pin
 
     var title: String {
         switch self {
-        case .random: return "Random"
-        case .memorable: return "Memorable"
-        case .pin: return "PIN"
+        case .random: return tr("generator.random")
+        case .memorable: return tr("generator.memorable")
+        case .pin: return tr("generator.pin")
         }
     }
 }
@@ -28,7 +29,9 @@ struct GeneratorOptions: Codable, Equatable {
     var pinLength = 6
 
     static let key = "generatorOptions"
-    static let separators: [(String, String)] = [("-", "Hyphens"), (" ", "Spaces"), (".", "Periods"), (",", "Commas"), ("_", "Underscores"), ("", "None")]
+    static var separators: [(String, String)] {
+        [("-", tr("generator.hyphens")), (" ", tr("generator.spaces")), (".", tr("generator.periods")), (",", tr("generator.commas")), ("_", tr("generator.underscores")), ("", tr("generator.none"))]
+    }
 
     static var saved: GeneratorOptions {
         guard let data = UserDefaults.standard.data(forKey: key), let options = try? JSONDecoder().decode(GeneratorOptions.self, from: data) else {
@@ -70,33 +73,33 @@ struct GeneratorForm: View {
                         .lineLimit(4)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                    IconButton(symbol: "arrow.clockwise", label: "Generate another") { generate() }
+                    IconButton(symbol: "arrow.clockwise", label: tr("generator.another")) { generate() }
                 }
                 StrengthMeter(password: password, pin: options.kind == .pin)
             }
             .padding(12)
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-            Picker("Type", selection: $options.kind) {
+            Picker(tr("generator.type"), selection: $options.kind) {
                 ForEach(GeneratorKind.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             switch options.kind {
             case .random:
-                IntSlider(label: "Characters", value: $options.length, range: 8...100)
-                Toggle("Letters", isOn: $options.letters).disabled(options.letters && !options.digits && !options.symbols)
-                Toggle("Numbers", isOn: $options.digits).disabled(options.digits && !options.letters && !options.symbols)
-                Toggle("Symbols", isOn: $options.symbols).disabled(options.symbols && !options.letters && !options.digits)
-                Toggle("Avoid ambiguous characters", isOn: $options.avoidAmbiguous)
+                IntSlider(label: tr("generator.characters"), value: $options.length, range: 8...100)
+                Toggle(tr("generator.letters"), isOn: $options.letters).disabled(options.letters && !options.digits && !options.symbols)
+                Toggle(tr("generator.numbers"), isOn: $options.digits).disabled(options.digits && !options.letters && !options.symbols)
+                Toggle(tr("generator.symbols"), isOn: $options.symbols).disabled(options.symbols && !options.letters && !options.digits)
+                Toggle(tr("generator.avoidAmbiguous"), isOn: $options.avoidAmbiguous)
             case .memorable:
-                IntSlider(label: "Words", value: $options.words, range: 3...10)
-                Picker("Separator", selection: $options.separator) {
+                IntSlider(label: tr("generator.words"), value: $options.words, range: 3...10)
+                Picker(tr("generator.separator"), selection: $options.separator) {
                     ForEach(GeneratorOptions.separators, id: \.0) { Text($0.1).tag($0.0) }
                 }
-                Toggle("Capitalize", isOn: $options.capitalize)
-                Toggle("Add a number", isOn: $options.digit)
+                Toggle(tr("generator.capitalize"), isOn: $options.capitalize)
+                Toggle(tr("generator.addNumber"), isOn: $options.digit)
             case .pin:
-                IntSlider(label: "Digits", value: $options.pinLength, range: 4...12)
+                IntSlider(label: tr("generator.digits"), value: $options.pinLength, range: 4...12)
             }
         }
         .toggleStyle(.checkbox)
@@ -126,7 +129,7 @@ struct IntSlider: View {
                 step: 1
             )
             .labelsHidden()
-            Text("\(value)").font(.body.monospacedDigit()).frame(minWidth: 28, alignment: .trailing)
+            Text(value.formatted(.number.locale(Language.shared.locale))).font(.body.monospacedDigit()).frame(minWidth: 28, alignment: .trailing)
         }
     }
 }
@@ -135,7 +138,9 @@ struct StrengthMeter: View {
     let password: String
     var pin = false
 
-    private static let levels: [(String, Color)] = [("Too short", .red), ("Weak", .red), ("Fair", .orange), ("Strong", .green)]
+    private static var levels: [(String, Color)] {
+        [(tr("generator.tooShort"), .red), (tr("generator.weak"), .red), (tr("generator.fair"), .orange), (tr("generator.strong"), .green)]
+    }
 
     var body: some View {
         let score = Int(pin ? pinStrength(pin: password) : passwordStrength(password: password)).clamped(0, 3)
@@ -150,7 +155,7 @@ struct StrengthMeter: View {
             Text(level.0).font(.caption.weight(.medium)).foregroundStyle(level.1)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Strength: \(level.0)")
+        .accessibilityLabel(tr("generator.strength", ["level": level.0]))
     }
 }
 
@@ -195,7 +200,7 @@ struct GeneratorPopover: View {
             GeneratorForm(password: $password)
             HStack {
                 Spacer()
-                Button("Use Password") { use(password) }
+                Button(tr("generator.usePassword")) { use(password) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(password.isEmpty)
             }
@@ -214,9 +219,9 @@ struct GeneratorWindowView: View {
         VStack(alignment: .leading, spacing: 16) {
             GeneratorForm(password: $password)
             HStack {
-                if copied { Text("Copied").font(.callout.weight(.medium)).foregroundStyle(.green).transition(.opacity) }
+                if copied { Text(tr("generator.copied")).font(.callout.weight(.medium)).foregroundStyle(.green).transition(.opacity) }
                 Spacer()
-                Button("Copy") { copy() }
+                Button(tr("copy")) { copy() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(password.isEmpty)
             }
@@ -255,7 +260,7 @@ final class GeneratorPanel {
 
     private func makePanel() -> QuickPanel {
         let panel = QuickPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 360), styleMask: [.titled, .closable], backing: .buffered, defer: true)
-        panel.title = "Password Generator"
+        panel.title = tr("generator.title")
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.fullScreenAuxiliary]

@@ -11,9 +11,10 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .systemLibrary(name: "vault_engineFFI", path: "Sources/vault_engineFFI"),
+        .target(name: "VaultText", path: "Sources/VaultText"),
         .executableTarget(
             name: "Vault",
-            dependencies: ["vault_engineFFI"],
+            dependencies: ["vault_engineFFI", "VaultText"],
             path: "Sources/Vault",
             linkerSettings: [
                 .unsafeFlags(["-L", engineLib]),
@@ -26,7 +27,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "VaultAutoFill",
-            dependencies: ["vault_engineFFI"],
+            dependencies: ["vault_engineFFI", "VaultText"],
             path: "Sources/VaultAutoFill",
             linkerSettings: [
                 .unsafeFlags(["-L", engineLib, "-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"]),

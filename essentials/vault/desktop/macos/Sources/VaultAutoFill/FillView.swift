@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import VaultText
 
 struct FillView: View {
     @ObservedObject var model: FillModel
@@ -38,7 +39,7 @@ struct UnlockSheet: View {
                 }
                 Spacer(minLength: 8)
                 if model.accounts.count > 1, model.choosesWorkspace {
-                    Picker("Workspace", selection: $model.workspace) {
+                    Picker(tr("fill.workspace"), selection: $model.workspace) {
                         ForEach(model.accounts, id: \.workspace) { Text($0.name).tag(Optional($0.workspace)) }
                     }
                     .labelsHidden()
@@ -49,14 +50,14 @@ struct UnlockSheet: View {
                 }
             }
             if model.account != nil {
-                SecureField("Master password", text: $password)
+                SecureField(tr("fill.masterPassword"), text: $password)
                     .textFieldStyle(.roundedBorder)
                     .focused($focused)
                     .disabled(busy)
                     .onSubmit(unlock)
             }
             if let problem = model.problem {
-                Text(problem)
+                Text(shown(problem))
                     .font(.caption)
                     .foregroundStyle(.red)
                     .lineLimit(2)
@@ -64,7 +65,7 @@ struct UnlockSheet: View {
             HStack(spacing: 8) {
                 if busy { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("Cancel") { model.cancel() }
+                Button(tr("cancel")) { model.cancel() }
                     .keyboardShortcut(.cancelAction)
                 if model.account?.touchId == true {
                     Button { model.unlockWithTouchId() } label: {
@@ -73,7 +74,7 @@ struct UnlockSheet: View {
                     .disabled(busy)
                 }
                 if model.account != nil {
-                    Button("Unlock", action: unlock)
+                    Button(tr("unlock"), action: unlock)
                         .keyboardShortcut(.defaultAction)
                         .disabled(password.isEmpty || busy)
                 }
@@ -103,7 +104,7 @@ struct PickerSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TextField("Search logins", text: $model.query)
+            TextField(tr("fill.search"), text: $model.query)
                 .textFieldStyle(.roundedBorder)
                 .focused($searching)
                 .onSubmit { model.fill() }
@@ -111,21 +112,21 @@ struct PickerSheet: View {
             Divider()
             if model.rows.isEmpty && model.passkeys.isEmpty {
                 ContentUnavailableView(
-                    model.query.isEmpty ? (signsIn ? "No passkeys" : "No logins") : "No matches",
+                    model.query.isEmpty ? (signsIn ? tr("fill.noPasskeys") : tr("fill.noLogins")) : tr("fill.noMatches"),
                     systemImage: "magnifyingglass",
-                    description: Text(model.want == .code ? "No login here has a one-time password." : signsIn ? "Vault has no passkey for this site." : "Search by title, username or website.")
+                    description: Text(model.want == .code ? tr("fill.noCodes") : signsIn ? tr("fill.noPasskeyForSite") : tr("fill.searchHint"))
                 )
                 .frame(minHeight: 80, maxHeight: .infinity)
             } else {
                 List(selection: $model.chosen) {
                     if !model.passkeys.isEmpty {
-                        Section("Passkeys") { passkeyRows(model.passkeys) }
+                        Section(tr("fill.passkeys")) { passkeyRows(model.passkeys) }
                     }
                     if !suggested.isEmpty {
-                        Section("Suggested") { rows(suggested) }
+                        Section(tr("fill.suggested")) { rows(suggested) }
                     }
                     if !others.isEmpty {
-                        Section(suggested.isEmpty ? "Logins" : "Other logins") { rows(others) }
+                        Section(suggested.isEmpty ? tr("fill.logins") : tr("fill.otherLogins")) { rows(others) }
                     }
                 }
                 .listStyle(.inset)
@@ -134,10 +135,10 @@ struct PickerSheet: View {
             }
             Divider()
             HStack {
-                Button("Cancel") { model.cancel() }
+                Button(tr("cancel")) { model.cancel() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(model.chosen?.hasPrefix("passkey:") == true ? "Sign In" : "Fill") { model.fill() }
+                Button(model.chosen?.hasPrefix("passkey:") == true ? tr("fill.signIn") : tr("fill.fill")) { model.fill() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.chosen == nil)
             }
@@ -149,8 +150,8 @@ struct PickerSheet: View {
     private func passkeyRows(_ rows: [PasskeyRow]) -> some View {
         ForEach(rows, id: \.credentialId) { row in
             VStack(alignment: .leading, spacing: 2) {
-                Label(row.userName.isEmpty ? row.title : row.userName, systemImage: "person.badge.key").lineLimit(1)
-                Text([row.title, row.vaultName, row.pending ? "not synced yet" : ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                Label(row.userName.isEmpty ? shown(row.title) : row.userName, systemImage: "person.badge.key").lineLimit(1)
+                Text([shown(row.title), shown(row.vaultName), row.pending ? tr("fill.notSynced") : ""].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -162,7 +163,7 @@ struct PickerSheet: View {
     private func rows(_ rows: [FillRow]) -> some View {
         ForEach(rows, id: \.record) { row in
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).lineLimit(1)
+                Text(shown(row.title)).lineLimit(1)
                 Text([row.username, row.host].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -183,48 +184,48 @@ struct CreateSheet: View {
                     .font(.system(size: 26))
                     .foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Save a Passkey").font(.headline)
+                    Text(tr("fill.savePasskey")).font(.headline)
                     Text(model.subject).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
             }
             if !model.targets.vaults.isEmpty {
                 Form {
-                    Picker("Vault", selection: $model.vault) {
-                        ForEach(model.targets.vaults, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                    Picker(tr("vault"), selection: $model.vault) {
+                        ForEach(model.targets.vaults, id: \.id) { Text(shown($0.name)).tag(Optional($0.id)) }
                     }
-                    Picker("Save in", selection: $model.login) {
-                        Text("New login").tag(String?.none)
+                    Picker(tr("fill.saveIn"), selection: $model.login) {
+                        Text(tr("fill.newLogin")).tag(String?.none)
                         ForEach(model.vaultLogins, id: \.item) { login in
-                            Text([login.title, login.username].filter { !$0.isEmpty }.joined(separator: " · ")).tag(Optional(login.item))
+                            Text([shown(login.title), login.username].filter { !$0.isEmpty }.joined(separator: " · ")).tag(Optional(login.item))
                         }
                     }
                 }
                 .formStyle(.columns)
             }
             if model.replacing {
-                Text("Replace the passkey? The old one stops working here, but the site still lists it.")
+                Text(tr("fill.replaceWarning"))
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let vault = model.chosenVault, !vault.personal {
-                Text("Everyone in \(vault.name) can sign in with this passkey.")
+                Text(tr("fill.everyoneCanSignIn", ["vault": shown(vault.name)]))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("It works on this Mac at once. Vault for Mac saves it to your vault the next time it is open and unlocked; turn on Open Vault when you log in to sync it sooner.")
+            Text(tr("fill.savedLater"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let problem = model.problem {
-                Text(problem).font(.caption).foregroundStyle(.red).lineLimit(2)
+                Text(shown(problem)).font(.caption).foregroundStyle(.red).lineLimit(2)
             }
             HStack {
                 Spacer()
-                Button("Cancel") { model.cancel() }
+                Button(tr("cancel")) { model.cancel() }
                     .keyboardShortcut(.cancelAction)
-                Button(model.replacing ? "Replace Passkey" : "Save Passkey") { model.create() }
+                Button(model.replacing ? tr("fill.replacePasskey") : tr("fill.savePasskeyButton")) { model.create() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.vault == nil)
             }

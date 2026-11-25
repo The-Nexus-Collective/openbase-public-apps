@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import VaultText
 
 extension ItemView {
     var secretFields: [Field] {
@@ -48,38 +49,38 @@ struct ShortcutsSheet: View {
 
     private var groups: [(String, [(String, String)])] {
         [
-            ("Vault", [
-                (model.shortcut.display, "Show or hide Quick Access, from any app"),
-                ("⇧⌘L", "Lock"),
-                ("⌘,", "Settings"),
-                ("⌘/", "Keyboard shortcuts"),
-                ("⌥⌘G", "Password generator"),
+            (tr("vault"), [
+                (model.shortcut.display, tr("shortcuts.quickAccess")),
+                ("⇧⌘L", tr("lock")),
+                ("⌘,", tr("shortcuts.settings")),
+                ("⌘/", tr("shortcuts.keyboard")),
+                ("⌥⌘G", tr("shortcuts.generator")),
             ]),
-            ("Navigation", [
-                ("⌘1", "All items"),
-                ("⌘2 – ⌘9", "Vaults, in sidebar order"),
+            (tr("shortcuts.navigation"), [
+                ("⌘1", tr("shortcuts.allItems")),
+                ("⌘2 – ⌘9", tr("shortcuts.vaults")),
             ]),
-            ("Items", [
-                ("⌘N", "New login"),
-                ("⇧⌘N", "New vault"),
-                ("⌘E", "Edit the item"),
-                ("⌘S", "Save changes"),
-                ("esc", "Cancel an edit"),
-                ("⌘D", "Duplicate the item"),
-                ("⌘C", "Copy the username"),
-                ("⇧⌘C", "Copy the password"),
-                ("⌥⌘C", "Copy the one-time code"),
-                ("⌘R", "Reveal or conceal secure fields"),
+            (tr("shortcuts.items"), [
+                ("⌘N", tr("shortcuts.newLogin")),
+                ("⇧⌘N", tr("shortcuts.newVault")),
+                ("⌘E", tr("shortcuts.edit")),
+                ("⌘S", tr("shortcuts.save")),
+                ("esc", tr("shortcuts.cancelEdit")),
+                ("⌘D", tr("shortcuts.duplicate")),
+                ("⌘C", tr("shortcuts.copyUsername")),
+                ("⇧⌘C", tr("shortcuts.copyPassword")),
+                ("⌥⌘C", tr("shortcuts.copyCode")),
+                ("⌘R", tr("shortcuts.reveal")),
             ]),
-            ("Quick Access", [
-                ("↑ ↓", "Choose an item or a field"),
-                ("⇥ or ⌘→", "Show the item's fields"),
-                ("↩", "Copy the chosen field"),
-                ("⌘C", "Copy the username"),
-                ("⇧⌘C", "Copy the password"),
-                ("⌥⌘C", "Copy the one-time code"),
-                ("⌘O", "Open the item in Vault"),
-                ("esc", "Go back or close"),
+            (tr("shortcuts.quickAccessGroup"), [
+                ("↑ ↓", tr("shortcuts.choose")),
+                (tr("shortcuts.tabOrRight"), tr("shortcuts.showFields")),
+                ("↩", tr("shortcuts.copyField")),
+                ("⌘C", tr("shortcuts.copyUsername")),
+                ("⇧⌘C", tr("shortcuts.copyPassword")),
+                ("⌥⌘C", tr("shortcuts.copyCode")),
+                ("⌘O", tr("shortcuts.openItem")),
+                ("esc", tr("shortcuts.back")),
             ]),
         ]
     }
@@ -100,7 +101,7 @@ struct ShortcutsSheet: View {
             .formStyle(.grouped)
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(tr("done")) { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .padding()
         }

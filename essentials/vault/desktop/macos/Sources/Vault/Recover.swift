@@ -1,4 +1,5 @@
 import SwiftUI
+import VaultText
 
 enum RecentlyDeleted {
     static let tag = "recently-deleted"
@@ -12,12 +13,12 @@ func parseStamp(_ text: String) -> Date? {
 
 func stamp(_ text: String) -> String {
     guard let date = parseStamp(text) else { return text }
-    return date.formatted(date: .abbreviated, time: .shortened)
+    return date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened).locale(Language.shared.locale))
 }
 
 struct RecentlyDeletedSidebar: View {
     var body: some View {
-        Label("Recently Deleted", systemImage: "trash").tag(RecentlyDeleted.tag)
+        Label(tr("recover.recentlyDeleted"), systemImage: "trash").tag(RecentlyDeleted.tag)
     }
 }
 
@@ -26,12 +27,12 @@ struct DeletedList: View {
 
     var body: some View {
         if trash.loading {
-            ProgressView("Loading deleted items…").frame(maxWidth: .infinity, maxHeight: .infinity)
+            ProgressView(tr("recover.loading")).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if trash.rows.isEmpty {
             ContentUnavailableView(
-                "No recently deleted items",
+                tr("recover.empty"),
                 systemImage: "trash",
-                description: Text("Items deleted from vaults you can edit show here, so you can restore them.")
+                description: Text(tr("recover.emptyHint"))
             )
         } else {
             List {
@@ -40,7 +41,7 @@ struct DeletedList: View {
                         DeletedRowView(row: row)
                     }
                 } footer: {
-                    Text("Owners and editors of a vault can restore its deleted items. Items deleted before a vault's key was rotated can't be restored.")
+                    Text(tr("recover.footer"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -54,26 +55,26 @@ struct DeletedRowView: View {
     let row: DeletedRow
 
     private var place: String {
-        ([row.vaultName, row.detail] as [String]).filter { !$0.isEmpty }.joined(separator: " · ")
+        ([shown(row.vaultName), shown(row.detail)] as [String]).filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     var body: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).lineLimit(1)
+                Text(shown(row.title)).lineLimit(1)
                 if !place.isEmpty {
                     Text(place).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Text("Deleted \(stamp(row.deletedAt)) by \(row.deletedBy)").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(tr("recover.deletedBy", ["date": stamp(row.deletedAt), "person": shown(row.deletedBy)])).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Button("Restore") { model.engine.restoreDeleted(vault: row.vault, item: row.id) }
+            Button(tr("recover.restore")) { model.engine.restoreDeleted(vault: row.vault, item: row.id) }
                 .disabled(!row.restorable)
-                .toolTip(row.restorable ? "Put this item back in its vault" : "Changes to this vault are paused until its owner finishes the key rotation")
+                .toolTip(row.restorable ? tr("recover.restoreHelp") : tr("recover.restorePaused"))
         }
         .padding(.vertical, 2)
         .contextMenu {
-            Button("Restore") { model.engine.restoreDeleted(vault: row.vault, item: row.id) }.disabled(!row.restorable)
+            Button(tr("recover.restore")) { model.engine.restoreDeleted(vault: row.vault, item: row.id) }.disabled(!row.restorable)
         }
     }
 }
@@ -85,11 +86,11 @@ struct ItemHistorySheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Item History").font(.title2.weight(.bold))
-                Text(history.title).foregroundStyle(.secondary)
+                Text(tr("recover.itemHistory")).font(.title2.weight(.bold))
+                Text(shown(history.title)).foregroundStyle(.secondary)
             }
             if history.versions.isEmpty {
-                ContentUnavailableView("No saved versions", systemImage: "clock.arrow.circlepath")
+                ContentUnavailableView(tr("recover.noVersions"), systemImage: "clock.arrow.circlepath")
             } else {
                 List(history.versions, id: \.version) { version in
                     VersionRowView(version: version, editable: history.editable)
@@ -98,7 +99,7 @@ struct ItemHistorySheet: View {
             }
             if history.unreadable > 0 {
                 Label(
-                    "\(history.unreadable) earlier \(history.unreadable == 1 ? "version" : "versions") can't be opened: they were encrypted with a vault key that was replaced after someone was removed.",
+                    tr("recover.unreadable", count: Int(history.unreadable)),
                     systemImage: "lock"
                 )
                 .font(.caption)
@@ -106,13 +107,13 @@ struct ItemHistorySheet: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
             if !history.editable {
-                Label("You can see this item's history but not restore it.", systemImage: "eye")
+                Label(tr("recover.viewOnlyHistory"), systemImage: "eye")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(tr("done")) { dismiss() }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)
@@ -135,15 +136,15 @@ struct VersionRowView: View {
                 HStack(spacing: 6) {
                     Text(stamp(version.at)).font(.headline)
                     if version.current {
-                        Text("Current").font(.caption.weight(.medium)).padding(.horizontal, 6).padding(.vertical, 1)
+                        Text(tr("recover.current")).font(.caption.weight(.medium)).padding(.horizontal, 6).padding(.vertical, 1)
                             .background(.tint.opacity(0.15), in: Capsule())
                     }
                     if version.passwordChanged {
-                        Label("Password changed", systemImage: "key").font(.caption).foregroundStyle(.orange)
+                        Label(tr("recover.passwordChanged"), systemImage: "key").font(.caption).foregroundStyle(.orange)
                     }
                 }
-                Text("Saved by \(version.author)").font(.caption).foregroundStyle(.secondary)
-                Text(version.title).lineLimit(1)
+                Text(tr("recover.savedBy", ["person": shown(version.author)])).font(.caption).foregroundStyle(.secondary)
+                Text(shown(version.title)).lineLimit(1)
                 ForEach(lines, id: \.self) { line in
                     Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -154,11 +155,11 @@ struct VersionRowView: View {
             Spacer()
             VStack(alignment: .trailing, spacing: 6) {
                 if version.hasPassword {
-                    Button("Copy Password") { model.engine.copyVersionPassword(version: version.version) }
+                    Button(tr("scopes.copyPassword")) { model.engine.copyVersionPassword(version: version.version) }
                 }
                 if editable && !version.current {
-                    Button("Restore") { model.engine.restoreVersion(version: version.version) }
-                        .toolTip("Save this version as the item's current one")
+                    Button(tr("recover.restore")) { model.engine.restoreVersion(version: version.version) }
+                        .toolTip(tr("recover.restoreVersionHelp"))
                 }
             }
         }

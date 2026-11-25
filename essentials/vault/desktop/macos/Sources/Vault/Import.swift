@@ -1,24 +1,25 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
+import VaultText
 
 private let maxExportBytes = 50 * 1024 * 1024
 
 @MainActor
 func chooseOnePasswordExport(model: AppModel, includeArchived: Bool) {
     let panel = NSOpenPanel()
-    panel.title = "Choose a 1Password export"
+    panel.title = tr("import.chooseExport")
     panel.allowedContentTypes = [UTType(filenameExtension: "1pux") ?? .data]
     panel.allowsMultipleSelection = false
     panel.canChooseDirectories = false
     guard panel.runModal() == .OK, let url = panel.url else { return }
     let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
     guard size <= maxExportBytes else {
-        model.say("This file is larger than 50 MB, which is too large to import here.")
+        model.say(tr("importFileTooLarge"))
         return
     }
     guard var data = try? Data(contentsOf: url) else {
-        model.say("Vault could not read this file.")
+        model.say(tr("import.unreadable"))
         return
     }
     model.engine.importFile(bytes: data, includeArchived: includeArchived)
@@ -33,7 +34,7 @@ struct ImportSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Image(systemName: "square.and.arrow.down").font(.title2)
-                Text("Import from 1Password").font(.title2.weight(.bold))
+                Text(tr("import.title")).font(.title2.weight(.bold))
                 Spacer()
                 if model.importing?.running == true { ProgressView().controlSize(.small) }
             }
@@ -41,10 +42,10 @@ struct ImportSheet: View {
             Divider()
             Form {
                 if let problem = model.importing?.problem {
-                    Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                    Section { Label(shown(problem), systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
                 }
                 if let progress = model.importing?.progress {
-                    Section { Text(progress) }
+                    Section { Text(shown(progress)) }
                 }
                 if let view = model.importing, !view.sources.isEmpty {
                     SourcesSection(view: view)
@@ -52,13 +53,13 @@ struct ImportSheet: View {
                     ReportSection(view: view)
                 } else {
                     Section {
-                        Text("In 1Password, choose File ▸ Export and save a 1PUX file. Vault reads it on this Mac only, encrypts every item here and never uploads the file.")
+                        Text(tr("import.howTo"))
                             .fixedSize(horizontal: false, vertical: true)
-                        Toggle("Include archived items", isOn: $includeArchived)
+                        Toggle(tr("import.includeArchived"), isOn: $includeArchived)
                             .toggleStyle(.checkbox)
                         HStack {
                             Spacer()
-                            Button("Choose File …") { chooseOnePasswordExport(model: model, includeArchived: includeArchived) }
+                            Button(tr("import.chooseFile")) { chooseOnePasswordExport(model: model, includeArchived: includeArchived) }
                         }
                     }
                 }
@@ -67,12 +68,12 @@ struct ImportSheet: View {
             Divider()
             HStack {
                 if let view = model.importing, !view.sources.isEmpty, !view.running {
-                    Button("Import") { model.engine.startImport() }
+                    Button(tr("import.import")) { model.engine.startImport() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(!view.sources.contains { $0.items > 0 })
                 }
                 Spacer()
-                Button(model.importing?.reports.isEmpty == false && model.importing?.sources.isEmpty == true ? "Done" : "Cancel") {
+                Button(model.importing?.reports.isEmpty == false && model.importing?.sources.isEmpty == true ? tr("done") : tr("cancel")) {
                     model.engine.closeImport()
                     model.importShown = false
                 }
@@ -90,20 +91,20 @@ private struct SourcesSection: View {
     let view: ImportView
 
     var body: some View {
-        Section("Vaults in the export") {
+        Section(tr("import.vaultsInExport")) {
             ForEach(Array(view.sources.enumerated()), id: \.offset) { index, source in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(source.name).font(.headline)
-                    Text(source.skipped > 0 ? "\(source.items) items to import, \(source.skipped) left out" : "\(source.items) items to import")
+                    Text(shown(source.name)).font(.headline)
+                    Text(source.skipped > 0 ? tr("import.toImportLeftOut", count: Int(source.items), ["skipped": source.skipped]) : tr("import.toImport", count: Int(source.items)))
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Picker("Import into", selection: Binding<String?>(
+                    Picker(tr("import.into"), selection: Binding<String?>(
                         get: { source.target },
                         set: { model.engine.setImportTarget(index: UInt32(index), target: $0) }
                     )) {
-                        Text("New vault “\(source.name)”").tag(String?.none)
+                        Text(tr("import.newVaultNamed", ["name": shown(source.name)])).tag(String?.none)
                         ForEach(view.targets, id: \.id) { target in
-                            Text(target.name).tag(String?.some(target.id))
+                            Text(shown(target.name)).tag(String?.some(target.id))
                         }
                     }
                     .disabled(view.running || source.items == 0)
@@ -121,17 +122,17 @@ private struct ReportSection: View {
         ForEach(Array(view.reports.enumerated()), id: \.offset) { _, report in
             Section {
                 if report.shared {
-                    Text("People with access in 1Password are not imported. Share the vault again in Vault Settings.")
+                    Text(tr("import.sharedNotImported"))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(Array(report.skipped.enumerated()), id: \.offset) { _, skipped in
-                    LabeledContent(skipped.title, value: skipped.reason)
+                    LabeledContent(shown(skipped.title), value: shown(skipped.reason))
                 }
             } header: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(report.name)
-                    Text(report.already > 0 ? "\(report.imported) imported, \(report.already) already there" : "\(report.imported) imported")
+                    Text(shown(report.name))
+                    Text(report.already > 0 ? tr("import.importedAlready", ["imported": report.imported, "already": report.already]) : tr("import.imported", ["imported": report.imported]))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .textCase(nil)

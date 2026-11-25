@@ -6,6 +6,7 @@ use zeroize::Zeroizing;
 use crate::core::blank;
 use crate::item::{Contents, Field, Kind, Link, MAX_ITEM_TEXT, Section};
 use crate::item_types;
+use crate::text::{msg, msg_with};
 
 pub const MAX_EXPORT_BYTES: usize = 50 * 1024 * 1024;
 const MAX_UNPACKED_BYTES: u64 = 256 * 1024 * 1024;
@@ -44,10 +45,10 @@ pub enum ImportError {
 
 impl fmt::Display for ImportError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            ImportError::NotAnExport => "This file is not a 1Password export (1PUX).",
-            ImportError::TooLarge => "This export unpacks to more than 256 MB, which is too large to import here.",
-            ImportError::InvalidDate => "Invalid time value",
+        f.write_str(&match self {
+            ImportError::NotAnExport => msg("notOnePux"),
+            ImportError::TooLarge => msg("exportTooLarge"),
+            ImportError::InvalidDate => msg("invalidTimeValue"),
         })
     }
 }
@@ -245,15 +246,15 @@ fn convert(label: &str, value: Option<&Value>, totp: &mut String, skip: &mut Vec
             fields
         }
         "file" => {
-            skip.push(format!("attachment \"{label}\" not imported"));
+            skip.push(msg_with("skipAttachment", &[("label", label)]));
             Vec::new()
         }
         "passkey" => {
-            skip.push(format!("passkey \"{label}\" not imported"));
+            skip.push(msg_with("skipPasskey", &[("label", label)]));
             Vec::new()
         }
         kind => {
-            skip.push(format!("field \"{label}\" ({kind}) not imported"));
+            skip.push(msg_with("skipField", &[("label", label), ("kind", kind)]));
             Vec::new()
         }
     })
@@ -366,18 +367,18 @@ pub fn parse_onepux(bytes: &[u8], include_archived: bool) -> Result<Vec<ParsedVa
                 let state = or(text(raw.get("state")), || "active".into());
                 let skipped = |reason: &str| Skipped { title: title.clone(), reason: reason.into() };
                 if state != "active" && !(state == "archived" && include_archived) {
-                    parsed.skipped.push(skipped(&state));
+                    parsed.skipped.push(skipped(&if state == "archived" { msg("skipArchived") } else { state.clone() }));
                     continue;
                 }
                 if raw.get("categoryUuid").and_then(Value::as_str) == Some("006") {
-                    parsed.skipped.push(skipped("document"));
+                    parsed.skipped.push(skipped(&msg("skipDocument")));
                     continue;
                 }
                 let mut reasons = Vec::new();
                 let contents = map_item(raw, &mut reasons)?;
                 parsed.skipped.extend(reasons.iter().map(|r| skipped(r)));
                 if serde_json::to_vec(&contents).map_or(usize::MAX, |json| Zeroizing::new(json).len()) > MAX_ITEM_TEXT {
-                    parsed.skipped.push(skipped("too large (over 7 KiB)"));
+                    parsed.skipped.push(skipped(&msg("skipTooLarge")));
                     continue;
                 }
                 parsed.items.push(ParsedItem { source: text(raw.get("uuid")), contents });

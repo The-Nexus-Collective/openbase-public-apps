@@ -2,6 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 import Observation
 import SwiftUI
+import VaultText
 
 final class QuickPanel: NSPanel {
     var onKey: ((NSEvent) -> Bool)?
@@ -97,12 +98,12 @@ final class QuickAccess: NSObject, NSWindowDelegate {
     var fields: [QuickField] {
         guard let item else { return [] }
         var list: [(Field, String, String)] = []
-        if let username = item.username { list.append((.username, "Username", username)) }
-        if item.hasPassword { list.append((.password, "Password", "••••••••")) }
-        if item.hasTotp { list.append((.totp, "One-time code", "••• •••")) }
+        if let username = item.username { list.append((.username, tr("quick.username"), username)) }
+        if item.hasPassword { list.append((.password, tr("quick.password"), "••••••••")) }
+        if item.hasTotp { list.append((.totp, tr("quick.oneTimeCode"), "••• •••")) }
         for section in item.sections {
             for field in section.fields {
-                list.append((.concealed(section: section.index, field: field.index), field.label.isEmpty ? section.title : field.label, field.value.map { fieldDisplay(kind: field.kind, value: $0) } ?? "••••••••"))
+                list.append((.concealed(section: section.index, field: field.index), shown(field.label.isEmpty ? section.title : field.label), field.value.map { fieldDisplay(kind: field.kind, value: $0) } ?? "••••••••"))
             }
         }
         return list.enumerated().map { QuickField(id: $0.offset, field: $0.element.0, label: $0.element.1, value: $0.element.2) }
@@ -118,10 +119,19 @@ final class QuickAccess: NSObject, NSWindowDelegate {
 
     static func name(_ field: Field) -> String {
         switch field {
-        case .username: "Username"
-        case .password: "Password"
-        case .totp: "One-time code"
-        case .concealed: "Field"
+        case .username: tr("quick.username")
+        case .password: tr("quick.password")
+        case .totp: tr("quick.oneTimeCode")
+        case .concealed: tr("quick.field")
+        }
+    }
+
+    static func copyHint(_ field: Field) -> String {
+        switch field {
+        case .username: tr("quick.hintCopyUsername")
+        case .password: tr("quick.hintCopyPassword")
+        case .totp: tr("quick.hintCopyCode")
+        case .concealed: tr("quick.hintCopyField")
         }
     }
 
@@ -186,7 +196,7 @@ final class QuickAccess: NSObject, NSWindowDelegate {
     func copied(seconds: Int) -> Bool {
         guard let label = pending, visible else { return false }
         pending = nil
-        message = seconds > 0 ? "\(label) copied, clears in \(seconds) s" : "\(label) copied"
+        message = seconds > 0 ? tr("quick.copiedClears", ["label": label, "seconds": seconds]) : tr("quick.copied", ["label": label])
         serial += 1
         let current = serial
         Task { @MainActor in
@@ -350,7 +360,7 @@ struct QuickAccessView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search Vault", text: $quick.query)
+                TextField(tr("quick.search"), text: $quick.query)
                     .textFieldStyle(.plain)
                     .font(.title3)
                     .focused($focused)
@@ -382,7 +392,7 @@ struct QuickAccessView: View {
             List {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                     if recent > 0 && (index == 0 || index == recent) {
-                        Text(index == 0 ? "Recent" : "All items")
+                        Text(index == 0 ? tr("quick.recent") : tr("quick.allItems"))
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .listRowSeparator(.hidden)
@@ -403,7 +413,7 @@ struct QuickAccessView: View {
                 }
                 ForEach(model.quick.locked, id: \.id) { workspace in
                     Button { quick.unlock(workspace) } label: {
-                        Label("Unlock \(workspace.name)", systemImage: "lock")
+                        Label(tr("quick.unlockWorkspace", ["workspace": workspace.name]), systemImage: "lock")
                     }
                     .buttonStyle(.link)
                     .listRowSeparator(.hidden)
@@ -418,7 +428,7 @@ struct QuickAccessView: View {
                     VStack(spacing: 6) {
                         Image(systemName: quick.query.isEmpty ? "tray" : "magnifyingglass")
                             .font(.title)
-                        Text(quick.query.isEmpty ? "Your vaults have no items yet" : "No items match “\(quick.query)”")
+                        Text(quick.query.isEmpty ? tr("quick.empty") : tr("quick.noMatches", ["query": quick.query]))
                     }
                     .foregroundStyle(.secondary)
                 }
@@ -434,25 +444,25 @@ struct QuickAccessView: View {
                     .lineLimit(1)
                 Spacer()
             } else if quick.unlocking != nil {
-                Text("↩ Unlock")
+                Text(tr("quick.hintUnlock"))
                 Spacer()
-                Text("esc Close")
+                Text(tr("quick.hintEscClose"))
             } else if quick.detail {
-                Text("↑↓ Field")
-                Text("↩ Copy field")
-                Text("⇧⇥ Back")
-                Text("⌘O Open")
+                Text(tr("quick.hintField"))
+                Text(tr("quick.hintCopyField"))
+                Text(tr("quick.hintShiftTabBack"))
+                Text(tr("quick.hintOpen"))
                 Spacer()
-                Text("esc Back")
+                Text(tr("quick.hintEscBack"))
             } else {
-                Text("↩ Copy \(QuickAccess.name(quick.primary).lowercased())")
-                Text("⌘C Username")
-                Text("⇧⌘C Password")
-                Text("⌥⌘C Code")
-                Text("⇥ Details")
-                Text("⌘O Open")
+                Text(QuickAccess.copyHint(quick.primary))
+                Text(tr("quick.hintUsername"))
+                Text(tr("quick.hintPassword"))
+                Text(tr("quick.hintCode"))
+                Text(tr("quick.hintDetails"))
+                Text(tr("quick.hintOpen"))
                 Spacer()
-                Text("esc Close")
+                Text(tr("quick.hintEscClose"))
             }
         }
         .font(.caption)
@@ -469,7 +479,7 @@ struct QuickDetailView: View {
         let fields = quick.fields
         VStack(alignment: .leading, spacing: 2) {
             if fields.isEmpty {
-                Text(quick.item == nil ? "Loading…" : "This item has nothing to copy")
+                Text(quick.item == nil ? tr("quick.loading") : tr("quick.nothingToCopy"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 4)
@@ -497,7 +507,7 @@ struct QuickDetailView: View {
                     quick.detailSelection = field.id
                     quick.copy(field.field, label: field.label)
                 }
-                .toolTip("Copy \(field.label)")
+                .toolTip(tr("quick.copyField", ["label": field.label]))
             }
         }
         .padding(.leading, 34)
@@ -517,16 +527,16 @@ struct QuickUnlockView: View {
             Image(systemName: "lock.fill")
                 .font(.system(size: 32))
                 .foregroundStyle(.secondary)
-            Text("Unlock \(workspace.name)")
+            Text(tr("quick.unlockWorkspace", ["workspace": workspace.name]))
                 .font(.headline)
-            SecureField("Master password", text: $quick.password)
+            SecureField(tr("quick.masterPassword"), text: $quick.password)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 260)
                 .focused($focused)
                 .disabled(!quick.unlockReady || quick.unlockBusy)
                 .onSubmit { quick.submitUnlock() }
             if quick.unlockReady, let problem = model.screen.problem {
-                Text(problem)
+                Text(shown(problem))
                     .font(.callout)
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.center)
@@ -534,11 +544,11 @@ struct QuickUnlockView: View {
             }
             HStack(spacing: 12) {
                 if quick.unlockBusy { ProgressView().controlSize(.small) }
-                Button("Unlock") { quick.submitUnlock() }
+                Button(tr("unlock")) { quick.submitUnlock() }
                     .disabled(quick.password.isEmpty || !quick.unlockReady || quick.unlockBusy)
                 if quick.canTouchId {
                     Button { model.engine.quickUnlock() } label: {
-                        Label("Unlock with Touch ID", systemImage: "touchid")
+                        Label(tr("quick.unlockTouchId"), systemImage: "touchid")
                     }
                     .disabled(quick.unlockBusy)
                 }
@@ -565,13 +575,13 @@ struct QuickRowView: View {
         HStack(spacing: 10) {
             ItemIcon(title: row.title, website: row.website, symbol: typeSymbol(category: row.category, symbol: row.symbol), size: 26)
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).lineLimit(1)
+                Text(shown(row.title)).lineLimit(1)
                 if !row.detail.isEmpty {
-                    Text(row.detail).font(.caption).foregroundStyle(selected ? .white.opacity(0.85) : .secondary).lineLimit(1)
+                    Text(shown(row.detail)).font(.caption).foregroundStyle(selected ? .white.opacity(0.85) : .secondary).lineLimit(1)
                 }
             }
             Spacer()
-            Text(workspaces > 1 ? "\(row.workspaceName) · \(row.vaultName)" : row.vaultName)
+            Text(workspaces > 1 ? "\(row.workspaceName) · \(shown(row.vaultName))" : shown(row.vaultName))
                 .font(.caption)
                 .foregroundStyle(selected ? .white.opacity(0.85) : .secondary)
                 .lineLimit(1)

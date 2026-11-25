@@ -159,7 +159,7 @@ fn a_cached_item_older_than_one_seen_is_refused() {
     items.retain(|item| item.id != mac.bank);
     items.push(old);
     mac.app.store.keep(&scope(), &held, &items).unwrap();
-    let older = Failure::Refused("This item is older than one you already saw".into());
+    let older = Failure::Refused(crate::text::msg("itemOlder"));
     assert_eq!(mac.fill(&password(), &mac.bank, Want::Password).err(), Some(older));
 }
 
@@ -174,7 +174,7 @@ fn a_vault_whose_owner_is_not_verified_gets_no_fills() {
     let mut vaults = mac.extension();
     let mut session = unlock(&vaults.device, &mac.cached(), &password(), mac.world.clock.clone()).unwrap();
     let refused = fill(&mut vaults, &mut session, &shared, &item, Want::Password, NOW).err();
-    assert_eq!(refused, Some(Failure::Refused("Open Vault for Mac to check who shared this vault first".into())));
+    assert_eq!(refused, Some(Failure::Refused(crate::text::msg("checkSharerFirst"))));
 }
 
 #[test]

@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 import Observation
 import SwiftUI
+import VaultText
 
 @Observable
 @MainActor
@@ -125,7 +126,7 @@ struct ItemIcon: View {
     var size: CGFloat = 28
 
     private var letter: String {
-        title.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? "•"
+        shown(title).trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? "•"
     }
 
     private func tint(_ host: String?) -> UInt32 {

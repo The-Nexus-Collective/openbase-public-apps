@@ -516,7 +516,7 @@ mod tests {
         let moved = send(Command::Transfer(personal.clone(), copy.id.clone(), work.clone(), false));
         let item = moved.item.unwrap();
         assert_eq!((item.title.as_str(), item.vault.as_str(), moved.selected.as_deref()), ("GitHub copy", work.as_str(), Some(work.as_str())));
-        assert_eq!(shared.views().notice.as_deref(), Some("Moved to Work"));
+        assert_eq!(shared.views().notice, Some(crate::text::msg_with("movedTo", &[("vault", "Work")])));
         assert!(!titles(&send(Command::SelectVault(personal))).contains(&"GitHub copy".to_string()));
     }
 }

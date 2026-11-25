@@ -15,6 +15,7 @@ use crate::outbox::Outbox;
 use crate::passkeys::Pending;
 use crate::session::{Clock, Session};
 use crate::store::CachedProfile;
+use crate::text::msg;
 use crate::totp;
 use crate::vaults::{Entry, Vaults, found};
 
@@ -121,11 +122,11 @@ pub fn take(contents: &mut Contents, want: Want, now: u64) -> Result<Credential,
         Want::Password if contents.kind == Kind::Login && !contents.password.is_empty() => {
             Ok(Credential::Password { username: Zeroizing::new(contents.username.clone()), password: Zeroizing::new(contents.password.clone()) })
         }
-        Want::Password => Err(Failure::Refused("This item has no password".into())),
+        Want::Password => Err(Failure::Refused(msg("noPassword"))),
         Want::Code => totp::parse(&contents.totp)
             .and_then(|t| t.code(now))
             .map(|(code, _)| Credential::Code(Zeroizing::new(code)))
-            .ok_or_else(|| Failure::Refused("This item has no one-time password".into())),
+            .ok_or_else(|| Failure::Refused(msg("noOneTimePassword"))),
     };
     wipe(contents);
     taken
@@ -199,11 +200,11 @@ impl<S: DeviceStore> Browse<S> {
         let taken = match matching::split(record) {
             Some((workspace, vault, item)) if workspace == self.workspace => match self.vaults.item(&mut self.session, vault, item) {
                 Some((_, Some(mut contents))) => take(&mut contents, want, now),
-                Some((_, None)) => Err(Failure::Refused("Vault for Mac can't read this item".into())),
+                Some((_, None)) => Err(Failure::Refused(msg("itemUnreadable"))),
                 None if self.session.locked() => Err(failure(Error::Locked)),
-                None => Err(Failure::Refused("This item is no longer here".into())),
+                None => Err(Failure::Refused(msg("itemGone"))),
             },
-            _ => Err(Failure::Refused("This item is no longer here".into())),
+            _ => Err(Failure::Refused(msg("itemGone"))),
         };
         self.close();
         taken

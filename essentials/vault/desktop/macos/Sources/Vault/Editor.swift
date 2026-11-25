@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import VaultText
 
 struct ItemEditor: View {
     @Environment(AppModel.self) private var model
@@ -27,40 +28,40 @@ struct ItemEditor: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    TextField("Title", text: $draft.title)
+                    TextField(tr("editor.title"), text: $draft.title)
                     if draft.itemType.isEmpty {
-                        Picker("Type", selection: $draft.kind) {
-                            Text("Login").tag(ItemKind.login)
-                            Text("Secure note").tag(ItemKind.note)
+                        Picker(tr("editor.type"), selection: $draft.kind) {
+                            Text(tr("editor.login")).tag(ItemKind.login)
+                            Text(tr("editor.secureNote")).tag(ItemKind.note)
                         }
                     }
                 } header: {
-                    Text(editor.item == nil ? "New item" : "Edit item").font(.title2.weight(.semibold)).textCase(nil)
+                    Text(editor.item == nil ? tr("editor.newItem") : tr("editor.editItem")).font(.title2.weight(.semibold)).textCase(nil)
                 }
                 if draft.kind == .login {
-                    Section("Credentials") {
+                    Section(tr("editor.credentials")) {
                         if !passwordOnly {
-                            TextField("Username", text: $draft.username)
+                            TextField(tr("item.username"), text: $draft.username)
                         }
-                        LabeledContent("Password") {
+                        LabeledContent(tr("item.password")) {
                             HStack(spacing: 6) {
                                 Group {
                                     if passwordShown {
-                                        TextField("Password", text: $draft.password).font(.body.monospaced())
+                                        TextField(tr("item.password"), text: $draft.password).font(.body.monospaced())
                                     } else {
-                                        SecureField("Password", text: $draft.password)
+                                        SecureField(tr("item.password"), text: $draft.password)
                                     }
                                 }
                                 .labelsHidden()
-                                IconButton(symbol: passwordShown ? "eye.slash" : "eye", label: passwordShown ? "Hide password" : "Show password") {
+                                IconButton(symbol: passwordShown ? "eye.slash" : "eye", label: passwordShown ? tr("editor.hidePassword") : tr("editor.showPassword")) {
                                     passwordShown.toggle()
                                 }
                             }
                         }
                         HStack {
-                            Button("Copy password") { model.copied(draft.password) }
+                            Button(tr("editor.copyPassword")) { model.copied(draft.password) }
                                 .disabled(draft.password.isEmpty)
-                            Button("Generate Password…") { generating = true }
+                            Button(tr("editor.generatePasswordEllipsis")) { generating = true }
                                 .popover(isPresented: $generating, arrowEdge: .bottom) {
                                     GeneratorPopover { password in
                                         draft.password = password
@@ -69,30 +70,30 @@ struct ItemEditor: View {
                                 }
                         }
                         if !passwordOnly {
-                            TextField("Website", text: $draft.url)
+                            TextField(tr("editor.website"), text: $draft.url)
                         }
                     }
                 }
                 if !draft.urls.isEmpty {
-                    Section("Websites") {
+                    Section(tr("editor.websites")) {
                         ForEach(draft.urls.indices, id: \.self) { i in
-                            TextField(draft.urls[i].label.isEmpty ? "Website" : draft.urls[i].label, text: $draft.urls[i].url)
+                            TextField(draft.urls[i].label.isEmpty ? tr("editor.website") : shown(draft.urls[i].label), text: $draft.urls[i].url)
                         }
                     }
                 }
                 if (draft.kind == .login && !passwordOnly) || !draft.totp.isEmpty {
-                    Section("One-time password") {
-                        SecureField("One-time password secret", text: $draft.totp)
+                    Section(tr("editor.oneTimePassword")) {
+                        SecureField(tr("editor.oneTimeSecret"), text: $draft.totp)
                         HStack {
-                            Button("Scan QR Code on Screen") { scan() }
+                            Button(tr("editor.scanQr")) { scan() }
                                 .disabled(scanning)
                             if scanning { ProgressView().controlSize(.small) }
                         }
                         if let scanProblem {
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(scanProblem).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                                Text(shown(scanProblem)).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                                 if scanDenied, let url = ScreenScan.privacySettings {
-                                    Button("Open Screen Recording Settings") { NSWorkspace.shared.open(url) }
+                                    Button(tr("editor.openScreenRecording")) { NSWorkspace.shared.open(url) }
                                         .buttonStyle(.link)
                                 }
                             }
@@ -102,18 +103,18 @@ struct ItemEditor: View {
                 ForEach(draft.sections.indices, id: \.self) { s in
                     Section {
                         HStack {
-                            TextField("Section name", text: sectionTitle(s), prompt: Text("Section name"))
+                            TextField(tr("editor.sectionName"), text: sectionTitle(s), prompt: Text(tr("editor.sectionName")))
                                 .labelsHidden()
                                 .font(.headline)
                             Menu {
-                                Button("Move Section Up") { moveSection(s, by: -1) }
+                                Button(tr("editor.moveSectionUp")) { moveSection(s, by: -1) }
                                     .disabled(s == 0)
-                                Button("Move Section Down") { moveSection(s, by: 1) }
+                                Button(tr("editor.moveSectionDown")) { moveSection(s, by: 1) }
                                     .disabled(s == draft.sections.count - 1)
                                 Divider()
-                                Button("Remove Section", role: .destructive) { removeSection(s) }
+                                Button(tr("editor.removeSection"), role: .destructive) { removeSection(s) }
                             } label: {
-                                Label("Section options", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+                                Label(tr("editor.sectionOptions"), systemImage: "ellipsis.circle").labelStyle(.iconOnly)
                             }
                             .menuStyle(.borderlessButton)
                             .menuIndicator(.hidden)
@@ -136,31 +137,31 @@ struct ItemEditor: View {
                     }
                 }
                 Section {
-                    addFieldMenu(title: "Add Section with Field") { concealed in
+                    addFieldMenu(title: tr("editor.addSectionWithField")) { concealed in
                         draft.sections.append(SectionDraft(title: "", fields: [FieldDraft(label: "", value: "", concealed: concealed, origin: nil, kind: "", id: "")], origin: nil))
                     }
                 } footer: {
-                    Text("Empty fields and sections without fields are left out when you save.").font(.caption).foregroundStyle(.secondary)
+                    Text(tr("editor.emptyLeftOut")).font(.caption).foregroundStyle(.secondary)
                 }
-                Section("Notes") {
+                Section(tr("item.notes")) {
                     TextEditor(text: $draft.notes)
                         .font(.body)
                         .frame(minHeight: 80)
                 }
-                Section("Organization") {
-                    TextField("Tags", text: $tags, prompt: Text("Separate with commas"))
-                    Toggle("Favorite", isOn: $draft.favorite)
+                Section(tr("editor.organization")) {
+                    TextField(tr("item.tags"), text: $tags, prompt: Text(tr("editor.separateWithCommas")))
+                    Toggle(tr("editor.favorite"), isOn: $draft.favorite)
                 }
             }
             .formStyle(.grouped)
             Divider()
             HStack {
                 if editor.item != nil {
-                    Button("Delete", role: .destructive) { deleting = true }
+                    Button(tr("delete"), role: .destructive) { deleting = true }
                         .disabled(editor.saving)
                 }
                 if let problem = editor.problem {
-                    Text(problem)
+                    Text(shown(problem))
                         .font(.callout)
                         .foregroundStyle(.red)
                         .lineLimit(3)
@@ -168,9 +169,9 @@ struct ItemEditor: View {
                 }
                 Spacer()
                 if editor.saving { ProgressView().controlSize(.small) }
-                Button("Cancel") { model.engine.cancelEdit() }
+                Button(tr("cancel")) { model.engine.cancelEdit() }
                     .keyboardShortcut(.cancelAction)
-                Button("Save") { model.engine.saveItem(draft: draft) }
+                Button(tr("save")) { model.engine.saveItem(draft: draft) }
                     .keyboardShortcut("s", modifiers: .command)
                     .buttonStyle(.borderedProminent)
                     .disabled(editor.saving || draft.title.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -187,10 +188,10 @@ struct ItemEditor: View {
         }
     }
 
-    private func addFieldMenu(title: String = "Add Field", add: @escaping (Bool) -> Void) -> some View {
+    private func addFieldMenu(title: String = tr("editor.addField"), add: @escaping (Bool) -> Void) -> some View {
         Menu(title) {
-            Button("Text") { add(false) }
-            Button("Hidden Text") { add(true) }
+            Button(tr("editor.text")) { add(false) }
+            Button(tr("editor.hiddenText")) { add(true) }
         }
         .menuStyle(.borderlessButton)
         .fixedSize()
@@ -258,7 +259,7 @@ struct ItemEditor: View {
                 scanProblem = text
             case .denied:
                 scanDenied = true
-                scanProblem = "Vault needs Screen Recording permission to read a QR code. Allow Vault in System Settings › Privacy & Security › Screen & System Audio Recording, then try again."
+                scanProblem = tr("editor.screenRecordingNeeded")
             }
         }
     }
@@ -274,7 +275,7 @@ private struct FieldRow: View {
     let last: Bool
     let move: (Int) -> Void
     let remove: () -> Void
-    @State private var shown = false
+    @State private var revealed = false
     @State private var generating = false
     @State private var picking = false
 
@@ -285,16 +286,16 @@ private struct FieldRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let template {
-                LabeledContent(template.label) {
+                LabeledContent(shown(template.label)) {
                     HStack(spacing: 6) {
-                        input(prompt: kind == "expiry" ? "MM/YY" : kind == "date" ? "YYYY-MM-DD" : template.label)
+                        input(prompt: kind == "expiry" ? tr("editor.expiryPrompt") : kind == "date" ? tr("editor.datePrompt") : shown(template.label))
                         if !template.options.isEmpty {
                             Menu {
                                 ForEach(template.options, id: \.self) { option in
                                     Button(option) { value = option }
                                 }
                             } label: {
-                                Label("Choose \(template.label)", systemImage: "chevron.up.chevron.down").labelStyle(.iconOnly)
+                                Label(tr("editor.chooseLabel", ["label": shown(template.label)]), systemImage: "chevron.up.chevron.down").labelStyle(.iconOnly)
                             }
                             .menuStyle(.borderlessButton)
                             .menuIndicator(.hidden)
@@ -309,7 +310,7 @@ private struct FieldRow: View {
                 StrengthMeter(password: value)
             }
             if let warning = fieldWarning(kind: kind, value: value) {
-                Label(warning, systemImage: "exclamationmark.triangle")
+                Label(shown(warning), systemImage: "exclamationmark.triangle")
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
@@ -320,23 +321,23 @@ private struct FieldRow: View {
     private func input(prompt: String) -> some View {
         HStack(spacing: 6) {
             Group {
-                if kind == "multiline" && (!concealed || shown) {
-                    TextField("Value", text: $value, prompt: Text(prompt), axis: .vertical)
+                if kind == "multiline" && (!concealed || revealed) {
+                    TextField(tr("editor.value"), text: $value, prompt: Text(prompt), axis: .vertical)
                         .font(.body.monospaced())
                         .lineLimit(2...10)
-                } else if concealed && !shown {
-                    SecureField("Value", text: $value, prompt: Text(prompt))
+                } else if concealed && !revealed {
+                    SecureField(tr("editor.value"), text: $value, prompt: Text(prompt))
                 } else {
-                    TextField("Value", text: $value, prompt: Text(prompt))
+                    TextField(tr("editor.value"), text: $value, prompt: Text(prompt))
                         .font(concealed ? .body.monospaced() : .body)
                 }
             }
             .labelsHidden()
             if concealed {
-                IconButton(symbol: shown ? "eye.slash" : "eye", label: shown ? "Hide value" : "Show value") { shown.toggle() }
+                IconButton(symbol: revealed ? "eye.slash" : "eye", label: revealed ? tr("editor.hideValue") : tr("editor.showValue")) { revealed.toggle() }
             }
             if kind == "password" {
-                IconButton(symbol: "wand.and.stars", label: "Generate Password") { generating = true }
+                IconButton(symbol: "wand.and.stars", label: tr("editor.generatePassword")) { generating = true }
                     .popover(isPresented: $generating, arrowEdge: .bottom) {
                         GeneratorPopover { password in
                             value = password
@@ -345,9 +346,9 @@ private struct FieldRow: View {
                     }
             }
             if kind == "date" {
-                IconButton(symbol: "calendar", label: "Choose Date") { picking = true }
+                IconButton(symbol: "calendar", label: tr("editor.chooseDate")) { picking = true }
                     .popover(isPresented: $picking, arrowEdge: .bottom) {
-                        DatePicker("Date", selection: day, displayedComponents: .date)
+                        DatePicker(tr("editor.date"), selection: day, displayedComponents: .date)
                             .datePickerStyle(.graphical)
                             .labelsHidden()
                             .environment(\.timeZone, .gmt)
@@ -359,21 +360,21 @@ private struct FieldRow: View {
 
     private var custom: some View {
         HStack(spacing: 8) {
-            TextField("Label", text: $label, prompt: Text("Label"))
+            TextField(tr("editor.label"), text: $label, prompt: Text(tr("editor.label")))
                 .labelsHidden()
                 .frame(width: 140)
-            input(prompt: "Value")
+            input(prompt: tr("editor.value"))
             Menu {
-                Toggle("Hidden", isOn: $concealed)
+                Toggle(tr("editor.hidden"), isOn: $concealed)
                 Divider()
-                Button("Move Up") { move(-1) }
+                Button(tr("editor.moveUp")) { move(-1) }
                     .disabled(first)
-                Button("Move Down") { move(1) }
+                Button(tr("editor.moveDown")) { move(1) }
                     .disabled(last)
                 Divider()
-                Button("Remove Field", role: .destructive, action: remove)
+                Button(tr("editor.removeField"), role: .destructive, action: remove)
             } label: {
-                Label("Field options", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+                Label(tr("editor.fieldOptions"), systemImage: "ellipsis.circle").labelStyle(.iconOnly)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)

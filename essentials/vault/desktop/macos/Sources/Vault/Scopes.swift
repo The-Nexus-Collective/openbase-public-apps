@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import VaultText
 
 extension ItemScope {
     private static let prefix = "items:"
@@ -44,11 +45,11 @@ extension ItemScope {
 
     var empty: (title: String, symbol: String, description: String) {
         switch self {
-        case .all: return ("No items", "square.grid.2x2", "Items in every vault of this workspace show here.")
-        case .favorites: return ("No favorites", "star", "Mark an item as a favorite to find it here.")
-        case .passkeys: return ("No passkeys", "person.badge.key", "Logins with a passkey show here.")
-        case .tag: return ("No items with this tag", "tag", "Items with this tag show here.")
-        case .category: return ("No items of this kind", "square.grid.2x2", "Items of this kind show here.")
+        case .all: return (tr("scopes.noItems"), "square.grid.2x2", tr("scopes.noItemsHint"))
+        case .favorites: return (tr("scopes.noFavorites"), "star", tr("scopes.noFavoritesHint"))
+        case .passkeys: return (tr("scopes.noPasskeys"), "person.badge.key", tr("scopes.noPasskeysHint"))
+        case .tag: return (tr("scopes.noTagItems"), "tag", tr("scopes.noTagItemsHint"))
+        case .category: return (tr("scopes.noKindItems"), "square.grid.2x2", tr("scopes.noKindItemsHint"))
         }
     }
 }
@@ -58,9 +59,9 @@ extension SortBy {
 
     var title: String {
         switch self {
-        case .title: return "Title"
-        case .modified: return "Date Modified"
-        case .created: return "Date Created"
+        case .title: return tr("scopes.sortTitle")
+        case .modified: return tr("scopes.sortModified")
+        case .created: return tr("scopes.sortCreated")
         }
     }
 
@@ -112,10 +113,10 @@ struct ScopeSidebar: View {
 
     var body: some View {
         Section {
-            Label("All Items", systemImage: "square.grid.2x2").badge(Int(model.screen.allCount)).tag(ItemScope.all.sidebarTag)
-            Label("Favorites", systemImage: "star").badge(Int(model.screen.favoriteCount)).tag(ItemScope.favorites.sidebarTag)
+            Label(tr("scopes.allItems"), systemImage: "square.grid.2x2").badge(Int(model.screen.allCount)).tag(ItemScope.all.sidebarTag)
+            Label(tr("scopes.favorites"), systemImage: "star").badge(Int(model.screen.favoriteCount)).tag(ItemScope.favorites.sidebarTag)
             if model.screen.passkeyCount > 0 || model.screen.scope == .passkeys {
-                Label("Passkeys", systemImage: "person.badge.key").badge(Int(model.screen.passkeyCount)).tag(ItemScope.passkeys.sidebarTag)
+                Label(tr("scopes.passkeys"), systemImage: "person.badge.key").badge(Int(model.screen.passkeyCount)).tag(ItemScope.passkeys.sidebarTag)
             }
         }
     }
@@ -126,7 +127,7 @@ struct TagSidebar: View {
 
     var body: some View {
         if !model.screen.tags.isEmpty {
-            Section("Tags") {
+            Section(tr("scopes.tags")) {
                 ForEach(model.screen.tags, id: \.name) { tag in
                     Label(tag.name, systemImage: "tag")
                         .lineLimit(1)
@@ -143,9 +144,9 @@ struct CategorySidebar: View {
 
     var body: some View {
         if !model.screen.categories.isEmpty {
-            Section("Categories") {
+            Section(tr("scopes.categories")) {
                 ForEach(model.screen.categories, id: \.name) { category in
-                    Label(category.label, systemImage: category.symbol)
+                    Label(shown(category.label), systemImage: category.symbol)
                         .lineLimit(1)
                         .badge(Int(category.count))
                         .tag(ItemScope.category(name: category.name).sidebarTag)
@@ -161,7 +162,7 @@ struct NewItemMenu: View {
 
     var body: some View {
         ForEach(newItemTypes(), id: \.name) { type in
-            let button = Button { engine.newItemOf(itemType: type.name) } label: { Label(type.label, systemImage: type.symbol) }
+            let button = Button { engine.newItemOf(itemType: type.name) } label: { Label(shown(type.label), systemImage: type.symbol) }
             if shortcut && type.name == "Login" {
                 button.keyboardShortcut("n", modifiers: .command)
             } else {
@@ -176,19 +177,19 @@ struct SortMenu: View {
 
     var body: some View {
         Menu {
-            Picker("Sort By", selection: Binding(get: { model.sort.by }, set: { model.setSort(ItemSort(by: $0, ascending: model.sort.ascending)) })) {
+            Picker(tr("scopes.sortBy"), selection: Binding(get: { model.sort.by }, set: { model.setSort(ItemSort(by: $0, ascending: model.sort.ascending)) })) {
                 ForEach(SortBy.all, id: \.self) { by in
                     Text(by.title).tag(by)
                 }
             }
             .pickerStyle(.inline)
-            Picker("Order", selection: Binding(get: { model.sort.ascending }, set: { model.setSort(ItemSort(by: model.sort.by, ascending: $0)) })) {
-                Text("Ascending").tag(true)
-                Text("Descending").tag(false)
+            Picker(tr("scopes.order"), selection: Binding(get: { model.sort.ascending }, set: { model.setSort(ItemSort(by: model.sort.by, ascending: $0)) })) {
+                Text(tr("scopes.ascending")).tag(true)
+                Text(tr("scopes.descending")).tag(false)
             }
             .pickerStyle(.inline)
         } label: {
-            Label("Sort", systemImage: "arrow.up.arrow.down")
+            Label(tr("scopes.sort"), systemImage: "arrow.up.arrow.down")
         }
     }
 }
@@ -200,24 +201,24 @@ struct ItemMenu: View {
 
     var body: some View {
         if row.hasUsername {
-            Button("Copy Username") { model.copy(.username, of: row) }
+            Button(tr("scopes.copyUsername")) { model.copy(.username, of: row) }
         }
         if row.hasPassword {
-            Button("Copy Password") { model.copy(.password, of: row) }
+            Button(tr("scopes.copyPassword")) { model.copy(.password, of: row) }
         }
         if row.hasTotp {
-            Button("Copy One-Time Code") { model.copy(.totp, of: row) }
+            Button(tr("scopes.copyOneTimeCode")) { model.copy(.totp, of: row) }
         }
         if let url = row.websiteURL {
-            Button("Open Website") { NSWorkspace.shared.open(url) }
+            Button(tr("scopes.openWebsite")) { NSWorkspace.shared.open(url) }
         }
-        ItemCopyMenu(model: model, vault: row.vault, item: row.id, title: row.title)
+        ItemCopyMenu(model: model, vault: row.vault, item: row.id, title: shown(row.title))
         if row.editable {
             Divider()
-            Button("Edit") { model.engine.editItem(vault: row.vault, item: row.id) }
-            Button(row.favorite ? "Remove from Favorites" : "Add to Favorites") { model.toggleFavorite(row) }
+            Button(tr("edit")) { model.engine.editItem(vault: row.vault, item: row.id) }
+            Button(row.favorite ? tr("scopes.removeFavorite") : tr("scopes.addFavorite")) { model.toggleFavorite(row) }
             Divider()
-            Button("Delete …", role: .destructive, action: delete)
+            Button(tr("scopes.deleteEllipsis"), role: .destructive, action: delete)
         }
     }
 }

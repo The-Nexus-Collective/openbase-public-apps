@@ -9,6 +9,7 @@ use crate::item::{Contents, Kind, Passkey};
 use crate::matching::{self, ServiceKind};
 use crate::outbox::{Entry, Outbox};
 use crate::session::Session;
+use crate::text::{msg, msg_with};
 use crate::vaults::{VaultError, Vaults, editable};
 use crate::webauthn::{self, Assertion, Problem, Request};
 
@@ -66,8 +67,8 @@ pub fn personal(vault: &VaultRecord, me: &str) -> bool {
 
 pub fn problem(problem: Problem) -> Failure {
     Failure::Refused(match problem {
-        Problem::Unsupported => "This site asks for a kind of passkey Vault doesn't support".into(),
-        Problem::Malformed => "This passkey request is not one Vault can answer".into(),
+        Problem::Unsupported => msg("passkeyUnsupported"),
+        Problem::Malformed => msg("passkeyMalformed"),
         Problem::Crypto(e) => crate::core::crypto_message(e),
     })
 }
@@ -173,7 +174,7 @@ impl<S: DeviceStore> Browse<S> {
             let mut found = self.known(rp_id);
             let signed = match found.iter().find(|(row, _)| row.credential_id == credential_id) {
                 Some((_, passkey)) => webauthn::sign(passkey, rp_id, client_data_hash).map_err(problem),
-                None => Err(Failure::Refused("This passkey is no longer in Vault".into())),
+                None => Err(Failure::Refused(msg("passkeyGone"))),
             };
             for (_, passkey) in &mut found {
                 passkey.private_key.zeroize();
@@ -220,7 +221,7 @@ impl<S: DeviceStore> Browse<S> {
     pub fn create(&mut self, request: &Create, now: u64) -> Result<Created, Failure> {
         let created = match self.outbox.clone() {
             Some(outbox) => create(&mut self.vaults, &mut self.session, &outbox, request, now),
-            None => Err(Failure::Refused("Vault for Mac isn't set up for AutoFill on this Mac".into())),
+            None => Err(Failure::Refused(msg("autofillNotSetUp"))),
         };
         self.close();
         created
@@ -236,15 +237,15 @@ pub fn create<S: DeviceStore>(
 ) -> Result<Created, Failure> {
     session.touch().map_err(|e| Failure::Refused(crate::core::crypto_message(e)))?;
     let me = vaults.scope.person.clone();
-    let opened = vaults.open.get(&request.vault).ok_or_else(|| Failure::Refused("This vault is no longer here".into()))?;
+    let opened = vaults.open.get(&request.vault).ok_or_else(|| Failure::Refused(msg("vaultGone")))?;
     if !editable(&opened.held.vault, &me) {
-        return Err(Failure::Refused(format!("You can view {} but not add passkeys to it", opened.name)));
+        return Err(Failure::Refused(msg_with("viewOnlyNoPasskeys", &[("vault", &opened.name)])));
     }
     let (key_id, key_version) = (opened.held.vault.key_id.clone(), opened.held.vault.key_version);
     let base = match &request.login {
         Some(item) => match vaults.item(session, &request.vault, item) {
             Some((_, Some(contents))) if contents.kind == Kind::Login => Some(contents),
-            _ => return Err(Failure::Refused("This login is no longer here".into())),
+            _ => return Err(Failure::Refused(msg("loginGone"))),
         },
         None => None,
     };
@@ -272,7 +273,7 @@ pub fn create<S: DeviceStore>(
         .and_then(|key| Entry::seal(&vaults.scope, &request.vault, request.login.clone(), key, &contents, now.saturating_mul(1000)));
     crate::fill::wipe(&mut contents);
     let entry = sealed.map_err(|e| Failure::Refused(crate::core::crypto_message(e)))?;
-    outbox.put(&entry).map_err(|_| Failure::Refused("Vault could not save the passkey on this Mac".into()))?;
+    outbox.put(&entry).map_err(|_| Failure::Refused(msg("passkeySaveFailed")))?;
     Ok(Created { record: entry.record(), credential_id: registration.credential_id, attestation_object: registration.attestation_object })
 }
 
@@ -343,7 +344,7 @@ pub fn sync_outbox<S: DeviceStore>(outbox: &Outbox, vaults: &mut Vaults<S>, sess
                 site: String::new(),
                 user_name: String::new(),
                 vault,
-                problem: Some("Vault can't open this passkey: you no longer have access to the vault it was saved to".into()),
+                problem: Some(msg("passkeyVaultLost")),
                 identity: None,
             });
             continue;

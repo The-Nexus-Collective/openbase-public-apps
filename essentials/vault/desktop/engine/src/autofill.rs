@@ -13,6 +13,7 @@ use crate::outbox::Outbox;
 use crate::passkeys::Create;
 use crate::session::{Clock, MonotonicClock};
 use crate::store::{CachedProfile, Store};
+use crate::text::{msg, render};
 use crate::vaults::Vaults;
 use crate::webauthn::Assertion;
 
@@ -127,9 +128,9 @@ pub enum FillError {
 impl std::fmt::Display for FillError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            FillError::Cancelled => f.write_str("Cancelled"),
-            FillError::NeedsPassword => f.write_str("Unlock with your master password"),
-            FillError::WrongPassword => f.write_str("That master password is not right"),
+            FillError::Cancelled => f.write_str(&msg("cancelled")),
+            FillError::NeedsPassword => f.write_str(&msg("unlockWithMasterPassword")),
+            FillError::WrongPassword => f.write_str(&msg("wrongMasterPassword")),
             FillError::Refused { message } => f.write_str(message),
         }
     }
@@ -152,8 +153,8 @@ fn locked() -> FillError {
     FillError::Refused { message: crate::core::crypto_message(crate::crypto::Error::Locked) }
 }
 
-fn refused(message: &str) -> FillError {
-    FillError::Refused { message: message.into() }
+fn refused(key: &str) -> FillError {
+    FillError::Refused { message: msg(key) }
 }
 
 fn unlock(unlock: FillUnlock) -> Unlock {
@@ -166,7 +167,7 @@ fn unlock(unlock: FillUnlock) -> Unlock {
 fn password(credential: Credential) -> Result<PasswordFill, FillError> {
     match credential {
         Credential::Password { username, password } => Ok(PasswordFill { username: username.to_string(), password: password.to_string() }),
-        Credential::Code(_) => Err(refused("This item has no password")),
+        Credential::Code(_) => Err(refused("noPassword")),
     }
 }
 
@@ -182,7 +183,7 @@ fn assertion(signed: Assertion) -> PasskeyAssertion {
 fn code(credential: Credential) -> Result<String, FillError> {
     match credential {
         Credential::Code(code) => Ok(code.to_string()),
-        Credential::Password { .. } => Err(refused("This item has no one-time password")),
+        Credential::Password { .. } => Err(refused("noOneTimePassword")),
     }
 }
 
@@ -215,26 +216,23 @@ impl AutoFill {
     }
 
     fn find(&self, workspace: &str) -> Result<(PathBuf, CachedProfile), FillError> {
-        self.cached()
-            .into_iter()
-            .find(|(_, cached)| cached.scope.workspace == workspace)
-            .ok_or_else(|| refused("Open Vault for Mac and unlock this workspace once first"))
+        self.cached().into_iter().find(|(_, cached)| cached.scope.workspace == workspace).ok_or_else(|| refused("unlockWorkspaceFirst"))
     }
 
     fn local(&self, cached: &CachedProfile) -> Local {
-        Local::new(self.access_group.as_deref(), &format!("fill from your vaults in {}", cached.name))
+        Local::new(self.access_group.as_deref(), &render("touchIdFillReason", "fill from your vaults in {workspace}", &[("workspace", &cached.name)]))
     }
 
     fn open(&self, workspace: &str, how: FillUnlock) -> Result<(Vaults<Local>, crate::session::Session, Outbox), FillError> {
         let (path, cached) = self.find(workspace)?;
-        let store = Store::open_read_only(&path).map_err(|_| refused("Vault could not read its copy on this Mac"))?;
+        let store = Store::open_read_only(&path).map_err(|_| refused("storeUnreadable"))?;
         let vaults = Vaults::new(cached.scope.clone(), Arc::new(Server::with(Offline)), store, Device::read_only(self.local(&cached)));
         let session = fill::unlock(&vaults.device, &cached, &unlock(how), Arc::clone(&self.clock))?;
         Ok((vaults, session, Outbox::beside(&path)))
     }
 
     fn fill(&self, record: &str, how: FillUnlock, want: Want) -> Result<Credential, FillError> {
-        let (workspace, vault, item) = matching::split(record).ok_or_else(|| refused("This item is no longer here"))?;
+        let (workspace, vault, item) = matching::split(record).ok_or_else(|| refused("itemGone"))?;
         let (mut vaults, mut session, _) = self.open(workspace, how)?;
         Ok(fill::fill(&mut vaults, &mut session, vault, item, want, now())?)
     }
@@ -285,7 +283,7 @@ impl AutoFill {
         client_data_hash: Vec<u8>,
         unlock: FillUnlock,
     ) -> Result<PasskeyAssertion, FillError> {
-        let (workspace, _, _) = matching::split(&record).ok_or_else(|| refused("This passkey is no longer in Vault"))?;
+        let (workspace, _, _) = matching::split(&record).ok_or_else(|| refused("passkeyGone"))?;
         let mut browse = self.browsing(workspace, unlock)?;
         Ok(assertion(browse.sign(&rp_id, &credential_id, &client_data_hash)?))
     }

@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import VaultText
 
 enum Want {
     case password
@@ -49,8 +50,16 @@ enum Stage: Equatable {
 private let group = "group.one.openbase.vault"
 let outboxNotification = "one.openbase.vault.passkeys"
 
+private func chooseLanguage(_ container: URL?) {
+    let saved = container.flatMap { try? String(contentsOf: $0.appendingPathComponent("language"), encoding: .utf8) }
+    Language.shared.use(saved.flatMap { Language.pick([$0]) } ?? Language.system)
+    setLabels(labels: Language.shared.table)
+}
+
 private func makeAutoFill() -> AutoFill? {
-    guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return nil }
+    let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
+    chooseLanguage(container)
+    guard let container else { return nil }
     let task = SecTaskCreateFromSelf(nil)
     let groups = task.flatMap { SecTaskCopyValueForEntitlement($0, "keychain-access-groups" as CFString, nil) as? [String] }
     return AutoFill(dataDir: container.path, accessGroup: groups?.first)
@@ -98,8 +107,8 @@ final class FillModel: ObservableObject {
     }
 
     var title: String {
-        if case .register = request { return "Save a Passkey in Vault" }
-        return "Fill from Vault"
+        if case .register = request { return tr("fill.savePasskeyTitle") }
+        return tr("fill.title")
     }
 
     var subject: String {
@@ -109,11 +118,11 @@ final class FillModel: ObservableObject {
         case .passkey(_, _, let user, let ask):
             user.isEmpty ? ask.rpId : "\(user) · \(ask.rpId)"
         case .passkeyList(_, let ask):
-            "Sign in to \(ask.rpId)"
+            tr("fill.signInTo", ["site": ask.rpId])
         case .register(let new):
             new.userName.isEmpty ? new.rpId : "\(new.userName) · \(new.rpId)"
         case .list:
-            want == .code ? "Choose a one-time code" : "Choose a login"
+            want == .code ? tr("fill.chooseCode") : tr("fill.chooseLogin")
         }
     }
 
@@ -128,7 +137,7 @@ final class FillModel: ObservableObject {
 
     func begin() {
         guard let autofill else {
-            problem = "Vault for Mac isn't set up for AutoFill on this Mac."
+            problem = tr("fill.notSetUp")
             return
         }
         accounts = autofill.accounts()
@@ -136,13 +145,13 @@ final class FillModel: ObservableObject {
         case .record(let record, _, _), .passkey(let record, _, _, _):
             let id = String(record.prefix { $0 != "/" })
             guard accounts.contains(where: { $0.workspace == id }) else {
-                problem = "Open Vault for Mac and unlock this workspace once to fill from it."
+                problem = tr("fill.unlockWorkspaceOnce")
                 return
             }
             workspace = id
         case .list, .passkeyList, .register:
             workspace = accounts.first?.workspace
-            if accounts.isEmpty { problem = "Open Vault for Mac and unlock a workspace once to use it here." }
+            if accounts.isEmpty { problem = tr("fill.unlockAnyOnce") }
         }
         if account?.touchId == true { unlock(.touchId) }
     }
@@ -221,7 +230,7 @@ final class FillModel: ObservableObject {
         Log.info("passkey registration: \(targets.vaults.count) vaults, \(targets.logins.count) logins")
         vault = targets.vaults.first { $0.personal }?.id ?? targets.vaults.first?.id
         login = suggestedLogin()
-        if targets.vaults.isEmpty { problem = "None of your vaults in this workspace lets you add passkeys." }
+        if targets.vaults.isEmpty { problem = tr("fill.noPasskeyVault") }
         stage = .creating
     }
 
@@ -316,10 +325,10 @@ final class FillModel: ObservableObject {
 
     private static func text(_ error: FillError) -> String {
         switch error {
-        case .Cancelled: "Cancelled."
-        case .NeedsPassword: "Enter your master password."
-        case .WrongPassword: "That master password is not right."
-        case .Refused(let message): message
+        case .Cancelled: tr("fill.cancelled")
+        case .NeedsPassword: tr("fill.needsPassword")
+        case .WrongPassword: tr("fill.wrongPassword")
+        case .Refused(let message): shown(message)
         }
     }
 }

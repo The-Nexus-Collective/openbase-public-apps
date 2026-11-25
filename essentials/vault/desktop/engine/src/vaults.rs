@@ -13,6 +13,7 @@ use crate::item::{Contents, parse_json, read_contents};
 use crate::sealing::{VaultAvatar, name_context, read_label, seal};
 use crate::session::Session;
 use crate::store::Store;
+use crate::text::{api_code, msg, msg_with, render};
 use crate::{item_types, listing};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -32,15 +33,15 @@ pub enum VaultError {
 impl fmt::Display for VaultError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            VaultError::Api(e) => e.fmt(f),
+            VaultError::Api(e) => f.write_str(&api_code(e)),
             VaultError::Crypto(e) => e.fmt(f),
-            VaultError::Store(_) => f.write_str("Vault could not read or write its copy on this Mac"),
-            VaultError::Older => f.write_str("This item is older than one you already saw"),
-            VaultError::RevisionConflict => f.write_str("This item has two different versions with the same revision, so it was refused"),
-            VaultError::Conflict => f.write_str("The vault changed. It was reloaded; check it and try again."),
-            VaultError::ReadOnly => f.write_str("This item can't be changed here"),
-            VaultError::NotFound => f.write_str("This item is no longer here"),
-            VaultError::NoAccess(vault) => write!(f, "You no longer have access to {vault}"),
+            VaultError::Store(_) => f.write_str(&msg("storeFailed")),
+            VaultError::Older => f.write_str(&msg("itemOlder")),
+            VaultError::RevisionConflict => f.write_str(&msg("revisionConflict")),
+            VaultError::Conflict => f.write_str(&msg("vaultChanged")),
+            VaultError::ReadOnly => f.write_str(&msg("itemReadOnly")),
+            VaultError::NotFound => f.write_str(&msg("itemGone")),
+            VaultError::NoAccess(vault) => f.write_str(&msg_with("noAccessTo", &[("vault", vault)])),
             VaultError::Refused(reason) => f.write_str(reason),
         }
     }
@@ -129,7 +130,7 @@ fn listed(vault: &str, id: &str, entry: &Entry, editable: bool) -> Listed {
             item_types::category(c).to_string(),
         ),
         Entry::Unsupported(_, title) => (title.clone(), String::new(), false, String::new(), String::new()),
-        Entry::Damaged(_) => ("Damaged item".into(), String::new(), false, String::new(), String::new()),
+        Entry::Damaged(_) => (msg("damagedItem"), String::new(), false, String::new(), String::new()),
     };
     let (Entry::Item(record, _) | Entry::Unsupported(record, _) | Entry::Damaged(record)) = entry;
     Listed {
@@ -252,7 +253,7 @@ impl<S: DeviceStore> Vaults<S> {
     }
 
     fn lose(&mut self, session: &mut Session, vault: &str) -> VaultError {
-        let name = self.open.remove(vault).map_or_else(|| "this vault".into(), |opened| opened.name);
+        let name = self.open.remove(vault).map_or_else(|| msg("thisVault"), |opened| opened.name);
         match self.store.vault(&self.scope, vault) {
             Ok(Some(held)) => {
                 session.revoke(&held.vault.key_id);
@@ -293,7 +294,7 @@ impl<S: DeviceStore> Vaults<S> {
         let held = self.store.vault(&self.scope, vault)?.ok_or(VaultError::NotFound)?;
         match self.device.open_vault(&self.scope, session, &vault_access(&held)?)? {
             Access::Opened => {}
-            _ => return Err(VaultError::Refused("Open Vault for Mac to check who shared this vault first".into())),
+            _ => return Err(VaultError::Refused(msg("checkSharerFirst"))),
         }
         let record = self.store.item(&self.scope, vault, item)?.ok_or(VaultError::NotFound)?;
         if record.vault != vault || (record.key_version != held.vault.key_version && Some(record.key_version) != held.vault.pending_key_version) {
@@ -301,7 +302,7 @@ impl<S: DeviceStore> Vaults<S> {
         }
         match self.read(session.vault(&held.vault.key_id, record.key_version)?, &held.vault, record)? {
             Entry::Item(_, contents) => Ok(*contents),
-            _ => Err(VaultError::Refused("Vault for Mac can't read this item".into())),
+            _ => Err(VaultError::Refused(msg("itemUnreadable"))),
         }
     }
 
@@ -318,7 +319,7 @@ impl<S: DeviceStore> Vaults<S> {
         Ok(match read_contents(&plain) {
             Some(contents) => Entry::Item(record, Box::new(contents)),
             None => {
-                let title = parse_json(&plain).and_then(|v| v.get("title")?.as_str().map(String::from)).unwrap_or_else(|| "Unsupported item".into());
+                let title = parse_json(&plain).and_then(|v| v.get("title")?.as_str().map(String::from)).unwrap_or_else(|| msg("unsupportedItem"));
                 Entry::Unsupported(record, title)
             }
         })
@@ -497,16 +498,16 @@ impl<S: DeviceStore> Vaults<S> {
         match () {
             _ if editable(record, &self.scope.person) => Ok(()),
             _ if record.rotation_required || record.pending_key_version.is_some() => {
-                Err(VaultError::Refused(format!("Changes to {} are paused until its owner finishes the key rotation", opened.name)))
+                Err(VaultError::Refused(msg_with("vaultRotatingNamed", &[("vault", &opened.name)])))
             }
-            _ => Err(VaultError::Refused(format!("You can view {} but not change it", opened.name))),
+            _ => Err(VaultError::Refused(msg_with("vaultViewOnlyNamed", &[("vault", &opened.name)]))),
         }
     }
 
     fn contents(&self, vault: &str, item: &str) -> Result<Contents, VaultError> {
         match self.open.get(vault).and_then(|opened| opened.entries.get(item)) {
             Some(Entry::Item(_, contents)) => Ok(contents.as_ref().clone()),
-            Some(_) => Err(VaultError::Refused("Vault for Mac can't copy this kind of item. Open it in Vault in the browser.".into())),
+            Some(_) => Err(VaultError::Refused(msg("itemTypeCannotCopy"))),
             None => Err(VaultError::NotFound),
         }
     }
@@ -514,13 +515,13 @@ impl<S: DeviceStore> Vaults<S> {
     pub fn duplicate(&mut self, session: &mut Session, vault: &str, item: &str) -> Result<String, VaultError> {
         self.writable(vault)?;
         let mut contents = self.contents(vault, item)?;
-        contents.title = format!("{} copy", contents.title);
+        contents.title = render("copyTitle", "{title} copy", &[("title", &contents.title)]);
         self.create(session, vault, contents)
     }
 
     pub fn copy_to(&mut self, session: &mut Session, from: &str, item: &str, to: &str) -> Result<String, VaultError> {
         if from == to {
-            return Err(VaultError::Refused("The item is already in this vault".into()));
+            return Err(VaultError::Refused(msg("alreadyInVault")));
         }
         self.writable(to)?;
         let contents = self.contents(from, item)?;

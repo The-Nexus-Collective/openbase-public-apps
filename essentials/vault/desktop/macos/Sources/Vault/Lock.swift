@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import VaultText
 
 struct LockPane: View {
     @Environment(AppModel.self) private var model
@@ -16,16 +17,16 @@ struct LockPane: View {
                 .foregroundStyle(.secondary)
             Text(model.workspaceName)
                 .font(.title2.weight(.semibold))
-            Text("Enter your master password to unlock your vaults.")
+            Text(tr("lock.prompt"))
                 .foregroundStyle(.secondary)
-            SecureField("Master password", text: $password)
+            SecureField(tr("lock.masterPassword"), text: $password)
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 280)
                 .focused($focused)
                 .disabled(busy)
                 .onSubmit(unlock)
             if let problem = model.screen.problem {
-                Text(problem)
+                Text(shown(problem))
                     .font(.callout)
                     .foregroundStyle(.red)
                     .multilineTextAlignment(.center)
@@ -33,13 +34,13 @@ struct LockPane: View {
             }
             HStack(spacing: 12) {
                 if busy { ProgressView().controlSize(.small) }
-                Button("Unlock", action: unlock)
+                Button(tr("unlock"), action: unlock)
                     .keyboardShortcut(.defaultAction)
                     .disabled(password.isEmpty || busy)
             }
             if model.screen.touchId && model.screen.quickUnlock {
                 Button { model.engine.quickUnlock() } label: {
-                    Label("Unlock with Touch ID", systemImage: "touchid")
+                    Label(tr("lock.touchId"), systemImage: "touchid")
                 }
                 .disabled(busy)
             }

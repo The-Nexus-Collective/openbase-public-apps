@@ -1,4 +1,5 @@
 import SwiftUI
+import VaultText
 
 struct PendingMove: Equatable {
     let vault: String
@@ -11,12 +12,12 @@ struct PendingMove: Equatable {
 extension VaultRow {
     var blocked: String? {
         if editable { return nil }
-        return rotating ? "paused for key rotation" : "view only"
+        return rotating ? tr("move.pausedForRotation") : tr("move.viewOnly")
     }
 
     var blockedReason: String? {
         if editable { return nil }
-        return rotating ? "Changes are paused until the owner finishes this vault's key rotation." : "You can view this vault but not change it."
+        return rotating ? tr("move.rotatingReason") : tr("move.viewOnlyReason")
     }
 }
 
@@ -33,13 +34,13 @@ struct ItemCopyMenu: View {
     var body: some View {
         let blocked = source?.blocked
         Divider()
-        Button(blocked.map { "Duplicate (\($0))" } ?? "Duplicate") {
+        Button(blocked.map { tr("move.duplicateBlocked", ["reason": $0]) } ?? tr("move.duplicate")) {
             Log.info("item duplicate")
             model.engine.duplicateItem(vault: vault, item: item)
         }
         .keyboardShortcut(shortcut ? KeyboardShortcut("d") : nil)
         .disabled(blocked != nil)
-        Menu("Move to") {
+        Menu(tr("move.moveTo")) {
             if let reason = source?.blockedReason {
                 Text(reason)
             } else {
@@ -48,7 +49,7 @@ struct ItemCopyMenu: View {
                 }
             }
         }
-        Menu("Copy to") {
+        Menu(tr("move.copyTo")) {
             destinations { target in
                 Log.info("item copy")
                 model.engine.copyItem(vault: vault, item: item, to: target.id)
@@ -59,10 +60,10 @@ struct ItemCopyMenu: View {
     @ViewBuilder
     private func destinations(_ pick: @escaping (VaultRow) -> Void) -> some View {
         if targets.isEmpty {
-            Text("No other vaults")
+            Text(tr("move.noOtherVaults"))
         }
         ForEach(targets, id: \.id) { target in
-            Button(target.blocked.map { "\(target.name) (\($0))" } ?? target.name) { pick(target) }
+            Button(target.blocked.map { tr("move.vaultBlocked", ["vault": shown(target.name), "reason": $0]) } ?? shown(target.name)) { pick(target) }
                 .disabled(target.blocked != nil)
         }
     }
@@ -71,17 +72,17 @@ struct ItemCopyMenu: View {
 extension View {
     func moveConfirmation(_ model: AppModel) -> some View {
         confirmationDialog(
-            model.moving.map { "Move “\($0.title)” to \($0.to.name)?" } ?? "",
+            model.moving.map { tr("move.confirmTitle", ["title": shown($0.title), "vault": shown($0.to.name)]) } ?? "",
             isPresented: Binding(get: { model.moving != nil }, set: { if !$0 { model.moving = nil } }),
             titleVisibility: .visible,
             presenting: model.moving
         ) { move in
-            Button("Move") {
+            Button(tr("move.move")) {
                 Log.info("item move")
                 model.engine.moveItem(vault: move.vault, item: move.item, to: move.to.id)
             }
         } message: { move in
-            Text("Vault encrypts the item again with the key of \(move.to.name) and deletes it from \(move.from). Its item history doesn't move with it: the earlier versions stay with the deleted item in Recently Deleted.")
+            Text(tr("move.confirmMessage", ["to": shown(move.to.name), "from": shown(move.from)]))
         }
     }
 }

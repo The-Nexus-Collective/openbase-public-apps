@@ -69,6 +69,7 @@ mod store;
 mod strength;
 #[cfg(test)]
 mod tests;
+mod text;
 mod totp;
 #[cfg(test)]
 mod totp_tests;
