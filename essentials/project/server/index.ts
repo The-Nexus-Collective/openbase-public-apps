@@ -1809,12 +1809,13 @@ const FILTERS = {
   module: f.json({ description: 'Id of a module, or a list of them (any of)' }),
   type: f.string({ description: 'Id of a work item type' }),
   topLevel: f.boolean({ description: 'Leave subtasks out' }),
+  parent: f.string({ description: 'Only the subtasks of this task' }),
   archived: f.boolean(),
   orderBy: f.enum(ORDER_KEYS),
   direction: f.enum(['asc', 'desc'] as const, { description: 'Reverses the usual direction of orderBy when it differs' }),
 }
 
-type FilterInput = { group?: TaskGroup | null; stage?: unknown; state?: unknown; title?: string | null; dueFrom?: string | null; dueBy?: string | null; startFrom?: string | null; startBy?: string | null; createdFrom?: string | null; createdUntil?: string | null; updatedFrom?: string | null; updatedUntil?: string | null; dated?: boolean | null; assignee?: unknown; unassigned?: boolean | null; author?: unknown; mention?: unknown; priority?: unknown; label?: unknown; cycle?: unknown; module?: unknown; type?: string | null; topLevel?: boolean | null; archived?: boolean | null }
+type FilterInput = { group?: TaskGroup | null; stage?: unknown; state?: unknown; title?: string | null; dueFrom?: string | null; dueBy?: string | null; startFrom?: string | null; startBy?: string | null; createdFrom?: string | null; createdUntil?: string | null; updatedFrom?: string | null; updatedUntil?: string | null; dated?: boolean | null; assignee?: unknown; unassigned?: boolean | null; author?: unknown; mention?: unknown; priority?: unknown; label?: unknown; cycle?: unknown; module?: unknown; type?: string | null; topLevel?: boolean | null; parent?: string | null; archived?: boolean | null }
 
 function anyOf(value: unknown, name: string, check: (v: unknown) => boolean): unknown[] {
   if (value == null || value === '') return []
@@ -1861,7 +1862,7 @@ function taskWhere(space: Space | null, input: FilterInput): Where {
     ...pick('cycle', anyOf(input.cycle, 'cycle', isId)),
     ...pick('modules', anyOf(input.module, 'module', isId)),
     ...(input.type ? { type: input.type } : {}),
-    ...(input.topLevel ? { parent: null } : {}),
+    ...(input.parent ? { parent: input.parent } : input.topLevel ? { parent: null } : {}),
   }
 }
 
@@ -2104,7 +2105,7 @@ const listTasks = defineAction(
   app,
   {
     description:
-      'Tasks of a space for its list, 200 per page. group narrows to active (to do and in progress), backlog, closed (done and cancelled) or all; further filters are stage, state, assignee, priority, label, cycle, text in the title, due dates from and up to a day, only dated tasks and only top-level tasks. Ordered by rank, priority (then due date), creation, last change, start date or due date. Archived tasks are left out unless asked for',
+      'Tasks of a space for its list, 200 per page. group narrows to active (to do and in progress), backlog, closed (done and cancelled) or all; further filters are stage, state, assignee, priority, label, cycle, text in the title, due dates from and up to a day, only dated tasks, only top-level tasks and only the subtasks of one task. Ordered by rank, priority (then due date), creation, last change, start date or due date. Archived tasks are left out unless asked for',
     effect: 'read',
     input: {
       space: f.string({ required: true }),

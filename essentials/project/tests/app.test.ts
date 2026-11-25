@@ -734,7 +734,7 @@ describe('cycles', () => {
     ])
   })
 
-  it('[S48] the board groups tasks by priority, assignee or label with lanes, hides empty groups on request, and lists filter by due dates, dated and top-level tasks', async () => {
+  it('[S48] the board groups tasks by priority, assignee or label with lanes, hides empty groups on request, and lists filter by due dates, dated and top-level tasks or the subtasks of one', async () => {
     const s = await space(employee())
     const label = await employee().collection('labels').insert({ name: `ux-${newKey()}`, color: '#2563eb' })
     const a = await task(employee(), { space: s.id, title: 'Urgent pair', priority: 4, assignees: [COLLEAGUE, MEMBER], labels: [label.id], due: '2027-03-10' })
@@ -756,6 +756,8 @@ describe('cycles', () => {
     expect(await list({ dueFrom: '2027-03-05', dueBy: '2027-03-31' })).toEqual(['Urgent pair'])
     expect((await list({ dated: true, orderBy: 'start' })).sort()).toEqual(['Low alone', 'Urgent pair'])
     expect(await list({ topLevel: true, title: 'Sub' })).toEqual([])
+    expect(await list({ parent: a.id, group: 'all' })).toEqual(['Sub'])
+    expect(await list({ parent: a.id, topLevel: true, group: 'all' })).toEqual(['Sub'])
     expect((await list({ unassigned: true, group: 'active' })).sort()).toEqual(['Nobody', 'Sub'])
   })
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { useAction, useCollection, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Menu, notify, Popover, Section, Select, SelectionBar, Stack, Switch, Table, Text, Timeline, Toggle, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
@@ -356,6 +356,13 @@ function useRowEdits(ctx: Context) {
   return { menu, bulkMenu, menuFor, run, change, dialog: removal.dialog }
 }
 
+const NEST_MAX = 3
+
+function Subtasks({ space, parent, render }: { space: string; parent: string; render: (task: KeyedTask) => ReactNode }) {
+  const read = useReadAction<TaskList>(app, 'listTasks', { space, parent, group: 'all', limit: 200 }, { collections: ['tasks'] })
+  return <>{(read.data?.tasks ?? []).map(render)}</>
+}
+
 export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: Context; me?: string; spreadsheet: boolean; onColumns: (hidden: string[]) => void; onSort: (key: string, direction: 'asc' | 'desc') => void }) {
   const { t } = useT()
   const [page, setPage] = useState(1)
@@ -411,25 +418,32 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
       {...extra}
     />
   )
+  const [unfolded, setUnfolded] = useState<string[]>([])
+  const item = ({ task, key, counts }: KeyedTask, depth: number): ReactNode => (
+    <Fragment key={task.id}>
+      <ListItem
+        caption={shows(d, 'key') ? key : undefined}
+        title={task.title}
+        properties={chips(task, counts)}
+        selected={ctx.openId === task.id}
+        selectable={!ctx.space.archived}
+        checked={picked.includes(task.id)}
+        onCheckChange={(on) => toggle(task.id, on)}
+        menu={edits.menuFor(task, key)}
+        onMenuSelect={(actionId) => edits.run(task.id, actionId, task, me, key)}
+        onPropertyChange={ctx.space.archived ? undefined : ({ id, value }) => edits.change(task.id, id, value)}
+        path={`/tasks/${task.id}`}
+        onPress={() => ctx.onOpen(task.id)}
+        depth={depth}
+        expanded={counts?.subtasks ? unfolded.includes(task.id) : undefined}
+        onExpandChange={(on) => (depth >= NEST_MAX ? ctx.onOpen(task.id) : setUnfolded(on ? [...unfolded, task.id] : unfolded.filter((id) => id !== task.id)))}
+      />
+      {unfolded.includes(task.id) ? <Subtasks space={ctx.space.id} parent={task.id} render={(x) => item(x, depth + 1)} /> : null}
+    </Fragment>
+  )
   const rows = (tasks: KeyedTask[], onAdd?: (title: string) => void) => (
     <List addLabel={t('addTask')} onAdd={onAdd}>
-      {tasks.map(({ task, key, counts }) => (
-        <ListItem
-          key={task.id}
-          caption={shows(d, 'key') ? key : undefined}
-          title={task.title}
-          properties={chips(task, counts)}
-          selected={ctx.openId === task.id}
-          selectable={!ctx.space.archived}
-          checked={picked.includes(task.id)}
-          onCheckChange={(on) => toggle(task.id, on)}
-          menu={edits.menuFor(task, key)}
-          onMenuSelect={(actionId) => edits.run(task.id, actionId, task, me, key)}
-          onPropertyChange={ctx.space.archived ? undefined : ({ id, value }) => edits.change(task.id, id, value)}
-          path={`/tasks/${task.id}`}
-          onPress={() => ctx.onOpen(task.id)}
-        />
-      ))}
+      {tasks.map((x) => item(x, 0))}
     </List>
   )
   if (!grouped && !spreadsheet) {
