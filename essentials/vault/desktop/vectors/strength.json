@@ -262,5 +262,92 @@
       "score": 1,
       "label": "Weak"
     }
+  ],
+  "pins": [
+    {
+      "pin": "",
+      "score": 0,
+      "label": "Too short"
+    },
+    {
+      "pin": "482",
+      "score": 0,
+      "label": "Too short"
+    },
+    {
+      "pin": "4829",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "pin": "48291",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "pin": "482917",
+      "score": 2,
+      "label": "Fair"
+    },
+    {
+      "pin": "4829173",
+      "score": 2,
+      "label": "Fair"
+    },
+    {
+      "pin": "48291736",
+      "score": 3,
+      "label": "Strong"
+    },
+    {
+      "pin": "482917365019",
+      "score": 3,
+      "label": "Strong"
+    },
+    {
+      "pin": "1234",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "pin": "123456",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "pin": "987654",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "pin": "000000",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "pin": "121212",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "pin": "11221122",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "pin": "90909090",
+      "score": 1,
+      "label": "Weak"
+    },
+    {
+      "pin": "4829a",
+      "score": 0,
+      "label": "Too short"
+    },
+    {
+      "pin": "correct-horse-battery",
+      "score": 3,
+      "label": "Strong"
+    }
   ]
 }

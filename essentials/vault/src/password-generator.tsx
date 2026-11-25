@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Checkbox, Dialog, Progress, SegmentedControl, Select, Slider, Stack, Text } from '@openbase/app-sdk/ui'
 import { DEFAULT_OPTIONS, PIN_LENGTH, RANDOM_LENGTH, SEPARATORS, WORD_COUNT, generate, recipeOf, type GeneratorOptions } from './generator'
-import { STRENGTH_TEXT, passwordStrength } from './strength'
+import { STRENGTH_TEXT, passwordStrength, pinStrength } from './strength'
 import type { Key, T } from './i18n'
 
 const SEPARATOR_TEXT: Record<(typeof SEPARATORS)[number], Key> = { '-': 'sepHyphens', ' ': 'sepSpaces', '.': 'sepPeriods', ',': 'sepCommas', _: 'sepUnderscores', '': 'sepNone' }
@@ -18,7 +18,7 @@ export function PasswordGenerator({ open, onUse, onClose, touch, t }: { open: bo
     return () => { current = false }
   }, [open, options, round])
   const set = <K extends keyof GeneratorOptions>(key: K, value: GeneratorOptions[K]) => { touch(); setOptions((old) => (remembered = { ...old, [key]: value })) }
-  const strength = passwordStrength(password)
+  const strength = options.kind === 'pin' ? pinStrength(password) : passwordStrength(password)
   const only = (on: boolean, ...others: boolean[]) => on && !others.some(Boolean)
   return <Dialog open={open} title={t('generator')} onClose={onClose} actions={<>
     <Button icon="refresh" onPress={() => { touch(); setRound(round + 1) }}>{t('generateAnother')}</Button>

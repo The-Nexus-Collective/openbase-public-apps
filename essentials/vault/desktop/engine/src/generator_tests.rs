@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 
+use serde::Deserialize;
+
 use crate::generator::{AMBIGUOUS, Recipe, SYMBOLS, below, generate, words};
 use crate::strength::{FAIR, pin_score, score};
 
@@ -156,4 +158,24 @@ fn pins_are_rated_as_pins_not_as_short_passwords() {
     assert_eq!(pin_score("correct-horse-battery"), score("correct-horse-battery"));
     let fair = (0..200).filter_map(|_| generate(&Recipe::Pin { length: 6 })).filter(|pin| pin_score(pin) >= FAIR).count();
     assert!(fair >= 190, "{fair}");
+}
+
+#[derive(Deserialize)]
+struct PinCase {
+    pin: String,
+    score: u8,
+}
+
+#[derive(Deserialize)]
+struct PinTable {
+    pins: Vec<PinCase>,
+}
+
+#[test]
+fn pin_strength_matches_the_shared_table() {
+    let table: PinTable = serde_json::from_str(include_str!("../../vectors/strength.json")).unwrap();
+    assert_eq!(table.pins.iter().map(|c| c.score).collect::<BTreeSet<_>>(), BTreeSet::from([0, 1, 2, 3]));
+    for case in &table.pins {
+        assert_eq!(pin_score(&case.pin), case.score, "{:?}", case.pin);
+    }
 }
