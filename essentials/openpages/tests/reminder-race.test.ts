@@ -16,6 +16,7 @@ function fake(row: Row, saved: string) {
     db: {
       collection: () => ({
         list: async () => [{ ...row }],
+        get: async () => ({ ...row }),
         update: async (_id: string, patch: Partial<Row>, opts?: { expectedVersion?: number }) => {
           if (opts?.expectedVersion !== undefined && opts.expectedVersion !== row.version) throw new OpenBaseError(409, 'conflict', 'Record not found or changed')
           Object.assign(row, patch, { version: row.version + 1 })

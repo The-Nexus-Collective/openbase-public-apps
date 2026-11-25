@@ -64,6 +64,7 @@ describe('reminders on dates mentioned on a page', () => {
     await remind(page, 'm1', first, 'on', { time: '14:30' })
     expect(await rowsOf(page)).toEqual([expect.objectContaining({ mention: 'm1', person: people.employee.id, remind: 'on', at: `${first}T14:30:00.000Z` })])
     expect(await pending(page)).toEqual([expect.objectContaining({ at: `${first}T14:30:00.000Z`, actor: people.employee.id })])
+    expect((await employee.action<{ reminders: unknown[] }>('reminders', { page })).reminders).toEqual([{ mention: 'm1', remind: 'on', at: `${first}T14:30:00.000Z` }])
 
     const later = day(60)
     await save(page, envelope(dated('m1', later)))

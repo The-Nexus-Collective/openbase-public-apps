@@ -65,7 +65,8 @@ async function arm(ctx: Ctx, row: Row, fields: Partial<Pick<Row, 'date' | 'time'
   try {
     await ctx.db.collection('reminders').update(row.id, { ...fields, at: iso(at), timer }, { expectedVersion: row.version })
   } catch (err) {
-    await ctx.timers.cancel({ trigger: 'remind', key: timer })
+    const current = isConflict(err) ? await ctx.db.collection('reminders').get(row.id).catch(() => null) : null
+    if (current?.timer !== timer) await ctx.timers.cancel({ trigger: 'remind', key: timer })
     throw err
   }
   if (row.timer) await ctx.timers.cancel({ trigger: 'remind', key: row.timer })
