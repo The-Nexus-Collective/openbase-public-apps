@@ -17,7 +17,7 @@ export const UNSLOTTED_TYPES = ['files', 'uniqueId', 'button', 'verification'] a
 export const PROPERTY_TYPES = [...STORED_TYPES, ...UNSLOTTED_TYPES, ...COMPUTED_TYPES] as const
 export const ROLLUP_AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
 export const VIEW_TYPES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline', 'chart', 'form', 'feed'] as const
-export const CHART_KINDS = ['column', 'bar', 'line', 'donut'] as const
+export const CHART_KINDS = ['column', 'bar', 'line', 'donut', 'number'] as const
 export const CHART_MEASURES = ['count', 'sum', 'average', 'min', 'max'] as const
 export const CHART_STEPS = ['day', 'week', 'month', 'year'] as const
 export const CHART_ORDERS = ['property', 'asc', 'desc'] as const
@@ -42,7 +42,8 @@ export const SUB_ITEM_DISPLAYS = ['nested', 'flat'] as const
 export const DEPENDENCY_SHIFTS = ['overlap', 'none'] as const
 export type SubItems = { on: boolean; property: string; display: (typeof SUB_ITEM_DISPLAYS)[number] }
 export type Dependencies = { on: boolean; property: string; shift: (typeof DEPENDENCY_SHIFTS)[number] }
-export type DatabaseSchema = { properties: DatabaseProperty[]; clearing?: string[]; defaultTemplate?: string | null; converting?: Converting[]; reserved?: Reserved[]; subItems?: SubItems; dependencies?: Dependencies }
+export type PageLayout = { top: string[]; hidden: string[]; hideEmpty: boolean; collapsed: boolean }
+export type DatabaseSchema = { properties: DatabaseProperty[]; clearing?: string[]; defaultTemplate?: string | null; converting?: Converting[]; reserved?: Reserved[]; subItems?: SubItems; dependencies?: Dependencies; pageLayout?: PageLayout }
 export const FILTER_OPS = ['is', 'contains', 'empty', 'filled', 'gt', 'gte', 'lt', 'lte', 'before', 'after', 'has', 'isNot', 'group', 'notContains', 'startsWith', 'endsWith', 'hasNot', 'between', 'within'] as const
 export type FilterOp = (typeof FILTER_OPS)[number]
 export const FILTER_MATCHES = ['and', 'or'] as const
@@ -57,6 +58,9 @@ export type Calculation = (typeof CALCULATIONS)[number]
 export const CARD_SIZES = ['small', 'medium', 'large'] as const
 export const CARD_PREVIEWS = ['cover', 'content', 'none'] as const
 export const TIMELINE_ZOOMS = ['hours', 'day', 'week', 'biweek', 'month', 'quarter', 'year'] as const
+export const ROW_COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const
+export type RowColor = (typeof ROW_COLORS)[number]
+export type ColorRule = { color: RowColor; match: FilterMatch; filters: ViewFilter[]; groups: FilterGroup[] }
 export type ViewDisplay = {
   collapsed?: string[]
   hidden?: string[]
@@ -71,6 +75,9 @@ export type ViewDisplay = {
   showTable?: boolean
   weekends?: boolean
   calendarView?: 'month' | 'week'
+  colors?: ColorRule[]
+  showTitle?: boolean
+  showIcons?: boolean
 }
 export const AUTOMATION_MODES = ['set', 'clear', 'now', 'me'] as const
 export type AutomationValue = { property: string; mode: (typeof AUTOMATION_MODES)[number]; value?: ViewFilter['value']; end?: string | null }
@@ -156,6 +163,7 @@ export const pages = defineCollection({
     viewHistory: f.boolean({ label: 'Show view history', description: 'False when people who may change the page chose not to keep who viewed it; kept when not set.' }),
     showBacklinks: f.enum(PAGE_SHOWS, { label: 'Backlinks', description: 'How the pages linking here show above what the page says: listed, behind a button, or not at all; behind a button when not set.' }),
     showDiscussions: f.enum(PAGE_SHOWS, { label: 'Page discussions', description: 'How the comments on the whole page show above what it says: listed, behind a button, or not at all; listed when not set.' }),
+    description: f.string({ maxLength: 500, label: 'Description', description: 'On a shared space: a line about what it holds, shown in the Library.' }),
   },
 })
 
@@ -291,6 +299,7 @@ export const follows = defineCollection({
     page: f.ref('pages', { required: true, label: 'Page' }),
     person: f.person({ required: true, label: 'Person' }),
     on: f.boolean({ required: true, label: 'Following', description: 'False once the person stopped following, so writing or commenting does not make them follow again.' }),
+    comments: f.enum(['all', 'replies'], { label: 'Comments', description: 'Which comments the person is told about: all of them (unset), or only replies in threads they wrote in. Mentions are told either way.' }),
   },
 })
 
@@ -541,10 +550,11 @@ export const views = defineCollection({
     endBy: f.string({ maxLength: 20, label: 'Ends from', description: 'A second date property a timeline takes the end of a row from; without it the end of the date range.' }),
     coverBy: f.enum(['page', 'none'], { label: 'Card picture', description: 'What a gallery shows on top of each card: the cover of the row page or nothing.' }),
     subGroupBy: f.string({ maxLength: 20, label: 'Sub-group by', description: 'The property the groups of a view are grouped by again.' }),
-    display: f.json<ViewDisplay>({ label: 'Display', description: 'How the view shows its rows: collapsed and hidden groups, calculations per property, wrapped cells, frozen columns, card size and preview, timeline zoom and table, calendar weekends and week or month.' }),
+    display: f.json<ViewDisplay>({ label: 'Display', description: 'How the view shows its rows: collapsed and hidden groups, calculations per property, wrapped cells, frozen columns, card size and preview, timeline zoom and table, calendar weekends and week or month, the colour rules of its rows, and whether it shows the database title and the row icons.' }),
     chart: f.json<ChartSpec>({ label: 'Chart', description: 'What a chart draws: its kind, the property it groups rows by, what it measures and how it shows the groups.' }),
     limit: f.number({ integer: true, min: 10, max: 100, label: 'Load limit', description: 'How many rows a table, list or gallery shows before "Load more": 10, 25, 50 or 100; every row when not set.' }),
     openIn: f.enum(OPEN_IN, { label: 'Open pages in', description: 'How a row opens from the view: beside it (side, when not set), in the middle (center) or as a full page.' }),
+    holder: f.string({ maxLength: 200, label: 'Linked view in', description: 'On a view of a linked view block: the page and block it belongs to, as <page>:<block>; empty on the views of the database itself.' }),
   },
 })
 
@@ -745,6 +755,20 @@ export const pdfExports = defineCollection({
   },
 })
 
+export const linkShares = defineCollection({
+  label: 'Share links made',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['admin', 'app'], write: ['app'] },
+  unique: [['link']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    link: f.string({ required: true, maxLength: 40, label: 'Link' }),
+    expiresAt: f.datetime({ label: 'Ends at' }),
+    revokedAt: f.datetime({ label: 'Ended at' }),
+  },
+})
+
 /** Workspace settings of the app, one record; only admins change them. */
 export const settings = defineCollection({
   label: 'Settings',
@@ -794,7 +818,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, reactions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, settings, pageViews, aiCalls, pdfExports },
+  collections: { pages, revisions, links, attachments, assets, comments, reactions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, linkShares, settings, pageViews, aiCalls, pdfExports },
   services: ['ai', 'web'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],

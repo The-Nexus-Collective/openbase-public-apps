@@ -1,7 +1,7 @@
 import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from '@blocknote/core'
 import { createReactBlockSpec, createReactInlineContentSpec } from '@blocknote/react'
 import { codeBlock } from './code-block'
-import { Bookmark, Callout, Contents, DatabaseBlock, SubpageBlock, SyncedBlock, TemplateButton } from './blocks'
+import { Bookmark, Breadcrumb, Callout, Contents, DatabaseBlock, LinkedViewBlock, SubpageBlock, SyncedBlock, TemplateButton } from './blocks'
 import { startResize } from './columns'
 import { EmbedBlock } from './embed'
 import { EquationBlock, InlineEquation as InlineEquationView, typedEquation } from './equations'
@@ -53,6 +53,8 @@ const contents = createReactBlockSpec(
   { render: (props) => <Contents {...(props as unknown as Parameters<typeof Contents>[0])} /> },
 )
 
+const breadcrumb = createReactBlockSpec({ type: 'breadcrumb', propSchema: {}, content: 'none' }, { render: () => <Breadcrumb /> })
+
 const bookmark = createReactBlockSpec(
   { type: 'bookmark', propSchema: { url: { default: '' }, title: { default: '' }, description: { default: '' }, site: { default: '' }, icon: { default: '' }, image: { default: '' } }, content: 'none' },
   { render: (props) => <Bookmark {...(props as unknown as Parameters<typeof Bookmark>[0])} /> },
@@ -61,6 +63,11 @@ const bookmark = createReactBlockSpec(
 const database = createReactBlockSpec(
   { type: 'database', propSchema: { page: { default: '' }, title: { default: '' } }, content: 'none' },
   { render: (props) => <DatabaseBlock {...(props as unknown as Parameters<typeof DatabaseBlock>[0])} /> },
+)
+
+const linkedView = createReactBlockSpec(
+  { type: 'linkedView', propSchema: { page: { default: '' }, title: { default: '' } }, content: 'none' },
+  { render: (props) => <LinkedViewBlock {...(props as unknown as Parameters<typeof LinkedViewBlock>[0])} /> },
 )
 
 const subpage = createReactBlockSpec(
@@ -112,7 +119,9 @@ export const schema = BlockNoteSchema.create({
     callout: callout(),
     tableOfContents: contents(),
     bookmark: bookmark(),
+    breadcrumb: breadcrumb(),
     database: database(),
+    linkedView: linkedView(),
     subpage: subpage(),
     synced: synced(),
     button: button(),

@@ -44,6 +44,7 @@ import {
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { CommentsResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
+import { countMarkdown } from '../../shared/blocks/count'
 import type { EditorMessage, EditorProps } from '../canvas/editor'
 import type { LinkCard } from '../canvas/link-cards'
 import type { ReaderMessage, ReaderProps } from '../canvas/reader'
@@ -57,6 +58,7 @@ import { AiDialog, type AiAsk, type AiRange } from './ai-dialog'
 import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
 import { PageAnalytics } from './page-analytics'
 import { DatabaseView, InlineDatabase as LiveDatabase, RowProperties, type DatabaseTabs } from './database-view'
+import { holderOf, LinkViewDialog, placedLinked } from './linked-view'
 import { PageReader } from './page-reader'
 import { fileName, pack, printable, type ExportFormat } from '../exporting'
 import { renderDiagram } from '../canvas/mermaid'
@@ -173,7 +175,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [dbView, setDbView] = useState<{ page: string; view: string | null }>({ page: id, view: null })
   const [tabs, setTabs] = useState<DatabaseTabs | null>(null)
   const [viewsHere, setViewsHere] = useState<{ page: string; views: CanvasViewPlace[] }>({ page: id, views: [] })
-  const openView = dbView.page === id ? dbView.view : null
+  const openView = dbView.page === id && dbView.view ? dbView.view : (params.block ?? null)
+  const [linking, setLinking] = useState<string | null>(null)
+  const linkView = useAction(app, 'createView')
   const followPage = useAction(app, 'follow')
   const [anchor, setAnchor] = useState<Anchor | null>(null)
   const [thread, setThread] = useState<string | null>(null)
@@ -327,8 +331,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       synced: synced.data?.synced ?? [],
       templates: (templates.data?.templates ?? []).map(({ id: tid, title, icon }) => ({ id: tid, title, icon })),
       cards,
+      trail: data ? [...data.path, { id: data.page.id, title: data.page.title }].map((p) => ({ id: p.id, title: p.title, icon: nodes.find((n) => n.id === p.id)?.icon ?? null })) : [],
     }),
-    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards],
+    [data?.path, data?.page.id, data?.page.title, synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
 
@@ -444,7 +449,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         await reminders.refresh()
       })
     }
-    else if (message.type === 'ai') setAiAsk({ block: message.block, selection: message.selection, anchor: message.anchor })
+    else if (message.type === 'ai') setAiAsk({ block: message.block, selection: message.selection, anchor: message.anchor, ...(message.mode ? { mode: message.mode } : {}) })
+    else if (message.type === 'import') void (message.kind === 'notion' ? importNotion() : bringIn())
     else if (message.type === 'aiDropped') void notify(t.aiNotInserted)
     else if (message.type === 'aiPlaced') {
       if (!message.replaced) void notify(t.aiNotReplaced)
@@ -473,6 +479,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         }
       })()
     }
+    else if (message.type === 'linkView') setLinking(message.block)
     else if (message.type === 'blockToPage') {
       const { block, body } = message
       const title = message.title || t.untitled
@@ -734,6 +741,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'history') setPanel('history')
     if (choice === 'duplicate') setCopying({ title: fill(t.copyOf, { title: page.title }).slice(0, 300), children: false })
     if (choice === 'move') setMoving(null)
+    if (choice.startsWith('notify:')) {
+      const level = choice.slice(7)
+      void run(() => followPage.run({ page: page.id, on: level !== 'off', ...(level === 'all' || level === 'replies' ? { comments: level } : {}) }))
+    }
     if (choice === 'fullWidth') void run(() => setOptions.run({ id: page.id, fullWidth: !page.fullWidth }))
     if (choice === 'smallText') void run(() => setOptions.run({ id: page.id, smallText: !page.smallText }))
     if (choice.startsWith('font:')) void run(() => setOptions.run({ id: page.id, font: choice.slice(5) }))
@@ -742,6 +753,11 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'lock') void run(() => setOptions.run({ id: page.id, locked: !page.locked }), page.locked ? t.unlocked : t.lockedDone)
     if (choice === 'delete') confirm({ text: t.archiveConfirm, confirm: t.archive, danger: true, run: () => run(() => archive.run({ id: page.id })) })
   }
+
+  const editedName = data.edited?.by ? members.people.find((p) => p.id === data.edited?.by)?.name ?? null : null
+  const edited = data.edited ? (editedName ? fill(t.editedBy, { when: date(data.edited.at), name: editedName }) : fill(t.editedAt, { when: date(data.edited.at) })) : null
+  const counted = countMarkdown(page.body).words
+  const pageFooter = [edited, fill(counted === 1 ? t.pageOneWord : t.pageWords, { n: counted })].filter(Boolean).join(' · ')
 
   const pageMenu: MenuEntry[] = space
     ? [
@@ -756,22 +772,22 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     : [
         ...(mayChange
           ? [
-              { id: 'fullWidth', label: t.fullWidth, icon: 'layout', checked: page.fullWidth },
-              { id: 'smallText', label: t.smallText, icon: 'type', checked: page.smallText },
-              { type: 'group' as const, label: t.font, items: (['default', 'serif', 'mono'] as const).map((f) => ({ id: `font:${f}`, label: t[`font_${f}`], checked: (page.font ?? 'default') === f })) },
-              ...(page.kind === 'database'
-                ? []
-                : [
-                    {
-                      id: 'customize',
-                      label: t.customizePage,
-                      icon: 'settings' as const,
-                      items: [
+              {
+                id: 'appearance',
+                label: t.appearance,
+                icon: 'layout' as const,
+                items: [
+                  { type: 'group' as const, label: t.font, items: (['default', 'serif', 'mono'] as const).map((f) => ({ id: `font:${f}`, label: t[`font_${f}`], checked: (page.font ?? 'default') === f })) },
+                  { id: 'smallText', label: t.smallText, icon: 'type' as const, checked: page.smallText },
+                  { id: 'fullWidth', label: t.fullWidth, icon: 'layout' as const, checked: page.fullWidth },
+                  ...(page.kind === 'database'
+                    ? []
+                    : [
                         { type: 'group' as const, label: t.backlinksShown, items: SHOWS.map((v) => ({ id: `backlinks:${v}`, label: t[`shown_${v}`], checked: page.showBacklinks === v })) },
                         { type: 'group' as const, label: t.discussionsShown, items: SHOWS.map((v) => ({ id: `discussions:${v}`, label: t[`shown_${v}`], checked: page.showDiscussions === v })) },
-                      ],
-                    },
-                  ]),
+                      ]),
+                ],
+              },
               { id: 'lock', label: t.lockPage, icon: 'lock', checked: page.locked },
               { type: 'separator' as const },
               ...(page.kind === 'database' || page.kind === 'row' ? [] : [{ id: 'inside', label: t.newPage, icon: 'add' }, { id: 'fromTemplate', label: t.newFromTemplate, icon: 'copy' }, { id: 'database', label: t.newDatabase, icon: 'sheet' }]),
@@ -781,6 +797,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
             ]
           : []),
         { id: 'link', label: t.copyPageLink, icon: 'link', share: { path: `/pages/${page.id}`, title: page.title } },
+        ...(page.kind === 'database' ? [] : [{ id: 'contents', label: t.copyPageContents, icon: 'copy' as const, copy: page.body }]),
+        ...(active ? [{ id: 'notify', label: t.notifyMe, icon: 'bell' as const, items: (['all', 'replies', 'off'] as const).map((level) => ({ id: `notify:${level}`, label: t[`notify${level === 'all' ? 'All' : level === 'replies' ? 'Replies' : 'Off'}`], checked: data.notify === level })) }] : []),
         { id: 'newTab', label: t.openInNewTab, icon: 'external', openInNewTab: `/pages/${page.id}` },
         { id: 'export', label: t.exportPage, icon: 'download' },
         ...(page.kind === 'page' || page.kind === 'row' || page.kind === null ? [{ id: 'brain', label: t.addToBrain, icon: 'sparkles' }] : []),
@@ -790,6 +808,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         ...(editing || !mayChange ? [] : [{ id: 'rename', label: t.rename, icon: 'edit' }]),
         ...(phone && mayChange && page.kind !== 'database' && !(page as { bodyTruncated?: boolean }).bodyTruncated ? [{ id: 'editText', label: t.editAsText, icon: 'edit' }] : []),
         ...(mayChange ? [{ type: 'separator' as const }, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const }] : []),
+        { type: 'separator' as const },
+        { id: 'footer', label: pageFooter, disabled: true },
       ]
 
   const commenting = comments.data?.commenting === true
@@ -1050,9 +1070,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           {viewsHere.page === page.id
             ? viewsHere.views.map((v) => {
                 const database = placedDatabase(v.data)
+                const linked = placedLinked(v.data)
                 return database ? (
                   <CanvasView key={v.name} name={v.name}>
-                    <LiveDatabase database={database} run={run} />
+                    <LiveDatabase database={database} run={run} {...(linked ? { holder: holderOf(page.id, linked) } : {})} />
                   </CanvasView>
                 ) : null
               })
@@ -1161,6 +1182,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         onClose={() => setSharing(null)}
         actions={
           <>
+            <Button variant="ghost" icon="link" share={{ path: `/pages/${page.id}`, title: page.title }}>
+              {t.copyLink}
+            </Button>
             <Button variant="ghost" onPress={() => setSharing(null)}>
               {t.cancel}
             </Button>
@@ -1205,11 +1229,11 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
                 label={t.everyone}
                 value={sharing.everyone}
                 options={[
-                  { value: 'full', label: t.everyone_full },
-                  { value: 'edit', label: t.everyone_edit },
-                  { value: 'comment', label: t.everyone_comment },
-                  { value: 'view', label: t.everyone_view },
-                  { value: 'none', label: t.everyone_none },
+                  { value: 'full', label: t.everyone_full, description: t.level_full_hint },
+                  { value: 'edit', label: t.everyone_edit, description: t.level_edit_hint },
+                  { value: 'comment', label: t.everyone_comment, description: t.level_comment_hint },
+                  { value: 'view', label: t.everyone_view, description: t.level_view_hint },
+                  { value: 'none', label: t.everyone_none, description: t.level_none_hint },
                 ]}
                 onChange={(everyone) => setSharing({ ...sharing, everyone: everyone === 'full' || everyone === 'edit' || everyone === 'comment' || everyone === 'view' ? everyone : 'none' })}
               />
@@ -1229,10 +1253,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
                   label={t.inviteLevel}
                   value={inviting.level}
                   options={[
-                    { value: 'full', label: t.everyone_full },
-                    { value: 'edit', label: t.everyone_edit },
-                    { value: 'comment', label: t.everyone_comment },
-                    { value: 'view', label: t.everyone_view },
+                    { value: 'full', label: t.everyone_full, description: t.level_full_hint },
+                    { value: 'edit', label: t.everyone_edit, description: t.level_edit_hint },
+                    { value: 'comment', label: t.everyone_comment, description: t.level_comment_hint },
+                    { value: 'view', label: t.everyone_view, description: t.level_view_hint },
                   ]}
                   onChange={(level) => setInviting({ ...inviting, level: level === 'full' || level === 'edit' || level === 'comment' ? level : 'view' })}
                 />
@@ -1353,6 +1377,24 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         ) : null}
       </Dialog>
 
+      <LinkViewDialog
+        open={linking !== null}
+        sources={nodes.filter((n) => n.kind === 'database')}
+        onClose={() => setLinking(null)}
+        onPick={(source) => {
+          const block = linking
+          setLinking(null)
+          if (!block) return
+          void (async () => {
+            try {
+              await linkView.run({ database: source.id, name: t.viewTable, type: 'table', holder: holderOf(page.id, block) })
+            } catch (err) {
+              if ((err as { status?: number }).status !== 403) void notify(errorText(err, t))
+            }
+            setMade({ block, page: source.id, title: source.title })
+          })()
+        }}
+      />
       <Dialog open={picking} title={t.newFromTemplate} onClose={() => setPicking(false)}>
         {(templates.data?.templates ?? []).length ? (
           <List>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Avatar, Banner, Button, Canvas, Card, Checkbox, EmptyState, Form, RichText, Select, Stack, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
+import { Avatar, Banner, Button, Canvas, Card, Checkbox, EmptyState, Form, RichText, Select, Stack, Stat, Text, TextField, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import app, { CHART_KINDS, CHART_MEASURES, CHART_ORDERS, CHART_STEPS, FORM_AUDIENCES, type ChartSpec, type DatabaseProperty, type FormQuestion } from '../../openbase.app'
 import type { FormResult, QueryViewResult } from '../../server/index'
 import type { ChartCanvasProps, ChartMessage } from '../canvas/chart'
@@ -41,8 +41,9 @@ export function ChartLayout({ data, t, hex, writable, change }: { data: Data; t:
     return g.label
   }
   const measure = spec ? (spec.measure === 'count' ? t.chartMeasure_count : `${t[`chartMeasure_${spec.measure}`]} · ${of?.name ?? ''}`) : ''
+  const number = spec?.kind === 'number'
   const props: ChartCanvasProps = {
-    kind: spec?.kind ?? 'column',
+    kind: spec?.kind === 'number' || !spec ? 'column' : spec.kind,
     groups: (chart?.groups ?? []).map((g) => ({ label: label(g), value: g.value, text: shown(g.value), color: g.color ? (hex[g.color] ?? null) : null })),
     labels: spec?.labels ?? false,
     legend: spec?.legend ?? true,
@@ -59,8 +60,8 @@ export function ChartLayout({ data, t, hex, writable, change }: { data: Data; t:
       {writable && spec ? (
         <Stack direction="horizontal" wrap>
           <Select label={t.chartKind} value={spec.kind} options={CHART_KINDS.map((k) => ({ value: k, label: t[`chartKind_${k}`] }))} onChange={(kind) => set({ kind: kind as ChartSpec['kind'] })} />
-          <Select label={t.groupBy} value={spec.groupBy ?? ''} options={[{ value: '', label: t.chartNone }, ...groupable.map((p) => ({ value: p.id, label: p.name }))]} onChange={(groupBy) => set({ groupBy: groupBy || null })} />
-          {prop && DATED.includes(prop.type) ? <Select label={t.chartStep} value={spec.step} options={CHART_STEPS.map((s) => ({ value: s, label: t[`chartStep_${s}`] }))} onChange={(step) => set({ step: step as ChartSpec['step'] })} /> : null}
+          {number ? null : <Select label={t.groupBy} value={spec.groupBy ?? ''} options={[{ value: '', label: t.chartNone }, ...groupable.map((p) => ({ value: p.id, label: p.name }))]} onChange={(groupBy) => set({ groupBy: groupBy || null })} />}
+          {prop && DATED.includes(prop.type) && !number ? <Select label={t.chartStep} value={spec.step} options={CHART_STEPS.map((s) => ({ value: s, label: t[`chartStep_${s}`] }))} onChange={(step) => set({ step: step as ChartSpec['step'] })} /> : null}
           <Select
             label={t.chartMeasure}
             value={spec.measure}
@@ -68,14 +69,24 @@ export function ChartLayout({ data, t, hex, writable, change }: { data: Data; t:
             onChange={(m) => set(m === 'count' ? { measure: 'count' } : { measure: m as ChartSpec['measure'], of: spec.of ?? measurable[0]?.id ?? null })}
           />
           {spec.measure !== 'count' ? <Select label={t.chartOf} value={spec.of ?? undefined} options={measurable.map((p) => ({ value: p.id, label: p.name }))} onChange={(o) => set({ of: o })} /> : null}
-          <Select label={t.chartOrder} value={spec.order} options={CHART_ORDERS.map((o) => ({ value: o, label: t[`chartOrder_${o}`] }))} onChange={(order) => set({ order: order as ChartSpec['order'] })} />
-          <Checkbox label={t.chartLabels} checked={spec.labels} onChange={(labels) => set({ labels })} />
-          <Checkbox label={t.chartLegend} checked={spec.legend} onChange={(legend) => set({ legend })} />
-          <Checkbox label={t.chartHideEmpty} checked={spec.hideEmpty} onChange={(hideEmpty) => set({ hideEmpty })} />
+          {number ? null : (
+            <>
+              <Select label={t.chartOrder} value={spec.order} options={CHART_ORDERS.map((o) => ({ value: o, label: t[`chartOrder_${o}`] }))} onChange={(order) => set({ order: order as ChartSpec['order'] })} />
+              <Checkbox label={t.chartLabels} checked={spec.labels} onChange={(labels) => set({ labels })} />
+              <Checkbox label={t.chartLegend} checked={spec.legend} onChange={(legend) => set({ legend })} />
+              <Checkbox label={t.chartHideEmpty} checked={spec.hideEmpty} onChange={(hideEmpty) => set({ hideEmpty })} />
+            </>
+          )}
         </Stack>
       ) : null}
-      {chart?.more ? <Banner tone="warning">{t.chartMore}</Banner> : null}
-      <Canvas<ChartCanvasProps, ChartMessage> entry="chart" height={380} label={`${data.view.name}: ${measure}`} props={props} />
+      {chart?.more && !number ? <Banner tone="warning">{t.chartMore}</Banner> : null}
+      {number ? (
+        <Stack direction="horizontal">
+          <Stat label={measure} value={props.total} hint={`${t.chartNumberOf}: ${data.total}`} />
+        </Stack>
+      ) : (
+        <Canvas<ChartCanvasProps, ChartMessage> entry="chart" height={380} label={`${data.view.name}: ${measure}`} props={props} />
+      )}
     </Stack>
   )
 }

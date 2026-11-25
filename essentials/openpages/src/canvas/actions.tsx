@@ -1,6 +1,7 @@
 import { COLORS_DEFAULT } from '@blocknote/core'
 import { SuggestionMenu } from '@blocknote/core/extensions'
 import { blockTypeSelectItems, type DefaultReactSuggestionItem } from '@blocknote/react'
+import type { ReactElement } from 'react'
 import { TextSelection } from 'prosemirror-state'
 import { duplicateBlocks, selectedBlocks, turnBlocksInto, type KeyHooks } from './keys'
 import { CALLOUT_EMOJI, type PageEditor } from './schema'
@@ -18,6 +19,19 @@ export type ActionHooks = {
 }
 
 type AnyBlock = ReturnType<typeof selectedBlocks>[number]
+export type TurnShape = { name: string; type: string; props: Record<string, unknown>; icon: ReactElement }
+
+const MOST_LEVEL = 4
+
+export function turnShapes(editor: PageEditor, words: Words): TurnShape[] {
+  const items = blockTypeSelectItems(editor)
+    .filter((item) => !(item.type === 'heading' && Number(item.props?.level) > MOST_LEVEL))
+    .map((item) => ({ name: item.name, type: item.type, props: (item.props ?? {}) as Record<string, unknown>, icon: <item.icon size={16} /> }))
+  const lastToggle = items.map((item) => item.type === 'heading' && item.props.isToggleable === true).lastIndexOf(true)
+  const heading4 = items.find((item) => item.type === 'heading' && item.props.level === MOST_LEVEL)
+  if (lastToggle >= 0 && heading4) items.splice(lastToggle + 1, 0, { name: words.toggleHeading4, type: 'heading', props: { level: MOST_LEVEL, isToggleable: true }, icon: heading4.icon })
+  return [...items, { name: words.callout, type: 'callout', props: {}, icon: <span aria-hidden>{CALLOUT_EMOJI}</span> }]
+}
 
 export function openActions(editor: PageEditor): string[] {
   const ids = selectedBlocks(editor).map((b) => b.id)
@@ -33,12 +47,7 @@ export function actionItems(editor: PageEditor, words: Words, hooks: ActionHooks
   if (!first) return []
   const dictionary = editor.dictionary
   const turn = words.turnInto
-  const shapes = [
-    ...blockTypeSelectItems(editor)
-      .filter((item) => !(item.type === 'heading' && Number(item.props?.level) > 3))
-      .map((item) => ({ title: item.name, shape: { type: item.type, props: item.props ?? {} }, icon: <item.icon size={16} /> })),
-    { title: words.callout, shape: { type: 'callout', props: {} }, icon: <span aria-hidden>{CALLOUT_EMOJI}</span> },
-  ]
+  const shapes = turnShapes(editor, words).map((item) => ({ title: item.name, shape: { type: item.type, props: item.props }, icon: item.icon }))
   const coloured = (style: 'textColor' | 'backgroundColor', colour: string) => {
     editor.transact(() => {
       for (const b of blocks()) if (style in ((editor.schema.blockSchema as Record<string, { propSchema: object }>)[b.type]?.propSchema ?? {})) editor.updateBlock(b.id, { props: { [style]: colour } } as never)

@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
-import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN } from '../openbase.app'
+import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN, ROW_COLORS, type ColorRule, type PageLayout } from '../openbase.app'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
@@ -89,7 +89,7 @@ export const verifiedState = (v: unknown): VerifiedState => (!isVerification(v) 
 const newId = (prefix: string) => `${prefix}${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`
 
 export function schemaOf(page: { schema?: unknown } | null | undefined): DatabaseSchema {
-  const raw = (page?.schema ?? null) as { properties?: unknown; clearing?: unknown; defaultTemplate?: unknown; converting?: unknown; reserved?: unknown; subItems?: unknown; dependencies?: unknown } | null
+  const raw = (page?.schema ?? null) as { properties?: unknown; clearing?: unknown; defaultTemplate?: unknown; converting?: unknown; reserved?: unknown; subItems?: unknown; dependencies?: unknown; pageLayout?: unknown } | null
   const list = Array.isArray(raw?.properties) ? raw.properties : []
   const subItems = raw?.subItems
   const dependencies = raw?.dependencies
@@ -101,7 +101,32 @@ export function schemaOf(page: { schema?: unknown } | null | undefined): Databas
     ...(Array.isArray(raw?.reserved) && raw.reserved.length ? { reserved: raw.reserved.filter((r): r is Reserved => !!r && typeof r === 'object' && typeof (r as Reserved).id === 'string' && typeof (r as Reserved).slot === 'string' && typeof (r as Reserved).touched === 'string') } : {}),
     ...(isLinking<SubItems>(subItems, 'display', SUB_ITEM_DISPLAYS) ? { subItems } : {}),
     ...(isLinking<Dependencies>(dependencies, 'shift', DEPENDENCY_SHIFTS) ? { dependencies } : {}),
+    ...(isPageLayout(raw?.pageLayout) ? { pageLayout: raw.pageLayout } : {}),
   }
+}
+
+const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
+const isPageLayout = (v: unknown): v is PageLayout => !!v && typeof v === 'object' && isIds((v as PageLayout).top) && isIds((v as PageLayout).hidden) && typeof (v as PageLayout).hideEmpty === 'boolean' && typeof (v as PageLayout).collapsed === 'boolean'
+const TOP_MAX = 4
+
+export async function setPageLayout(ctx: Ctx, input: { database: string; top?: unknown; hidden?: unknown; hideEmpty?: boolean | null; collapsed?: boolean | null }): Promise<PageLayout> {
+  return withSchema(ctx, input.database, ({ schema }) => {
+    const before = schema.pageLayout ?? { top: [], hidden: [], hideEmpty: false, collapsed: false }
+    const known = (raw: unknown, name: string): string[] => {
+      if (!Array.isArray(raw)) throw invalid(`${name} is a list of properties`, [name])
+      const ids = [...new Set(raw.filter((x): x is string => typeof x === 'string'))]
+      const unknown = ids.filter((id) => !schema.properties.some((p) => p.id === id))
+      if (unknown.length) throw invalid('No such property', unknown)
+      return ids
+    }
+    const top = input.top !== undefined && input.top !== null ? known(input.top, 'top') : before.top
+    const hidden = input.hidden !== undefined && input.hidden !== null ? known(input.hidden, 'hidden') : before.hidden.filter((id) => !top.includes(id))
+    if (top.length > TOP_MAX) throw invalid(`At most ${TOP_MAX} properties sit at the top of a page`, ['top'])
+    const both = top.filter((id) => hidden.includes(id))
+    if (both.length) throw invalid('A property is at the top or hidden, not both', both)
+    const layout: PageLayout = { top, hidden, hideEmpty: input.hideEmpty ?? before.hideEmpty, collapsed: input.collapsed ?? before.collapsed }
+    return { schema: { ...schema, pageLayout: layout }, result: layout }
+  })
 }
 
 function isLinking<T>(v: unknown, key: string, allowed: readonly string[]): v is T {
@@ -596,8 +621,9 @@ async function fitViews(ctx: Ctx, database: string, property: string, type: Prop
     const dateBy = view.dateBy === property && type !== 'date' ? (left.find((p) => p.type === 'date' && p.id !== keptEnd)?.id ?? null) : (view.dateBy ?? null)
     const endBy = dateBy === null ? null : keptEnd
     const calculations = fittingCalculations(view.display, property, type)
-    if (ruleCount(query) !== ruleCount(view.query) || groupBy !== (view.groupBy ?? null) || subGroupBy !== (view.subGroupBy ?? null) || dateBy !== (view.dateBy ?? null) || endBy !== (view.endBy ?? null) || calculations) {
-      await ctx.db.collection('views').update(view.id, { query, groupBy, subGroupBy, dateBy, endBy, ...(calculations ? { display: { ...view.display, calculations } } : {}) })
+    const colors = colorsWithout(view.display, property)
+    if (ruleCount(query) !== ruleCount(view.query) || groupBy !== (view.groupBy ?? null) || subGroupBy !== (view.subGroupBy ?? null) || dateBy !== (view.dateBy ?? null) || endBy !== (view.endBy ?? null) || calculations || colors) {
+      await ctx.db.collection('views').update(view.id, { query, groupBy, subGroupBy, dateBy, endBy, ...(calculations || colors ? { display: { ...view.display, ...(calculations ? { calculations } : {}), ...(colors ? { colors } : {}) } } : {}) })
     }
   }
 }
@@ -626,7 +652,8 @@ export async function deleteProperty(ctx: Ctx, input: { database: string; proper
     const dateBy = view.dateBy !== gone.id ? (view.dateBy ?? null) : (left.find((p) => p.type === 'date' && p.id !== keptEnd)?.id ?? null)
     const endBy = dateBy === null ? null : keptEnd
     const calculations = fittingCalculations(view.display, gone.id, null)
-    await ctx.db.collection('views').update(view.id, { query: { ...query, sorts: query.sorts.filter((s) => s.property !== gone.id) }, shown, groupBy, subGroupBy, dateBy, endBy, ...(calculations ? { display: { ...view.display, calculations } } : {}) })
+    const colors = colorsWithout(view.display, gone.id)
+    await ctx.db.collection('views').update(view.id, { query: { ...query, sorts: query.sorts.filter((s) => s.property !== gone.id) }, shown, groupBy, subGroupBy, dateBy, endBy, ...(calculations || colors ? { display: { ...view.display, ...(calculations ? { calculations } : {}), ...(colors ? { colors } : {}) } } : {}) })
   }
   if (gone.type === 'files') await continueDropping(ctx, { database: input.database, property: gone.id })
   else if (gone.type === 'verification') await continueDropping(ctx, { database: input.database, property: gone.id, collection: 'verifications' })
@@ -1161,7 +1188,7 @@ async function linkingRows(ctx: Ctx, database: string, prop: DatabaseProperty | 
   return { property: prop.id, rows: found.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null })) }
 }
 
-export async function rowOf(ctx: Ctx, id: string): Promise<{ database: { id: string; title: string }; properties: DatabaseProperty[]; values: RowValues; subItems: LinkingRows | null; blocking: LinkingRows | null; writable: boolean } | null> {
+export async function rowOf(ctx: Ctx, id: string): Promise<{ database: { id: string; title: string }; properties: DatabaseProperty[]; layout: PageLayout | null; values: RowValues; subItems: LinkingRows | null; blocking: LinkingRows | null; writable: boolean } | null> {
   const row = await pageById(ctx, id)
   if (!row || row.kind !== 'row' || !row.parent) return null
   const db = await ctx.db.collection('pages').get(row.parent)
@@ -1169,7 +1196,7 @@ export async function rowOf(ctx: Ctx, id: string): Promise<{ database: { id: str
   const schema = schemaOf(db)
   const writable = row.status === 'active' && db.status === 'active' && !row.locked && !db.locked && (await canWrite(ctx, row.id))
   const [subItems, blocking] = await Promise.all([linkingRows(ctx, db.id, linking(schema, db.id, schema.subItems), row.id), linkingRows(ctx, db.id, linking(schema, db.id, schema.dependencies), row.id)])
-  return { database: { id: db.id, title: db.title }, properties: schema.properties, values: await rowValues(ctx, schema, row), subItems, blocking, writable }
+  return { database: { id: db.id, title: db.title }, properties: schema.properties, layout: schema.pageLayout ?? null, values: await rowValues(ctx, schema, row), subItems, blocking, writable }
 }
 
 export async function rowValues(ctx: Ctx, schema: DatabaseSchema, row: PageState): Promise<RowValues> {
@@ -1676,7 +1703,7 @@ function cleanDisplay(schema: DatabaseSchema, raw: unknown, before: ViewDisplay 
   const given = raw as Record<string, unknown>
   const next: ViewDisplay = { ...(before ?? {}) }
   const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 300))].slice(0, DISPLAY_IDS) : [])
-  const flag = (key: 'hideEmpty' | 'wrap' | 'fitImage' | 'showTable' | 'weekends') => {
+  const flag = (key: 'hideEmpty' | 'wrap' | 'fitImage' | 'showTable' | 'weekends' | 'showTitle' | 'showIcons') => {
     if (key in given) next[key] = given[key] === true
   }
   const pick = <T extends string>(key: keyof ViewDisplay, values: readonly T[]): T | undefined => {
@@ -1691,6 +1718,9 @@ function cleanDisplay(schema: DatabaseSchema, raw: unknown, before: ViewDisplay 
   flag('fitImage')
   flag('showTable')
   flag('weekends')
+  flag('showTitle')
+  flag('showIcons')
+  if ('colors' in given) next.colors = cleanColors(schema, given.colors)
   if ('frozen' in given) {
     const n = given.frozen
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > FROZEN_MAX) throw invalid(`frozen is a whole number from 0 to ${FROZEN_MAX}`)
@@ -1723,6 +1753,57 @@ function cleanDisplay(schema: DatabaseSchema, raw: unknown, before: ViewDisplay 
   return next
 }
 
+const COLOR_RULES_MAX = 10
+
+export function colorsWithout(display: ViewDisplay | null | undefined, property: string): ColorRule[] | null {
+  const rules = display?.colors ?? []
+  if (!rules.some((r) => [...r.filters, ...r.groups.flatMap((g) => g.filters)].some((f) => f.property === property))) return null
+  return rules.map((r) => {
+    const kept = withoutFilterOn(r, property)
+    return { color: r.color, match: r.match, filters: kept.filters, groups: kept.groups ?? [] }
+  })
+}
+
+export function cleanColors(schema: DatabaseSchema, raw: unknown): ColorRule[] {
+  if (!Array.isArray(raw)) throw invalid('Colour rules are a list', ['colors'])
+  if (raw.length > COLOR_RULES_MAX) throw invalid(`A view has at most ${COLOR_RULES_MAX} colour rules`, ['colors'])
+  return raw.map((r) => {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) throw invalid('A colour rule has a colour and filters', ['colors'])
+    const rule = r as { color?: unknown; match?: unknown; filters?: unknown; groups?: unknown }
+    if (typeof rule.color !== 'string' || !(ROW_COLORS as readonly string[]).includes(rule.color)) throw invalid(`A colour rule's colour is one of ${ROW_COLORS.join(', ')}`, ['colors'])
+    const cleaned: ColorRule = { color: rule.color as ColorRule['color'], match: cleanMatch(rule.match), filters: cleanFilters(schema, rule.filters ?? []), groups: cleanGroups(schema, rule.groups ?? []) }
+    requireFewRules(cleaned)
+    return cleaned
+  })
+}
+
+export function colorsOf(schema: DatabaseSchema, rules: ColorRule[] | undefined, rows: ViewRow[], scope: Scope): Record<string, string> {
+  if (!rules?.length || !rows.length) return {}
+  const tests = rules.map((rule) => ({ color: rule.color, test: memoryTest(schema, rule, scope) }))
+  const out: Record<string, string> = {}
+  for (const r of rows) {
+    const hit = tests.find((t) => t.test?.(r))
+    if (hit) out[r.id] = hit.color
+  }
+  return out
+}
+
+function memoryTest(schema: DatabaseSchema, filtering: Filtering, scope: Scope): Test | null {
+  const single = (f: ViewFilter): Test[] => {
+    const prop = schema.properties.find((p) => p.id === f.property) ?? (f.property === 'title' ? TITLE : null)
+    if (!prop) return []
+    const resolved = resolveFilter(f, scope)
+    return [(r) => matches(prop, resolved, r, scope.zone)]
+  }
+  const together = (g: FilterGroup): Test[] => {
+    const parts = g.filters.flatMap(single)
+    return parts.length ? [(r) => (g.match === 'or' ? parts.some((t) => t(r)) : parts.every((t) => t(r)))] : []
+  }
+  const items = [...filtering.filters.flatMap(single), ...filtering.groups.flatMap(together)]
+  if (!items.length) return null
+  return filtering.match === 'or' ? (r) => items.some((t) => t(r)) : (r) => items.every((t) => t(r))
+}
+
 const viewState = (v: ViewRecord): ViewState => ({
   id: v.id,
   name: v.name,
@@ -1746,8 +1827,16 @@ const viewState = (v: ViewRecord): ViewState => ({
   limit: v.limit ?? null,
 })
 
-export async function viewsOf(ctx: Ctx, database: string): Promise<ViewState[]> {
-  return (await ctx.db.collection('views').list({ where: { database }, orderBy: { field: 'position', direction: 'asc' }, limit: 100 })).map(viewState)
+export async function viewsOf(ctx: Ctx, database: string, holder: string | null = null): Promise<ViewState[]> {
+  return (await ctx.db.collection('views').list({ where: { database, holder }, orderBy: { field: 'position', direction: 'asc' }, limit: 100 })).map(viewState)
+}
+
+const HOLDER = /^[0-9A-Za-z-]{1,64}:[0-9A-Za-z_-]{1,64}$/
+
+function holderOf(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  if (!HOLDER.test(raw)) throw invalid('A linked view belongs to a page and a block, as <page>:<block>', ['holder'])
+  return raw
 }
 
 async function viewById(ctx: Ctx, id: string): Promise<ViewRecord> {
@@ -1864,12 +1953,13 @@ function viewPatch(schema: DatabaseSchema, input: ViewInput, type: ViewType, bef
   return patch
 }
 
-export async function createView(ctx: Ctx, input: ViewInput & { database: string; name: string; type: ViewType }): Promise<ViewState> {
+export async function createView(ctx: Ctx, input: ViewInput & { database: string; name: string; type: ViewType; holder?: string | null }): Promise<ViewState> {
   const { page, schema } = await changeableDatabase(ctx, input.database)
-  const existing = await viewsOf(ctx, page.id)
+  const holder = holderOf(input.holder)
+  const existing = await viewsOf(ctx, page.id, holder)
   if (existing.length >= 50) throw refused('too_many_views', 'A database has at most 50 views')
   const position = (existing.at(-1)?.position ?? 0) + 1
-  return viewState(await ctx.db.collection('views').insert({ database: page.id, name: input.name, type: input.type, position, ...viewPatch(schema, input, input.type) } as never))
+  return viewState(await ctx.db.collection('views').insert({ database: page.id, name: input.name, type: input.type, position, ...(holder ? { holder } : {}), ...viewPatch(schema, input, input.type) } as never))
 }
 
 export async function updateView(ctx: Ctx, input: ViewInput & { view: string }): Promise<ViewState> {
@@ -1881,7 +1971,7 @@ export async function updateView(ctx: Ctx, input: ViewInput & { view: string }):
 export async function duplicateView(ctx: Ctx, input: { view: string; name: string }): Promise<ViewState> {
   const view = await viewById(ctx, input.view)
   await changeableDatabase(ctx, view.database)
-  const all = await viewsOf(ctx, view.database)
+  const all = await viewsOf(ctx, view.database, view.holder ?? null)
   if (all.length >= 50) throw refused('too_many_views', 'A database has at most 50 views')
   const at = all.findIndex((v) => v.id === view.id)
   const next = all[at + 1]
@@ -1893,7 +1983,7 @@ export async function duplicateView(ctx: Ctx, input: { view: string; name: strin
 export async function deleteView(ctx: Ctx, input: { view: string }, before?: (view: string) => Promise<void>): Promise<{ deleted: string }> {
   const view = await viewById(ctx, input.view)
   await changeableDatabase(ctx, view.database)
-  if ((await viewsOf(ctx, view.database)).length <= 1) throw refused('last_view', 'A database keeps at least one view')
+  if (!view.holder && (await viewsOf(ctx, view.database)).length <= 1) throw refused('last_view', 'A database keeps at least one view')
   if (before) await before(view.id)
   await ctx.db.collection('views').delete(view.id)
   return { deleted: view.id }
@@ -1972,6 +2062,8 @@ export type QueriedView = {
   calculations: Record<string, CalcValue>
   chart: ChartData | null
   posts: Record<string, Post>
+  colors: Record<string, string>
+  pageLayout: PageLayout | null
   truncated: boolean
   total: number
   subItems: SubItems | null
@@ -2215,11 +2307,15 @@ function ordering(schema: DatabaseSchema, sorts: ViewSort[]) {
   return { sorted, inSql, orderBy }
 }
 
-export async function queryView(ctx: Ctx, input: { database: string; view?: string | null; search?: string | null; timeZone?: string | null; today?: string | null; mine?: boolean; posts?: number | null; shown?: number | null }): Promise<QueriedView> {
+export async function queryView(ctx: Ctx, input: { database: string; view?: string | null; search?: string | null; timeZone?: string | null; today?: string | null; mine?: boolean; posts?: number | null; shown?: number | null; holder?: string | null }): Promise<QueriedView> {
   const zone = zoneOf(input.timeZone)
   const { page, schema } = await databaseById(ctx, input.database)
-  const all = await viewsOf(ctx, page.id)
-  const saved = (input.view ? all.find((v) => v.id === input.view) : all[0]) ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], match: 'and' as const, groups: [], personal: false, groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' as const, chart: null, subGroupBy: null, display: {}, openIn: 'side' as const, limit: null }
+  const holder = holderOf(input.holder)
+  const own = holder ? await viewsOf(ctx, page.id, holder) : []
+  const all = own.length ? own : await viewsOf(ctx, page.id)
+  const asked = input.view && !all.some((v) => v.id === input.view) ? await ctx.db.collection('views').get(input.view) : null
+  const picked = input.view ? (all.find((v) => v.id === input.view) ?? (asked?.database === page.id ? viewState(asked) : undefined)) : undefined
+  const saved = picked ?? all[0] ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], match: 'and' as const, groups: [], personal: false, groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' as const, chart: null, subGroupBy: null, display: {}, openIn: 'side' as const, limit: null }
   const mine = saved.id && input.mine ? await prefOf(ctx, saved.id) : null
   const view = mine?.query ? { ...saved, ...keptQuery(schema, mine.query), personal: true } : saved
   const { where, tests } = compile(schema, page.id, filteringOf(view), input.search?.trim().slice(0, 200) ?? '', scopeOf(zone, ctx.user.id, input.today))
@@ -2268,6 +2364,7 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
   const cards = view.type === 'gallery' || view.type === 'board' ? await cardsOf(ctx, rows, { covers: preview === 'cover', excerpts: preview === 'content' }) : { covers: {}, excerpts: {} }
   const chart = view.type === 'chart' ? chartOf(schema, fitChart(schema, view.chart), allRows, (iso) => dayIn(iso, zone)) : null
   const posts = view.type === 'feed' ? await postsOf(ctx, rows, new Map(fetched.map((c) => [c.page, c])), Math.min(POSTS_MAX, Math.max(1, Math.floor(input.posts ?? 30)))) : {}
+  const colors = colorsOf(schema, view.display.colors, rows, scopeOf(zone, ctx.user.id, input.today))
   return {
     database: { id: page.id, title: page.title, writable: page.status === 'active' && !page.locked && (await canWrite(ctx, page.id)) },
     properties: schema.properties,
@@ -2281,6 +2378,8 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
     ...cards,
     chart,
     posts,
+    colors,
+    pageLayout: schema.pageLayout ?? null,
     truncated,
     total,
     subItems: linking(schema, page.id, schema.subItems) ? schema.subItems! : null,
@@ -2312,6 +2411,7 @@ const PREVIEW_CHILDREN = 20
 const PREVIEW_COLUMNS = 4
 const PREVIEW_ROWS = 8
 const NAMED_DATABASE = /\(\/pages\/([0-9A-Za-z-]{1,64}) "database"\)/g
+const NAMED_LINKED = /\(\/pages\/([0-9A-Za-z-]{1,64}) "linked"\)/g
 
 const personIds = (v: unknown): string[] => (Array.isArray(v) ? (v as string[]) : typeof v === 'string' ? [v] : [])
 
@@ -2355,11 +2455,12 @@ async function firstRows(ctx: Ctx, db: PageState, schema: DatabaseSchema, view: 
 export async function previewsOf(ctx: Ctx, page: PageState): Promise<DatabasePreview[]> {
   const named = [...new Set([...page.body.matchAll(NAMED_DATABASE)].map((m) => m[1]!))]
   const children = await ctx.db.collection('pages').list({ where: { parent: page.id, kind: 'database', status: 'active' }, orderBy: { field: 'position', direction: 'desc' }, limit: PREVIEW_CHILDREN })
-  const ids = [...new Set([...named, ...children.map((c) => c.id)])].slice(0, PREVIEW_DATABASES)
+  const linkedIds = new Set([...page.body.matchAll(NAMED_LINKED)].map((m) => m[1]!))
+  const ids = [...new Set([...named, ...children.map((c) => c.id), ...linkedIds])].slice(0, PREVIEW_DATABASES)
   const found = await Promise.all(
     ids.map(async (id) => {
       const db = await pageById(ctx, id)
-      if (!db || db.kind !== 'database' || db.parent !== page.id || db.status !== 'active') return null
+      if (!db || db.kind !== 'database' || (db.parent !== page.id && !linkedIds.has(db.id)) || db.status !== 'active') return null
       const { schema } = await databaseById(ctx, db.id)
       const [view] = await viewsOf(ctx, db.id)
       const shown = (view?.shown.length ? view.shown.map((sid) => schema.properties.find((p) => p.id === sid)).filter((p): p is DatabaseProperty => !!p) : schema.properties).slice(0, PREVIEW_COLUMNS)

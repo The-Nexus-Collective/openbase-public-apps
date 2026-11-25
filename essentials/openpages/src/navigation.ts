@@ -115,13 +115,13 @@ export function useNavigation(): AppNavigation | null {
   const shared = top.filter((n) => n.kind !== 'space')
   const sections: NavSection[] = [
     ...(favorites.length
-      ? [{ id: 'favorites', title: t.favorites, collapsible: true, items: favorites.map((p) => ({ title: label(p), path: `/pages/${p.id}`, icon: p.icon ? undefined : 'star' })) }]
+      ? [{ id: 'favorites', title: t.favorites, collapsible: true, items: favorites.map((p) => (p.template ? { title: fill(t.newFromShortcut, { title: label(p) }), path: `/new-row/${p.template}/${p.id}/${added}`, icon: 'add' } : { title: label(p), path: `/pages/${p.id}`, icon: p.icon ? undefined : 'star' })) }]
       : []),
     { id: 'spaces', title: t.spaces, collapsible: true, movable: true, items: items(spaces, true) },
     ...(tree.own ? [{ id: 'private', title: t.privateSpace, collapsible: true, movable: true, items: items(own), add: { title: t.newPage, path: `/new/${tree.own}/${added}` } }] : []),
     ...(shared.length ? [{ id: 'shared', title: t.sharedWithMe, collapsible: true, items: items(shared) }] : []),
   ]
-  return { sections, items: [{ title: t.updates, path: '/updates', icon: 'bell' }, { title: t.deletedPages, path: '/deleted', icon: 'trash' }], page: '/' }
+  return { sections, items: [{ title: t.updates, path: '/updates', icon: 'bell' }, ...(tree.admin ? [{ title: t.publicPages, path: '/published', icon: 'globe' }] : []), { title: t.deletedPages, path: '/deleted', icon: 'trash' }], page: '/' }
 }
 
 async function attempt(call: () => Promise<unknown>, done?: string): Promise<void> {
@@ -134,6 +134,10 @@ async function attempt(call: () => Promise<unknown>, done?: string): Promise<voi
 }
 
 let added = 0
+
+export function rowAdded(): void {
+  added += 1
+}
 
 export async function addInside(parent: string, replace = false): Promise<boolean> {
   const { calls, t, navigate } = nav

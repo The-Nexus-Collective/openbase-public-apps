@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Disclosure, List, ListItem, Menu, type MenuEntry, type TableColumn, type ViewGroup, type ViewGroupChange } from '@openbase/app-sdk/ui'
+import { Disclosure, List, ListItem, Menu, type MenuEntry, type TableColumn, type Tone, type ViewGroup, type ViewGroupChange } from '@openbase/app-sdk/ui'
 import type { Calculation, DatabaseProperty, PropertyType, ViewDisplay } from '../../openbase.app'
 import { calculationsFor, type CalcValue } from '../../shared/calculations'
 import { fill, type Strings } from '../i18n'
@@ -99,6 +99,10 @@ export function GroupSections({ groups, draw, onChange, t }: { groups: ViewGroup
 
 const GROUPABLE: PropertyType[] = ['select', 'status', 'checkbox', 'person']
 const GROUPED = ['table', 'list', 'gallery', 'timeline']
+const ICONED = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline']
+const TONES: Record<string, Tone> = { gray: 'neutral', blue: 'info', green: 'success', yellow: 'warning', orange: 'warning', red: 'danger' }
+
+export const toneOf = (color: string | undefined): Tone | undefined => (color ? TONES[color] : undefined)
 
 /** The view options menu: grouping, sub-grouping and empty groups, and per view type wrapping and freezing, cards or the timeline's table. */
 export function displayMenu(kind: string, properties: DatabaseProperty[], view: { groupBy: string | null; subGroupBy: string | null; display: ViewDisplay }, columns: { key: string; label: string }[], t: Strings): MenuEntry[] {
@@ -112,8 +116,11 @@ export function displayMenu(kind: string, properties: DatabaseProperty[], view: 
     }
   }
   if (view.groupBy && (GROUPED.includes(kind) || kind === 'board')) out.push({ id: 'hideEmpty', label: t.hideEmptyGroups, checked: d.hideEmpty === true })
+  if (out.length) out.push({ type: 'separator' })
+  out.push({ id: 'showTitle', label: t.showDataSourceTitle, checked: d.showTitle !== false })
+  if (ICONED.includes(kind)) out.push({ id: 'showIcons', label: t.showPageIcon, checked: d.showIcons !== false })
   if (kind === 'table') {
-    out.push({ type: 'separator' }, { id: 'wrap', label: t.wrapCells, checked: d.wrap === true })
+    out.push({ id: 'wrap', label: t.wrapCells, checked: d.wrap === true })
     out.push({ id: 'freeze', label: t.freezeColumns, items: [{ id: 'freeze:0', label: t.freezeNone, checked: !d.frozen }, ...columns.slice(0, 5).map((c, i) => ({ id: `freeze:${i + 1}`, label: fill(t.freezeUpTo, { name: c.label }), checked: d.frozen === i + 1 }))] })
   }
   if (kind === 'gallery' || kind === 'board') {
@@ -136,6 +143,8 @@ export function displayChoice(id: string, view: { display: ViewDisplay }): Recor
   if (id.startsWith('sub:')) return id.length > 4 ? { subGroupBy: id.slice(4) } : { clearSubGroup: true }
   if (id === 'hideEmpty') return { display: { hideEmpty: !d.hideEmpty } }
   if (id === 'wrap') return { display: { wrap: !d.wrap } }
+  if (id === 'showTitle') return { display: { showTitle: d.showTitle === false } }
+  if (id === 'showIcons') return { display: { showIcons: d.showIcons === false } }
   if (id.startsWith('freeze:')) return { display: { frozen: Number(id.slice(7)) } }
   if (id.startsWith('size:')) return { display: { cardSize: id.slice(5) } }
   if (id.startsWith('preview:')) return { display: { cardPreview: id.slice(8) } }

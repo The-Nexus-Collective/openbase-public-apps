@@ -17,6 +17,7 @@ import {
   useBlockNoteEditor,
   useComponentsContext,
   useCreateBlockNote,
+  usePortalElement,
 } from '@blocknote/react'
 import type { FileRef } from '@openbase/app-sdk'
 import type { CanvasComponentProps, CanvasDocument } from '@openbase/app-sdk/canvas'
@@ -42,7 +43,7 @@ import { openEquation, openInlineEquation } from './equations'
 import { focusEmbed } from './embed'
 import { setDiagramWords } from './code-block'
 import { ACTIONS, actionItems, openActions } from './actions'
-import { duplicateBlocks, pageKeys, type KeyHooks } from './keys'
+import { clearFormat, duplicateBlocks, pageKeys, type KeyHooks } from './keys'
 import { PasteMenu, pasteLink, type PastedLink } from './paste-link'
 import { useBlockFocus } from './focus'
 import { dateItems, DatesContext, mentionItems, useToday, type ReminderAsk } from './date-mention'
@@ -73,12 +74,15 @@ export type EditorProps = {
   templates?: TemplateChoice[]
   moved?: { blocks: string[]; at: number } | null
   cards?: LinkCard[]
+  trail?: { id: string; title: string; icon: string | null }[]
 }
+export type AiSkill = 'improve' | 'proofread' | 'explain' | 'reformat' | 'edit'
 export type EditorMessage =
   | HeadMessage
   | { type: 'fromTemplate'; template: string }
   | { type: 'syncedNeeded'; page: string; block: string }
   | { type: 'createDatabase'; block: string }
+  | { type: 'linkView'; block: string }
   | { type: 'createSubpage'; block: string }
   | { type: 'blockToPage'; block: string; title: string; body: string }
   | { type: 'placed'; pages: string[] }
@@ -87,7 +91,8 @@ export type EditorMessage =
   | { type: 'pageLink' }
   | { type: 'moveBlock'; block: string; blocks: Block[] }
   | ({ type: 'comment' } & TextAnchor)
-  | { type: 'ai'; block: string; selection: string; anchor: { from: number; to: number; text: string } | null }
+  | { type: 'ai'; block: string; selection: string; anchor: { from: number; to: number; text: string } | null; mode?: AiSkill }
+  | { type: 'import'; kind: 'file' | 'notion' }
   | { type: 'aiPlaced'; at: number; replaced: boolean }
   | { type: 'aiDropped'; at: number }
   | { type: 'thread'; block: string }
@@ -112,7 +117,8 @@ const UNREADABLE = {
   pl: 'Tej strony nie da się odczytać. Przywróć wcześniejszą wersję z historii.',
 }
 let restoredAt = 0
-const HIDDEN_ITEMS = new Set(['heading_4', 'heading_5', 'heading_6'])
+const HIDDEN_ITEMS = new Set(['heading_5', 'heading_6'])
+const AI_SKILLS = ['improve', 'proofread', 'explain', 'reformat'] as const
 
 const language = <T,>(locale: string, table: Record<string, T> & { en: T }): T => table[locale.slice(0, 2).toLowerCase()] ?? table.en
 
@@ -311,7 +317,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
   useEffect(() => {
     if (!made) return
     const target = editor.getBlock(made.block)
-    if (target && (target.type === 'database' || target.type === 'subpage') && !target.props.page) editor.updateBlock(target, { props: { page: made.page, title: made.title } })
+    if (target && (target.type === 'database' || target.type === 'subpage' || target.type === 'linkedView') && !target.props.page) editor.updateBlock(target, { props: { page: made.page, title: made.title } })
   }, [editor, made?.block, made?.page])
   const turned = props?.turned ?? null
   useEffect(() => {
@@ -344,14 +350,16 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     () => ({
       databases: props?.databases ?? [],
       pages: props?.pages ?? [],
+      trail: props?.trail ?? [],
       failed: props?.failed ?? [],
       open: (id: string) => host.current.emit({ type: 'openPage', id }),
       retry: (block: string) => host.current.emit({ type: 'createDatabase', block }),
       retryPage: (block: string) => host.current.emit({ type: 'createSubpage', block }),
+      link: (block: string) => host.current.emit({ type: 'linkView', block }),
       views: context.views === true,
       placeView,
     }),
-    [props?.databases, props?.pages, props?.failed, context.views, placeView],
+    [props?.databases, props?.pages, props?.trail, props?.failed, context.views, placeView],
   )
   const reuse = useMemo(
     () => ({
@@ -388,6 +396,12 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
         onPage: (block, title, body) => host.current.emit({ type: 'blockToPage', block, title, body }),
         onLink: (block) => host.current.emit({ type: 'blockLink', block }),
         onMove: (block) => host.current.emit({ type: 'moveBlock', block: block.id, blocks: [block as Block] }),
+        onSearch: (block) =>
+          requestAnimationFrame(() => {
+            editor.setTextCursorPosition(block, 'end')
+            editor.focus()
+            keyHooks.current.actions()
+          }),
       }),
     [words],
   )
@@ -458,7 +472,9 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                     ...getFormattingToolbarItems(),
                     <CommentButton key="comment" label={words.comment} frame={frame} onComment={(anchor) => host.current.emit({ type: 'comment', ...withSpan(editor, anchor) })} />,
                     <EquationButton key="equation" label={words.equationButton} />,
-                    <AiButton key="ai" label={words.ai} onAsk={(block, selection, anchor) => host.current.emit({ type: 'ai', block, selection, anchor })} />,
+                    <ClearFormatButton key="clear" label={words.clearFormat} />,
+                    <MoreButton key="more" label={words.moreActions} onMore={showActions} />,
+                    <AiMenu key="ai" words={words} onAsk={(block, selection, anchor, mode) => host.current.emit({ type: 'ai', block, selection, anchor, mode })} />,
                     ...(host.current.props?.page ? [<CopySyncedButton key="synced" label={words.copySynced} done={words.copiedSynced} page={host.current.props.page} />] : []),
                   ]}
                 </FormattingToolbar>
@@ -470,10 +486,12 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                 filterSuggestionItems(
                   slashItems(editor, words, {
                     createDatabase: (block) => host.current.emit({ type: 'createDatabase', block }),
+                    linkView: (block) => host.current.emit({ type: 'linkView', block }),
                     createSubpage: (block) => host.current.emit({ type: 'createSubpage', block }),
                     ai: (block) => host.current.emit({ type: 'ai', block, selection: '', anchor: null }),
                     templates: host.current.props?.templates ?? [],
                     fromTemplate: (template) => host.current.emit({ type: 'fromTemplate', template }),
+                    importing: (kind) => host.current.emit({ type: 'import', kind }),
                     actions: showActions,
                     move: () => actionHooks.move(editor.getTextCursorPosition().block.id),
                   }),
@@ -520,21 +538,46 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
   )
 }
 
-function AiButton({ label, onAsk }: { label: string; onAsk: (block: string, selection: string, range: AiRange | null) => void }) {
+function AiMenu({ words, onAsk }: { words: Words; onAsk: (block: string, selection: string, range: AiRange | null, mode: AiSkill) => void }) {
+  const Components = useComponentsContext()
+  const editor = useBlockNoteEditor()
+  const portal = usePortalElement()
+  if (!Components) return null
+  const ask = (mode: AiSkill) => {
+    const block = editor.getTextCursorPosition().block.id
+    onAsk(block, editor.getSelectedText().slice(0, 8_000), selectedRange(editor as PageEditor, block), mode)
+  }
+  return (
+    <Components.Generic.Menu.Root portalElement={portal}>
+      <Components.Generic.Menu.Trigger>
+        <Components.FormattingToolbar.Button mainTooltip={words.ai} label={words.ai} icon={<span aria-hidden>✨</span>} />
+      </Components.Generic.Menu.Trigger>
+      <Components.Generic.Menu.Dropdown className="bn-menu-dropdown">
+        {AI_SKILLS.map((mode) => (
+          <Components.Generic.Menu.Item key={mode} className="bn-menu-item" onClick={() => ask(mode)}>
+            {words[`ai_${mode}`]}
+          </Components.Generic.Menu.Item>
+        ))}
+        <Components.Generic.Menu.Divider />
+        <Components.Generic.Menu.Item className="bn-menu-item" onClick={() => ask('edit')}>
+          {words.aiEdit}
+        </Components.Generic.Menu.Item>
+      </Components.Generic.Menu.Dropdown>
+    </Components.Generic.Menu.Root>
+  )
+}
+
+function ClearFormatButton({ label }: { label: string }) {
   const Components = useComponentsContext()
   const editor = useBlockNoteEditor()
   if (!Components) return null
-  return (
-    <Components.FormattingToolbar.Button
-      mainTooltip={label}
-      label={label}
-      icon={<span aria-hidden>✨</span>}
-      onClick={() => {
-        const block = editor.getTextCursorPosition().block.id
-        onAsk(block, editor.getSelectedText().slice(0, 8_000), selectedRange(editor as PageEditor, block))
-      }}
-    />
-  )
+  return <Components.FormattingToolbar.Button mainTooltip={label} label={label} icon={<span aria-hidden>T̸</span>} onClick={() => clearFormat(editor as PageEditor)} />
+}
+
+function MoreButton({ label, onMore }: { label: string; onMore: () => void }) {
+  const Components = useComponentsContext()
+  if (!Components) return null
+  return <Components.FormattingToolbar.Button mainTooltip={label} label={label} icon={<span aria-hidden>⋯</span>} onClick={onMore} />
 }
 
 function EquationButton({ label }: { label: string }) {
@@ -757,7 +800,7 @@ function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObje
   )
 }
 
-type SlashHooks = { createDatabase: (block: string) => void; createSubpage: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void; actions: () => void; move: () => void }
+type SlashHooks = { createDatabase: (block: string) => void; linkView?: (block: string) => void; createSubpage: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void; actions: () => void; move: () => void; importing?: (kind: 'file' | 'notion') => void }
 
 function CopySyncedButton({ label, done, page }: { label: string; done: string; page: string }) {
   const Components = useComponentsContext()
@@ -782,7 +825,30 @@ function CopySyncedButton({ label, done, page }: { label: string; done: string; 
 export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
   const { createDatabase } = hooks
   const group = editor.dictionary.slash_menu.emoji.group
+  const importing = hooks.importing
   const own = [
+    {
+      title: words.toggleHeading4,
+      subtext: words.toggleHeading4Hint,
+      aliases: ['toggle heading 4', 'h4', '#### >', 'toggle'],
+      group: editor.dictionary.slash_menu.heading_4.group,
+      icon: <span aria-hidden>▸H4</span>,
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'heading', props: { level: 4, isToggleable: true } }),
+    },
+    {
+      title: words.breadcrumb,
+      subtext: words.breadcrumbHint,
+      aliases: ['breadcrumb', 'path', 'trail'],
+      group,
+      icon: <span aria-hidden>›</span>,
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'breadcrumb' }),
+    },
+    ...(importing
+      ? [
+          { title: words.importFile, subtext: words.importFileHint, aliases: ['import', 'markdown', 'word', 'text', 'docx', 'csv'], group: words.importGroup, icon: <span aria-hidden>⤓</span>, onItemClick: () => importing('file') },
+          { title: words.importNotion, subtext: words.importNotionHint, aliases: ['import', 'notion', 'zip'], group: words.importGroup, icon: <span aria-hidden>⤓</span>, onItemClick: () => importing('notion') },
+        ]
+      : []),
     {
       title: words.subpage,
       subtext: words.subpageHint,
@@ -872,6 +938,21 @@ export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) 
         createDatabase(placed.id)
       },
     },
+    ...(hooks.linkView
+      ? [
+          {
+            title: words.linkedView,
+            subtext: words.linkedViewHint,
+            aliases: ['linked', 'linked view', 'data source', 'view'],
+            group,
+            icon: <span aria-hidden>↗</span>,
+            onItemClick: () => {
+              const placed = insertOrUpdateBlockForSlashMenu(editor, { type: 'linkedView' })
+              hooks.linkView?.(placed.id)
+            },
+          },
+        ]
+      : []),
     {
       title: words.synced,
       subtext: words.syncedHint,
@@ -940,6 +1021,7 @@ export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) 
   const defaults = getDefaultReactSlashMenuItems(editor)
     .filter((item) => !HIDDEN_ITEMS.has((item as { key?: string }).key ?? ''))
     .map((item) => ((item as { key?: string }).key === 'file' ? { ...item, aliases: item.aliases?.filter((alias) => alias !== 'embed') } : item))
+    .map((item) => ((item as { key?: string }).key === 'heading_4' ? { ...item, badge: undefined } : item))
   return [...defaults, ...own]
 }
 

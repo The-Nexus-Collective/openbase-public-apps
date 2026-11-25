@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react'
 import { useAction, usePeople, useReadAction, useSearch } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Menu, notify, Page, Section, Select, SelectionBar, Stack, Text, TextField, Tree, useNavigate, type TreeNode } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Menu, notify, Page, Section, Select, SelectionBar, Stack, Table, Text, TextField, Tree, useNavigate, type TreeNode } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { DeletedResult, PagesResult, TreeResult } from '../../server/index'
+import type { DeletedResult, PagesResult, SpacesResult, TreeResult } from '../../server/index'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
+import { byTitle, privatePages, sharedPages } from '../library'
 import { QuickFind } from '../quick-find'
 import { errorText, useConfirm } from '../shared'
 import { moveTargets } from './page-view'
 
-type View = 'pages' | 'trash'
+type View = 'recents' | 'favorites' | 'shared' | 'private' | 'spaces' | 'pages' | 'trash'
 type Access = 'none' | 'view' | 'comment' | 'edit' | 'full'
-type Creating = { kind: 'page'; parent: string; title: string } | { kind: 'space'; title: string; access: Access }
+type Creating = { kind: 'page'; parent: string; title: string } | { kind: 'space'; title: string; access: Access; description: string }
+type Listed = { id: string; title: string; icon: string | null; kind?: string }
+
+const VIEWS: View[] = ['recents', 'favorites', 'shared', 'private', 'spaces', 'pages', 'trash']
+const LISTS: View[] = ['recents', 'favorites', 'shared', 'private']
 
 const WATCHED = ['pages'] as const
 const SHARED = 'shared-with-me'
@@ -46,8 +51,10 @@ export function DeletedPage() {
 }
 
 export function HomePage() {
-  return <Pages start="pages" />
+  return <Pages start="recents" />
 }
+
+const accessLabel = (t: Strings, access: Access) => (access === 'none' ? t.everyone_none : t[`everyone_${access}`])
 
 function Pages({ start }: { start: View }) {
   const t = useStrings()
@@ -72,6 +79,11 @@ function Pages({ start }: { start: View }) {
   const keep = useAction(app, 'setTrashDays')
   const people = usePeople(app)
   const recent = useReadAction<PagesResult>(app, 'recent', {}, { collections: ['visits', 'pages'] })
+  const favorites = useReadAction<PagesResult>(app, 'favorites', view === 'favorites' ? {} : null, { collections: ['favorites', 'pages'] })
+  const spaces = useReadAction<SpacesResult>(app, 'spaces', view === 'spaces' ? {} : null, { collections: WATCHED })
+  const describe = useAction(app, 'describeSpace')
+  const [filter, setFilter] = useState('')
+  const [describing, setDescribing] = useState<{ id: string; text: string } | null>(null)
   const deleted = useReadAction<DeletedResult>(
     app,
     'deletedPages',
@@ -91,6 +103,11 @@ function Pages({ start }: { start: View }) {
   const home = data?.company ?? data?.own ?? null
   const trash = deleted.data
   const filtering = trashQuery.trim() !== '' || trashBy !== ALL || trashSpace !== ALL
+  const nodes = data?.nodes ?? []
+  const listed = byTitle<Listed>(
+    view === 'recents' ? (recent.data?.pages ?? []) : view === 'favorites' ? (favorites.data?.pages ?? []) : view === 'shared' ? sharedPages(nodes) : view === 'private' ? privatePages(nodes, data?.own ?? null) : [],
+    filter,
+  )
   const picked = chosen.filter((id) => trash?.pages.some((p) => p.id === id && p.erasable))
   const eraseForever = (ids: string[], title: string | null) =>
     confirm({
@@ -111,7 +128,7 @@ function Pages({ start }: { start: View }) {
 
   const create = async () => {
     if (!creating || !creating.title.trim()) return
-    const made = creating.kind === 'space' ? createSpace.run({ title: creating.title, access: creating.access }) : createPage.run({ parent: creating.parent, title: creating.title })
+    const made = creating.kind === 'space' ? createSpace.run({ title: creating.title, access: creating.access, ...(creating.description.trim() ? { description: creating.description.trim() } : {}) }) : createPage.run({ parent: creating.parent, title: creating.title })
     try {
       const { id } = await made
       setCreating(null)
@@ -123,16 +140,21 @@ function Pages({ start }: { start: View }) {
 
   return (
     <Page
-      title={t.allPages}
+      title={t.library}
       subtitle={t.homeSubtitle}
       icon="layers"
       onRefresh={tree.refresh}
       views={[
-        { value: 'pages', label: t.pages },
+        { value: 'recents', label: t.recents },
+        { value: 'favorites', label: t.favorites },
+        { value: 'shared', label: t.sharedWithMe },
+        { value: 'private', label: t.privateSpace },
+        { value: 'spaces', label: t.spaces },
+        { value: 'pages', label: t.allTab },
         { value: 'trash', label: t.archived, count: trash?.total || undefined },
       ]}
       view={view}
-      onViewChange={(v) => setView(v === 'trash' ? 'trash' : 'pages')}
+      onViewChange={(v) => setView(VIEWS.find((x) => x === v) ?? 'pages')}
       actions={
         <Menu
           label={t.newMenu}
@@ -144,7 +166,7 @@ function Pages({ start }: { start: View }) {
           ]}
           onSelect={(id) => {
             if (id === 'page' && home) setCreating({ kind: 'page', parent: home, title: '' })
-            if (id === 'space') setCreating({ kind: 'space', title: '', access: 'edit' })
+            if (id === 'space') setCreating({ kind: 'space', title: '', access: 'edit', description: '' })
           }}
         />
       }
@@ -207,6 +229,43 @@ function Pages({ start }: { start: View }) {
               <Button variant="danger" size="sm" icon="trash" label={t.deleteForever} onPress={() => eraseForever(picked, null)} />
             </SelectionBar>
           ) : null}
+        </>
+      ) : view === 'spaces' ? (
+        <>
+          <TextField label={t.filterList} value={filter} onChange={setFilter} placeholder={t.filterList} />
+          <Table
+            columns={[
+              { key: 'name', label: t.colName },
+              { key: 'description', label: t.colDescription },
+              { key: 'access', label: t.colAccess },
+              { key: 'members', label: t.colMembers },
+            ]}
+            rows={byTitle(spaces.data?.spaces ?? [], filter).map((s) => ({
+              id: s.id,
+              name: [s.icon, s.title, s.company ? `· ${t.workspaceSpace}` : null].filter(Boolean).join(' '),
+              description: s.description,
+              access: accessLabel(t, s.access),
+              members: fill(t.membersCount, { people: s.people, teams: s.teams }),
+            }))}
+            emptyText={spaces.loading ? t.loading : t.nothingHere}
+            rowPath="/pages/{id}"
+            onRowPress={(id) => navigate(`/pages/${id}`)}
+            {...(spaces.data?.admin ? { rowMenu: [{ id: 'describe', label: t.editDescription, icon: 'edit' as const }] } : {})}
+            onRowAction={({ rowId }) => setDescribing({ id: rowId, text: spaces.data?.spaces.find((s) => s.id === rowId)?.description ?? '' })}
+          />
+        </>
+      ) : LISTS.includes(view) ? (
+        <>
+          <TextField label={t.filterList} value={filter} onChange={setFilter} placeholder={t.filterList} />
+          {listed.length === 0 ? (
+            <EmptyState icon="layers" title={filter.trim() ? t.noResults : t.nothingHere} />
+          ) : (
+            <List>
+              {listed.map((p) => (
+                <ListItem key={p.id} icon={p.icon ? undefined : p.kind === 'database' ? 'sheet' : 'document'} title={p.icon ? `${p.icon} ${p.title}` : p.title} onPress={() => navigate(`/pages/${p.id}`)} />
+              ))}
+            </List>
+          )}
         </>
       ) : (
         <>
@@ -299,8 +358,33 @@ function Pages({ start }: { start: View }) {
                 onChange={(access) => setCreating({ ...creating, access: access === 'view' || access === 'comment' || access === 'full' || access === 'none' ? access : 'edit' })}
               />
             ) : null}
+            {creating.kind === 'space' ? <TextField label={t.spaceDescription} value={creating.description} onChange={(description) => setCreating({ ...creating, description })} /> : null}
           </Form>
         ) : null}
+      </Dialog>
+      <Dialog
+        open={describing !== null}
+        title={t.editDescription}
+        onClose={() => setDescribing(null)}
+        actions={
+          <>
+            <Button variant="ghost" onPress={() => setDescribing(null)}>
+              {t.cancel}
+            </Button>
+            <Button
+              variant="primary"
+              loading={describe.loading}
+              onPress={() => {
+                if (!describing) return
+                void run(() => describe.run({ id: describing.id, description: describing.text }).then(() => spaces.refresh()), t.descriptionSaved).then(() => setDescribing(null))
+              }}
+            >
+              {t.save}
+            </Button>
+          </>
+        }
+      >
+        {describing ? <TextField label={t.spaceDescription} value={describing.text} onChange={(text) => setDescribing({ ...describing, text })} /> : null}
       </Dialog>
       <Dialog
         open={restoring !== null}

@@ -215,6 +215,10 @@ describe('writing with AI', () => {
     expect(await employee.action('writeWithAi', { page, mode: 'summarize' })).toEqual({ text: 'Launch is Monday.' })
     expect((await employee.collection('pages').get(page))!.version).toBe(before)
     await expect(employee.action('writeWithAi', { page, mode: 'translate' })).rejects.toMatchObject({ status: 422 })
+    await employee.ai.script([{ match: 'spelling, grammar and punctuation', text: 'We launch on Monday.' }, { match: 'as the instruction below asks', text: 'We launch on Monday!' }])
+    expect(await employee.action('writeWithAi', { page, mode: 'proofread', selection: 'We lanch on monday' })).toEqual({ text: 'We launch on Monday.' })
+    expect(await employee.action('writeWithAi', { page, mode: 'edit', selection: 'We launch on Monday.', instruction: 'Make it sound excited' })).toEqual({ text: 'We launch on Monday!' })
+    await expect(employee.action('writeWithAi', { page, mode: 'edit', selection: 'We launch on Monday.' })).rejects.toMatchObject({ status: 422 })
     await expect(colleague.action('writeWithAi', { page, mode: 'continue' })).rejects.toMatchObject({ status: 404 })
     const used = (await employee.collection('aiCalls').list({ where: { at: { gte: new Date(Date.now() - 3_600_000).toISOString() } } as never, limit: 100 })).length
     const left = 30 - used

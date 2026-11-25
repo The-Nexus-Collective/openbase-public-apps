@@ -168,13 +168,38 @@ export type InlineDatabase = { id: string; title: string; icon: string | null; c
 export const InlineContext = createContext<{
   databases: InlineDatabase[]
   pages: { id: string; title: string; icon: string | null }[]
+  trail?: { id: string; title: string; icon: string | null }[]
   failed: string[]
   open: (id: string) => void
   retry: (block: string) => void
   retryPage: (block: string) => void
   views: boolean
   placeView?: (name: string, element: HTMLElement, data?: unknown) => () => void
+  link?: (block: string) => void
 }>({ databases: [], pages: [], failed: [], open: () => {}, retry: () => {}, retryPage: () => {}, views: false })
+
+export function Breadcrumb() {
+  const words = useWords()
+  const { trail, open } = useContext(InlineContext)
+  const shown = trail ?? []
+  return (
+    <nav className="breadcrumb" contentEditable={false} aria-label={words.breadcrumb}>
+      {shown.length ? (
+        shown.map((p, i) => (
+          <span key={p.id} className="breadcrumb-step">
+            {i ? <span className="breadcrumb-sep" aria-hidden>/</span> : null}
+            <button type="button" className="breadcrumb-page" onClick={() => open(p.id)}>
+              {p.icon ? `${p.icon} ` : ''}
+              {p.title || words.untitled}
+            </button>
+          </span>
+        ))
+      ) : (
+        <span className="breadcrumb-empty">{words.untitled}</span>
+      )}
+    </nav>
+  )
+}
 
 export function SubpageBlock({ block }: RenderProps) {
   const words = useWords()
@@ -227,9 +252,46 @@ export function DatabaseBlock({ block }: RenderProps) {
   return <DatabasePreview db={db} title={block.props.title ?? ''} open={open} />
 }
 
-function LiveDatabase({ name, database, place, children }: { name: string; database: string; place: (name: string, element: HTMLElement, data?: unknown) => () => void; children: ReactNode }) {
+export function LinkedViewBlock({ block }: RenderProps) {
+  const words = useWords()
+  const { databases, open, views, placeView, link } = useContext(InlineContext)
+  const id = block.props.page ?? ''
+  if (!id) {
+    return (
+      <div className="inline-database inline-database-note" contentEditable={false}>
+        {words.linkedView}{' '}
+        {link ? (
+          <button type="button" className="head-button" onClick={() => link(block.id)}>
+            {words.chooseSource}
+          </button>
+        ) : null}
+      </div>
+    )
+  }
+  const db = databases.find((d) => d.id === id)
+  const title = words.linkedViewOf.replace('{title}', db?.title || block.props.title || words.untitled)
+  const standIn = db ? (
+    <DatabasePreview db={db} title={block.props.title ?? ''} open={open} />
+  ) : (
+    <div className="inline-database inline-database-note" contentEditable={false}>
+      <button type="button" className="head-button" onClick={() => open(id)}>
+        {title}
+      </button>
+    </div>
+  )
+  if (views && placeView) {
+    return (
+      <LiveDatabase name={`linked:${block.id}`} database={id} linked={block.id} place={placeView}>
+        {standIn}
+      </LiveDatabase>
+    )
+  }
+  return standIn
+}
+
+function LiveDatabase({ name, database, linked, place, children }: { name: string; database: string; linked?: string; place: (name: string, element: HTMLElement, data?: unknown) => () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => (ref.current ? place(name, ref.current, { database }) : undefined), [name, database, place])
+  useEffect(() => (ref.current ? place(name, ref.current, linked ? { database, linked } : { database }) : undefined), [name, database, linked, place])
   return (
     <div ref={ref} className="inline-database-place" data-database={database} contentEditable={false}>
       {children}

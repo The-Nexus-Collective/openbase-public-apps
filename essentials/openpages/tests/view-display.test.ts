@@ -41,13 +41,15 @@ describe('view display in OpenPages', () => {
   it('lists group, sub-group and view type settings in the view options, and turns a choice into a view change', () => {
     const props = [{ id: 's', name: 'Stage', type: 'status' }, { id: 'p', name: 'Priority', type: 'select' }] as DatabaseProperty[]
     const table = displayMenu('table', props, { groupBy: 's', subGroupBy: null, display: {} }, [{ key: 'title', label: 'Title' }], t)
-    expect(table.map((e) => ('id' in e ? e.id : e.type))).toEqual(['group', 'sub', 'hideEmpty', 'separator', 'wrap', 'freeze'])
-    expect(displayMenu('calendar', props, { groupBy: null, subGroupBy: null, display: {} }, [], t)).toEqual([])
-    expect(displayMenu('chart', props, { groupBy: 's', subGroupBy: null, display: {} }, [], t)).toEqual([])
+    expect(table.map((e) => ('id' in e ? e.id : e.type))).toEqual(['group', 'sub', 'hideEmpty', 'separator', 'showTitle', 'showIcons', 'wrap', 'freeze'])
+    expect(displayMenu('calendar', props, { groupBy: null, subGroupBy: null, display: { showIcons: false } }, [], t)).toEqual([{ id: 'showTitle', label: 'Show data source title', checked: true }, { id: 'showIcons', label: 'Show page icon', checked: false }])
+    expect(displayMenu('chart', props, { groupBy: 's', subGroupBy: null, display: {} }, [], t).map((e) => ('id' in e ? e.id : e.type))).toEqual(['showTitle'])
     expect(displayChoice('group:p', { display: {} })).toEqual({ groupBy: 'p' })
     expect(displayChoice('sub:', { display: {} })).toEqual({ clearSubGroup: true })
     expect(displayChoice('freeze:2', { display: {} })).toEqual({ display: { frozen: 2 } })
     expect(displayChoice('table', { display: {} })).toEqual({ display: { showTable: false } })
     expect(displayChoice('wrap', { display: { wrap: true } })).toEqual({ display: { wrap: false } })
+    expect(displayChoice('showTitle', { display: {} })).toEqual({ display: { showTitle: false } })
+    expect(displayChoice('showIcons', { display: { showIcons: false } })).toEqual({ display: { showIcons: true } })
   })
 })

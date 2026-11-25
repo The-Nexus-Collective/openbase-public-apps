@@ -18,6 +18,7 @@ const mention = (who: keyof typeof people) => `@[${people[who].name ?? who}](per
 const said = {
   mentioned: { employee: (name: string, page: string) => `${name} wspomniał(a) o tobie na stronie ${page}`, colleague: (name: string, page: string) => `${name} nevnte deg på ${page}` },
   commented: { employee: (name: string, page: string) => `${name} skomentował(a) stronę ${page}`, colleague: (name: string, page: string) => `${name} kommenterte ${page}` },
+  replied: { employee: (name: string, page: string) => `${name} odpowiedział(a) na stronie ${page}`, colleague: (name: string, page: string) => `${name} svarte på ${page}` },
   changed: { employee: (name: string, page: string) => `${name} zmienił(a) stronę ${page}`, colleague: (name: string, page: string) => `${name} endret ${page}` },
 }
 
@@ -222,6 +223,33 @@ describe('following pages', () => {
     const after = await noticesFor('colleague', page)
     expect(after.length).toBe(before + 1)
     expect(after).toContain(said.mentioned.colleague(people.employee.name!, 'Badge Printing'))
+  })
+
+  it('[S127] tells someone who follows only replies about replies in threads they wrote in, and shows what they chose', async () => {
+    const page = await sharedPage('Cloakroom Tickets')
+    await colleague.action('follow', { page, on: true, comments: 'replies' })
+    expect((await colleague.action<{ notify: string }>('pageView', { id: page })).notify).toBe('replies')
+    const before = (await noticesFor('colleague', page)).length
+    const root = await employee.action<{ id: string }>('addComment', { page, text: 'Tickets are printed.' })
+    await settle()
+    expect((await noticesFor('colleague', page)).length).toBe(before)
+
+    const asked = await colleague.action<{ id: string }>('addComment', { page, text: 'How many?' })
+    await employee.action('addComment', { page, thread: asked.id, text: 'Four hundred.' })
+    await employee.action('addComment', { page, thread: root.id, text: 'In two colours.' })
+    await settle()
+    const after = await noticesFor('colleague', page)
+    expect(after.length).toBe(before + 1)
+    expect(after).toContain(said.replied.colleague(people.employee.name!, 'Cloakroom Tickets'))
+
+    await employee.action('editPage', { id: page, body: 'Tickets at the door.' })
+    await settle()
+    await colleague.action('follow', { page, on: true, comments: 'all' })
+    const seen = await colleague.action<{ notify: string; edited: { at: string; by: string | null } | null }>('pageView', { id: page })
+    expect(seen.notify).toBe('all')
+    expect(seen.edited?.by).toBe(people.employee.id)
+    await colleague.action('follow', { page, on: false })
+    expect((await colleague.action<{ notify: string }>('pageView', { id: page })).notify).toBe('off')
   })
 
   it('[S128] tells followers who changed a page at most once per notice, and people who changed it together about each other', async () => {

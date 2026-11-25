@@ -143,6 +143,7 @@ async function letGo(ctx: Ctx, ids: string[]): Promise<void> {
   await each(() => db.collection('follows').list({ where: on, limit: PAGE }), async (id) => (await db.collection('follows').delete(id), db.collection('follows').purge(id)))
   await each(() => db.collection('mentions').list({ where: on, limit: PAGE }), async (id) => (await db.collection('mentions').delete(id), db.collection('mentions').purge(id)))
   await each(() => db.collection('pdfExports').list({ where: on, limit: PAGE }), async (id) => (await db.collection('pdfExports').delete(id), db.collection('pdfExports').purge(id)))
+  await each(() => db.collection('linkShares').list({ where: on, limit: PAGE }), async (id) => (await db.collection('linkShares').delete(id), db.collection('linkShares').purge(id)))
   await each(
     () => db.collection('imports').list({ where: { parent: { in: ids } }, limit: PAGE }),
     async (id) => {

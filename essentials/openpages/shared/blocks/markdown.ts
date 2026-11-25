@@ -381,6 +381,11 @@ function mediaOf(tokens: Token[] = []): Block | null {
     const page = DATABASE_LINK.exec(link.href)?.[1]
     if (page) return block('database', { page, title: unescaped(link.text) })
   }
+  if (only.type === 'link' && (only as Tokens.Link).title === 'linked') {
+    const link = only as Tokens.Link
+    const page = DATABASE_LINK.exec(link.href)?.[1]
+    if (page) return block('linkedView', { page, title: unescaped(link.text) })
+  }
   if (only.type === 'link' && (only as Tokens.Link).title === 'page') {
     const link = only as Tokens.Link
     const page = DATABASE_LINK.exec(link.href)?.[1]
@@ -818,7 +823,7 @@ function blockText(b: Block, provenance: Provenance, number: number, columns: bo
     const found = url ? embedOf(url) : null
     own = after(found ? `[${label(found.provider)}](${target(url)} "embed")` : '')
   }
-  else if (b.type === 'tableOfContents') own = after('')
+  else if (b.type === 'tableOfContents' || b.type === 'breadcrumb') own = after('')
   else if (b.type === 'button') own = ''
   else if (b.type === 'synced') {
     const ref = `/pages/${String(b.props.page ?? '')}#${String(b.props.block ?? '')}`
@@ -827,6 +832,10 @@ function blockText(b: Block, provenance: Provenance, number: number, columns: bo
   else if (b.type === 'database') {
     const page = String(b.props.page ?? '')
     own = after(DATABASE_LINK.test(`/pages/${page}`) ? `[${label(b.props.title) || 'database'}](/pages/${page} "database")` : '')
+  }
+  else if (b.type === 'linkedView') {
+    const page = String(b.props.page ?? '')
+    own = after(DATABASE_LINK.test(`/pages/${page}`) ? `[${label(b.props.title) || 'linked'}](/pages/${page} "linked")` : '')
   }
   else if (b.type === 'subpage') {
     const page = String(b.props.page ?? '')

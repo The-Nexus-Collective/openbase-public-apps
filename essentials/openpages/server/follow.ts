@@ -43,20 +43,39 @@ async function own(ctx: Ctx, page: string, person: string) {
   return (await ctx.db.collection('follows').list({ where: { person, page }, limit: 1 }))[0] ?? null
 }
 
+export type FollowComments = 'all' | 'replies'
+
 export async function following(ctx: Ctx, page: string): Promise<boolean> {
   return (await own(ctx, page, ctx.user.id))?.on === true
 }
 
-export async function setFollow(ctx: Ctx, pageId: string, on: boolean): Promise<{ page: string; following: boolean }> {
+export async function notifyLevel(ctx: Ctx, page: string): Promise<'off' | FollowComments> {
+  const row = await own(ctx, page, ctx.user.id)
+  return row?.on !== true ? 'off' : row.comments === 'replies' ? 'replies' : 'all'
+}
+
+export async function setFollow(ctx: Ctx, pageId: string, on: boolean, comments?: FollowComments | null): Promise<{ page: string; following: boolean }> {
   const page = await pageById(ctx, pageId)
   const row = await own(ctx, pageId, ctx.user.id)
   if (!page && on) throw notFound('Page')
+  const level = comments ? { comments } : {}
   if (row) {
-    if (row.on !== on) await ctx.db.collection('follows').update(row.id, { on })
+    if (row.on !== on || (comments && row.comments !== comments)) await ctx.db.collection('follows').update(row.id, { on, ...level })
   } else if (page) {
-    await ctx.db.collection('follows').insert({ page: page.id, person: ctx.user.id, on })
+    await ctx.db.collection('follows').insert({ page: page.id, person: ctx.user.id, on, ...level })
   }
   return { page: pageId, following: on }
+}
+
+async function repliesOnly(ctx: Ctx, page: string): Promise<Set<string>> {
+  const rows = await ctx.db.collection('follows').list({ where: { page, on: true, comments: 'replies' }, limit: FOLLOWERS_MAX })
+  return new Set(rows.map((r) => r.person as string))
+}
+
+async function inThread(ctx: Ctx, thread: string): Promise<Set<string>> {
+  const root = await ctx.db.collection('comments').get(thread)
+  const replies = await ctx.db.collection('comments').list({ where: { thread }, limit: 500 })
+  return new Set([root?.author, ...replies.map((r) => r.author)].filter((a): a is string => typeof a === 'string'))
 }
 
 export async function autoFollow(ctx: Ctx, page: string, person: string): Promise<void> {
@@ -198,7 +217,9 @@ export async function tellCommentFollowers(ctx: Ctx, commentId: string): Promise
     if (root?.resolved === true) await ctx.db.collection('comments').update(root.id, { resolved: false, resolvedBy: null })
   }
   const mentioned: string[] = comment.mentions ?? []
-  const to = (await followersOf(ctx, page.id)).filter((p) => p !== author && !mentioned.includes(p))
+  const quiet = await repliesOnly(ctx, page.id)
+  const wrote = quiet.size && comment.thread ? await inThread(ctx, comment.thread) : new Set<string>()
+  const to = (await followersOf(ctx, page.id)).filter((p) => p !== author && !mentioned.includes(p) && (!quiet.has(p) || wrote.has(p)))
   if (!to.length) return []
   const name = (await nameOf(ctx, author)) ?? 'Someone'
   const reply = Boolean(comment.thread)

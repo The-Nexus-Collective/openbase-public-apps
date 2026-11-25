@@ -3,6 +3,7 @@ import { useAction, useReadAction } from '@openbase/app-sdk/react'
 import {
   Banner,
   Board,
+  Disclosure,
   Button,
   Calendar,
   Card,
@@ -48,9 +49,11 @@ import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
 import { AutomationsPanel } from './automations'
 import { ChartLayout, FeedLayout, FormEditor, FormFill } from './database-layouts'
-import { calculationOf, displayChoice, displayMenu, formatCalc, groupChange, groupLabel as labelOfGroup, GroupSections, viewGroups, type DisplayPatch } from './view-display'
+import { calculationOf, displayChoice, displayMenu, formatCalc, groupChange, groupLabel as labelOfGroup, GroupSections, toneOf, viewGroups, type DisplayPatch } from './view-display'
 import { AdvancedFilter, FilterChip, rulesCount, SortsDialog, sortsLabel, titleProperty, type Rules } from './database-filters'
 import { DuplicateDatabase, PeekToolbar, RowSelection } from './database-rows'
+import { arranged, PageLayoutDialog } from './page-layout'
+import { ColorRulesDialog } from './view-colors'
 
 const WATCHED = ['pages', 'cells', 'views', 'cellFiles'] as const
 const COLOR_HEX: Record<string, string> = {
@@ -419,6 +422,8 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
   const createOption = useOptionCreate()
   const press = usePress(run, () => row.refresh(), () => undefined)
   const fillWithAi = useAction(app, 'fillWithAi')
+  const [panelOpen, setPanelOpen] = useState<boolean | null>(null)
+  const [showEmpty, setShowEmpty] = useState(false)
   const data = row.data?.row
   if (!data || !data.properties.length) return null
   const set = (property: string, value: unknown, end?: string | null) => void run(() => setCell.run({ row: page, property, value, ...(end ? { end } : {}) }).then(() => row.refresh()))
@@ -428,50 +433,78 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
       if (id) await setCell.run({ row: page, property: p.id, value: withOption(p, now, id) })
       await row.refresh()
     })
-  const fields = (
-    <Properties>
-      {data.properties.map((p) => {
-        const v = (data.values as Values)[p.id]
-        if (p.type === 'createdBy' || p.type === 'editedBy') return <Property key={p.id} label={p.name} type="people" readOnly value={typeof v === 'string' ? [v] : []} />
-        if (p.type === 'uniqueId') return <Property key={p.id} label={p.name} readOnly value={idText(p, v) ?? undefined} />
-        if (p.type === 'files') return <Property key={p.id} label={p.name} type="tag" readOnly value={filesOf(v).map((f) => f.file.name)} />
-        if (p.type === 'button' || p.type === 'verification') return null
-        if (stamped(p)) return <Property key={p.id} label={p.name} readOnly value={stampText(v) ?? undefined} />
-        if (computed(p)) return <Property key={p.id} label={p.name} readOnly value={computedText(v) ?? undefined} />
-        if (single(p)) return <Property key={p.id} label={p.name} type="select" options={optionsOf(p)} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} onOptionCreate={create(p, v)} />
-        if (p.type === 'multi') return <Property key={p.id} label={p.name} type="multi-select" options={optionsOf(p)} value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} onOptionCreate={create(p, v)} />
-        if (p.type === 'person') return <Property key={p.id} label={p.name} type="people" value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} />
-        if (p.type === 'date') {
-          const d = v as { start: string; end: string | null } | null
-          return (
-            <Property
-              key={p.id}
-              label={p.name}
-              type="date"
-              range
-              value={[d?.start ?? '', d?.end ?? '']}
-              onChange={(x) => {
-                const [start, end] = Array.isArray(x) ? x : [x, '']
-                set(p.id, start || null, start ? end || null : null)
-              }}
-            />
-          )
-        }
-        if (p.type === 'checkbox') return <Property key={p.id} label={p.name} type="checkbox" value={v === true ? 'true' : 'false'} onChange={(x) => set(p.id, x === 'true')} />
-        if (p.type === 'relation') return <RelationProperty key={p.id} p={p} value={(v as string[]) ?? []} onChange={(ids) => set(p.id, p.id === data.subItems?.property ? ids.filter((id) => !((v as string[] | null) ?? []).includes(id)).slice(-1) : ids)} />
-        if (p.type === 'number') {
-          return <Property key={p.id} label={p.name} type="number" numberFormat={p.format ? NUMBER_FORMATS[p.format] : undefined} value={v === null || v === undefined ? undefined : String(v)} onChange={(x) => set(p.id, x === '' ? null : Number(x))} />
-        }
-        if (p.type === 'url') return <Property key={p.id} label={p.name} type="url" value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} />
-        return <Property key={p.id} label={p.name} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} />
-      })}
+  const field = (p: DatabaseProperty) => {
+    const v = (data.values as Values)[p.id]
+    if (p.type === 'createdBy' || p.type === 'editedBy') return <Property key={p.id} label={p.name} type="people" readOnly value={typeof v === 'string' ? [v] : []} />
+    if (p.type === 'uniqueId') return <Property key={p.id} label={p.name} readOnly value={idText(p, v) ?? undefined} />
+    if (p.type === 'files') return <Property key={p.id} label={p.name} type="tag" readOnly value={filesOf(v).map((f) => f.file.name)} />
+    if (p.type === 'button' || p.type === 'verification') return null
+    if (stamped(p)) return <Property key={p.id} label={p.name} readOnly value={stampText(v) ?? undefined} />
+    if (computed(p)) return <Property key={p.id} label={p.name} readOnly value={computedText(v) ?? undefined} />
+    if (single(p)) return <Property key={p.id} label={p.name} type="select" options={optionsOf(p)} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} onOptionCreate={create(p, v)} />
+    if (p.type === 'multi') return <Property key={p.id} label={p.name} type="multi-select" options={optionsOf(p)} value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} onOptionCreate={create(p, v)} />
+    if (p.type === 'person') return <Property key={p.id} label={p.name} type="people" value={(v as string[]) ?? []} onChange={(x) => set(p.id, x)} />
+    if (p.type === 'date') {
+      const d = v as { start: string; end: string | null } | null
+      return (
+        <Property
+          key={p.id}
+          label={p.name}
+          type="date"
+          range
+          value={[d?.start ?? '', d?.end ?? '']}
+          onChange={(x) => {
+            const [start, end] = Array.isArray(x) ? x : [x, '']
+            set(p.id, start || null, start ? end || null : null)
+          }}
+        />
+      )
+    }
+    if (p.type === 'checkbox') return <Property key={p.id} label={p.name} type="checkbox" value={v === true ? 'true' : 'false'} onChange={(x) => set(p.id, x === 'true')} />
+    if (p.type === 'relation') return <RelationProperty key={p.id} p={p} value={(v as string[]) ?? []} onChange={(ids) => set(p.id, p.id === data.subItems?.property ? ids.filter((id) => !((v as string[] | null) ?? []).includes(id)).slice(-1) : ids)} />
+    if (p.type === 'number') {
+      return <Property key={p.id} label={p.name} type="number" numberFormat={p.format ? NUMBER_FORMATS[p.format] : undefined} value={v === null || v === undefined ? undefined : String(v)} onChange={(x) => set(p.id, x === '' ? null : Number(x))} />
+    }
+    if (p.type === 'url') return <Property key={p.id} label={p.name} type="url" value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} />
+    return <Property key={p.id} label={p.name} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} />
+  }
+  const placed = arranged(data.properties, data.layout, data.values as Values)
+  const linking = (
+    <>
       {data.subItems ? <Property label={t.subItems} type="tag" readOnly value={data.subItems.rows.map((r) => (r.icon ? `${r.icon} ${r.title}` : r.title || t.untitled))} /> : null}
       {data.blocking ? <Property label={t.blocking} type="tag" readOnly value={data.blocking.rows.map((r) => (r.icon ? `${r.icon} ${r.title}` : r.title || t.untitled))} /> : null}
+    </>
+  )
+  const panel = [...placed.panel, ...(showEmpty ? placed.empty : [])]
+  const fields = data.layout ? (
+    <Stack gap="sm">
+      {placed.top.length ? <Properties>{placed.top.map(field)}</Properties> : null}
+      <Disclosure title={t.properties} count={placed.panel.length + placed.empty.length} open={panelOpen ?? !data.layout.collapsed} onToggle={setPanelOpen}>
+        <Stack gap="xs">
+          <Properties>
+            {panel.map(field)}
+            {linking}
+          </Properties>
+          {placed.empty.length ? (
+            <Stack direction="horizontal">
+              <Button variant="ghost" size="sm" icon={showEmpty ? 'eye-off' : 'eye'} onPress={() => setShowEmpty(!showEmpty)}>
+                {showEmpty ? t.hideEmptyProperties : fill(t.emptyProperties, { n: placed.empty.length })}
+              </Button>
+            </Stack>
+          ) : null}
+        </Stack>
+      </Disclosure>
+    </Stack>
+  ) : (
+    <Properties>
+      {data.properties.map(field)}
+      {linking}
     </Properties>
   )
-  const files = data.properties.filter((p) => p.type === 'files')
-  const buttons = data.properties.filter((p) => p.type === 'button')
-  const verification = data.properties.find((p) => p.type === 'verification')
+  const shownHere = new Set([...placed.top, ...panel].map((p) => p.id))
+  const files = data.properties.filter((p) => p.type === 'files' && shownHere.has(p.id))
+  const buttons = data.properties.filter((p) => p.type === 'button' && shownHere.has(p.id))
+  const verification = data.properties.find((p) => p.type === 'verification' && shownHere.has(p.id))
   const filling = data.properties.filter((p) => p.ai && AI_TYPES.includes(p.type))
   if (!files.length && !buttons.length && !verification && !filling.length) return fields
   return (
@@ -511,7 +544,7 @@ function filledByFilters(properties: DatabaseProperty[], view: { filters: ViewFi
 
 type Choices = { rows: { id: string; title: string; icon: string | null }[]; more: boolean }
 
-export type DatabaseTabs = { title: string; views: PageView[]; view: string; add?: () => void }
+export type DatabaseTabs = { title: string; views: PageView[]; view: string; showTitle: boolean; add?: () => void }
 
 const linkIds = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
@@ -545,15 +578,15 @@ function nest<R extends { id: string; values: unknown }>(rows: R[], parent: stri
   return { rows: out, depth, open }
 }
 
-export function InlineDatabase({ database, run }: { database: string; run: Run }) {
+export function InlineDatabase({ database, run, holder }: { database: string; run: Run; holder?: string }) {
   const t = useStrings()
   const navigate = useNavigate()
   const [viewId, setViewId] = useState<string | null>(null)
   const [tabs, setTabs] = useState<DatabaseTabs | null>(null)
   return (
     <Stack>
-      <Stack direction="horizontal" align="center" justify="between">
-        <Text weight="semibold">{tabs?.title || t.untitled}</Text>
+      <Stack direction="horizontal" align="center" justify={tabs?.showTitle === false ? 'end' : 'between'}>
+        {tabs?.showTitle === false ? null : <Text weight="semibold">{tabs?.title || t.untitled}</Text>}
         <Button icon="maximize" variant="ghost" onPress={() => navigate(`/pages/${database}`)}>
           {t.openFullPage}
         </Button>
@@ -564,7 +597,7 @@ export function InlineDatabase({ database, run }: { database: string; run: Run }
           {tabs.add ? <Button icon="add" variant="ghost" onPress={tabs.add}>{t.newView}</Button> : null}
         </Stack>
       ) : null}
-      <DatabaseView database={database} run={run} viewId={viewId} onViewId={setViewId} onTabs={setTabs} />
+      <DatabaseView database={database} holder={holder} run={run} viewId={viewId} onViewId={setViewId} onTabs={setTabs} />
     </Stack>
   )
 }
@@ -574,7 +607,7 @@ function localDay(): string {
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
 }
 
-export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { database: string; run: Run; viewId: string | null; onViewId: (id: string | null) => void; onTabs: (tabs: DatabaseTabs | null) => void }) {
+export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }: { database: string; holder?: string; run: Run; viewId: string | null; onViewId: (id: string | null) => void; onTabs: (tabs: DatabaseTabs | null) => void }) {
   const t = useStrings()
   const navigate = useNavigate()
   const setViewId = onViewId
@@ -582,13 +615,15 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const [posts, setPosts] = useState(30)
   const [shownRows, setShownRows] = useState<{ view: string | null; n: number }>({ view: null, n: 0 })
   const loaded = shownRows.view === viewId ? shownRows.n : 0
-  const query = useReadAction<QueryViewResult>(app, 'queryView', { database, timeZone: ZONE, today: localDay(), posts, ...(loaded ? { shown: loaded } : {}), ...(viewId ? { view: viewId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }, { collections: WATCHED })
+  const query = useReadAction<QueryViewResult>(app, 'queryView', { database, timeZone: ZONE, today: localDay(), posts, ...(holder ? { holder } : {}), ...(loaded ? { shown: loaded } : {}), ...(viewId ? { view: viewId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }, { collections: WATCHED })
   const duplicateView = useAction<{ id: string }>(app, 'duplicateView')
   const movePage = useAction(app, 'movePage')
   const [inserting, setInserting] = useState<{ key: string; after: boolean } | null>(null)
   const addRow = useAction<{ id: string }>(app, 'addRow')
   const rowTemplates = useReadAction<{ templates: { id: string; title: string; icon: string | null }[]; defaultTemplate: string | null }>(app, 'rowTemplates', { database }, { collections: ['pages'] })
   const setDefault = useAction(app, 'setDefaultTemplate')
+  const favorite = useAction(app, 'favorite')
+  const favorites = useReadAction<{ pages: { id: string }[] }>(app, 'favorites', rowTemplates.data?.templates.length ? {} : null, { collections: ['favorites'] })
   const addProperty = useAction(app, 'addProperty')
   const deleteProperty = useAction(app, 'deleteProperty')
   const renameProperty = useAction(app, 'changeProperty')
@@ -625,21 +660,29 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const [automating, setAutomating] = useState(false)
   const [advanced, setAdvanced] = useState(false)
   const [sorting, setSorting] = useState(false)
+  const [coloring, setColoring] = useState(false)
+  const [laying, setLaying] = useState(false)
+  const setPageLayout = useAction(app, 'setPageLayout')
   const setMyView = useAction(app, 'setMyView')
   const resetMyView = useAction(app, 'resetMyView')
   const saveForEveryone = useAction(app, 'saveViewForEveryone')
   const press = usePress(run, () => query.refresh(), setOpening)
 
   const data = query.data
-  const tabsKey = data ? `${data.view.id}|${data.views.map((v) => `${v.id}:${v.name}:${v.type}`).join(',')}` : ''
+  const tabsKey = data ? `${data.view.id}|${data.view.display?.showTitle !== false}|${data.views.map((v) => `${v.id}:${v.name}:${v.type}`).join(',')}` : ''
   useEffect(() => {
     if (!data) return
-    onTabs(data.views.length ? { title: data.database.title, views: data.views.map((v) => ({ value: v.id, label: v.name, icon: VIEW_ICONS[v.type] as PageView['icon'] })), view: data.view.id, ...(data.database.writable ? { add: () => setNaming({ type: 'table', name: t.viewTable }) } : {}) } : null)
+    onTabs(data.views.length ? { title: data.database.title, views: data.views.map((v) => ({ value: v.id, label: v.name, icon: VIEW_ICONS[v.type] as PageView['icon'] })), view: data.view.id, showTitle: data.view.display?.showTitle !== false, ...(data.database.writable ? { add: () => setNaming({ type: 'table', name: t.viewTable }) } : {}) } : null)
   }, [tabsKey, data?.database.writable, data?.database.title])
   useEffect(() => () => onTabs(null), [])
   if (query.error) return <Banner tone="danger">{errorText(query.error, t)}</Banner>
   if (!data) return null
-  const { properties, view, rows, groups } = data
+  const { properties, view, groups } = data
+  const rows = view.display?.showIcons === false ? data.rows.map((r) => ({ ...r, icon: null })) : data.rows
+  const colorOf = (id: string) => {
+    const tone = toneOf(data.colors?.[id])
+    return tone ? { tone } : {}
+  }
   const linked: Linked = data.linked ?? {}
   const writable = data.database.writable
   const refresh = () => query.refresh()
@@ -727,10 +770,12 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       ? [{ type: 'group' as const, label: t.dependencyShift, items: [{ id: 'shift:overlap', label: t.shiftOverlap, checked: data.dependencies.shift === 'overlap' }, { id: 'shift:none', label: t.shiftNone, checked: data.dependencies.shift === 'none' }] }]
       : []),
     { type: 'separator' as const },
+    { id: 'page-layout', label: t.customizePageLayout, icon: 'layout' },
     { id: 'duplicate-database', label: t.duplicateDatabase, icon: 'copy' },
   ]
   const onLinksMenu = (id: string) => {
     if (id === 'duplicate-database') setCopyingDatabase(true)
+    if (id === 'page-layout') setLaying(true)
     if (id === 'sub-items') void act(() => setSubItems.run({ database, on: !data.subItems, name: t.parentItem }))
     if (id.startsWith('display:')) void act(() => setSubItems.run({ database, on: true, display: id.slice('display:'.length) }))
     if (id === 'dependencies') void act(() => setDependencies.run({ database, on: !data.dependencies, name: t.blockedBy }))
@@ -747,7 +792,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const saveView = async () => {
     if (!naming?.name.trim() || createView.loading) return
     try {
-      const made = await createView.run({ database, name: naming.name.trim(), type: naming.type })
+      const made = await createView.run({ database, name: naming.name.trim(), type: naming.type, ...(holder ? { holder } : {}) })
       setNaming(null)
       setViewId(made.id)
     } catch (err) {
@@ -881,6 +926,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
           { type: 'group' as const, label: t.openPagesIn, items: (['side', 'center', 'page'] as const).map((mode) => ({ id: `open-in:${mode}`, label: OPEN_LABEL(t, mode), checked: view.openIn === mode })) },
           ...(view.type === 'table' || view.type === 'list' || view.type === 'gallery' ? [{ type: 'group' as const, label: t.loadLimit, items: [10, 25, 50, 100, 0].map((n) => ({ id: `limit:${n}`, label: n ? String(n) : t.loadAll, checked: (view.limit ?? 0) === n })) }] : []),
           { type: 'separator' as const },
+          { id: 'colors', label: t.conditionalColor, icon: 'brush' },
+          { id: 'copy-view-link', label: t.copyViewLink, icon: 'link', share: { path: `/pages/${database}/${view.id}`, title: view.name } },
           { id: 'duplicate-view', label: t.duplicateView, icon: 'copy' },
         ]
       : []),
@@ -889,6 +936,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const propertyMenu: MenuEntry[] = properties.map((p) => ({ id: `delete:${p.id}`, label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }))
 
   const templates = rowTemplates.data?.templates ?? []
+  const shortcuts = new Set((favorites.data?.pages ?? []).map((p) => p.id))
   const preset = rowTemplates.data?.defaultTemplate ?? null
   const templateMenu: MenuEntry[] = [
     ...templates.map((tpl) => ({ id: `use:${tpl.id}`, label: `${tpl.icon ? `${tpl.icon} ` : ''}${tpl.title}`, icon: 'copy' })),
@@ -897,12 +945,16 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     ...templates.map((tpl) => ({ id: `default:${tpl.id}`, label: fill(t.defaultTemplateIs, { title: tpl.title }), checked: preset === tpl.id })),
     { type: 'separator' as const },
     ...templates.map((tpl) => ({ id: `dup:${tpl.id}`, label: fill(t.duplicateTemplate, { title: tpl.title }), icon: 'copy' })),
+    { type: 'separator' as const },
+    ...templates.map((tpl) => (shortcuts.has(tpl.id) ? { id: `unshortcut:${tpl.id}`, label: fill(t.removeShortcut, { title: tpl.title }), icon: 'star' } : { id: `shortcut:${tpl.id}`, label: fill(t.addShortcut, { title: tpl.title }), icon: 'star' })),
   ]
   const onTemplateMenu = (id: string) => {
     const today = new Date()
     const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
     if (id.startsWith('use:')) void act(() => addRow.run({ database, template: id.slice(4), today: day }).then((made) => openRow(made.id)))
     if (id.startsWith('dup:')) void act(() => duplicateRows.run({ rows: [id.slice(4)] }).then(() => rowTemplates.refresh()))
+    if (id.startsWith('shortcut:')) void run(() => favorite.run({ page: id.slice('shortcut:'.length), on: true }).then(() => favorites.refresh()), t.shortcutAdded)
+    if (id.startsWith('unshortcut:')) void run(() => favorite.run({ page: id.slice('unshortcut:'.length), on: false }).then(() => favorites.refresh()))
     if (id.startsWith('default:')) void act(() => setDefault.run({ database, ...(id.length > 8 ? { template: id.slice(8) } : {}) }).then(() => rowTemplates.refresh()))
   }
 
@@ -920,7 +972,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     if (id.startsWith('open-in:')) changeView({ openIn: id.slice('open-in:'.length) })
     if (id.startsWith('limit:')) changeView({ limit: Number(id.slice('limit:'.length)) })
     if (id === 'duplicate-view') void run(async () => setViewId((await duplicateView.run({ view: view.id, name: fill(t.copyOf, { title: view.name }).slice(0, 100) })).id))
+    if (id === 'colors') setColoring(true)
   }
+  const readerViewMenu: MenuEntry[] = view.id ? [{ id: 'copy-view-link', label: t.copyViewLink, icon: 'link', share: { path: `/pages/${database}/${view.id}`, title: view.name } }] : []
 
   const groupProp = view.groupBy ? properties.find((p) => p.id === view.groupBy) : null
   const subProp = view.subGroupBy ? properties.find((p) => p.id === view.subGroupBy) : null
@@ -1006,7 +1060,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     const d = startOf(r)
     if (!d?.start) return []
     const end = endOf(r)
-    return [{ id: r.id, title: labelOf(r), start: d.start, ...(end && end >= d.start ? { end } : {}), allDay: true }]
+    return [{ id: r.id, title: labelOf(r), start: d.start, ...(end && end >= d.start ? { end } : {}), allDay: true, ...colorOf(r.id) }]
   })
   const timelineColumns = shown.filter((p) => p.type !== 'relation' && p.type !== 'files' && p.type !== 'button' && p.id !== view.dateBy && p.id !== view.endBy).slice(0, 3)
   const timelineRows: TimelineRow[] = rows.map((r) => {
@@ -1019,7 +1073,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
         return said ? [[p.id, said]] : []
       }),
     )
-    return { id: r.id, title: labelOf(r), values, ...(d?.start ? { start: d.start, end: end && end >= d.start ? end : d.start } : {}) }
+    return { id: r.id, title: labelOf(r), values, ...(d?.start ? { start: d.start, end: end && end >= d.start ? end : d.start } : {}), ...colorOf(r.id) }
   })
   const cardProps = shown.filter((p) => p.type !== 'relation').slice(0, 3)
   type Row = (typeof rows)[number]
@@ -1105,7 +1159,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   return (
     <Stack>
       <Stack direction="horizontal">
-        {writable ? <Menu label={t.views} icon="layout" items={viewMenu} onSelect={onViewMenu} /> : null}
+        {writable ? <Menu label={t.views} icon="layout" items={viewMenu} onSelect={onViewMenu} /> : readerViewMenu.length ? <Menu label={t.views} icon="layout" items={readerViewMenu} onSelect={() => undefined} /> : null}
         {writable ? (
           <Button icon="add" onPress={newProperty}>
             {t.addProperty}
@@ -1361,6 +1415,27 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
         {peek ? <RowProperties page={peek} run={act} /> : null}
       </Dialog>
       <DuplicateDatabase open={copyingDatabase} database={database} title={data.database.title} onClose={() => setCopyingDatabase(false)} />
+      <ColorRulesDialog
+        open={coloring}
+        properties={filterable}
+        rules={display.colors ?? []}
+        hex={COLOR_HEX}
+        onClose={() => setColoring(false)}
+        onSave={(colors) => {
+          setColoring(false)
+          setDisplay({ colors })
+        }}
+      />
+      <PageLayoutDialog
+        open={laying}
+        properties={properties}
+        layout={data.pageLayout}
+        onClose={() => setLaying(false)}
+        onSave={(layout) => {
+          setLaying(false)
+          void act(() => setPageLayout.run({ database, ...layout }))
+        }}
+      />
 
       <Dialog
         open={draft !== null}

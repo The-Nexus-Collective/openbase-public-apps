@@ -2,7 +2,8 @@ import { OpenBaseError } from '@openbase/app-sdk/server'
 import { AI_MODEL } from '../openbase.app'
 import { refused, type Ctx, type PageState } from './engine'
 
-export const AI_MODES = ['continue', 'summarize', 'improve', 'translate', 'ask'] as const
+export const AI_MODES = ['continue', 'summarize', 'improve', 'translate', 'ask', 'proofread', 'explain', 'reformat', 'edit'] as const
+const ON_TEXT: readonly AiMode[] = ['improve', 'translate', 'proofread', 'explain', 'reformat', 'edit']
 export type AiMode = (typeof AI_MODES)[number]
 
 const PAGE_MAX = 24_000
@@ -17,6 +18,10 @@ const TASKS: Record<AiMode, string> = {
   improve: 'Rewrite the text so it reads clearly and correctly, keeping its meaning, language and Markdown format. Answer only with the rewritten text.',
   translate: 'Translate the text into the language named below, keeping its Markdown format. Answer only with the translation.',
   ask: 'Answer the question about the page from what the page says. When the page does not say it, say so. Answer in the language of the question.',
+  proofread: 'Correct the spelling, grammar and punctuation of the text and nothing else, keeping its words, meaning, voice, language and Markdown format. Answer only with the corrected text.',
+  explain: 'Explain the text in plain words to someone who does not know its subject, in the language of the text. Answer only with the explanation.',
+  reformat: 'Give the text a clear structure with headings, lists or a table where they help, keeping every fact, its language and its wording where it works. Answer only with the restructured text.',
+  edit: 'Change the text as the instruction below asks, keeping its language and Markdown format unless the instruction says otherwise. Answer only with the changed text.',
 }
 
 export const plain = (text: string) =>
@@ -39,15 +44,17 @@ export async function spendAiCall(ctx: Ctx, person: string = ctx.user.id): Promi
 export async function writeWithAi(
   ctx: Ctx,
   page: PageState,
-  input: { mode: AiMode; selection?: string | null; language?: string | null; question?: string | null },
+  input: { mode: AiMode; selection?: string | null; language?: string | null; question?: string | null; instruction?: string | null },
 ): Promise<{ text: string }> {
   const selection = plain(input.selection ?? '').trim().slice(0, SELECTION_MAX)
   const whole = plain(page.body).slice(0, PAGE_MAX)
   const language = (input.language ?? '').trim().slice(0, 40)
   const question = (input.question ?? '').trim().slice(0, 1_000)
+  const instruction = (input.instruction ?? '').trim().slice(0, 1_000)
   if (input.mode === 'translate' && !language) throw new OpenBaseError(422, 'invalid', 'Name the language to translate into', ['language'])
   if (input.mode === 'ask' && !question) throw new OpenBaseError(422, 'invalid', 'Ask a question', ['question'])
-  if ((input.mode === 'improve' || input.mode === 'translate') && !selection && !whole) throw new OpenBaseError(422, 'invalid', 'There is no text to work on', ['selection'])
+  if (input.mode === 'edit' && !instruction) throw new OpenBaseError(422, 'invalid', 'Say what to change', ['instruction'])
+  if (ON_TEXT.includes(input.mode) && !selection && !whole) throw new OpenBaseError(422, 'invalid', 'There is no text to work on', ['selection'])
   await spendAiCall(ctx)
   const text = input.mode === 'continue' || input.mode === 'ask' ? whole : selection || whole
   const prompt = [
@@ -55,6 +62,7 @@ export async function writeWithAi(
     input.mode === 'continue' && selection ? `Continue after this passage:\n${selection}` : '',
     input.mode === 'translate' ? `Language: ${language}` : '',
     input.mode === 'ask' ? `Question: ${question}` : '',
+    input.mode === 'edit' ? `Instruction: ${instruction}` : '',
     `Text:\n${text}`,
   ]
     .filter(Boolean)

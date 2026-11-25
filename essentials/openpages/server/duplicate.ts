@@ -88,9 +88,9 @@ export async function duplicateDatabase(ctx: Ctx, input: { id: string; title: st
   const position = await placeBefore(ctx, siblings, next?.id ?? null)
   const made = await insertNew(ctx, input.title, { parent: page.parent, kind: 'database', schema: { properties: [] } })
   const own = schema.properties.map((p) => (p.type === 'relation' && p.relation === page.id ? { ...p, relation: made.id } : p))
-  await ctx.db.collection('pages').update(made.id, { position, schema: { properties: own, ...(schema.subItems ? { subItems: schema.subItems } : {}), ...(schema.dependencies ? { dependencies: schema.dependencies } : {}) } })
+  await ctx.db.collection('pages').update(made.id, { position, schema: { properties: own, ...(schema.subItems ? { subItems: schema.subItems } : {}), ...(schema.dependencies ? { dependencies: schema.dependencies } : {}), ...(schema.pageLayout ? { pageLayout: schema.pageLayout } : {}) } })
   await copyInto(ctx, page, (await pageById(ctx, made.id)) ?? made)
-  const shown = input.views ? await ctx.db.collection('views').list({ where: { database: page.id }, orderBy: { field: 'position', direction: 'asc' }, limit: 100 }) : []
+  const shown = input.views ? await ctx.db.collection('views').list({ where: { database: page.id, holder: null }, orderBy: { field: 'position', direction: 'asc' }, limit: 100 }) : []
   for (const v of shown) {
     const fields = Object.fromEntries(Object.entries(v).filter(([k, x]) => VIEW_FIELDS.includes(k) && x !== null && x !== undefined))
     const copy = await ctx.db.collection('views').insert({ ...fields, database: made.id } as never)
@@ -98,7 +98,7 @@ export async function duplicateDatabase(ctx: Ctx, input: { id: string; title: st
   }
   if (!shown.length) await ctx.db.collection('views').insert({ database: made.id, name: 'Table', type: 'table', position: 1 })
   if (input.automations) {
-    for (const a of await ctx.db.collection('automations').list({ where: { database: page.id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 50 })) {
+    for (const a of await ctx.db.collection('automations').list({ where: { database: page.id, holder: null }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 50 })) {
       if (!a.rule) continue
       const steps = a.rule.steps.map((s) => (s.kind === 'addRow' && s.database === page.id ? { ...s, database: made.id } : s))
       await saveAutomation(ctx, { database: made.id, name: a.name, trigger: a.rule.trigger, conditions: a.rule.conditions, steps, zone: a.zone ?? null, on: a.on ?? false }).catch(() => null)

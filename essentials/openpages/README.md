@@ -26,7 +26,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `pageViews` | Who opened a page on a day (one record per person and day), for the page's analytics; kept 90 days, not kept while view history is off | that person, and whoever may change the page (`writers:page`); people who may only read the page see none but their own |
 | `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote` and where they start in the block's text in `offset`; words across blocks also name the block they end in, `endBlock`, its words up to the end, `endQuote`, and where the editor placed them, `span`), answers in a thread (`thread`), whether a thread is resolved and by whom | whoever reads the page; added by whoever may comment on it |
 | `reactions` | Emoji people put on a comment, one per person, comment and emoji | whoever reads the page; added by whoever may comment on it |
-| `follows` | The pages a person follows, and the ones they stopped following (`on: false`) | that person only |
+| `follows` | The pages a person follows, and the ones they stopped following (`on: false`); `comments: replies` tells only replies in threads the person wrote in (Notify me: Replies and @mentions) | that person only |
 | `changes` | One per page: who changed it since its followers were last told, when they are told next (`due`) and when they were last told (`toldAt`) | the app only |
 | `mentions` | The people a page mentions who were told about it, so each is told once per page | the app only |
 | `edits` | Who changed a page within an hour, for the updates of the people following it; kept 90 days | whoever reads the page |
@@ -36,10 +36,11 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `cellFiles` | The files of a row's Files & media properties, one record a file | whoever reads the row |
 | `verifications` | Who verified a row, when, until when, and whether it ran out; one per row and verification property | whoever reads the row |
 | `aiFills` | A fingerprint of what the AI read when it last filled a cell, so it fills again only when that changed | whoever reads the row |
-| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`), what a chart draws (`chart`), sub-grouping (`subGroupBy`) display settings (`display`), how rows open (`openIn`: side peek, center peek or full page), the load limit of a table, list or gallery (`limit`) | whoever reads the database |
+| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`), what a chart draws (`chart`), sub-grouping (`subGroupBy`) display settings (`display`, with the colour rules of the rows and whether the database title and the row icons show), how rows open (`openIn`: side peek, center peek or full page), the load limit of a table, list or gallery (`limit`), and on the views of a linked view block the page and block they belong to (`holder`) | whoever reads the database |
 | `forms` | The form of a form view: title, description, the questions (properties with their names, types and options as saved, required, a line about each), who may answer (`audience`) and whether it takes answers (`open`) | whoever reads the database, and every member while `members` is set |
 | `responses` | An answer to a form by someone who may not add rows to its database, until the app has made the row | that person only |
 | `rowCopies` | While a database is being duplicated: which row each copied row came from and whether its links to the database's own rows are set; dropped when done | whoever reads the copy |
+| `linkShares` | The share links people made (page, link id, end, when it was ended), so admins see every page with an open link | workspace admins |
 | `viewPrefs` | The filters and sorts a person set on a view for themselves (`query`), until they reset them or save them for everyone | that person only |
 
 Pages change only through actions; nobody writes records directly. The one
@@ -115,11 +116,18 @@ platform allows whoever may change the page.
   Add icon and Add cover show when the pointer is over the top. A cover or a
   picture icon is uploaded like any picture and kept with `setPageLook`; the
   title goes to `renamePage` when typing pauses or the title is left.
-- `/` opens the block menu: BlockNote's blocks (headings, toggle headings,
-  lists, to-dos, toggles, quote, divider, table, code with highlighting
-  from `@blocknote/code-block`, image, video, audio, file) and three of the
-  app's own: callout (an emoji and a highlighted text), table of contents
-  (the page's headings as links) and bookmark (a web address as a card).
+- `/` opens the block menu: BlockNote's blocks (headings 1 to 4, toggle
+  headings 1 to 4, lists, to-dos, toggles, quote, divider, table, code with
+  highlighting from `@blocknote/code-block`, image, video, audio, file) and
+  the app's own: callout (an emoji and a highlighted text), table of contents
+  (the page's headings as links), breadcrumb (the pages above as links; no
+  markdown form, it stays where it was) and bookmark (a web address as a
+  card). Import offers bringing in a file and a Notion export, as the page
+  menu does. The block menu (⋮⋮) starts with Search actions, which opens the
+  searchable block actions, and the block's type, and ends with its words and
+  characters. The formatting toolbar adds Clear format, ⋯ (block actions) and
+  an AI menu: Improve writing, Proofread, Explain and Reformat run at once,
+  Edit with AI asks what to change.
   The canvas has no network: when an address is put on a page, the canvas
   asks the page (message `preview`), the `previewLink` action loads it with
   `ctx.web.preview`, keeps the icon and picture as page files (`assets`)
@@ -485,7 +493,10 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   200 show. `queryView` works the groups out on the server (`chart`). The
   chart is drawn in the canvas as SVG (`src/canvas/chart.tsx`): the SDK's
   `Chart` has no horizontal bars, donut or data labels and is not drawn on the
-  phone, the canvas is. Legend and data labels switch per view.
+  phone, the canvas is. Legend and data labels switch per view. A number
+  chart (`kind: 'number'`) is one figure of every row the view keeps (the
+  count, or the sum, average, minimum or maximum of a number), drawn as a
+  `Stat`.
 - A feed view (`feed`) shows rows as cards one under another: who made the
   row and when, its title, up to three of its shown properties and the start
   of what its page says (about 600 characters, cut at a paragraph);
@@ -517,6 +528,34 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   and its newest twenty, only what the reader may read) with Open. If making
   the database fails, the block offers to try again. In markdown it is
   `[Title](/pages/<id> "database")`.
+- A linked view (`linkedView` block, "/Linked view of data source") shows a
+  database from anywhere the reader may read, picked by its title, through
+  the same live view. Its views are its own: `views` records with `holder`
+  `<page>:<block>`, left out of the database's own tabs, its copies and what
+  is published; the first is made when the block is linked. Views of a
+  database follow its rights, so someone who may only read the database
+  sees its own views there, with their own filters. In markdown it is
+  `[Title](/pages/<id> "linked")`; `databasePreviews` includes the databases
+  linked that way.
+- Conditional colour (Views menu): a view keeps up to ten rules
+  (`display.colors`), each a filter as the view's own and a colour of the
+  option palette; `queryView` returns the colour of each row it reads
+  (`colors`), the first rule that matches. Calendars and timelines draw it as
+  the entry's tone (gray, blue, green, yellow or orange, red); the SDK
+  `Table`, `ListItem`, `BoardCard` and `Card` take no colour, so tables,
+  lists, boards and galleries do not show it yet.
+- View options also show or hide the database title above an inline or
+  linked view (`display.showTitle`) and the row icons (`display.showIcons`).
+  "Copy link to view" in the Views menu copies `/pages/<database>/<view>`,
+  which opens the database on that view.
+- Customize page layout (the database's More menu, `setPageLayout`) is kept
+  in the database's schema (`pageLayout`) and shared by every row: up to four
+  properties at the top of a row's page, the rest in a Properties panel that
+  may start closed, hidden properties left out, and empty ones set apart
+  behind "N empty properties" when chosen.
+- A template row's menu entry "Add shortcut to sidebar" keeps it among the
+  person's favourites; the sidebar shows it as "New <title>", which makes a
+  row from the template (`/new-row/<database>/<template>/<n>`).
 - Sub-items and dependencies (the database's More menu, as in Notion) are
   relations of the database to itself, kept in `schema.subItems` and
   `schema.dependencies` with whether they are on. Turned on the first time,
@@ -645,7 +684,8 @@ OpenPages is no workflow tool and calls nothing outside itself.
   are sealed, so a pending or failed guard is never covered by a new
   baseline; `pageChanged` writes nothing again while its guard fails, and
   fails itself so it runs again.
-- `writeWithAi` continues, summarizes, improves, translates or answers a
+- `writeWithAi` continues, summarizes, improves, proofreads, explains,
+  reformats, changes as an instruction says, translates or answers a
   question about a page with a model (`ai` service), from the page the
   person may read and the text they selected, at most 30 times an hour per
   person (`aiCalls`). It returns the text and
@@ -756,9 +796,13 @@ OpenPages is no workflow tool and calls nothing outside itself.
 ### Screens
 
 - Opening the app goes to the last page the person opened, or to their
-  private space the first time. All pages lists the spaces and pages as a
-  tree, with the pages the person visited last, search and the deleted
-  pages. Deleted pages are searched by title and narrowed to who deleted
+  private space the first time. The Library, like Notion's, has the tabs
+  Recents, Favourites, Shared with me, Private, Spaces, All and Deleted, each
+  filtered by title. Spaces is a table of the shared spaces with their
+  description, what everyone may do and how many people and teams they are
+  shared with; admins edit the description there (`describeSpace`). All lists
+  the spaces and pages as a tree, with the pages the person visited last,
+  search and the deleted pages. Deleted pages are searched by title and narrowed to who deleted
   them (`trashedBy`) and the space they came from; each is restored where
   it was or, with Restore to, into another place. Delete forever, on one
   page or the selected ones, erases a page with every page inside it, its
@@ -778,11 +822,16 @@ OpenPages is no workflow tool and calls nothing outside itself.
   menu with full width, small text, lock, new page inside, duplicate, move
   to, copy link, export as Markdown, bring in a file, details and delete.
   Comments, History and Details open as panels beside the page.
-- Customize page in the page menu says, per page, how the pages linking
-  here (backlinks) and the comments on the whole page show above what the
-  page says: expanded, behind a button (popover) or off. Backlinks start
-  behind a button and page comments expanded, as in Notion; whoever may
-  change the page chooses for everyone.
+- Appearance and layout in the page menu holds the font, small text, full
+  width and, per page, how the pages linking here (backlinks) and the
+  comments on the whole page show above what the page says: expanded,
+  behind a button (popover) or off. Backlinks start behind a button and
+  page comments expanded, as in Notion; whoever may change the page chooses
+  for everyone. The page menu also copies the page's contents as Markdown,
+  sets Notify me (all comments, replies and @mentions, off) and ends with
+  who edited the page last, when, and its word count (`pageView.edited`,
+  from `edits` or the newest revision). The Share dialog says what each
+  level allows and has Copy link.
 - The History panel starts with the page's views for people who may change
   the page: how many people opened it each day over the last 30 or 90 days
   and who opened it last.
@@ -860,7 +909,19 @@ OpenPages is no workflow tool and calls nothing outside itself.
   navigation lists changes and comments by others on the pages the person
   follows and may still read.
 - Quick find (Mod+P, and in the command palette) searches titles and what
-  pages say, and shows recent pages before anything is typed.
+  pages say, and shows recent pages before anything is typed. As Notion's
+  search it has the chips Title only, Created by, In (a space or page) and
+  Date (today, past week, past 30 days, past year), groups results by when
+  the page last changed (today, past week, past 30 days, older) with each
+  page's place, and Preview shows the chosen result beside the list with
+  the start of what it says.
+- Public pages (`/published`, in the navigation for admins) shows workspace
+  admins what anyone outside the workspace can read: the pages on the web,
+  the forms anyone with the link may answer and the pages with open share
+  links, with how many links, until when and who made them, each with a way
+  to open or manage it. Share links are noted in `linkShares` when they are
+  made, so links made before it are not listed; a page the admin may not
+  read shows without its title.
 
 ## Actions
 
@@ -869,7 +930,7 @@ Every action is a described contract, so the assistant can do what the screens d
 | Action | Effect | What it does |
 |---|---|---|
 | `readPage` | read | One page as markdown, with its other names and backlinks, by `page` or `title`; also `kind`, `parent`, the pages above it (`path`, outermost first) and the pages inside it (`children`). |
-| `search` | read | Pages by what they say (`query`), best first, at most `limit` (10, up to 20), optionally `within` one page and the pages inside it. Each hit: the page, its title, the passage that matched and the titles of the pages above it. Deleted pages are left out; the pages above a hit are named only as far as the person may read them. |
+| `search` | read | Pages by what they say (`query`), best first, at most `limit` (10, up to 20), optionally `within` one page and the pages inside it, titles only (`titleOnly`), pages one person made (`by`) or pages changed since a time (`since`). Each hit: the page, its title and icon, who made it, when it last changed, the passage that matched and the titles of the pages above it. Deleted pages are left out; the pages above a hit are named only as far as the person may read them. |
 | `listBacklinks` | read | Active pages linking to a page. |
 | `pageView` | read | A page with links, backlinks, attachments and history (the page screen). |
 | `revision` | read | One earlier state of a page. |
@@ -897,7 +958,10 @@ Every action is a described contract, so the assistant can do what the screens d
 | `editComment` | write | Changes a comment; its author only. |
 | `removeComment` | write | Removes a comment with its reactions; its author or someone who may change the page. |
 | `reactToComment` | write | Puts the person's emoji on a comment, or takes it off when they reacted with it already; whoever may comment on the page. |
-| `createSpace` | write | A space, with what everyone may do in it. Admins only. |
+| `createSpace` | write | A space, with what everyone may do in it and a `description`. Admins only. |
+| `spaces` | read | The shared spaces the person may read with description, what everyone may do and how many people and teams they are shared with. |
+| `describeSpace` | write | The description of a shared space. Admins only. |
+| `publicPages` | read | For admins: the pages on the web, the forms open to anyone and the pages with open share links. |
 | `setSpaceAccess` | write | What everyone may do in a shared space: `none`, `view`, `comment`, `edit` or `full`. Admins only. |
 | `moveBlocks` | write | Moves blocks the editor took out of one page (`from`) to the end of another (`to`), with the blocks inside them, their pictures and files and the comment threads about them; a block id the target already uses gets a new one (`renamed`). Needs the right to change both pages; not into a space or database, not blocks holding a page or database. |
 | `movePage` | write | Moves a page with everything inside it, at the end or `before` a page there; within the same place it only changes the order. Needs the right to change the page and the new place. |
@@ -939,12 +1003,13 @@ Every action is a described contract, so the assistant can do what the screens d
 | `duplicateDatabase` | write | Copies a database right after it, with or without its views, automations, rows and templates; rows in steps. |
 | `setSubItems` | write | Turns sub-items of a database on or off, nested or flat. |
 | `setDependencies` | write | Turns dependencies of a database on or off, shifting or not. |
+| `setPageLayout` | write | How the page of every row of a database shows its properties: at the top, in the panel, hidden, empty ones hidden. |
 | `row` | read | A row's properties and values, its database, and its sub-items and the rows it blocks when those are on. |
 | `queryView` | read | The rows of a database through a view, filtered, sorted and grouped, with the person's own filters and sorts when they set some (`personal`). |
 | `setMyView` | write | The filters, groups and sorts of a view for the person only; anyone who may read the database. |
 | `resetMyView` | write | Drops the person's own filters and sorts of a view. |
 | `saveViewForEveryone` | write | Makes the person's own filters and sorts the view's, for everyone; whoever may change the database. |
-| `createView` | write | A view of a database. |
+| `createView` | write | A view of a database, or of a linked view block (`holder`). |
 | `updateView` | write | Changes a view. |
 | `deleteView` | write | Deletes a view; the last one stays. |
 | `setForm` | write | The title, description, questions, audience and whether a form view's form takes answers. |

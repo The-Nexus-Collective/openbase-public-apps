@@ -30,7 +30,7 @@ import {
 } from './engine'
 import { addComment, editComment, listComments, reactToComment, removeComment, resolveThread } from './comments'
 import { ANALYTICS_SPANS, pageAnalytics, recordView, setViewHistory, setWorkspaceViewHistory } from './analytics'
-import { autoFollow, changedBy, following, isPerson, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, updatesOf } from './follow'
+import { autoFollow, changedBy, following, isPerson, notifyLevel, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, updatesOf } from './follow'
 import { duplicatePage, favoritesOf, isFavorite, pageFromTemplate, recentOf, setFavorite, setLook, setOptions, visit } from './look'
 import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, templateById, templatesOf, variablesFor } from './templates'
 import { syncedOf } from './synced'
@@ -38,7 +38,7 @@ import { remind, remindersOf, setReminder, syncReminders } from './reminders'
 import { exportTree } from './exporting'
 import { pdfFiles, pdfRendered, pdfState, startPdf } from './pdf'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
-import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, continueClearing, continueConversion, continueDropping, type Conversion, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, pressButton, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, type Clearing } from './database'
+import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, continueClearing, continueConversion, continueDropping, type Conversion, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, pressButton, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, setPageLayout, type Clearing } from './database'
 import { searchPages } from './search'
 import { continueDuplicating, copyForm, duplicateDatabase, duplicateRows, type Duplicating } from './duplicate'
 import { automate, automationsOf, deleteAutomation, noticeAdded, noticeEdit, runDue, saveAutomation, setAutomation, watchRow, type RowEvent } from './automations'
@@ -51,6 +51,7 @@ import { AI_MODES, writeWithAi } from './ai'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
 import { enter, importFile, movePage, newPage, newSpace, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
+import { describeSpace, noteRevoked, noteShareLink, publicOverview, spacesOf } from './library'
 import { deleteForever, deletedPages, emptyTrash, erasing, setTrashDays } from './trash'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
@@ -106,18 +107,21 @@ const search = defineAction(
   app,
   {
     description:
-      'Finds pages by what they say, as far as the person may read them, best first; deleted pages are left out. `within` keeps the search to one page and the pages inside it. Each hit names the page with its title, the passage that matched and the titles of the pages it sits in, outermost first.',
+      'Finds pages by what they say, as far as the person may read them, best first; deleted pages are left out. `within` keeps the search to one page and the pages inside it. `titleOnly` matches the words in titles only, last changed first; `by` keeps pages a person made; `since` keeps pages changed at or after that time. Each hit names the page with its title and icon, the passage that matched, the titles of the pages it sits in, outermost first, who made it and when it last changed.',
     effect: 'read',
     input: {
       query: f.string({ required: true, maxLength: 500 }),
       limit: f.number({ integer: true, min: 1, max: 20 }),
       within: f.ref('pages'),
+      titleOnly: f.boolean(),
+      by: f.person(),
+      since: f.datetime(),
     },
   },
   async (input, ctx) => {
     const query = str(input.query, 500)
     if (!query) throw invalid('Say what to look for', ['query'])
-    return searchPages(ctx, { query, limit: input.limit ?? null, within: input.within ?? null })
+    return searchPages(ctx, { query, limit: input.limit ?? null, within: input.within ?? null, titleOnly: input.titleOnly ?? null, by: input.by ?? null, since: input.since ?? null })
   },
 )
 
@@ -141,6 +145,12 @@ const listBacklinks = defineAction(
 // ---------------------------------------------------------------------------
 // Pages and history, as the screens use them
 // ---------------------------------------------------------------------------
+
+async function lastEdit(ctx: Ctx, page: string, revision: { createdAt: string; actor?: string | null } | null): Promise<{ at: string; by: string | null } | null> {
+  const [edit] = await ctx.db.collection('edits').list({ where: { page }, orderBy: { field: 'at', direction: 'desc' }, limit: 1 })
+  if (edit && (!revision || edit.at >= revision.createdAt)) return { at: edit.at, by: edit.by ?? null }
+  return revision ? { at: revision.createdAt, by: revision.actor ?? null } : null
+}
 
 const pageView = defineAction(
   app,
@@ -168,6 +178,8 @@ const pageView = defineAction(
       look: await lookOf(ctx, page),
       favorite: await isFavorite(ctx, page.id),
       following: await following(ctx, page.id),
+      notify: await notifyLevel(ctx, page.id),
+      edited: await lastEdit(ctx, page.id, revs[0] ?? null),
       revisions: revs.map((r) => ({
         id: r.id,
         number: r.number,
@@ -519,7 +531,9 @@ const createShareLinkAction = defineAction(
     const page = await requirePage(ctx, input.page)
     if (page.status !== 'active') throw new OpenBaseError(409, 'conflict', 'A deleted page is not shared', ['page_archived'])
     await requireShare(ctx, page)
-    return ctx.links.create({ collection: 'pages', id: page.id, ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}) })
+    const made = await ctx.links.create({ collection: 'pages', id: page.id, ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}) })
+    await noteShareLink(ctx, page.id, made.link)
+    return made
   },
 )
 
@@ -534,7 +548,9 @@ const revokeShareLinkAction = defineAction(
     const page = await requirePage(ctx, input.page)
     await requireShare(ctx, page)
     if (!(await ctx.links.list({ collection: 'pages', id: page.id })).some((l) => l.id === input.id)) throw notFound('Share link')
-    return ctx.links.revoke(input.id)
+    const revoked = await ctx.links.revoke(input.id)
+    await noteRevoked(ctx, input.id)
+    return revoked
   },
 )
 
@@ -582,11 +598,11 @@ const resolveThreadAction = defineAction(
 const followAction = defineAction(
   app,
   {
-    description: 'Follows a page, or stops following it: a follower is told quietly when someone else comments on the page or changes it. Writing or commenting on a page follows it, unless the person stopped following it.',
+    description: 'Follows a page, or stops following it: a follower is told quietly when someone else comments on the page or changes it. With `comments: replies` only replies in threads the person wrote in are told, as Notion\'s "Replies and @mentions"; `all` tells every comment. Writing or commenting on a page follows it, unless the person stopped following it.',
     effect: 'write',
-    input: { page: f.ref('pages', { required: true }), on: f.boolean({ required: true }) },
+    input: { page: f.ref('pages', { required: true }), on: f.boolean({ required: true }), comments: f.enum(['all', 'replies']) },
   },
-  async (input, ctx) => setFollow(ctx, input.page, input.on),
+  async (input, ctx) => setFollow(ctx, input.page, input.on, input.comments),
 )
 
 const remindersAction = defineAction(
@@ -661,15 +677,48 @@ const createSpaceAction = defineAction(
   app,
   {
     description:
-      'Creates a space, a top-level place for pages. `access` says what everyone in the workspace may do in it: `none`, `view`, `comment`, `edit` (change, not share) or `full` (change and share); share it with people and teams for the rest. Only workspace admins create spaces.',
+      'Creates a space, a top-level place for pages. `access` says what everyone in the workspace may do in it: `none`, `view`, `comment`, `edit` (change, not share) or `full` (change and share); share it with people and teams for the rest. `description` is a line about what it holds. Only workspace admins create spaces.',
     effect: 'write',
-    input: { title: f.string({ required: true, maxLength: 300 }), access: f.enum(SPACE_ACCESS, { required: true }) },
+    input: { title: f.string({ required: true, maxLength: 300 }), access: f.enum(SPACE_ACCESS, { required: true }), description: f.string({ maxLength: 500 }) },
   },
   async (input, ctx) => {
     const title = str(input.title, 300)
     if (!title) throw invalid('The space needs a title', ['title'])
-    return newSpace(ctx, { title, access: input.access })
+    const made = await newSpace(ctx, { title, access: input.access })
+    const description = str(input.description, 500)
+    if (description) await describeSpace(ctx, made, description)
+    return made
   },
+)
+
+const spacesAction = defineAction(
+  app,
+  {
+    description: 'The shared spaces the person may read, in their order, as the Library lists them: title, icon, description, what everyone in the workspace may do in each (`access`), how many people and teams it is shared with, and which one is the space of the workspace. Also whether the person is a workspace admin.',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => spacesOf(ctx),
+)
+
+const describeSpaceAction = defineAction(
+  app,
+  {
+    description: 'Sets the line about what a shared space holds, shown in the Library; empty removes it. Only workspace admins.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }), description: f.string({ maxLength: 500 }) },
+  },
+  async (input, ctx) => describeSpace(ctx, await requirePage(ctx, input.id), input.description ?? ''),
+)
+
+const publicPagesAction = defineAction(
+  app,
+  {
+    description: 'What of the workspace anyone outside it can read, for workspace admins: the pages on the web, the forms anyone with the link may answer, and the pages with open share links (how many, until when, made by whom; the title only where the admin may read the page).',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => publicOverview(ctx),
 )
 
 const setSpaceAccessAction = defineAction(
@@ -1230,11 +1279,12 @@ const queryViewAction = defineAction(
   app,
   {
     description:
-      'Reads a database through one of its views (the first when `view` is left out): its properties, its views, and the rows the view\'s filters keep, in its sort order, grouped for a board. `search` narrows by the title, the unique ID and the text, number and option values. Up to 2,000 rows; a table, list or gallery with a load limit gives that many, or `shown`, and says how many there are (`total`). A chart view adds `chart`: its groups, each with what it measures; a feed view adds `posts`: the start of what the first `posts` rows (30 unless given, up to 300) say, who made each and when; a form view adds `form`.',
+      'Reads a database through one of its views (the first when `view` is left out): its properties, its views, and the rows the view\'s filters keep, in its sort order, grouped for a board. `search` narrows by the title, the unique ID and the text, number and option values. Up to 2,000 rows; a table, list or gallery with a load limit gives that many, or `shown`, and says how many there are (`total`). A chart view adds `chart`: its groups, each with what it measures; a feed view adds `posts`: the start of what the first `posts` rows (30 unless given, up to 300) say, who made each and when; a form view adds `form`. `colors` gives the colour of each row a colour rule of the view matches, the first rule that matches. With `holder`, a linked view block (`<page>:<block>`), the views are that block\'s own, or the database\'s while it has none.',
     effect: 'read',
     input: {
       database: f.ref('pages', { required: true }),
       view: f.string({ maxLength: 64 }),
+      holder: f.string({ maxLength: 200 }),
       search: f.string({ maxLength: 200 }),
       timeZone: f.string({ maxLength: 64, description: 'The reader\'s time zone, e.g. Europe/Oslo, for filters by the day a row was made or changed and for a chart by those days; UTC without it.' }),
       posts: f.number({ integer: true, min: 1, max: 300, description: 'How many rows of a feed come with the start of what they say.' }),
@@ -1243,7 +1293,7 @@ const queryViewAction = defineAction(
     },
   },
   async (input, ctx) => {
-    const queried = await queryView(ctx, { database: input.database, view: input.view ?? null, search: input.search ?? null, timeZone: input.timeZone ?? null, posts: input.posts ?? null, today: input.today ?? null, mine: true, shown: input.shown ?? null })
+    const queried = await queryView(ctx, { database: input.database, view: input.view ?? null, search: input.search ?? null, timeZone: input.timeZone ?? null, posts: input.posts ?? null, today: input.today ?? null, mine: true, shown: input.shown ?? null, holder: input.holder ?? null })
     return { ...queried, form: queried.view.type === 'form' && queried.view.id ? await formOfView(ctx, queried.view.id) : null }
   },
 )
@@ -1431,6 +1481,16 @@ const setDependenciesAction = defineAction(
   },
 )
 
+const setPageLayoutAction = defineAction(
+  app,
+  {
+    description: 'Sets how the page of every row of a database shows its properties, as Notion\'s Customize page layout: `top` the properties at the top of the page (up to 4, in order), `hidden` the ones never shown, the rest in a Properties panel that starts closed with `collapsed`; `hideEmpty` leaves out properties without a value. A list given replaces the earlier one. Only someone who may change the database does.',
+    effect: 'write',
+    input: { database: f.ref('pages', { required: true }), top: f.json(), hidden: f.json(), hideEmpty: f.boolean(), collapsed: f.boolean() },
+  },
+  async (input, ctx) => ({ layout: await setPageLayout(ctx, { database: input.database, top: input.top, hidden: input.hidden, hideEmpty: input.hideEmpty ?? null, collapsed: input.collapsed ?? null }) }),
+)
+
 const automationsAction = defineAction(
   app,
   {
@@ -1506,7 +1566,7 @@ const viewInput = {
   coverBy: f.enum(['page', 'none']),
   chart: f.json(),
   subGroupBy: f.string({ maxLength: 20 }),
-  display: f.json(),
+  display: f.json({ description: 'Keys of the view display to change: collapsed, hidden, hideEmpty, calculations, wrap, frozen, cardSize, cardPreview, fitImage, zoom, showTable, weekends, calendarView, showTitle, showIcons, colors: up to 10 rules [{ color, match, filters, groups }], the first a row matches colours it.' }),
   openIn: f.enum(OPEN_IN),
   limit: f.number({ integer: true, min: 0, max: 100, description: 'How many rows a table, list or gallery loads at first: 10, 25, 50 or 100; 0 for all.' }),
 }
@@ -1515,12 +1575,12 @@ const createViewAction = defineAction(
   app,
   {
     description:
-      'Adds a view to a database: `type` table, board, list, gallery, calendar, timeline, chart, form or feed; `filters` (see the field), `match` and/or with `groups` [{ match, filters }], `sorts` (up to 5); `groupBy` and `subGroupBy` (select, status, checkbox or people; no sub-groups on a board); `shown` properties in order; `dateBy`, `endBy` for a calendar or timeline; `coverBy` page or none; `openIn` side, center or page; `limit` the load limit; `chart` { kind, groupBy, step, measure, of, order, labels, legend, hideEmpty }; `display` { collapsed, hidden, hideEmpty, calculations { property or title: a Notion calculation or none }, wrap, frozen 0-5, cardSize, cardPreview, fitImage, zoom, showTable, weekends, calendarView }, where a change merges the given keys. Calculations cover every row of the view. A form view gets a form (setForm). Only someone who may change the database does.',
+      'Adds a view to a database: `type` table, board, list, gallery, calendar, timeline, chart, form or feed; `filters` (see the field), `match` and/or with `groups` [{ match, filters }], `sorts` (up to 5); `groupBy` and `subGroupBy` (select, status, checkbox or people; no sub-groups on a board); `shown` properties in order; `dateBy`, `endBy` for a calendar or timeline; `coverBy` page or none; `openIn` side, center or page; `limit` the load limit; `chart` { kind (column, bar, line, donut, or number: one figure), groupBy, step, measure, of, order, labels, legend, hideEmpty }; `display` (see the field). Calculations cover every row of the view. A form view gets a form (setForm). `holder` makes it a view of a linked view block (`<page>:<block>`). Only someone who may change the database does.',
     effect: 'write',
-    input: { database: f.ref('pages', { required: true }), ...viewInput, name: f.string({ required: true, maxLength: 100 }), type: f.enum(VIEW_TYPES, { required: true }) },
+    input: { database: f.ref('pages', { required: true }), ...viewInput, name: f.string({ required: true, maxLength: 100 }), type: f.enum(VIEW_TYPES, { required: true }), holder: f.string({ maxLength: 200 }) },
   },
   async (input, ctx) => {
-    const made = await createView(ctx, { ...input, groupBy: input.groupBy === undefined ? undefined : (input.groupBy ?? null), subGroupBy: input.subGroupBy ?? undefined, dateBy: input.dateBy ?? undefined, endBy: input.endBy ?? undefined, coverBy: input.coverBy ?? undefined })
+    const made = await createView(ctx, { ...input, groupBy: input.groupBy === undefined ? undefined : (input.groupBy ?? null), subGroupBy: input.subGroupBy ?? undefined, dateBy: input.dateBy ?? undefined, endBy: input.endBy ?? undefined, coverBy: input.coverBy ?? undefined, holder: input.holder ?? null })
     if (made.type === 'form') await ensureForm(ctx, { id: made.id, database: input.database }, (await ctx.db.collection('pages').get(input.database))?.title ?? '')
     await republishSoon(ctx, input.database)
     return made
@@ -1710,7 +1770,7 @@ const fillWithAiAction = defineAction(
 const writeWithAiAction = defineAction(
   app,
   {
-    description: 'Writes text for a page with a model and returns it without changing the page: `continue` goes on from the page or the selection, `summarize` sums up, `improve` rewrites, `translate` translates into `language`, `ask` answers `question` from the page. Only the page the person may read and the selection they send go to the model; the editor inserts the answer once the person accepts it.',
+    description: 'Writes text for a page with a model and returns it without changing the page: `continue` goes on from the page or the selection, `summarize` sums up, `improve` rewrites, `proofread` fixes spelling and grammar only, `explain` explains in plain words, `reformat` gives the text headings, lists or a table, `edit` changes it as `instruction` says, `translate` translates into `language`, `ask` answers `question` from the page. Only the page the person may read and the selection they send go to the model; the editor inserts the answer once the person accepts it.',
     effect: 'write',
     input: {
       page: f.ref('pages', { required: true }),
@@ -1718,6 +1778,7 @@ const writeWithAiAction = defineAction(
       selection: f.text({ maxLength: 8_000 }),
       language: f.string({ maxLength: 40 }),
       question: f.string({ maxLength: 1_000 }),
+      instruction: f.string({ maxLength: 1_000 }),
     },
   },
   async (input, ctx) => writeWithAi(ctx, await requirePage(ctx, input.page), input),
@@ -2049,6 +2110,8 @@ export type EnterResult = Awaited<ReturnType<typeof enterAction>>
 export type CommentsResult = Awaited<ReturnType<typeof commentsAction>>
 export type UpdatesResult = Awaited<ReturnType<typeof updatesAction>>
 export type PagesResult = Awaited<ReturnType<typeof recentAction>>
+export type SpacesResult = Awaited<ReturnType<typeof spacesAction>>
+export type PublicPagesResult = Awaited<ReturnType<typeof publicPagesAction>>
 export type FormResult = Awaited<ReturnType<typeof formAction>>
 export type QueryViewResult = Awaited<ReturnType<typeof queryViewAction>>
 export type RowResult = Awaited<ReturnType<typeof rowAction>>
@@ -2095,6 +2158,9 @@ export default createWorker(app, {
     reactToComment: reactToCommentAction,
     createSpace: createSpaceAction,
     setSpaceAccess: setSpaceAccessAction,
+    spaces: spacesAction,
+    describeSpace: describeSpaceAction,
+    publicPages: publicPagesAction,
     movePage: movePageAction,
     sharePage: sharePageAction,
     revertPage: revertPageAction,
@@ -2152,6 +2218,7 @@ export default createWorker(app, {
     duplicateDatabase: duplicateDatabaseAction,
     setSubItems: setSubItemsAction,
     setDependencies: setDependenciesAction,
+    setPageLayout: setPageLayoutAction,
     createView: createViewAction,
     updateView: updateViewAction,
     deleteView: deleteViewAction,

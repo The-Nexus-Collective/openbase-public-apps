@@ -11,7 +11,7 @@ const VISITS_READ = 100
 
 export type Look = { icon?: string | null; iconImage?: string | null; cover?: string | null; removeCover?: boolean | null }
 export type Options = { fullWidth?: boolean | null; smallText?: boolean | null; locked?: boolean | null; font?: PageFont | null; showBacklinks?: PageShow | null; showDiscussions?: PageShow | null }
-export type PageLink = { id: string; title: string; icon: string | null }
+export type PageLink = { id: string; title: string; icon: string | null; template?: string }
 
 async function ownAsset(ctx: Ctx, page: PageState, id: string): Promise<string> {
   const asset = await ctx.db.collection('assets').get(id)
@@ -165,7 +165,7 @@ export async function pageFromTemplate(ctx: Ctx, template: PageState, input: { p
   return copyTree(ctx, template, below, { under: input.parent, position: null, title: input.title, filled: input.filled, titled: input.titled })
 }
 
-const linkOf = (page: PageState): PageLink => ({ id: page.id, title: page.title, icon: page.icon })
+const linkOf = (page: PageState): PageLink => ({ id: page.id, title: page.title, icon: page.icon, ...(page.template && page.kind === 'row' && page.parent ? { template: page.parent } : {}) })
 
 async function listed(ctx: Ctx, ids: string[]): Promise<PageLink[]> {
   const out: PageLink[] = []

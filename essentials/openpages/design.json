@@ -212,6 +212,11 @@
           "type": "boolean",
           "label": "Template",
           "description": "True on a page people start new pages from, or on a row new rows of its database start from; empty everywhere else."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Description"
         }
       },
       "unique": [
@@ -1806,6 +1811,47 @@
           "label": "Why it failed"
         }
       }
+    },
+    "linkShares": {
+      "label": "Share links made",
+      "access": {
+        "read": [
+          "admin",
+          "app"
+        ],
+        "write": [
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "unique": [
+        [
+          "link"
+        ]
+      ],
+      "fields": {
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "link": {
+          "type": "string",
+          "required": true,
+          "maxLength": 40,
+          "label": "Link"
+        },
+        "expiresAt": {
+          "type": "datetime",
+          "label": "Ends at"
+        },
+        "revokedAt": {
+          "type": "datetime",
+          "label": "Ended at"
+        }
+      }
     }
   },
   "actions": {
@@ -1859,7 +1905,7 @@
     },
     "createSpace": {
       "effect": "write",
-      "description": "Creates a space, a top-level place for pages. `access` says what everyone in the workspace may do in it: `none`, `view` or `edit`; share it with people and teams for the rest. Only workspace admins create spaces."
+      "description": "Creates a space with what everyone may do in it and an optional description. Only workspace admins create spaces."
     },
     "setSpaceAccess": {
       "effect": "write",
@@ -1883,7 +1929,7 @@
     },
     "search": {
       "effect": "read",
-      "description": "Finds pages by what they say, as far as the person may read them, with the passage that matched and the pages above each, optionally inside one page."
+      "description": "Finds pages by what they say, as far as the person may read them, best first; narrowed to one page and the pages inside it, to titles only, to pages a person made or to pages changed since a time. Each hit names its place, who made it and when it last changed."
     },
     "comments": {
       "effect": "read",
@@ -2096,6 +2142,18 @@
     "pdfExport": {
       "effect": "read",
       "description": "How a PDF the person started stands, and the file once it is made."
+    },
+    "spaces": {
+      "effect": "read",
+      "description": "The shared spaces the person may read, as the Library lists them: description, what everyone may do, how many people and teams they are shared with."
+    },
+    "describeSpace": {
+      "effect": "write",
+      "description": "Sets the description of a shared space. Only workspace admins."
+    },
+    "publicPages": {
+      "effect": "read",
+      "description": "For workspace admins: the pages on the web, the forms anyone may answer and the pages with open share links; titles only of pages the admin may read."
     }
   },
   "rules": [
@@ -2691,6 +2749,20 @@
         "createView",
         "updateView",
         "queryView"
+      ]
+    },
+    {
+      "id": "R75",
+      "text": "The Library lists the shared spaces the person may read with their description, what everyone may do and how many people and teams they are shared with; only admins describe a space. Search narrows to titles, to who made a page and to when it last changed, and still finds only what the person may read. Only workspace admins see what anyone outside the workspace can read: pages on the web, forms open to anyone and pages with open share links, without the title of a page they may not read.",
+      "enforcedBy": [
+        "spaces",
+        "describeSpace",
+        "createSpace",
+        "search",
+        "publicPages",
+        "createShareLink",
+        "revokeShareLink",
+        "linkShares.access"
       ]
     }
   ],
@@ -4166,6 +4238,43 @@
       "given": "a gallery, a timeline and a calendar of one database",
       "when": "someone sets wrapping, frozen columns, card size, page content as card preview, timeline zoom and table, and calendar weekends and week",
       "then": "the view keeps each setting, the gallery cards carry the start of each page text, and wrong values are refused; someone who may only read the database changes nothing"
+    },
+    {
+      "id": "S181",
+      "rule": "R75",
+      "covers": [
+        "createSpace",
+        "spaces",
+        "describeSpace"
+      ],
+      "expect": "allowed",
+      "given": "a shared space with a description, shared with two people",
+      "when": "a member lists the spaces and an admin and a member change its description",
+      "then": "the member sees its description, what everyone may do and two people; only the admin's change is kept, and private spaces are neither listed nor described"
+    },
+    {
+      "id": "S182",
+      "rule": "R75",
+      "covers": [
+        "search"
+      ],
+      "expect": "allowed",
+      "given": "two pages about crane schedules made by different people",
+      "when": "someone searches titles only, pages one person made, and pages changed since a time",
+      "then": "each search keeps only the pages that match, with who made each and when it changed"
+    },
+    {
+      "id": "S183",
+      "rule": "R75",
+      "covers": [
+        "publicPages",
+        "createShareLink",
+        "revokeShareLink"
+      ],
+      "expect": "allowed",
+      "given": "a private page with two share links and a form open to anyone",
+      "when": "a member and an admin ask for the public pages, and the links are ended one by one",
+      "then": "the member is refused; the admin sees the form, the page's two links without its title, then one, then none"
     }
   ],
   "answers": {},

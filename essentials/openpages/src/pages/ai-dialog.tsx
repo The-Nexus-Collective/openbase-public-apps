@@ -5,33 +5,37 @@ import app from '../../openbase.app'
 import type { Strings } from '../i18n'
 
 export type AiRange = { from: number; to: number; text: string }
-export type AiAsk = { block: string; selection: string; anchor: AiRange | null }
-type Mode = 'continue' | 'summarize' | 'improve' | 'translate' | 'ask'
+type Mode = 'continue' | 'summarize' | 'improve' | 'translate' | 'ask' | 'proofread' | 'explain' | 'reformat' | 'edit'
+export type AiAsk = { block: string; selection: string; anchor: AiRange | null; mode?: Mode }
+const AT_ONCE: readonly Mode[] = ['improve', 'proofread', 'explain', 'reformat']
 
 export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page: string; ask: AiAsk | null; onClose: () => void; onInsert: (block: string, text: string, replace: AiRange | null) => void }) {
   const write = useAction<{ text: string }>(app, 'writeWithAi')
   const [mode, setMode] = useState<Mode>('continue')
   const [language, setLanguage] = useState('')
   const [question, setQuestion] = useState('')
+  const [instruction, setInstruction] = useState('')
   const [suggestion, setSuggestion] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    setSuggestion(null)
-    setError(null)
-    setMode(ask?.selection ? 'improve' : 'continue')
-  }, [ask?.block, ask?.selection])
-
-  const go = async () => {
-    if (!ask) return
+  const go = async (asked: AiAsk | null = ask, chosen: Mode = mode) => {
+    if (!asked) return
     setError(null)
     try {
-      const res = await write.run({ page, mode, selection: ask.selection || null, language: mode === 'translate' ? language : null, question: mode === 'ask' ? question : null })
+      const res = await write.run({ page, mode: chosen, selection: asked.selection || null, language: chosen === 'translate' ? language : null, question: chosen === 'ask' ? question : null, instruction: chosen === 'edit' ? instruction : null })
       setSuggestion(res.text)
     } catch (err) {
       setError(err instanceof Error ? err.message : t.actionFailed)
     }
   }
+
+  useEffect(() => {
+    setSuggestion(null)
+    setError(null)
+    const chosen = ask?.mode ?? (ask?.selection ? 'improve' : 'continue')
+    setMode(chosen)
+    if (ask?.mode && AT_ONCE.includes(ask.mode)) void go(ask, ask.mode)
+  }, [ask])
 
   return (
     <Dialog
@@ -74,6 +78,10 @@ export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page
             { value: 'continue', label: t.aiContinue },
             { value: 'summarize', label: t.aiSummarize },
             { value: 'improve', label: t.aiImprove },
+            { value: 'proofread', label: t.aiProofread },
+            { value: 'explain', label: t.aiExplain },
+            { value: 'reformat', label: t.aiReformat },
+            { value: 'edit', label: t.aiEdit },
             { value: 'translate', label: t.aiTranslate },
             { value: 'ask', label: t.aiAsk },
           ]}
@@ -84,6 +92,7 @@ export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page
         />
         {mode === 'translate' ? <TextField label={t.aiLanguage} value={language} onChange={setLanguage} required /> : null}
         {mode === 'ask' ? <TextField label={t.aiQuestion} value={question} onChange={setQuestion} required /> : null}
+        {mode === 'edit' ? <TextField label={t.aiChange} value={instruction} onChange={setInstruction} required /> : null}
         {ask?.selection ? <Text tone="muted">{`${t.aiSelected}: ${ask.selection.slice(0, 200)}${ask.selection.length > 200 ? '…' : ''}`}</Text> : null}
       </Form>
       {error ? <Banner tone="danger">{error}</Banner> : null}

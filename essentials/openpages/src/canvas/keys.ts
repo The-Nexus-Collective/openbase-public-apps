@@ -62,6 +62,17 @@ export function turnBlocksInto(editor: PageEditor, shape: Shape | 'page', blocks
   return true
 }
 
+const FORMATS = new Set(['bold', 'italic', 'underline', 'strike', 'code', 'textColor', 'backgroundColor'])
+
+export function clearFormat(editor: PageEditor): boolean {
+  const { from, to, empty } = editor.prosemirrorState.selection
+  if (empty) return false
+  editor.transact((tr) => {
+    for (const [name, mark] of Object.entries(tr.doc.type.schema.marks)) if (FORMATS.has(name)) tr.removeMark(from, to, mark)
+  })
+  return true
+}
+
 function toggleButton(editor: PageEditor, id: string): HTMLButtonElement | null {
   const node = [...(editor.prosemirrorView?.dom.querySelectorAll<HTMLElement>('[data-node-type="blockContainer"]') ?? [])].find((n) => n.dataset.id === id)
   return node?.querySelector<HTMLButtonElement>(':scope > .bn-toggle-frame > .bn-toggle-button') ?? null

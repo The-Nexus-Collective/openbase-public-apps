@@ -40,7 +40,7 @@ export function cleanChart(schema: DatabaseSchema, raw: unknown, before: ChartSp
   const given = raw as Record<string, unknown>
   const next: ChartSpec = { ...defaultChart(schema), ...(before ?? {}) }
   if (given.kind !== undefined) {
-    if (!oneOf(CHART_KINDS, given.kind)) throw invalid('A chart is a column, bar, line or donut chart', ['kind'])
+    if (!oneOf(CHART_KINDS, given.kind)) throw invalid('A chart is a column, bar, line, donut or number chart', ['kind'])
     next.kind = given.kind
   }
   if (given.groupBy !== undefined) {
@@ -123,7 +123,7 @@ function measureOf(spec: ChartSpec, rows: Row[]): number {
 }
 
 export function chartOf(schema: DatabaseSchema, spec: ChartSpec, rows: Row[], dayOf: (iso: string) => string): ChartData {
-  const prop = spec.groupBy ? schema.properties.find((p) => p.id === spec.groupBy) : null
+  const prop = spec.groupBy && spec.kind !== 'number' ? schema.properties.find((p) => p.id === spec.groupBy) : null
   const total = measureOf(spec, rows)
   if (!prop) return { by: null, groups: [{ id: 'all', label: '', color: null, value: total, rows: rows.length }], total, more: false }
   const members = new Map<string, Row[]>()

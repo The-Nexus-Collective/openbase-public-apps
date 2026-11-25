@@ -1,7 +1,6 @@
 import { SideMenuExtension } from '@blocknote/core/extensions'
 import {
   BlockColorsItem,
-  blockTypeSelectItems,
   DragHandleMenu,
   RemoveBlockItem,
   SideMenu,
@@ -14,10 +13,12 @@ import {
   usePortalElement,
 } from '@blocknote/react'
 import type { PartialBlock } from '@blocknote/core'
-import { CALLOUT_EMOJI } from './schema'
+import { countText } from '../../shared/blocks/count'
+import { turnShapes } from './actions'
+import type { PageEditor } from './schema'
 import type { Words } from './words'
 
-type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void; onLink: (block: string) => void; onMove: (block: AnyBlock) => void }
+type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void; onLink: (block: string) => void; onMove: (block: AnyBlock) => void; onSearch: (block: string) => void }
 export type AnyBlock = { id: string; type: string; props: Record<string, unknown>; content: unknown; children: AnyBlock[] }
 
 const OWN_PAGE = new Set(['database', 'subpage'])
@@ -34,18 +35,68 @@ function useBlock() {
   return useExtensionState(SideMenuExtension, { editor, selector: (state) => state?.block }) as AnyBlock | undefined
 }
 
-function TurnInto({ label, callout }: { label: string; callout: string }) {
+const SLASH_KEYS: Record<string, string> = { codeBlock: 'code_block', table: 'table', image: 'image', video: 'video', audio: 'audio', file: 'file', divider: 'divider' }
+
+export function blockTypeName(editor: PageEditor, words: Words, block: AnyBlock): string {
+  const shape = turnShapes(editor, words).find((s) => s.type === block.type && Object.entries(s.props).every(([k, v]) => block.props[k] === v))
+  if (shape) return shape.name
+  const own: Record<string, string> = {
+    subpage: words.subpage,
+    database: words.database,
+    tableOfContents: words.tableOfContents,
+    bookmark: words.bookmark,
+    synced: words.synced,
+    button: words.button,
+    equation: words.equation,
+    embed: words.embed,
+    breadcrumb: words.breadcrumb,
+    columnList: words.columns[0]!,
+  }
+  const slash = editor.dictionary.slash_menu as unknown as Record<string, { title: string } | undefined>
+  return own[block.type] ?? slash[SLASH_KEYS[block.type] ?? block.type]?.title ?? block.type
+}
+
+export function blockCount(block: AnyBlock, words: Words): string {
+  const { words: n, characters } = countText(textOf(block.content))
+  return `${(n === 1 ? words.oneWord : words.wordCount).replace('{n}', String(n))}, ${(characters === 1 ? words.oneCharacter : words.characterCount).replace('{n}', String(characters))}`
+}
+
+function Head({ words, onSearch }: { words: Words; onSearch: (block: string) => void }) {
+  const Components = useComponentsContext()!
+  const editor = useBlockNoteEditor()
+  const block = useBlock()
+  if (!block) return null
+  return (
+    <>
+      {editor.isEditable ? (
+        <Components.Generic.Menu.Item className="bn-menu-item block-menu-search" icon={<span aria-hidden>⌕</span>} onClick={() => onSearch(block.id)}>
+          {words.searchActions}
+        </Components.Generic.Menu.Item>
+      ) : null}
+      <Components.Generic.Menu.Label className="block-menu-type">{blockTypeName(editor as unknown as PageEditor, words, block)}</Components.Generic.Menu.Label>
+    </>
+  )
+}
+
+function Foot({ words }: { words: Words }) {
+  const Components = useComponentsContext()!
+  const block = useBlock()
+  if (!block || !Array.isArray(block.content)) return null
+  return (
+    <>
+      <Components.Generic.Menu.Divider />
+      <Components.Generic.Menu.Label className="block-menu-count">{blockCount(block, words)}</Components.Generic.Menu.Label>
+    </>
+  )
+}
+
+function TurnInto({ label, words }: { label: string; words: Words }) {
   const Components = useComponentsContext()!
   const editor = useBlockNoteEditor()
   const portal = usePortalElement()
   const block = useBlock()
   if (!block || !Array.isArray(block.content)) return null
-  const items = [
-    ...blockTypeSelectItems(editor)
-      .filter((item) => !(item.type === 'heading' && Number(item.props?.level) > 3))
-      .map((item) => ({ ...item, icon: <item.icon size={16} /> })),
-    { name: callout, type: 'callout', props: {}, icon: <span aria-hidden>{CALLOUT_EMOJI}</span> },
-  ]
+  const items = turnShapes(editor as unknown as PageEditor, words)
   return (
     <Components.Generic.Menu.Root position="right" sub portalElement={portal}>
       <Components.Generic.Menu.Trigger sub>
@@ -90,12 +141,13 @@ export function textOf(content: unknown): string {
     .join('')
 }
 
-function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove }: Hooks) {
+function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove, onSearch }: Hooks) {
   const editor = useBlockNoteEditor()
   const dictionary = useDictionary()
   return (
     <DragHandleMenu>
-      <TurnInto label={words.turnInto} callout={words.callout} />
+      <Head words={words} onSearch={onSearch} />
+      <TurnInto label={words.turnInto} words={words} />
       <Action hidden={(block) => OWN_PAGE.has(block.type)} run={(block) => editor.insertBlocks([copyOf(block)], block.id, 'after')}>
         {words.duplicate}
       </Action>
@@ -115,6 +167,7 @@ function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove }: Hooks) {
       <TableRowHeaderItem>{dictionary.drag_handle.header_row_menuitem}</TableRowHeaderItem>
       <TableColumnHeaderItem>{dictionary.drag_handle.header_column_menuitem}</TableColumnHeaderItem>
       <RemoveBlockItem>{dictionary.drag_handle.delete_menuitem}</RemoveBlockItem>
+      <Foot words={words} />
     </DragHandleMenu>
   )
 }

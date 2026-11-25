@@ -218,4 +218,33 @@ describe('a database inside the page', () => {
     expect(host.querySelector('.inline-database-place')).toBeNull()
     expect(host.querySelector('.inline-database-title')?.textContent).toBe('Tasks')
   })
+
+  it('reserves the place of a linked view with its block, and asks for a data source while it has none', async () => {
+    const placed: { name: string; data: unknown }[] = []
+    const asked: string[] = []
+    const value = { ...inline(true, (name: string, _element: HTMLElement, data?: unknown) => {
+      placed.push({ name, data })
+      return () => {}
+    }), link: (block: string) => asked.push(block) }
+    const editor = BlockNoteEditor.create({ schema, initialContent: [{ id: 'l1', type: 'linkedView', props: { page: 'D1', title: 'Tasks' } }, { id: 'l2', type: 'linkedView', props: { page: '', title: '' } }] as never }) as unknown as PageEditor
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    mounted.push(root)
+    await act(async () => root.render(createElement(InlineContext.Provider, { value }, createElement(BlockNoteView, { editor: editor as never }))))
+    expect(placed).toEqual([{ name: 'linked:l1', data: { database: 'D1', linked: 'l1' } }])
+    const choose = [...host.querySelectorAll('button')].find((b) => b.textContent === words.chooseSource)
+    await act(async () => choose?.click())
+    expect(asked).toEqual(['l2'])
+  })
+
+  it('offers a linked view in the slash menu when the page can pick a data source', () => {
+    const editor = BlockNoteEditor.create({ schema }) as unknown as PageEditor
+    const asked: string[] = []
+    expect(filterSuggestionItems(slashItems(editor, words, hooks), 'linked').some((item) => item.title === words.linkedView)).toBe(false)
+    const item = filterSuggestionItems(slashItems(editor, words, { ...hooks, linkView: (block) => asked.push(block) }), 'linked').find((i) => i.title === words.linkedView)
+    item?.onItemClick()
+    expect(editor.document.some((b) => b.type === 'linkedView')).toBe(true)
+    expect(asked).toHaveLength(1)
+  })
 })
