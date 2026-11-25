@@ -31,6 +31,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `cells` | One row of a database: its title, icon, status and position (kept in step with the row page) and its property values in typed slots | whoever reads the row, and share-link readers of a shared database (no people) |
 | `relationCells` | The relations of one row of a database, kept apart so share links never reach them | whoever reads the row |
 | `automations` | What a database does by itself: when (a row added, a property edited, every day or week at a time), the filters a row passes, what it does, whether it is on, its next run and how its last run went | whoever reads the database |
+| `cellFiles` | The files of a row's Files & media properties, one record a file | whoever reads the row |
 | `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`) | whoever reads the database |
 
 Pages change only through actions; nobody writes records directly. The one
@@ -251,6 +252,26 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   a customer token leave it). They count
   towards the 20 worked-out properties, cannot be written, and published
   tables leave them out.
+- Files & media (`files`, at most 10 a database) take no slot: each file is
+  a `cellFiles` record (row, property, file), at most 10 a cell, uploaded for
+  `cellFiles.file` and kept with `attachCellFile`, taken off with
+  `removeCellFile`. Whoever reads the row opens them. The row's panel shows
+  pictures as thumbnails with open, download and remove; a table shows the
+  file names, a board the number of files, a gallery and a list the first
+  picture when the row has no cover. They filter by being empty or not (in
+  the app), do not sort or change type, count as their number in formulas,
+  are left out of published tables, and deleting the property deletes their
+  records in steps. Template rows do not pass their files on.
+- Unique ID (`uniqueId`, one a database) shows `cells.seq`, a platform
+  sequence per database: every row gets the next number when its cells are
+  made, also when rows are made at the same time, and a number is never
+  given twice, not even after a row is deleted. Rows made before the
+  sequence existed have none. An optional `prefix` (up to 10 letters and
+  digits, changeable) shows it as `TASK-12`. It cannot be written or change
+  type; it filters and sorts as a number in the platform (the number is kept
+  padded to nine digits), and the search of a view finds a row by `12`,
+  `TASK12` or `TASK-12` as well as by its title. Boards, lists, calendars and
+  timelines show it before the title.
 - Properties change with a version check on the database page, so two at once
   never take the same slot. Deleting a property takes it out of the schema
   first and marks its slot as clearing; the slot is emptied in every row

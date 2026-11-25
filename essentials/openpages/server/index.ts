@@ -36,7 +36,7 @@ import { syncedOf } from './synced'
 import { dropReminders, remind, remindersOf, setReminder, syncReminders } from './reminders'
 import { exportTree } from './exporting'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
-import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, continueClearing, continueConversion, type Conversion, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
+import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, continueClearing, continueConversion, continueDropping, type Conversion, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, removeCellFile, rowOf, setCell, setCells, updateView, type Clearing } from './database'
 import { searchPages } from './search'
 import { automate, automationsOf, deleteAutomation, noticeAdded, noticeEdit, runDue, saveAutomation, setAutomation, watchRow, type RowEvent } from './automations'
 import { stripComments } from './wiki'
@@ -701,7 +701,7 @@ const addPropertyAction = defineAction(
   app,
   {
     description:
-      'Adds a property to a database: `type` text, number, date, select, multi (several options), status (options in the groups todo, progress and done, as in Notion), checkbox, url, person (members), relation (rows of the database `relation`, which it needs), formula (worked out from `formula`, e.g. `prop("Price") * prop("Count")`) or rollup (`rollup`: { relation: a relation property of this database, property: a property of the linked database or "title", aggregate: count, countValues, sum, average, min, max, earliest, latest or original }). Select and multi take `options` as [{ label, color }], status as [{ label, color, group }] and without them starts with Not started, In progress and Done. Each stored type has a fixed number of places and a database has at most 20 formulas and rollups; a full type is refused. Formulas and rollups are worked out when rows are read, from what the reader may read. Only someone who may change the database does.',
+      'Adds a property to a database: `type` text, number, date, select, multi (several options), status (options in the groups todo, progress and done, as in Notion), checkbox, url, person (members), relation (rows of the database `relation`, which it needs), files (attachCellFile), uniqueId (`prefix`), formula (worked out from `formula`, e.g. `prop("Price") * prop("Count")`) or rollup (`rollup`: { relation: a relation property of this database, property: a property of the linked database or "title", aggregate: count, countValues, sum, average, min, max, earliest, latest or original }). Select and multi take `options` as [{ label, color }], status as [{ label, color, group }] and without them starts with Not started, In progress and Done. Each stored type has a fixed number of places and a database has at most 20 formulas and rollups; a full type is refused. Formulas and rollups are worked out when rows are read, from what the reader may read. Only someone who may change the database does.',
     effect: 'write',
     input: {
       database: f.ref('pages', { required: true }),
@@ -712,19 +712,20 @@ const addPropertyAction = defineAction(
       relation: f.ref('pages'),
       formula: f.string({ maxLength: 1_000 }),
       rollup: f.json(),
+      prefix: f.string({ maxLength: 10, description: 'A unique ID numbers every row once, never reusing a number, one such property a database; up to 10 letters and digits shown before the number, as TASK-12.' }),
     },
   },
   async (input, ctx) => {
     const name = str(input.name, 100)
     if (!name) throw invalid('The property needs a name', ['name'])
-    return addProperty(ctx, { database: input.database, name, type: input.type, options: input.options, format: input.format ?? undefined, relation: input.relation ?? null, formula: input.formula ?? null, rollup: input.rollup ?? null })
+    return addProperty(ctx, { database: input.database, name, type: input.type, options: input.options, format: input.format ?? undefined, relation: input.relation ?? null, formula: input.formula ?? null, rollup: input.rollup ?? null, prefix: input.prefix ?? null })
   },
 )
 
 const changePropertyAction = defineAction(
   app,
   {
-    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }], status also a `group` todo, progress or done; an option left out is taken off every row), its number format (null takes it away), its `formula` or its `rollup`, or its `type` among text, number, date, select, multi, checkbox, url, email, phone and status: text, email and phone keep their values at once; other changes move every value into the new type, dropping what does not fit, in steps for a large database, and the property refuses edits until done. Renaming a property rewrites the formulas that name it. Only someone who may change the database does.',
+    description: 'Renames a property of a database or changes its options (select and multi: [{ id?, label, color }], status also a `group` todo, progress or done; an option left out is taken off every row), its number format (null takes it away), its `formula` or its `rollup`, the `prefix` of a unique ID (empty takes it away), or its `type` among text, number, date, select, multi, checkbox, url, email, phone and status: text, email and phone keep their values at once; other changes move every value into the new type, dropping what does not fit, in steps for a large database, and the property refuses edits until done. Renaming a property rewrites the formulas that name it. Only someone who may change the database does.',
     effect: 'write',
     input: {
       database: f.ref('pages', { required: true }),
@@ -735,9 +736,10 @@ const changePropertyAction = defineAction(
       formula: f.string({ maxLength: 1_000 }),
       rollup: f.json(),
       type: f.enum(CONVERTIBLE_TYPES),
+      prefix: f.string({ maxLength: 10 }),
     },
   },
-  async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format, formula: input.formula ?? null, rollup: input.rollup ?? null, type: input.type ?? null }),
+  async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format, formula: input.formula ?? null, rollup: input.rollup ?? null, type: input.type ?? null, prefix: input.prefix }),
 )
 
 const deletePropertyAction = defineAction(
@@ -985,6 +987,34 @@ const setCellAction = defineAction(
     await republishRow(ctx, input.row)
     return values
   },
+)
+
+const attachCellFileAction = defineAction(
+  app,
+  {
+    description: 'Attaches a file to a Files & media property of a row, after the files it already holds (at most 10): upload it for cellFiles.file first. Whoever may read the row may open it. Only someone who may change the row does, and not while it or its database is locked.',
+    effect: 'write',
+    input: {
+      row: f.ref('pages', { required: true }),
+      property: f.string({ required: true, maxLength: 20 }),
+      file: f.file({ required: true, maxSizeMb: 20, description: 'The file, uploaded for cellFiles.file' }),
+    },
+  },
+  async (input, ctx) => {
+    const values = await attachCellFile(ctx, { row: input.row, property: input.property, file: input.file })
+    await republishRow(ctx, input.row)
+    return values
+  },
+)
+
+const removeCellFileAction = defineAction(
+  app,
+  {
+    description: 'Takes a file off a Files & media property of a row, by the id the row\'s values give it. Only someone who may change the row does.',
+    effect: 'write',
+    input: { id: f.string({ required: true, maxLength: 64 }) },
+  },
+  async (input, ctx) => removeCellFile(ctx, { id: input.id }),
 )
 
 const rowAction = defineAction(
@@ -1501,13 +1531,14 @@ const automationDue = defineTrigger(
 
 const continueWork = defineTrigger(
   app,
-  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring the pages and rows below a page, and emptying the values of a deleted property or option, and moving the values of a property into its new type' },
+  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring the pages and rows below a page, emptying a deleted property or option, moving values into a new type, deleting the files of a deleted property' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion } | null
+    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping } | null
     if (data?.cascade) await cascade(ctx, data.cascade)
     else if (data?.clearing) await continueClearing(ctx, data.clearing)
     else if (data?.converting) await continueConversion(ctx, data.converting)
+    else if (data?.dropping) await continueDropping(ctx, data.dropping)
   },
 )
 
@@ -1572,6 +1603,8 @@ export default createWorker(app, {
     databaseProperties: databasePropertiesAction,
     addRow: addRowAction,
     setCell: setCellAction,
+    attachCellFile: attachCellFileAction,
+    removeCellFile: removeCellFileAction,
     row: rowAction,
     queryView: queryViewAction,
     relationChoices: relationChoicesAction,

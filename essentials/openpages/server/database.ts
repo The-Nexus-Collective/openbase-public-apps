@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
-import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type cells, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
+import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
@@ -34,12 +34,28 @@ const STATUS_DEFAULTS = [
   { label: 'In progress', color: 'blue', group: 'progress' },
   { label: 'Done', color: 'green', group: 'done' },
 ]
-const SQL_SORTED: PropertyType[] = ['text', 'number', 'date', 'url']
+const SQL_SORTED: PropertyType[] = ['text', 'number', 'date', 'url', 'uniqueId']
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const NO_VALUE = '__none'
 const TITLE: DatabaseProperty = { id: 'title', name: 'Title', type: 'text', slot: 'title' }
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
+
+const UNSLOTTED_MAX: Record<UnslottedType, number> = { files: 10, uniqueId: 1 }
+const FILES_MAX = 10
+const SEQ_PAD = 9
+const PREFIX = /^[A-Za-z0-9]{1,10}$/
+export const unslotted = (p: { type: PropertyType }): boolean => (UNSLOTTED_TYPES as readonly string[]).includes(p.type)
+const fieldOf = (p: DatabaseProperty) => (p.type === 'uniqueId' ? 'seq' : p.slot)
+const seqOf = (n: number) => String(n).padStart(SEQ_PAD, '0')
+export const idText = (p: DatabaseProperty, n: number) => (p.prefix ? `${p.prefix}-${n}` : String(n))
+
+function cleanPrefix(raw: unknown): string | null {
+  const v = typeof raw === 'string' ? raw.trim() : ''
+  if (!v) return null
+  if (!PREFIX.test(v)) throw invalid('A prefix is up to 10 letters and digits', ['prefix'])
+  return v
+}
 
 const newId = (prefix: string) => `${prefix}${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`
 
@@ -284,9 +300,22 @@ async function addComputed(ctx: Ctx, input: { database: string; name: string; ty
   })
 }
 
-export async function addProperty(ctx: Ctx, input: { database: string; name: string; type: PropertyType; options?: unknown; format?: DatabaseProperty['format']; relation?: string | null } & ComputedInput): Promise<DatabaseProperty> {
+async function addUnslotted(ctx: Ctx, input: { database: string; name: string; type: UnslottedType; prefix?: unknown }): Promise<DatabaseProperty> {
+  const prefix = input.type === 'uniqueId' ? cleanPrefix(input.prefix) : null
+  return withSchema(ctx, input.database, ({ schema }) => {
+    const max = UNSLOTTED_MAX[input.type]
+    if (schema.properties.filter((p) => p.type === input.type).length >= max) throw refused('too_many_properties', max === 1 ? 'A database has one property of this kind' : `A database has at most ${max} properties of this kind`)
+    if (schema.properties.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) throw refused('name_taken', 'Another property has this name')
+    const made: DatabaseProperty = { id: newId('p'), name: input.name, type: input.type, slot: '' }
+    if (prefix) made.prefix = prefix
+    return { schema: { ...schema, properties: [...schema.properties, made] }, result: made }
+  })
+}
+
+export async function addProperty(ctx: Ctx, input: { database: string; name: string; type: PropertyType; options?: unknown; format?: DatabaseProperty['format']; relation?: string | null; prefix?: unknown } & ComputedInput): Promise<DatabaseProperty> {
   requireFreeName(input.name)
   if (isComputed(input)) return addComputed(ctx, input)
+  if (unslotted(input)) return addUnslotted(ctx, { database: input.database, name: input.name, type: input.type as UnslottedType, prefix: input.prefix })
   const type = input.type as StoredType
   if (type === 'relation') {
     if (!input.relation) throw invalid('A relation names the database it links to', ['relation'])
@@ -333,7 +362,7 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
   throw refused('busy', 'The database changed at the same time; try again')
 }
 
-export async function changeProperty(ctx: Ctx, input: { database: string; property: string; name?: string | null; options?: unknown; format?: DatabaseProperty['format'] | null; type?: PropertyType | null } & ComputedInput): Promise<DatabaseProperty> {
+export async function changeProperty(ctx: Ctx, input: { database: string; property: string; name?: string | null; options?: unknown; format?: DatabaseProperty['format'] | null; type?: PropertyType | null; prefix?: string | null } & ComputedInput): Promise<DatabaseProperty> {
   let gone: string[] = []
   const { schema: was } = await changeableDatabase(ctx, input.database)
   const current = property(was, input.property)
@@ -360,6 +389,11 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
     }
     if (input.formula !== undefined && input.formula !== null && before.type === 'formula') next.formula = formulaOf({ ...schema, properties: others }, next, input.formula)
     if (rollup && before.type === 'rollup') next.rollup = rollup
+    if (input.prefix !== undefined && before.type === 'uniqueId') {
+      const prefix = cleanPrefix(input.prefix)
+      if (prefix) next.prefix = prefix
+      else delete next.prefix
+    }
     if (input.options !== undefined && input.options !== null && choosing(before.type)) next.options = cleanOptions(input.options, before.options ?? [], before.type === 'status')
     if (input.type && input.type !== before.type && TEXTLIKE.has(before.type) && TEXTLIKE.has(input.type)) next.type = input.type
     if (input.format !== undefined && before.type === 'number') {
@@ -519,8 +553,26 @@ export async function deleteProperty(ctx: Ctx, input: { database: string; proper
     const endBy = dateBy === null ? null : keptEnd
     await ctx.db.collection('views').update(view.id, { query: { filters, sorts }, shown, groupBy, dateBy, endBy })
   }
-  if (!isComputed(gone)) await continueClearing(ctx, { database: input.database })
+  if (gone.type === 'files') await continueDropping(ctx, { database: input.database, property: gone.id })
+  else if (!isComputed(gone) && !unslotted(gone)) await continueClearing(ctx, { database: input.database })
   return { deleted: gone.id }
+}
+
+export type Dropping = { database: string; property: string }
+
+export async function continueDropping(ctx: Ctx, work: Dropping, step: Step = stepBudget(ctx)): Promise<boolean> {
+  const col = ctx.db.collection('cellFiles')
+  for (;;) {
+    const batch = await col.list({ where: { database: work.database, property: work.property }, limit: ROWS_PAGE })
+    for (const r of batch) {
+      await col.delete(r.id)
+      if (!spend(step)) {
+        await continueLater(ctx, `drop:${work.database}:${work.property}`, { dropping: work })
+        return false
+      }
+    }
+    if (batch.length < ROWS_PAGE) return true
+  }
 }
 
 async function rowTemplate(ctx: Ctx, database: PageState, id: string | null, given: boolean): Promise<PageState | null> {
@@ -538,12 +590,12 @@ async function templateValues(ctx: Ctx, schema: DatabaseSchema, tpl: PageState):
   const out: Record<string, unknown> = {}
   for (const p of schema.properties) {
     const v = values[p.id]
-    if (v === null || v === undefined || v === false || isCellError(v) || isComputed(p) || (Array.isArray(v) && !v.length)) continue
+    if (v === null || v === undefined || v === false || isCellError(v) || isComputed(p) || unslotted(p) || (Array.isArray(v) && !v.length)) continue
     if (p.type === 'date' && typeof v === 'object' && !Array.isArray(v)) {
       out[p.id] = v.start
       if (v.end) out[`${p.id}:end`] = v.end
     } else if (p.type === 'relation' && Array.isArray(v)) {
-      const readable = (await Promise.all(v.map(async (r) => ((await pageById(ctx, r))?.status === 'active' ? r : null)))).filter((r): r is string => !!r)
+      const readable = (await Promise.all((v as string[]).map(async (r) => ((await pageById(ctx, r))?.status === 'active' ? r : null)))).filter((r): r is string => !!r)
       if (readable.length) out[p.id] = readable
     } else out[p.id] = v
   }
@@ -646,7 +698,8 @@ async function rowById(ctx: Ctx, id: string): Promise<PageState> {
 }
 
 async function valueFor(ctx: Ctx, prop: DatabaseProperty, value: unknown, end: unknown): Promise<Record<string, unknown>> {
-  if (isComputed(prop)) throw invalid(`${prop.name} is worked out, not written`, [prop.id])
+  if (isComputed(prop) || prop.type === 'uniqueId') throw invalid(`${prop.name} is worked out, not written`, [prop.id])
+  if (prop.type === 'files') throw invalid(`${prop.name} takes files one at a time`, [prop.id])
   const set = (v: unknown) => ({ [prop.slot]: v })
   if (value === null || value === undefined || value === '') return prop.type === 'date' ? { [prop.slot]: null, [endSlot(prop.slot)]: null } : set(prop.type === 'checkbox' ? false : null)
   switch (prop.type) {
@@ -905,7 +958,8 @@ export async function shiftDependents(ctx: Ctx, input: { row: string; view: stri
   return shifted
 }
 
-export type CellValue = string | number | boolean | string[] | { start: string; end: string | null } | CellError | null
+export type CellFile = { id: string; file: FileRef }
+export type CellValue = string | number | boolean | string[] | CellFile[] | { start: string; end: string | null } | CellError | null
 export type RowValues = Record<string, CellValue>
 
 function lastEdit(cell: CellRecord | null, relations: RelationRecord | null): string | null {
@@ -919,6 +973,14 @@ export function valuesOf(schema: DatabaseSchema, cell: CellRecord | null, relati
   for (const p of schema.properties) {
     if (isComputed(p)) {
       out[p.id] = p.type === 'created' ? (cell?.createdAt ?? null) : p.type === 'createdBy' ? (cell?.createdBy ?? null) : p.type === 'edited' ? lastEdit(cell, relations) : p.type === 'editedBy' ? (cell?.editedBy ?? cell?.createdBy ?? null) : null
+      continue
+    }
+    if (p.type === 'uniqueId') {
+      out[p.id] = typeof cell?.seq === 'string' && /^\d+$/.test(cell.seq) ? Number(cell.seq) : null
+      continue
+    }
+    if (p.type === 'files') {
+      out[p.id] = []
       continue
     }
     const v = raw[p.slot]
@@ -959,7 +1021,32 @@ async function loadLinked(ctx: Ctx, schema: DatabaseSchema, rows: { values: Reco
   return out
 }
 
+async function withFiles(ctx: Ctx, schema: DatabaseSchema, rows: { id: string; values: RowValues }[]): Promise<void> {
+  const props = schema.properties.filter((p) => p.type === 'files').map((p) => p.id)
+  if (!props.length || !rows.length) return
+  const byRow = new Map(rows.map((r) => [r.id, r]))
+  const ids = [...byRow.keys()]
+  const batches: string[][] = []
+  for (let i = 0; i < ids.length; i += IN_MAX) batches.push(ids.slice(i, i + IN_MAX))
+  const readBatch = async (batch: string[]) => {
+    const found: RecordOf<typeof cellFiles>[] = []
+    for (let offset = 0; ; offset += ROWS_PAGE) {
+      const part = await ctx.db.collection('cellFiles').list({ where: { page: { in: batch }, property: { in: props } } as never, orderBy: { field: 'createdAt', direction: 'asc' }, limit: ROWS_PAGE, offset })
+      found.push(...part)
+      if (part.length < ROWS_PAGE) return found
+    }
+  }
+  for (let i = 0; i < batches.length; i += 10) {
+    for (const f of (await Promise.all(batches.slice(i, i + 10).map(readBatch))).flat()) {
+      const row = byRow.get(f.page)
+      const now = row?.values[f.property]
+      if (row && Array.isArray(now)) row.values[f.property] = [...(now as CellFile[]), { id: f.id, file: f.file }]
+    }
+  }
+}
+
 export async function withComputed<T extends { id: string; title: string; values: RowValues }>(ctx: Ctx, schema: DatabaseSchema, rows: T[]): Promise<T[]> {
+  await withFiles(ctx, schema, rows)
   if (!schema.properties.some(isComputed)) return rows
   computeRows(schema, rows as unknown as { id: string; title: string; values: Record<string, unknown> }[], await loadLinked(ctx, schema, rows))
   return rows
@@ -974,17 +1061,56 @@ async function linkingRows(ctx: Ctx, database: string, prop: DatabaseProperty | 
   return { property: prop.id, rows: found.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null })) }
 }
 
-export async function rowOf(ctx: Ctx, id: string): Promise<{ database: { id: string; title: string }; properties: DatabaseProperty[]; values: RowValues; subItems: LinkingRows | null; blocking: LinkingRows | null } | null> {
+export async function rowOf(ctx: Ctx, id: string): Promise<{ database: { id: string; title: string }; properties: DatabaseProperty[]; values: RowValues; subItems: LinkingRows | null; blocking: LinkingRows | null; writable: boolean } | null> {
   const row = await pageById(ctx, id)
   if (!row || row.kind !== 'row' || !row.parent) return null
   const db = await ctx.db.collection('pages').get(row.parent)
   if (!db) return null
   const schema = schemaOf(db)
+  const writable = row.status === 'active' && db.status === 'active' && !row.locked && !db.locked && (await canWrite(ctx, row.id))
+  const [subItems, blocking] = await Promise.all([linkingRows(ctx, db.id, linking(schema, db.id, schema.subItems), row.id), linkingRows(ctx, db.id, linking(schema, db.id, schema.dependencies), row.id)])
+  return { database: { id: db.id, title: db.title }, properties: schema.properties, values: await rowValues(ctx, schema, row), subItems, blocking, writable }
+}
+
+async function rowValues(ctx: Ctx, schema: DatabaseSchema, row: PageState): Promise<RowValues> {
   const [cell] = await ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 })
   const [rel] = await ctx.db.collection('relationCells').list({ where: { page: row.id }, limit: 1 })
-  const [computed] = await withComputed(ctx, schema, [{ id: row.id, title: row.title, values: valuesOf(schema, cell ?? null, rel ?? null) }])
-  const [subItems, blocking] = await Promise.all([linkingRows(ctx, db.id, linking(schema, db.id, schema.subItems), row.id), linkingRows(ctx, db.id, linking(schema, db.id, schema.dependencies), row.id)])
-  return { database: { id: db.id, title: db.title }, properties: schema.properties, values: computed!.values, subItems, blocking }
+  return (await withComputed(ctx, schema, [{ id: row.id, title: row.title, values: valuesOf(schema, cell ?? null, rel ?? null) }]))[0]!.values
+}
+
+async function changeableRow(ctx: Ctx, id: string): Promise<{ row: PageState; db: PageState; schema: DatabaseSchema }> {
+  const row = await rowById(ctx, id)
+  if (row.status !== 'active') throw refused('page_archived', 'The row is deleted')
+  await requireChange(ctx, row)
+  requireUnlocked(row)
+  const { page: db, schema } = await databaseById(ctx, row.parent!)
+  if (db.status !== 'active') throw refused('page_archived', 'The database is deleted')
+  requireUnlocked(db)
+  return { row, db, schema }
+}
+
+async function touchRow(ctx: Ctx, row: PageState): Promise<void> {
+  const editor = editorOf(ctx)
+  await ctx.db.collection('cells').update((await cellOf(ctx, row)).id, editor ? { editedBy: editor } : {})
+}
+
+export async function attachCellFile(ctx: Ctx, input: { row: string; property: string; file: FileRef }): Promise<RowValues> {
+  const { row, db, schema } = await changeableRow(ctx, input.row)
+  const prop = property(schema, input.property)
+  if (prop.type !== 'files') throw invalid(`${prop.name} holds no files`, [prop.id])
+  if ((await ctx.db.collection('cellFiles').count({ page: row.id, property: prop.id })) >= FILES_MAX) throw refused('too_many_files', `${prop.name} holds at most ${FILES_MAX} files`)
+  await ctx.db.collection('cellFiles').insert({ page: row.id, database: db.id, property: prop.id, file: input.file })
+  await touchRow(ctx, row)
+  return rowValues(ctx, schema, row)
+}
+
+export async function removeCellFile(ctx: Ctx, input: { id: string }): Promise<RowValues> {
+  const held = await ctx.db.collection('cellFiles').get(input.id)
+  if (!held) throw notFound('File')
+  const { row, schema } = await changeableRow(ctx, held.page)
+  await ctx.db.collection('cellFiles').delete(held.id)
+  await touchRow(ctx, row)
+  return rowValues(ctx, schema, row)
 }
 
 const COMPUTED_OPS: FilterOp[] = ['is', 'contains', 'empty', 'filled', 'gt', 'gte', 'lt', 'lte', 'before', 'after']
@@ -1001,9 +1127,13 @@ function groupIds(prop: DatabaseProperty, group: StatusGroup): string[] {
 }
 
 function conditionFor(prop: DatabaseProperty, f: ViewFilter): Where {
-  const slot = prop.slot
+  const slot = fieldOf(prop)
   const v = f.value
   const bad = () => invalid(`The filter on ${prop.name} does not fit its type`, [prop.id])
+  if (prop.type === 'files') {
+    if (f.op === 'empty' || f.op === 'filled') return {}
+    throw bad()
+  }
   if (f.op === 'empty') return prop.type === 'checkbox' ? { [slot]: { in: [false, null] } } : { [slot]: { empty: true } }
   if (f.op === 'filled') return prop.type === 'checkbox' ? { [slot]: true } : { [slot]: { empty: false } }
   const list = (vals: unknown[]) => {
@@ -1018,6 +1148,12 @@ function conditionFor(prop: DatabaseProperty, f: ViewFilter): Where {
       if (typeof v !== 'string' || !v) break
       if (f.op === 'is') return { [slot]: v }
       if (f.op === 'contains') return { [slot]: { contains: v } }
+      break
+    case 'uniqueId':
+      if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) break
+      if (f.op === 'is') return { [slot]: seqOf(v) }
+      if (f.op === 'isNot') return {}
+      if (f.op === 'gt' || f.op === 'gte' || f.op === 'lt' || f.op === 'lte') return { [slot]: { [f.op]: seqOf(v) } }
       break
     case 'number':
       if (typeof v !== 'number' || !Number.isFinite(v)) break
@@ -1096,6 +1232,13 @@ function propertyFor(schema: DatabaseSchema, id: string): DatabaseProperty {
   return id === 'title' ? TITLE : property(schema, id)
 }
 
+function idSearch(schema: DatabaseSchema, search: string): string | null {
+  const prop = schema.properties.find((p) => p.type === 'uniqueId')
+  if (!prop) return null
+  const found = new RegExp(`^(?:${prop.prefix ?? ''}-?)?(\\d{1,${SEQ_PAD}})$`, 'i').exec(search.trim())
+  return found ? seqOf(Number(found[1])) : null
+}
+
 function compile(schema: DatabaseSchema, database: string, filters: ViewFilter[], search: string): Compiled {
   const where: Where = { database, status: 'active', template: null }
   const extra: Compiled['extra'] = []
@@ -1103,11 +1246,12 @@ function compile(schema: DatabaseSchema, database: string, filters: ViewFilter[]
     const prop = schema.properties.find((p) => p.id === filter.property) ?? (filter.property === 'title' ? TITLE : null)
     if (!prop) continue
     const cond = conditionFor(prop, filter)
-    if (prop.type === 'relation' || isComputed(prop) || filter.op === 'isNot' || !mergeInto(where, cond)) extra.push({ prop, filter })
+    if (prop.type === 'relation' || prop.type === 'files' || isComputed(prop) || filter.op === 'isNot' || !mergeInto(where, cond)) extra.push({ prop, filter })
   }
   if (search) {
     const filter: ViewFilter = { property: 'title', op: 'contains', value: search }
-    if (!mergeInto(where, { title: { contains: search } })) extra.push({ prop: TITLE, filter })
+    const id = idSearch(schema, search)
+    if (!(id && mergeInto(where, { or: [{ title: { contains: search } }, { seq: id }] })) && !mergeInto(where, { title: { contains: search } })) extra.push({ prop: TITLE, filter })
   }
   return { where, extra }
 }
@@ -1135,7 +1279,7 @@ export function cleanSorts(schema: DatabaseSchema, raw: unknown): ViewSort[] {
     if (!s || typeof s !== 'object' || typeof s.property !== 'string' || (s.direction !== 'asc' && s.direction !== 'desc')) throw invalid('A sort names a property and a direction')
     if (s.property !== 'title' && s.property !== 'created') {
       const prop = property(schema, s.property)
-      if (prop.type === 'multi' || prop.type === 'person' || prop.type === 'relation') throw invalid(`${prop.name} cannot be sorted`, [prop.id])
+      if (prop.type === 'multi' || prop.type === 'person' || prop.type === 'relation' || prop.type === 'files') throw invalid(`${prop.name} cannot be sorted`, [prop.id])
     }
     return { property: s.property, direction: s.direction }
   })
@@ -1376,11 +1520,11 @@ function matches(prop: DatabaseProperty, f: ViewFilter, row: ViewRow, zone: stri
       if (prop.type === 'checkbox') return (v === true) === want
       if (isComputed(prop) && typeof v === 'number' && typeof want === 'string' && want.trim() && Number.isFinite(Number(want))) return v === Number(want)
       if (isComputed(prop) && typeof v === 'string' && typeof want === 'string') return v.toLowerCase() === want.toLowerCase()
-      if (Array.isArray(v)) return Array.isArray(want) ? want.some((w) => v.includes(w as string)) : v.includes(want as string)
+      if (Array.isArray(v)) return Array.isArray(want) ? want.some((w) => (v as string[]).includes(w as string)) : (v as string[]).includes(want as string)
       if (Array.isArray(want)) return want.includes(start as string)
       return start === want
     case 'has':
-      return Array.isArray(v) && (Array.isArray(want) ? want.some((w) => v.includes(w as string)) : v.includes(want as string))
+      return Array.isArray(v) && (Array.isArray(want) ? want.some((w) => (v as string[]).includes(w as string)) : (v as string[]).includes(want as string))
     case 'contains':
       return (typeof start === 'string' || typeof start === 'number') && typeof want === 'string' && String(start).toLowerCase().includes(want.toLowerCase())
     case 'gt':
@@ -1436,7 +1580,7 @@ function groupsOf(prop: DatabaseProperty, rows: ViewRow[]): ViewGroup[] {
   } else {
     add(NO_VALUE, '', null, (v) => !Array.isArray(v) || v.length === 0)
     const people = [...new Set(rows.flatMap((r) => (Array.isArray(r.values[prop.id]) ? (r.values[prop.id] as string[]) : [])))]
-    for (const p of people) add(p, p, null, (v) => Array.isArray(v) && v.includes(p))
+    for (const p of people) add(p, p, null, (v) => Array.isArray(v) && (v as string[]).includes(p))
   }
   return groups
 }
@@ -1445,7 +1589,7 @@ function ordering(schema: DatabaseSchema, sorts: ViewSort[]) {
   const sorted = sorts.map((s) => ({ ...s, prop: s.property === 'created' ? null : s.property === 'title' ? TITLE : (schema.properties.find((p) => p.id === s.property) ?? undefined) })).filter((s) => s.prop !== undefined)
   const inSql = sorted.every((s) => s.prop === null || s.prop === TITLE || SQL_SORTED.includes(s.prop!.type))
   const orderBy = inSql
-    ? [...sorted.map((s) => ({ field: s.prop === null ? 'createdAt' : s.prop!.slot, direction: s.direction })), { field: 'position', direction: 'asc' as const }].slice(0, 3)
+    ? [...sorted.map((s) => ({ field: s.prop === null ? 'createdAt' : fieldOf(s.prop!), direction: s.direction })), { field: 'position', direction: 'asc' as const }].slice(0, 3)
     : [{ field: 'position', direction: 'asc' as const }]
   return { sorted, inSql, orderBy }
 }
@@ -1537,6 +1681,8 @@ export function previewText(prop: DatabaseProperty, value: CellValue, linked: Qu
   if (value === null || value === undefined || value === '') return ''
   if (isCellError(value)) return `⚠ ${value.error}`
   if (prop.type === 'createdBy' || prop.type === 'editedBy') return typeof value === 'string' ? (names.get(value) ?? '') : ''
+  if (prop.type === 'uniqueId') return typeof value === 'number' ? idText(prop, value) : ''
+  if (prop.type === 'files') return Array.isArray(value) ? (value as CellFile[]).map((f) => f.file.name).join(', ') : ''
   if (isComputed(prop)) return value === true ? '✓' : value === false ? '' : String(value)
   if (singleChoice(prop.type)) return (prop.options ?? []).find((o) => o.id === value)?.label ?? ''
   if (prop.type === 'multi') return (value as string[]).map((id) => (prop.options ?? []).find((o) => o.id === id)?.label).filter(Boolean).join(', ')

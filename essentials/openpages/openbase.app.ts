@@ -11,7 +11,8 @@ export const TEXTLIKE_TYPES = ['text', 'email', 'phone'] as const
 export const CONVERTIBLE_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'status'] as const
 export const STATUS_GROUPS = ['todo', 'progress', 'done'] as const
 export const COMPUTED_TYPES = ['formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy'] as const
-export const PROPERTY_TYPES = [...STORED_TYPES, ...COMPUTED_TYPES] as const
+export const UNSLOTTED_TYPES = ['files', 'uniqueId'] as const
+export const PROPERTY_TYPES = [...STORED_TYPES, ...UNSLOTTED_TYPES, ...COMPUTED_TYPES] as const
 export const ROLLUP_AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
 export const VIEW_TYPES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline'] as const
 export const SLOTS = { text: 12, number: 12, date: 8, select: 12, multi: 8, checkbox: 10, url: 6, person: 4, relation: 4 } as const
@@ -19,11 +20,12 @@ export const SPACE_ACCESS = ['none', 'view', 'edit'] as const
 
 export type PropertyType = (typeof PROPERTY_TYPES)[number]
 export type StoredType = (typeof STORED_TYPES)[number]
+export type UnslottedType = (typeof UNSLOTTED_TYPES)[number]
 export type RollupAggregate = (typeof ROLLUP_AGGREGATES)[number]
 export type Rollup = { relation: string; property: string; aggregate: RollupAggregate }
 export type StatusGroup = (typeof STATUS_GROUPS)[number]
 export type SelectChoice = { id: string; label: string; color: string | null; group?: StatusGroup }
-export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; formula?: string; rollup?: Rollup }
+export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; formula?: string; rollup?: Rollup; prefix?: string }
 export type Converting = { property: string; type: PropertyType; slot: string; options: SelectChoice[]; after: string | null; seen: string[]; touched?: string; ready?: boolean }
 export type Reserved = { id: string; slot: string; touched: string }
 export const SUB_ITEM_DISPLAYS = ['nested', 'flat'] as const
@@ -305,6 +307,7 @@ export const cells = defineCollection({
     position: f.number({ label: 'Position', description: 'The order of the row page in its database, lowest first.' }),
     template: f.boolean({ label: 'Template', description: 'True when the row page is a template of its database; views leave it out.' }),
     editedBy: f.string({ maxLength: 64, label: 'Last edited by', description: 'The person who last changed a value, the title or the icon of the row.' }),
+    seq: f.sequence({ per: 'database', pad: 9, label: 'Number' }),
     text1: f.string({ maxLength: 2_000, label: 'Text 1' }),
     text2: f.string({ maxLength: 2_000, label: 'Text 2' }),
     text3: f.string({ maxLength: 2_000, label: 'Text 3' }),
@@ -402,6 +405,19 @@ export const relationCells = defineCollection({
     relation2: f.refs('pages', { onDelete: 'remove', label: 'Relation 2' }),
     relation3: f.refs('pages', { onDelete: 'remove', label: 'Relation 3' }),
     relation4: f.refs('pages', { onDelete: 'remove', label: 'Relation 4' }),
+  },
+})
+
+export const cellFiles = defineCollection({
+  label: 'Row files',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Row' }),
+    database: f.ref('pages', { required: true, label: 'Database' }),
+    property: f.string({ required: true, maxLength: 20, label: 'Property', description: 'The Files & media property of the database the file is a value of.' }),
+    file: f.file({ required: true, maxSizeMb: 20, label: 'File' }),
   },
 })
 
@@ -574,7 +590,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, views, automations, imports, importItems, published, publications, webHolds, settings, aiCalls },
+  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, views, automations, imports, importItems, published, publications, webHolds, settings, aiCalls },
   services: ['ai'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],

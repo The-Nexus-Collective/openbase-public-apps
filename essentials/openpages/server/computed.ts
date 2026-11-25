@@ -75,6 +75,7 @@ function plain(p: DatabaseProperty, v: unknown): Value {
       return (v as string[]).map((id) => (p.options ?? []).find((o) => o.id === id)?.label).filter(Boolean).join(', ')
     case 'person':
     case 'relation':
+    case 'files':
       return Array.isArray(v) ? v.length : 0
     case 'createdBy':
     case 'editedBy':

@@ -8,6 +8,7 @@ import {
   Card,
   Dialog,
   EmptyState,
+  FileLink,
   Filter,
   FilterBar,
   Form,
@@ -25,6 +26,7 @@ import {
   Text,
   TextField,
   Timeline,
+  UploadButton,
   useNavigate,
   type BoardColumn,
   type FilterOperator,
@@ -37,13 +39,14 @@ import {
   type PageView,
   type TimelineRow,
 } from '@openbase/app-sdk/ui'
+import type { FileRef } from '@openbase/app-sdk'
 import app, { CONVERTIBLE_TYPES, STATUS_GROUPS, TEXTLIKE_TYPES, type DatabaseProperty, type PropertyType, type SelectChoice, type StatusGroup, type ViewFilter, type ViewLayout } from '../../openbase.app'
 import type { QueryViewResult, RowResult, TreeResult } from '../../server/index'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
 import { AutomationsPanel } from './automations'
 
-const WATCHED = ['pages', 'cells', 'views'] as const
+const WATCHED = ['pages', 'cells', 'views', 'cellFiles'] as const
 const COLOR_HEX: Record<string, string> = {
   gray: '#9ca3af',
   brown: '#a16207',
@@ -56,7 +59,12 @@ const COLOR_HEX: Record<string, string> = {
   red: '#dc2626',
 }
 const COLORS = Object.keys(COLOR_HEX)
-const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'person', 'relation', 'formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy']
+const TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'person', 'relation', 'files', 'uniqueId', 'formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy']
+const FILES_MAX = 10
+type CellFile = { id: string; file: FileRef }
+const filesOf = (v: unknown): CellFile[] => (Array.isArray(v) ? v.filter((f): f is CellFile => !!f && typeof f === 'object' && 'file' in f) : [])
+const idText = (p: DatabaseProperty, v: unknown): string | null => (typeof v === 'number' ? (p.prefix ? `${p.prefix}-${v}` : String(v)) : null)
+const isImage = (f: FileRef) => f.contentType.startsWith('image/')
 const AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
 const computed = (p: DatabaseProperty) => p.type === 'formula' || p.type === 'rollup' || p.type === 'created' || p.type === 'createdBy' || p.type === 'edited' || p.type === 'editedBy'
 const stamped = (p: DatabaseProperty) => p.type === 'created' || p.type === 'edited'
@@ -85,7 +93,7 @@ const NO_VALUE = '__none'
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 type Values = Record<string, unknown>
-type Draft = { name: string; type: PropertyType; options: string; relation: string; formula: string; rollupRelation: string; rollupProperty: string; aggregate: string }
+type Draft = { name: string; type: PropertyType; options: string; relation: string; formula: string; rollupRelation: string; rollupProperty: string; aggregate: string; prefix: string }
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 
 const typeLabel = (t: Strings, type: PropertyType) => t[`propType_${type}` as keyof Strings] as string
@@ -108,6 +116,8 @@ function computedText(v: unknown): string | null {
 function shownText(p: DatabaseProperty, v: unknown, t: Strings, linked: Linked = {}): string | string[] | null {
   if (stamped(p)) return stampText(v)
   if (p.type === 'createdBy' || p.type === 'editedBy') return typeof v === 'string' ? [v] : []
+  if (p.type === 'uniqueId') return idText(p, v)
+  if (p.type === 'files') return filesOf(v).map((f) => f.file.name)
   if (computed(p)) return computedText(v)
   if (v === null || v === undefined) return null
   if (single(p)) return (p.options ?? []).find((o) => o.id === v)?.label ?? null
@@ -128,7 +138,8 @@ function shownText(p: DatabaseProperty, v: unknown, t: Strings, linked: Linked =
 function column(p: DatabaseProperty, editable: boolean): TableColumn {
   const base: TableColumn = { key: p.id, label: p.name, sortable: p.type !== 'multi' && p.type !== 'person' && p.type !== 'relation' }
   if (p.type === 'createdBy' || p.type === 'editedBy') return { ...base, type: 'people', sortable: false }
-  if (computed(p)) return base
+  if (p.type === 'files') return { ...base, type: 'tag', sortable: false }
+  if (computed(p) || p.type === 'uniqueId') return base
   if (p.type === 'relation') return { ...base, type: 'tag' }
   if (choosing(p)) {
     const editor = { type: single(p) ? ('select' as const) : ('multi-select' as const), options: optionsOf(p) }
@@ -145,6 +156,8 @@ function cellOf(p: DatabaseProperty, v: unknown, editable: boolean, t: Strings, 
   if (stamped(p)) return stampText(v)
   if (p.type === 'createdBy' || p.type === 'editedBy') return typeof v === 'string' ? [v] : []
   if (computed(p)) return computedText(v)
+  if (p.type === 'uniqueId') return idText(p, v)
+  if (p.type === 'files') return filesOf(v).map((f) => f.file.name)
   if (p.type === 'relation') return linkedTitles(v, linked)
   if (!editable) {
     if (p.type === 'checkbox') return v === true
@@ -180,6 +193,42 @@ function withOption(p: DatabaseProperty, now: unknown, id: string): string | str
   return p.type === 'multi' ? [...(Array.isArray(now) ? (now as string[]) : []), id] : id
 }
 
+function RowFiles({ row, p, files, writable, run, done }: { row: string; p: DatabaseProperty; files: CellFile[]; writable: boolean; run: Run; done: () => Promise<unknown> }) {
+  const t = useStrings()
+  const attach = useAction(app, 'attachCellFile')
+  const remove = useAction(app, 'removeCellFile')
+  const upload = (made: FileRef[]) =>
+    void run(async () => {
+      for (const file of made.slice(0, FILES_MAX - files.length)) await attach.run({ row, property: p.id, file })
+      await done()
+    })
+  return (
+    <Stack gap="xs">
+      <Text weight="medium" size="sm">
+        {p.name}
+      </Text>
+      {files.length ? (
+        <Grid columns={3} gap="sm" phoneColumns={2}>
+          {files.map((f) => (
+            <Card key={f.id} padding="sm">
+              <Stack gap="xs">
+                {isImage(f.file) ? <Image file={f.file} alt={f.file.name} fit="cover" aspect="video" rounded /> : null}
+                <FileLink file={f.file} />
+                {writable ? <Button variant="ghost" size="sm" icon="trash" label={fill(t.removeFile, { name: f.file.name })} onPress={() => void run(() => remove.run({ id: f.id }).then(done))} /> : null}
+              </Stack>
+            </Card>
+          ))}
+        </Grid>
+      ) : (
+        <Text tone="muted" size="sm">
+          {t.noFiles}
+        </Text>
+      )}
+      {writable && files.length < FILES_MAX ? <UploadButton collection="cellFiles" field="file" multiple icon="add" label={t.addFiles} onUpload={upload} /> : null}
+    </Stack>
+  )
+}
+
 export function RowProperties({ page, run }: { page: string; run: Run }) {
   const t = useStrings()
   const row = useReadAction<RowResult>(app, 'row', page ? { page } : null, { collections: WATCHED })
@@ -194,11 +243,13 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
       if (id) await setCell.run({ row: page, property: p.id, value: withOption(p, now, id) })
       await row.refresh()
     })
-  return (
+  const fields = (
     <Properties>
       {data.properties.map((p) => {
         const v = (data.values as Values)[p.id]
         if (p.type === 'createdBy' || p.type === 'editedBy') return <Property key={p.id} label={p.name} type="people" readOnly value={typeof v === 'string' ? [v] : []} />
+        if (p.type === 'uniqueId') return <Property key={p.id} label={p.name} readOnly value={idText(p, v) ?? undefined} />
+        if (p.type === 'files') return <Property key={p.id} label={p.name} type="tag" readOnly value={filesOf(v).map((f) => f.file.name)} />
         if (stamped(p)) return <Property key={p.id} label={p.name} readOnly value={stampText(v) ?? undefined} />
         if (computed(p)) return <Property key={p.id} label={p.name} readOnly value={computedText(v) ?? undefined} />
         if (single(p)) return <Property key={p.id} label={p.name} type="select" options={optionsOf(p)} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} onOptionCreate={create(p, v)} />
@@ -232,6 +283,14 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
       {data.blocking ? <Property label={t.blocking} type="tag" readOnly value={data.blocking.rows.map((r) => (r.icon ? `${r.icon} ${r.title}` : r.title || t.untitled))} /> : null}
     </Properties>
   )
+  const files = data.properties.filter((p) => p.type === 'files')
+  if (!files.length) return fields
+  return (
+    <Stack gap="md">
+      {fields}
+      {files.map((p) => <RowFiles key={p.id} row={page} p={p} files={filesOf((data.values as Values)[p.id])} writable={data.writable} run={run} done={() => row.refresh()} />)}
+    </Stack>
+  )
 }
 
 export type Op = ViewFilter['op'] | 'checked' | 'unchecked'
@@ -241,10 +300,11 @@ const worked = (p: DatabaseProperty) => p.type === 'formula' || p.type === 'roll
 const typed = (p: DatabaseProperty) => TEXTLIKE_TYPES.includes(p.type as (typeof TEXTLIKE_TYPES)[number]) || p.type === 'url'
 
 export function operatorsOf(p: DatabaseProperty, t: Strings): FilterOperator[] | undefined {
-  const words: Partial<Record<Op, string>> = { contains: t.filterContains, has: t.filterContains, is: p.type === 'number' ? '=' : t.filterIs, empty: t.filterEmpty, filled: t.filterFilled, group: t.filterInGroup, checked: t.filterChecked, unchecked: t.filterUnchecked }
+  const words: Partial<Record<Op, string>> = { contains: t.filterContains, has: t.filterContains, is: p.type === 'number' || p.type === 'uniqueId' ? '=' : t.filterIs, empty: t.filterEmpty, filled: t.filterFilled, group: t.filterInGroup, checked: t.filterChecked, unchecked: t.filterUnchecked }
   const of = (ops: Op[]) => ops.map((value) => ({ value, label: SYMBOLS[value] ?? words[value] ?? value, ...(BARE.includes(value) ? { noValue: true } : {}) }))
   if (typed(p)) return of(['contains', 'is', 'empty', 'filled'])
   if (p.type === 'number') return of(['is', 'isNot', 'gt', 'gte', 'lt', 'lte', 'empty', 'filled'])
+  if (p.type === 'uniqueId') return of(['is', 'isNot', 'gt', 'gte', 'lt', 'lte'])
   if (p.type === 'relation') return of(['has', 'empty', 'filled'])
   if (p.type === 'status') return of(['is', 'group'])
   if (worked(p)) return of(['contains', 'is', 'gt', 'gte', 'lt', 'lte', 'checked', 'unchecked', 'empty', 'filled'])
@@ -261,13 +321,14 @@ export function savedOperator(p: DatabaseProperty, filters: ViewFilter[]): Op | 
 export function filterKind(p: DatabaseProperty): FilterProps['kind'] {
   if (p.type === 'person' || p.type === 'createdBy' || p.type === 'editedBy') return 'person'
   if (p.type === 'date' || stamped(p)) return 'date-range'
-  if (p.type === 'number') return 'number'
+  if (p.type === 'number' || p.type === 'uniqueId') return 'number'
   if (typed(p) || worked(p)) return 'text'
   return 'select'
 }
 
 export function filterOptions(p: DatabaseProperty, op: Op | undefined, t: Strings): FilterProps['options'] {
   if (p.type === 'checkbox') return [{ value: 'yes', label: t.yes }, { value: 'no', label: t.no }]
+  if (p.type === 'files') return [{ value: 'filled', label: t.filterFilled }, { value: 'empty', label: t.filterEmpty }]
   if (p.type === 'status' && op === 'group') return STATUS_GROUPS.map((g) => ({ value: g, label: t[`statusGroup_${g}`] }))
   return (p.options ?? []).map((o) => ({ value: o.id, label: o.label }))
 }
@@ -282,10 +343,11 @@ export function viewFilters(properties: DatabaseProperty[], filters: ViewFilter[
   const empty = value === '' || (Array.isArray(value) && value.length === 0) || (typeof value === 'object' && !Array.isArray(value) && !value.from && !value.to)
   if (!p || empty) return rest
   if (op && BARE.includes(op)) return [...rest, bareFilter(id, op)]
-  if (p.type === 'number' || (worked(p) && op !== 'is' && op !== 'contains')) {
-    const n = Number(value)
-    if (Number.isFinite(n) && String(value).trim()) return [...rest, { property: id, op: op as ViewFilter['op'], value: n }]
-    return p.type === 'number' ? filters : [...rest, { property: id, op: op as ViewFilter['op'], value: String(value) }]
+  if (p.type === 'files') return [...rest, { property: id, op: value === 'empty' ? 'empty' : 'filled' }]
+  if (p.type === 'number' || p.type === 'uniqueId' || (worked(p) && op !== 'is' && op !== 'contains')) {
+    const n = Number(p.type === 'uniqueId' ? String(value).replace(/^\D+/, '') : value)
+    if (Number.isFinite(n) && String(value).trim()) return [...rest, { property: id, op: op as ViewFilter['op'], value: p.type === 'uniqueId' ? Math.trunc(n) : n }]
+    return p.type === 'number' || p.type === 'uniqueId' ? filters : [...rest, { property: id, op: op as ViewFilter['op'], value: String(value) }]
   }
   if (op) return [...rest, { property: id, op: op as ViewFilter['op'], value: value as string | string[] }]
   if (p.type === 'select') return [...rest, { property: id, op: 'is', value: value as string[] }]
@@ -304,6 +366,7 @@ export function filterValue(p: DatabaseProperty, filters: ViewFilter[]): FilterV
   if (!mine.length) return undefined
   if (p.type === 'date' || stamped(p)) return { from: (mine.find((f) => f.op === 'gte')?.value as string) ?? undefined, to: (mine.find((f) => f.op === 'lte')?.value as string) ?? undefined }
   if (p.type === 'checkbox') return mine[0]!.value === true ? 'yes' : 'no'
+  if (p.type === 'files') return mine[0]!.op
   const v = mine[0]!.value
   if (typeof v === 'number') return String(v)
   return typeof v === 'boolean' || v === null ? undefined : v
@@ -413,6 +476,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const [moved, setMoved] = useState<{ view: string; layout: ViewLayout } | null>(null)
   const [naming, setNaming] = useState<{ type: ViewKind; name: string } | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
+  const [prefixing, setPrefixing] = useState<{ id: string; prefix: string } | null>(null)
   const [retyping, setRetyping] = useState<{ id: string; name: string; type: PropertyType } | null>(null)
   const [editing, setEditing] = useState<{ id: string; name: string; options: SelectChoice[]; added: string; addedGroup: StatusGroup } | null>(null)
   const [chosen, setChosen] = useState<Record<string, Op>>({})
@@ -451,7 +515,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     if (draft.type === 'relation' && !draft.relation) return
     if (draft.type === 'formula' && !draft.formula.trim()) return
     if (draft.type === 'rollup' && (!draft.rollupRelation || !draft.rollupProperty)) return
-    const extra = draft.type === 'formula' ? { formula: draft.formula.trim() } : draft.type === 'rollup' ? { rollup: { relation: draft.rollupRelation, property: draft.rollupProperty, aggregate: draft.aggregate } } : {}
+    const extra = draft.type === 'formula' ? { formula: draft.formula.trim() } : draft.type === 'rollup' ? { rollup: { relation: draft.rollupRelation, property: draft.rollupProperty, aggregate: draft.aggregate } } : draft.type === 'uniqueId' && draft.prefix.trim() ? { prefix: draft.prefix.trim() } : {}
     await act(() => addProperty.run({ database, name: draft.name.trim(), type: draft.type, ...(options ? { options } : {}), ...(draft.type === 'relation' ? { relation: draft.relation } : {}), ...extra }), t.propertyAdded)
     setDraft(null)
   }
@@ -518,21 +582,28 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     title: r.icon ? `${r.icon} ${r.title}` : r.title,
     ...Object.fromEntries(shown.map((p) => [p.id, cellOf(p, (r.values as Values)[p.id], writable, t, linked)])),
   }))
+  const idProp = shown.find((p) => p.type === 'uniqueId')
+  const idOf = (r: (typeof rows)[number]) => (idProp ? (idText(idProp, (r.values as Values)[idProp.id]) ?? undefined) : undefined)
+  const labelOf = (r: (typeof rows)[number]) => [idOf(r), r.icon, r.title].filter(Boolean).join(' ')
+  const pictureOf = (r: (typeof rows)[number]) => shown.filter((p) => p.type === 'files').flatMap((p) => filesOf((r.values as Values)[p.id])).find((f) => isImage(f.file))?.file ?? null
   const layout = moved?.view === view.id ? moved.layout : view.layout
   const sortEntries: MenuEntry[] = [
     { id: 'asc', label: t.sortAscending, icon: 'arrow-up' },
     { id: 'desc', label: t.sortDescending, icon: 'arrow-down' },
   ]
-  const columnMenu = (p: DatabaseProperty): MenuEntry[] =>
-    writable
-      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(choosing(p) ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(CONVERTIBLE_TYPES.includes(p.type as (typeof CONVERTIBLE_TYPES)[number]) ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...sortEntries, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
-      : sortEntries
+  const columnMenu = (p: DatabaseProperty): MenuEntry[] => {
+    const sorts = p.type === 'files' ? [] : sortEntries
+    return writable
+      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(choosing(p) ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(p.type === 'uniqueId' ? [{ id: 'prefix', label: t.changePrefix, icon: 'edit' }] : []), ...(CONVERTIBLE_TYPES.includes(p.type as (typeof CONVERTIBLE_TYPES)[number]) ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...sorts, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
+      : sorts
+  }
   const placed = [{ key: 'title', label: t.title, sortable: true, menu: sortEntries } as TableColumn, ...shown.map((p) => ({ ...column(p, writable), menu: columnMenu(p) }))]
   const onColumnMenu = ({ key, id }: { key: string; id: string }) => {
     if (id === 'asc' || id === 'desc') return changeView({ sorts: [{ property: key, direction: id }] })
     const p = properties.find((x) => x.id === key)
     if (!p) return
     if (id === 'rename') setRenaming({ id: p.id, name: p.name })
+    if (id === 'prefix') setPrefixing({ id: p.id, prefix: p.prefix ?? '' })
     if (id === 'type') setRetyping({ id: p.id, name: p.name, type: p.type })
     if (id === 'options') setEditing({ id: p.id, name: p.name, options: (p.options ?? []).map((o) => ({ ...o })), added: '', addedGroup: 'todo' })
     if (id === 'hide') changeView({ shown: shown.map((x) => x.id).filter((x) => x !== p.id) })
@@ -547,11 +618,16 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const setOption = (i: number, patch: Partial<SelectChoice>) => editing && setEditing({ ...editing, options: editing.options.map((o, j) => (j === i ? { ...o, ...patch } : o)) })
   const colorOptions = COLORS.map((c) => ({ value: c, label: t[`color_${c}` as keyof Strings] as string, color: COLOR_HEX[c] }))
   const groupOptions = STATUS_GROUPS.map((g) => ({ value: g, label: t[`statusGroup_${g}`] }))
-  const newProperty = () => setDraft({ name: '', type: 'text', options: '', relation: '', formula: '', rollupRelation: '', rollupProperty: '', aggregate: 'count' })
+  const newProperty = () => setDraft({ name: '', type: 'text', options: '', relation: '', formula: '', rollupRelation: '', rollupProperty: '', aggregate: 'count', prefix: '' })
   const saveType = async () => {
     if (!retyping || renameProperty.loading) return
     await act(() => renameProperty.run({ database, property: retyping.id, type: retyping.type }))
     setRetyping(null)
+  }
+  const savePrefix = async () => {
+    if (!prefixing || renameProperty.loading) return
+    await act(() => renameProperty.run({ database, property: prefixing.id, prefix: prefixing.prefix.trim() }))
+    setPrefixing(null)
   }
   const saveRename = async () => {
     const name = renaming?.name.trim()
@@ -647,10 +723,12 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       })
       const person = shown.find((p) => p.type === 'person' && p.id !== view.groupBy)
       const date = shown.find((p) => p.type === 'date')
+      const attached = shown.filter((p) => p.type === 'files').reduce((n, p) => n + filesOf((r.values as Values)[p.id]).length, 0)
       return {
         id: r.id,
         title: r.title,
-        tags,
+        caption: idOf(r),
+        tags: attached ? [...tags, { label: `📎 ${attached}` }] : tags,
         people: person ? ((r.values as Values)[person.id] as string[]) : undefined,
         date: date ? ((r.values as Values)[date.id] as { start: string } | null)?.start : undefined,
       }
@@ -689,12 +767,12 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     const d = startOf(r)
     if (!d?.start) return []
     const end = endOf(r)
-    return [{ id: r.id, title: r.icon ? `${r.icon} ${r.title}` : r.title, start: d.start, ...(end && end >= d.start ? { end } : {}), allDay: true }]
+    return [{ id: r.id, title: labelOf(r), start: d.start, ...(end && end >= d.start ? { end } : {}), allDay: true }]
   })
   const timelineRows: TimelineRow[] = rows.map((r) => {
     const d = startOf(r)
     const end = endOf(r)
-    return { id: r.id, title: r.icon ? `${r.icon} ${r.title}` : r.title, ...(d?.start ? { start: d.start, end: end && end >= d.start ? end : d.start } : {}) }
+    return { id: r.id, title: labelOf(r), ...(d?.start ? { start: d.start, end: end && end >= d.start ? end : d.start } : {}) }
   })
   const cardProps = shown.filter((p) => p.type !== 'relation').slice(0, 3)
 
@@ -841,7 +919,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
         rows.length ? (
           <Grid columns={3}>
             {rows.map((r) => {
-              const cover = data.covers?.[r.id]
+              const cover = view.coverBy === 'none' ? null : (data.covers?.[r.id] ?? pictureOf(r))
               return (
                 <Card key={r.id} padding="none" label={r.title} onPress={() => setPeek(r.id)}>
                   {cover ? <Image file={cover} alt="" fit="cover" aspect="video" /> : null}
@@ -873,6 +951,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
               <ListItem
                 key={r.id}
                 icon="document"
+                caption={idOf(r)}
+                thumbnail={pictureOf(r)}
                 title={r.icon ? `${r.icon} ${r.title}` : r.title}
                 onPress={() => setPeek(r.id)}
                 {...(nestBy ? { depth: treed.depth[r.id] ?? 0 } : {})}
@@ -963,6 +1043,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
             {draft.type === 'formula' ? (
               <TextField label={t.formula} description={t.formulaHint} multiline value={draft.formula} onChange={(formula) => setDraft({ ...draft, formula })} />
             ) : null}
+            {draft.type === 'uniqueId' ? <TextField label={t.idPrefix} description={t.idPrefixHint} value={draft.prefix} onChange={(prefix) => setDraft({ ...draft, prefix })} /> : null}
             {draft.type === 'rollup' ? (
               <>
                 <Select
@@ -1100,6 +1181,24 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       >
         <Form onSubmit={() => void saveRename()}>
           <TextField label={t.propertyName} value={renaming?.name ?? ''} autoFocus onChange={(name) => renaming && setRenaming({ ...renaming, name })} />
+        </Form>
+      </Dialog>
+
+      <Dialog
+        open={prefixing !== null}
+        title={t.changePrefix}
+        onClose={() => setPrefixing(null)}
+        actions={
+          <>
+            <Button onPress={() => setPrefixing(null)}>{t.cancel}</Button>
+            <Button variant="primary" loading={renameProperty.loading} onPress={() => void savePrefix()}>
+              {t.save}
+            </Button>
+          </>
+        }
+      >
+        <Form onSubmit={() => void savePrefix()}>
+          <TextField label={t.idPrefix} description={t.idPrefixHint} value={prefixing?.prefix ?? ''} autoFocus onChange={(prefix) => prefixing && setPrefixing({ ...prefixing, prefix })} />
         </Form>
       </Dialog>
     </Stack>
