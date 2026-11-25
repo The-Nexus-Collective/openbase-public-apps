@@ -39,11 +39,13 @@ import { columnDrop, columnsOnTop, insertColumns, MOST_COLUMNS } from './columns
 import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
 import { openNextEquation } from './equations'
 import { embedOf } from '../../shared/blocks/embeds'
+import { dateItems, DatesContext, useToday, type ReminderAsk } from './date-mention'
 import { WordsContext, wordsFor, type Words } from './words'
 
 export type EditorProps = {
   pages: { id: string; slug: string; title: string; icon: string | null }[]
   people?: { id: string; name: string }[]
+  reminders?: { mention: string; remind: string }[]
   threads?: { block: string; count: number; quotes?: { quote: string; at: number | null }[] }[]
   focus?: { block: string; at: number } | null
   restore: { file: string; at: number } | null
@@ -82,6 +84,7 @@ export type EditorMessage =
   | { type: 'restored'; at: number; ok: boolean }
   | { type: 'unsaved'; text: string }
   | { type: 'tooLarge'; large: boolean }
+  | ({ type: 'setReminder' } & ReminderAsk)
 
 type Props = CanvasComponentProps<EditorProps, EditorMessage>
 type Session = { doc: Y.Doc; provider: RoomProvider | null; sources: Y.Map<string[]>; joined: boolean; newer: boolean; editor: { isEditable: boolean } | null }
@@ -318,6 +321,19 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     [props?.synced, props?.templates],
   )
   const editable = document.writable && !(layout?.locked ?? false) && !newer
+  const today = useToday()
+  const [opening, setOpening] = useState<string | null>(null)
+  const dates = useMemo(
+    () => ({
+      locale: context.locale,
+      today,
+      opening,
+      setOpening,
+      reminders: Object.fromEntries((props?.reminders ?? []).map((r) => [r.mention, r.remind])),
+      setReminder: (ask: ReminderAsk) => host.current.emit({ type: 'setReminder', ...ask }),
+    }),
+    [props?.reminders, context.locale, today, opening],
+  )
   const frame = useRef<HTMLDivElement>(null)
   const focus = props?.focus ?? null
   useEffect(() => {
@@ -347,6 +363,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
 
   return (
     <WordsContext.Provider value={words}>
+      <DatesContext.Provider value={dates}>
       <InlineContext.Provider value={inline}>
       <ReuseContext.Provider value={reuse}>
         <div ref={frame} className={`page${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}${layout?.font && layout.font !== 'default' ? ` font-${layout.font}` : ''}`} onClick={follow}>
@@ -414,6 +431,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                     })),
                     query,
                   ).slice(0, 8),
+                  ...dateItems((date) => editor.insertInlineContent([{ type: 'dateMention', props: date }, ' ']), setOpening, words, query, today, context.locale),
                 ]
               }
             />
@@ -421,6 +439,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
         </div>
       </ReuseContext.Provider>
       </InlineContext.Provider>
+      </DatesContext.Provider>
     </WordsContext.Provider>
   )
 }

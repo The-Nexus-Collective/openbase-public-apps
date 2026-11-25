@@ -33,6 +33,7 @@ import { autoFollow, changedBy, following, isPerson, setFollow, tellCommentFollo
 import { duplicatePage, favoritesOf, isFavorite, pageFromTemplate, recentOf, setFavorite, setLook, setOptions, visit } from './look'
 import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, templateById, templatesOf, variablesFor } from './templates'
 import { syncedOf } from './synced'
+import { dropReminders, remind, remindersOf, setReminder, syncReminders } from './reminders'
 import { exportTree } from './exporting'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
 import { relationChoices, addProperty, addRow, continueClearing, continueConversion, type Conversion, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
@@ -492,6 +493,34 @@ const followAction = defineAction(
     input: { page: f.ref('pages', { required: true }), on: f.boolean({ required: true }) },
   },
   async (input, ctx) => setFollow(ctx, input.page, input.on),
+)
+
+const remindersAction = defineAction(
+  app,
+  {
+    description: 'The reminders the person set on dates mentioned on a page.',
+    effect: 'read',
+    input: { page: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => remindersOf(ctx, input.page),
+)
+
+const setReminderAction = defineAction(
+  app,
+  {
+    description:
+      'Sets or removes the person\'s own reminder on a date mentioned on a page they may read: `remind` is `on` (at the time, or at 9:00 on the day without one), `before` (a day earlier) or empty to remove it; `zone` is the person\'s time zone. Later changes of the date on the page move it.',
+    effect: 'write',
+    input: {
+      page: f.ref('pages', { required: true }),
+      mention: f.string({ required: true, maxLength: 40 }),
+      date: f.string({ required: true, maxLength: 10 }),
+      time: f.string({ maxLength: 5 }),
+      remind: f.string({ maxLength: 10 }),
+      zone: f.string({ maxLength: 64 }),
+    },
+  },
+  async (input, ctx) => setReminder(ctx, input),
 )
 
 const updatesAction = defineAction(
@@ -1234,6 +1263,7 @@ const pageChanged = defineTrigger(
       return
     }
     if (person) await tellMentioned(ctx, page, person)
+    await syncReminders(ctx, page)
   },
 )
 
@@ -1333,9 +1363,29 @@ const extractContent = defineTrigger(
     if (event.kind !== 'timer') return
     const data = event.data as { page?: unknown; by?: unknown } | null
     if (typeof data?.page !== 'string') return
-    if ((await extract(ctx, data.page)) !== 'done' || typeof data.by !== 'string') return
+    if ((await extract(ctx, data.page)) !== 'done') return
     const page = await pageById(ctx, data.page)
-    if (page) await tellMentioned(ctx, page, data.by)
+    if (!page) return
+    if (typeof data.by === 'string') await tellMentioned(ctx, page, data.by)
+    await syncReminders(ctx, page)
+  },
+)
+
+const pageDeleted = defineTrigger(
+  app,
+  { on: { collection: 'pages', event: 'deleted' }, as: 'app', description: 'Drops the reminders on a page deleted for good' },
+  async (event, ctx) => {
+    if (event.kind === 'record') await dropReminders(ctx, event.recordId)
+  },
+)
+
+const remindTrigger = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'actor', description: 'Tells the person who set a reminder on a date mentioned on a page that it is due, while they may still read the page' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const data = (event.data ?? {}) as { reminder?: unknown; timer?: unknown }
+    if (typeof data.reminder === 'string' && typeof data.timer === 'string') await remind(ctx, data.reminder, data.timer)
   },
 )
 
@@ -1384,6 +1434,8 @@ export default createWorker(app, {
     resolveThread: resolveThreadAction,
     follow: followAction,
     updates: updatesAction,
+    reminders: remindersAction,
+    setReminder: setReminderAction,
     shareLinks: shareLinksAction,
     createShareLink: createShareLinkAction,
     revokeShareLink: revokeShareLinkAction,
@@ -1437,6 +1489,6 @@ export default createWorker(app, {
     setPublishSettings: setPublishSettingsAction,
     writeWithAi: writeWithAiAction,
   },
-  triggers: { pageChanged, pageCreated, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger },
+  triggers: { pageChanged, pageCreated, pageDeleted, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, remind: remindTrigger, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger },
   pages,
 })

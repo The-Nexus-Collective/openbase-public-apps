@@ -123,6 +123,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const visit = useAction(app, 'visit')
   const move = useAction(app, 'movePage')
   const comments = useReadAction<CommentsResult>(app, 'comments', id ? { page: id } : null, { collections: ['comments'] })
+  const reminders = useReadAction<{ reminders: { mention: string; remind: string }[] }>(app, 'reminders', id ? { page: id } : null, { collections: ['reminders'] })
+  const setReminder = useAction(app, 'setReminder')
   const previews = useReadAction<{ databases: InlineDatabase[] }>(app, 'databasePreviews', id ? { page: id } : null, { collections: ['pages', 'cells', 'views'] })
   const [needed, setNeeded] = useState<{ page: string; block: string }[]>([])
   const synced = useReadAction<{ synced: SyncedView[] }>(app, 'syncedBlocks', id ? { page: id, extra: needed } : null, { collections: ['pages'] })
@@ -267,13 +269,14 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       failed,
       aiInsert,
       people: members.people.map((p) => ({ id: p.id, name: p.name })),
+      reminders: reminders.data?.reminders ?? [],
       threads: threadCounts(comments.data?.comments ?? []),
       focus,
       page: id,
       synced: synced.data?.synced ?? [],
       templates: (templates.data?.templates ?? []).map(({ id: tid, title, icon }) => ({ id: tid, title, icon })),
     }),
-    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus],
+    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
 
@@ -340,6 +343,13 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     else if (message.type === 'coverFile') void run(async () => setLook.run({ id: page.id, cover: await placed(message.file) }))
     else if (message.type === 'removeCover') void run(() => setLook.run({ id: page.id, removeCover: true }))
     else if (message.type === 'openPage') navigate(`/pages/${message.id}`)
+    else if (message.type === 'setReminder') {
+      const { type: _type, ...ask } = message
+      void run(async () => {
+        await setReminder.run({ page: page.id, ...ask })
+        await reminders.refresh()
+      })
+    }
     else if (message.type === 'ai') setAiAsk({ block: message.block, selection: message.selection, anchor: message.anchor })
     else if (message.type === 'aiDropped') void notify(t.aiNotInserted)
     else if (message.type === 'aiPlaced') {

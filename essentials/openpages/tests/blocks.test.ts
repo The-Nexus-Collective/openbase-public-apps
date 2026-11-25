@@ -30,6 +30,24 @@ describe('blocks and markdown', () => {
     expect(read?.blocks[0]?.content).toEqual([text('@Kari'), { type: 'personMention', props: { id: person, label: 'Ola' } }])
   })
 
+  it('writes a mentioned date as @date and reads it back, keeping its id only in the blocks', () => {
+    const md = 'Ship on @2026-12-01 09:30, review @2026-12-03.'
+    const [block] = fromMarkdown(md).blocks
+    expect(block?.content).toEqual([
+      text('Ship on '),
+      { type: 'dateMention', props: { date: '2026-12-01', time: '09:30' } },
+      text(', review '),
+      { type: 'dateMention', props: { date: '2026-12-03' } },
+      text('.'),
+    ])
+    expect(stable(md)).toBe(md)
+    expect(JSON.stringify(fromMarkdown('mail me@2026-12-01, `@2026-12-01`, @2026-02-30 and @2026-12-01T09').blocks)).not.toContain('dateMention')
+    const full = { date: '2026-12-01', time: '09:30', id: 'm1' }
+    expect(toMarkdown([{ id: 'b1', type: 'paragraph', props: {}, content: [text('Due '), { type: 'dateMention', props: full }], children: [] }])).toBe('Due @2026-12-01 09:30')
+    const read = parseEnvelope(JSON.stringify({ v: 1, blocks: [{ id: 'b1', type: 'paragraph', props: {}, content: [{ type: 'dateMention', props: full }, { type: 'dateMention', props: { date: '2026-12-01', time: '25:00', remind: 'on', by: A, id: '' } }, { type: 'dateMention', props: { date: 'soon' } }], children: [] }], provenance: {} }))
+    expect(read?.blocks[0]?.content).toEqual([{ type: 'dateMention', props: full }, { type: 'dateMention', props: { date: '2026-12-01' } }])
+  })
+
   it('keeps every kind of block through markdown and back', () => {
     const page = [
       '# Depot',

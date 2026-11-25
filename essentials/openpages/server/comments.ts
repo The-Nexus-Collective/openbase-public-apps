@@ -1,3 +1,4 @@
+import { dateText } from '../shared/blocks/dates'
 import type { Block } from '../shared/blocks/types'
 import { readEnvelope } from './content'
 import { forbidden, notFound, pageById, refused, type Ctx, type PageState } from './engine'
@@ -34,7 +35,7 @@ function blockText(blocks: Block[], id: string): string | null {
   for (const b of blocks) {
     if (b.id === id) {
       const inline = Array.isArray(b.content) ? b.content : b.content ? b.content.rows.flatMap((r) => r.cells.flatMap((c) => c.content)) : []
-      return words(inline.map((n) => (n.type === 'text' ? n.text : n.type === 'link' ? n.content.map((c) => c.text).join('') : n.props.label)).join(''))
+      return words(inline.map((n) => (n.type === 'text' ? n.text : n.type === 'link' ? n.content.map((c) => c.text).join('') : n.type === 'dateMention' ? dateText(n.props) : n.props.label)).join(''))
     }
     const inside = blockText(b.children, id)
     if (inside !== null) return inside

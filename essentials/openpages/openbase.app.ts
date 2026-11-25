@@ -230,6 +230,28 @@ export const mentions = defineCollection({
   },
 })
 
+/** Reminders people set for themselves on dates mentioned on a page; saving the page moves them with their date and drops them with it. Only the person reminded sees theirs. */
+export const reminders = defineCollection({
+  label: 'Reminders',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  unique: [['page', 'mention', 'person']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    mention: f.string({ required: true, maxLength: 40, label: 'Date mention' }),
+    person: f.person({ required: true, label: 'Reminded' }),
+    remind: f.string({ required: true, maxLength: 10, label: 'When', description: 'on: at the time, or at 9:00 on the day without one; before: a day earlier.' }),
+    zone: f.string({ maxLength: 64, label: 'Time zone' }),
+    at: f.datetime({ required: true, label: 'Due' }),
+    block: f.string({ maxLength: 64, label: 'Block' }),
+    date: f.string({ maxLength: 10, label: 'Date' }),
+    time: f.string({ maxLength: 5, label: 'Time' }),
+    seen: f.boolean({ label: 'Seen in the page', description: 'Once the date was in the saved page, it is dropped when the date is removed.' }),
+    timer: f.string({ maxLength: 200, label: 'Timer', description: 'Empty while the page is in the trash.' }),
+  },
+})
+
 /** Who changed a page within an hour, for the updates of the people following it; whoever reads the page reads them. */
 export const edits = defineCollection({
   label: 'Changes of pages',
@@ -513,7 +535,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, edits, cells, relationCells, views, imports, importItems, published, publications, webHolds, settings, aiCalls },
+  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, views, imports, importItems, published, publications, webHolds, settings, aiCalls },
   services: ['ai'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],

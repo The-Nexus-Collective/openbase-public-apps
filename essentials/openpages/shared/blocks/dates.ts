@@ -1,0 +1,39 @@
+import type { DateMention, StyledText, Styles } from './types'
+
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
+const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+const KEY = /^[A-Za-z0-9_-]{1,40}$/
+const WRITTEN = /(?<![\p{L}\p{N}_@/.:-])@(\d{4}-\d{2}-\d{2})(?: ((?:[01]\d|2[0-3]):[0-5]\d))?(?![\p{L}\p{N}_:-])/gu
+export const REMINDS = ['on', 'before'] as const
+
+export function isDay(date: string): boolean {
+  const m = DAY.exec(date)
+  return Boolean(m && new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!)).toISOString().slice(0, 10) === date)
+}
+
+export const isTime = (time: string) => TIME.test(time)
+
+export function dateMention(props: Record<string, unknown>): DateMention | null {
+  const said = (key: string) => (typeof props[key] === 'string' ? (props[key] as string) : '')
+  const date = said('date')
+  if (!isDay(date)) return null
+  const time = said('time')
+  const id = said('id')
+  return { type: 'dateMention', props: { date, ...(isTime(time) ? { time } : {}), ...(KEY.test(id) ? { id } : {}) } }
+}
+
+export const dateText = (props: DateMention['props']) => `@${props.date}${props.time ? ` ${props.time}` : ''}`
+
+export function datesIn(text: string, styles: Styles): (StyledText | DateMention)[] {
+  if (styles.code || !text.includes('@')) return [{ type: 'text', text, styles }]
+  const out: (StyledText | DateMention)[] = []
+  let at = 0
+  for (const m of text.matchAll(WRITTEN)) {
+    if (!isDay(m[1]!)) continue
+    if (m.index > at) out.push({ type: 'text', text: text.slice(at, m.index), styles })
+    out.push({ type: 'dateMention', props: { date: m[1]!, ...(m[2] ? { time: m[2] } : {}) } })
+    at = m.index + m[0].length
+  }
+  if (at < text.length) out.push({ type: 'text', text: text.slice(at), styles })
+  return out
+}

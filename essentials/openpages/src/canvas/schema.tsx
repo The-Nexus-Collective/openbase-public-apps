@@ -5,6 +5,7 @@ import { Bookmark, Callout, Contents, DatabaseBlock, SubpageBlock, SyncedBlock, 
 import { startResize } from './columns'
 import { EmbedBlock } from './embed'
 import { EquationBlock, InlineEquation as InlineEquationView, typedEquation } from './equations'
+import { DateMention } from './date-mention'
 
 export const PageMention = createReactInlineContentSpec(
   { type: 'pageMention', propSchema: { slug: { default: '' }, label: { default: '' } }, content: 'none' },
@@ -114,7 +115,7 @@ export const schema = BlockNoteSchema.create({
     equation: equation(),
     embed: embed(),
   },
-  inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, personMention: PersonMention, inlineEquation: InlineEquation },
+  inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, personMention: PersonMention, inlineEquation: InlineEquation, dateMention: DateMention },
 })
 
 export type PageEditor = typeof schema.BlockNoteEditor

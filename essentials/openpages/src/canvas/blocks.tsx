@@ -273,7 +273,7 @@ export const ReuseContext = createContext<{
 export const SYNCED_KEY = 'openpages.syncedBlock'
 const BLOCK_LINK = /\/pages\/([0-9A-Za-z-]{1,64})#([A-Za-z0-9_-]{1,64})/
 
-type ViewInline = { type: string; text?: string; styles?: Record<string, unknown>; content?: ViewInline[]; props?: { label?: string } }
+type ViewInline = { type: string; text?: string; styles?: Record<string, unknown>; content?: ViewInline[]; props?: { label?: string; date?: string; time?: string } }
 type ViewBlock = { id: string; type: string; props: Record<string, unknown>; content?: ViewInline[] | { type: string }; children: ViewBlock[] }
 
 function InlineView({ nodes }: { nodes: ViewInline[] }) {
@@ -281,6 +281,7 @@ function InlineView({ nodes }: { nodes: ViewInline[] }) {
     <>
       {nodes.map((n, i) => {
         if (n.type === 'link') return <InlineView key={i} nodes={n.content ?? []} />
+        if (n.type === 'dateMention') return <span key={i} className="date-mention">@{n.props?.date}{n.props?.time ? ` ${n.props.time}` : ''}</span>
         if (n.type === 'pageMention' || n.type === 'personMention') return <span key={i} className={n.type === 'pageMention' ? 'page-mention' : 'person-mention'}>{n.type === 'personMention' ? '@' : ''}{n.props?.label ?? ''}</span>
         const s = n.styles ?? {}
         let node: ReactNode = n.text ?? ''

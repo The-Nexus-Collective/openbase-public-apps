@@ -1,3 +1,4 @@
+import { dateMention } from './dates'
 import { cleanLabel, fromMarkdown, toMarkdown } from './markdown'
 import type { Block, Envelope, Inline, Props, Provenance, StyledText, Styles, TableCell, TableContent } from './types'
 
@@ -74,6 +75,7 @@ function inlineOf(v: unknown): Inline[] {
       const tex = typeof node.content === 'string' ? clean(node.content) : capped<unknown>(node.content, MAX_INLINE).map((n) => textOf(n)?.text ?? '').join('')
       return tex ? [{ type: 'inlineEquation', props: {}, content: tex }] : []
     }
+    if (node.type === 'dateMention') return [dateMention(isRecord(node.props) ? node.props : {}) ?? []].flat()
     if (node.type !== 'pageMention') return []
     const props = propsOf(node.props)
     const label = cleanLabel(typeof props.label === 'string' ? props.label : '')

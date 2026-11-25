@@ -84,6 +84,19 @@ const en = {
   embedWrong: 'Paste a web link that starts with https://',
   embedBlocked: '{provider} cannot be shown inside the page here.',
   embedResize: 'Drag to change the height',
+  dates: 'Dates',
+  today: 'Today',
+  tomorrow: 'Tomorrow',
+  yesterday: 'Yesterday',
+  nextWeek: 'Next week',
+  pickDate: 'Pick a date…',
+  date: 'Date',
+  time: 'Time',
+  remind: 'Remind me',
+  remindNone: 'No reminder',
+  remindAt: 'At the time',
+  remindOnDay: 'On the day at 9:00',
+  remindBefore: '1 day before',
 }
 
 export type Words = typeof en
@@ -172,6 +185,19 @@ const de: Words = {
   embedWrong: 'Füge einen Weblink ein, der mit https:// beginnt',
   embedBlocked: '{provider} kann hier nicht in der Seite angezeigt werden.',
   embedResize: 'Ziehen, um die Höhe zu ändern',
+  dates: 'Daten',
+  today: 'Heute',
+  tomorrow: 'Morgen',
+  yesterday: 'Gestern',
+  nextWeek: 'Nächste Woche',
+  pickDate: 'Datum wählen…',
+  date: 'Datum',
+  time: 'Uhrzeit',
+  remind: 'Erinnern',
+  remindNone: 'Keine Erinnerung',
+  remindAt: 'Zur Uhrzeit',
+  remindOnDay: 'Am Tag um 9:00',
+  remindBefore: '1 Tag vorher',
 }
 
 const nb: Words = {
@@ -258,6 +284,19 @@ const nb: Words = {
   embedWrong: 'Lim inn en nettlenke som starter med https://',
   embedBlocked: '{provider} kan ikke vises inne på siden her.',
   embedResize: 'Dra for å endre høyden',
+  dates: 'Datoer',
+  today: 'I dag',
+  tomorrow: 'I morgen',
+  yesterday: 'I går',
+  nextWeek: 'Neste uke',
+  pickDate: 'Velg en dato…',
+  date: 'Dato',
+  time: 'Klokkeslett',
+  remind: 'Påminn meg',
+  remindNone: 'Ingen påminnelse',
+  remindAt: 'På tidspunktet',
+  remindOnDay: 'Samme dag kl. 9:00',
+  remindBefore: '1 dag før',
 }
 
 const pl: Words = {
@@ -344,6 +383,19 @@ const pl: Words = {
   embedWrong: 'Wklej link zaczynający się od https://',
   embedBlocked: 'Nie można tu pokazać {provider} wewnątrz strony.',
   embedResize: 'Przeciągnij, aby zmienić wysokość',
+  dates: 'Daty',
+  today: 'Dzisiaj',
+  tomorrow: 'Jutro',
+  yesterday: 'Wczoraj',
+  nextWeek: 'Za tydzień',
+  pickDate: 'Wybierz datę…',
+  date: 'Data',
+  time: 'Godzina',
+  remind: 'Przypomnij',
+  remindNone: 'Bez przypomnienia',
+  remindAt: 'O tej godzinie',
+  remindOnDay: 'Tego dnia o 9:00',
+  remindBefore: '1 dzień wcześniej',
 }
 
 const TABLE: Record<string, Words> = { en, de, nb, no: nb, pl }

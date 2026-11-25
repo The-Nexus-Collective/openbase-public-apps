@@ -4,7 +4,8 @@ export type Link = { type: 'link'; href: string; content: StyledText[] }
 export type PageMention = { type: 'pageMention'; props: { slug: string; label: string } }
 export type PersonMention = { type: 'personMention'; props: { id: string; label: string } }
 export type InlineEquation = { type: 'inlineEquation'; props: Record<string, never>; content: string }
-export type Inline = StyledText | Link | PageMention | PersonMention | InlineEquation
+export type DateMention = { type: 'dateMention'; props: { date: string; time?: string; id?: string } }
+export type Inline = StyledText | Link | PageMention | PersonMention | InlineEquation | DateMention
 
 export type TableCell = { type: 'tableCell'; content: Inline[]; props: Props }
 export type TableContent = { type: 'tableContent'; headerRows?: number; columnWidths?: (number | null)[]; rows: { cells: TableCell[] }[] }

@@ -1,5 +1,6 @@
 import { Lexer, type Token, type Tokens } from 'marked'
 import { embedOf } from './embeds'
+import { dateText, datesIn } from './dates'
 import { LIST_ITEMS, type Block, type Inline, type Link, type Props, type Provenance, type StyledText, type Styles, type TableCell, type TableContent } from './types'
 
 const MARKER = /<!--\s*contrib:([0-9a-f-]{36})\s*-->/gi
@@ -290,12 +291,12 @@ function withMentions(nodes: Inline[]): Inline[] {
     let at = 0
     if (!node.styles.code) {
       for (const m of node.text.matchAll(MENTION)) {
-        if (m.index > at) out.push(plain(literal(node.text.slice(at, m.index)), node.styles))
+        if (m.index > at) out.push(...datesIn(literal(node.text.slice(at, m.index)), node.styles))
         out.push({ type: 'pageMention', props: { slug: m[1]!, label: cleanLabel(m[2] ?? '') } })
         at = m.index + m[0].length
       }
     }
-    if (at < node.text.length) out.push(plain(literal(node.text.slice(at)), node.styles))
+    if (at < node.text.length) out.push(...datesIn(literal(node.text.slice(at)), node.styles))
   }
   return out.filter((n) => n.type !== 'text' || n.text.length > 0)
 }
@@ -328,7 +329,7 @@ function inlineOf(tokens: Token[] = [], base: Styles = {}): { content: Inline[];
         const link = t as Tokens.Link | Tokens.Image
         const inner = t.type === 'link' ? inlineOf((t as Tokens.Link).tokens, styles) : { content: [plain(unescaped(link.text) || link.href, { ...styles })], ids: [] }
         ids.push(...inner.ids)
-        const content = inner.content.flatMap((n): StyledText[] => (n.type === 'text' ? [n] : n.type === 'link' ? n.content : n.type === 'personMention' ? [plain(`@${n.props.label}`, { ...styles })] : n.type === 'inlineEquation' ? [plain(n.content, { ...styles })] : [plain(n.props.label || n.props.slug, { ...styles })]))
+        const content = inner.content.flatMap((n): StyledText[] => (n.type === 'text' ? [n] : n.type === 'link' ? n.content : n.type === 'personMention' ? [plain(`@${n.props.label}`, { ...styles })] : n.type === 'inlineEquation' ? [plain(n.content, { ...styles })] : n.type === 'dateMention' ? [plain(dateText(n.props), { ...styles })] : [plain(n.props.label || n.props.slug, { ...styles })]))
         out.push({ type: 'link', href: link.href, content })
       } else if (t.type === 'html') {
         const found = markersIn(t.raw)
@@ -594,6 +595,8 @@ function inlineText(content: Block['content'], shape: 'lines' | 'line' | 'cell' 
       const label = cleanLabel(node.props.label)
       const id = PERSON_HREF.exec(`person:${node.props.id}`)?.[1]
       piece = id ? `@[${labelText(label || 'someone')}](person:${id.toLowerCase()})` : escapeText(label ? `@${label}` : '', table)
+    } else if (node.type === 'dateMention') {
+      piece = dateText(node.props)
     } else if (node.type === 'pageMention') {
       const label = cleanLabel(node.props.label)
       if (!SLUG.test(node.props.slug)) piece = escapeText(label || node.props.slug, table)
