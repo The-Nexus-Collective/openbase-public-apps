@@ -141,6 +141,8 @@ fn screen(state: LockState) -> ScreenView {
         vaults: Vec::new(),
         selected: None,
         scope: None,
+        all_count: 0,
+        favorite_count: 0,
         tags: Vec::new(),
         adds_to: None,
         query: String::new(),
@@ -1025,6 +1027,8 @@ impl Space {
         if let Some(session) = self.session.as_mut() {
             let entries = self.vaults.entries(session);
             view.tags = listing::tags(entries.iter().filter_map(|(_, contents)| *contents));
+            view.all_count = entries.len().try_into().unwrap_or(u32::MAX);
+            view.favorite_count = listing::favorites(entries.iter().filter_map(|(_, contents)| *contents));
             view.items = listing::list(entries, &names, &showing, sort);
         }
         rows.extend(self.outcomes.iter().map(|(id, outcome)| self.row(id, outcome)));

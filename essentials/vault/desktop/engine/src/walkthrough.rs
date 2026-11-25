@@ -157,7 +157,7 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
         },
     )?;
     vaults.create(session, &personal, note("Passport", "Number P1234567, renew in 2031."))?;
-    vaults.create(session, &work, Contents { tags: vec!["work".into()], ..login("Intranet", "walker", REUSED, "http://intranet.example.com") })?;
+    vaults.create(session, &work, Contents { tags: vec!["Work".into()], ..login("Intranet", "walker", REUSED, "http://intranet.example.com") })?;
     vaults.create(
         session,
         &work,

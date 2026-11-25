@@ -158,8 +158,14 @@ enum Walkthrough {
         await step(model, "clear search", until: { model.screen.query.isEmpty }) { model.engine.search(query: "") }
         await copies(model)
 
-        await step(model, "password generator", until: { !panels().isEmpty }) { model.showGenerator() }
+        let options = GeneratorOptions.saved
+        var pin = options
+        pin.kind = .pin
+        pin.save()
+        let rated = { generatePassword(recipe: GeneratorOptions.saved.recipe).map { pinStrength(pin: $0) >= 2 } == true }
+        await step(model, "password generator PIN", until: { !panels().isEmpty && rated() }) { model.showGenerator() }
         await step(model, "close password generator", until: { panels().isEmpty }) { panels().forEach { $0.close() } }
+        options.save()
         await quickAccess(model)
 
         let tiles = { model.icons.requested > 0 && model.icons.pending == 0 && model.icons.images.isEmpty }
@@ -279,7 +285,7 @@ enum Walkthrough {
     private static func sidebar(_ model: AppModel, total: Int) async {
         let titles = { model.screen.items.map(\.title) }
         let vaults = { Set(model.screen.items.map(\.vaultName)).count }
-        await step(model, "All Items", until: { model.screen.scope == .all && model.screen.selected == nil && titles().count == total && vaults() == 3 }) {
+        await step(model, "All Items", until: { model.screen.scope == .all && model.screen.selected == nil && titles().count == total && vaults() == 3 && model.screen.allCount == total }) {
             model.selectSidebar(ItemScope.all.sidebarTag)
         }
         let orders: [(SortBy, Bool, [String])] = [
@@ -302,10 +308,12 @@ enum Walkthrough {
         }
         await step(model, "cancel the new item", until: { model.screen.editor == nil }) { model.engine.cancelEdit() }
 
-        await step(model, "Favorites", until: { model.screen.scope == .favorites && titles() == ["Bank", "GitHub", "Streaming"] }) {
+        await step(model, "Favorites", until: { model.screen.scope == .favorites && titles() == ["Bank", "GitHub", "Streaming"] && model.screen.favoriteCount == 3 }) {
             model.selectSidebar(ItemScope.favorites.sidebarTag)
         }
-        guard let work = model.screen.tags.first(where: { $0.name == "work" }) else { fail(model, "no work tag") }
+        guard model.screen.tags.filter({ $0.name.lowercased() == "work" }).count == 1, let work = model.screen.tags.first(where: { $0.name == "work" }), work.count == 3 else {
+            fail(model, "work and Work are not one tag of 3 items")
+        }
         let tag = ItemScope.tag(name: work.name)
         await step(model, "tag work", until: { model.screen.scope == tag && titles().count == Int(work.count) && vaults() == 2 }) {
             model.selectSidebar(tag.sidebarTag)

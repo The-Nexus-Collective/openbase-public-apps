@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use crate::generator::{AMBIGUOUS, Recipe, SYMBOLS, below, generate, words};
+use crate::strength::{FAIR, pin_score, score};
 
 fn random(length: u32, letters: bool, digits: bool, symbols: bool, avoid_ambiguous: bool) -> Recipe {
     Recipe::Random { length, letters, digits, symbols, avoid_ambiguous }
@@ -129,4 +130,30 @@ fn below_is_uniform() {
     assert!(counts.iter().all(|&n| (9_000..11_000).contains(&n)), "{counts:?}");
     assert_eq!(below(0), None);
     assert_eq!(below(1), Some(0));
+}
+
+#[test]
+fn pins_are_rated_as_pins_not_as_short_passwords() {
+    let generated = generate(&Recipe::Pin { length: 6 }).unwrap();
+    assert_eq!(score(&generated), 0);
+    for (pin, rating) in [
+        ("", 0),
+        ("482", 0),
+        ("4829", 1),
+        ("48291", 1),
+        ("482917", 2),
+        ("4829173", 2),
+        ("48291736", 3),
+        ("482917365019", 3),
+        ("123456", 1),
+        ("987654", 1),
+        ("000000", 1),
+        ("121212", 1),
+        ("11221122", 1),
+    ] {
+        assert_eq!(pin_score(pin), rating, "{pin}");
+    }
+    assert_eq!(pin_score("correct-horse-battery"), score("correct-horse-battery"));
+    let fair = (0..200).filter_map(|_| generate(&Recipe::Pin { length: 6 })).filter(|pin| pin_score(pin) >= FAIR).count();
+    assert!(fair >= 190, "{fair}");
 }

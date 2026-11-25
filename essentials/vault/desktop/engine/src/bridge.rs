@@ -250,6 +250,8 @@ pub struct ScreenView {
     pub vaults: Vec<VaultRow>,
     pub selected: Option<String>,
     pub scope: Option<ItemScope>,
+    pub all_count: u32,
+    pub favorite_count: u32,
     pub tags: Vec<TagRow>,
     pub adds_to: Option<String>,
     pub query: String,
@@ -794,6 +796,11 @@ pub fn generate_password(recipe: Recipe) -> Option<String> {
 #[uniffi::export]
 pub fn password_strength(password: String) -> u8 {
     strength::score(&Zeroizing::new(password))
+}
+
+#[uniffi::export]
+pub fn pin_strength(pin: String) -> u8 {
+    strength::pin_score(&Zeroizing::new(pin))
 }
 
 #[uniffi::export]

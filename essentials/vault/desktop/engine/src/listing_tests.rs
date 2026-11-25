@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use crate::bridge::{ItemScope, ItemSort, SortBy, TagRow};
-use crate::listing::{Showing, list, tags};
+use crate::item::{Contents, parse_contents};
+use crate::listing::{Showing, favorites, list, tags};
 use crate::session::Session;
 use crate::session_tests::{MemoryStore, person};
 use crate::store::Store;
@@ -91,16 +92,29 @@ fn a_tag_lists_its_items_across_vaults_ignoring_surrounding_spaces() {
     let money = ItemScope::Tag { name: "money".into() };
     assert_eq!(titles(&seeded, &Showing::Scope(&money), ItemSort::default()), ["Bank", "Cloud"]);
     let home = ItemScope::Tag { name: "home".into() };
-    assert_eq!(titles(&seeded, &Showing::Scope(&home), ItemSort::default()), ["Wi-Fi"]);
+    assert_eq!(titles(&seeded, &Showing::Scope(&home), ItemSort::default()), ["Bank", "Wi-Fi"]);
+    let shouted = ItemScope::Tag { name: "HOME".into() };
+    assert_eq!(titles(&seeded, &Showing::Scope(&shouted), ItemSort::default()), ["Bank", "Wi-Fi"]);
 }
 
 #[test]
-fn tags_are_counted_once_per_item_and_sorted_without_regard_to_case() {
+fn tags_are_counted_once_per_item_and_grouped_without_regard_to_case() {
     let seeded = seeded();
     let (mut session, mut vaults) = opened(&seeded);
     let entries = vaults.entries(&mut session);
     let row = |name: &str, count: u32| TagRow { name: name.into(), count };
-    assert_eq!(tags(entries.iter().filter_map(|(_, contents)| *contents)), [row("Home", 1), row("home", 1), row("money", 2), row("work", 1)]);
+    assert_eq!(tags(entries.iter().filter_map(|(_, contents)| *contents)), [row("Home", 2), row("money", 2), row("work", 1)]);
+    assert_eq!(favorites(entries.iter().filter_map(|(_, contents)| *contents)), 2);
+}
+
+#[test]
+fn a_merged_tag_shows_its_most_common_spelling_and_lowercases_unicode() {
+    let contents: Vec<Contents> = [&["home"][..], &["Home"], &["home", "HOME"], &["ŻÓŁW"], &["żółw"], &["żółw"]]
+        .into_iter()
+        .filter_map(|tags| parse_contents(item("x", false, tags)))
+        .collect();
+    let row = |name: &str, count: u32| TagRow { name: name.into(), count };
+    assert_eq!(tags(&contents), [row("home", 3), row("żółw", 3)]);
 }
 
 #[test]

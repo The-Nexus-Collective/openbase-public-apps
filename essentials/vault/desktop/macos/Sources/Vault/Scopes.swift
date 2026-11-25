@@ -97,10 +97,12 @@ extension ItemRow {
 }
 
 struct ScopeSidebar: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         Section {
-            Label("All Items", systemImage: "square.grid.2x2").tag(ItemScope.all.sidebarTag)
-            Label("Favorites", systemImage: "star").tag(ItemScope.favorites.sidebarTag)
+            Label("All Items", systemImage: "square.grid.2x2").badge(Int(model.screen.allCount)).tag(ItemScope.all.sidebarTag)
+            Label("Favorites", systemImage: "star").badge(Int(model.screen.favoriteCount)).tag(ItemScope.favorites.sidebarTag)
         }
     }
 }

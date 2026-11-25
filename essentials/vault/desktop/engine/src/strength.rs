@@ -4,6 +4,7 @@ use zeroize::Zeroizing;
 
 pub const MIN_PASSWORD: usize = 10;
 pub const FAIR: u8 = 2;
+pub const MIN_PIN: usize = 4;
 
 type Pool = (fn(&char) -> bool, f64);
 
@@ -92,4 +93,20 @@ fn rate(chars: &[char]) -> u8 {
 pub fn score(password: &str) -> u8 {
     let chars = Zeroizing::new(password.chars().collect::<Vec<char>>());
     if chars.len() < MIN_PASSWORD { 0 } else { rate(&chars) }
+}
+
+pub fn pin_score(pin: &str) -> u8 {
+    let digits = Zeroizing::new(pin.chars().collect::<Vec<char>>());
+    if !digits.iter().all(char::is_ascii_digit) {
+        return score(pin);
+    }
+    let distinct = digits.iter().collect::<BTreeSet<_>>().len();
+    let patterned = unit(&digits).len() < digits.len() || run(&digits, 0) == digits.len() || distinct <= 2;
+    match digits.len() {
+        0..MIN_PIN => 0,
+        _ if patterned => 1,
+        MIN_PIN..6 => 1,
+        6..8 => 2,
+        _ => 3,
+    }
 }

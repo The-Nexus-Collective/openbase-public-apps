@@ -17,23 +17,39 @@ impl Showing<'_> {
             Showing::Search(query) => contents.is_some_and(|c| found(c, query)),
             Showing::Scope(ItemScope::All) => true,
             Showing::Scope(ItemScope::Favorites) => contents.is_some_and(|c| c.favorite),
-            Showing::Scope(ItemScope::Tag { name }) => contents.is_some_and(|c| c.tags.iter().any(|tag| tag.trim() == name.as_str())),
+            Showing::Scope(ItemScope::Tag { name }) => contents.is_some_and(|c| {
+                let name = name.trim().to_lowercase();
+                c.tags.iter().any(|tag| tag.trim().to_lowercase() == name)
+            }),
             Showing::Vault(vault) => *vault == Some(listed.vault.as_str()),
         }
     }
 }
 
 pub(crate) fn tags<'a>(contents: impl IntoIterator<Item = &'a Contents>) -> Vec<TagRow> {
-    let mut counts: BTreeMap<&str, u32> = BTreeMap::new();
+    let mut groups: BTreeMap<String, (u32, BTreeMap<&str, u32>)> = BTreeMap::new();
     for c in contents {
-        let unique: BTreeSet<&str> = c.tags.iter().map(|tag| tag.trim()).filter(|tag| !tag.is_empty()).collect();
-        for tag in unique {
-            *counts.entry(tag).or_default() += 1;
+        let mut seen = BTreeSet::new();
+        for tag in c.tags.iter().map(|tag| tag.trim()).filter(|tag| !tag.is_empty()) {
+            let key = tag.to_lowercase();
+            let (count, spellings) = groups.entry(key.clone()).or_default();
+            *spellings.entry(tag).or_default() += 1;
+            if seen.insert(key) {
+                *count += 1;
+            }
         }
     }
-    let mut rows: Vec<TagRow> = counts.into_iter().map(|(name, count)| TagRow { name: name.into(), count }).collect();
-    rows.sort_by_key(|row| row.name.to_lowercase());
-    rows
+    groups
+        .into_values()
+        .filter_map(|(count, spellings)| {
+            let name = spellings.into_iter().max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(a.0)))?.0;
+            Some(TagRow { name: name.into(), count })
+        })
+        .collect()
+}
+
+pub(crate) fn favorites<'a>(contents: impl IntoIterator<Item = &'a Contents>) -> u32 {
+    contents.into_iter().filter(|c| c.favorite).count().try_into().unwrap_or(u32::MAX)
 }
 
 fn stamp(listed: &Listed, by: SortBy) -> Option<&str> {

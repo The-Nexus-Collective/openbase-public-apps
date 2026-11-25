@@ -72,7 +72,7 @@ struct GeneratorForm: View {
                         .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                     IconButton(symbol: "arrow.clockwise", label: "Generate another") { generate() }
                 }
-                StrengthMeter(password: password)
+                StrengthMeter(password: password, pin: options.kind == .pin)
             }
             .padding(12)
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
@@ -133,11 +133,12 @@ struct IntSlider: View {
 
 struct StrengthMeter: View {
     let password: String
+    var pin = false
 
     private static let levels: [(String, Color)] = [("Too short", .red), ("Weak", .red), ("Fair", .orange), ("Strong", .green)]
 
     var body: some View {
-        let score = Int(passwordStrength(password: password)).clamped(0, 3)
+        let score = Int(pin ? pinStrength(pin: password) : passwordStrength(password: password)).clamped(0, 3)
         let level = Self.levels[score]
         HStack(spacing: 8) {
             HStack(spacing: 3) {
