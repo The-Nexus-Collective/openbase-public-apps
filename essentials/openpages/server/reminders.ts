@@ -60,7 +60,7 @@ function mentionsIn(blocks: Block[]): Map<string, Mentioned> {
 }
 
 async function arm(ctx: Ctx, row: Row, fields: Partial<Pick<Row, 'date' | 'time' | 'block' | 'seen'>>, at: number): Promise<void> {
-  const timer = `remind:${row.page}:${row.mention}:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+  const timer = `remind:${row.page}:${row.mention}:${row.id}:${row.version}`
   await ctx.timers.set({ trigger: 'remind', key: timer, at: new Date(at), data: { reminder: row.id, timer } })
   try {
     await ctx.db.collection('reminders').update(row.id, { ...fields, at: iso(at), timer })
