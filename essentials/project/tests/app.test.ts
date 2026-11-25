@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTestClient, TEST_PEOPLE } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
-import { rankBetween, type TaskTemplate, type TaskField, type TaskType, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList, type RequestList, type Analytics, type AnalyticsOverview } from '../shared/project'
+import { rankBetween, type TaskTemplate, type TaskField, type TaskType, type Activity, type KeyedTask, type Module, type ModuleDetail, type ModuleSummary, type SavedView, type Board, type Cycle, type CycleDetail, type CycleList, type WorkspaceCycles, type Estimate, type Member, type PrivateSpace, type Space, type Stage, type Task, type TaskDetail, type TaskList, type RequestList, type Analytics, type AnalyticsOverview, type AnalyticsTrend, NONE } from '../shared/project'
 
 type Failure = { status?: number; code?: string; message?: string }
 
@@ -1249,10 +1249,73 @@ describe('space settings and personal pages', () => {
     expect([only.x.map((g) => g.id), only.total]).toEqual([[a.id], 2])
     const overview = (await employee().action('analyticsOverview', { spaces: [a.id, b.id] })) as AnalyticsOverview
     expect(overview).toMatchObject({ spaces: 2, people: 1, tasks: 3, cycles: 0, intake: 0 })
-    expect(overview.active.map((x) => [x.space.id, x.open])).toEqual([[a.id, 2], [b.id, 1]])
-    expect(overview.trend.days).toHaveLength(30)
-    expect(overview.trend.created.at(-1)).toBe(3)
+    expect(overview.active.filter((x) => [a.id, b.id].includes(x.space.id)).map((x) => [x.space.id, x.total, x.closed]).sort()).toEqual([[a.id, 2, 0], [b.id, 1, 0]].sort())
+    const trend = (await employee().action('analyticsTrend', { spaces: [a.id, b.id] })) as AnalyticsTrend
+    expect([trend.by, trend.x.at(-1), trend.created.at(-1), trend.resolved.at(-1)]).toEqual(['month', `${new Date().toISOString().slice(0, 7)}-01`, 3, 0])
     expect(await failure(employee().action('analyticsOverview', { spaces: ['nope'] }))).toMatchObject({ code: 'invalid' })
+  })
+
+  it('[S150] the analytics overview counts admins and members, every request that went through intake and saved views, and lists every space read with its closed share whatever spaces are named', async () => {
+    const a = await space(employee())
+    const other = await space(employee())
+    await employee().action('addMembers', { space: a.id, people: [COLLEAGUE] })
+    await employee().action('updateSpace', { id: a.id, intake: true, views: true })
+    await task(employee(), { space: a.id, title: 'Open' })
+    await task(employee(), { space: a.id, title: 'Shipped', stage: stageNamed(a, 'Done').id })
+    await task(employee(), { space: a.id, title: 'Dropped', stage: stageNamed(a, 'Cancelled').id })
+    const asked = (await colleague().action('submitRequest', { space: a.id, title: 'Please' })) as { id: string }
+    await colleague().action('submitRequest', { space: a.id, title: 'Again' })
+    await employee().action('triageRequest', { id: asked.id, decision: 'decline' })
+    await employee().action('saveView', { space: a.id, name: 'Mine', state: { display: { layout: 'list' }, filters: {} } })
+    const o = (await employee().action('analyticsOverview', { spaces: [a.id] })) as AnalyticsOverview
+    expect(o).toMatchObject({ spaces: 1, people: 2, admins: 1, members: 1, tasks: 3, intake: 2, views: 1 })
+    expect(o.active.find((x) => x.space.id === a.id)).toMatchObject({ total: 3, closed: 2 })
+    expect(o.active.some((x) => x.space.id === other.id)).toBe(true)
+  })
+
+  it('[S151] created and resolved run per month for spaces and per day over a cycle; resolved are the tasks created then that are done now', async () => {
+    const s = await space(employee())
+    await employee().action('updateSpace', { id: s.id, cycles: true })
+    const today = new Date().toISOString().slice(0, 10)
+    const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
+    const sprint = (await employee().action('createCycle', { space: s.id, name: 'Sprint', start: day(-2), end: day(3) })) as unknown as Cycle
+    const draft = (await employee().action('createCycle', { space: s.id, name: 'Draft' })) as unknown as Cycle
+    await task(employee(), { space: s.id, title: 'In sprint', cycle: sprint.id })
+    await task(employee(), { space: s.id, title: 'Done in sprint', cycle: sprint.id, stage: stageNamed(s, 'Done').id })
+    await task(employee(), { space: s.id, title: 'Outside' })
+    const month = (await employee().action('analyticsTrend', { spaces: [s.id] })) as AnalyticsTrend
+    expect([month.by, month.x, month.created, month.resolved]).toEqual(['month', [`${today.slice(0, 7)}-01`], [3], [1]])
+    const daily = (await employee().action('analyticsTrend', { cycle: sprint.id })) as AnalyticsTrend
+    expect(daily.by).toBe('day')
+    expect(daily.x).toEqual([day(-2), day(-1), today, day(1), day(2), day(3)])
+    expect([daily.created[2], daily.resolved[2], daily.created.reduce((a, b) => a + b, 0)]).toEqual([2, 1, 2])
+    expect(((await employee().action('analyticsTrend', { cycle: draft.id })) as AnalyticsTrend).x).toEqual([])
+  })
+
+  it('[S152] customized analytics go along stages with their colours, due days, modules and the day created, split by any other property, over a module or a cycle', async () => {
+    const s = await space(employee())
+    await employee().action('updateSpace', { id: s.id, modules: true })
+    const mod = (await employee().action('createModule', { space: s.id, name: 'Checkout' })) as unknown as Module
+    await task(employee(), { space: s.id, title: 'One', priority: 4, due: '2027-01-15', modules: [mod.id] })
+    await task(employee(), { space: s.id, title: 'Two', priority: 1, due: '2027-01-15', stage: stageNamed(s, 'Done').id })
+    await task(employee(), { space: s.id, title: 'Three', priority: 4 })
+    const read = async (input: Record<string, unknown>) => (await employee().action('workspaceAnalytics', { spaces: [s.id], ...input })) as Analytics
+    const byStage = await read({ x: 'stage', split: 'priority' })
+    const todo = stageNamed(s, 'To do')
+    expect(byStage.x.map((g) => g.id).sort()).toEqual([todo.id, stageNamed(s, 'Done').id].sort())
+    expect(byStage.x.find((g) => g.id === todo.id)?.color ?? null).toBe(todo.color ?? null)
+    expect(byStage.values[byStage.split.findIndex((x) => x.id === '4')]![byStage.x.findIndex((g) => g.id === todo.id)]).toBe(2)
+    const byDue = await read({ x: 'due' })
+    expect([byDue.x.map((g) => g.id), byDue.values[0]]).toEqual([['2027-01-15', NONE], [2, 1]])
+    const byModule = await read({ x: 'module', split: 'state' })
+    expect(byModule.x.map((g) => g.id)).toEqual([mod.id, NONE])
+    expect(byModule.values[byModule.split.findIndex((x) => x.id === 'done')]![1]).toBe(1)
+    const byCreated = await read({ x: 'created', split: 'priority' })
+    expect([byCreated.x.map((g) => g.id), byCreated.total]).toEqual([[new Date().toISOString().slice(0, 10)], 3])
+    expect(byCreated.values[byCreated.split.findIndex((x) => x.id === '4')]![0]).toBe(2)
+    const inModule = (await employee().action('workspaceAnalytics', { module: mod.id, x: 'priority' })) as Analytics
+    expect(inModule.total).toBe(1)
+    expect(await failure(employee().action('workspaceAnalytics', { module: '00000000-0000-4000-8000-000000000000', x: 'priority' }))).toMatchObject({ code: 'not_found' })
   })
 })
 

@@ -725,7 +725,7 @@ export function CyclePage({ params }: { params: Record<string, string> }) {
   const [details, setDetails] = useState(false)
   const me = useMe(app).user?.id
   const locked = !data || !!data.space.archived || !data.space.cycles
-  const scoped = useScoped(data?.space, 'cycle', id, !locked && data?.status !== 'completed' && !data?.cycle.archived, data?.status === 'completed')
+  const scoped = useScoped(data?.space, 'cycle', id, !locked && data?.status !== 'completed' && !data?.cycle.archived, data?.status === 'completed', data?.cycle.name)
   const actions = useCycleActions({ all: others.data?.cycles ?? [], locked, onGone: () => data && navigate(`/spaces/${data.space.id}/cycles`) })
   if (!data) {
     return (

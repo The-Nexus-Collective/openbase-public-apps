@@ -181,6 +181,7 @@ const PAGES: Record<string, PageDefinition> = {
     '/new-space': { title: 'New space', titles: { de: 'Neuer Bereich', pl: 'Nowa przestrzeń', nb: 'Nytt område' }, component: NewSpacePage, nav: false },
     '/drafts': { title: 'Drafts', titles: { de: 'Entwürfe', pl: 'Szkice', nb: 'Utkast' }, icon: 'edit', component: DraftsPage },
     '/analytics': { title: 'Analytics', titles: { de: 'Analysen', pl: 'Analityka', nb: 'Analyse' }, icon: 'chart', component: WorkspaceAnalyticsPage },
+    '/analytics/:tab': { title: 'Analytics', titles: { de: 'Analysen', pl: 'Analityka', nb: 'Analyse' }, component: WorkspaceAnalyticsPage, nav: false },
     '/cycles': { title: 'Cycles', titles: { de: 'Zyklen', pl: 'Cykle', nb: 'Sykluser' }, icon: 'refresh', component: WorkspaceCyclesPage },
     '/views/tasks/:mine': { title: 'Views', titles: { de: 'Ansichten', pl: 'Widoki', nb: 'Visninger' }, component: WorkspaceViewsPage },
     '/views/:view': { title: 'View', titles: { de: 'Ansicht', pl: 'Widok', nb: 'Visning' }, component: WorkspaceViewsPage },

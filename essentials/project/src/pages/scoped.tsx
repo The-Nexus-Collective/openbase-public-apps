@@ -30,7 +30,7 @@ export type Scoped = {
   open: (task: string) => void
 }
 
-export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: string, canAdd: boolean, readOnly = false): Scoped {
+export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: string, canAdd: boolean, readOnly = false, name = ''): Scoped {
   const { t } = useT()
   const me = useMe(app).user?.id
   const sid = space?.id ?? ''
@@ -192,7 +192,7 @@ export function useScoped(space: Space | undefined, by: 'cycle' | 'module', id: 
       <Dialog open={openId !== null} side="right" size="lg" modal={false} title={task.data?.task.title ?? ''} toolbar={task.data ? <TaskToolbar detail={task.data} onGone={() => setOpenId(null)} /> : null} header={task.data ? <TaskHeader detail={task.data} /> : null} onClose={() => setOpenId(null)}>
         {task.data ? <TaskBody detail={task.data} /> : null}
       </Dialog>
-      <AnalyticsDialog open={analytics} query={query} onClose={() => setAnalytics(false)} />
+      <AnalyticsDialog open={analytics} space={space} scope={{ kind: by, id, name }} onClose={() => setAnalytics(false)} />
       <NewTaskDialog space={space} value={adding} onChange={setAdding} onClose={() => setAdding(null)} />
       <TaskPicker open={adopting} title={t('addExisting')} space={space.id} exclude={[]} multiple busy={update.loading} onPick={adopt} onClose={() => setAdopting(false)} />
     </>

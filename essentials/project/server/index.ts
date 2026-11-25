@@ -29,7 +29,10 @@ import {
   type SpaceColor,
   type SpaceIcon,
   type Analytics,
+  type AnalyticsGroup,
   type AnalyticsOverview,
+  type AnalyticsTrend,
+  type AnalyticsX,
   GROUP_BYS,
   GROUP_STATES,
   INTAKE_STATUSES,
@@ -1929,7 +1932,6 @@ async function groupsOf(ctx: Ctx, space: Space, by: GroupBy, where: Where, state
   return [...labels.map((l) => ({ id: l.id, name: l.name, color: l.color ?? null, where: { labels: l.id } })), none('', { labels: { empty: true } })]
 }
 
-const SCALAR = { space: 'space', state: 'state', priority: 'priority' } as const
 const IN_MAX = 50
 
 function chunks<T>(items: T[], size: number): T[][] {
@@ -1942,97 +1944,241 @@ async function analyticsSpaces(ctx: Ctx, raw: unknown): Promise<Space[]> {
   return only.length ? all.filter((s) => only.includes(s.id)) : all
 }
 
-const TREND_DAYS = 30
-const ACTIVE_SPACES = 5
+const TREND_POINTS = 400
+
+async function analyticsScope(ctx: Ctx, input: { spaces?: unknown; cycle?: string | null; module?: string | null }): Promise<{ spaces: Space[]; where: Where; cycle: Cycle | null; module: Module | null }> {
+  const cycle = input.cycle ? await cycleOf(ctx, input.cycle) : null
+  const module = !cycle && input.module ? ((await ctx.db.collection('modules').get(input.module)) as unknown as Module | null) : null
+  if (input.module && !cycle && !module) throw notFound('module')
+  const only = cycle ? [cycle.space] : module ? [module.space] : idList(input.spaces, 'spaces', IN_MAX)
+  const all = (await ctx.db.collection('spaces').list({ where: { archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 500 })) as unknown as Space[]
+  const spaces = only.length ? all.filter((s) => only.includes(s.id)) : all
+  return { spaces, where: cycle ? { cycle: cycle.id } : module ? { modules: module.id } : {}, cycle, module }
+}
+
+const SCOPE_INPUT = {
+  spaces: f.json({ description: 'Ids of spaces, e.g. ["…"]; empty: every space' }),
+  cycle: f.string({ description: 'Only the tasks of this cycle (and its space)' }),
+  module: f.string({ description: 'Only the tasks of this module (and its space)' }),
+}
 
 const analyticsOverview = defineAction(
   app,
   {
-    description: `Totals across every space the person reads that is not archived, or only the spaces named: spaces, people in them, tasks, cycles, modules and pending intake requests; the ${ACTIVE_SPACES} spaces with the most open tasks; and tasks created and closed per day over the last ${TREND_DAYS} days`,
+    description: 'Totals across every space the person reads that is not archived, or only the spaces named: spaces, people in them (admins and members), tasks, cycles, modules, requests that went through intake and saved views; and every space the person reads with its tasks and how many of them are closed',
     effect: 'read',
     input: { spaces: f.json({ description: 'Ids of spaces, e.g. ["…"]; empty: every space' }) },
   },
   async (input, ctx): Promise<AnalyticsOverview> => {
     const spaces = await analyticsSpaces(ctx, input.spaces)
+    const every = await analyticsSpaces(ctx, undefined)
     const parts = chunks(spaces.map((s) => s.id), IN_MAX)
-    const sum = async (collection: 'tasks' | 'cycles' | 'modules', where: Where) => (await Promise.all(parts.map((ids) => ctx.db.collection(collection).count({ ...where, space: { in: ids } })))).reduce((a, b) => a + b, 0)
-    const people = new Set<string>(spaces.flatMap((s) => s.owners))
-    for (const ids of parts) for (const m of (await ctx.db.collection('members').list({ where: { space: { in: ids } }, limit: 500 })) as unknown as Member[]) people.add(m.person)
-    const open = (await Promise.all(parts.map((ids) => ctx.db.collection('tasks').balance({ sum: ['priority'], groupBy: ['space'], where: { space: { in: ids }, archived: null, intake: null, state: { in: [...OPEN] } } })))).flat()
-    const openBy = new Map(open.map((r) => [String(r.group.space), r.count]))
-    const active = spaces
-      .map((space) => ({ space, open: openBy.get(space.id) ?? 0 }))
-      .filter((a) => a.open > 0)
-      .sort((a, b) => b.open - a.open)
-      .slice(0, ACTIVE_SPACES)
-    const first = new Date(`${today()}T00:00:00.000Z`).getTime() - (TREND_DAYS - 1) * 86_400_000
-    const days = Array.from({ length: TREND_DAYS }, (_, i) => new Date(first + i * 86_400_000).toISOString().slice(0, 10))
-    const within = (day: string) => ({ gte: `${day}T00:00:00.000Z`, lt: new Date(new Date(`${day}T00:00:00.000Z`).getTime() + 86_400_000).toISOString() })
-    const [tasks, cycles, modules, intake, created, closed] = await Promise.all([
+    const sum = async (collection: 'tasks' | 'cycles' | 'modules' | 'savedViews', where: Where) => (await Promise.all(parts.map((ids) => ctx.db.collection(collection).count({ ...where, space: { in: ids } })))).reduce((a, b) => a + b, 0)
+    const admins = new Set<string>(spaces.flatMap((s) => s.owners))
+    const people = new Set<string>(admins)
+    for (const ids of parts) {
+      for (const m of (await ctx.db.collection('members').list({ where: { space: { in: ids } }, limit: 500 })) as unknown as Member[]) {
+        people.add(m.person)
+        if (m.role === 'admin') admins.add(m.person)
+      }
+    }
+    const rows = (await Promise.all(chunks(every.map((s) => s.id), IN_MAX).map((ids) => ctx.db.collection('tasks').balance({ sum: ['priority'], groupBy: ['space', 'state'], where: { space: { in: ids }, archived: null, intake: null } })))).flat()
+    const tally = new Map(every.map((s) => [s.id, { total: 0, closed: 0 }]))
+    for (const row of rows) {
+      const t = tally.get(String(row.group.space))
+      if (!t) continue
+      t.total += row.count
+      if (row.group.state === 'done' || row.group.state === 'cancelled') t.closed += row.count
+    }
+    const [tasks, cycles, modules, intake, views] = await Promise.all([
       sum('tasks', { archived: null, intake: null }),
       sum('cycles', { archived: null }),
       sum('modules', { archived: null }),
-      sum('tasks', { intake: 'pending' }),
-      Promise.all(days.map((d) => sum('tasks', { intake: null, createdAt: within(d) }))),
-      Promise.all(days.map((d) => sum('tasks', { intake: null, closedAt: within(d) }))),
+      sum('tasks', { intake: { empty: false } }),
+      sum('savedViews', {}),
     ])
-    return { spaces: spaces.length, people: people.size, tasks, cycles, modules, intake, active, trend: { days, created, closed } }
+    return { spaces: spaces.length, people: people.size, admins: admins.size, members: people.size - admins.size, tasks, cycles, modules, intake, views, active: every.map((space) => ({ space, ...tally.get(space.id)! })) }
   },
 )
+
+function addDays(day: string, n: number): string {
+  return new Date(new Date(`${day}T00:00:00.000Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10)
+}
+
+function addMonths(month: string, n: number): string {
+  const d = new Date(`${month}T00:00:00.000Z`)
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)).toISOString().slice(0, 10)
+}
+
+const analyticsTrend = defineAction(
+  app,
+  {
+    description: `Tasks created and resolved over time, for the spaces named (empty: every space the person reads) or one cycle or module. For spaces: per month from the month the first of them was created to this month; resolved counts the tasks created that month that are done now. For a cycle or module: per day from its start to its end (or today), nothing without a start. At most ${TREND_POINTS} points, the latest`,
+    effect: 'read',
+    input: SCOPE_INPUT,
+  },
+  async (input, ctx): Promise<AnalyticsTrend> => {
+    const { spaces, where, cycle, module } = await analyticsScope(ctx, input)
+    const by: 'day' | 'month' = cycle || module ? 'day' : 'month'
+    const now = today()
+    let x: string[] = []
+    if (cycle || module) {
+      const start = cycle ? cycle.start : module!.start
+      const end = (cycle ? cycle.end : module!.target) ?? now
+      if (start) for (let d = start; d <= end && x.length < 10_000; d = addDays(d, 1)) x.push(d)
+    } else if (spaces.length) {
+      const first = spaces.map((s) => s.createdAt ?? `${now}T00:00:00.000Z`).sort()[0]!.slice(0, 7)
+      for (let m = `${first}-01`; m <= `${now.slice(0, 7)}-01`; m = addMonths(m, 1)) x.push(m)
+    }
+    x = x.slice(-TREND_POINTS)
+    const created = x.map(() => 0)
+    const resolved = x.map(() => 0)
+    const parts = chunks(spaces.map((s) => s.id), IN_MAX)
+    for (const batch of chunks(x.map((key, i) => ({ key, i })), 20)) {
+      await Promise.all(
+        batch.map(async ({ key, i }) => {
+          const until = by === 'day' ? addDays(key, 1) : addMonths(key, 1)
+          for (const ids of parts) {
+            for (const row of await ctx.db.collection('tasks').balance({ sum: ['priority'], groupBy: ['state'], where: { ...where, space: { in: ids }, archived: null, intake: null, createdAt: { gte: `${key}T00:00:00.000Z`, lt: `${until}T00:00:00.000Z` } } })) {
+              created[i]! += row.count
+              if (row.group.state === 'done') resolved[i]! += row.count
+            }
+          }
+        }),
+      )
+    }
+    return { by, x, created, resolved }
+  },
+)
+
+type Bucket = { id: string; name: string; color?: string | null; where: Where }
+type Dimension = { field: string | null; list: 'assignees' | 'labels' | 'modules' | null; day: boolean; buckets: Bucket[] | null; fixed: boolean }
+
+const DAY_FIELD: Partial<Record<AnalyticsX, string>> = { due: 'due', start: 'start', created: 'createdAt', closed: 'closedAt' }
+const TASKS_READ = 5000
+const ANALYTICS_POINTS = 400
+
+async function dimension(ctx: Ctx, kind: AnalyticsX, spaces: Space[], scope: Where, cap: number): Promise<Dimension> {
+  const ids = spaces.map((s) => s.id)
+  const inSpaces = async <T,>(collection: 'stages' | 'estimates' | 'cycles' | 'modules', extra: Where = {}) => (await Promise.all(chunks(ids, IN_MAX).map((part) => ctx.db.collection(collection).list({ where: { ...extra, space: { in: part } }, limit: 500 })))).flat() as unknown as T[]
+  const none = (field: string): Bucket => ({ id: NONE, name: '', where: { [field]: { empty: true } } })
+  const scalar = (field: string, buckets: Bucket[] | null, fixed = false): Dimension => ({ field, list: null, day: false, buckets, fixed })
+  if (kind === 'space') return scalar('space', spaces.map((s) => ({ id: s.id, name: s.name, where: { space: s.id } })), true)
+  if (kind === 'state') return scalar('state', CATEGORIES.map((c) => ({ id: c, name: c, where: { state: c } })), true)
+  if (kind === 'priority') return scalar('priority', [4, 3, 2, 1, 0].map((n) => ({ id: String(n), name: PRIORITIES[n]!, where: { priority: n } })), true)
+  if (kind === 'stage') {
+    const order = new Map<string, number>(CATEGORIES.map((c, i) => [c, i]))
+    const stages = (await inSpaces<Stage>('stages')).sort((a, b) => order.get(a.category)! - order.get(b.category)! || a.position - b.position || a.name.localeCompare(b.name))
+    return scalar('stage', stages.map((s) => ({ id: s.id, name: s.name, color: s.color ?? null, where: { stage: s.id } })))
+  }
+  if (kind === 'estimate') {
+    const values = (await inSpaces<Estimate>('estimates')).sort((a, b) => a.position - b.position)
+    return scalar('estimate', [...values.map((e) => ({ id: e.id, name: e.name, where: { estimate: e.id } })), none('estimate')])
+  }
+  if (kind === 'cycle') {
+    const cycles = (await inSpaces<Cycle>('cycles', { archived: null })).sort((a, b) => (a.start ?? '9').localeCompare(b.start ?? '9') || a.name.localeCompare(b.name))
+    return scalar('cycle', [...cycles.map((c) => ({ id: c.id, name: c.name, where: { cycle: c.id } })), none('cycle')])
+  }
+  const day = DAY_FIELD[kind]
+  if (day) return { field: day, list: null, day: true, buckets: null, fixed: false }
+  if (kind === 'module') {
+    const modules = (await inSpaces<Module>('modules', { archived: null })).sort((a, b) => a.name.localeCompare(b.name)).slice(0, cap)
+    return { field: null, list: 'modules', day: false, fixed: false, buckets: [...modules.map((m) => ({ id: m.id, name: m.name, where: { modules: m.id } })), none('modules')] }
+  }
+  const sample = (await Promise.all(chunks(ids, IN_MAX).map((part) => ctx.db.collection('tasks').list({ where: { ...scope, space: { in: part } }, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 500 })))).flat() as unknown as Task[]
+  const list = kind === 'assignee' ? 'assignees' : 'labels'
+  const used = new Map<string, number>()
+  for (const t of sample) for (const id of t[list] ?? []) used.set(id, (used.get(id) ?? 0) + 1)
+  const top = [...used.keys()].sort((a, b) => used.get(b)! - used.get(a)!).slice(0, cap)
+  const names = new Map<string, { name: string; color: string | null }>()
+  if (kind === 'assignee') for (const part of chunks(top, 50)) for (const p of await ctx.people.list({ ids: part, limit: 50 })) names.set(p.id, { name: p.name, color: null })
+  else for (const l of (await ctx.db.collection('labels').list({ limit: 500 })) as unknown as Label[]) names.set(l.id, { name: l.name, color: l.color ?? null })
+  return { field: null, list, day: false, fixed: false, buckets: [...top.filter((id) => names.has(id)).map((id) => ({ id, name: names.get(id)!.name, color: names.get(id)!.color, where: { [list]: id } })), none(list)] }
+}
+
+function bucketKey(d: Dimension, value: unknown): string {
+  if (value === null || value === undefined || value === '') return NONE
+  return d.day ? String(value).slice(0, 10) : String(value)
+}
+
+function taskKeys(d: Dimension, task: Task): string[] {
+  if (d.field) return [bucketKey(d, (task as unknown as Record<string, unknown>)[d.field])]
+  const ids = (d.list ? task[d.list] : null) ?? []
+  if (!ids.length) return [NONE]
+  const known = new Set(d.buckets?.map((b) => b.id))
+  return ids.filter((id) => known.has(id))
+}
 
 const workspaceAnalytics = defineAction(
   app,
   {
-    description: `Counts of tasks across every space the person reads (archived tasks and spaces and intake requests left out): along x by space, state, priority, assignee or label (up to ${GROUPS} groups, the most used assignees and labels), optionally split by state or priority. Only open tasks (backlog, to do, in progress) when open is set; only the spaces named when spaces is set. With metric points it sums the estimate points of the tasks instead of counting them`,
+    description: `Counts of tasks across every space the person reads (archived tasks and spaces and intake requests left out), or the spaces named, or one cycle or module: along x by space, stage (state name), state group, priority, label, assignee, estimate, cycle, module, or the day it was closed, is due, starts or was created, optionally split by another of these. Stages, estimates, cycles and modules are those of the spaces; assignees and labels are the ${GROUPS} most used; days are those that have tasks, at most ${ANALYTICS_POINTS}. By the day created it reads the newest ${TASKS_READ} tasks. Only open tasks (backlog, to do, in progress) when open is set. With metric points it sums the estimate points of the tasks instead of counting them`,
     effect: 'read',
-    input: { x: f.enum(ANALYTICS_X, { required: true }), split: f.enum(ANALYTICS_SPLIT), open: f.boolean(), spaces: f.json({ description: 'Ids of spaces to count, e.g. ["…"]; empty: every space' }), metric: f.enum(['count', 'points'] as const, { description: 'count (the default) or points: the sum of the estimate points' }) },
+    input: { x: f.enum(ANALYTICS_X, { required: true }), split: f.enum(ANALYTICS_SPLIT), open: f.boolean(), metric: f.enum(['count', 'points'] as const, { description: 'count (the default) or points: the sum of the estimate points' }), ...SCOPE_INPUT },
   },
   async (input, ctx): Promise<Analytics> => {
-    const spaces = await analyticsSpaces(ctx, input.spaces)
-    const scope: Where = { archived: null, intake: null, ...(input.open ? { state: { in: [...OPEN] } } : {}) }
+    const { spaces, where } = await analyticsScope(ctx, input)
+    const scope: Where = { archived: null, intake: null, ...where, ...(input.open ? { state: { in: [...OPEN] } } : {}) }
     const parts = chunks(spaces.map((s) => s.id), IN_MAX).map((ids): Where => ({ ...scope, space: { in: ids } }))
-    const count = async (extra: Where) => (await Promise.all(parts.map((w) => ctx.db.collection('tasks').count({ ...w, ...extra })))).reduce((a, b) => a + b, 0)
     const pointed = input.metric === 'points'
     const points = new Map<string, number>()
     if (pointed) for (const part of chunks(spaces.filter((s) => s.estimates === 'points').map((s) => s.id), IN_MAX)) for (const e of (await ctx.db.collection('estimates').list({ where: { space: { in: part } }, limit: 1000 })) as unknown as Estimate[]) points.set(e.id, e.points ?? 0)
-    const rawBalance = async (groupBy: string[], extra: Where) => (await Promise.all(parts.map((w) => ctx.db.collection('tasks').balance({ sum: ['priority'], groupBy, where: { ...w, ...extra } })))).flat()
-    const balance = async (groupBy: string[], extra: Where) => (pointed ? (await rawBalance([...groupBy, 'estimate'], extra)).map((row) => ({ ...row, count: row.count * (points.get(String(row.group.estimate)) ?? 0) })) : rawBalance(groupBy, extra))
-    const measure = async (extra: Where) => (pointed ? (await balance([], extra)).reduce((n, row) => n + row.count, 0) : count(extra))
-    const split = input.split ?? 'none'
-    const splits = split === 'state' ? CATEGORIES.map((c) => ({ id: c, name: c })) : split === 'priority' ? [4, 3, 2, 1, 0].map((n) => ({ id: String(n), name: PRIORITIES[n]! })) : [{ id: NONE, name: '' }]
-    if (!spaces.length) return { x: [], split: splits, values: splits.map(() => []), total: 0 }
-    let xs: Array<{ id: string; name: string; where?: Where }>
-    if (input.x === 'space') xs = spaces.map((s) => ({ id: s.id, name: s.name }))
-    else if (input.x === 'state') xs = CATEGORIES.map((c) => ({ id: c, name: c }))
-    else if (input.x === 'priority') xs = [4, 3, 2, 1, 0].map((n) => ({ id: String(n), name: PRIORITIES[n]! }))
-    else {
-      const sample = (await ctx.db.collection('tasks').list({ where: scope, orderBy: { field: 'updatedAt', direction: 'desc' }, limit: 500 })) as unknown as Task[]
-      const used = new Map<string, number>()
-      for (const t of sample) for (const id of (input.x === 'assignee' ? t.assignees : t.labels) ?? []) used.set(id, (used.get(id) ?? 0) + 1)
-      const ids = [...used.keys()].sort((a, b) => used.get(b)! - used.get(a)!).slice(0, GROUPS)
-      const names = new Map<string, string>()
-      if (input.x === 'assignee') for (let i = 0; i < ids.length; i += 50) for (const p of await ctx.people.list({ ids: ids.slice(i, i + 50), limit: 50 })) names.set(p.id, p.name)
-      else for (const l of (await ctx.db.collection('labels').list({ limit: 500 })) as unknown as Label[]) names.set(l.id, l.name)
-      const field = input.x === 'assignee' ? 'assignees' : 'labels'
-      xs = [...ids.filter((id) => names.has(id)).map((id) => ({ id, name: names.get(id)!, where: { [field]: id } })), { id: NONE, name: '', where: { [field]: { empty: true } } }]
+    const worth = (estimate: unknown, count: number) => (pointed ? count * (points.get(String(estimate)) ?? 0) : count)
+    const balance = async (fields: string[], extra: Where) => (await Promise.all(parts.map((w) => ctx.db.collection('tasks').balance({ sum: ['priority'], groupBy: [...new Set([...fields, ...(pointed ? ['estimate'] : [])])], where: { ...w, ...extra } })))).flat()
+    const splitKind = input.split && input.split !== 'none' && input.split !== input.x ? input.split : null
+    const xd = await dimension(ctx, input.x, spaces, scope, GROUPS)
+    const sd = splitKind ? await dimension(ctx, splitKind, spaces, scope, xd.field === null ? 10 : GROUPS) : null
+    const cells = new Map<string, Map<string, number>>()
+    const seen = new Map<string, number>()
+    const add = (xk: string, sk: string, count: number, estimate: unknown) => {
+      const col = cells.get(xk) ?? new Map<string, number>()
+      col.set(sk, (col.get(sk) ?? 0) + worth(estimate, count))
+      cells.set(xk, col)
+      seen.set(xk, (seen.get(xk) ?? 0) + count)
     }
-    const values = splits.map(() => xs.map(() => 0))
-    const add = (xi: number, splitId: string, count: number) => {
-      const si = split === 'none' ? 0 : splits.findIndex((s) => s.id === splitId)
-      if (xi >= 0 && si >= 0) values[si]![xi]! += count
-    }
-    const by = split === 'none' ? [] : [SCALAR[split]]
-    const axis = input.x
-    if (axis === 'space' || axis === 'state' || axis === 'priority') {
-      const rows = await balance([SCALAR[axis], ...by], {})
-      for (const row of rows) add(xs.findIndex((x) => x.id === String(row.group[SCALAR[axis]])), split === 'none' ? NONE : String(row.group[SCALAR[split as 'state' | 'priority']]), row.count)
-    } else {
-      for (const [xi, x] of xs.entries()) {
-        if (!by.length) add(xi, NONE, await measure(x.where ?? {}))
-        else for (const row of await balance(by, x.where ?? {})) add(xi, String(row.group[SCALAR[split as 'state' | 'priority']]), row.count)
+    let total = 0
+    if (spaces.length && (input.x === 'created' || splitKind === 'created')) {
+      const tasks: Task[] = []
+      for (const w of parts) {
+        for (let offset = 0; tasks.length < TASKS_READ; offset += 500) {
+          const page = (await ctx.db.collection('tasks').list({ where: w, orderBy: { field: 'createdAt', direction: 'desc' }, limit: 500, offset })) as unknown as Task[]
+          tasks.push(...page)
+          if (page.length < 500) break
+        }
       }
+      for (const task of tasks.slice(0, TASKS_READ)) {
+        total += worth(task.estimate, 1)
+        for (const xk of taskKeys(xd, task)) for (const sk of sd ? taskKeys(sd, task) : [NONE]) add(xk, sk, 1, task.estimate)
+      }
+    } else if (spaces.length) {
+      const key = (d: Dimension | null, group: Record<string, unknown>) => (d?.field ? bucketKey(d, group[d.field]) : NONE)
+      const fields = (d: Dimension | null) => (d?.field ? [d.field] : [])
+      const tally = async (groupBy: string[], extra: Where, xk: string | null, sk: string | null) => {
+        for (const row of await balance(groupBy, extra)) add(xk ?? key(xd, row.group), sk ?? key(sd, row.group), row.count, row.group.estimate)
+      }
+      if (xd.field !== null && (!sd || sd.field !== null)) await tally([xd.field, ...fields(sd)], {}, null, null)
+      else if (xd.field !== null) for (const sb of sd!.buckets!) await tally([xd.field], sb.where, null, sb.id)
+      else {
+        for (const xb of xd.buckets!) {
+          if (!sd || sd.field !== null) await tally(fields(sd), xb.where, xb.id, null)
+          else for (const sb of sd.buckets!) await tally([], { ...xb.where, ...sb.where }, xb.id, sb.id)
+        }
+      }
+      total = xd.field !== null && (!sd || sd.field !== null) ? [...cells.values()].reduce((n, c) => n + [...c.values()].reduce((a, b) => a + b, 0), 0) : (await balance([], {})).reduce((n, row) => n + worth(row.group.estimate, row.count), 0)
     }
-    return { x: xs.map(({ id, name }) => ({ id, name })), split: splits, values, total: await measure({}) }
+    const shown = (d: Dimension, keys: Iterable<string>): AnalyticsGroup[] => {
+      const present = new Set(keys)
+      if (d.buckets) {
+        const known = new Set(d.buckets.map((b) => b.id))
+        const listed = d.buckets.filter((b) => d.fixed || present.has(b.id)).map(({ id, name, color }): AnalyticsGroup => ({ id, name, ...(color ? { color } : {}) }))
+        return present.has(NONE) && !known.has(NONE) ? [...listed, { id: NONE, name: '' }] : listed
+      }
+      const days = [...present].filter((k) => k !== NONE).sort()
+      return [...days.map((id) => ({ id, name: id })), ...(present.has(NONE) ? [{ id: NONE, name: '' }] : [])]
+    }
+    const xs = shown(xd, seen.keys()).slice(-ANALYTICS_POINTS)
+    const splits = sd ? shown(sd, [...cells.values()].flatMap((c) => [...c.keys()])) : [{ id: NONE, name: '' }]
+    return { x: xs, split: splits, values: splits.map((sp) => xs.map((x) => cells.get(x.id)?.get(sp.id) ?? 0)), total }
   },
 )
 
@@ -2799,6 +2945,7 @@ export default createWorker(app, {
     listCycles,
     workspaceAnalytics,
     analyticsOverview,
+    analyticsTrend,
     workspaceCycles,
     cycleDetail,
     createModule,

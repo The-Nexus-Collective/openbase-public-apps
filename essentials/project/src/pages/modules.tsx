@@ -529,7 +529,7 @@ export function ModulePage({ params }: { params: Record<string, string> }) {
   const me = useMe(app).user?.id
   const d = data.data
   const locked = !d || !!d.space.archived || !!d.module.archived
-  const scoped = useScoped(d?.space, 'module', id, !locked)
+  const scoped = useScoped(d?.space, 'module', id, !locked, false, d?.module.name)
   const siblings = useCollection(app, 'modules', { where: { space: d?.space.id ?? '', archived: null }, orderBy: { field: 'name', direction: 'asc' }, limit: 100 }).items as unknown as Module[]
   const actions = useModuleActions({ locked: !d || !!d.space.archived, onGone: () => d && navigate(`/spaces/${d.space.id}/modules`) })
   if (!d) {

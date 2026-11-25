@@ -249,7 +249,7 @@ export function SpacePage({ params }: { params: Record<string, string> }) {
       {d.layout === 'calendar' ? <CalendarLayout ctx={ctx} /> : null}
       {d.layout === 'timeline' ? <TimelineLayout ctx={ctx} /> : null}
       <TaskPanel openId={openId} read={open} onClose={() => setOpenId(null)} onOpen={setOpenId} />
-      <AnalyticsDialog open={analytics} query={ctx.query} onClose={() => setAnalytics(false)} />
+      <AnalyticsDialog open={analytics} space={space} onClose={() => setAnalytics(false)} />
       <NewTaskDialog space={space} value={creating} onChange={setCreating} onClose={() => setCreating(null)} />
     </Page>
   )
