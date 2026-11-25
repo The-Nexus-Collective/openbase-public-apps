@@ -1,4 +1,4 @@
-import type { Key } from './i18n'
+import type { Key } from './strings'
 
 export const MIN_MASTER_PASSWORD = 14
 export const MIN_PASSWORD = 10

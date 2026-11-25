@@ -156,6 +156,16 @@ export class Identity {
       throw new VaultCryptoError()
     } finally { wipe(masterKey) }
   }
+  static fromSecret(personId: string, secret: Uint8Array, expectedPublicKey: string): Identity {
+    if (!(secret instanceof Uint8Array) || secret.length !== KEY_BYTES) throw new VaultCryptoError()
+    const identity = new Identity(personId, secret.slice())
+    if (identity.publicKey !== expectedPublicKey) {
+      identity.lock()
+      throw new VaultCryptoError()
+    }
+    return identity
+  }
+  exportSecret(): Uint8Array { return this.#key().slice() }
   #key(): Uint8Array {
     if (!this.#secret) throw new VaultCryptoError('Vault is locked')
     return this.#secret

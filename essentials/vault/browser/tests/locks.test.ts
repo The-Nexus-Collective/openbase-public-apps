@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { IDLE_ALARM, Locks } from '../src/locks'
+import { Store } from '../src/store'
+import { fakeAlarms, memoryArea } from './harness'
+
+async function setup(idleMinutes: 1 | 5 | 60 = 5) {
+  const store = new Store(memoryArea(), memoryArea())
+  await store.saveSettings({ idleMinutes })
+  let locked = 0
+  let locks: Locks | undefined
+  const alarms = fakeAlarms((name) => locks!.alarm(name))
+  locks = new Locks(store, alarms, () => locked++)
+  await store.saveUnlocked('acme', { personId: 'p', publicKey: 'k', secret: 's' })
+  await locks.unlocked()
+  return { store, locks, alarms, locked: () => locked }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-11-25T10:00:00Z'))
+})
+afterEach(() => vi.useRealTimers())
+
+describe('locks', () => {
+  it('locks after the idle limit without activity', async () => {
+    const { store, locked } = await setup(5)
+    await vi.advanceTimersByTimeAsync(5 * 60_000 - 1)
+    expect(Object.keys(await store.unlocked())).toEqual(['acme'])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await store.unlocked()).toEqual({})
+    expect(await store.lockReason()).toBe('idle')
+    expect(locked()).toBe(1)
+  })
+
+  it('moves the deadline on activity', async () => {
+    const { store, locks } = await setup(1)
+    await vi.advanceTimersByTimeAsync(50_000)
+    expect(await locks.touch()).toBe(true)
+    await vi.advanceTimersByTimeAsync(50_000)
+    expect(Object.keys(await store.unlocked())).toEqual(['acme'])
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await store.unlocked()).toEqual({})
+  })
+
+  it('locks on a request after the deadline even when the alarm never ran', async () => {
+    const { store, locks, alarms } = await setup(60)
+    alarms.clear(IDLE_ALARM)
+    vi.setSystemTime(Date.now() + 60 * 60_000)
+    expect(await locks.touch()).toBe(false)
+    expect(await store.unlocked()).toEqual({})
+    expect(await store.lockReason()).toBe('idle')
+  })
+
+  it('locks when the screen locks, and only then', async () => {
+    const { store, locks, alarms } = await setup()
+    await locks.idleState('idle')
+    expect(Object.keys(await store.unlocked())).toEqual(['acme'])
+    await locks.idleState('locked')
+    expect(await store.unlocked()).toEqual({})
+    expect(await store.lockReason()).toBe('screen')
+    expect(alarms.pending()).toEqual([])
+  })
+
+  it('a Lock button press leaves no reason to show', async () => {
+    const { store, locks } = await setup()
+    await locks.lock('manual')
+    expect(await store.unlocked()).toEqual({})
+    expect(await store.lockReason()).toBeNull()
+  })
+
+  it('takes a new idle limit from Settings on the next activity', async () => {
+    const { store, locks } = await setup(60)
+    await store.saveSettings({ idleMinutes: 1 })
+    await locks.touch()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await store.unlocked()).toEqual({})
+  })
+})

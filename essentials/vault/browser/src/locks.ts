@@ -1,0 +1,62 @@
+import type { LockReason, Store } from './store'
+
+export const IDLE_ALARM = 'idle-lock'
+
+export type Alarms = {
+  create(name: string, info: { when: number }): Promise<void> | void
+  clear(name: string): Promise<boolean> | void
+}
+
+export class Locks {
+  constructor(
+    private readonly store: Store,
+    private readonly alarms: Alarms,
+    private readonly onLock: () => void,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  async #arm(): Promise<void> {
+    const { idleMinutes } = await this.store.settings()
+    const deadline = this.now() + idleMinutes * 60_000
+    await this.store.saveDeadline(deadline)
+    await this.alarms.create(IDLE_ALARM, { when: deadline })
+  }
+
+  async unlocked(): Promise<void> {
+    await this.store.saveLockReason(null)
+    await this.#arm()
+  }
+
+  async touch(): Promise<boolean> {
+    if (await this.expired()) return false
+    if (!Object.keys(await this.store.unlocked()).length) return false
+    await this.#arm()
+    return true
+  }
+
+  async expired(): Promise<boolean> {
+    const deadline = await this.store.deadline()
+    if (deadline === null || this.now() < deadline) return false
+    await this.lock('idle')
+    return true
+  }
+
+  async alarm(name: string): Promise<void> {
+    if (name !== IDLE_ALARM) return
+    if (await this.expired()) return
+    const deadline = await this.store.deadline()
+    if (deadline !== null) await this.alarms.create(IDLE_ALARM, { when: deadline })
+  }
+
+  async idleState(state: string): Promise<void> {
+    if (state === 'locked') await this.lock('screen')
+  }
+
+  async lock(reason: LockReason): Promise<void> {
+    const wasUnlocked = Object.keys(await this.store.unlocked()).length > 0
+    await this.store.clearUnlocked()
+    await this.alarms.clear(IDLE_ALARM)
+    if (wasUnlocked) await this.store.saveLockReason(reason === 'manual' ? null : reason)
+    this.onLock()
+  }
+}

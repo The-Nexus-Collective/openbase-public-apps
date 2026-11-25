@@ -1,7 +1,7 @@
 import table from './item-types.json'
 import { EMPTY, type Contents, type Field, type ItemSection } from './item'
 import { cardBrand, cardDigits } from './field-kinds'
-import type { Key, T } from './i18n'
+import type { Key, T } from './strings'
 
 export type TemplateField = { id: string; key?: string; label: string; kind?: string; options?: string[]; concealed?: boolean }
 export type TemplateSection = { name: string; title: string; fields: TemplateField[] }

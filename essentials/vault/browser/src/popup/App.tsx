@@ -1,0 +1,592 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { CLIPBOARD_CHOICES, IDLE_CHOICES, type Settings as SettingsValues } from '../config'
+import type { Blocked, Detail, Entry } from '../keyring'
+import type { Responses, State, WorkspaceState } from '../messages'
+import { duration, translator, type T } from '../strings'
+import { ask, Refused } from './ask'
+
+type Language = ReturnType<typeof translator>['language']
+type Verifiable = Extract<Blocked, { kind: 'verify' }>
+type View = { name: 'home' } | { name: 'item'; id: string } | { name: 'verify'; blocked: Verifiable } | { name: 'settings' }
+type Ctx = { t: T; language: Language; state: State; names: Record<string, string> }
+
+const codeOf = (error: unknown) => (error instanceof Refused ? error.message : 'failed')
+
+function problem(code: string, ctx: Pick<Ctx, 't' | 'names'>): string {
+  const { t, names } = ctx
+  if (code.startsWith('needs_connect:')) {
+    const slug = code.slice('needs_connect:'.length)
+    return t('needsConnect', { workspace: names[slug] ?? slug })
+  }
+  const known: Record<string, Parameters<T>[0]> = {
+    cancelled: 'cancelled',
+    offline: 'offline',
+    app_missing: 'appMissing',
+    no_profile: 'noProfile',
+    inconsistent: 'keyInconsistent',
+  }
+  return t(known[code] ?? 'somethingWrong')
+}
+
+function Banner({ tone, children }: { tone: 'info' | 'danger'; children: ReactNode }) {
+  return (
+    <div className={`banner banner-${tone}`} role={tone === 'danger' ? 'alert' : 'status'}>
+      {children}
+    </div>
+  )
+}
+
+function Header({ title, subtitle, children, onBack, t }: { title: string; subtitle?: string; children?: ReactNode; onBack?: () => void; t: T }) {
+  return (
+    <header className="header">
+      {onBack && (
+        <button type="button" className="button button-ghost" onClick={onBack}>
+          {t('back')}
+        </button>
+      )}
+      <div className="header-title">
+        <h1>{title}</h1>
+        {subtitle && <p className="muted">{subtitle}</p>}
+      </div>
+      <div className="header-actions">{children}</div>
+    </header>
+  )
+}
+
+function Connect({ ctx, onConnected, again }: { ctx: Ctx; onConnected: () => void; again?: boolean }) {
+  const { t } = ctx
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function connect() {
+    setBusy(true)
+    setError('')
+    try {
+      await ask({ type: 'connect' })
+      onConnected()
+    } catch (e) {
+      setError(problem(codeOf(e), ctx))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="card">
+      <h2>{t('connectTitle')}</h2>
+      <p className="muted">{t('connectText')}</p>
+      {error && <Banner tone="danger">{error}</Banner>}
+      <button type="button" className="button button-primary" disabled={busy} onClick={() => void connect()}>
+        {again ? t('connectAgain') : t('connect')}
+      </button>
+    </section>
+  )
+}
+
+function Reconnect({ ctx, workspaces, onConnected }: { ctx: Ctx; workspaces: WorkspaceState[]; onConnected: () => void }) {
+  const [error, setError] = useState('')
+  if (!workspaces.length) return null
+  async function connect() {
+    setError('')
+    try {
+      await ask({ type: 'connect' })
+      onConnected()
+    } catch (e) {
+      setError(problem(codeOf(e), ctx))
+    }
+  }
+  return (
+    <>
+      {workspaces.map((w) => (
+        <Banner key={w.slug} tone="info">
+          <span>{ctx.t('needsConnect', { workspace: w.name })}</span>
+          <button type="button" className="button button-small" onClick={() => void connect()}>
+            {ctx.t('connectAgain')}
+          </button>
+        </Banner>
+      ))}
+      {error && <Banner tone="danger">{error}</Banner>}
+    </>
+  )
+}
+
+function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked: (notice: string) => void; reload: () => void; onSettings: () => void }) {
+  const { t, state, language, names } = ctx
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [wrong, setWrong] = useState(false)
+  const [error, setError] = useState('')
+  const time = duration(state.settings.idleMinutes * 60, language)
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!password || busy) return
+    setBusy(true)
+    setWrong(false)
+    setError('')
+    const entered = password
+    setPassword('')
+    try {
+      const result = await ask({ type: 'unlock', password: entered })
+      if (result.unlocked.length) {
+        onUnlocked(result.wrong.length ? t('notOpened', { workspaces: result.wrong.map((s) => names[s] ?? s).join(', ') }) : '')
+        return
+      }
+      const first = result.problems[0]
+      if (first) setError(problem(first.code, ctx))
+      else setWrong(true)
+    } catch (e) {
+      setError(problem(codeOf(e), ctx))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <Header title={t('vault')} subtitle={t('locked')} t={t}>
+        <button type="button" className="button button-ghost" onClick={onSettings}>
+          {t('settings')}
+        </button>
+      </Header>
+      <Reconnect ctx={ctx} workspaces={state.workspaces.filter((w) => w.status === 'needs_connect')} onConnected={reload} />
+      <section className="card">
+        {state.lockReason === 'idle' && <Banner tone="info">{t('lockedIdleAfter', { time })}</Banner>}
+        {state.lockReason === 'screen' && <Banner tone="info">{t('lockedScreen')}</Banner>}
+        {error && <Banner tone="danger">{error}</Banner>}
+        <h2>{t('unlockVault')}</h2>
+        <form onSubmit={(e) => void submit(e)} className="stack">
+          <label className="field">
+            <span>{t('masterPassword')}</span>
+            <input
+              type="password"
+              name="master-password"
+              autoComplete="current-password"
+              autoFocus
+              value={password}
+              onChange={(e) => {
+                setWrong(false)
+                setPassword(e.target.value)
+              }}
+              aria-invalid={wrong}
+            />
+            {wrong && <span className="field-error">{t('wrongPassword')}</span>}
+          </label>
+          <button type="submit" className="button button-primary" disabled={busy || !password}>
+            {t('unlock')}
+          </button>
+        </form>
+        <p className="muted small">{t('unlockHint', { time })}</p>
+      </section>
+    </>
+  )
+}
+
+function Row({ entry, ctx, onOpen }: { entry: Entry; ctx: Ctx; onOpen: () => void }) {
+  return (
+    <li>
+      <button type="button" className="row" onClick={onOpen}>
+        <span className="row-title">{entry.title || ctx.t('untitled')}</span>
+        <span className="row-subtitle muted">{entry.subtitle || (entry.kind === 'login' ? ctx.t('login') : ctx.t('secureNote'))}</span>
+      </button>
+    </li>
+  )
+}
+
+function Home({ ctx, notice, onOpen, onVerify, onSettings, onLock }: { ctx: Ctx; notice: string; onOpen: (id: string) => void; onVerify: (b: Verifiable) => void; onSettings: () => void; onLock: () => void }) {
+  const { t, language } = ctx
+  const [data, setData] = useState<Responses['list'] | null>(null)
+  const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
+  useEffect(() => {
+    ask({ type: 'list' }).then(setData, (e: unknown) => {
+      if (codeOf(e) === 'locked') onLock()
+      else setError(problem(codeOf(e), ctx))
+    })
+  }, [])
+  const q = query.trim().toLocaleLowerCase(language)
+  const sorted = [...(data?.entries ?? [])].sort((a, b) => a.title.localeCompare(b.title, language))
+  const found = q ? sorted.filter((e) => [e.title, e.subtitle, e.vaultName].some((s) => s.toLocaleLowerCase(language).includes(q))) : sorted
+  const suggested = q ? [] : sorted.filter((e) => e.suggested)
+  return (
+    <>
+      <Header title={t('vault')} t={t}>
+        <button type="button" className="button button-ghost" onClick={onSettings}>
+          {t('settings')}
+        </button>
+        <button type="button" className="button" onClick={onLock}>
+          {t('lock')}
+        </button>
+      </Header>
+      {notice && <Banner tone="info">{notice}</Banner>}
+      {error && <Banner tone="danger">{error}</Banner>}
+      {data?.problems.map((p) => (
+        <Banner key={p.workspace} tone="danger">
+          {problem(p.code, ctx)}
+        </Banner>
+      ))}
+      <input className="search" type="search" placeholder={t('searchAll')} aria-label={t('searchAll')} value={query} autoFocus onChange={(e) => setQuery(e.target.value)} />
+      {!data && !error && <p className="muted">{t('loading')}</p>}
+      {data && (
+        <>
+          {suggested.length > 0 && (
+            <section>
+              <h2 className="section-title">{t('forSite', { site: data.site ?? '' })}</h2>
+              <ul className="list">
+                {suggested.map((e) => (
+                  <Row key={e.id} entry={e} ctx={ctx} onOpen={() => onOpen(e.id)} />
+                ))}
+              </ul>
+            </section>
+          )}
+          <section>
+            {!q && <h2 className="section-title">{t('allItems')}</h2>}
+            {found.length ? (
+              <ul className="list">
+                {found.map((e) => (
+                  <Row key={e.id} entry={e} ctx={ctx} onOpen={() => onOpen(e.id)} />
+                ))}
+              </ul>
+            ) : (
+              <p className="muted empty">{q ? t('noResults', { query }) : t('noItems')}</p>
+            )}
+          </section>
+          {data.blocked.length > 0 && (
+            <ul className="list">
+              {data.blocked.map((b) => {
+                const owner = b.ownerName || t('someone')
+                return (
+                  <li key={`${b.workspace}/${b.vault}`}>
+                    {b.kind === 'verify' ? (
+                      <button type="button" className="row" onClick={() => onVerify(b)}>
+                        <span className="row-title">{t('checkToOpen', { owner })}</span>
+                      </button>
+                    ) : (
+                      <p className="row muted">{b.kind === 'changed' ? t('keyChangedFrom', { owner }) : t('vaultFailed', { owner })}</p>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+function Line({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="line">
+      <div className="line-text">
+        <span className="muted small">{label}</span>
+        <span className="line-value">{value}</span>
+      </div>
+      <div className="line-actions">{children}</div>
+    </div>
+  )
+}
+
+function Item({ ctx, id, onBack, onLock }: { ctx: Ctx; id: string; onBack: () => void; onLock: () => void }) {
+  const { t, language } = ctx
+  const [detail, setDetail] = useState<Detail | null>(null)
+  const [revealed, setRevealed] = useState<string[]>([])
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const failed = useCallback(
+    (e: unknown) => {
+      if (codeOf(e) === 'locked') onLock()
+      else setError(problem(codeOf(e), ctx))
+    },
+    [onLock],
+  )
+  const back = useRef(onBack)
+  back.current = onBack
+  const load = useCallback(() => ask({ type: 'detail', id, reveal: revealed }).then((found) => (found ? setDetail(found) : back.current()), failed), [id, revealed, failed])
+  useEffect(() => {
+    void load()
+  }, [load])
+  useEffect(() => {
+    if (!detail?.totp) return
+    const timer = setTimeout(() => void load(), detail.totp.remaining * 1000)
+    return () => clearTimeout(timer)
+  }, [detail?.totp?.code, load])
+  const toggle = (key: string) => setRevealed((r) => (r.includes(key) ? r.filter((k) => k !== key) : [...r, key]))
+  async function copy(field: string) {
+    setNotice('')
+    try {
+      const { seconds } = await ask({ type: 'copy', id, field })
+      setNotice(seconds ? t('copied', { time: duration(seconds, language) }) : t('copiedOnly'))
+    } catch (e) {
+      failed(e)
+    }
+  }
+  async function fill() {
+    setNotice('')
+    try {
+      const { filled } = await ask({ type: 'fill', id })
+      if (filled) window.close()
+      setNotice(filled ? t('filled') : t('fillNothing'))
+    } catch (e) {
+      failed(e)
+    }
+  }
+  if (!detail) {
+    return (
+      <>
+        <Header title={t('vault')} onBack={onBack} t={t} />
+        {error ? <Banner tone="danger">{error}</Banner> : <p className="muted">{t('loading')}</p>}
+      </>
+    )
+  }
+  const copyButton = (field: string, label: string = t('copy')) => (
+    <button type="button" className="button button-small" onClick={() => void copy(field)}>
+      {label}
+    </button>
+  )
+  return (
+    <>
+      <Header title={detail.title || t('untitled')} subtitle={t('inVault', { vault: detail.vaultName, workspace: detail.workspaceName })} onBack={onBack} t={t}>
+        {detail.kind === 'login' && (
+          <button type="button" className="button button-primary" onClick={() => void fill()}>
+            {t('fill')}
+          </button>
+        )}
+      </Header>
+      {notice && <Banner tone="info">{notice}</Banner>}
+      {error && <Banner tone="danger">{error}</Banner>}
+      <section className="card lines">
+        {detail.username && <Line label={t('username')} value={detail.username}>{copyButton('username')}</Line>}
+        {detail.fields.map((field) => {
+          const shown = field.value !== null
+          return (
+            <Line key={field.key} label={field.key === 'password' ? t('password') : field.label} value={shown ? <span className="secret">{field.value}</span> : '••••••••'}>
+              {field.concealed && (
+                <button type="button" className="button button-small button-ghost" onClick={() => toggle(field.key)}>
+                  {shown ? t('hide') : t('show')}
+                </button>
+              )}
+              {copyButton(field.key)}
+            </Line>
+          )
+        })}
+        {detail.totp && (
+          <Line label={t('oneTimeCode')} value={<span className="secret">{`${detail.totp.code.slice(0, 3)} ${detail.totp.code.slice(3)} · ${detail.totp.remaining}s`}</span>}>
+            {copyButton('totp')}
+          </Line>
+        )}
+        {detail.websites.map((url, i) => (
+          <Line key={`w${i}`} label={t('website')} value={url} />
+        ))}
+        {detail.notes && <Line label={t('notes')} value={<span className="notes">{detail.notes}</span>} />}
+      </section>
+    </>
+  )
+}
+
+function Verify({ ctx, blocked, onDone, onBack }: { ctx: Ctx; blocked: Verifiable; onDone: () => void; onBack: () => void }) {
+  const { t } = ctx
+  const [matches, setMatches] = useState(false)
+  const [error, setError] = useState('')
+  const owner = blocked.ownerName || t('someone')
+  async function open() {
+    try {
+      await ask({ type: 'trust', workspace: blocked.workspace, vault: blocked.vault })
+      onDone()
+    } catch (e) {
+      setError(problem(codeOf(e), ctx))
+    }
+  }
+  return (
+    <>
+      <Header title={t('checkOwner', { owner })} onBack={onBack} t={t} />
+      <section className="card stack">
+        {error && <Banner tone="danger">{error}</Banner>}
+        <p className="muted">{t('fingerprintAsk', { who: owner })}</p>
+        <p className="fingerprint">{blocked.fingerprint.match(/.{1,4}/g)?.join(' ')}</p>
+        <label className="check">
+          <input type="checkbox" checked={matches} onChange={(e) => setMatches(e.target.checked)} />
+          <span>{t('fingerprintMatches', { who: owner })}</span>
+        </label>
+        <div className="actions">
+          <button type="button" className="button" onClick={onBack}>
+            {t('notNow')}
+          </button>
+          <button type="button" className="button button-primary" disabled={!matches} onClick={() => void open()}>
+            {t('openVault')}
+          </button>
+        </div>
+      </section>
+    </>
+  )
+}
+
+function SettingsView({ ctx, onBack, reload, notify }: { ctx: Ctx; onBack: () => void; reload: () => void; notify: (text: string) => void }) {
+  const { t, state, language } = ctx
+  const [confirming, setConfirming] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  async function change(values: Partial<SettingsValues>) {
+    await ask({ type: 'settings', ...values }).then(reload, (e: unknown) => setError(problem(codeOf(e), ctx)))
+  }
+  async function disconnect(workspace: WorkspaceState) {
+    setConfirming(null)
+    notify('')
+    try {
+      const { revoked } = await ask({ type: 'disconnect', workspace: workspace.slug })
+      if (!revoked) notify(t('disconnectedHere', { workspace: workspace.name }))
+      reload()
+    } catch (e) {
+      setError(problem(codeOf(e), ctx))
+    }
+  }
+  async function connect() {
+    setError('')
+    await ask({ type: 'connect' }).then(reload, (e: unknown) => setError(problem(codeOf(e), ctx)))
+  }
+  const status = (w: WorkspaceState) => (w.status === 'unlocked' ? t('statusUnlocked') : w.status === 'locked' ? t('statusLocked') : t('statusConnect'))
+  return (
+    <>
+      <Header title={t('settings')} onBack={onBack} t={t} />
+      {error && <Banner tone="danger">{error}</Banner>}
+      <section className="card stack">
+        <label className="field">
+          <span>{t('lockAfter')}</span>
+          <select value={state.settings.idleMinutes} onChange={(e) => void change({ idleMinutes: Number(e.target.value) as SettingsValues['idleMinutes'] })}>
+            {IDLE_CHOICES.map((n) => (
+              <option key={n} value={n}>
+                {duration(n * 60, language)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>{t('clearClipboard')}</span>
+          <select value={state.settings.clipboardSeconds} onChange={(e) => void change({ clipboardSeconds: Number(e.target.value) as SettingsValues['clipboardSeconds'] })}>
+            {CLIPBOARD_CHOICES.map((n) => (
+              <option key={n} value={n}>
+                {n ? duration(n, language) : t('never')}
+              </option>
+            ))}
+          </select>
+        </label>
+      </section>
+      <section className="card stack">
+        <h2>{t('connectedWorkspaces')}</h2>
+        <ul className="list">
+          {state.workspaces.map((w) => (
+            <li key={w.slug} className="line">
+              <div className="line-text">
+                <span>{w.name}</span>
+                <span className="muted small">{status(w)}</span>
+              </div>
+              <div className="line-actions">
+                {w.status === 'needs_connect' && (
+                  <button type="button" className="button button-small" onClick={() => void connect()}>
+                    {t('connectAgain')}
+                  </button>
+                )}
+                <button type="button" className="button button-small button-danger" onClick={() => setConfirming(w.slug)}>
+                  {t('disconnect')}
+                </button>
+              </div>
+              {confirming === w.slug && (
+                <div className="confirm" role="alertdialog">
+                  <p>{t('disconnectAsk', { workspace: w.name })}</p>
+                  <div className="actions">
+                    <button type="button" className="button" onClick={() => setConfirming(null)}>
+                      {t('cancel')}
+                    </button>
+                    <button type="button" className="button button-danger" onClick={() => void disconnect(w)}>
+                      {t('disconnect')}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <button type="button" className="button" onClick={() => void connect()}>
+          {t('connectAnother')}
+        </button>
+      </section>
+    </>
+  )
+}
+
+export function App() {
+  const [state, setState] = useState<State | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [view, setView] = useState<View>({ name: 'home' })
+  const [notice, setNotice] = useState('')
+  const reload = useCallback(() => {
+    ask({ type: 'state' }).then(setState, () => setFailed(true))
+  }, [])
+  useEffect(reload, [reload])
+  const lock = useCallback(() => {
+    setView({ name: 'home' })
+    setNotice('')
+    ask({ type: 'lock' }).then(reload, reload)
+  }, [reload])
+  if (!state) {
+    const { t } = translator(chrome.i18n.getUILanguage())
+    return <main className="popup">{failed ? <Banner tone="danger">{t('somethingWrong')}</Banner> : <p className="muted">{t('loading')}</p>}</main>
+  }
+  const { t, language } = translator(state.language)
+  document.documentElement.lang = language
+  const ctx: Ctx = { t, language, state, names: Object.fromEntries(state.workspaces.map((w) => [w.slug, w.name])) }
+  const unlocked = state.workspaces.some((w) => w.status === 'unlocked')
+  const lockable = state.workspaces.some((w) => w.status === 'locked')
+  let body: ReactNode
+  if (!state.workspaces.length) {
+    body = (
+      <>
+        <Header title={t('vault')} t={t} />
+        {notice && <Banner tone="info">{notice}</Banner>}
+        <Connect ctx={ctx} onConnected={reload} />
+      </>
+    )
+  } else if (view.name === 'settings') {
+    body = (
+      <>
+        {notice && <Banner tone="info">{notice}</Banner>}
+        <SettingsView ctx={ctx} onBack={() => setView({ name: 'home' })} reload={reload} notify={setNotice} />
+      </>
+    )
+  } else if (!unlocked && !lockable) {
+    body = (
+      <>
+        <Header title={t('vault')} t={t}>
+          <button type="button" className="button button-ghost" onClick={() => setView({ name: 'settings' })}>
+            {t('settings')}
+          </button>
+        </Header>
+        <Reconnect ctx={ctx} workspaces={state.workspaces} onConnected={reload} />
+      </>
+    )
+  } else if (!unlocked) {
+    body = (
+      <Unlock
+        ctx={ctx}
+        reload={reload}
+        onSettings={() => setView({ name: 'settings' })}
+        onUnlocked={(message) => {
+          setNotice(message)
+          setView({ name: 'home' })
+          reload()
+        }}
+      />
+    )
+  } else if (view.name === 'item') {
+    body = <Item ctx={ctx} id={view.id} onBack={() => setView({ name: 'home' })} onLock={lock} />
+  } else if (view.name === 'verify') {
+    body = <Verify ctx={ctx} blocked={view.blocked} onBack={() => setView({ name: 'home' })} onDone={() => setView({ name: 'home' })} />
+  } else {
+    body = (
+      <Home
+        ctx={ctx}
+        notice={notice}
+        onOpen={(id) => setView({ name: 'item', id })}
+        onVerify={(blocked) => setView({ name: 'verify', blocked })}
+        onSettings={() => setView({ name: 'settings' })}
+        onLock={lock}
+      />
+    )
+  }
+  return <main className="popup">{body}</main>
+}

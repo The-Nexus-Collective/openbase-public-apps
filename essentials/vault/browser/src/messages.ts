@@ -1,0 +1,52 @@
+import { z } from 'zod'
+import { CLIPBOARD_CHOICES, IDLE_CHOICES, type Settings } from './config'
+import type { Blocked, Detail, Entry, WorkspaceProblem } from './keyring'
+import { oneOf, profileSchema, type LockReason } from './store'
+
+const id = z.string().min(1).max(400)
+const slug = z.string().min(1).max(200)
+
+export const request = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('state') }),
+  z.object({ type: z.literal('connect') }),
+  z.object({ type: z.literal('unlock'), password: z.string().min(1).max(1024) }),
+  z.object({ type: z.literal('list') }),
+  z.object({ type: z.literal('detail'), id, reveal: z.array(z.string().max(40)).max(50) }),
+  z.object({ type: z.literal('copy'), id, field: z.string().min(1).max(40) }),
+  z.object({ type: z.literal('fill'), id }),
+  z.object({ type: z.literal('trust'), workspace: slug, vault: id }),
+  z.object({ type: z.literal('lock') }),
+  z.object({
+    type: z.literal('settings'),
+    idleMinutes: oneOf(IDLE_CHOICES).optional(),
+    clipboardSeconds: oneOf(CLIPBOARD_CHOICES).optional(),
+  }),
+  z.object({ type: z.literal('disconnect'), workspace: slug }),
+])
+export type Request = z.infer<typeof request>
+
+export type WorkspaceState = { slug: string; name: string; status: 'locked' | 'unlocked' | 'needs_connect' }
+export type State = { workspaces: WorkspaceState[]; lockReason: LockReason | null; settings: Settings; language: string }
+
+export type Responses = {
+  state: State
+  connect: { workspace: string }
+  unlock: { unlocked: string[]; wrong: string[]; problems: WorkspaceProblem[] }
+  list: { entries: Entry[]; blocked: Blocked[]; problems: WorkspaceProblem[]; site: string | null }
+  detail: Detail | null
+  copy: { seconds: number }
+  fill: { filled: number }
+  trust: null
+  lock: null
+  settings: Settings
+  disconnect: { revoked: boolean }
+}
+
+export type Answer<T> = { ok: true; value: T } | { ok: false; error: string }
+
+export const offscreenRequest = z.discriminatedUnion('type', [
+  z.object({ target: z.literal('offscreen'), type: z.literal('derive'), profile: profileSchema, personId: z.string(), password: z.string() }),
+  z.object({ target: z.literal('offscreen'), type: z.literal('clipboard'), text: z.string().max(10_000) }),
+  z.object({ target: z.literal('offscreen'), type: z.literal('clear'), digest: z.string().min(1).max(100) }),
+])
+export type OffscreenRequest = z.infer<typeof offscreenRequest>

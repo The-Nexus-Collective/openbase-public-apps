@@ -1,0 +1,120 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { publicKeyFingerprint, type LockedProfile } from '../../src/crypto/vault'
+import { Keyring } from '../src/keyring'
+import { derive } from '../src/offscreen'
+import { MEMBER, OWNER, WORKSPACE } from '../fixtures/platform'
+import { harness, inProcess } from './harness'
+
+type ProfileVector = { personId: string; password: string; privateKey: string; publicKey: string; profile: LockedProfile }
+const profiles = (JSON.parse(readFileSync(new URL('../../desktop/vectors/profile.json', import.meta.url), 'utf8')) as { profiles: ProfileVector[] }).profiles
+
+async function unlocked() {
+  const h = await harness({ siteUrl: 'https://login.example.com/sign-in' })
+  await h.connections.connect()
+  expect(await h.keyring.unlock(OWNER.password, inProcess)).toEqual({ unlocked: [WORKSPACE.slug], wrong: [], problems: [] })
+  return h
+}
+
+describe('master password unlock in the offscreen document', () => {
+  it.each(profiles.map((p) => [p.personId, p] as const))('opens the %s profile vector to its private key', async (_, vector) => {
+    const answer = await derive({ target: 'offscreen', type: 'derive', profile: vector.profile, personId: vector.personId, password: vector.password })
+    expect(answer.secret).toBe(vector.privateKey)
+  })
+
+  it('answers no secret for a wrong password or another person', async () => {
+    const vector = profiles[0]!
+    expect((await derive({ target: 'offscreen', type: 'derive', profile: vector.profile, personId: vector.personId, password: 'not the password' })).secret).toBeNull()
+    expect((await derive({ target: 'offscreen', type: 'derive', profile: vector.profile, personId: 'someone-else', password: vector.password })).secret).toBeNull()
+  })
+})
+
+describe('unlocking connected workspaces', () => {
+  it('keeps the unlocked identity in session storage and the profile in the workspace trust', async () => {
+    const h = await unlocked()
+    expect(h.session.data.get('unlocked')).toEqual({ [WORKSPACE.slug]: { personId: OWNER.personId, publicKey: OWNER.publicKey, secret: expect.any(String) } })
+    expect((await h.store.workspace(WORKSPACE.slug))?.trust.profile).toEqual(OWNER.profile)
+    expect(JSON.stringify([...h.local.data.values()])).not.toContain((h.session.data.get('unlocked') as Record<string, { secret: string }>)[WORKSPACE.slug]!.secret)
+  })
+
+  it('names the workspaces a wrong master password did not open', async () => {
+    const h = await harness()
+    await h.connections.connect()
+    expect(await h.keyring.unlock('wrong master password', inProcess)).toEqual({ unlocked: [], wrong: [WORKSPACE.slug], problems: [] })
+    expect(h.session.data.get('unlocked')).toBeUndefined()
+  })
+
+  it('refuses a served profile that differs from the one this browser trusts', async () => {
+    const h = await harness()
+    await h.connections.connect()
+    await h.store.updateWorkspace(WORKSPACE.slug, (w) => ({ ...w, trust: { ...w.trust, profile: { ...OWNER.profile, salt: 'AAAAAAAAAAAAAAAAAAAAAA' } } }))
+    expect(await h.keyring.unlock(OWNER.password, inProcess)).toEqual({ unlocked: [], wrong: [], problems: [{ workspace: WORKSPACE.slug, code: 'inconsistent' }] })
+  })
+})
+
+describe('listing items', () => {
+  it('lists the items of the person’s own vaults and suggests the ones for the page', async () => {
+    const h = await unlocked()
+    const list = await h.keyring.list('https://www.example.com/account')
+    expect(list.problems).toEqual([])
+    expect(list.entries.map((e) => [e.title, e.vaultName, e.suggested])).toEqual([
+      ['Example login', 'Personal', true],
+      ['Door code', 'Personal', false],
+      ['Bank', 'Personal', false],
+    ])
+    expect(JSON.stringify(list)).not.toContain('correct horse battery')
+  })
+
+  it('keeps a vault shared by someone else closed until their fingerprint is checked, then opens it', async () => {
+    const h = await unlocked()
+    const first = await h.keyring.list(null)
+    expect(first.blocked).toEqual([
+      { workspace: WORKSPACE.slug, vault: h.platform.vaults[1]!.id, owner: MEMBER.personId, ownerName: 'Marta', kind: 'verify', fingerprint: await publicKeyFingerprint(MEMBER.publicKey) },
+    ])
+    await h.keyring.trustOwner(WORKSPACE.slug, h.platform.vaults[1]!.id)
+    expect((await h.store.workspace(WORKSPACE.slug))?.trust.pins).toEqual({ [MEMBER.personId]: MEMBER.publicKey })
+    const second = await h.keyring.list(null)
+    expect(second.blocked).toEqual([])
+    expect(second.entries.map((e) => e.title)).toContain('Team wifi')
+  })
+
+  it('remembers the highest key version of each vault and refuses an older one', async () => {
+    const h = await unlocked()
+    await h.keyring.list(null)
+    const personal = h.platform.vaults[0]!
+    expect((await h.store.workspace(WORKSPACE.slug))?.trust.versions).toEqual({ [personal.keyId]: 1 })
+    await h.store.updateWorkspace(WORKSPACE.slug, (w) => ({ ...w, trust: { ...w.trust, versions: { [personal.keyId]: 2 } } }))
+    const list = await h.keyring.list(null)
+    expect(list.blocked).toContainEqual(expect.objectContaining({ vault: personal.id, kind: 'error', code: 'inconsistent' }))
+    expect(list.entries).toEqual([])
+  })
+
+  it('shows one item, its password only when revealed, and its one-time code', async () => {
+    const h = await unlocked()
+    const { entries } = await h.keyring.list(null)
+    const id = entries.find((e) => e.title === 'Example login')!.id
+    h.clock.now = 59_000
+    const detail = await h.keyring.detail(id, [])
+    expect(detail).toMatchObject({ title: 'Example login', username: 'ana@example.com', hasPassword: true, vaultName: 'Personal', workspaceName: 'Acme', websites: ['https://login.example.com/sign-in'] })
+    expect(detail?.fields).toEqual([{ key: 'password', label: '', value: null, concealed: true }])
+    expect(detail?.totp).toEqual({ code: '996554', remaining: 1 })
+    expect((await h.keyring.detail(id, ['password']))?.fields[0]?.value).toBe('correct horse battery')
+    expect(await h.keyring.secret(id, 'password')).toBe('correct horse battery')
+    expect(await h.keyring.secret(id, 'totp')).toBe('996554')
+  })
+
+  it('opens the vaults again after the service worker restarts, from session storage alone', async () => {
+    const h = await unlocked()
+    const restarted = new Keyring(h.store, h.connections)
+    const list = await restarted.list(null)
+    expect(list.entries.map((e) => e.title)).toContain('Example login')
+  })
+
+  it('holds nothing after a lock', async () => {
+    const h = await unlocked()
+    await h.keyring.list(null)
+    h.keyring.lock()
+    await h.store.clearUnlocked()
+    expect((await h.keyring.list(null)).entries).toEqual([])
+  })
+})

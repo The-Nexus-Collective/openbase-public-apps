@@ -1,0 +1,5 @@
+{
+  "name": { "message": "Vault dla Chrome" },
+  "shortName": { "message": "Vault" },
+  "description": { "message": "Wypełniaj i kopiuj loginy z Vault w OpenBase.one. Elementy są odszyfrowywane tylko w Twojej przeglądarce." }
+}

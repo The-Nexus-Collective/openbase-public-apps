@@ -1,0 +1,5 @@
+{
+  "name": { "message": "Vault for Chrome" },
+  "shortName": { "message": "Vault" },
+  "description": { "message": "Fill and copy logins from your OpenBase.one Vault. Items are decrypted only in your browser." }
+}

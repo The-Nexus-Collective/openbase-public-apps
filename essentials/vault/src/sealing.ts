@@ -1,4 +1,3 @@
-import { NAV_AVATAR_COLORS, type NavAvatarColor } from '@openbase/app-sdk/ui'
 import type { Ciphertext, Identity, ItemContext, KeyGrant, VaultKey } from './crypto/vault'
 import { MAX_ITEM_TEXT } from './item'
 
@@ -12,9 +11,9 @@ export function encrypt(key: VaultKey, value: unknown, context: ItemContext): st
   } finally { plain.fill(0) }
 }
 
-export const VAULT_COLORS = NAV_AVATAR_COLORS
+export const VAULT_COLORS = ['gray', 'red', 'orange', 'amber', 'green', 'teal', 'blue', 'indigo', 'violet', 'pink'] as const
 export const VAULT_ICONS = ['lock', 'briefcase', 'building', 'code', 'globe', 'home', 'mail', 'monitor', 'plane', 'star', 'chart', 'folder', 'gift', 'ship', 'map'] as const
-export type VaultAvatar = { color: NavAvatarColor; icon: (typeof VAULT_ICONS)[number] }
+export type VaultAvatar = { color: (typeof VAULT_COLORS)[number]; icon: (typeof VAULT_ICONS)[number] }
 export type VaultLabel = { name: string; avatar: VaultAvatar }
 
 const isAvatar = (v: unknown): v is VaultAvatar => {
