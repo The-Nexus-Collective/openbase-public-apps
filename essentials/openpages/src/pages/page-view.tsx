@@ -8,6 +8,7 @@ import {
   Breadcrumbs,
   Button,
   Canvas,
+  CanvasView,
   Checkbox,
   Conversation,
   Dialog,
@@ -39,6 +40,7 @@ import {
   useShellContext,
   type MenuEntry,
   type TreeNode,
+  type CanvasViewPlace,
 } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { CommentsResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
@@ -53,7 +55,7 @@ import { PublishSection } from './publish-section'
 import { AiDialog, type AiAsk, type AiRange } from './ai-dialog'
 import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
 import { PageAnalytics } from './page-analytics'
-import { DatabaseView, RowProperties, type DatabaseTabs } from './database-view'
+import { DatabaseView, InlineDatabase as LiveDatabase, RowProperties, type DatabaseTabs } from './database-view'
 import { PageReader } from './page-reader'
 import { fileName, pack, printable, type ExportFormat } from '../exporting'
 import { renderDiagram } from '../canvas/mermaid'
@@ -110,6 +112,11 @@ export function moveTargets(nodes: TreeResult['nodes'], from: string, t: Strings
   return top.filter((n) => n.kind === 'space').map(node)
 }
 
+function placedDatabase(data: unknown): string | null {
+  const database = (data as { database?: unknown } | null)?.database
+  return typeof database === 'string' && database ? database : null
+}
+
 function MemberPageView({ params }: { params: Record<string, string> }) {
   const t = useStrings()
   const date = useDate()
@@ -159,6 +166,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [failed, setFailed] = useState<string[]>([])
   const [dbView, setDbView] = useState<{ page: string; view: string | null }>({ page: id, view: null })
   const [tabs, setTabs] = useState<DatabaseTabs | null>(null)
+  const [viewsHere, setViewsHere] = useState<{ page: string; views: CanvasViewPlace[] }>({ page: id, views: [] })
   const openView = dbView.page === id ? dbView.view : null
   const followPage = useAction(app, 'follow')
   const [anchor, setAnchor] = useState<Anchor | null>(null)
@@ -967,7 +975,19 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           saveTo={{ collection: 'assets', field: 'file' }}
           onMessage={onEditor}
           onOpened={(opened) => setWritable(opened.writable)}
-        />
+          onViews={(views) => setViewsHere({ page: page.id, views })}
+        >
+          {viewsHere.page === page.id
+            ? viewsHere.views.map((v) => {
+                const database = placedDatabase(v.data)
+                return database ? (
+                  <CanvasView key={v.name} name={v.name}>
+                    <LiveDatabase database={database} run={run} />
+                  </CanvasView>
+                ) : null
+              })
+            : null}
+        </Canvas>
       ) : space ? (
         <Section>{children ?? <EmptyState icon="document" title={t.noInside} />}</Section>
       ) : reading ? (

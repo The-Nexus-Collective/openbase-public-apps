@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createElement, useState } from 'react'
+import { act, createElement, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 
 const h = vi.hoisted(() => ({
@@ -109,8 +109,23 @@ vi.mock('@openbase/app-sdk/ui', async () => {
       React.useEffect(() => {
         if (props.document) props.onOpened?.({ file: props.document.file, app: { slug: 'openpages', name: 'OpenPages' }, writable: h.writable })
       }, [props.document?.file.id])
-      return props.document ? e('div', { 'data-canvas': props.document.file.id }) : e('div', { 'data-reader': props.props.content.id, 'data-files': props.files.map((f: any) => f.id).join() })
+      return props.document ? e('div', { 'data-canvas': props.document.file.id }, props.children) : e('div', { 'data-reader': props.props.content.id, 'data-files': props.files.map((f: any) => f.id).join() })
     },
+    CanvasView: ({ name, children }: any) => e('div', { 'data-view': name }, children),
+    Board: () => null,
+    Calendar: () => null,
+    Card: box('card'),
+    Filter: () => null,
+    FilterBar: box('filter-bar'),
+    Grid: box('grid'),
+    Image: () => null,
+    Properties: box('properties'),
+    Property: () => null,
+    Switch: () => null,
+    Table: ({ rows }: any) => e('div', { 'data-table': rows.length }),
+    Tabs: ({ tabs, value, onChange }: any) => e('div', { 'data-tabs': value }, ...tabs.map((t: any) => e('button', { key: t.value, onClick: () => onChange(t.value) }, t.label))),
+    Timeline: () => null,
+    UploadButton: () => null,
     Dialog: ({ open, children, actions }: any) => (open ? e('div', { 'data-el': 'dialog' }, children, actions) : null),
     Disclosure: box('disclosure'),
     Popover: box('popover'),
@@ -148,7 +163,7 @@ vi.mock('@openbase/app-sdk/ui', async () => {
   }
 })
 
-vi.mock('../openbase.app', () => ({ default: {} }))
+vi.mock('../openbase.app', async (original) => ({ ...(await original<Record<string, unknown>>()), default: {} }))
 
 const file = (id: string) => ({ id, name: 'Page.json', size: 10, contentType: 'application/json' })
 type Stored = { id: string; title: string; status: 'active' | 'archived'; content: ReturnType<typeof file> | null; write: boolean }
@@ -411,6 +426,45 @@ describe('the page screen with the editor', () => {
     await pressText(el, 'History')
     await until(() => expect(el.querySelector('[data-item-menu$=":revert"]')).not.toBeNull())
     expect(el.querySelector('[data-item-menu$=":restore"]')).toBeNull()
+    unmount()
+  })
+
+  it('shows each database the editor placed live, with its views, a full page link and read-only for who may not change it', async () => {
+    const queried: { database: string; view?: string }[] = []
+    const viewOf = (id: string, name: string, type: string) => ({ id, name, type, position: 0, filters: [], sorts: [], groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' })
+    const views = [viewOf('v1', 'All rows', 'table'), viewOf('v2', 'By status', 'board')]
+    let writable = true
+    h.handlers.queryView = async (input: { database: string; view?: string }) => {
+      queried.push(input)
+      const view = views.find((v) => v.id === input.view) ?? views[0]!
+      return { database: { id: input.database, title: 'Tasks', writable }, properties: [], views, view, rows: [{ id: 'r1', title: 'Write', icon: null, values: {} }], groups: null, linked: {}, covers: {}, truncated: false, subItems: null, dependencies: null }
+    }
+    h.handlers.rowTemplates = async () => ({ templates: [], defaultTemplate: null })
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    const canvas = () => h.canvas.at(-1)
+    await act(() => canvas().onViews([{ name: 'database:b1', data: { database: 'D1' } }, { name: 'database:b2', data: { nothing: true } }]))
+    await until(() => expect(el.querySelector('[data-view="database:b1"] [data-table]')).not.toBeNull())
+    expect(el.querySelector('[data-view="database:b2"]')).toBeNull()
+    expect(queried[0]).toMatchObject({ database: 'D1' })
+    const live = () => el.querySelector('[data-view="database:b1"]') as HTMLElement
+    await until(() => expect(live().querySelector('[data-tabs]')?.getAttribute('data-tabs')).toBe('v1'))
+    expect(live().textContent).toContain('Tasks')
+    expect([...live().querySelectorAll('button')].map((b) => b.textContent)).toEqual(expect.arrayContaining(['All rows', 'By status', 'New view', 'New row', 'Open as full page']))
+
+    ;[...live().querySelectorAll('button')].find((b) => b.textContent === 'By status')!.click()
+    await until(() => expect(live().querySelector('[data-tabs]')?.getAttribute('data-tabs')).toBe('v2'))
+    expect(queried.at(-1)).toMatchObject({ database: 'D1', view: 'v2' })
+    ;[...live().querySelectorAll('button')].find((b) => b.textContent === 'Open as full page')!.click()
+    expect(h.navigations.at(-1)).toBe('/pages/D1')
+
+    writable = false
+    await refreshAll()
+    await until(() => expect([...live().querySelectorAll('button')].map((b) => b.textContent)).not.toContain('New row'))
+    expect([...live().querySelectorAll('button')].map((b) => b.textContent)).not.toContain('New view')
+
+    await act(() => canvas().onViews([]))
+    await until(() => expect(el.querySelector('[data-view]')).toBeNull())
     unmount()
   })
 })

@@ -357,6 +357,12 @@
   overflow-x: auto;
 }
 
+.inline-database-place {
+  width: 100%;
+  min-height: 48px;
+  overflow: hidden;
+}
+
 .inline-database-note {
   padding: 12px 14px;
   color: var(--ob-muted-foreground, inherit);

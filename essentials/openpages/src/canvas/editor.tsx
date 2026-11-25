@@ -179,7 +179,7 @@ function idsOf(blocks: Block[], out = new Set<string>()): Set<string> {
   return out
 }
 
-function Bound({ session, newer, document, context, props, emit, files, readFile, saveFile }: Props & { session: Session; newer: boolean; document: CanvasDocument }) {
+function Bound({ session, newer, document, context, props, emit, files, readFile, saveFile, placeView }: Props & { session: Session; newer: boolean; document: CanvasDocument }) {
   const collab = document.collaboration
   const host = useRef({ props, emit, files, readFile, saveFile })
   host.current = { props, emit, files, readFile, saveFile }
@@ -248,7 +248,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     }
   }, [editor, session, document, collab, newer])
 
-  useRestore({ props, emit, files, readFile, saveFile, context, document }, document)
+  useRestore({ props, emit, files, readFile, saveFile, context, document, placeView }, document)
 
   const follow = (event: MouseEvent<HTMLDivElement>) => {
     const slug = (event.target as HTMLElement).closest<HTMLElement>('[data-page]')?.dataset.page
@@ -313,8 +313,10 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       open: (id: string) => host.current.emit({ type: 'openPage', id }),
       retry: (block: string) => host.current.emit({ type: 'createDatabase', block }),
       retryPage: (block: string) => host.current.emit({ type: 'createSubpage', block }),
+      views: context.views === true,
+      placeView,
     }),
-    [props?.databases, props?.pages, props?.failed],
+    [props?.databases, props?.pages, props?.failed, context.views, placeView],
   )
   const reuse = useMemo(
     () => ({

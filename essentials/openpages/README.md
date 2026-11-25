@@ -376,11 +376,16 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   to people who may read them; `queryView` returns those titles (`linked`)
   and the gallery covers (`covers`).
 - An inline database is a `database` block in a page naming a database
-  inside that page. `/Database – inline` makes the database and the block;
-  the canvas shows its first rows read-only from `databasePreviews` (the
-  databases the page names and its newest twenty, only what the reader may
-  read) with Open. If making the database fails, the block offers to try
-  again. In markdown it is
+  inside that page. `/Database – inline` makes the database and the block.
+  On the web the block is the live database, as on its own page: the canvas
+  reserves the block's place (`placeView`, ADR 0023) and the page draws
+  `InlineDatabase` there, with the views as tabs, filters, sorts, new rows,
+  cell editing, opening rows and "Open as full page". Someone who may not
+  change the database gets it read-only, as on its page. Under the live
+  view, and where no views are drawn (printing, the phone app), the block
+  keeps the first rows from `databasePreviews` (the databases the page names
+  and its newest twenty, only what the reader may read) with Open. If making
+  the database fails, the block offers to try again. In markdown it is
   `[Title](/pages/<id> "database")`.
 - Sub-items and dependencies (the database's More menu, as in Notion) are
   relations of the database to itself, kept in `schema.subItems` and

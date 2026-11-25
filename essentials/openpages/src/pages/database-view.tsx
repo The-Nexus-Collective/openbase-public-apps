@@ -23,6 +23,7 @@ import {
   Select,
   Stack,
   Switch,
+  Tabs,
   Table,
   Text,
   TextField,
@@ -597,7 +598,7 @@ export function RelationFilter({ relation, ...props }: FilterProps & { relation:
   )
 }
 
-export type DatabaseTabs = { views: PageView[]; view: string; add?: () => void }
+export type DatabaseTabs = { title: string; views: PageView[]; view: string; add?: () => void }
 
 const linkIds = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
@@ -629,6 +630,30 @@ function nest<R extends { id: string; values: unknown }>(rows: R[], parent: stri
   for (const r of roots) walk(r, 0, true)
   for (const r of rows) walk(r, 0, true)
   return { rows: out, depth, open }
+}
+
+export function InlineDatabase({ database, run }: { database: string; run: Run }) {
+  const t = useStrings()
+  const navigate = useNavigate()
+  const [viewId, setViewId] = useState<string | null>(null)
+  const [tabs, setTabs] = useState<DatabaseTabs | null>(null)
+  return (
+    <Stack>
+      <Stack direction="horizontal" align="center" justify="between">
+        <Text weight="semibold">{tabs?.title || t.untitled}</Text>
+        <Button icon="maximize" variant="ghost" onPress={() => navigate(`/pages/${database}`)}>
+          {t.openFullPage}
+        </Button>
+      </Stack>
+      {tabs ? (
+        <Stack direction="horizontal" align="center">
+          <Tabs value={tabs.view} tabs={tabs.views} label={t.views} onChange={setViewId} />
+          {tabs.add ? <Button icon="add" variant="ghost" onPress={tabs.add}>{t.newView}</Button> : null}
+        </Stack>
+      ) : null}
+      <DatabaseView database={database} run={run} viewId={viewId} onViewId={setViewId} onTabs={setTabs} />
+    </Stack>
+  )
 }
 
 function localDay(): string {
@@ -683,8 +708,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const tabsKey = data ? `${data.view.id}|${data.views.map((v) => `${v.id}:${v.name}:${v.type}`).join(',')}` : ''
   useEffect(() => {
     if (!data) return
-    onTabs(data.views.length ? { views: data.views.map((v) => ({ value: v.id, label: v.name, icon: VIEW_ICONS[v.type] as PageView['icon'] })), view: data.view.id, ...(data.database.writable ? { add: () => setNaming({ type: 'table', name: t.viewTable }) } : {}) } : null)
-  }, [tabsKey, data?.database.writable])
+    onTabs(data.views.length ? { title: data.database.title, views: data.views.map((v) => ({ value: v.id, label: v.name, icon: VIEW_ICONS[v.type] as PageView['icon'] })), view: data.view.id, ...(data.database.writable ? { add: () => setNaming({ type: 'table', name: t.viewTable }) } : {}) } : null)
+  }, [tabsKey, data?.database.writable, data?.database.title])
   useEffect(() => () => onTabs(null), [])
   if (query.error) return <Banner tone="danger">{errorText(query.error, t)}</Banner>
   if (!data) return null

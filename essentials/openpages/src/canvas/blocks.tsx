@@ -173,7 +173,9 @@ export const InlineContext = createContext<{
   open: (id: string) => void
   retry: (block: string) => void
   retryPage: (block: string) => void
-}>({ databases: [], pages: [], failed: [], open: () => {}, retry: () => {}, retryPage: () => {} })
+  views: boolean
+  placeView?: (name: string, element: HTMLElement, data?: unknown) => () => void
+}>({ databases: [], pages: [], failed: [], open: () => {}, retry: () => {}, retryPage: () => {}, views: false })
 
 export function SubpageBlock({ block }: RenderProps) {
   const words = useWords()
@@ -201,7 +203,7 @@ export function SubpageBlock({ block }: RenderProps) {
 
 export function DatabaseBlock({ block }: RenderProps) {
   const words = useWords()
-  const { databases, failed, open, retry } = useContext(InlineContext)
+  const { databases, failed, open, retry, views, placeView } = useContext(InlineContext)
   const id = block.props.page ?? ''
   if (!id && failed.includes(block.id)) {
     return (
@@ -215,12 +217,34 @@ export function DatabaseBlock({ block }: RenderProps) {
   }
   if (!id) return <div className="inline-database inline-database-note" contentEditable={false}>{words.creatingDatabase}</div>
   const db = databases.find((d) => d.id === id)
+  if (views && placeView) {
+    return (
+      <LiveDatabase name={`database:${block.id}`} database={id} place={placeView}>
+        {db ? <DatabasePreview db={db} title={block.props.title ?? ''} open={open} /> : null}
+      </LiveDatabase>
+    )
+  }
   if (!db) return <div className="inline-database inline-database-note" contentEditable={false}>{words.databaseGone}</div>
+  return <DatabasePreview db={db} title={block.props.title ?? ''} open={open} />
+}
+
+function LiveDatabase({ name, database, place, children }: { name: string; database: string; place: (name: string, element: HTMLElement, data?: unknown) => () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => (ref.current ? place(name, ref.current, { database }) : undefined), [name, database, place])
+  return (
+    <div ref={ref} className="inline-database-place" data-database={database} contentEditable={false}>
+      {children}
+    </div>
+  )
+}
+
+function DatabasePreview({ db, title, open }: { db: InlineDatabase; title: string; open: (id: string) => void }) {
+  const words = useWords()
   const more = db.total - db.rows.length
   return (
     <div className="inline-database" contentEditable={false}>
       <div className="inline-database-head">
-        <span className="inline-database-title">{db.icon ? `${db.icon} ` : ''}{db.title || block.props.title || words.untitled}</span>
+        <span className="inline-database-title">{db.icon ? `${db.icon} ` : ''}{db.title || title || words.untitled}</span>
         <button type="button" className="head-button" onClick={() => open(db.id)}>
           {words.openDatabase}
         </button>

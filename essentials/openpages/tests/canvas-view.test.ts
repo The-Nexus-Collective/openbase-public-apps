@@ -9,6 +9,7 @@ import { mentionItems } from '../src/canvas/date-mention'
 import { slashItems } from '../src/canvas/editor'
 import { focusEmbed } from '../src/canvas/embed'
 import { openEquation, openInlineEquation } from '../src/canvas/equations'
+import { InlineContext } from '../src/canvas/blocks'
 import { schema, type PageEditor } from '../src/canvas/schema'
 import { wordsFor } from '../src/canvas/words'
 import { htmlOf } from '../src/exporting'
@@ -164,5 +165,57 @@ describe('pages outside the editor', () => {
     expect(html).toContain('<mfrac>')
     expect(html).not.toContain('<iframe')
     expect(html).toContain('<a href="https://vimeo.com/76979871" title="embed">Vimeo</a>')
+  })
+})
+
+describe('a database inside the page', () => {
+  const preview = { id: 'D1', title: 'Tasks', icon: null, columns: ['Status'], rows: [{ id: 'r1', title: 'Write', icon: null, cells: ['Doing'] }], total: 1 }
+  const inline = (views: boolean, placeView: (name: string, element: HTMLElement, data?: unknown) => () => void) => ({
+    databases: [preview],
+    pages: [],
+    failed: [],
+    open: () => {},
+    retry: () => {},
+    retryPage: () => {},
+    views,
+    placeView,
+  })
+
+  async function withDatabase(value: ReturnType<typeof inline>) {
+    const editor = BlockNoteEditor.create({ schema, initialContent: [{ id: 'b1', type: 'database', props: { page: 'D1', title: 'Tasks' } }] as never }) as unknown as PageEditor
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    mounted.push(root)
+    await act(async () => root.render(createElement(InlineContext.Provider, { value }, createElement(BlockNoteView, { editor: editor as never }))))
+    return { host, root }
+  }
+
+  it('reserves its place for the live database where the shell draws views, with the preview inside as the stand-in', async () => {
+    const freed: string[] = []
+    const placed: { name: string; element: HTMLElement; data: unknown }[] = []
+    const { host, root } = await withDatabase(inline(true, (name, element, data) => {
+      placed.push({ name, element, data })
+      return () => freed.push(name)
+    }))
+    expect(placed.map((p) => [p.name, p.data])).toEqual([['database:b1', { database: 'D1' }]])
+    expect(placed[0]!.element.className).toBe('inline-database-place')
+    expect(placed[0]!.element.isConnected).toBe(true)
+    expect(placed[0]!.element.querySelector('.inline-database-title')?.textContent).toBe('Tasks')
+    await act(async () => root.unmount())
+    mounted.splice(mounted.indexOf(root), 1)
+    expect(freed).toEqual(['database:b1'])
+    expect(host.querySelector('.inline-database-place')).toBeNull()
+  })
+
+  it('shows only the preview where the shell draws no views', async () => {
+    const placed: string[] = []
+    const { host } = await withDatabase(inline(false, (name) => {
+      placed.push(name)
+      return () => {}
+    }))
+    expect(placed).toEqual([])
+    expect(host.querySelector('.inline-database-place')).toBeNull()
+    expect(host.querySelector('.inline-database-title')?.textContent).toBe('Tasks')
   })
 })
