@@ -29,6 +29,7 @@ import {
   type PageState,
 } from './engine'
 import { addComment, editComment, listComments, removeComment, resolveThread } from './comments'
+import { ANALYTICS_SPANS, pageAnalytics, recordView, setViewHistory, setWorkspaceViewHistory } from './analytics'
 import { autoFollow, changedBy, following, isPerson, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, updatesOf } from './follow'
 import { duplicatePage, favoritesOf, isFavorite, pageFromTemplate, recentOf, setFavorite, setLook, setOptions, visit } from './look'
 import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, templateById, templatesOf, variablesFor } from './templates'
@@ -1383,14 +1384,50 @@ const favoritesAction = defineAction(
 const visitAction = defineAction(
   app,
   {
-    description: 'Notes that the person opened a page, for their recent pages. Only the person sees it.',
+    description: 'Notes that the person opened a page, for their recent pages, and, unless view history is off for the page or the workspace, for the page\'s analytics, which people who may change the page see.',
     effect: 'write',
     input: { page: f.ref('pages', { required: true }) },
   },
   async (input, ctx) => {
-    await visit(ctx, await requirePage(ctx, input.page))
+    const page = await requirePage(ctx, input.page)
+    await visit(ctx, page)
+    await recordView(ctx, page)
     return { ok: true }
   },
+)
+
+const pageAnalyticsAction = defineAction(
+  app,
+  {
+    description:
+      'How a page was viewed over the last `days` (30 or 90): the people who opened it each day, counted once a day, and, while view history is on for the page and the workspace, who viewed it last, newest first. Only for someone who may change the page.',
+    effect: 'read',
+    input: { page: f.ref('pages', { required: true }), days: f.number({ integer: true, min: 30, max: 90 }) },
+  },
+  async (input, ctx) => {
+    const span = ANALYTICS_SPANS.find((s) => s === input.days) ?? ANALYTICS_SPANS[0]
+    return pageAnalytics(ctx, await requirePage(ctx, input.page), span)
+  },
+)
+
+const setViewHistoryAction = defineAction(
+  app,
+  {
+    description: 'Keeps who views a page and shows it in the page\'s analytics (`on`), or stops: who viewed it is then neither kept nor shown. Only someone who may change the page.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), on: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => setViewHistory(ctx, await requirePage(ctx, input.page), input.on),
+)
+
+const setWorkspaceViewHistoryAction = defineAction(
+  app,
+  {
+    description: 'Turns view history on or off for every page of the workspace: while off, who viewed a page is neither kept nor shown. Only workspace admins.',
+    effect: 'write',
+    input: { on: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => setWorkspaceViewHistory(ctx, input.on),
 )
 
 const recentAction = defineAction(
@@ -1693,6 +1730,9 @@ export default createWorker(app, {
     favorites: favoritesAction,
     visit: visitAction,
     recent: recentAction,
+    pageAnalytics: pageAnalyticsAction,
+    setViewHistory: setViewHistoryAction,
+    setWorkspaceViewHistory: setWorkspaceViewHistoryAction,
     createDatabase: createDatabaseAction,
     addProperty: addPropertyAction,
     changeProperty: changePropertyAction,

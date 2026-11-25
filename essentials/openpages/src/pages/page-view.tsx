@@ -49,6 +49,7 @@ import { errorText, readableMarkdown, useConfirm } from '../shared'
 import { PublishSection } from './publish-section'
 import { AiDialog, type AiAsk, type AiRange } from './ai-dialog'
 import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
+import { PageAnalytics } from './page-analytics'
 import { DatabaseView, RowProperties, type DatabaseTabs } from './database-view'
 import { PageReader } from './page-reader'
 import { pack, type ExportFormat } from '../exporting'
@@ -677,6 +678,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const history = (
     <>
+      {mayChange && active ? <PageAnalytics page={page.id} /> : null}
       {editing ? (
         <Section title={t.versions}>
           {versions?.length ? (

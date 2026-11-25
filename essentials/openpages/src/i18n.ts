@@ -475,6 +475,19 @@ const en = {
   automationFailed: 'Failed {time}: {error}',
   automationSaved: 'Automation saved',
   automationDeleted: 'Automation deleted',
+  pageViews: 'Views',
+  last30Days: 'Last 30 days',
+  last90Days: 'Last 90 days',
+  viewsCount: 'Views',
+  viewersCount: 'People',
+  viewsPerDay: 'People a day',
+  viewedTimes: 'Opened on {n} days',
+  noViews: 'Nobody opened this page in this time.',
+  viewHistoryOff: 'View history is off, so who viewed the page is not kept or shown.',
+  viewHistoryPage: 'Show view history',
+  viewHistoryPageHint: 'Keep who opens this page and show it to people who may change it.',
+  viewHistoryWorkspace: 'View history in this workspace',
+  viewHistoryWorkspaceHint: 'Off keeps no one\'s views on any page. Only admins change this.',
 }
 
 export type Strings = typeof en
@@ -954,6 +967,19 @@ const de: Strings = {
   automationFailed: 'Fehlgeschlagen {time}: {error}',
   automationSaved: 'Automatisierung gespeichert',
   automationDeleted: 'Automatisierung gelöscht',
+  pageViews: 'Aufrufe',
+  last30Days: 'Letzte 30 Tage',
+  last90Days: 'Letzte 90 Tage',
+  viewsCount: 'Aufrufe',
+  viewersCount: 'Personen',
+  viewsPerDay: 'Personen pro Tag',
+  viewedTimes: 'An {n} Tagen geöffnet',
+  noViews: 'In dieser Zeit hat niemand diese Seite geöffnet.',
+  viewHistoryOff: 'Der Aufrufverlauf ist aus, daher wird nicht gespeichert oder gezeigt, wer die Seite angesehen hat.',
+  viewHistoryPage: 'Aufrufverlauf zeigen',
+  viewHistoryPageHint: 'Speichern, wer diese Seite öffnet, und es allen zeigen, die sie ändern dürfen.',
+  viewHistoryWorkspace: 'Aufrufverlauf in diesem Arbeitsbereich',
+  viewHistoryWorkspaceHint: 'Aus speichert auf keiner Seite, wer sie angesehen hat. Nur Admins ändern das.',
 }
 
 const nb: Strings = {
@@ -1431,6 +1457,19 @@ const nb: Strings = {
   automationFailed: 'Mislyktes {time}: {error}',
   automationSaved: 'Automatisering lagret',
   automationDeleted: 'Automatisering slettet',
+  pageViews: 'Visninger',
+  last30Days: 'Siste 30 dager',
+  last90Days: 'Siste 90 dager',
+  viewsCount: 'Visninger',
+  viewersCount: 'Personer',
+  viewsPerDay: 'Personer per dag',
+  viewedTimes: 'Åpnet {n} dager',
+  noViews: 'Ingen åpnet denne siden i denne perioden.',
+  viewHistoryOff: 'Visningshistorikken er av, så hvem som så siden, verken lagres eller vises.',
+  viewHistoryPage: 'Vis visningshistorikk',
+  viewHistoryPageHint: 'Lagre hvem som åpner denne siden, og vis det til dem som kan endre den.',
+  viewHistoryWorkspace: 'Visningshistorikk i dette arbeidsområdet',
+  viewHistoryWorkspaceHint: 'Av lagrer ingen visninger på noen side. Bare administratorer endrer dette.',
 }
 
 const pl: Strings = {
@@ -1908,6 +1947,19 @@ const pl: Strings = {
   automationFailed: 'Nie powiodła się {time}: {error}',
   automationSaved: 'Automatyzacja zapisana',
   automationDeleted: 'Automatyzacja usunięta',
+  pageViews: 'Wyświetlenia',
+  last30Days: 'Ostatnie 30 dni',
+  last90Days: 'Ostatnie 90 dni',
+  viewsCount: 'Wyświetlenia',
+  viewersCount: 'Osoby',
+  viewsPerDay: 'Osoby dziennie',
+  viewedTimes: 'Otwierano w {n} dni',
+  noViews: 'Nikt nie otworzył tej strony w tym czasie.',
+  viewHistoryOff: 'Historia wyświetleń jest wyłączona, więc nie zapisujemy ani nie pokazujemy, kto oglądał stronę.',
+  viewHistoryPage: 'Pokazuj historię wyświetleń',
+  viewHistoryPageHint: 'Zapisuj, kto otwiera tę stronę, i pokazuj to osobom, które mogą ją zmieniać.',
+  viewHistoryWorkspace: 'Historia wyświetleń w tym obszarze roboczym',
+  viewHistoryWorkspaceHint: 'Wyłączone nie zapisuje niczyich wyświetleń na żadnej stronie. Zmieniają to tylko administratorzy.',
 }
 
 const LOCALES: Record<string, Strings> = { en, de, nb, pl }

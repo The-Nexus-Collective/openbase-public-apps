@@ -23,6 +23,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `assets` | Pictures and files people placed on a page in the editor | whoever reads the page |
 | `favorites` | The pages a person keeps at hand, in their order | that person only |
 | `visits` | When a person last opened a page, for their recent pages | that person only |
+| `pageViews` | Who opened a page on a day (one record per person and day), for the page's analytics; kept 90 days, not kept while view history is off | that person, and whoever may change the page (`writers:page`); people who may only read the page see none but their own |
 | `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote` and where they start in the block's text in `offset`; words across blocks also name the block they end in, `endBlock`, its words up to the end, `endQuote`, and where the editor placed them, `span`), answers in a thread (`thread`), whether a thread is resolved and by whom | whoever reads the page |
 | `follows` | The pages a person follows, and the ones they stopped following (`on: false`) | that person only |
 | `changes` | One per page: who changed it since its followers were last told, when they are told next (`due`) and when they were last told (`toldAt`) | the app only |
@@ -597,6 +598,14 @@ OpenPages is no workflow tool and calls nothing outside itself.
   menu with full width, small text, lock, new page inside, duplicate, move
   to, copy link, export as Markdown, bring in a file, details and delete.
   Comments, History and Details open as panels beside the page.
+- The History panel starts with the page's views for people who may change
+  the page: how many people opened it each day over the last 30 or 90 days
+  and who opened it last.
+  Opening a page keeps one `pageViews` record per person and day. "Show
+  view history" turns that off for one page (`setViewHistory`) and workspace
+  admins turn it off for every page (`setWorkspaceViewHistory`): who views
+  the page is then neither kept nor shown, and the views counted before stay
+  in the chart.
 - A database page shows its views (table, board, list, gallery, calendar,
   timeline) as tabs in the page header, with filters, search and sorting.
   A calendar adds a row on the day clicked, and entries and timeline bars
@@ -689,7 +698,10 @@ Every action is a described contract, so the assistant can do what the screens d
 | `duplicatePage` | write | Copies a page right after it under a new title, with its text, its own copies of its pictures and files and its look; `children` also copies the pages inside it in their order. More than 50 pages are refused before anything is made; a copy that fails halfway is deleted again. |
 | `favorite` | write | Keeps a page among the person's favourites (`on`) or takes it out; taking out works also for a page they may no longer read. |
 | `favorites` | read | The person's favourite pages in their order. |
-| `visit` | write | Notes that the person opened a page. |
+| `visit` | write | Notes that the person opened a page, and, while view history is on, a view for the page's analytics. |
+| `pageAnalytics` | read | How many people opened a page each day over the last 30 or 90 days and who viewed it last; for someone who may change the page. |
+| `setViewHistory` | write | Keeps and shows who views a page, or stops; someone who may change the page. |
+| `setWorkspaceViewHistory` | write | View history on or off for every page. Admins only. |
 | `recent` | read | The pages the person opened last, newest first. |
 | `createDatabase` | write | A database inside a space or page, with no properties and one table view. |
 | `addProperty` | write | A property of a type, in the first free slot of that type. |

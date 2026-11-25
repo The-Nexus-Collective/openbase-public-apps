@@ -102,6 +102,7 @@ export const pages = defineCollection({
     schema: f.json<DatabaseSchema>({ label: 'Properties', description: 'On a database: its properties, each with its type and the slot of `cells` it keeps its values in.' }),
     unplaced: f.boolean({ label: 'Waits for its block', description: 'True on a page made from the sidebar inside another page until a Page block for it is in that page.' }),
     template: f.boolean({ label: 'Template', description: 'True on a page people start new pages from, or on a row new rows of its database start from; empty everywhere else.' }),
+    viewHistory: f.boolean({ label: 'Show view history', description: 'False when people who may change the page chose not to keep who viewed it; kept when not set.' }),
   },
 })
 
@@ -599,6 +600,22 @@ export const settings = defineCollection({
   access: { read: ['members', 'app'], write: ['admin', 'app'] },
   fields: {
     membersPublish: f.boolean({ label: 'Members publish to the web', description: 'Whether members may publish pages to the web; on when not set.' }),
+    viewHistory: f.boolean({ label: 'View history', description: 'Whether the app keeps who viewed pages, for people who may change them; on when not set.' }),
+  },
+})
+
+/** Who opened a page on a day, for the page's analytics; kept 90 days. Each person writes their own; only people who may change the page read everyone's. */
+export const pageViews = defineCollection({
+  label: 'Page views',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'writers:page'], write: ['owner'] },
+  unique: [['page', 'person', 'day']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    person: f.person({ required: true, label: 'Viewed by' }),
+    day: f.string({ required: true, maxLength: 10, label: 'Day', description: 'The day of the views, as YYYY-MM-DD in UTC: one record per person and day.' }),
+    at: f.datetime({ required: true, label: 'Last viewed' }),
   },
 })
 
@@ -623,7 +640,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, automations, imports, importItems, published, publications, webHolds, settings, aiCalls },
+  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, automations, imports, importItems, published, publications, webHolds, settings, pageViews, aiCalls },
   services: ['ai'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],
