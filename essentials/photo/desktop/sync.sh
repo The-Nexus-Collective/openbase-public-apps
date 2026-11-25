@@ -32,6 +32,13 @@ edit "$web" 1 's/(\n([ \t]*)let inbox: Inbox = Arc::default\(\);\n)/$1$2let wake
 edit "$web" 1 's/(\n([ \t]*)self\.unsaved\.store\(self\.app\.has_unsaved_work\(\) \|\| self\.presets\.unsaved\(\), Ordering::Relaxed\);\n)/$1$2openbase_craft_host::dirty(self.app.has_unsaved_work());\n$2let opened = openbase_craft_host::take();\n$2if !opened.is_empty() {\n$2    self.inbox.lock().unwrap_or_else(PoisonError::into_inner).extend(opened);\n$2    ctx.request_repaint();\n$2}\n/'
 edit "$web" 1 's/(\nfn download\(path: &str, bytes: &\[u8\]\) -> Result<\(\), String> \{\n)/$1    if let Some(done) = openbase_craft_host::deliver(path, bytes) {\n        return done;\n    }\n/'
 
+# The interface language "auto" follows the browser's languages (the page's OpenBase.one language first).
+sys="$dir/crates/ui-egui/src/i18n/system.rs"
+edit "$sys" 3 's/#\[cfg\(not\(target_arch = "wasm32"\)\)\]\n(const |fn bounded_tags)/$1/'
+edit "$sys" 1 's/(#\[cfg\(all\(not\(test\), target_arch = "wasm32"\)\)\]\nfn detect_system_tags\(\) -> Vec<String> \{\n)    Vec::new\(\)\n\}\n/$1    BROWSER_TAGS.get().cloned().unwrap_or_default()\n}\n\n#[cfg(target_arch = "wasm32")]\nstatic BROWSER_TAGS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();\n\n#[cfg(target_arch = "wasm32")]\npub fn set_browser_tags(tags: impl IntoIterator<Item = String>) {\n    let _ = BROWSER_TAGS.set(bounded_tags(tags));\n}\n/'
+edit "$dir/crates/ui-egui/src/i18n.rs" 1 's/(\npub use system::\{decimal_separator, system_lang\};\n)/$1#[cfg(target_arch = "wasm32")]\npub use system::set_browser_tags;\n/'
+edit "$web" 1 's/(\n([ \t]*)eframe::WebLogger::init\(log::LevelFilter::Info\)\.ok\(\);\n)/$1$2photocraft_ui_egui::i18n::set_browser_tags(browser_languages().into_iter().chain(web_sys::window().and_then(|w| w.navigator().language())));\n/'
+
 # The program (craft-desktop.sh): PhotoCraft's desktop app inside the OpenBase.one shell. Files from
 # the drive open as tabs, as the command line's do; a link starts its own window, since a running
 # PhotoCraft would only get the files of the command line.

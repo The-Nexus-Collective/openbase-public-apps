@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CanvasComponentProps } from '@openbase/app-sdk/canvas'
 import { stringsFor } from '../strings'
 import { PdfAgent, REPLACES } from './agent/tools'
-import { openIn, startPdfCraft } from './pdfcraft'
+import { openIn, speak, startPdfCraft } from './pdfcraft'
 
 let started = false
 
@@ -32,6 +32,7 @@ export function Editor({ document: doc, context }: CanvasComponentProps) {
     const el = canvas.current
     if (!el || started) return
     started = true
+    speak(window.navigator, context?.locale)
     startPdfCraft(el, window.document.baseURI, {
       ready: () => setReady(true),
       save: async ({ bytes }) => (current.current ? current.current.save(new Uint8Array(bytes)) : false),

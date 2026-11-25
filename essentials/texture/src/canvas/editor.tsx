@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CanvasComponentProps } from '@openbase/app-sdk/canvas'
 import type { SaveAs } from '../save'
 import { stringsFor } from '../strings'
-import { base64, openIn, savesInPlace, startCraft } from './craft'
+import { base64, openIn, savesInPlace, speak, startCraft } from './craft'
 
 let started = false
 
@@ -25,6 +25,7 @@ export function Editor({ document: doc, context, emit }: CanvasComponentProps<un
     const el = canvas.current
     if (!el || started) return
     started = true
+    speak(window.navigator, context?.locale)
     startCraft(el, window.document.baseURI, {
       ready: () => setReady(true),
       save: async (detail) => {

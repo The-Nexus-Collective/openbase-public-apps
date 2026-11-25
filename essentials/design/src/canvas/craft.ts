@@ -52,6 +52,13 @@ export function base64(bytes: ArrayBuffer): string {
   return btoa(out)
 }
 
+export function speak(navigator: object, locale: string | undefined): void {
+  if (!locale) return
+  const languages = Object.freeze(locale.toLowerCase().startsWith('en') ? [locale] : [locale, 'en'])
+  Object.defineProperty(navigator, 'languages', { configurable: true, get: () => languages })
+  Object.defineProperty(navigator, 'language', { configurable: true, get: () => languages[0] })
+}
+
 /** Hands the app a document. */
 export function openIn(canvas: HTMLCanvasElement, name: string, bytes: Uint8Array): void {
   canvas.dispatchEvent(new CustomEvent(`${APP}:open`, { detail: { name, bytes: bytes.slice() } }))

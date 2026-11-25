@@ -32,6 +32,9 @@ edit "$web" 1 's/(\n([ \t]*)let inbox: Inbox = Inbox::default\(\);\n)/$1$2let wa
 edit "$web" 1 's/(\n([ \t]*)let graphics = self\.graphics\.clone\(\);\n([ \t]*)let _ = graphics\.run_if_healthy\(\|\| self\.app\.logic\(ctx\)\);\n)/\n$2for (name, bytes) in openbase_craft_host::take() {\n$2    let request = self.app.import_request("open");\n$2    self.inbox.lock().unwrap_or_else(|e| e.into_inner()).push(ImportedFile { request, name, bytes });\n$2}$1$2openbase_craft_host::dirty(self.app.session.documents().iter().any(|d| d.is_dirty()));\n/'
 edit "$web" 1 's/(\nfn download\(path: &str, bytes: &\[u8\]\) -> Result<\(\), String> \{\n)/$1    if let Some(done) = openbase_craft_host::deliver(path, bytes) {\n        return done;\n    }\n/'
 
+# The browser starts in the first language of the page's navigator that DesignCraft speaks.
+edit "$web" 1 's/(\n([ \t]*)let mut app = DesignApp::new\(Session::new\(\), services\(inbox\.clone\(\), cc\.egui_ctx\.clone\(\)\)\);\n)/$1$2let navigator = js_sys::Reflect::get(&js_sys::global(), &"navigator".into()).unwrap_or_default();\n$2let languages = js_sys::Reflect::get(&navigator, &"languages".into()).ok().and_then(|v| v.dyn_into::<js_sys::Array>().ok()).map(|a| a.to_vec()).unwrap_or_default();\n$2let mut spoken = languages.into_iter().chain(js_sys::Reflect::get(&navigator, &"language".into()).ok()).filter_map(|v| v.as_string()).map(|l| l.to_lowercase());\n$2if let Some(&(code, _)) = spoken.find_map(|l| {\n$2    let primary = l.split("-").next().unwrap_or_default();\n$2    designcraft_ui_egui::i18n::LANGUAGES.iter().find(|&&(c, _)| c == l || c == primary || (c.is_empty() && primary == "en"))\n$2}) {\n$2    app.ui.language = code.to_string();\n$2}\n/'
+
 # The program (craft-desktop.sh): DesignCraft's desktop app inside the OpenBase.one shell. Files from
 # the drive open the way files dropped on its window open.
 SLUG=design

@@ -27,6 +27,13 @@ export function entryPoints(html: string): { module: string; wasm: string } | nu
   return module && wasm ? { module, wasm } : null
 }
 
+export function speak(navigator: object, locale: string | undefined): void {
+  if (!locale) return
+  const languages = Object.freeze(locale.toLowerCase().startsWith('en') ? [locale] : [locale, 'en'])
+  Object.defineProperty(navigator, 'languages', { configurable: true, get: () => languages })
+  Object.defineProperty(navigator, 'language', { configurable: true, get: () => languages[0] })
+}
+
 /** Hands PdfCraft a document; it opens in a tab of its own. */
 export function openIn(canvas: HTMLCanvasElement, name: string, bytes: Uint8Array): void {
   canvas.dispatchEvent(new CustomEvent('pdfcraft:open', { detail: { name, bytes: bytes.slice() } }))
