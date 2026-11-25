@@ -63,7 +63,7 @@ async function arm(ctx: Ctx, row: Row, fields: Partial<Pick<Row, 'date' | 'time'
   const timer = `remind:${row.page}:${row.mention}:${row.id}:${row.version}`
   await ctx.timers.set({ trigger: 'remind', key: timer, at: new Date(at), data: { reminder: row.id, timer } })
   try {
-    await ctx.db.collection('reminders').update(row.id, { ...fields, at: iso(at), timer })
+    await ctx.db.collection('reminders').update(row.id, { ...fields, at: iso(at), timer }, { expectedVersion: row.version })
   } catch (err) {
     await ctx.timers.cancel({ trigger: 'remind', key: timer })
     throw err
@@ -158,8 +158,11 @@ export async function syncReminders(ctx: Ctx, page: PageState, now = Date.now())
     const fields = { date: found.date, time: found.time, block: found.block, seen: true }
     const moved = at === null || iso(at) !== row.at
     if (at === null || (at <= now && (moved || !row.timer))) await drop(ctx, row)
-    else if (at > now && (moved || !row.timer)) await arm(ctx, row, fields, at)
-    else if (found.date !== row.date || found.time !== row.time || found.block !== row.block || !row.seen) await col.update(row.id, fields)
+    else if (at > now && (moved || !row.timer)) {
+      await arm(ctx, row, fields, at).catch((err) => {
+        if (!isConflict(err)) throw err
+      })
+    } else if (found.date !== row.date || found.time !== row.time || found.block !== row.block || !row.seen) await col.update(row.id, fields)
   }
 }
 
