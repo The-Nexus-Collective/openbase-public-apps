@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
-import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
+import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
@@ -41,7 +41,7 @@ const TITLE: DatabaseProperty = { id: 'title', name: 'Title', type: 'text', slot
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
 
-const UNSLOTTED_MAX: Record<UnslottedType, number> = { files: 10, uniqueId: 1 }
+const UNSLOTTED_MAX: Record<UnslottedType, number> = { files: 10, uniqueId: 1, button: 10, verification: 1 }
 const FILES_MAX = 10
 const SEQ_PAD = 9
 const PREFIX = /^[A-Za-z0-9]{1,10}$/
@@ -56,6 +56,17 @@ function cleanPrefix(raw: unknown): string | null {
   if (!PREFIX.test(v)) throw invalid('A prefix is up to 10 letters and digits', ['prefix'])
   return v
 }
+
+export const ME = '@me'
+export const TODAY = '@today'
+const BUTTON_SETS = 20
+const VERIFIED_DAYS_MAX = 400
+const DAY_MS = 86_400_000
+export type Verification = { by: string; at: string; until: string | null; expired: boolean }
+export type VerifiedState = 'verified' | 'expired' | 'none'
+const VERIFIED_STATES: VerifiedState[] = ['verified', 'expired', 'none']
+const isVerification = (v: unknown): v is Verification => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as Verification).by === 'string'
+export const verifiedState = (v: unknown): VerifiedState => (!isVerification(v) ? 'none' : v.expired ? 'expired' : 'verified')
 
 const newId = (prefix: string) => `${prefix}${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`
 
@@ -300,22 +311,53 @@ async function addComputed(ctx: Ctx, input: { database: string; name: string; ty
   })
 }
 
-async function addUnslotted(ctx: Ctx, input: { database: string; name: string; type: UnslottedType; prefix?: unknown }): Promise<DatabaseProperty> {
+async function buttonSpec(ctx: Ctx, schema: DatabaseSchema, raw: unknown): Promise<ButtonSpec> {
+  const given = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as { set?: unknown; url?: unknown; page?: unknown }
+  const spec: ButtonSpec = {}
+  if (given.set !== undefined && given.set !== null) {
+    if (typeof given.set !== 'object' || Array.isArray(given.set) || Object.keys(given.set).length > BUTTON_SETS) throw invalid(`A button sets up to ${BUTTON_SETS} properties`, ['button'])
+    const set = given.set as Record<string, unknown>
+    for (const [id, value] of Object.entries(set)) {
+      const prop = schema.properties.find((p) => p.id === id.replace(/:end$/, ''))
+      if (!prop || isComputed(prop) || unslotted(prop)) throw invalid('A button sets properties that take values', ['button'])
+      if (id.endsWith(':end') || (value === ME && prop.type === 'person') || (value === TODAY && prop.type === 'date')) continue
+      await valueFor(ctx, prop, value, set[`${id}:end`])
+    }
+    if (Object.keys(set).length) spec.set = set
+  }
+  if (typeof given.url === 'string' && given.url.trim()) {
+    const url = given.url.trim()
+    if (url.length > 2_000 || !/^https?:\/\/\S+$/i.test(url)) throw invalid('A button opens a web address starting with http:// or https://', ['button'])
+    spec.url = url
+  }
+  if (typeof given.page === 'string' && given.page) {
+    const target = await pageById(ctx, given.page)
+    if (!target || target.status !== 'active') throw invalid('The page a button opens is not there or not yours to read', ['button'])
+    spec.page = target.id
+  }
+  if (spec.url && spec.page) throw invalid('A button opens a web address or a page, not both', ['button'])
+  if (!spec.set && !spec.url && !spec.page) throw invalid('A button sets values or opens a page or a web address', ['button'])
+  return spec
+}
+
+async function addUnslotted(ctx: Ctx, input: { database: string; name: string; type: UnslottedType; prefix?: unknown; button?: unknown }): Promise<DatabaseProperty> {
   const prefix = input.type === 'uniqueId' ? cleanPrefix(input.prefix) : null
+  const button = input.type === 'button' ? await buttonSpec(ctx, (await changeableDatabase(ctx, input.database)).schema, input.button) : null
   return withSchema(ctx, input.database, ({ schema }) => {
     const max = UNSLOTTED_MAX[input.type]
     if (schema.properties.filter((p) => p.type === input.type).length >= max) throw refused('too_many_properties', max === 1 ? 'A database has one property of this kind' : `A database has at most ${max} properties of this kind`)
     if (schema.properties.some((p) => p.name.toLowerCase() === input.name.toLowerCase())) throw refused('name_taken', 'Another property has this name')
     const made: DatabaseProperty = { id: newId('p'), name: input.name, type: input.type, slot: '' }
     if (prefix) made.prefix = prefix
+    if (button) made.button = button
     return { schema: { ...schema, properties: [...schema.properties, made] }, result: made }
   })
 }
 
-export async function addProperty(ctx: Ctx, input: { database: string; name: string; type: PropertyType; options?: unknown; format?: DatabaseProperty['format']; relation?: string | null; prefix?: unknown } & ComputedInput): Promise<DatabaseProperty> {
+export async function addProperty(ctx: Ctx, input: { database: string; name: string; type: PropertyType; options?: unknown; format?: DatabaseProperty['format']; relation?: string | null; prefix?: unknown; button?: unknown } & ComputedInput): Promise<DatabaseProperty> {
   requireFreeName(input.name)
   if (isComputed(input)) return addComputed(ctx, input)
-  if (unslotted(input)) return addUnslotted(ctx, { database: input.database, name: input.name, type: input.type as UnslottedType, prefix: input.prefix })
+  if (unslotted(input)) return addUnslotted(ctx, { database: input.database, name: input.name, type: input.type as UnslottedType, prefix: input.prefix, button: input.button })
   const type = input.type as StoredType
   if (type === 'relation') {
     if (!input.relation) throw invalid('A relation names the database it links to', ['relation'])
@@ -362,7 +404,7 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
   throw refused('busy', 'The database changed at the same time; try again')
 }
 
-export async function changeProperty(ctx: Ctx, input: { database: string; property: string; name?: string | null; options?: unknown; format?: DatabaseProperty['format'] | null; type?: PropertyType | null; prefix?: string | null } & ComputedInput): Promise<DatabaseProperty> {
+export async function changeProperty(ctx: Ctx, input: { database: string; property: string; name?: string | null; options?: unknown; format?: DatabaseProperty['format'] | null; type?: PropertyType | null; prefix?: string | null; button?: unknown } & ComputedInput): Promise<DatabaseProperty> {
   let gone: string[] = []
   const { schema: was } = await changeableDatabase(ctx, input.database)
   const current = property(was, input.property)
@@ -377,6 +419,8 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
   if (input.formula !== undefined && input.formula !== null && kind !== 'formula') throw invalid('Only a formula property takes a formula', ['formula'])
   if (input.rollup !== undefined && input.rollup !== null && kind !== 'rollup') throw invalid('Only a rollup property takes a rollup', ['rollup'])
   const rollup = input.rollup !== undefined && input.rollup !== null ? await rollupSpec(ctx, first, input.rollup) : null
+  if (input.button !== undefined && input.button !== null && kind !== 'button') throw invalid('Only a button takes what a button does', ['button'])
+  const button = input.button !== undefined && input.button !== null ? await buttonSpec(ctx, first, input.button) : null
   const next = await withSchema(ctx, input.database, ({ schema }) => {
     const before = property(schema, input.property)
     const next: DatabaseProperty = { ...before }
@@ -389,6 +433,7 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
     }
     if (input.formula !== undefined && input.formula !== null && before.type === 'formula') next.formula = formulaOf({ ...schema, properties: others }, next, input.formula)
     if (rollup && before.type === 'rollup') next.rollup = rollup
+    if (button && before.type === 'button') next.button = button
     if (input.prefix !== undefined && before.type === 'uniqueId') {
       const prefix = cleanPrefix(input.prefix)
       if (prefix) next.prefix = prefix
@@ -554,14 +599,15 @@ export async function deleteProperty(ctx: Ctx, input: { database: string; proper
     await ctx.db.collection('views').update(view.id, { query: { filters, sorts }, shown, groupBy, dateBy, endBy })
   }
   if (gone.type === 'files') await continueDropping(ctx, { database: input.database, property: gone.id })
+  else if (gone.type === 'verification') await continueDropping(ctx, { database: input.database, property: gone.id, collection: 'verifications' })
   else if (!isComputed(gone) && !unslotted(gone)) await continueClearing(ctx, { database: input.database })
   return { deleted: gone.id }
 }
 
-export type Dropping = { database: string; property: string }
+export type Dropping = { database: string; property: string; collection?: 'cellFiles' | 'verifications' }
 
 export async function continueDropping(ctx: Ctx, work: Dropping, step: Step = stepBudget(ctx)): Promise<boolean> {
-  const col = ctx.db.collection('cellFiles')
+  const col = ctx.db.collection(work.collection ?? 'cellFiles')
   for (;;) {
     const batch = await col.list({ where: { database: work.database, property: work.property }, limit: ROWS_PAGE })
     for (const r of batch) {
@@ -591,7 +637,7 @@ async function templateValues(ctx: Ctx, schema: DatabaseSchema, tpl: PageState):
   for (const p of schema.properties) {
     const v = values[p.id]
     if (v === null || v === undefined || v === false || isCellError(v) || isComputed(p) || unslotted(p) || (Array.isArray(v) && !v.length)) continue
-    if (p.type === 'date' && typeof v === 'object' && !Array.isArray(v)) {
+    if (p.type === 'date' && typeof v === 'object' && !Array.isArray(v) && 'start' in v) {
       out[p.id] = v.start
       if (v.end) out[`${p.id}:end`] = v.end
     } else if (p.type === 'relation' && Array.isArray(v)) {
@@ -700,6 +746,7 @@ async function rowById(ctx: Ctx, id: string): Promise<PageState> {
 async function valueFor(ctx: Ctx, prop: DatabaseProperty, value: unknown, end: unknown): Promise<Record<string, unknown>> {
   if (isComputed(prop) || prop.type === 'uniqueId') throw invalid(`${prop.name} is worked out, not written`, [prop.id])
   if (prop.type === 'files') throw invalid(`${prop.name} takes files one at a time`, [prop.id])
+  if (prop.type === 'button' || prop.type === 'verification') throw invalid(`${prop.name} is pressed or verified, not written`, [prop.id])
   const set = (v: unknown) => ({ [prop.slot]: v })
   if (value === null || value === undefined || value === '') return prop.type === 'date' ? { [prop.slot]: null, [endSlot(prop.slot)]: null } : set(prop.type === 'checkbox' ? false : null)
   switch (prop.type) {
@@ -959,7 +1006,7 @@ export async function shiftDependents(ctx: Ctx, input: { row: string; view: stri
 }
 
 export type CellFile = { id: string; file: FileRef }
-export type CellValue = string | number | boolean | string[] | CellFile[] | { start: string; end: string | null } | CellError | null
+export type CellValue = string | number | boolean | string[] | CellFile[] | Verification | { start: string; end: string | null } | CellError | null
 export type RowValues = Record<string, CellValue>
 
 function lastEdit(cell: CellRecord | null, relations: RelationRecord | null): string | null {
@@ -977,6 +1024,10 @@ export function valuesOf(schema: DatabaseSchema, cell: CellRecord | null, relati
     }
     if (p.type === 'uniqueId') {
       out[p.id] = typeof cell?.seq === 'string' && /^\d+$/.test(cell.seq) ? Number(cell.seq) : null
+      continue
+    }
+    if (p.type === 'button' || p.type === 'verification') {
+      out[p.id] = null
       continue
     }
     if (p.type === 'files') {
@@ -1045,8 +1096,26 @@ async function withFiles(ctx: Ctx, schema: DatabaseSchema, rows: { id: string; v
   }
 }
 
+async function withVerified(ctx: Ctx, schema: DatabaseSchema, rows: { id: string; values: RowValues }[]): Promise<void> {
+  const prop = schema.properties.find((p) => p.type === 'verification')
+  if (!prop || !rows.length) return
+  const byRow = new Map(rows.map((r) => [r.id, r]))
+  const ids = [...byRow.keys()]
+  const batches: string[][] = []
+  for (let i = 0; i < ids.length; i += IN_MAX) batches.push(ids.slice(i, i + IN_MAX))
+  const now = Date.now()
+  for (let i = 0; i < batches.length; i += 10) {
+    const found = await Promise.all(batches.slice(i, i + 10).map((batch) => ctx.db.collection('verifications').list({ where: { page: { in: batch }, property: prop.id } as never, limit: IN_MAX })))
+    for (const v of found.flat()) {
+      const row = byRow.get(v.page)
+      if (row) row.values[prop.id] = { by: v.by, at: v.at, until: v.until ?? null, expired: v.expired === true || (!!v.until && Date.parse(v.until) <= now) }
+    }
+  }
+}
+
 export async function withComputed<T extends { id: string; title: string; values: RowValues }>(ctx: Ctx, schema: DatabaseSchema, rows: T[]): Promise<T[]> {
   await withFiles(ctx, schema, rows)
+  await withVerified(ctx, schema, rows)
   if (!schema.properties.some(isComputed)) return rows
   computeRows(schema, rows as unknown as { id: string; title: string; values: Record<string, unknown> }[], await loadLinked(ctx, schema, rows))
   return rows
@@ -1113,6 +1182,91 @@ export async function removeCellFile(ctx: Ctx, input: { id: string }): Promise<R
   return rowValues(ctx, schema, row)
 }
 
+export type Pressed = { values: RowValues; url: string | null; page: string | null }
+
+export async function pressButton(ctx: Ctx, input: { row: string; property: string; today?: string | null }): Promise<Pressed> {
+  const row = await rowById(ctx, input.row)
+  if (row.status !== 'active') throw refused('page_archived', 'The row is deleted')
+  const { schema } = await databaseById(ctx, row.parent!)
+  const prop = property(schema, input.property)
+  if (prop.type !== 'button' || !prop.button) throw invalid(`${prop.name} is not a button`, [prop.id])
+  const spec = prop.button
+  const today = typeof input.today === 'string' && DATE.test(input.today) ? input.today : new Date().toISOString().slice(0, 10)
+  const set = Object.entries(spec.set ?? {}).filter(([id]) => schema.properties.some((p) => p.id === id.replace(/:end$/, '')))
+  if (set.length) await setCells(ctx, { row: row.id, values: Object.fromEntries(set.map(([id, v]) => [id, v === ME ? [ctx.user.id] : v === TODAY ? today : v])) })
+  const page = spec.page && (await pageById(ctx, spec.page))?.status === 'active' ? spec.page : null
+  return { values: await rowValues(ctx, schema, row), url: spec.url ?? null, page }
+}
+
+const verifyKey = (row: string, property: string) => `verify:${row}:${property}`
+
+function verificationProperty(schema: DatabaseSchema, id: string): DatabaseProperty {
+  const prop = property(schema, id)
+  if (prop.type !== 'verification') throw invalid(`${prop.name} is not a verification`, [prop.id])
+  return prop
+}
+
+export async function verifyRow(ctx: Ctx, input: { row: string; property: string; until?: string | null }): Promise<RowValues> {
+  const { row, db, schema } = await changeableRow(ctx, input.row)
+  const prop = verificationProperty(schema, input.property)
+  const by = editorOf(ctx)
+  if (!by) throw forbidden('Only a person verifies a row')
+  const until = input.until ? Date.parse(input.until) : null
+  if (until !== null && (!Number.isFinite(until) || until <= Date.now() || until > Date.now() + VERIFIED_DAYS_MAX * DAY_MS)) throw invalid(`A row is verified until a time within the next ${VERIFIED_DAYS_MAX} days`, ['until'])
+  const fields = { by, at: new Date().toISOString(), until: until === null ? null : new Date(until).toISOString(), expired: false }
+  const col = ctx.db.collection('verifications')
+  const find = async () => (await col.list({ where: { page: row.id, property: prop.id }, limit: 1 }))[0] ?? null
+  const held = await find()
+  let saved = held ? await col.update(held.id, fields) : null
+  if (!saved) {
+    try {
+      saved = await col.insert({ page: row.id, database: db.id, property: prop.id, ...fields })
+    } catch (err) {
+      const raced = isConflict(err) ? await find() : null
+      if (!raced) throw err
+      saved = await col.update(raced.id, fields)
+    }
+  }
+  if (fields.until) await ctx.timers.set({ trigger: 'expireVerification', key: verifyKey(row.id, prop.id), at: fields.until, data: { verification: saved.id, until: fields.until } })
+  else await ctx.timers.cancel({ trigger: 'expireVerification', key: verifyKey(row.id, prop.id) })
+  await touchRow(ctx, row)
+  return rowValues(ctx, schema, row)
+}
+
+export async function unverifyRow(ctx: Ctx, input: { row: string; property: string }): Promise<RowValues> {
+  const { row, schema } = await changeableRow(ctx, input.row)
+  const prop = verificationProperty(schema, input.property)
+  const col = ctx.db.collection('verifications')
+  for (const v of await col.list({ where: { page: row.id, property: prop.id }, limit: 5 })) await col.delete(v.id)
+  await ctx.timers.cancel({ trigger: 'expireVerification', key: verifyKey(row.id, prop.id) })
+  await touchRow(ctx, row)
+  return rowValues(ctx, schema, row)
+}
+
+export async function expireVerification(ctx: Ctx, work: { verification: string; until: string }): Promise<boolean> {
+  const col = ctx.db.collection('verifications')
+  const held = await col.get(work.verification)
+  if (!held || held.expired || !held.until || Date.parse(held.until) !== Date.parse(work.until)) return false
+  await col.update(held.id, { expired: true })
+  const row = await pageById(ctx, held.page)
+  if (!row || row.status !== 'active') return true
+  const title = row.title || 'Untitled'
+  await ctx.notify({
+    to: [held.by],
+    record: { collection: 'pages', id: row.id },
+    title: `Verification expired: ${title}`.slice(0, 200),
+    path: `/pages/${row.id}`,
+    key: `verified:${held.id}:${work.until}`,
+    group: `page:${row.id}`,
+    translations: {
+      de: { title: `Verifizierung abgelaufen: ${title}`.slice(0, 200) },
+      nb: { title: `Verifiseringen er utløpt: ${title}`.slice(0, 200) },
+      pl: { title: `Weryfikacja wygasła: ${title}`.slice(0, 200) },
+    },
+  })
+  return true
+}
+
 const COMPUTED_OPS: FilterOp[] = ['is', 'contains', 'empty', 'filled', 'gt', 'gte', 'lt', 'lte', 'before', 'after']
 
 function checkComputedFilter(prop: DatabaseProperty, f: ViewFilter): void {
@@ -1134,6 +1288,11 @@ function conditionFor(prop: DatabaseProperty, f: ViewFilter): Where {
     if (f.op === 'empty' || f.op === 'filled') return {}
     throw bad()
   }
+  if (prop.type === 'verification') {
+    if (f.op === 'is' && VERIFIED_STATES.includes(v as VerifiedState)) return {}
+    throw bad()
+  }
+  if (prop.type === 'button') throw bad()
   if (f.op === 'empty') return prop.type === 'checkbox' ? { [slot]: { in: [false, null] } } : { [slot]: { empty: true } }
   if (f.op === 'filled') return prop.type === 'checkbox' ? { [slot]: true } : { [slot]: { empty: false } }
   const list = (vals: unknown[]) => {
@@ -1246,7 +1405,7 @@ function compile(schema: DatabaseSchema, database: string, filters: ViewFilter[]
     const prop = schema.properties.find((p) => p.id === filter.property) ?? (filter.property === 'title' ? TITLE : null)
     if (!prop) continue
     const cond = conditionFor(prop, filter)
-    if (prop.type === 'relation' || prop.type === 'files' || isComputed(prop) || filter.op === 'isNot' || !mergeInto(where, cond)) extra.push({ prop, filter })
+    if (prop.type === 'relation' || prop.type === 'files' || prop.type === 'verification' || isComputed(prop) || filter.op === 'isNot' || !mergeInto(where, cond)) extra.push({ prop, filter })
   }
   if (search) {
     const filter: ViewFilter = { property: 'title', op: 'contains', value: search }
@@ -1279,7 +1438,7 @@ export function cleanSorts(schema: DatabaseSchema, raw: unknown): ViewSort[] {
     if (!s || typeof s !== 'object' || typeof s.property !== 'string' || (s.direction !== 'asc' && s.direction !== 'desc')) throw invalid('A sort names a property and a direction')
     if (s.property !== 'title' && s.property !== 'created') {
       const prop = property(schema, s.property)
-      if (prop.type === 'multi' || prop.type === 'person' || prop.type === 'relation' || prop.type === 'files') throw invalid(`${prop.name} cannot be sorted`, [prop.id])
+      if (prop.type === 'multi' || prop.type === 'person' || prop.type === 'relation' || prop.type === 'files' || prop.type === 'button' || prop.type === 'verification') throw invalid(`${prop.name} cannot be sorted`, [prop.id])
     }
     return { property: s.property, direction: s.direction }
   })
@@ -1476,7 +1635,7 @@ function sortKey(prop: DatabaseProperty | null, row: ViewRow, created: string): 
     return at < 0 ? null : at
   }
   if (prop.type === 'checkbox') return v === true ? 1 : 0
-  if (v && typeof v === 'object' && !Array.isArray(v)) return isCellError(v) ? null : v.start
+  if (v && typeof v === 'object' && !Array.isArray(v)) return isCellError(v) || !('start' in v) ? null : v.start
   return v
 }
 
@@ -1506,10 +1665,11 @@ const dayIn = (iso: string, zone: string | null) => (zone && !Number.isNaN(Date.
 function matches(prop: DatabaseProperty, f: ViewFilter, row: ViewRow, zone: string | null = null): boolean {
   const raw = prop === TITLE ? row.title : (row.values[prop.id] ?? null)
   const v = isCellError(raw) ? null : raw
+  if (prop.type === 'verification') return f.op === 'is' && verifiedState(v) === f.value
   if (f.op === 'empty') return prop.type === 'checkbox' ? v !== true : blank(v)
   if (f.op === 'filled') return prop.type === 'checkbox' ? v === true : !blank(v)
   const want = f.value
-  const at = v && typeof v === 'object' && !Array.isArray(v) ? v.start : v
+  const at = v && typeof v === 'object' && !Array.isArray(v) ? ('start' in v ? v.start : null) : v
   const start = (prop.type === 'created' || prop.type === 'edited') && typeof at === 'string' && typeof want === 'string' && DATE.test(want) ? dayIn(at, zone) : at
   switch (f.op) {
     case 'isNot':
@@ -1683,6 +1843,8 @@ export function previewText(prop: DatabaseProperty, value: CellValue, linked: Qu
   if (prop.type === 'createdBy' || prop.type === 'editedBy') return typeof value === 'string' ? (names.get(value) ?? '') : ''
   if (prop.type === 'uniqueId') return typeof value === 'number' ? idText(prop, value) : ''
   if (prop.type === 'files') return Array.isArray(value) ? (value as CellFile[]).map((f) => f.file.name).join(', ') : ''
+  if (prop.type === 'verification') return verifiedState(value) === 'verified' ? '✓' : ''
+  if (prop.type === 'button') return ''
   if (isComputed(prop)) return value === true ? '✓' : value === false ? '' : String(value)
   if (singleChoice(prop.type)) return (prop.options ?? []).find((o) => o.id === value)?.label ?? ''
   if (prop.type === 'multi') return (value as string[]).map((id) => (prop.options ?? []).find((o) => o.id === id)?.label).filter(Boolean).join(', ')

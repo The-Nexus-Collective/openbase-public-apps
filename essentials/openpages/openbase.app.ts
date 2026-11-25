@@ -11,7 +11,7 @@ export const TEXTLIKE_TYPES = ['text', 'email', 'phone'] as const
 export const CONVERTIBLE_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'status'] as const
 export const STATUS_GROUPS = ['todo', 'progress', 'done'] as const
 export const COMPUTED_TYPES = ['formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy'] as const
-export const UNSLOTTED_TYPES = ['files', 'uniqueId'] as const
+export const UNSLOTTED_TYPES = ['files', 'uniqueId', 'button', 'verification'] as const
 export const PROPERTY_TYPES = [...STORED_TYPES, ...UNSLOTTED_TYPES, ...COMPUTED_TYPES] as const
 export const ROLLUP_AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
 export const VIEW_TYPES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline'] as const
@@ -25,7 +25,8 @@ export type RollupAggregate = (typeof ROLLUP_AGGREGATES)[number]
 export type Rollup = { relation: string; property: string; aggregate: RollupAggregate }
 export type StatusGroup = (typeof STATUS_GROUPS)[number]
 export type SelectChoice = { id: string; label: string; color: string | null; group?: StatusGroup }
-export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; formula?: string; rollup?: Rollup; prefix?: string }
+export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; formula?: string; rollup?: Rollup; prefix?: string; button?: ButtonSpec }
+export type ButtonSpec = { set?: Record<string, unknown>; url?: string; page?: string }
 export type Converting = { property: string; type: PropertyType; slot: string; options: SelectChoice[]; after: string | null; seen: string[]; touched?: string; ready?: boolean }
 export type Reserved = { id: string; slot: string; touched: string }
 export const SUB_ITEM_DISPLAYS = ['nested', 'flat'] as const
@@ -421,6 +422,23 @@ export const cellFiles = defineCollection({
   },
 })
 
+export const verifications = defineCollection({
+  label: 'Verified rows',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
+  unique: [['page', 'property']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Row' }),
+    database: f.ref('pages', { required: true, label: 'Database' }),
+    property: f.string({ required: true, maxLength: 20, label: 'Property', description: 'The verification property of the database.' }),
+    by: f.person({ required: true, label: 'Verified by' }),
+    at: f.datetime({ required: true, label: 'Verified at' }),
+    until: f.datetime({ label: 'Verified until', description: 'Empty while the row stays verified until someone takes it back.' }),
+    expired: f.boolean({ label: 'Expired', description: 'True once the time ran out; the row reads as unverified.' }),
+  },
+})
+
 /** Ways to look at a database: its type, filters, sorts, grouping and shown properties; whoever reads the database reads them. */
 export const views = defineCollection({
   label: 'Views',
@@ -590,7 +608,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, views, automations, imports, importItems, published, publications, webHolds, settings, aiCalls },
+  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, views, automations, imports, importItems, published, publications, webHolds, settings, aiCalls },
   services: ['ai'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],

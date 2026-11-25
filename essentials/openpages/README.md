@@ -32,6 +32,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `relationCells` | The relations of one row of a database, kept apart so share links never reach them | whoever reads the row |
 | `automations` | What a database does by itself: when (a row added, a property edited, every day or week at a time), the filters a row passes, what it does, whether it is on, its next run and how its last run went | whoever reads the database |
 | `cellFiles` | The files of a row's Files & media properties, one record a file | whoever reads the row |
+| `verifications` | Who verified a row, when, until when, and whether it ran out; one per row and verification property | whoever reads the row |
 | `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`) | whoever reads the database |
 
 Pages change only through actions; nobody writes records directly. The one
@@ -272,6 +273,28 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   padded to nine digits), and the search of a view finds a row by `12`,
   `TASK12` or `TASK-12` as well as by its title. Boards, lists, calendars and
   timelines show it before the title.
+- A button (`button`, at most 10 a database) keeps what it does in the
+  schema (`button`): values to set on the row it is pressed on (as in
+  `setCells`; `@me` sets a people property to whoever presses it, `@today` a
+  date to their day), and a web address or a page to open. Every value is
+  checked when the button is saved. `pressButton` writes the values as the
+  person, so only someone who may change the row sets them, and returns
+  what to open; a page they may not read opens nothing. The row panel shows
+  buttons as buttons (a web address opens in a new tab); tables, boards,
+  galleries and lists offer them in the row's menu. Buttons hold no value,
+  do not filter or sort, and are left out of published tables.
+- Verification (`verification`, one a database) is Notion's wiki
+  verification: `verifyRow` marks the row verified by the person, until a
+  time within 400 days or with no end; `unverifyRow` takes it back. Each
+  is a `verifications` record (row, property, by, at, until, expired). A
+  timer (`expireVerification`, as the app) sets `expired` when the time
+  comes and tells the person who verified; reading also treats a passed
+  time as expired. Only someone who may change the row verifies it. The
+  row panel shows the state, who and when, and a menu of 1 week, 30 days,
+  90 days, a year or no end; a table shows the state, a board and a list a
+  check mark. It filters by verified, expired or not verified (in the app),
+  does not sort, reads as true or empty in formulas, and deleting the
+  property deletes its records.
 - Properties change with a version check on the database page, so two at once
   never take the same slot. Deleting a property takes it out of the schema
   first and marks its slot as clearing; the slot is emptied in every row

@@ -36,7 +36,7 @@ import { syncedOf } from './synced'
 import { dropReminders, remind, remindersOf, setReminder, syncReminders } from './reminders'
 import { exportTree } from './exporting'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
-import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, continueClearing, continueConversion, continueDropping, type Conversion, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, removeCellFile, rowOf, setCell, setCells, updateView, type Clearing } from './database'
+import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, continueClearing, continueConversion, continueDropping, type Conversion, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, pressButton, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, type Clearing } from './database'
 import { searchPages } from './search'
 import { automate, automationsOf, deleteAutomation, noticeAdded, noticeEdit, runDue, saveAutomation, setAutomation, watchRow, type RowEvent } from './automations'
 import { stripComments } from './wiki'
@@ -713,12 +713,13 @@ const addPropertyAction = defineAction(
       formula: f.string({ maxLength: 1_000 }),
       rollup: f.json(),
       prefix: f.string({ maxLength: 10, description: 'A unique ID numbers every row once, never reusing a number, one such property a database; up to 10 letters and digits shown before the number, as TASK-12.' }),
+      button: f.json({ description: 'For a button: what pressing it on a row does, { set?: { propertyId: value, as in setCells; "@me" for a people property, "@today" for a date }, url?: an http(s) address to open, page?: a page id to open } (url or page, not both); see pressButton.' }),
     },
   },
   async (input, ctx) => {
     const name = str(input.name, 100)
     if (!name) throw invalid('The property needs a name', ['name'])
-    return addProperty(ctx, { database: input.database, name, type: input.type, options: input.options, format: input.format ?? undefined, relation: input.relation ?? null, formula: input.formula ?? null, rollup: input.rollup ?? null, prefix: input.prefix ?? null })
+    return addProperty(ctx, { database: input.database, name, type: input.type, options: input.options, format: input.format ?? undefined, relation: input.relation ?? null, formula: input.formula ?? null, rollup: input.rollup ?? null, prefix: input.prefix ?? null, button: input.button ?? null })
   },
 )
 
@@ -737,9 +738,10 @@ const changePropertyAction = defineAction(
       rollup: f.json(),
       type: f.enum(CONVERTIBLE_TYPES),
       prefix: f.string({ maxLength: 10 }),
+      button: f.json({ description: 'What a button does, as in addProperty.' }),
     },
   },
-  async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format, formula: input.formula ?? null, rollup: input.rollup ?? null, type: input.type ?? null, prefix: input.prefix }),
+  async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format, formula: input.formula ?? null, rollup: input.rollup ?? null, type: input.type ?? null, prefix: input.prefix, button: input.button ?? null }),
 )
 
 const deletePropertyAction = defineAction(
@@ -1015,6 +1017,42 @@ const removeCellFileAction = defineAction(
     input: { id: f.string({ required: true, maxLength: 64 }) },
   },
   async (input, ctx) => removeCellFile(ctx, { id: input.id }),
+)
+
+const pressButtonAction = defineAction(
+  app,
+  {
+    description: 'Presses a button property on a row: sets the values the button names on that row (as the person, so only someone who may change the row) and says what to open next, `url` or `page`, when the button opens something. `today` is the person\'s date for buttons that set a date to today.',
+    effect: 'write',
+    input: { row: f.ref('pages', { required: true }), property: f.string({ required: true, maxLength: 20 }), today: f.string({ maxLength: 10 }) },
+  },
+  async (input, ctx) => {
+    const watched = await watchRow(ctx, input.row)
+    const pressed = await pressButton(ctx, { row: input.row, property: input.property, today: input.today ?? null })
+    await noticeEdit(ctx, watched)
+    await republishRow(ctx, input.row)
+    return pressed
+  },
+)
+
+const verifyRowAction = defineAction(
+  app,
+  {
+    description: 'Marks a row verified by the person through the database\'s verification property, until `until` (an ISO time within 400 days) or, without it, until someone takes it back. When the time comes the row reads as expired and the person is told. Verifying again starts over. Only someone who may change the row does.',
+    effect: 'write',
+    input: { row: f.ref('pages', { required: true }), property: f.string({ required: true, maxLength: 20 }), until: f.datetime() },
+  },
+  async (input, ctx) => verifyRow(ctx, { row: input.row, property: input.property, until: input.until ?? null }),
+)
+
+const unverifyRowAction = defineAction(
+  app,
+  {
+    description: 'Takes the verification of a row back, so it reads as not verified. Only someone who may change the row does.',
+    effect: 'write',
+    input: { row: f.ref('pages', { required: true }), property: f.string({ required: true, maxLength: 20 }) },
+  },
+  async (input, ctx) => unverifyRow(ctx, { row: input.row, property: input.property }),
 )
 
 const rowAction = defineAction(
@@ -1529,6 +1567,16 @@ const automationDue = defineTrigger(
   },
 )
 
+const expireVerificationTrigger = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Lets the verification of a row run out when its time comes, and tells who verified it' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const data = (event.data ?? {}) as { verification?: unknown; until?: unknown }
+    if (typeof data.verification === 'string' && typeof data.until === 'string') await expireVerification(ctx, { verification: data.verification, until: data.until })
+  },
+)
+
 const continueWork = defineTrigger(
   app,
   { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring the pages and rows below a page, emptying a deleted property or option, moving values into a new type, deleting the files of a deleted property' },
@@ -1605,6 +1653,9 @@ export default createWorker(app, {
     setCell: setCellAction,
     attachCellFile: attachCellFileAction,
     removeCellFile: removeCellFileAction,
+    pressButton: pressButtonAction,
+    verifyRow: verifyRowAction,
+    unverifyRow: unverifyRowAction,
     row: rowAction,
     queryView: queryViewAction,
     relationChoices: relationChoicesAction,
@@ -1639,6 +1690,6 @@ export default createWorker(app, {
     setPublishSettings: setPublishSettingsAction,
     writeWithAi: writeWithAiAction,
   },
-  triggers: { pageChanged, pageCreated, pageDeleted, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, remind: remindTrigger, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger, automate: automateTrigger, automationDue },
+  triggers: { pageChanged, pageCreated, pageDeleted, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, remind: remindTrigger, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger, automate: automateTrigger, automationDue, expireVerification: expireVerificationTrigger },
   pages,
 })

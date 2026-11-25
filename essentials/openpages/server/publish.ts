@@ -76,7 +76,7 @@ async function tableOf(ctx: Ctx, page: PageState, room: number): Promise<string>
   const { schema } = await databaseById(ctx, page.id)
   const [view] = await viewsOf(ctx, page.id)
   const shown = view?.shown.length ? view.shown.map((id) => schema.properties.find((p) => p.id === id)).filter((p): p is DatabaseProperty => !!p) : schema.properties
-  const props = shown.filter((p) => p.type !== 'person' && p.type !== 'relation' && p.type !== 'files' && !isComputed(p))
+  const props = shown.filter((p) => p.type !== 'person' && p.type !== 'relation' && p.type !== 'files' && p.type !== 'button' && p.type !== 'verification' && !isComputed(p))
   const q = await queryView(ctx, { database: page.id, ...(view ? { view: view.id } : {}) })
   if (!q.rows.length) return ''
   const names = new Map<string, string>()

@@ -77,6 +77,8 @@ function plain(p: DatabaseProperty, v: unknown): Value {
     case 'relation':
     case 'files':
       return Array.isArray(v) ? v.length : 0
+    case 'verification':
+      return !!v && typeof v === 'object' && (v as { expired?: unknown }).expired === false
     case 'createdBy':
     case 'editedBy':
       return typeof v === 'string' ? 1 : 0
