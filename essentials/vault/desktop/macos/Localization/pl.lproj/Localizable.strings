@@ -794,7 +794,7 @@
 "watch.seen.one" = "Znalezione w wyciekach {n} raz";
 "watch.seen.other" = "Znalezione w wyciekach {n} raza";
 "watch.sharedAfterRemoval" = "Klucze dostępu, których mogą używać usunięci członkowie";
-"watch.title" = "Bezpieczeństwo haseł";
+"watch.title" = "Watchtower";
 "watch.unchecked.few" = "{n} hasła niesprawdzone. Vault spróbuje ponownie po następnej synchronizacji lub zapisie.";
 "watch.unchecked.many" = "{n} haseł niesprawdzonych. Vault spróbuje ponownie po następnej synchronizacji lub zapisie.";
 "watch.unchecked.one" = "{n} hasło niesprawdzone. Vault spróbuje ponownie po następnej synchronizacji lub zapisie.";

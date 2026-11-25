@@ -82,6 +82,7 @@
     "typeLogin",
     "typeWirelessRouter",
     "vault",
-    "watch.sectionCount"
+    "watch.sectionCount",
+    "watch.title"
   ]
 }
