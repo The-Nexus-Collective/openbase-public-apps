@@ -11,6 +11,8 @@ use crate::crypto::{Error, Identity};
 use crate::device::{Device, DeviceStore};
 use crate::item::{Contents, Kind};
 use crate::matching::{self, Site};
+use crate::outbox::Outbox;
+use crate::passkeys::Pending;
 use crate::session::{Clock, Session};
 use crate::store::CachedProfile;
 use crate::totp;
@@ -100,6 +102,7 @@ pub fn wipe(contents: &mut Contents) {
     for text in [&mut contents.title, &mut contents.username, &mut contents.password, &mut contents.url, &mut contents.notes, &mut contents.totp] {
         text.zeroize();
     }
+    crate::passkeys::wipe(&mut contents.passkey);
     for link in &mut contents.urls {
         link.label.zeroize();
         link.url.zeroize();
@@ -143,15 +146,17 @@ pub fn fill<S: DeviceStore>(
 }
 
 pub struct Browse<S: DeviceStore> {
-    workspace: String,
-    vaults: Vaults<S>,
-    session: Session,
+    pub(crate) workspace: String,
+    pub(crate) vaults: Vaults<S>,
+    pub(crate) session: Session,
+    pub(crate) outbox: Option<Outbox>,
+    pub(crate) pending: Vec<Pending>,
 }
 
 impl<S: DeviceStore> Browse<S> {
     pub fn open(workspace: &str, mut vaults: Vaults<S>, mut session: Session) -> Result<Browse<S>, Failure> {
         match vaults.cached(&mut session) {
-            Ok(_) => Ok(Browse { workspace: workspace.into(), vaults, session }),
+            Ok(_) => Ok(Browse { workspace: workspace.into(), vaults, session, outbox: None, pending: Vec::new() }),
             Err(e) => {
                 session.lock();
                 vaults.lock();
@@ -212,13 +217,17 @@ impl<S: DeviceStore> Browse<S> {
                 }
             }
         }
+        for pending in &mut self.pending {
+            wipe(&mut pending.contents);
+        }
+        self.pending.clear();
         self.vaults.lock();
         self.session.lock();
     }
 
     #[cfg(test)]
     pub(crate) fn holds_nothing(&self) -> bool {
-        self.session.holds_nothing() && self.vaults.open.is_empty()
+        self.session.holds_nothing() && self.vaults.open.is_empty() && self.pending.is_empty()
     }
 }
 

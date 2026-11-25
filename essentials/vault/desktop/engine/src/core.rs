@@ -13,7 +13,7 @@ use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
     AccountView, Config, CredentialIdentity, DeletedRow, Draft, EditorView, Field, FieldDraft, FieldView, HistoryView, IdentitySet, ImportView,
     ItemKind, ItemScope, ItemSort, ItemView, LinkView, Listener, LockState, ManageView, OneTimeCode, PasskeyView, Phase, QuickItem, QuickRow,
-    QuickView, ScreenView, SectionDraft, SectionView, TrashView, VaultRow, VaultStatus, VersionRow, WorkspaceView,
+    QuickView, ScreenView, SectionDraft, SectionView, TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
@@ -25,6 +25,8 @@ use crate::item_types::{self, Meta};
 use crate::listing::{self, Showing};
 use crate::local::Local;
 use crate::matching;
+use crate::outbox::Outbox;
+use crate::passkeys::{self, Unsynced};
 use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
 use crate::store::Store;
 use crate::totp::{self, Totp};
@@ -54,6 +56,11 @@ pub enum Command {
     Sort(ItemSort),
     Favorite(String, String, bool),
     DeletePasskey(String, String),
+    UploadOutbox,
+    #[cfg(feature = "walkthrough")]
+    WalkthroughPasskey,
+    SaveUnsynced(String, String),
+    DiscardUnsynced(String),
     Search(String),
     OpenItem(String, String),
     Reveal(Field, bool),
@@ -155,6 +162,7 @@ fn screen(state: LockState) -> ScreenView {
         items: Vec::new(),
         item: None,
         editor: None,
+        unsynced: Vec::new(),
     }
 }
 
@@ -498,6 +506,8 @@ struct Space {
     importer: Importer,
     trash: Option<Trash>,
     history: Option<ItemHistory>,
+    outbox: Option<Outbox>,
+    unsynced: Vec<Unsynced>,
 }
 
 impl Space {
@@ -965,15 +975,22 @@ impl Space {
         Some(item_view(listed, contents.as_ref(), &[], access.as_ref()))
     }
 
-    fn identities(&mut self) -> Option<Vec<CredentialIdentity>> {
+    fn identities(&mut self) -> Option<IdentitySet> {
         let session = self.session.as_mut()?;
         if session.locked() {
             return None;
         }
         let logins = self.vaults.logins(session);
         let found = matching::identities(&self.scope.workspace, logins.iter().map(|(l, c)| (l.vault.as_str(), l.item.as_str(), *c)));
-        Some(
-            found
+        let mut passkeys = passkeys::identities(&self.scope.workspace, logins.iter().map(|(l, c)| (l.vault.as_str(), l.item.as_str(), *c)));
+        for pending in self.unsynced.iter().filter_map(|u| u.identity.clone()) {
+            if !passkeys.iter().any(|p| p.credential_id == pending.credential_id) {
+                passkeys.push(pending);
+            }
+        }
+        Some(IdentitySet {
+            workspace: self.scope.workspace.clone(),
+            identities: found
                 .into_iter()
                 .map(|i| CredentialIdentity {
                     host: i.host,
@@ -983,7 +1000,8 @@ impl Space {
                     has_one_time_code: i.has_one_time_code,
                 })
                 .collect(),
-        )
+            passkeys,
+        })
     }
 
     fn assess(&mut self, watch: &Watchtower, tenant: &str, out: &mut Vec<Assessed>) {
@@ -1069,6 +1087,7 @@ impl Space {
         self.totp.clear();
         self.editor = None;
         self.syncing = false;
+        self.unsynced.clear();
         if matches!(self.state, LockState::Unlocked | LockState::Unlocking) {
             self.state = LockState::Locked;
         }
@@ -1078,6 +1097,37 @@ impl Space {
         self.lock();
         let _ = self.vaults.device.forget_unlock(&self.scope);
         let _ = self.vaults.store.sign_out(&self.scope);
+        if let Some(outbox) = &self.outbox {
+            outbox.clear(&self.scope);
+        }
+    }
+
+    fn upload_outbox(&mut self) -> bool {
+        let (Some(outbox), Some(session)) = (self.outbox.as_ref(), self.session.as_mut()) else { return false };
+        if session.locked() {
+            return false;
+        }
+        let (uploaded, left) = passkeys::sync_outbox(outbox, &mut self.vaults, session, true);
+        let changed = uploaded || left.len() != self.unsynced.len();
+        self.unsynced = left;
+        if uploaded {
+            self.reopen();
+        }
+        changed
+    }
+
+    fn save_unsynced(&mut self, id: &str, vault: &str) -> Result<(), String> {
+        let (Some(outbox), Some(session)) = (self.outbox.as_ref(), self.session.as_mut()) else { return Err(crypto_message(Error::Locked)) };
+        let saved = passkeys::save_elsewhere(outbox, &mut self.vaults, session, id, vault).map_err(|e| message(&e));
+        self.upload_outbox();
+        saved
+    }
+
+    fn discard_unsynced(&mut self, id: &str) {
+        if let Some(outbox) = &self.outbox {
+            let _ = outbox.remove(id);
+        }
+        self.upload_outbox();
     }
 
     fn view(&mut self, touch_id: bool, sort: ItemSort) -> ScreenView {
@@ -1133,6 +1183,17 @@ impl Space {
             item
         });
         view.editor = self.editor.clone();
+        view.unsynced = self
+            .unsynced
+            .iter()
+            .map(|u| UnsyncedPasskey {
+                id: u.id.clone(),
+                site: u.site.clone(),
+                user_name: u.user_name.clone(),
+                vault: u.vault.clone(),
+                problem: u.problem.clone(),
+            })
+            .collect();
         view
     }
 }
@@ -1333,6 +1394,8 @@ impl Core {
             importer: Importer::default(),
             trash: None,
             history: None,
+            outbox: self.store.as_deref().map(Outbox::beside),
+            unsynced: Vec::new(),
         })
     }
 
@@ -1432,6 +1495,11 @@ impl Core {
                     self.say(e);
                 }
             }
+            Command::UploadOutbox => self.upload_outbox(),
+            #[cfg(feature = "walkthrough")]
+            Command::WalkthroughPasskey => self.walkthrough_passkey(),
+            Command::SaveUnsynced(id, vault) => self.save_unsynced(&id, &vault),
+            Command::DiscardUnsynced(id) => self.discard_unsynced(&id),
             Command::DeletePasskey(vault, item) => {
                 if let Some(Err(e)) = self.space().map(|space| space.delete_passkey(&vault, &item)) {
                     self.say(e);
@@ -1602,6 +1670,34 @@ impl Core {
         }
     }
 
+    fn upload_outbox(&mut self) {
+        let changed: Vec<String> = self.spaces.iter_mut().filter_map(|(tenant, space)| space.upload_outbox().then(|| tenant.clone())).collect();
+        if !changed.is_empty() {
+            self.recheck(false);
+        }
+        for tenant in changed {
+            self.offer_identities(&tenant);
+        }
+    }
+
+    fn save_unsynced(&mut self, id: &str, vault: &str) {
+        match self.space().map(|space| space.save_unsynced(id, vault)) {
+            Some(Ok(())) => {
+                self.say("Saved the passkey.".into());
+                self.offer_current();
+            }
+            Some(Err(e)) => self.say(e),
+            None => {}
+        }
+    }
+
+    fn discard_unsynced(&mut self, id: &str) {
+        if let Some(space) = self.space() {
+            space.discard_unsynced(id);
+        }
+        self.offer_current();
+    }
+
     fn offer_current(&mut self) {
         if let Some(tenant) = self.current.clone() {
             self.offer_identities(&tenant);
@@ -1698,10 +1794,10 @@ impl Core {
     }
 
     fn offer_identities(&mut self, tenant: &str) {
-        let Some(identities) = self.spaces.get_mut(tenant).and_then(Space::identities) else { return };
+        let Some(set) = self.spaces.get_mut(tenant).and_then(Space::identities) else { return };
         let mut views = self.shared.views();
         views.identities.retain(|set| set.workspace != tenant);
-        views.identities.push(IdentitySet { workspace: tenant.into(), identities });
+        views.identities.push(set);
         drop(views);
         self.notify = true;
     }
@@ -1828,6 +1924,7 @@ impl Core {
         let Some(space) = self.spaces.get_mut(tenant) else { return };
         let synced = space.sync();
         space.syncing = false;
+        space.upload_outbox();
         self.recheck(false);
         match synced {
             Ok(()) => self.offer_identities(tenant),

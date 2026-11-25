@@ -307,6 +307,16 @@ pub struct ScreenView {
     pub items: Vec<ItemRow>,
     pub item: Option<ItemView>,
     pub editor: Option<EditorView>,
+    pub unsynced: Vec<UnsyncedPasskey>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct UnsyncedPasskey {
+    pub id: String,
+    pub site: String,
+    pub user_name: String,
+    pub vault: String,
+    pub problem: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -492,9 +502,19 @@ pub struct CredentialIdentity {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PasskeyIdentity {
+    pub rp_id: String,
+    pub user_name: String,
+    pub credential_id: Vec<u8>,
+    pub user_handle: Vec<u8>,
+    pub record: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct IdentitySet {
     pub workspace: String,
     pub identities: Vec<CredentialIdentity>,
+    pub passkeys: Vec<PasskeyIdentity>,
 }
 
 #[uniffi::export(callback_interface)]
@@ -613,6 +633,18 @@ impl Engine {
 
     pub fn delete_passkey(&self, vault: String, item: String) {
         self.send(Command::DeletePasskey(vault, item));
+    }
+
+    pub fn upload_outbox(&self) {
+        self.send(Command::UploadOutbox);
+    }
+
+    pub fn save_unsynced_passkey(&self, id: String, vault: String) {
+        self.send(Command::SaveUnsynced(id, vault));
+    }
+
+    pub fn discard_unsynced_passkey(&self, id: String) {
+        self.send(Command::DiscardUnsynced(id));
     }
 
     pub fn search(&self, query: String) {
@@ -817,6 +849,10 @@ impl Engine {
         let shared = Arc::new(Shared::default());
         core::walkthrough::spawn(data_dir, tx.clone(), rx, Arc::clone(&shared));
         Arc::new(Engine { tx: Mutex::new(tx), shared })
+    }
+
+    pub fn walkthrough_passkey(&self) {
+        self.send(Command::WalkthroughPasskey);
     }
 }
 

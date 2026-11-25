@@ -28,6 +28,11 @@
   <string>14.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>ASCredentialProviderExtensionCapabilities</key>
+  <dict>
+    <key>ProvidesPasskeys</key>
+    <true/>
+  </dict>
   <key>NSScreenCaptureUsageDescription</key>
   <string>Vault reads a QR code on your screen to add a one-time password to an item.</string>
   <key>CFBundleURLTypes</key>

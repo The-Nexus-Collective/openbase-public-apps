@@ -489,7 +489,7 @@ impl<S: DeviceStore> Vaults<S> {
         self.save(session, vault, None, contents)
     }
 
-    fn writable(&self, vault: &str) -> Result<(), VaultError> {
+    pub(crate) fn writable(&self, vault: &str) -> Result<(), VaultError> {
         let opened = self.open.get(vault).ok_or(VaultError::NotFound)?;
         let record = &opened.held.vault;
         match () {

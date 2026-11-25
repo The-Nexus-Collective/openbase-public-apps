@@ -352,6 +352,24 @@ enum Walkthrough {
         await step(model, "cancel the edit", until: { model.screen.editor == nil }) { model.engine.cancelEdit() }
         await passkeys(model)
         await categories(model)
+        await unsynced(model)
+    }
+
+    private static func unsynced(_ model: AppModel) async {
+        let site = "passkeys.example.com"
+        await step(model, "a passkey made in AutoFill is not synced yet", until: { model.screen.unsynced.map(\.site) == [site] && model.screen.unsynced.first?.problem == nil }) {
+            model.engine.walkthroughPasskey()
+        }
+        await step(model, "not synced yet: details", until: { model.unsyncedShown }) { model.unsyncedShown = true }
+        await step(model, "close the details", until: { !model.unsyncedShown }) { model.unsyncedShown = false }
+        await step(model, "upload the passkey", until: { model.screen.unsynced.isEmpty && model.screen.passkeyCount == 1 }) { model.engine.uploadOutbox() }
+        await step(model, "Passkeys lists the uploaded login", until: { model.screen.scope == .passkeys && model.screen.items.map(\.title) == [site] }) {
+            model.selectSidebar(ItemScope.passkeys.sidebarTag)
+        }
+        guard let row = model.screen.items.first else { fail(model, "Passkeys lists nothing") }
+        await step(model, "the uploaded login's Passkey section", until: { model.screen.item?.id == row.id && model.screen.item?.passkey?.site == site && model.screen.item?.passkey?.userName == "walker" }) {
+            model.engine.openItem(vault: row.vault, item: row.id)
+        }
     }
 
     private static func passkeys(_ model: AppModel) async {

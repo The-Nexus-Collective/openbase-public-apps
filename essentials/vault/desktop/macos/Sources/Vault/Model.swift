@@ -29,6 +29,7 @@ final class AppModel {
     var history: HistoryView?
     var moving: PendingMove?
     var deletingPasskey: ItemView?
+    var unsyncedShown = false
     var notice: String?
     var shortcut: Shortcut
     var shortcutProblem: String?
@@ -302,6 +303,7 @@ final class AppModel {
                 self?.identities.resume()
             }
         }
+        PasskeyOutbox.listen()
     }
 }
 

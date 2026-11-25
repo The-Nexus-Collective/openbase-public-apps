@@ -17,9 +17,9 @@ use crate::vaults::Vaults;
 use crate::vaults_tests::{World, scope, world};
 
 const SECRET: &str = "JBSWY3DPEHPK3PXP";
-const NOW: u64 = 1_700_000_000;
+pub(crate) const NOW: u64 = 1_700_000_000;
 
-struct Strict<'a>(&'a MemoryStore);
+pub(crate) struct Strict<'a>(&'a MemoryStore);
 
 impl DeviceStore for Strict<'_> {
     fn read(&self, scope: &Scope, slot: Slot) -> Result<Option<Zeroizing<Vec<u8>>>, Error> {
@@ -43,22 +43,22 @@ fn login(title: &str, username: &str, password: &str, url: &str) -> Value {
     json!({ "title": title, "kind": "login", "username": username, "password": password, "url": url, "notes": "", "totp": SECRET })
 }
 
-struct Mac {
-    world: World,
-    dir: tempfile::TempDir,
-    trust: &'static MemoryStore,
-    app: Vaults<&'static MemoryStore>,
-    vault: String,
-    key: VaultKey,
-    bank: String,
-    mail: String,
+pub(crate) struct Mac {
+    pub(crate) world: World,
+    pub(crate) dir: tempfile::TempDir,
+    pub(crate) trust: &'static MemoryStore,
+    pub(crate) app: Vaults<&'static MemoryStore>,
+    pub(crate) vault: String,
+    pub(crate) key: VaultKey,
+    pub(crate) bank: String,
+    pub(crate) mail: String,
 }
 
-fn path(dir: &Path) -> PathBuf {
+pub(crate) fn path(dir: &Path) -> PathBuf {
     dir.join("vault-example.com.sqlite")
 }
 
-fn mac() -> Mac {
+pub(crate) fn mac() -> Mac {
     let world = world();
     let (vault, key) = world.vault(&world.me, &[], "Personal");
     let bank = world.put(&vault, &key, login("Bank", "ana", "bank-pw", "https://www.bank.com/login"));
@@ -74,11 +74,11 @@ fn mac() -> Mac {
 }
 
 impl Mac {
-    fn cached(&self) -> CachedProfile {
+    pub(crate) fn cached(&self) -> CachedProfile {
         Store::open_read_only(&path(self.dir.path())).unwrap().profiles().unwrap().remove(0)
     }
 
-    fn extension(&self) -> Vaults<Strict<'static>> {
+    pub(crate) fn extension(&self) -> Vaults<Strict<'static>> {
         Vaults::new(
             scope(),
             Arc::new(Server::with(Offline)),
@@ -97,7 +97,7 @@ impl Mac {
     }
 }
 
-fn password() -> Unlock {
+pub(crate) fn password() -> Unlock {
     Unlock::Password(Zeroizing::new(String::from_utf8(PASSWORD.to_vec()).unwrap()))
 }
 

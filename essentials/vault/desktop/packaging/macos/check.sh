@@ -29,6 +29,10 @@ info="$appex/Contents/Info.plist"
   fail "the extension does not provide passwords"
 [ "$(value "$info" NSExtension:NSExtensionAttributes:ASCredentialProviderExtensionCapabilities:ProvidesOneTimeCodes)" = true ] ||
   fail "the extension does not provide one-time codes"
+[ "$(value "$info" NSExtension:NSExtensionAttributes:ASCredentialProviderExtensionCapabilities:ProvidesPasskeys)" = true ] ||
+  fail "the extension does not provide passkeys"
+[ "$(value "$app/Contents/Info.plist" ASCredentialProviderExtensionCapabilities:ProvidesPasskeys)" = true ] ||
+  fail "the app does not declare that it provides passkeys"
 archs="$(lipo -archs "$appex/Contents/MacOS/VaultAutoFill")"
 [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "the extension is not universal ($archs)"
 

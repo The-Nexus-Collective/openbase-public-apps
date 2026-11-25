@@ -33,6 +33,7 @@ struct VaultsPane: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } content: {
             VaultContent(searching: !query.trimmingCharacters(in: .whitespaces).isEmpty)
+                .safeAreaInset(edge: .top, spacing: 0) { UnsyncedBanner() }
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
         } detail: {
             if let item = model.screen.item {

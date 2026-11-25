@@ -52,7 +52,7 @@ enum AutoFillSetup {
 
 @MainActor
 final class CredentialIdentities {
-    private var known: [String: [CredentialIdentity]] = [:]
+    private var known: [String: IdentitySet] = [:]
     private var waiting = false
     private var last: Task<Void, Never>?
 
@@ -60,7 +60,7 @@ final class CredentialIdentities {
 
     func received(_ sets: [IdentitySet]) {
         guard active else { return }
-        for set in sets { known[set.workspace] = set.identities }
+        for set in sets { known[set.workspace] = set }
         publish(dropping: Set(sets.map(\.workspace)))
     }
 
@@ -104,7 +104,8 @@ final class CredentialIdentities {
                     return fresh[workspace] == nil && !dropping.contains(workspace) && allowed.map { $0.contains(workspace) } ?? true
                 }
             }
-            let added = fresh.values.flatMap { $0.flatMap(Self.identities) }
+            let added = fresh.values.flatMap(Self.identities)
+            Log.info("autofill: \(added.count) identities, \(fresh.values.reduce(0) { $0 + $1.passkeys.count }) passkeys")
             do {
                 try await store.replaceCredentialIdentities(kept + added)
                 self?.waiting = false
@@ -129,6 +130,18 @@ final class CredentialIdentities {
     private static func workspace(of record: String?) -> String? {
         guard let record, let slash = record.firstIndex(of: "/") else { return nil }
         return String(record[..<slash])
+    }
+
+    private static func identities(_ set: IdentitySet) -> [any ASCredentialIdentity] {
+        set.identities.flatMap(identities) + set.passkeys.map { passkey in
+            ASPasskeyCredentialIdentity(
+                relyingPartyIdentifier: passkey.rpId,
+                userName: passkey.userName,
+                credentialID: passkey.credentialId,
+                userHandle: passkey.userHandle,
+                recordIdentifier: passkey.record
+            )
+        }
     }
 
     private static func identities(_ row: CredentialIdentity) -> [any ASCredentialIdentity] {

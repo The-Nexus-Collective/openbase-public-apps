@@ -48,8 +48,12 @@ mod matching;
 #[cfg(test)]
 mod matching_tests;
 mod onepux;
+mod outbox;
+#[cfg(test)]
+mod outbox_tests;
 #[cfg(test)]
 mod passkey_tests;
+mod passkeys;
 #[cfg(test)]
 mod quick_tests;
 mod sealing;
@@ -73,6 +77,9 @@ mod vaults_tests;
 mod watchtower;
 #[cfg(test)]
 mod watchtower_tests;
+mod webauthn;
+#[cfg(test)]
+mod webauthn_tests;
 
 uniffi::setup_scaffolding!();
 

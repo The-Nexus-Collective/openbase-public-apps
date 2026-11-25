@@ -8,16 +8,19 @@ use openbase_desktop::{AppClient, Desktop, Person, Workspace};
 use serde_json::Map;
 use sha1::{Digest, Sha1};
 
-use super::{Core, Input, Shared, Space, blank, crypto_message, message};
+use super::{Core, Input, Shared, Space, blank, crypto_message, message, now};
 use crate::admin::Admin;
 use crate::backend::{SLUG, VaultBackend};
 use crate::bridge::{Config, LockState, Phase};
 use crate::crypto::{Identity, random};
 use crate::device::{Device, Scope};
 use crate::fake::Fake;
+use crate::fill::Failure;
 use crate::importer::Importer;
 use crate::item::{Contents, Field, Kind, Link, Passkey, Section};
 use crate::local::Local;
+use crate::outbox::Outbox;
+use crate::passkeys::{self, Create};
 use crate::session::Session;
 use crate::store::Store;
 use crate::vaults::{VaultError, Vaults};
@@ -31,6 +34,7 @@ const NAME: &str = "Walker";
 const PASSWORD: &str = "walkthrough-master";
 const BREACHED: &str = "password123";
 const REUSED: &str = "Correct-Horse-7-Battery";
+const PASSKEY_SITE: &str = "passkeys.example.com";
 
 struct Breaches;
 
@@ -109,6 +113,8 @@ fn space(core: &Core) -> Result<(Space, Session), String> {
         importer: Importer::default(),
         trash: None,
         history: None,
+        outbox: core.store.as_deref().map(Outbox::beside),
+        unsynced: Vec::new(),
     };
     Ok((space, session))
 }
@@ -216,6 +222,28 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
     vaults.create(session, &family, note("Recipes", "Grandma's pierogi: flour, water, potatoes, cheese."))?;
     vaults.edit(session, &personal, &bank, |c| c.favorite = true)?;
     Ok(())
+}
+
+impl Core {
+    pub(super) fn walkthrough_passkey(&mut self) {
+        let Some(space) = self.spaces.get_mut(TENANT) else { return };
+        let (Some(outbox), Some(session)) = (space.outbox.clone(), space.session.as_mut()) else { return };
+        let Some(personal) = space.vaults.vaults(session).into_iter().find(|v| v.name == "Personal").map(|v| v.id) else { return };
+        let request = Create {
+            vault: personal,
+            login: None,
+            rp_id: PASSKEY_SITE.into(),
+            user_name: PERSON.into(),
+            user_handle: b"walker-handle".to_vec(),
+            client_data_hash: vec![7; 32],
+            algorithms: vec![-7],
+        };
+        match passkeys::create(&mut space.vaults, session, &outbox, &request, now()) {
+            Ok(_) => space.unsynced = passkeys::sync_outbox(&outbox, &mut space.vaults, session, false).1,
+            Err(Failure::Refused(problem)) => self.say(problem),
+            Err(_) => self.say("The walkthrough could not create a passkey".into()),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -369,6 +397,34 @@ mod tests {
 
         let history = send(Command::Recover(Recover::OpenHistory(github.vault.clone(), github.id.clone()))).1.unwrap();
         assert_eq!(history.versions.len(), 2);
+    }
+
+    #[test]
+    fn a_passkey_made_in_autofill_shows_as_not_synced_until_the_app_uploads_it_and_registers_it_with_autofill() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let mut send = |command| {
+            core.handle(Input::Cmd(command));
+            core.publish();
+            shared.views().screen.clone()
+        };
+        let made = send(Command::WalkthroughPasskey);
+        assert_eq!(
+            made.unsynced.iter().map(|u| (u.site.as_str(), u.user_name.as_str(), u.vault.as_str(), u.problem.clone())).collect::<Vec<_>>(),
+            [("passkeys.example.com", "walker", "Personal", None)]
+        );
+        assert_eq!(made.passkey_count, 1);
+        let uploaded = send(Command::UploadOutbox);
+        assert!(uploaded.unsynced.is_empty());
+        assert_eq!(uploaded.passkey_count, 2);
+        let listed = send(Command::SelectScope(ItemScope::Passkeys));
+        assert_eq!(listed.items.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["GitHub", "passkeys.example.com"]);
+        let sets = shared.views().identities.clone();
+        let passkeys: Vec<&str> = sets.iter().flat_map(|set| set.passkeys.iter().map(|p| p.rp_id.as_str())).collect();
+        assert!(passkeys.contains(&"passkeys.example.com"));
+        assert!(sets.iter().all(|set| set.passkeys.iter().all(|p| !p.record.contains("outbox-"))));
     }
 
     #[test]

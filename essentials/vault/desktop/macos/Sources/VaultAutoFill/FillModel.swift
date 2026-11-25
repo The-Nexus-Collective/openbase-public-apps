@@ -6,14 +6,35 @@ enum Want {
     case code
 }
 
+struct PasskeyAsk {
+    let rpId: String
+    let clientDataHash: Data
+    let allowed: [Data]
+}
+
+struct PasskeyNew {
+    let rpId: String
+    let userName: String
+    let userHandle: Data
+    let clientDataHash: Data
+    let algorithms: [Int64]
+    let excluded: [Data]
+}
+
 enum FillRequest {
     case record(String, user: String, host: String)
     case list([ServiceId])
+    case passkey(String, credentialId: Data, user: String, ask: PasskeyAsk)
+    case passkeyList([ServiceId], PasskeyAsk)
+    case register(PasskeyNew)
 }
 
 enum Outcome {
     case password(String, String)
     case code(String)
+    case assertion(PasskeyAssertion, rpId: String, clientDataHash: Data)
+    case registration(PasskeyRegistration, PasskeyNew)
+    case excluded
     case cancelled
     case missing
 }
@@ -22,9 +43,11 @@ enum Stage: Equatable {
     case unlock
     case working
     case picking
+    case creating
 }
 
 private let group = "group.one.openbase.vault"
+let outboxNotification = "one.openbase.vault.passkeys"
 
 private func makeAutoFill() -> AutoFill? {
     guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { return nil }
@@ -53,7 +76,11 @@ final class FillModel: ObservableObject {
     @Published var problem: String?
     @Published var query = "" { didSet { if oldValue != query { reload() } } }
     @Published var rows: [FillRow] = []
+    @Published var passkeys: [PasskeyRow] = []
     @Published var chosen: String?
+    @Published var targets = PasskeyTargets(vaults: [], logins: [])
+    @Published var vault: String? { didSet { if oldValue != vault { login = suggestedLogin() } } }
+    @Published var login: String?
 
     init(request: FillRequest, want: Want, finish: @escaping (Outcome) -> Void) {
         self.request = request
@@ -63,14 +90,41 @@ final class FillModel: ObservableObject {
 
     var account: FillAccount? { accounts.first { $0.workspace == workspace } }
 
+    var choosesWorkspace: Bool {
+        switch request {
+        case .list, .passkeyList, .register: true
+        case .record, .passkey: false
+        }
+    }
+
+    var title: String {
+        if case .register = request { return "Save a Passkey in Vault" }
+        return "Fill from Vault"
+    }
+
     var subject: String {
         switch request {
         case .record(_, let user, let host):
             user.isEmpty ? host : "\(user) · \(host)"
+        case .passkey(_, _, let user, let ask):
+            user.isEmpty ? ask.rpId : "\(user) · \(ask.rpId)"
+        case .passkeyList(_, let ask):
+            "Sign in to \(ask.rpId)"
+        case .register(let new):
+            new.userName.isEmpty ? new.rpId : "\(new.userName) · \(new.rpId)"
         case .list:
             want == .code ? "Choose a one-time code" : "Choose a login"
         }
     }
+
+    var newPasskey: PasskeyNew? {
+        if case .register(let new) = request { return new }
+        return nil
+    }
+
+    var chosenVault: PasskeyVault? { targets.vaults.first { $0.id == vault } }
+    var vaultLogins: [PasskeyLogin] { targets.logins.filter { $0.vault == vault } }
+    var replacing: Bool { vaultLogins.first { $0.item == login }?.hasPasskey == true }
 
     func begin() {
         guard let autofill else {
@@ -79,16 +133,16 @@ final class FillModel: ObservableObject {
         }
         accounts = autofill.accounts()
         switch request {
-        case .record(let record, _, _):
+        case .record(let record, _, _), .passkey(let record, _, _, _):
             let id = String(record.prefix { $0 != "/" })
             guard accounts.contains(where: { $0.workspace == id }) else {
                 problem = "Open Vault for Mac and unlock this workspace once to fill from it."
                 return
             }
             workspace = id
-        case .list:
+        case .list, .passkeyList, .register:
             workspace = accounts.first?.workspace
-            if accounts.isEmpty { problem = "Open Vault for Mac and unlock a workspace once to fill from it." }
+            if accounts.isEmpty { problem = "Open Vault for Mac and unlock a workspace once to use it here." }
         }
         if account?.touchId == true { unlock(.touchId) }
     }
@@ -122,7 +176,10 @@ final class FillModel: ObservableObject {
                     case .code:
                         result = .success(Box(Outcome.code(try autofill.oneTimeCode(record: record, unlock: how))))
                     }
-                case .list:
+                case .passkey(let record, let credentialId, _, let ask):
+                    let signed = try autofill.signPasskey(record: record, credentialId: credentialId, rpId: ask.rpId, clientDataHash: ask.clientDataHash, unlock: how)
+                    result = .success(Box(Outcome.assertion(signed, rpId: ask.rpId, clientDataHash: ask.clientDataHash)))
+                case .list, .passkeyList, .register:
                     result = .success(Box(try autofill.browse(workspace: workspace, unlock: how)))
                 }
             } catch let error as FillError {
@@ -141,44 +198,103 @@ final class FillModel: ObservableObject {
                 complete(outcome)
             } else if let picker = box.value as? FillPicker {
                 self.picker = picker
-                stage = .picking
-                reload()
+                if let new = newPasskey {
+                    prepareCreate(picker, new)
+                } else {
+                    stage = .picking
+                    reload()
+                }
             }
         case .failure(let error):
             stage = .unlock
-            switch error {
-            case .Cancelled:
-                problem = nil
-            case .NeedsPassword:
-                problem = "Enter your master password."
-            case .WrongPassword:
-                problem = "That master password is not right."
-            case .Refused(let message):
-                problem = message
-            }
+            problem = error == .Cancelled ? nil : Self.text(error)
+        }
+    }
+
+    private func prepareCreate(_ picker: FillPicker, _ new: PasskeyNew) {
+        if !new.excluded.isEmpty, picker.hasExcluded(rpId: new.rpId, excluded: new.excluded) {
+            Log.info("passkey registration: matched an excluded credential")
+            complete(.excluded)
+            return
+        }
+        targets = picker.passkeyTargets(rpId: new.rpId)
+        Log.info("passkey registration: \(targets.vaults.count) vaults, \(targets.logins.count) logins")
+        vault = targets.vaults.first { $0.personal }?.id ?? targets.vaults.first?.id
+        login = suggestedLogin()
+        if targets.vaults.isEmpty { problem = "None of your vaults in this workspace lets you add passkeys." }
+        stage = .creating
+    }
+
+    private func suggestedLogin() -> String? {
+        guard let new = newPasskey else { return nil }
+        let free = vaultLogins.filter { !$0.hasPasskey }
+        return (free.first { !new.userName.isEmpty && $0.username.caseInsensitiveCompare(new.userName) == .orderedSame } ?? (free.count == 1 ? free.first : nil))?.item
+    }
+
+    func create() {
+        guard let picker, let new = newPasskey, let vault, stage == .creating else { return }
+        do {
+            let created = try picker.createPasskey(request: PasskeyCreate(
+                vault: vault,
+                login: login,
+                rpId: new.rpId,
+                userName: new.userName,
+                userHandle: new.userHandle,
+                clientDataHash: new.clientDataHash,
+                algorithms: new.algorithms
+            ))
+            Log.info("passkey registration: created, \(login == nil ? "new login" : "added to a login")")
+            complete(.registration(created, new))
+        } catch {
+            self.picker = nil
+            stage = .unlock
+            problem = (error as? FillError).map(Self.text) ?? error.localizedDescription
+            Log.error("passkey registration: refused")
         }
     }
 
     func reload() {
-        guard let picker, case .list(let services) = request else { return }
-        let all = picker.rows(services: services, query: query)
-        rows = all.filter { want == .code ? $0.hasCode : $0.hasPassword }
-        if !rows.contains(where: { $0.record == chosen }) { chosen = rows.first?.record }
+        guard let picker else { return }
+        switch request {
+        case .list(let services):
+            let all = picker.rows(services: services, query: query)
+            rows = all.filter { want == .code ? $0.hasCode : $0.hasPassword }
+        case .passkeyList(let services, let ask):
+            let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
+            passkeys = picker.passkeys(rpId: ask.rpId, allowed: ask.allowed).filter {
+                needle.isEmpty || $0.title.lowercased().contains(needle) || $0.userName.lowercased().contains(needle)
+            }
+            rows = picker.rows(services: services, query: query).filter { $0.hasPassword }
+        default:
+            return
+        }
+        let ids = passkeys.map(Self.tag) + rows.map(\.record)
+        if !ids.contains(where: { $0 == chosen }) { chosen = ids.first }
     }
 
-    func fill(_ record: String? = nil) {
-        guard let picker, let record = record ?? chosen else { return }
+    static func tag(_ row: PasskeyRow) -> String {
+        "passkey:" + row.credentialId.base64EncodedString()
+    }
+
+    func fill(_ id: String? = nil) {
+        guard let picker, let id = id ?? chosen else { return }
         do {
+            if let row = passkeys.first(where: { Self.tag($0) == id }), case .passkeyList(_, let ask) = request {
+                let signed = try picker.signPasskey(credentialId: row.credentialId, rpId: ask.rpId, clientDataHash: ask.clientDataHash)
+                complete(.assertion(signed, rpId: ask.rpId, clientDataHash: ask.clientDataHash))
+                return
+            }
             switch want {
             case .password:
-                let fill = try picker.password(record: record)
+                let fill = try picker.password(record: id)
                 complete(.password(fill.username, fill.password))
             case .code:
-                complete(.code(try picker.oneTimeCode(record: record)))
+                complete(.code(try picker.oneTimeCode(record: id)))
             }
         } catch {
             self.picker = nil
             rows = []
+            passkeys = []
             stage = .unlock
             problem = (error as? FillError).map(Self.text) ?? error.localizedDescription
         }
@@ -194,6 +310,7 @@ final class FillModel: ObservableObject {
         picker?.close()
         picker = nil
         rows = []
+        passkeys = []
         finish(outcome)
     }
 
