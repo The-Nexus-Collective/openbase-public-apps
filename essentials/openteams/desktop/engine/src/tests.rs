@@ -560,14 +560,14 @@ fn a_huddle_starts_in_one_click_with_the_microphone_on_and_the_camera_off() {
     assert!(rows.iter().find(|r| r.id == "c-vertrieb").is_some_and(|r| r.huddle), "the sales team huddles");
     assert!(!rows.iter().find(|r| r.id == c.channel).is_some_and(|r| r.huddle));
 
-    engine.open_huddle(c.channel.clone());
+    engine.open_huddle(c.channel.clone(), Some("mic-headset".into()), None);
     let live = until(&engine, &rx, "the huddle", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Live && !m.people.is_empty()));
     assert!(live.huddle);
     assert_eq!(live.title, "#allgemein");
     assert!(live.microphone && !live.camera, "in at once, heard and not seen");
     assert!(live.dial_in.is_none());
 
-    engine.open_huddle(c.channel.clone());
+    engine.open_huddle(c.channel.clone(), Some("mic-headset".into()), None);
     let again = until(&engine, &rx, "still the huddle", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Live));
     assert_eq!(again.people.len(), live.people.len(), "a second click keeps the same call");
 

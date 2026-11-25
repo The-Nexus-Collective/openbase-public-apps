@@ -100,7 +100,11 @@ final class MeetingModel: NSObject, NSWindowDelegate {
             close()
             return
         }
-        if window == nil { open(next) }
+        if window == nil {
+            open(next)
+            // A huddle goes in without the prejoin pane: the control bar's device menus need the lists too.
+            loadDevices()
+        }
         window?.title = Self.title(of: next)
         if was?.phase != next.phase && next.phase == .prejoin { loadDevices() }
         if inviting, let link = next.guestLink {
@@ -126,6 +130,11 @@ final class MeetingModel: NSObject, NSWindowDelegate {
                 microphone: microphone && allowed, camera: cameraOn && !cameraProblem,
                 microphoneDevice: microphoneDevice, speakerDevice: speakerDevice))
         }
+    }
+
+    /// Goes into a conversation's huddle on the microphone and speaker the person chose.
+    func huddle(channel: String) {
+        engine.openHuddle(channel: channel, microphoneDevice: microphoneDevice, speakerDevice: speakerDevice)
     }
 
     func invite() {

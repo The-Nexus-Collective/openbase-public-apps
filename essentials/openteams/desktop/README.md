@@ -94,10 +94,12 @@ again and redraws the rows whose content changed.
   the browser; without a meeting app, the program says that none is installed.
 - **Huddles** (macOS, iPhone and iPad; Windows has them in the engine, not yet in its window):
   every conversation's record has a meeting room, its huddle. The headphones in the header
-  (`open_huddle`) go in at once, microphone on and camera off, through the desktop SDK's
+  (`open_huddle`) go in at once, microphone on and camera off, on the microphone and speaker the
+  person chose for meetings (the system's without a choice), through the desktop SDK's
   `meet_room`, without the meeting app; the sidebar marks conversations with a huddle and the
   header shows who is in it and *Join* (`RowView::huddle`, `ConversationView::huddle`, kept by the
-  app's meeting triggers). On the Mac the huddle runs in a smaller meeting window. The phone runs
+  app's meeting triggers). On the Mac the huddle runs in a smaller meeting window whose control
+  bar picks the microphone, speaker and camera. The phone runs
   it itself (the engine is built with `media` for iOS; screen sharing is left out there): a screen
   with everyone, who speaks, the microphone, the loudspeaker and leaving, a bar above the app while
   the person reads elsewhere, and the sound keeps going when the phone locks. Meetings of the

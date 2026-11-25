@@ -156,7 +156,7 @@ enum Tour {
             model.engine.open(channel: "c-vertrieb")
             try? await Task.sleep(for: .seconds(1.5))
             shot("20-huddle-running", folder)
-            model.engine.openHuddle(channel: "c-vertrieb")
+            model.meeting.huddle(channel: "c-vertrieb")
             try? await Task.sleep(for: .seconds(3))
             shot("21-huddle", folder)
             model.meeting.leave()

@@ -126,8 +126,8 @@ pub enum Meet {
         link: Option<String>,
         title: String,
     },
-    /// Goes into the huddle of a conversation of the workspace in front.
-    Huddle(String),
+    /// Goes into the huddle of a conversation of the workspace in front, with the person's devices.
+    Huddle { channel: String, microphone_device: Option<String>, speaker_device: Option<String> },
     Begin(JoinChoice),
     Act(Act),
     Caption(String, bool),
@@ -828,7 +828,7 @@ impl Core {
         self.dirty |= MEETING;
         let meet = match meet {
             Meet::Open { workspace, reference, link, title } => return self.open_meeting(workspace, Opening { reference, link, room: None, title }, now),
-            Meet::Huddle(channel) => return self.open_huddle(channel, now),
+            Meet::Huddle { channel, microphone_device, speaker_device } => return self.open_huddle(channel, microphone_device, speaker_device, now),
             other => other,
         };
         let Some(m) = &mut self.meeting else { return };
@@ -838,13 +838,14 @@ impl Core {
             Meet::Caption(text, final_text) => m.caption(&text, final_text, now),
             Meet::AskAgain => m.ask_again(now),
             Meet::Leave => m.leave(),
-            Meet::Open { .. } | Meet::Huddle(_) => {}
+            Meet::Open { .. } | Meet::Huddle { .. } => {}
         }
     }
 
     /// The huddle of a conversation of the workspace in front: the room of its record, joined at
-    /// once with the microphone on and the camera off. Without media it opens on the web.
-    fn open_huddle(&mut self, channel: String, now: f64) {
+    /// once with the microphone on and the camera off, on the devices the person chose (the
+    /// system's without a choice). Without media it opens on the web.
+    fn open_huddle(&mut self, channel: String, microphone_device: Option<String>, speaker_device: Option<String>, now: f64) {
         let Some(tenant) = self.current.clone() else { return };
         let Some(space) = self.spaces.get(&tenant) else { return };
         let title = space.conversation_title(&channel);
@@ -857,7 +858,7 @@ impl Core {
         };
         self.open_meeting(Some(tenant.clone()), opening, now);
         if let Some(m) = self.meeting.as_mut().filter(|m| m.same(&tenant, &reference)) {
-            m.begin(JoinChoice { microphone: true, camera: false, ..Default::default() }, now);
+            m.begin(JoinChoice { microphone: true, camera: false, microphone_device, speaker_device }, now);
         }
     }
 

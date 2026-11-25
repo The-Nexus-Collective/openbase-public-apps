@@ -548,6 +548,7 @@ struct ControlBar: View {
                     }
                 }
             }
+            .background(.white.opacity(0.06), in: Capsule())
             HStack(spacing: 0) {
                 RoundButton(symbol: view.camera ? "video.fill" : "video.slash.fill", on: view.camera, help: L("Camera (⇧⌘O)")) { meet.toggleCamera() }
                 DeviceMenu {
@@ -558,6 +559,7 @@ struct ControlBar: View {
                     Toggle(L("Blur background"), isOn: $meet.blur)
                 }
             }
+            .background(.white.opacity(0.06), in: Capsule())
             RoundButton(symbol: view.screen ? "rectangle.on.rectangle.slash" : "rectangle.on.rectangle", on: true, accent: view.screen, help: view.screen ? L("Stop sharing (⇧⌘E)") : L("Share screen (⇧⌘E)")) { meet.toggleScreen() }
             RoundButton(symbol: "hand.raised.fill", on: true, accent: view.hand, help: view.hand ? L("Lower hand (⇧⌘K)") : L("Raise hand (⇧⌘K)")) { meet.toggleHand() }
             RoundButton(symbol: "face.smiling", on: true, help: L("React")) { reacting.toggle() }
@@ -600,12 +602,18 @@ struct ControlBar: View {
                     Divider()
                     Button(L("Mini window")) { meet.showMini() }
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).frame(width: 40, height: 40)
+                    // Drawn in the label like a RoundButton: a borderless menu ignores the label's frame and sets the dots off the circle.
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(.white.opacity(0.1), in: Circle())
+                        .contentShape(Circle())
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(.plain)
                 .menuIndicator(.hidden)
-                .frame(width: 40, height: 40)
-                .background(.white.opacity(0.1), in: Circle())
+                .fixedSize()
                 .popover(isPresented: $info, arrowEdge: .top) { MeetingInfo(view: view) }
                 LeaveButton(moderator: view.moderator)
             }
@@ -618,26 +626,37 @@ struct LeaveButton: View {
     @Environment(MeetingModel.self) private var meet
     let moderator: Bool
 
+    // Drawn by hand: a macOS Menu ignores the red tint, so the moderator's split button came out gray.
     var body: some View {
-        if moderator {
-            Menu {
-                Button(L("End for everyone"), role: .destructive) { meet.engine.meetingEndForAll() }
-            } label: {
+        HStack(spacing: 0) {
+            Button { meet.leave() } label: {
                 Label(L("Leave"), systemImage: "phone.down.fill")
-            } primaryAction: {
-                meet.leave()
+                    .font(.callout.weight(.semibold))
+                    .padding(.leading, 14)
+                    .padding(.trailing, moderator ? 8 : 14)
+                    .frame(height: 40)
+                    .contentShape(Rectangle())
             }
-            .menuStyle(.button)
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
-            .fixedSize()
+            .buttonStyle(.plain)
             .help(L("Leave (⇧⌘H)"))
-        } else {
-            Button(role: .destructive) { meet.leave() } label: { Label(L("Leave"), systemImage: "phone.down.fill") }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
-                .help(L("Leave (⇧⌘H)"))
+            if moderator {
+                Rectangle().fill(.white.opacity(0.35)).frame(width: 1, height: 18)
+                Menu {
+                    Button(L("End for everyone"), role: .destructive) { meet.engine.meetingEndForAll() }
+                } label: {
+                    Image(systemName: "chevron.up")
+                        .font(.system(size: 10, weight: .bold))
+                        .frame(width: 28, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+            }
         }
+        .foregroundStyle(.white)
+        .background(Color.red, in: Capsule())
     }
 }
 
@@ -667,12 +686,18 @@ struct DeviceMenu<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
+        // Shares a capsule with its round button, so the two read as one split control.
         Menu(content: content) {
-            Image(systemName: "chevron.up").font(.system(size: 9, weight: .bold)).frame(width: 18, height: 40)
+            Image(systemName: "chevron.up")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.white.opacity(0.8))
+                .frame(width: 24, height: 40)
+                .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .frame(width: 18, height: 40)
+        .fixedSize()
         .help(L("Devices"))
     }
 }

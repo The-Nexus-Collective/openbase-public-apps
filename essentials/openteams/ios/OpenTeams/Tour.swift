@@ -79,7 +79,7 @@ enum Tour {
             NotificationCenter.default.post(name: .tourSheet, object: "")
             try? await Task.sleep(for: .seconds(1.2))
 
-            model.engine.openHuddle(channel: "c-vertrieb")
+            model.engine.openHuddle(channel: "c-vertrieb", microphoneDevice: nil, speakerDevice: nil)
             try? await Task.sleep(for: .seconds(3))
             shot("05b-huddle", folder)
             model.huddleOpen = false

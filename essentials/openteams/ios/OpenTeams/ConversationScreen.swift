@@ -28,7 +28,7 @@ struct ConversationScreen: View {
             if !thread, let conv {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if conv.canHuddle {
-                        Button { model.engine.openHuddle(channel: conv.channel) } label: {
+                        Button { model.engine.openHuddle(channel: conv.channel, microphoneDevice: nil, speakerDevice: nil) } label: {
                             if conv.huddle.isEmpty {
                                 Image(systemName: "headphones")
                             } else {

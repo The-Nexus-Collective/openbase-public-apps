@@ -571,9 +571,10 @@ impl Engine {
     }
 
     /// Starts or joins the huddle of a conversation of the workspace in front, at once with the
-    /// microphone on and the camera off; the meeting views follow it like any meeting.
-    pub fn open_huddle(&self, channel: String) {
-        self.send(Command::Meet(Meet::Huddle(channel)));
+    /// microphone on and the camera off, on the microphone and speaker the person chose (`None`:
+    /// the system's); the meeting views follow it like any meeting.
+    pub fn open_huddle(&self, channel: String, microphone_device: Option<String>, speaker_device: Option<String>) {
+        self.send(Command::Meet(Meet::Huddle { channel, microphone_device, speaker_device }));
     }
 
     /// Goes into the open meeting with what the person chose.

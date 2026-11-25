@@ -79,7 +79,7 @@ struct ConversationHeader: View {
                 }
             }
             if conv.canHuddle {
-                HuddleButton(people: conv.huddle) { model.engine.openHuddle(channel: conv.channel) }
+                HuddleButton(people: conv.huddle) { model.meeting.huddle(channel: conv.channel) }
             }
             Button { model.engine.startMeeting() } label: {
                 Image(systemName: "video").font(.system(size: 13, weight: .medium)).frame(width: 30, height: 26).contentShape(Rectangle())
