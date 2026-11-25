@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { useAction, useCollection, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Menu, notify, Popover, Section, Select, SelectionBar, Stack, Switch, Table, Text, Timeline, Toggle, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow } from '@openbase/app-sdk/ui'
+import { Board, Button, Calendar, Disclosure, EmptyState, List, ListItem, Menu, notify, Popover, Section, Select, SelectionBar, Stack, Switch, Table, Text, Timeline, Toggle, type BoardCard, type ListItemProperty, type MenuEntry, type TableColumn, type TableRow, type TimelineScale } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { NONE, ORDER_KEYS, PRIORITIES, type Board as BoardData, type BoardColumn, type Cycle, type Estimate, type GroupBy, type KeyedTask, type TaskCounts, type Label, type Module, type OrderKey, type Relation, type Space, type Stage, type Task, type TaskList, type TaskType } from '../../shared/project'
 import { useT, type Key, type T } from '../i18n'
@@ -586,7 +586,7 @@ export function TimelineLayout({ ctx }: { ctx: Context }) {
   const { t } = useT()
   const update = useAction(app, 'updateTask')
   const relate = useAction(app, 'relate')
-  const [scale, setScale] = useState<'week' | 'month' | 'quarter'>('month')
+  const [scale, setScale] = useState<TimelineScale>('month')
   const list = useReadAction<TaskList>(app, 'listTasks', timelineInput(ctx), { collections: ['tasks'], touches: (change) => !change.record || change.record.space === ctx.space.id })
   const authors = usePeople(app, { ids: ctx.display.by === 'author' ? [...new Set((list.data?.tasks ?? []).flatMap((x) => (x.task.author ? [x.task.author] : [])))] : [] })
   const stageById = new Map(ctx.stages.map((s) => [s.id, s]))
