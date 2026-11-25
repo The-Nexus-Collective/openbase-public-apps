@@ -29,10 +29,14 @@ describe('search', () => {
   it('[S79] finds pages by what they say, with the passage and where they sit, inside one page when asked, and leaves deleted pages out', async () => {
     entered = await employee.action<Entered>('enter', {})
     company = (await client.collection('pages').get(entered.company!))!.title
-    parking = await write(employee, entered.company!, 'Visitor Parking', '## Where\n\nGuests park in the north lot next to the loading dock.')
-    night = await write(employee, parking.id, 'Night Shift Parking', '## After ten\n\nGuests park at the gate when the north lot is closed.')
-    await write(employee, entered.company!, 'Tray Return', '## Guests\n\nGuests park their trays on the left.')
-    const old = await write(employee, entered.company!, 'Old Parking Rules', '## Before\n\nGuests park on the street.')
+    const [, , old] = await Promise.all([
+      (async () => {
+        parking = await write(employee, entered.company!, 'Visitor Parking', '## Where\n\nGuests park in the north lot next to the loading dock.')
+        night = await write(employee, parking.id, 'Night Shift Parking', '## After ten\n\nGuests park at the gate when the north lot is closed.')
+      })(),
+      write(employee, entered.company!, 'Tray Return', '## Guests\n\nGuests park their trays on the left.'),
+      write(employee, entered.company!, 'Old Parking Rules', '## Before\n\nGuests park on the street.'),
+    ])
     await employee.action('archivePage', { id: old.id })
 
     const all = await colleague.action<Hits>('search', { query: 'guests park' })
@@ -54,13 +58,14 @@ describe('search', () => {
   })
 
   it('[S80] finds nothing the person may not read, and names no place above a shared page they may not read', async () => {
-    salary = await write(employee, entered.own, 'Salary Notes', '## Raise\n\nGuests park nothing here; my raise is due in May.')
-    shared = await write(employee, entered.own, 'Trip Plan', '## Hotel\n\nGuests park at the hotel garage in Lyon.')
+    [salary, shared] = await Promise.all([
+      write(employee, entered.own, 'Salary Notes', '## Raise\n\nGuests park nothing here; my raise is due in May.'),
+      write(employee, entered.own, 'Trip Plan', '## Hotel\n\nGuests park at the hotel garage in Lyon.'),
+    ])
     await employee.action('sharePage', { id: shared.id, viewers: [people.colleague.id] })
 
     expect(titles(await employee.action<Hits>('search', { query: 'raise due' }))).toContain('Salary Notes')
-    for (const query of ['raise due', 'guests park', 'Salary Notes']) {
-      const seen = (await colleague.action<Hits>('search', { query, limit: 20 })).hits
+    for (const seen of await Promise.all(['raise due', 'guests park', 'Salary Notes'].map(async (query) => (await colleague.action<Hits>('search', { query, limit: 20 })).hits))) {
       expect(seen.map((h) => h.page)).not.toContain(salary.id)
     }
     const found = (await colleague.action<Hits>('search', { query: 'hotel garage', limit: 20 })).hits.find((h) => h.page === shared.id)

@@ -148,11 +148,11 @@ describe('reminders on dates mentioned on a page', () => {
   it('refuses a person more than 200 waiting reminders across the workspace', async () => {
     const pages = [await pageOf('Many Dates A', { by: 'member' }), await pageOf('Many Dates B', { by: 'member' })]
     const set = (i: number, remindIt: string) => remind(pages[i % 2]!, `n${i}`, day(5), remindIt, { by: 'member' })
-    for (let i = 0; i < 200; i += 20) await Promise.all(Array.from({ length: 20 }, (_, k) => set(i + k, 'on')))
+    for (let i = 0; i < 200; i += 40) await Promise.all(Array.from({ length: 40 }, (_, k) => set(i + k, 'on')))
     await expect(set(200, 'on')).rejects.toMatchObject({ status: 409, message: 'You have 200 reminders waiting; remove some to set another' })
     await set(0, '')
     await set(200, 'on')
-    for (let i = 0; i <= 200; i += 20) await Promise.all(Array.from({ length: 20 }, (_, k) => set(i + k, '')))
+    for (let i = 0; i <= 200; i += 40) await Promise.all(Array.from({ length: Math.min(40, 201 - i) }, (_, k) => set(i + k, '')))
     expect(await member.collection('reminders').list({ limit: 10 })).toEqual([])
   })
 })

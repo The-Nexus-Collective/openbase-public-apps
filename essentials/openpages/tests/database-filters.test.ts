@@ -93,8 +93,8 @@ describe('choices for a relation filter', () => {
     const { own } = await employee.action<{ own: string }>('enter', {})
     const projects = (await employee.action<Made>('createDatabase', { parent: own, title: 'Projects' })).id
     const archived = (await employee.action<Property>('addProperty', { database: projects, name: 'Archived', type: 'checkbox' })).id
-    const ids: string[] = []
-    for (let i = 0; i < 51; i++) ids.push((await employee.action<Made>('addRow', { database: projects, title: `Project ${String(i).padStart(2, '0')}`, values: i === 0 ? { [archived]: true } : {} })).id)
+    const ids = [(await employee.action<Made>('addRow', { database: projects, title: 'Project 00', values: { [archived]: true } })).id]
+    for (let i = 1; i < 51; i += 10) ids.push(...(await Promise.all(Array.from({ length: 10 }, async (_, j) => (await employee.action<Made>('addRow', { database: projects, title: `Project ${String(i + j).padStart(2, '0')}` })).id))))
     await filtered(projects, [{ property: archived, op: 'is', value: false }])
 
     type Choices = { rows: { id: string; title: string }[]; more: boolean }

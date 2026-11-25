@@ -70,12 +70,7 @@ describe('changing a property into another kind of type', () => {
     const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Inventory' })).id
     const count = await employee.action<Property>('addProperty', { database: db, name: 'Count', type: 'text' })
     const kind = await employee.action<Property>('addProperty', { database: db, name: 'Kind', type: 'text' })
-    const rows: string[] = []
-    for (let i = 0; i < 20; i++) {
-      const row = (await employee.action<Made>('addRow', { database: db, title: `Item ${i}` })).id
-      rows.push(row)
-      await employee.action('setCells', { row, values: { [count.id]: i === 3 ? 'several' : String(i), [kind.id]: i % 2 ? 'Tool' : 'Part' } })
-    }
+    const rows = await Promise.all(Array.from({ length: 20 }, async (_, i) => (await employee.action<Made>('addRow', { database: db, title: `Item ${i}`, values: { [count.id]: i === 3 ? 'several' : String(i), [kind.id]: i % 2 ? 'Tool' : 'Part' } })).id))
 
     const [view] = (await employee.action<{ views: { id: string }[] }>('queryView', { database: db })).views
     await employee.action('updateView', { view: view!.id, filters: [{ property: count.id, op: 'contains', value: '1' }] })

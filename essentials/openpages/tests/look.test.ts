@@ -205,7 +205,7 @@ describe('copies and order, at the edges', () => {
     expect(b).toBeTruthy()
 
     const big = (await employee.action<Made>('createPage', { parent: place, title: 'Recipes' })).id
-    for (let i = 0; i < 50; i++) await employee.action('createPage', { parent: big, title: `Recipe ${i}` })
+    for (let i = 0; i < 50; i += 10) await Promise.all(Array.from({ length: 10 }, (_, j) => employee.action('createPage', { parent: big, title: `Recipe ${i + j}` })))
     await expect(employee.action('duplicatePage', { id: big, title: 'Recipes (copy)', children: true })).rejects.toMatchObject({ status: 409 })
     expect(await employee.collection('pages').list({ where: { title: 'Recipes (copy)' } })).toEqual([])
     await expect(employee.action('duplicatePage', { id: big, title: 'x'.repeat(301) })).rejects.toMatchObject({ status: 400 })
@@ -218,8 +218,9 @@ describe('copies and order, at the edges', () => {
     const last = (await employee.action<Made>('createPage', { parent: place, title: 'Last' })).id
     const titles: string[] = []
     let before = last
+    const items = await Promise.all(Array.from({ length: 24 }, async (_, i) => (await employee.action<Made>('createPage', { parent: place, title: `Item ${i}` })).id))
     for (let i = 0; i < 24; i++) {
-      const made = (await employee.action<Made>('createPage', { parent: place, title: `Item ${i}` })).id
+      const made = items[i]!
       await employee.action('movePage', { id: made, parent: place, before })
       titles.push(`Item ${i}`)
       before = made

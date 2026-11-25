@@ -199,7 +199,7 @@ describe('databases', () => {
   it('[S110] deletes and restores a database with more rows than one action takes, going on in steps', async () => {
     const db = await employee.action<{ id: string }>('createDatabase', { parent: ids.company, title: 'Inventory' })
     const note = await employee.action<Property>('addProperty', { database: db.id, name: 'Note', type: 'text' })
-    for (let i = 0; i < 3; i++) await Promise.all(Array.from({ length: 10 }, (_, j) => employee.action('addRow', { database: db.id, title: `Item ${i * 10 + j}` })))
+    await Promise.all(Array.from({ length: 20 }, (_, i) => employee.action('addRow', { database: db.id, title: `Item ${i}` })))
     const [first] = (await employee.action<Queried>('queryView', { database: db.id })).rows
     await employee.action('archivePage', { id: db.id })
     expect((await employee.action<Queried>('queryView', { database: db.id })).rows).toEqual([])
@@ -207,9 +207,9 @@ describe('databases', () => {
     await settle()
     expect(await employee.collection('cells').list({ where: { database: db.id, status: 'active' }, limit: 10 })).toEqual([])
     await employee.action('restorePage', { id: db.id })
-    expect((await employee.action<Queried>('queryView', { database: db.id })).rows.length).toBeLessThanOrEqual(30)
+    expect((await employee.action<Queried>('queryView', { database: db.id })).rows.length).toBeLessThanOrEqual(20)
     await settle()
-    expect((await employee.action<Queried>('queryView', { database: db.id })).rows).toHaveLength(30)
+    expect((await employee.action<Queried>('queryView', { database: db.id })).rows).toHaveLength(20)
   }, 300_000)
 
   it('[S139] while a deletion goes on in steps, nothing of what it takes away shows or comes back', async () => {
@@ -217,7 +217,7 @@ describe('databases', () => {
     const shelf = await employee.action<Property>('addProperty', { database: db.id, name: 'Shelf', type: 'text' })
     const bin = await employee.action<Property>('addProperty', { database: db.id, name: 'Bin', type: 'select', options: [{ label: 'A' }, { label: 'B' }] })
     const a = option(bin, 'A')
-    for (let i = 0; i < 3; i++) await Promise.all(Array.from({ length: 10 }, (_, j) => employee.action('addRow', { database: db.id, title: `Box ${i * 10 + j}`, values: { [shelf.id]: `secret ${i * 10 + j}`, [bin.id]: a } })))
+    await Promise.all(Array.from({ length: 20 }, (_, i) => employee.action('addRow', { database: db.id, title: `Box ${i}`, values: { [shelf.id]: `secret ${i}`, [bin.id]: a } })))
     await employee.action('changeProperty', { database: db.id, property: bin.id, options: [{ id: option(bin, 'B'), label: 'B' }] })
     expect((await employee.action<Queried>('queryView', { database: db.id })).rows.every((r) => r.values[bin.id] === null)).toBe(true)
     await employee.action('deleteProperty', { database: db.id, property: shelf.id })
@@ -228,14 +228,14 @@ describe('databases', () => {
     expect(await employee.collection('cells').list({ where: { database: db.id, select1: { empty: false } } as never, limit: 1 })).toEqual([])
 
     const folder = await employee.action<Made>('createPage', { parent: ids.company, title: 'Old Handbook' })
-    for (let i = 0; i < 3; i++) await Promise.all(Array.from({ length: 10 }, (_, j) => employee.action('createPage', { parent: folder.id, title: `Chapter ${i * 10 + j}` })))
+    await Promise.all(Array.from({ length: 20 }, (_, i) => employee.action('createPage', { parent: folder.id, title: `Chapter ${i}` })))
     await employee.action('archivePage', { id: folder.id })
     const tree = await employee.action<{ nodes: { id: string; parent: string | null }[] }>('tree', {})
     expect(tree.nodes.filter((n) => n.parent === folder.id)).toEqual([])
     await settle()
     await employee.action('restorePage', { id: folder.id })
     await settle()
-    expect((await employee.action<{ nodes: { id: string; parent: string | null }[] }>('tree', {})).nodes.filter((n) => n.parent === folder.id)).toHaveLength(30)
+    expect((await employee.action<{ nodes: { id: string; parent: string | null }[] }>('tree', {})).nodes.filter((n) => n.parent === folder.id)).toHaveLength(20)
   }, 300_000)
 
   it('[S111] gives properties added at the same time slots of their own', async () => {

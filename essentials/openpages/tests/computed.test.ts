@@ -16,7 +16,7 @@ describe('formulas and rollups', () => {
     const price = await employee.action<Property>('addProperty', { database: db.id, name: 'Price', type: 'number' })
     const double = await employee.action<Property>('addProperty', { database: db.id, name: 'Double', type: 'formula', formula: 'prop("Price") * 2' })
     const label = await employee.action<Property>('addProperty', { database: db.id, name: 'Label', type: 'formula', formula: 'concat(prop("Title"), ": ", 10 / prop("Price"))' })
-    for (const [title, n] of [['Apples', 3], ['Pears', 0], ['Plums', 5]] as const) await employee.action('addRow', { database: db.id, title, values: { [price.id]: n } })
+    await Promise.all(([['Apples', 3], ['Pears', 0], ['Plums', 5]] as const).map(([title, n]) => employee.action('addRow', { database: db.id, title, values: { [price.id]: n } })))
     const all = await colleague.action<Queried>('queryView', { database: db.id })
     const of = (q: Queried, title: string) => q.rows.find((r) => r.title === title)!.values
     expect(of(all, 'Plums')[double.id]).toBe(10)
