@@ -97,6 +97,11 @@ const en = {
   remindAt: 'At the time',
   remindOnDay: 'On the day at 9:00',
   remindBefore: '1 day before',
+  diagram_code: 'Code',
+  diagram_preview: 'Preview',
+  diagram_split: 'Split',
+  diagramEmpty: 'Write a Mermaid diagram',
+  diagramError: 'This diagram has an error',
 }
 
 export type Words = typeof en
@@ -198,6 +203,11 @@ const de: Words = {
   remindAt: 'Zur Uhrzeit',
   remindOnDay: 'Am Tag um 9:00',
   remindBefore: '1 Tag vorher',
+  diagram_code: 'Code',
+  diagram_preview: 'Vorschau',
+  diagram_split: 'Geteilt',
+  diagramEmpty: 'Schreibe ein Mermaid-Diagramm',
+  diagramError: 'Dieses Diagramm enthält einen Fehler',
 }
 
 const nb: Words = {
@@ -297,6 +307,11 @@ const nb: Words = {
   remindAt: 'På tidspunktet',
   remindOnDay: 'Samme dag kl. 9:00',
   remindBefore: '1 dag før',
+  diagram_code: 'Kode',
+  diagram_preview: 'Forhåndsvisning',
+  diagram_split: 'Delt',
+  diagramEmpty: 'Skriv et Mermaid-diagram',
+  diagramError: 'Dette diagrammet har en feil',
 }
 
 const pl: Words = {
@@ -396,6 +411,11 @@ const pl: Words = {
   remindAt: 'O tej godzinie',
   remindOnDay: 'Tego dnia o 9:00',
   remindBefore: '1 dzień wcześniej',
+  diagram_code: 'Kod',
+  diagram_preview: 'Podgląd',
+  diagram_split: 'Podział',
+  diagramEmpty: 'Napisz diagram Mermaid',
+  diagramError: 'Ten diagram zawiera błąd',
 }
 
 const TABLE: Record<string, Words> = { en, de, nb, no: nb, pl }

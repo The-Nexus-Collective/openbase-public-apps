@@ -1,6 +1,6 @@
-import { BlockNoteSchema, createCodeBlockSpec, defaultBlockSpecs, defaultInlineContentSpecs } from '@blocknote/core'
-import { codeBlockOptions } from '@blocknote/code-block'
+import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from '@blocknote/core'
 import { createReactBlockSpec, createReactInlineContentSpec } from '@blocknote/react'
+import { codeBlock } from './code-block'
 import { Bookmark, Callout, Contents, DatabaseBlock, SubpageBlock, SyncedBlock, TemplateButton } from './blocks'
 import { startResize } from './columns'
 import { EmbedBlock } from './embed'
@@ -102,7 +102,7 @@ const embed = createReactBlockSpec(
 export const schema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
-    codeBlock: createCodeBlockSpec(codeBlockOptions),
+    codeBlock,
     callout: callout(),
     tableOfContents: contents(),
     bookmark: bookmark(),

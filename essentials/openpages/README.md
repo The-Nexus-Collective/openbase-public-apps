@@ -107,6 +107,12 @@ platform allows whoever may change the page.
   The canvas has no network and the platform reaches only approved origins,
   so a bookmark keeps the address and a title people can change; it fetches
   no preview.
+- A code block in Mermaid shows its diagram, drawn in the canvas by
+  `mermaid` (strict security, no HTML in labels), which loads only when a
+  page has one. Code, Preview and Split switch what the block shows, for the
+  person looking, not for the page: split while they may write, the diagram
+  alone while they read. The block stays an ordinary code block, so older
+  editors and the text keep the code as it is.
 - In markdown a callout is a quote starting with its emoji and a bookmark a
   link; video, audio and the table of contents have no markdown form and
   stay where they were when the page changes as text.
@@ -469,6 +475,11 @@ OpenPages is no workflow tool and calls nothing outside itself.
   `'` so spreadsheets do not run it. There is no PDF: BlockNote's PDF
   exporter is GPL-3.0 or commercial and the platform renders none, so export
   HTML and print it.
+- HTML export draws Mermaid diagrams as pictures in the browser exporting
+  them; a diagram that cannot be drawn keeps its code, and Markdown keeps
+  the code. Pages on the web show the code of a diagram: the page for
+  search engines is written on the server, which has no browser to draw
+  in, and members read it through the shell's text view.
 - "Import a Notion export" takes the `.zip` Notion's "Markdown & CSV" export
   makes, up to 25 MB; an archive holding one part `.zip` is read as that
   part, one holding several is refused (bring in each part). The client

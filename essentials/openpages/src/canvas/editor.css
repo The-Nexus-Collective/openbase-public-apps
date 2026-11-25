@@ -701,6 +701,91 @@
   display: none;
 }
 
+.bn-block-content[data-content-type='codeBlock']:has(> .diagram-tabs) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.bn-block-content[data-content-type='codeBlock']:has(> .diagram-tabs[data-view='split']) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.bn-block-content[data-content-type='codeBlock']:has(> .diagram-tabs) > div:not(.diagram-preview) {
+  grid-column: 1 / -1;
+}
+
+.bn-block-content[data-content-type='codeBlock']:has(> .diagram-tabs[data-view='preview']) > pre,
+.bn-block-content[data-content-type='codeBlock']:has(> .diagram-tabs[data-view='code']) > .diagram-preview {
+  display: none;
+}
+
+.diagram-tabs {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--ob-background);
+  border: 1px solid var(--ob-border);
+  border-radius: 6px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.bn-block-content[data-content-type='codeBlock']:hover > .diagram-tabs,
+.diagram-tabs:focus-within {
+  opacity: 1;
+}
+
+.diagram-tabs button {
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  color: var(--ob-muted-foreground);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.diagram-tabs button[aria-pressed='true'] {
+  color: var(--ob-foreground);
+  background: var(--ob-muted);
+}
+
+.diagram-preview {
+  min-height: 64px;
+  padding: 36px 16px 16px;
+  color: var(--ob-foreground);
+  background: var(--ob-background);
+  border: 1px solid var(--ob-border);
+  border-radius: 8px;
+  overflow: auto;
+  user-select: none;
+}
+
+.diagram-figure {
+  display: flex;
+  justify-content: center;
+}
+
+.diagram-figure svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.diagram-note {
+  margin: 0;
+  color: var(--ob-muted-foreground);
+  font-size: 14px;
+}
+
+.diagram-note:empty {
+  display: none;
+}
+
 @media (max-width: 640px) {
   .column-list {
     flex-direction: column;

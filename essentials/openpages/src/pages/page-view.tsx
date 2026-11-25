@@ -52,6 +52,7 @@ import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
 import { DatabaseView, RowProperties, type DatabaseTabs } from './database-view'
 import { PageReader } from './page-reader'
 import { pack, type ExportFormat } from '../exporting'
+import { renderDiagram } from '../canvas/mermaid'
 import { useNotionImport } from '../import-notion'
 import type { Exported } from '../../server/exporting'
 
@@ -458,7 +459,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (!exporting) return
     try {
       const exported = await exportPages.run({ page: page.id, children: exporting.children })
-      const packed = await pack(exported, exporting.format, async (file) => new Uint8Array(await (await client.files.download(file)).arrayBuffer()))
+      const packed = await pack(exported, exporting.format, async (file) => new Uint8Array(await (await client.files.download(file)).arrayBuffer()), (source) => renderDiagram(source, false))
       const target = await saveFileDialog({ name: packed.name, title: t.exportTitle })
       if (!target) return
       const copy = new Uint8Array(packed.bytes.byteLength)

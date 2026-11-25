@@ -40,6 +40,7 @@ import { columnDrop, columnsOnTop, insertColumns, MOST_COLUMNS } from './columns
 import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
 import { openEquation, openInlineEquation } from './equations'
 import { focusEmbed } from './embed'
+import { setDiagramWords } from './code-block'
 import { embedOf } from '../../shared/blocks/embeds'
 import { dateItems, DatesContext, mentionItems, useToday, type ReminderAsk } from './date-mention'
 import { WordsContext, wordsFor, type Words } from './words'
@@ -254,6 +255,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
   }
 
   const words = wordsFor(context.locale)
+  setDiagramWords(words)
   const layout = props?.head ? props : null
   const aiInsert = props?.aiInsert ?? null
   const inserted = useRef(new Set<string>())
