@@ -180,6 +180,7 @@ function withOption(p: DatabaseProperty, now: unknown, id: string): string | str
 }
 
 export function RowProperties({ page, run }: { page: string; run: Run }) {
+  const t = useStrings()
   const row = useReadAction<RowResult>(app, 'row', page ? { page } : null, { collections: WATCHED })
   const setCell = useAction(app, 'setCell')
   const createOption = useOptionCreate()
@@ -219,13 +220,15 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
           )
         }
         if (p.type === 'checkbox') return <Property key={p.id} label={p.name} type="checkbox" value={v === true ? 'true' : 'false'} onChange={(x) => set(p.id, x === 'true')} />
-        if (p.type === 'relation') return <RelationProperty key={p.id} p={p} value={(v as string[]) ?? []} onChange={(ids) => set(p.id, ids)} />
+        if (p.type === 'relation') return <RelationProperty key={p.id} p={p} value={(v as string[]) ?? []} onChange={(ids) => set(p.id, p.id === data.subItems?.property ? ids.filter((id) => !((v as string[] | null) ?? []).includes(id)).slice(-1) : ids)} />
         if (p.type === 'number') {
           return <Property key={p.id} label={p.name} type="number" numberFormat={p.format ? NUMBER_FORMATS[p.format] : undefined} value={v === null || v === undefined ? undefined : String(v)} onChange={(x) => set(p.id, x === '' ? null : Number(x))} />
         }
         if (p.type === 'url') return <Property key={p.id} label={p.name} type="url" value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} />
         return <Property key={p.id} label={p.name} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} />
       })}
+      {data.subItems ? <Property label={t.subItems} type="tag" readOnly value={data.subItems.rows.map((r) => (r.icon ? `${r.icon} ${r.title}` : r.title || t.untitled))} /> : null}
+      {data.blocking ? <Property label={t.blocking} type="tag" readOnly value={data.blocking.rows.map((r) => (r.icon ? `${r.icon} ${r.title}` : r.title || t.untitled))} /> : null}
     </Properties>
   )
 }
@@ -340,6 +343,38 @@ function RelationFilter({ relation, ...props }: FilterProps & { relation: string
 
 export type DatabaseTabs = { views: PageView[]; view: string; add?: () => void }
 
+const linkIds = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+
+function nest<R extends { id: string; values: unknown }>(rows: R[], parent: string | null, expanded: Record<string, boolean>): { rows: R[]; depth: Record<string, number>; open: Record<string, boolean> } {
+  const depth: Record<string, number> = {}
+  const open: Record<string, boolean> = {}
+  if (!parent) return { rows, depth, open }
+  const ids = new Set(rows.map((r) => r.id))
+  const children = new Map<string, R[]>()
+  const roots: R[] = []
+  for (const r of rows) {
+    const up = linkIds((r.values as Values)[parent])[0]
+    if (up && up !== r.id && ids.has(up)) children.set(up, [...(children.get(up) ?? []), r])
+    else roots.push(r)
+  }
+  const out: R[] = []
+  const placed = new Set<string>()
+  const walk = (r: R, level: number, visible: boolean) => {
+    if (placed.has(r.id)) return
+    placed.add(r.id)
+    if (visible) {
+      out.push(r)
+      depth[r.id] = level
+    }
+    const kids = children.get(r.id) ?? []
+    if (kids.length) open[r.id] = expanded[r.id] === true
+    for (const k of kids) walk(k, level + 1, visible && expanded[r.id] === true)
+  }
+  for (const r of roots) walk(r, 0, true)
+  for (const r of rows) walk(r, 0, true)
+  return { rows: out, depth, open }
+}
+
 function localDay(): string {
   const today = new Date()
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
@@ -364,6 +399,10 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const setCells = useAction(app, 'setCells')
   const createOption = useOptionCreate()
   const archive = useAction(app, 'archivePage')
+  const setSubItems = useAction(app, 'setSubItems')
+  const setDependencies = useAction(app, 'setDependencies')
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const [subOf, setSubOf] = useState<string | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const tree = useReadAction<TreeResult>(app, 'tree', draft?.type === 'relation' ? {} : null, { collections: ['pages'] })
   const rollupTarget = draft?.type === 'rollup' ? (query.data?.properties.find((p) => p.id === draft.rollupRelation)?.relation ?? null) : null
@@ -417,8 +456,47 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
 
   const saveRow = async () => {
     if (!newRow?.trim() || addRow.loading) return
-    await act(() => addRow.run({ database, title: newRow.trim(), values: filledByFilters(properties, view.filters), today: localDay() }))
+    const parent = subOf && data.subItems ? { [data.subItems.property]: [subOf] } : {}
+    await act(() => addRow.run({ database, title: newRow.trim(), values: { ...filledByFilters(properties, view.filters), ...parent }, today: localDay() }))
+    if (subOf) setExpanded((e) => ({ ...e, [subOf]: true }))
+    setSubOf(null)
     setNewRow(null)
+  }
+  const startSubItem = (rowId: string) => {
+    setSubOf(rowId)
+    setNewRow('')
+  }
+  const closeNewRow = () => {
+    setSubOf(null)
+    setNewRow(null)
+  }
+  const nestBy = data.subItems?.display === 'nested' ? data.subItems.property : null
+  const treed = nest(rows, nestBy, expanded)
+  const toggle = (rowId: string, open: boolean) => setExpanded((e) => ({ ...e, [rowId]: open }))
+  const subItemEntry: MenuEntry[] = writable && data.subItems ? [{ id: 'sub-item', label: t.addSubItem, icon: 'add' }] : []
+  const linksMenu: MenuEntry[] = [
+    { id: 'sub-items', label: t.subItems, icon: 'layers', checked: !!data.subItems },
+    ...(data.subItems
+      ? [{ type: 'group' as const, label: t.subItemsShow, items: [{ id: 'display:nested', label: t.subItemsNested, checked: data.subItems.display === 'nested' }, { id: 'display:flat', label: t.subItemsFlat, checked: data.subItems.display === 'flat' }] }]
+      : []),
+    { type: 'separator' as const },
+    { id: 'dependencies', label: t.dependencies, icon: 'link', checked: !!data.dependencies },
+    ...(data.dependencies
+      ? [{ type: 'group' as const, label: t.dependencyShift, items: [{ id: 'shift:overlap', label: t.shiftOverlap, checked: data.dependencies.shift === 'overlap' }, { id: 'shift:none', label: t.shiftNone, checked: data.dependencies.shift === 'none' }] }]
+      : []),
+  ]
+  const onLinksMenu = (id: string) => {
+    if (id === 'sub-items') void act(() => setSubItems.run({ database, on: !data.subItems, name: t.parentItem }))
+    if (id.startsWith('display:')) void act(() => setSubItems.run({ database, on: true, display: id.slice('display:'.length) }))
+    if (id === 'dependencies') void act(() => setDependencies.run({ database, on: !data.dependencies, name: t.blockedBy }))
+    if (id.startsWith('shift:')) void act(() => setDependencies.run({ database, on: true, shift: id.slice('shift:'.length) }))
+  }
+  const blockedBy = data.dependencies?.property ?? null
+  const links = blockedBy ? rows.flatMap((r) => linkIds((r.values as Values)[blockedBy]).map((from) => ({ from, to: r.id }))) : undefined
+  const addLink = ({ from, to }: { from: string; to: string }) => {
+    const now = linkIds((rows.find((r) => r.id === to)?.values as Values | undefined)?.[blockedBy ?? ''])
+    if (!blockedBy || from === to || now.includes(from)) return
+    void act(() => setCell.run({ row: to, property: blockedBy, value: [...now, from] }))
   }
 
   const saveView = async () => {
@@ -433,7 +511,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   }
 
   const shown = view.shown.length ? view.shown.map((id) => properties.find((p) => p.id === id)).filter((p): p is DatabaseProperty => !!p) : properties
-  const tableRows: TableRow[] = rows.map((r) => ({
+  const tableRows: TableRow[] = treed.rows.map((r) => ({
     id: r.id,
     title: r.icon ? `${r.icon} ${r.title}` : r.title,
     ...Object.fromEntries(shown.map((p) => [p.id, cellOf(p, (r.values as Values)[p.id], writable, t, linked)])),
@@ -603,7 +681,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       const before = rangeOf(row, dateProp)
       put(dateProp, { value: start, end: end && (end > start || before?.end) ? end : null })
     }
-    void act(() => setCells.run({ row: rowId, values }))
+    void act(() => setCells.run({ row: rowId, values, ...(view.type === 'timeline' && view.id ? { view: view.id } : {}) }))
   }
   const events = rows.flatMap((r) => {
     const d = startOf(r)
@@ -669,6 +747,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
           </Button>
         ) : null}
         {writable && templates.length ? <Menu label={t.newRowFromTemplate} icon="copy" items={templateMenu} onSelect={onTemplateMenu} /> : null}
+        {writable ? <Menu label={t.databaseMore} icon="layers" items={linksMenu} onSelect={onLinksMenu} /> : null}
       </Stack>
 
       <FilterBar search={search} searchPlaceholder={t.searchRows} onSearchChange={setSearch} onClear={writable ? () => changeView({ filters: [] }) : undefined}>
@@ -744,6 +823,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
             label={view.name}
             rows={timelineRows}
             editable={writable}
+            links={links}
+            onLink={writable && blockedBy ? addLink : undefined}
             onRowPress={(id) => setPeek(id)}
             onMove={({ id, start, end }) => reschedule(id, dayOf(start), end ? dayOf(end) : null)}
           />
@@ -782,8 +863,16 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       ) : view.type === 'list' ? (
         rows.length || writable ? (
           <List onAdd={writable ? (title) => void act(() => addRow.run({ database, title, values: filledByFilters(properties, view.filters), today: localDay() })) : undefined} addLabel={t.newRow}>
-            {rows.map((r) => (
-              <ListItem key={r.id} icon="document" title={r.icon ? `${r.icon} ${r.title}` : r.title} onPress={() => setPeek(r.id)} />
+            {treed.rows.map((r) => (
+              <ListItem
+                key={r.id}
+                icon="document"
+                title={r.icon ? `${r.icon} ${r.title}` : r.title}
+                onPress={() => setPeek(r.id)}
+                {...(nestBy ? { depth: treed.depth[r.id] ?? 0 } : {})}
+                {...(r.id in treed.open ? { expanded: treed.open[r.id], onExpandChange: (open: boolean) => toggle(r.id, open) } : {})}
+                {...(subItemEntry.length ? { menu: subItemEntry, onMenuSelect: (id: string) => id === 'sub-item' && startSubItem(r.id) } : {})}
+              />
             ))}
           </List>
         ) : (
@@ -811,9 +900,11 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
           onColumnAdd={writable ? newProperty : undefined}
           addColumnLabel={t.addProperty}
           onRowPress={(id) => setPeek(id)}
-          rowMenu={writable ? [{ id: 'open', label: t.openAsPage, icon: 'external' }, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' }] : [{ id: 'open', label: t.openAsPage, icon: 'external' }]}
+          {...(nestBy ? { tree: { depth: treed.depth, expanded: treed.open }, onRowExpand: ({ rowId, expanded: open }: { rowId: string; expanded: boolean }) => toggle(rowId, open) } : {})}
+          rowMenu={writable ? [{ id: 'open', label: t.openAsPage, icon: 'external' }, ...subItemEntry, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' }] : [{ id: 'open', label: t.openAsPage, icon: 'external' }]}
           onRowAction={({ rowId, actionId }) => {
             if (actionId === 'open') navigate(`/pages/${rowId}`)
+            if (actionId === 'sub-item') startSubItem(rowId)
             if (actionId === 'delete') void act(() => archive.run({ id: rowId }))
           }}
         />
@@ -891,13 +982,13 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
 
       <Dialog
         open={newRow !== null}
-        title={t.newRow}
-        onClose={() => setNewRow(null)}
+        title={subOf ? t.newSubItem : t.newRow}
+        onClose={closeNewRow}
         actions={
           <>
-            <Button onPress={() => setNewRow(null)}>{t.cancel}</Button>
+            <Button onPress={closeNewRow}>{t.cancel}</Button>
             <Button variant="primary" loading={addRow.loading} onPress={() => void saveRow()}>
-              {t.newRow}
+              {subOf ? t.newSubItem : t.newRow}
             </Button>
           </>
         }

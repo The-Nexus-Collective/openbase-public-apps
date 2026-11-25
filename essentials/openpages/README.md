@@ -280,6 +280,31 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   read) with Open. If making the database fails, the block offers to try
   again. In markdown it is
   `[Title](/pages/<id> "database")`.
+- Sub-items and dependencies (the database's More menu, as in Notion) are
+  relations of the database to itself, kept in `schema.subItems` and
+  `schema.dependencies` with whether they are on. Turned on the first time,
+  each makes its relation ("Parent item", "Blocked by", in the reader's
+  language as the client names them); turned off, the relation and its values
+  stay, and turned on again it takes the same relation back. Deleting the
+  relation turns the feature off. While on, a parent takes one row, and
+  neither relation may name the row itself or go round in a circle (checked
+  over the rows the person may read, at most 500). The other direction
+  (Sub-items, Blocking) is the rows naming a row, listed by `row` and shown
+  beside the row's properties.
+- Sub-items show nested in tables and lists (`display: 'nested'`) or each on
+  its own (`flat`). Filters, search and sorts keep the rows they keep, in
+  their order among their siblings; a sub-item whose parent the view leaves
+  out stands at the top. A parent opens and closes its sub-items, and "Add
+  sub-item" in a row's menu adds a row under it. Boards, galleries, calendars
+  and timelines show every row on its own.
+- A timeline draws dependencies as arrows from the end of the blocking bar to
+  the start of the blocked one, and dragging the dot after a bar onto another
+  row makes that row blocked by it. With "Shift the rows it blocks if dates
+  overlap" (`shift: 'overlap'`, the default) moving a bar (`setCells` with
+  `view`) moves each blocked row that now starts on or before its end to the
+  day after, keeping its length, and so on down the chain, at most 100 rows;
+  rows the person may not change, or that are locked, stay. "Do not shift"
+  (`none`) leaves them. Changing dates elsewhere shifts nothing.
 - Formulas, rollups and editing relations in a table cell come later.
 
 ### On the web, AI and the phone
@@ -547,8 +572,10 @@ Every action is a described contract, so the assistant can do what the screens d
 | `resumeImport` | write | Lets an import that stopped part way go on. |
 | `discardImport` | write | Deletes the pages an import made and ends it. |
 | `setCell` | write | One property value of a row, checked against its type. |
-| `setCells` | write | Several values of one row at once, all or none. |
-| `row` | read | A row's properties and values, and its database. |
+| `setCells` | write | Several values of one row at once, all or none; with a timeline `view`, shifts the rows it blocks as its dependencies say. |
+| `setSubItems` | write | Turns sub-items of a database on or off, nested or flat. |
+| `setDependencies` | write | Turns dependencies of a database on or off, shifting or not. |
+| `row` | read | A row's properties and values, its database, and its sub-items and the rows it blocks when those are on. |
 | `queryView` | read | The rows of a database through a view, filtered, sorted and grouped. |
 | `createView` | write | A view of a database. |
 | `updateView` | write | Changes a view. |

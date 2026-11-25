@@ -1,6 +1,6 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
-import app, { CONVERTIBLE_TYPES, PAGE_FONTS, PROPERTY_TYPES, SPACE_ACCESS, VIEW_TYPES } from '../openbase.app'
+import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, PAGE_FONTS, PROPERTY_TYPES, SPACE_ACCESS, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
   assetsOf,
@@ -36,7 +36,7 @@ import { syncedOf } from './synced'
 import { dropReminders, remind, remindersOf, setReminder, syncReminders } from './reminders'
 import { exportTree } from './exporting'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
-import { relationChoices, addProperty, addRow, continueClearing, continueConversion, type Conversion, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
+import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, continueClearing, continueConversion, type Conversion, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, rowOf, setCell, setCells, updateView, type Clearing } from './database'
 import { searchPages } from './search'
 import { stripComments } from './wiki'
 import { readEnvelope } from './content'
@@ -1014,16 +1014,45 @@ const relationChoicesAction = defineAction(
 const setCellsAction = defineAction(
   app,
   {
-    description: 'Sets several property values of one row at once, all or none, e.g. when a row moves in a calendar or timeline: `values` maps property ids to values as in setCell, and `<property id>:end` to the end of a date range. Only someone who may change the row does, not while it or its database is locked.',
+    description: 'Sets several property values of one row at once, all or none, e.g. when a row moves in a calendar or timeline: `values` maps property ids to values as in setCell, and `<property id>:end` to the end of a date range. With `view`, a timeline of a database whose dependencies shift when dates overlap, the rows blocked by this one that now start before it ends move later by as many days, and the rows they block in turn; rows the person may not change stay. Only someone who may change the row does, not while it or its database is locked.',
     effect: 'write',
-    input: { row: f.ref('pages', { required: true }), values: f.json({ required: true }) },
+    input: { row: f.ref('pages', { required: true }), values: f.json({ required: true }), view: f.string({ maxLength: 64 }) },
   },
   async (input, ctx) => {
     const values = input.values
     if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length > 20) throw invalid('Values map up to 20 property ids to values')
     const written = await setCells(ctx, { row: input.row, values: values as Record<string, unknown> })
+    if (input.view) await shiftDependents(ctx, { row: input.row, view: input.view })
     await republishRow(ctx, input.row)
     return written
+  },
+)
+
+const setSubItemsAction = defineAction(
+  app,
+  {
+    description: 'Turns sub-items of a database on or off, as in Notion. On, rows get a parent row through a relation of the database to itself (`name`, "Parent item" when left out, made the first time and kept afterwards) that takes one row and never goes round in a circle, and the rows naming a row as parent are its sub-items. `display` nested shows sub-items under their parent in tables and lists, flat shows every row on its own. Off keeps the relation property and its values. Only someone who may change the database does.',
+    effect: 'write',
+    input: { database: f.ref('pages', { required: true }), on: f.boolean({ required: true }), display: f.enum(SUB_ITEM_DISPLAYS), name: f.string({ maxLength: 100 }) },
+  },
+  async (input, ctx) => {
+    const set = await setSubItems(ctx, { database: input.database, on: input.on, display: input.display ?? null, name: str(input.name, 100) })
+    await republishSoon(ctx, input.database)
+    return { subItems: set }
+  },
+)
+
+const setDependenciesAction = defineAction(
+  app,
+  {
+    description: 'Turns dependencies of a database on or off, as in Notion. On, a row names the rows that block it through a relation of the database to itself (`name`, "Blocked by" when left out, made the first time and kept afterwards) that never goes round in a circle; the rows naming a row are the rows it is blocking, and a timeline draws them as arrows. `shift` overlap moves blocked rows later when a row they wait for is moved on a timeline past their start (setCells with `view`), none leaves them. Off keeps the relation property and its values. Only someone who may change the database does.',
+    effect: 'write',
+    input: { database: f.ref('pages', { required: true }), on: f.boolean({ required: true }), shift: f.enum(DEPENDENCY_SHIFTS), name: f.string({ maxLength: 100 }) },
+  },
+  async (input, ctx) => {
+    const set = await setDependencies(ctx, { database: input.database, on: input.on, shift: input.shift ?? null, name: str(input.name, 100) })
+    await republishSoon(ctx, input.database)
+    return { dependencies: set }
   },
 )
 
@@ -1477,6 +1506,8 @@ export default createWorker(app, {
     resumeImport: resumeImportAction,
     discardImport: discardImportAction,
     setCells: setCellsAction,
+    setSubItems: setSubItemsAction,
+    setDependencies: setDependenciesAction,
     createView: createViewAction,
     updateView: updateViewAction,
     deleteView: deleteViewAction,

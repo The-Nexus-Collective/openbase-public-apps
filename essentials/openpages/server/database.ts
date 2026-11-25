@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
-import { ROLLUP_AGGREGATES, SLOTS, STATUS_GROUPS, TEXTLIKE_TYPES, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type cells, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
+import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type cells, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
@@ -44,15 +44,25 @@ const invalid = (message: string, issues: string[] = []) => new OpenBaseError(42
 const newId = (prefix: string) => `${prefix}${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`
 
 export function schemaOf(page: { schema?: unknown } | null | undefined): DatabaseSchema {
-  const raw = (page?.schema ?? null) as { properties?: unknown; clearing?: unknown; defaultTemplate?: unknown; converting?: unknown; reserved?: unknown } | null
+  const raw = (page?.schema ?? null) as { properties?: unknown; clearing?: unknown; defaultTemplate?: unknown; converting?: unknown; reserved?: unknown; subItems?: unknown; dependencies?: unknown } | null
   const list = Array.isArray(raw?.properties) ? raw.properties : []
+  const subItems = raw?.subItems
+  const dependencies = raw?.dependencies
   return {
     properties: list.filter((p): p is DatabaseProperty => !!p && typeof p === 'object' && typeof (p as DatabaseProperty).id === 'string' && typeof (p as DatabaseProperty).slot === 'string'),
     clearing: Array.isArray(raw?.clearing) ? raw.clearing.filter((s): s is string => typeof s === 'string') : [],
     ...(typeof raw?.defaultTemplate === 'string' ? { defaultTemplate: raw.defaultTemplate } : {}),
     ...(Array.isArray(raw?.converting) && raw.converting.length ? { converting: raw.converting.filter((c): c is Converting => !!c && typeof c === 'object' && typeof (c as Converting).property === 'string' && typeof (c as Converting).slot === 'string') } : {}),
     ...(Array.isArray(raw?.reserved) && raw.reserved.length ? { reserved: raw.reserved.filter((r): r is Reserved => !!r && typeof r === 'object' && typeof (r as Reserved).id === 'string' && typeof (r as Reserved).slot === 'string' && typeof (r as Reserved).touched === 'string') } : {}),
+    ...(isLinking<SubItems>(subItems, 'display', SUB_ITEM_DISPLAYS) ? { subItems } : {}),
+    ...(isLinking<Dependencies>(dependencies, 'shift', DEPENDENCY_SHIFTS) ? { dependencies } : {}),
   }
+}
+
+function isLinking<T>(v: unknown, key: string, allowed: readonly string[]): v is T {
+  if (!v || typeof v !== 'object') return false
+  const o = v as Record<string, unknown>
+  return typeof o.on === 'boolean' && typeof o.property === 'string' && typeof o[key] === 'string' && allowed.includes(o[key] as string)
 }
 
 export async function databaseById(ctx: Ctx, id: string): Promise<{ page: PageState; schema: DatabaseSchema }> {
@@ -488,15 +498,15 @@ export async function deleteProperty(ctx: Ctx, input: { database: string; proper
   const gone = await withSchema(ctx, input.database, ({ schema }) => {
     const gone = property(schema, input.property)
     const half = (schema.converting ?? []).filter((c) => c.property === gone.id).map((c) => c.slot)
-    return {
-      schema: {
-        ...schema,
-        properties: schema.properties.filter((p) => p.id !== gone.id),
-        clearing: [...(schema.clearing ?? []), ...(isComputed(gone) || !gone.slot ? [] : [gone.slot]), ...half],
-        converting: (schema.converting ?? []).filter((c) => c.property !== gone.id),
-      },
-      result: gone,
+    const next: DatabaseSchema = {
+      ...schema,
+      properties: schema.properties.filter((p) => p.id !== gone.id),
+      clearing: [...(schema.clearing ?? []), ...(isComputed(gone) || !gone.slot ? [] : [gone.slot]), ...half],
+      converting: (schema.converting ?? []).filter((c) => c.property !== gone.id),
     }
+    if (next.subItems?.property === gone.id) delete next.subItems
+    if (next.dependencies?.property === gone.id) delete next.dependencies
+    return { schema: next, result: gone }
   })
   const left = (await databaseById(ctx, input.database)).schema.properties
   for (const view of await ctx.db.collection('views').list({ where: { database: input.database }, limit: 100 })) {
@@ -549,6 +559,7 @@ export async function addRow(ctx: Ctx, input: { database: string; title: string;
   const vars = input.vars
   const fromTemplate = tpl ? await templateValues(ctx, schema, tpl) : {}
   const values = { ...Object.fromEntries(Object.entries(fromTemplate).filter(([id]) => !isConverting(schema, id.replace(/:end$/, '')))), ...(input.values ?? {}) }
+  await requireSoundLinks(ctx, schema, page.id, null, values)
   const written = Object.keys(values).length ? await valuesPatch(ctx, schema, values) : emptyWrite()
   const position = await rowPosition(ctx, page.id, input.before ?? null)
   const title = input.title || (tpl ? (vars ? fillTitle(tpl.title, vars) : tpl.title) : '')
@@ -720,6 +731,7 @@ export async function setCell(ctx: Ctx, input: { row: string; property: string; 
   requireUnlocked(db)
   const prop = property(schema, input.property)
   requireSettled(schema, prop)
+  await requireSoundLinks(ctx, schema, db.id, row.id, { [prop.id]: input.value })
   const written = emptyWrite()
   sortWrite(written, prop, await valueFor(ctx, prop, input.value, input.end))
   const editor = editorOf(ctx)
@@ -739,6 +751,7 @@ export async function setCells(ctx: Ctx, input: { row: string; values: Record<st
   const { page: db, schema } = await databaseById(ctx, row.parent!)
   if (db.status !== 'active') throw refused('page_archived', 'The database is deleted')
   requireUnlocked(db)
+  await requireSoundLinks(ctx, schema, db.id, row.id, input.values)
   const written = await valuesPatch(ctx, schema, input.values)
   const editor = editorOf(ctx)
   if (Object.keys(written.cells).length || editor) await ctx.db.collection('cells').update((await cellOf(ctx, row)).id, { ...written.cells, ...(editor ? { editedBy: editor } : {}) } as never)
@@ -747,6 +760,145 @@ export async function setCells(ctx: Ctx, input: { row: string; values: Record<st
   const [cell] = await ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 })
   const [rel] = await ctx.db.collection('relationCells').list({ where: { page: row.id }, limit: 1 })
   return (await withComputed(ctx, now, [{ id: row.id, title: row.title, values: valuesOf(now, cell ?? null, rel ?? null) }]))[0]!.values
+}
+
+const LINK_SEEN_MAX = 500
+const SHIFT_MAX = 100
+
+function linking(schema: DatabaseSchema, database: string, setting: { on: boolean; property: string } | undefined): DatabaseProperty | null {
+  if (!setting?.on) return null
+  const prop = schema.properties.find((p) => p.id === setting.property)
+  return prop?.type === 'relation' && prop.relation === database ? prop : null
+}
+
+async function linkProperty(ctx: Ctx, database: string, schema: DatabaseSchema, kept: string | undefined, name: string): Promise<string> {
+  const known = kept ? schema.properties.find((p) => p.id === kept && p.type === 'relation' && p.relation === database) : undefined
+  if (known) return known.id
+  const base = name.trim().slice(0, 90)
+  const taken = new Set(schema.properties.map((p) => p.name.toLowerCase()))
+  let free = base
+  for (let i = 2; taken.has(free.toLowerCase()) || free.toLowerCase() === 'title'; i++) free = `${base} ${i}`
+  return (await addProperty(ctx, { database, name: free, type: 'relation', relation: database })).id
+}
+
+export async function setSubItems(ctx: Ctx, input: { database: string; on: boolean; display?: SubItems['display'] | null; name?: string | null }): Promise<SubItems | null> {
+  const { page, schema } = await changeableDatabase(ctx, input.database)
+  const made = input.on ? await linkProperty(ctx, page.id, schema, schema.subItems?.property, input.name || 'Parent item') : null
+  return withSchema(ctx, page.id, ({ schema }) => {
+    const property = made ?? schema.subItems?.property
+    if (!property) return { schema, result: null }
+    const next: SubItems = { on: input.on, property, display: input.display ?? schema.subItems?.display ?? 'nested' }
+    return { schema: { ...schema, subItems: next }, result: next }
+  })
+}
+
+export async function setDependencies(ctx: Ctx, input: { database: string; on: boolean; shift?: Dependencies['shift'] | null; name?: string | null }): Promise<Dependencies | null> {
+  const { page, schema } = await changeableDatabase(ctx, input.database)
+  const made = input.on ? await linkProperty(ctx, page.id, schema, schema.dependencies?.property, input.name || 'Blocked by') : null
+  return withSchema(ctx, page.id, ({ schema }) => {
+    const property = made ?? schema.dependencies?.property
+    if (!property) return { schema, result: null }
+    const next: Dependencies = { on: input.on, property, shift: input.shift ?? schema.dependencies?.shift ?? 'overlap' }
+    return { schema: { ...schema, dependencies: next }, result: next }
+  })
+}
+
+const linkIds = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+
+async function reaches(ctx: Ctx, database: string, slot: string, from: string[], target: string): Promise<boolean> {
+  const seen = new Set(from)
+  let wave = [...seen]
+  while (wave.length && seen.size <= LINK_SEEN_MAX) {
+    const next: string[] = []
+    for (let i = 0; i < wave.length; i += IN_MAX) {
+      for (const r of await ctx.db.collection('relationCells').list({ where: { database, page: { in: wave.slice(i, i + IN_MAX) } } as never, limit: IN_MAX })) {
+        for (const id of linkIds((r as Record<string, unknown>)[slot])) {
+          if (id === target) return true
+          if (!seen.has(id)) {
+            seen.add(id)
+            next.push(id)
+          }
+        }
+      }
+    }
+    wave = next
+  }
+  return false
+}
+
+async function requireSoundLinks(ctx: Ctx, schema: DatabaseSchema, database: string, row: string | null, values: Record<string, unknown>): Promise<void> {
+  const parent = linking(schema, database, schema.subItems)
+  const blockedBy = linking(schema, database, schema.dependencies)
+  for (const prop of [parent, blockedBy]) {
+    if (!prop || !(prop.id in values)) continue
+    const ids = [...new Set(linkIds(values[prop.id]))]
+    if (prop === parent && ids.length > 1) throw invalid(`${prop.name} takes one row`, [prop.id])
+    if (!row || !ids.length) continue
+    if (ids.includes(row)) throw invalid(`${prop.name} cannot name the row itself`, [prop.id])
+    if (await reaches(ctx, database, prop.slot, ids, row)) throw invalid(`${prop.name} would go round in a circle`, [prop.id])
+  }
+}
+
+const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
+
+type Span = { start: string; end: string }
+
+function spanOf(values: RowValues, start: DatabaseProperty, end: DatabaseProperty | null): Span | null {
+  const s = values[start.id] as { start: string; end: string | null } | null
+  if (!s || typeof s !== 'object' || typeof s.start !== 'string') return null
+  const e = end ? ((values[end.id] as { start: string } | null)?.start ?? null) : s.end
+  return { start: s.start, end: e && e >= s.start ? e : s.start }
+}
+
+async function storedValues(ctx: Ctx, schema: DatabaseSchema, page: string): Promise<RowValues> {
+  const [cell] = await ctx.db.collection('cells').list({ where: { page }, limit: 1 })
+  return valuesOf(schema, cell ?? null)
+}
+
+export async function shiftDependents(ctx: Ctx, input: { row: string; view: string }): Promise<string[]> {
+  const row = await rowById(ctx, input.row)
+  const { page: db, schema } = await databaseById(ctx, row.parent!)
+  const blockedBy = linking(schema, db.id, schema.dependencies)
+  if (!blockedBy || schema.dependencies?.shift !== 'overlap') return []
+  const view = await viewById(ctx, input.view)
+  if (view.database !== db.id || view.type !== 'timeline') return []
+  const start = schema.properties.find((p) => p.id === view.dateBy && p.type === 'date')
+  if (!start) return []
+  const end = schema.properties.find((p) => p.id === view.endBy && p.type === 'date') ?? null
+  const shifted: string[] = []
+  const queue = [row.id]
+  const seen = new Set(queue)
+  while (queue.length && shifted.length < SHIFT_MAX) {
+    const id = queue.shift()!
+    const blocker = spanOf(await storedValues(ctx, schema, id), start, end)
+    if (!blocker) continue
+    const dependents = await ctx.db.collection('relationCells').list({ where: { database: db.id, [blockedBy.slot]: id } as never, limit: RELATIONS_MAX })
+    for (const d of dependents) {
+      if (seen.has(d.page) || shifted.length >= SHIFT_MAX) continue
+      seen.add(d.page)
+      const values = await storedValues(ctx, schema, d.page)
+      const span = spanOf(values, start, end)
+      if (!span || span.start > blocker.end) continue
+      const days = dayDiff(span.start, blocker.end) + 1
+      const patch: Record<string, unknown> = {}
+      for (const p of end ? [start, end] : [start]) {
+        const v = values[p.id] as { start: string; end: string | null } | null
+        if (!v) continue
+        patch[p.id] = addDays(v.start, days)
+        patch[`${p.id}:end`] = v.end ? addDays(v.end, days) : null
+      }
+      try {
+        await setCells(ctx, { row: d.page, values: patch })
+      } catch (err) {
+        if (err instanceof OpenBaseError && err.status < 500) continue
+        throw err
+      }
+      shifted.push(d.page)
+      queue.push(d.page)
+    }
+  }
+  return shifted
 }
 
 export type CellValue = string | number | boolean | string[] | { start: string; end: string | null } | CellError | null
@@ -809,7 +961,16 @@ export async function withComputed<T extends { id: string; title: string; values
   return rows
 }
 
-export async function rowOf(ctx: Ctx, id: string): Promise<{ database: { id: string; title: string }; properties: DatabaseProperty[]; values: RowValues } | null> {
+export type LinkingRows = { property: string; rows: { id: string; title: string; icon: string | null }[] }
+
+async function linkingRows(ctx: Ctx, database: string, prop: DatabaseProperty | null, row: string): Promise<LinkingRows | null> {
+  if (!prop) return null
+  const rels = await ctx.db.collection('relationCells').list({ where: { database, [prop.slot]: row } as never, limit: RELATIONS_MAX })
+  const found = rels.length ? await ctx.db.collection('cells').list({ where: { page: { in: rels.map((r) => r.page) }, status: 'active' } as never, orderBy: { field: 'position', direction: 'asc' }, limit: RELATIONS_MAX }) : []
+  return { property: prop.id, rows: found.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null })) }
+}
+
+export async function rowOf(ctx: Ctx, id: string): Promise<{ database: { id: string; title: string }; properties: DatabaseProperty[]; values: RowValues; subItems: LinkingRows | null; blocking: LinkingRows | null } | null> {
   const row = await pageById(ctx, id)
   if (!row || row.kind !== 'row' || !row.parent) return null
   const db = await ctx.db.collection('pages').get(row.parent)
@@ -818,7 +979,8 @@ export async function rowOf(ctx: Ctx, id: string): Promise<{ database: { id: str
   const [cell] = await ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 })
   const [rel] = await ctx.db.collection('relationCells').list({ where: { page: row.id }, limit: 1 })
   const [computed] = await withComputed(ctx, schema, [{ id: row.id, title: row.title, values: valuesOf(schema, cell ?? null, rel ?? null) }])
-  return { database: { id: db.id, title: db.title }, properties: schema.properties, values: computed!.values }
+  const [subItems, blocking] = await Promise.all([linkingRows(ctx, db.id, linking(schema, db.id, schema.subItems), row.id), linkingRows(ctx, db.id, linking(schema, db.id, schema.dependencies), row.id)])
+  return { database: { id: db.id, title: db.title }, properties: schema.properties, values: computed!.values, subItems, blocking }
 }
 
 const COMPUTED_OPS: FilterOp[] = ['is', 'contains', 'empty', 'filled', 'gt', 'gte', 'lt', 'lte', 'before', 'after']
@@ -1126,6 +1288,8 @@ export type QueriedView = {
   linked: Record<string, { title: string; icon: string | null }>
   covers: Record<string, FileRef>
   truncated: boolean
+  subItems: SubItems | null
+  dependencies: Dependencies | null
 }
 
 const LINKED_MAX = 300
@@ -1306,6 +1470,8 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
     linked,
     covers,
     truncated,
+    subItems: linking(schema, page.id, schema.subItems) ? schema.subItems! : null,
+    dependencies: linking(schema, page.id, schema.dependencies) ? schema.dependencies! : null,
   }
 }
 
