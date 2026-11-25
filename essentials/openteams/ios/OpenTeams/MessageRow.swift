@@ -70,6 +70,7 @@ struct MessageRow: View {
                 Text(bot).font(.subheadline.weight(.semibold)).lineLimit(1)
             } else {
                 profileLink { Text(message.author.name).font(.subheadline.weight(.semibold)).lineLimit(1) }
+                StatusEmoji(person: message.author).font(.subheadline)
             }
             if message.bot != nil {
                 Text(L("App")).font(.caption2.weight(.semibold)).padding(.horizontal, 4).background(.quaternary, in: RoundedRectangle(cornerRadius: 3))

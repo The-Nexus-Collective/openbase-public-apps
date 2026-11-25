@@ -86,8 +86,8 @@ pub struct PersonView {
     pub online: bool,
     /// Their profile picture on this computer; the initials stand in while there is none.
     pub image: Option<String>,
-    /// The emoji of the status they set ("🌴"), drawn at the corner of their picture in place
-    /// of the presence dot; empty when they set none.
+    /// The emoji of the status they set ("🌴"), shown after their name as in Slack (and above
+    /// the own picture in the rail); empty when they set none.
     pub status_emoji: String,
 }
 

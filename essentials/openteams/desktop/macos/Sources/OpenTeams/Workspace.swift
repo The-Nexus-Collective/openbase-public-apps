@@ -199,6 +199,37 @@ struct ShortcutsSheet: View {
     }
 }
 
+/// Your picture at the foot of the rail, as in Slack: a status emoji stands above it in a pill,
+/// and the presence dot stays on the picture.
+struct OwnAvatar: View {
+    let person: PersonView
+    let busy: Bool
+
+    var body: some View {
+        let emoji = person.statusEmoji
+        VStack(spacing: 3) {
+            if !emoji.isEmpty {
+                Text(emoji)
+                    .font(.system(size: 17))
+                    .frame(height: 22)
+                    .accessibilityHidden(true)
+            }
+            Avatar(person: person, size: 32)
+                .overlay(alignment: .bottomTrailing) {
+                    Circle().fill(busy ? Color.red : Color.green).frame(width: 9, height: 9)
+                        .overlay(Circle().strokeBorder(.background, lineWidth: 2))
+                        .offset(x: 2, y: 2)
+                }
+        }
+        .padding(emoji.isEmpty ? 0 : 4)
+        .background {
+            if !emoji.isEmpty {
+                RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.primary.opacity(0.1))
+            }
+        }
+    }
+}
+
 struct Banner: View {
     let text: String
     let symbol: String
@@ -246,12 +277,7 @@ struct RailPane: View {
                     editingStatus = false
                     accountShown = true
                 } label: {
-                    Avatar(person: person, size: 32)
-                        .overlay(alignment: .bottomTrailing) {
-                            Circle().fill(model.account.status?.busy == true ? Color.red : Color.green).frame(width: 9, height: 9)
-                                .overlay(Circle().strokeBorder(.background, lineWidth: 2))
-                                .offset(x: 2, y: 2)
-                        }
+                    OwnAvatar(person: person, busy: model.account.status?.busy == true)
                 }
                 .buttonStyle(Springy())
                 .help(person.name)
@@ -444,27 +470,22 @@ struct Avatar: View {
                 }
             }
             .animation(Motion.reduced ? nil : .easeOut(duration: 0.25), value: photo != nil)
-            .overlay(alignment: .bottomTrailing) {
-                if !person.statusEmoji.isEmpty { StatusEmoji(emoji: person.statusEmoji, size: size) }
-            }
             .accessibilityLabel(person.name)
     }
 }
 
-/// The emoji of someone's status over the corner of their picture, in place of the presence dot,
-/// as on the web.
+/// The emoji of someone's status after their name, as in Slack: on the picture it would be too small
+/// to read and would hide the presence dot.
 struct StatusEmoji: View {
-    let emoji: String
-    let size: CGFloat
+    let person: PersonView
+    var size: CGFloat = 13
 
     var body: some View {
-        let d = max(12, size * 0.5)
-        Text(emoji)
-            .font(.system(size: d * 0.66))
-            .frame(width: d, height: d)
-            .background(Circle().fill(.background))
-            .offset(x: d * 0.25, y: d * 0.25)
-            .accessibilityHidden(true)
+        if !person.statusEmoji.isEmpty {
+            Text(person.statusEmoji)
+                .font(.system(size: size))
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -778,6 +799,7 @@ struct SidebarRow: View {
                 .fontWeight(row.isNew ? .semibold : .regular)
                 .foregroundStyle(row.muted ? .secondary : .primary)
                 .lineLimit(1)
+            if let person = row.person { StatusEmoji(person: person, size: 12) }
             Spacer(minLength: 4)
             if row.huddle {
                 Image(systemName: "headphones")
@@ -810,9 +832,7 @@ struct SidebarRow: View {
         case .direct:
             if let person = row.person {
                 Avatar(person: person, size: 18)
-                    .overlay(alignment: .bottomTrailing) {
-                        if person.statusEmoji.isEmpty { presenceDot(person) }
-                    }
+                    .overlay(alignment: .bottomTrailing) { presenceDot(person) }
             } else {
                 Image(systemName: "person").foregroundStyle(.secondary)
             }

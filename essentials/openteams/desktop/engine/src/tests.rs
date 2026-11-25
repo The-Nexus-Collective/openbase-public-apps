@@ -255,7 +255,7 @@ fn a_profile_shows_how_someone_is_reachable_and_what_they_wrote() {
     let chris = until(&engine, &rx, "Chris", |e| e.profile("p-chris".into()));
     assert_eq!((chris.person.name.as_str(), chris.availability.as_str(), chris.me), ("Chris Lindqvist", "Abwesend", false));
     assert_eq!((chris.status.as_str(), chris.role.as_str()), ("🚆 Im Zug nach Hamburg", "Mitglied"));
-    assert_eq!(chris.person.status_emoji, "🚆", "drawn at the corner of the picture");
+    assert_eq!(chris.person.status_emoji, "🚆", "shown after the name");
     let fatma = until(&engine, &rx, "Fatma", |e| e.profile("p-fatma".into()));
     assert_eq!((fatma.status.as_str(), fatma.person.status_emoji.as_str()), ("🌴", "🌴"), "an emoji without a text");
     let me = until(&engine, &rx, "the person themselves", |e| e.profile(demo::ME.into()).filter(|p| p.me));
@@ -283,7 +283,7 @@ fn the_person_sets_a_status_until_a_time_and_clears_it() {
     engine.set_status(holiday.text.clone(), holiday.emoji.clone(), false, holiday.end);
     let away = until(&engine, &rx, "the suggestion set", |e| e.account().status.filter(|s| s.emoji == "🌴"));
     assert_eq!((away.text.as_str(), away.busy, away.until), ("Im Urlaub", false, None));
-    let card = until(&engine, &rx, "the emoji at the own picture", |e| e.account().person.filter(|p| p.status_emoji == "🌴"));
+    let card = until(&engine, &rx, "the emoji above the own picture", |e| e.account().person.filter(|p| p.status_emoji == "🌴"));
     assert_eq!(card.name, "Anna Becker");
 
     engine.set_status("Später".into(), String::new(), false, StatusEnd::At { seconds: jiff::Timestamp::now().as_second() - 60 });

@@ -3,6 +3,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using uniffi.openteams_engine;
@@ -441,6 +442,37 @@ internal sealed partial class MainWindow : Window
         signIn.Fades(0.25);
     }
 
+    /// Your picture at the foot of the rail, as in Slack: a status emoji stands above it in a pill,
+    /// and the presence dot stays on the picture.
+    private static UIElement OwnAvatar(PersonView person, bool busy)
+    {
+        var picture = new Grid();
+        picture.Children.Add(Ui.Avatar(person, 32));
+        picture.Children.Add(new Border
+        {
+            Width = 9,
+            Height = 9,
+            CornerRadius = new CornerRadius(5),
+            Background = new SolidColorBrush(busy ? Windows.UI.Color.FromArgb(255, 0xE0, 0x1E, 0x1E) : Windows.UI.Color.FromArgb(255, 0x22, 0xC5, 0x5E)),
+            BorderBrush = Ui.Theme("SolidBackgroundFillColorBaseBrush"),
+            BorderThickness = new Thickness(2),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, -2, -2),
+        });
+        if (person.StatusEmoji.Length == 0) return picture;
+        var stack = new StackPanel { Spacing = 3 };
+        stack.Children.Add(new TextBlock { Text = person.StatusEmoji, FontSize = 17, HorizontalAlignment = HorizontalAlignment.Center });
+        stack.Children.Add(picture);
+        return new Border
+        {
+            Padding = new Thickness(4),
+            CornerRadius = new CornerRadius(13),
+            Background = Ui.Subtle,
+            Child = stack,
+        };
+    }
+
     private static void AddItem(MenuFlyout menu, string text, string glyph, Action click)
     {
         var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
@@ -461,7 +493,7 @@ internal sealed partial class MainWindow : Window
         if (!model.Demo && a.Workspaces.Any()) rail.Children.Add(AddTile());
         if (a.Person is PersonView person)
         {
-            account.Content = Ui.Avatar(person, 32);
+            account.Content = OwnAvatar(person, a.Status?.Busy == true);
             var menu = new MenuFlyout();
             menu.Items.Add(new MenuFlyoutItem { Text = person.Name, IsEnabled = false });
             var line = a.Status is OwnStatusView status ? StatusDialog.Line(status) : "";
@@ -693,11 +725,12 @@ internal sealed partial class MainWindow : Window
         g.Children.Add(icon);
         var name = new TextBlock
         {
-            Text = row.Title,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
             FontWeight = row.Unread > 0 && !row.Muted ? FontWeights.SemiBold : FontWeights.Normal,
         };
+        name.Inlines.Add(new Run { Text = row.Title });
+        if (row.Person is PersonView person && person.StatusEmoji.Length > 0) name.Inlines.Add(new Run { Text = " " + person.StatusEmoji, FontSize = 12 });
         if (row.Muted) name.Foreground = Ui.Tertiary;
         Grid.SetColumn(name, 1);
         g.Children.Add(name);
@@ -737,7 +770,6 @@ internal sealed partial class MainWindow : Window
     {
         var g = new Grid { Width = 20, Height = 20 };
         g.Children.Add(Ui.Avatar(p, 18));
-        if (p.StatusEmoji.Length > 0) return g;
         var dot = new Border
         {
             Width = 8,
@@ -790,7 +822,7 @@ internal sealed partial class MainWindow : Window
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Tag = p, Padding = new Thickness(0, 4, 0, 4) };
             var avatar = new Grid();
             avatar.Children.Add(Ui.Avatar(p, 28));
-            if (p.StatusEmoji.Length == 0) avatar.Children.Add(new Border
+            avatar.Children.Add(new Border
             {
                 Width = 9,
                 Height = 9,
@@ -804,6 +836,7 @@ internal sealed partial class MainWindow : Window
             });
             row.Children.Add(avatar);
             row.Children.Add(new TextBlock { Text = p.Id == me ? L("%@ (you)", p.Name) : p.Name, VerticalAlignment = VerticalAlignment.Center });
+            if (Ui.StatusEmoji(p) is { } emoji) row.Children.Add(emoji);
             if (p.Id != me) ToolTipService.SetToolTip(row, L("Direct message to %@", p.Name));
             list.Items.Add(row);
         }

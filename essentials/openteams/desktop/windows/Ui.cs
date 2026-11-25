@@ -30,8 +30,7 @@ internal static class Ui
     public static Brush Stroke => Theme("CardStrokeColorDefaultBrush");
     public static Brush Divider => Theme("DividerStrokeColorDefaultBrush");
 
-    /// A person's picture or initials; their status emoji sits over its corner, in place of the
-    /// presence dot, as on the web.
+    /// A person's picture or initials.
     public static FrameworkElement Avatar(PersonView person, double size = 36)
     {
         var corner = new CornerRadius(size * 0.28);
@@ -58,30 +57,13 @@ internal static class Ui
         }
         var avatar = new Border { Width = size, Height = size, CornerRadius = corner, Background = Brush(person.Color), Child = face };
         AutomationProperties.SetName(avatar, person.Name);
-        if (person.StatusEmoji.Length == 0) return avatar;
-        var badge = Math.Max(12, size * 0.5);
-        var framed = new Grid { Width = size, Height = size };
-        AutomationProperties.SetName(framed, person.Name);
-        framed.Children.Add(avatar);
-        framed.Children.Add(new Border
-        {
-            Width = badge,
-            Height = badge,
-            CornerRadius = new CornerRadius(badge / 2),
-            Background = Theme("SolidBackgroundFillColorBaseBrush"),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, -badge * 0.25, -badge * 0.25),
-            Child = new TextBlock
-            {
-                Text = person.StatusEmoji,
-                FontSize = badge * 0.66,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            },
-        });
-        return framed;
+        return avatar;
     }
+
+    /// The emoji of someone's status after their name, as in Slack: on the picture it would be too
+    /// small to read and would hide the presence dot.
+    public static TextBlock? StatusEmoji(PersonView person, double size = 13) =>
+        person.StatusEmoji.Length == 0 ? null : new TextBlock { Text = person.StatusEmoji, FontSize = size, VerticalAlignment = VerticalAlignment.Center };
 
     public static Border Badge(uint count)
     {

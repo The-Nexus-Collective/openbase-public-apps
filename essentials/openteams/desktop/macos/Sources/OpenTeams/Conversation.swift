@@ -193,16 +193,15 @@ struct MemberList: View {
                             HStack(spacing: 10) {
                                 Avatar(person: person, size: 26)
                                     .overlay(alignment: .bottomTrailing) {
-                                        if person.statusEmoji.isEmpty {
-                                            Circle()
-                                                .fill(person.online ? Color.green : Color.secondary.opacity(0.5))
-                                                .frame(width: 8, height: 8)
-                                                .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
-                                                .offset(x: 2, y: 2)
-                                                .animation(.easeInOut(duration: 0.4), value: person.online)
-                                        }
+                                        Circle()
+                                            .fill(person.online ? Color.green : Color.secondary.opacity(0.5))
+                                            .frame(width: 8, height: 8)
+                                            .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
+                                            .offset(x: 2, y: 2)
+                                            .animation(.easeInOut(duration: 0.4), value: person.online)
                                     }
                                 Text(person.name).lineLimit(1)
+                                StatusEmoji(person: person)
                                 if person.id == me { Text(L("you")).foregroundStyle(.secondary) }
                                 Spacer()
                                 if hovered == person.id && person.id != me {
@@ -811,6 +810,7 @@ struct MessageRow: View, Equatable {
                 Text(bot).font(.system(size: 13, weight: .semibold))
             } else {
                 ProfileLink(person: message.author.id) { Text(message.author.name).font(.system(size: 13, weight: .semibold)) }
+                StatusEmoji(person: message.author)
             }
             if message.bot != nil {
                 Text(L("App")).font(.caption2.weight(.semibold)).padding(.horizontal, 4).background(.quaternary, in: RoundedRectangle(cornerRadius: 3))

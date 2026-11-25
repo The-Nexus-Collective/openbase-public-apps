@@ -89,11 +89,12 @@ private struct TitleView: View {
             HStack(spacing: 8) {
                 if !thread, let person = other {
                     Avatar(person: person, size: 28)
-                        .overlay(alignment: .bottomTrailing) { if person.statusEmoji.isEmpty { Presence(online: person.online, size: 10) } }
+                        .overlay(alignment: .bottomTrailing) { Presence(online: person.online, size: 10) }
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    Group {
+                    HStack(spacing: 4) {
                         if thread { Text(L("Thread")) } else { conv.headingText }
+                        if !thread, let person = other { StatusEmoji(person: person) }
                     }
                     .font(.headline)
                     .lineLimit(1)
@@ -154,6 +155,7 @@ struct MembersSheet: View {
                         HStack(spacing: 12) {
                             Avatar(person: person, size: 32)
                             Text(person.name)
+                            StatusEmoji(person: person)
                             Spacer()
                             Circle().fill(person.online ? Color.green : Color.secondary.opacity(0.4)).frame(width: 8, height: 8)
                         }

@@ -508,7 +508,7 @@ struct YouMenu: View {
         } label: {
             if let me = model.account.person {
                 Avatar(person: me, size: 30)
-                    .overlay(alignment: .bottomTrailing) { if me.statusEmoji.isEmpty { Presence(online: model.account.online, size: 10) } }
+                    .overlay(alignment: .bottomTrailing) { Presence(online: model.account.online, size: 10) }
             } else {
                 Image(systemName: "person.crop.circle")
             }
@@ -588,6 +588,7 @@ struct HomeRow: View {
                     .font(.body.weight(bold ? .semibold : .regular))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
+                if let person = row.person { StatusEmoji(person: person).font(.subheadline) }
                 Spacer(minLength: 4)
                 if row.huddle {
                     Image(systemName: "headphones").font(.caption.weight(.semibold)).foregroundStyle(.green)
@@ -662,7 +663,7 @@ struct RowIcon: View {
         case .direct:
             if let person = row.person {
                 Avatar(person: person, size: size)
-                    .overlay(alignment: .bottomTrailing) { if person.statusEmoji.isEmpty { Presence(online: person.online, size: size * 0.38) } }
+                    .overlay(alignment: .bottomTrailing) { Presence(online: person.online, size: size * 0.38) }
             } else {
                 Image(systemName: "person.fill").foregroundStyle(.secondary)
             }
@@ -718,9 +719,12 @@ private struct DirectRow: View {
             HStack(spacing: 12) {
                 RowIcon(row: row, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(row.title)
-                        .font(.body.weight(unread ? .semibold : .regular))
-                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text(row.title)
+                            .font(.body.weight(unread ? .semibold : .regular))
+                            .lineLimit(1)
+                        if let person = row.person { StatusEmoji(person: person).font(.subheadline) }
+                    }
                     Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -851,7 +855,11 @@ struct YouView: View {
                     HStack(spacing: 14) {
                         Avatar(person: me, size: 56)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(me.name).font(.title3.weight(.semibold))
+                            HStack(spacing: 6) {
+                                Text(me.name)
+                                StatusEmoji(person: me)
+                            }
+                            .font(.title3.weight(.semibold))
                             HStack(spacing: 6) {
                                 let busy = model.account.online && model.account.status?.busy == true
                                 Circle().fill(busy ? Color.red : model.account.online ? Color.green : Color(uiColor: .systemGray3)).frame(width: 8, height: 8)

@@ -174,7 +174,7 @@ internal static class Views
     /// What a message row draws, as one string: rows whose signature did not change are kept.
 
     public static string Signature(this MessageView m) => string.Join('\u0001',
-        m.Id, m.Author.Name, m.Bot, m.Time, m.Day, m.UnreadAbove, m.Compact, m.Edited, m.Deleted, m.Pinned, m.Marked,
+        m.Id, m.Author.Name, m.Author.StatusEmoji, m.Bot, m.Time, m.Day, m.UnreadAbove, m.Compact, m.Edited, m.Deleted, m.Pinned, m.Marked,
         m.Replies, m.LastReply, m.Delivery, string.Concat(m.Files.Select(f => $"{f.Id}:{f.Preview}|")), m.Links.Length, m.EchoOf, m.Meeting, m.MeetingUrl,
         string.Concat(m.Spans.Select(s => $"{(int)s.Kind}:{s.Text}:{s.Target}|")),
         string.Concat(m.Reactions.Select(r => $"{r.Emoji}:{r.Count}:{r.Mine}|")),

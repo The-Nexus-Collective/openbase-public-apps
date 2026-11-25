@@ -177,6 +177,7 @@ internal sealed class MessageRow : UserControl
         var name = new TextBlock { Text = m.Bot ?? m.Author.Name, FontWeight = FontWeights.SemiBold, FontSize = 14 };
         if (m.Bot == null) Profile.Link(name, m.Author);
         h.Children.Add(name);
+        if (m.Bot == null && Ui.StatusEmoji(m.Author) is { } emoji) h.Children.Add(emoji);
         if (m.Bot != null)
         {
             h.Children.Add(new Border { Background = Ui.Subtle, CornerRadius = new CornerRadius(3), Padding = new Thickness(4, 0, 4, 0), Child = Ui.Label(L("App"), 11, bold: true) });
