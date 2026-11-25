@@ -26,7 +26,7 @@ struct OpenTeamsApp: App {
                 Divider()
                 Button(L("Switch to …")) { withAnimation(.snappy(duration: 0.18)) { model.switcher.toggle() } }
                     .keyboardShortcut("k", modifiers: .command)
-                Button(L("Search")) { NotificationCenter.default.post(name: .focusSearch, object: nil) }
+                Button(L("Search")) { SearchField.focus() }
                     .keyboardShortcut("f", modifiers: .command)
                 Divider()
                 Button(L("Previous conversation")) { model.move(-1) }
@@ -106,10 +106,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @MainActor
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? { MeetingModel.current?.dockMenu() }
-}
-
-extension Notification.Name {
-    static let focusSearch = Notification.Name("OpenTeamsFocusSearch")
 }
 
 struct RootView: View {

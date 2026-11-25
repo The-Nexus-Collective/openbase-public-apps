@@ -50,19 +50,24 @@ struct WorkspacePane: View {
             }
             .animation(.easeOut(duration: 0.16), value: model.assistantInMain)
             .modifier(TitleBarEdge())
-            .inspector(isPresented: $model.sideOpen) {
-                Group {
-                    if model.profileOpen, let profile = model.profile {
-                        ProfilePane(profile: profile)
-                    } else if model.assistant.place == .beside {
-                        AssistantChatPane(beside: true)
-                    } else {
-                        ThreadPane()
-                    }
+        }
+        // On the split view, not in the detail column: the side column then gets a toolbar section of
+        // its own, so the search centres over the conversation instead of running across its divider.
+        .inspector(isPresented: $model.sideOpen) {
+            Group {
+                if model.profileOpen, let profile = model.profile {
+                    ProfilePane(profile: profile)
+                } else if model.assistant.place == .beside {
+                    AssistantChatPane(beside: true)
+                } else {
+                    ThreadPane()
                 }
-                .modifier(TitleBarEdge())
-                .inspectorColumnWidth(min: 320, ideal: 400, max: 640)
             }
+            .modifier(TitleBarEdge())
+            // The column's edge starts under the title bar, which stays one band across the window.
+            .overlay(alignment: .leading) { Rectangle().fill(.separator).frame(width: 1) }
+            .background(QuietDivider())
+            .inspectorColumnWidth(min: 320, ideal: 400, max: 640)
         }
         .toolbar {
             ToolbarItem(placement: .principal) { SearchField() }
@@ -85,6 +90,7 @@ struct WorkspacePane: View {
                 Banner(text: L("No connection – what you write is sent as soon as it is back."), symbol: "wifi.slash")
             }
         }
+        .overlay(alignment: .top) { SearchDropdown() }
         .overlay(alignment: .top) {
             if model.switcher {
                 ZStack(alignment: .top) {
@@ -99,6 +105,49 @@ struct WorkspacePane: View {
             }
         }
         .animation(.snappy, value: model.account.online)
+    }
+}
+
+/// The system draws the side column's divider as a black line from the top of the window, through
+/// the title bar; a page-coloured strip covers it, so the title bar stays one band and the column
+/// draws its own edge below it. The strip lets clicks through, so the divider still drags.
+private struct QuietDivider: NSViewRepresentable {
+    func makeNSView(context: Context) -> Finder { Finder() }
+    func updateNSView(_ view: Finder, context: Context) {}
+
+    final class Finder: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            DispatchQueue.main.async { [weak self] in self?.quiet() }
+        }
+
+        private func quiet() {
+            var column: NSView = self
+            while let parent = column.superview {
+                if let split = parent as? NSSplitView, split.arrangedSubviews.contains(column) {
+                    let edge = column.frame.minX
+                    for divider in split.subviews where !split.arrangedSubviews.contains(divider)
+                        && divider.frame.width < 10 && abs(divider.frame.maxX - edge) < 6
+                        && !divider.subviews.contains(where: { $0 is Cover }) {
+                        let line = split.dividerThickness
+                        let cover = Cover(frame: NSRect(x: edge - line - divider.frame.minX, y: 0, width: line, height: divider.bounds.height))
+                        cover.autoresizingMask = [.height]
+                        divider.addSubview(cover)
+                    }
+                    return
+                }
+                column = parent
+            }
+        }
+    }
+
+    final class Cover: NSView {
+        override func draw(_ dirtyRect: NSRect) {
+            NSColor.textBackgroundColor.setFill()
+            bounds.fill()
+        }
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
 
@@ -513,55 +562,87 @@ struct SidebarRow: View {
     }
 }
 
+// What is typed and whether results are open live on the model, read only here and in the
+// dropdown: when the workspace or this toolbar item redraws its structure (a view coming or going,
+// a popover attached), AppKit gets a new text field and the typing stops after the first letter.
 struct SearchField: View {
     @Environment(AppModel.self) private var model
-    @State private var query = ""
-    @State private var here = false
-    @State private var showing = false
-    @FocusState private var focused: Bool
 
     var body: some View {
+        @Bindable var model = model
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             // The field sits on the page now, not on a grey bar, where the field's own prompt is too faint.
-            TextField(L("Search (⌘F)"), text: $query, prompt: Text(""))
+            TextField(L("Search (⌘F)"), text: $model.searchQuery, prompt: Text(""))
                 .textFieldStyle(.plain)
                 .background(alignment: .leading) {
-                    if query.isEmpty { Text(L("Search (⌘F)")).foregroundStyle(.secondary).allowsHitTesting(false) }
+                    Text(L("Search (⌘F)")).foregroundStyle(.secondary).allowsHitTesting(false)
+                        .opacity(model.searchQuery.isEmpty ? 1 : 0)
                 }
-                .focused($focused)
                 .onSubmit { run() }
-            if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-            }
+                .onExitCommand { model.searchOpen = false }
+            Button { model.searchQuery = "" } label: { Image(systemName: "xmark.circle.fill") }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .opacity(model.searchQuery.isEmpty ? 0 : 1)
+                .disabled(model.searchQuery.isEmpty)
+                .accessibilityHidden(model.searchQuery.isEmpty)
         }
         .padding(.horizontal, 8)
         .frame(minWidth: 240, idealWidth: 380, maxWidth: 420)
         .frame(height: 26)
         .background(Color.primary.opacity(0.09), in: RoundedRectangle(cornerRadius: 7))
-        .onChange(of: query) { _, _ in
+        .onChange(of: model.searchQuery) { _, asked in
             Task {
-                let asked = query
                 try? await Task.sleep(for: .milliseconds(220))
-                if asked == query { run() }
+                if asked == model.searchQuery { run() }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .focusSearch)) { _ in focused = true }
         .onReceive(NotificationCenter.default.publisher(for: .tourSearch)) { note in
-            query = note.object as? String ?? ""
-            if query.isEmpty { showing = false }
+            model.searchQuery = note.object as? String ?? ""
+            if model.searchQuery.isEmpty { model.searchOpen = false }
         }
-        .popover(isPresented: $showing, arrowEdge: .bottom) {
-            SearchResults(here: $here, close: { showing = false; query = "" }).environment(model)
-        }
-        .onChange(of: here) { _, _ in run() }
+        .onChange(of: model.searchHere) { _, _ in run() }
     }
 
     private func run() {
-        model.engine.search(query: query, here: here)
-        showing = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        model.engine.search(query: model.searchQuery, here: model.searchHere)
+        model.searchOpen = !model.searchQuery.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// ⌘F hands first responder to the field itself, from the menu rather than through the view:
+    /// SwiftUI focus does not reach a field in the title bar, the composer's text view keeps first
+    /// responder until AppKit is told otherwise, and a toolbar item may not be listening yet.
+    static func focus() {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        let field = window.toolbar?.items.lazy.compactMap { $0.view }.compactMap { editableField(in: $0) }.first
+        if let field { window.makeFirstResponder(field) }
+    }
+
+    private static func editableField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable { return field }
+        return view.subviews.lazy.compactMap { editableField(in: $0) }.first
+    }
+}
+
+/// The search results, dropped down in the window under the title bar; a click beside them closes them.
+struct SearchDropdown: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        if model.searchOpen {
+            ZStack(alignment: .top) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.searchOpen = false }
+                SearchResults(here: $model.searchHere, close: { model.searchOpen = false; model.searchQuery = "" })
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+                    .shadow(color: .black.opacity(0.2), radius: 16, y: 6)
+                    .padding(.top, 6)
+            }
+        }
     }
 }
 

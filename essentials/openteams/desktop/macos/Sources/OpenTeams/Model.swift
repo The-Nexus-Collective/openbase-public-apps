@@ -37,6 +37,11 @@ final class AppModel {
     /// Unsent text per conversation, so switching away keeps what the person had begun.
     @ObservationIgnored var drafts: [String: (text: String, mentions: [String: PersonView])] = [:]
     var switcher = false
+    /// The search in the title bar: what is typed, whether only in the open conversation, and
+    /// whether its results are open.
+    var searchQuery = ""
+    var searchHere = false
+    var searchOpen = false
 
     init() {
         let args = ProcessInfo.processInfo.arguments
