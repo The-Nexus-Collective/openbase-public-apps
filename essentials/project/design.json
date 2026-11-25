@@ -1376,6 +1376,10 @@
     "updateTask": {
       "effect": "write",
       "description": "Changes the title, description, assignees, priority, labels, estimate, cycle, modules, start or due date of a task. Name a field in clear to empty it (assignees, start, due, description, estimate, cycle). New assignees are told"
+    },
+    "findPeople": {
+      "effect": "read",
+      "description": "Members of the workspace whose name holds the text, with the ids that lead, assignees, members and person take; without text the first by name. Up to 50"
     }
   },
   "rules": [
@@ -1755,6 +1759,13 @@
         "descriptionHistory",
         "exportTasks",
         "taskDetail"
+      ]
+    },
+    {
+      "id": "R41",
+      "text": "Anyone who uses the app finds members of the workspace by a part of their name, with the ids a lead, an assignee or a member takes.",
+      "enforcedBy": [
+        "findPeople"
       ]
     }
   ],
@@ -2415,6 +2426,17 @@
       "given": "a task with a comment",
       "when": "two people react to the task, one to the comment, one takes theirs back, the task is copied, its description changed and the space exported as CSV and JSON",
       "then": "reactions count per emoji and target with the person's own marked, the copy has the fields and a new key, the history lists both descriptions newest first, and the exports list both tasks with quoted values and names"
+    },
+    {
+      "id": "S153",
+      "rule": "R41",
+      "covers": [
+        "findPeople"
+      ],
+      "expect": "allowed",
+      "given": "members of the workspace",
+      "when": "a person looks for a part of a colleague's name, in any case, and then for nobody in particular with a limit of two",
+      "then": "the colleague is among the people found, every name found holds the text, and the second answer has two people"
     }
   ],
   "answers": {},

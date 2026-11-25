@@ -2247,6 +2247,18 @@ const myTasks = defineAction(
   },
 )
 
+const findPeople = defineAction(
+  app,
+  {
+    description: 'Members of the workspace whose name holds the text, with the ids that lead, assignees, members and person take; without text the first by name. Up to 50',
+    effect: 'read',
+    input: { query: f.string({ maxLength: 80 }), limit: f.number({ integer: true, min: 1, max: 50 }) },
+  },
+  async (input, ctx): Promise<{ people: { id: string; name: string; role: string }[] }> => ({
+    people: (await ctx.people.list({ query: input.query ?? undefined, limit: input.limit ?? 20 })).map((p) => ({ id: p.id, name: p.name, role: p.role })),
+  }),
+)
+
 const listTasks = defineAction(
   app,
   {
@@ -2972,6 +2984,7 @@ export default createWorker(app, {
     removeAttachment,
     board,
     myTasks,
+    findPeople,
     listTasks,
     findTask,
     react,

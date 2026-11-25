@@ -1485,4 +1485,12 @@ describe('Plane parity', () => {
     const bySpace = await read({ x: 'space', split: 'priority', metric: 'points' })
     expect(bySpace.values[bySpace.split.findIndex((x) => x.id === '4')]![0]).toBe(10)
   })
+
+  it('[S153] anyone finds members by a part of their name, with the ids a lead or an assignee takes', async () => {
+    const found = (await member().action('findPeople', { query: TEST_PEOPLE.colleague.name.slice(1, 5).toUpperCase() })) as { people: { id: string; name: string }[] }
+    expect(found.people.map((p) => p.id)).toContain(COLLEAGUE)
+    expect(found.people.every((p) => p.name.toLowerCase().includes(TEST_PEOPLE.colleague.name.slice(1, 5).toLowerCase()))).toBe(true)
+    const all = (await member().action('findPeople', { limit: 2 })) as { people: unknown[] }
+    expect(all.people).toHaveLength(2)
+  })
 })
