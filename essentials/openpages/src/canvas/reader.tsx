@@ -10,11 +10,12 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { parseEnvelope } from '../../shared/blocks/envelope'
 import type { Block } from '../../shared/blocks/types'
 import { pageFiles } from './files'
+import { useBlockFocus } from './focus'
 import { knownBlocks } from './newer'
 import { schema } from './schema'
 import { WordsContext, wordsFor } from './words'
 
-export type ReaderProps = { content: FileRef; fullWidth?: boolean; smallText?: boolean; font?: 'default' | 'serif' | 'mono' }
+export type ReaderProps = { content: FileRef; fullWidth?: boolean; smallText?: boolean; font?: 'default' | 'serif' | 'mono'; focus?: { block: string; at: number } | null }
 export type ReaderMessage = { type: 'open'; slug: string }
 
 type Props = CanvasComponentProps<ReaderProps, ReaderMessage>
@@ -61,13 +62,15 @@ function ReadOnly({ props, emit, context, files, readFile, blocks }: Props & { b
     initialContent: blocks.length ? (blocks as never) : undefined,
     resolveFileUrl: (url: string) => held.resolve(url),
   })
+  const frame = useRef<HTMLDivElement>(null)
+  useBlockFocus(frame, props?.focus ?? null)
   const follow = (event: MouseEvent<HTMLDivElement>) => {
     const slug = (event.target as HTMLElement).closest<HTMLElement>('[data-page]')?.dataset.page
     if (slug) emit({ type: 'open', slug })
   }
   return (
     <WordsContext.Provider value={wordsFor(context.locale)}>
-      <div className={`page${props?.fullWidth ? ' full-width' : ''}${props?.smallText ? ' small-text' : ''}${props?.font && props.font !== 'default' ? ` font-${props.font}` : ''}`} onClick={follow}>
+      <div ref={frame} className={`page${props?.fullWidth ? ' full-width' : ''}${props?.smallText ? ' small-text' : ''}${props?.font && props.font !== 'default' ? ` font-${props.font}` : ''}`} onClick={follow}>
         <BlockNoteView editor={editor} editable={false} theme={context.theme} emojiPicker={false} slashMenu={false} formattingToolbar={false} sideMenu={false} />
       </div>
     </WordsContext.Provider>

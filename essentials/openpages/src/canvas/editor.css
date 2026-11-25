@@ -441,7 +441,7 @@
   cursor: pointer;
 }
 
-.block-focus > .bn-block {
+.block-focus {
   border-radius: 4px;
   background: rgba(250, 204, 21, 0.25);
   transition: background 0.3s;
@@ -987,4 +987,50 @@
   .block-comment {
     display: none;
   }
+}
+
+.colour-swatch {
+  border: 1px solid var(--bn-colors-border, #e5e7eb);
+  border-radius: 4px;
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.paste-menu {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid var(--bn-colors-border, #e5e7eb);
+  border-radius: 8px;
+  background: var(--bn-colors-menu-background, #fff);
+  color: var(--bn-colors-menu-text, inherit);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  font-size: 14px;
+}
+
+.paste-menu-title {
+  padding: 4px 8px;
+  color: var(--ob-muted-foreground, #6b7280);
+  font-size: 12px;
+}
+
+.paste-menu button {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.paste-menu button.active {
+  background: var(--bn-colors-hovered-background, rgba(0, 0, 0, 0.06));
+}
+
+.touch .paste-menu button {
+  min-height: 44px;
 }

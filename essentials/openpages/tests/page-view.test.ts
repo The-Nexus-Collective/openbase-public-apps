@@ -189,7 +189,7 @@ const tick = async (turns = 4) => {
 }
 const LAG = 2
 
-async function mount(id: string) {
+async function mount(id: string, block?: string) {
   const { PageView } = await import('../src/pages/page-view')
   const el = document.createElement('div')
   document.body.append(el)
@@ -198,7 +198,7 @@ async function mount(id: string) {
   function Host() {
     const [cur, set] = useState(id)
     go = set
-    return createElement(PageView, { params: { id: cur } })
+    return createElement(PageView, { params: block ? { id: cur, block } : { id: cur } })
   }
   root.render(createElement(Host))
   await tick()
@@ -465,6 +465,22 @@ describe('the page screen with the editor', () => {
 
     await act(() => canvas().onViews([]))
     await until(() => expect(el.querySelector('[data-view]')).toBeNull())
+    unmount()
+  })
+
+  it('opens a link to a block with that block in focus, and offers to copy a link to a block and to the page', async () => {
+    const { el, unmount } = await mount('A', 'blk-1')
+    await showing(el, 'a1')
+    const editor = () => h.canvas.filter((c) => c.document).at(-1)
+    await until(() => expect(editor().props.focus?.block).toBe('blk-1'))
+    editor().onMessage({ type: 'blockLink', block: 'blk-1' })
+    editor().onMessage({ type: 'pageLink' })
+    editor().onMessage({ type: 'blockLink', block: '../x' })
+    await until(() => expect(h.notes).toHaveLength(2))
+    expect(h.notes as unknown[]).toEqual([
+      { message: 'Link to the block', links: [{ label: 'Copy link', share: { path: '/pages/A/blk-1', title: 'Alpha' } }] },
+      { message: 'Link to this page', links: [{ label: 'Copy link', share: { path: '/pages/A', title: 'Alpha' } }] },
+    ])
     unmount()
   })
 })

@@ -1,0 +1,70 @@
+import { COLORS_DEFAULT } from '@blocknote/core'
+import { SuggestionMenu } from '@blocknote/core/extensions'
+import { blockTypeSelectItems, type DefaultReactSuggestionItem } from '@blocknote/react'
+import { TextSelection } from 'prosemirror-state'
+import { duplicateBlocks, selectedBlocks, turnBlocksInto, type KeyHooks } from './keys'
+import { CALLOUT_EMOJI, type PageEditor } from './schema'
+import type { Words } from './words'
+
+export const ACTIONS = '⌘/'
+export const COLOURS = ['default', 'gray', 'brown', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'] as const
+
+export type ActionHooks = {
+  comment: (block: string) => void
+  ai: (block: string) => void
+  blockLink: (block: string) => void
+  toPage: KeyHooks['toPage']
+}
+
+type AnyBlock = ReturnType<typeof selectedBlocks>[number]
+
+export function openActions(editor: PageEditor): string[] {
+  const ids = selectedBlocks(editor).map((b) => b.id)
+  const { selection } = editor.prosemirrorState
+  if (!selection.empty) editor.transact((tr) => tr.setSelection(TextSelection.near(tr.doc.resolve(selection.to), -1)))
+  editor.getExtension(SuggestionMenu)?.openSuggestionMenu(ACTIONS, { deleteTriggerCharacter: false, ignoreQueryLength: true })
+  return ids
+}
+
+export function actionItems(editor: PageEditor, words: Words, hooks: ActionHooks, ids: string[]): DefaultReactSuggestionItem[] {
+  const blocks = () => ids.flatMap((id) => (editor.getBlock(id) as AnyBlock | undefined) ?? [])
+  const first = ids[0]
+  if (!first) return []
+  const dictionary = editor.dictionary
+  const turn = words.turnInto
+  const shapes = [
+    ...blockTypeSelectItems(editor)
+      .filter((item) => !(item.type === 'heading' && Number(item.props?.level) > 3))
+      .map((item) => ({ title: item.name, shape: { type: item.type, props: item.props ?? {} }, icon: <item.icon size={16} /> })),
+    { title: words.callout, shape: { type: 'callout', props: {} }, icon: <span aria-hidden>{CALLOUT_EMOJI}</span> },
+  ]
+  const coloured = (style: 'textColor' | 'backgroundColor', colour: string) => {
+    editor.transact(() => {
+      for (const b of blocks()) if (style in ((editor.schema.blockSchema as Record<string, { propSchema: object }>)[b.type]?.propSchema ?? {})) editor.updateBlock(b.id, { props: { [style]: colour } } as never)
+    })
+  }
+  return [
+    ...shapes.map(({ title, shape, icon }) => ({
+      title,
+      group: turn,
+      aliases: ['turn', 'turn into'],
+      icon,
+      onItemClick: () => void turnBlocksInto(editor, shape, blocks(), hooks.toPage),
+    })),
+    { title: words.turnIntoPage, group: turn, aliases: ['turn', 'page'], icon: <span aria-hidden>📄</span>, onItemClick: () => void turnBlocksInto(editor, 'page', blocks(), hooks.toPage) },
+    { title: words.duplicate, group: words.actions, aliases: ['duplicate', 'copy'], icon: <span aria-hidden>⧉</span>, onItemClick: () => void duplicateBlocks(editor, blocks()) },
+    { title: words.copyBlockLink, group: words.actions, aliases: ['link', 'copy link'], icon: <span aria-hidden>🔗</span>, onItemClick: () => hooks.blockLink(first) },
+    { title: words.comment, group: words.actions, aliases: ['comment'], icon: <span aria-hidden>💬</span>, onItemClick: () => hooks.comment(first) },
+    { title: words.ai, group: words.actions, aliases: ['ai', 'ask ai'], icon: <span aria-hidden>✨</span>, onItemClick: () => hooks.ai(first) },
+    { title: dictionary.drag_handle.delete_menuitem, group: words.actions, aliases: ['delete', 'remove'], icon: <span aria-hidden>🗑</span>, onItemClick: () => editor.removeBlocks(blocks().map((b) => b.id)) },
+    ...(['textColor', 'backgroundColor'] as const).flatMap((style) =>
+      COLOURS.map((colour) => ({
+        title: dictionary.color_picker.colors[colour],
+        group: `${dictionary.drag_handle.colors_menuitem}: ${style === 'textColor' ? dictionary.color_picker.text_title : dictionary.color_picker.background_title}`,
+        aliases: ['color', 'colour', colour, style === 'textColor' ? 'text' : 'background'],
+        icon: <span aria-hidden className="colour-swatch" style={style === 'textColor' ? { color: COLORS_DEFAULT[colour]?.text } : { background: COLORS_DEFAULT[colour]?.background }}>A</span>,
+        onItemClick: () => coloured(style, colour),
+      })),
+    ),
+  ]
+}

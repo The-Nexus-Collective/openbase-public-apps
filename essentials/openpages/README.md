@@ -131,6 +131,32 @@ platform allows whoever may change the page.
 - `@` in the text links another page. The History panel lists the versions
   of the content file; restoring one replaces the content for everyone
   editing.
+- Notion's keys work in the editor (`src/canvas/keys.ts`): Mod+Alt+0 to 9
+  turn the selected blocks into text, heading 1 to 3, to-do, bulleted,
+  numbered, toggle, code or a page; Mod+D duplicates them; Mod+Enter checks
+  a to-do or opens and closes a toggle; Mod+Alt+T opens or closes every
+  toggle; Mod+Shift+H applies the last text or highlight colour; Mod+Shift+E
+  makes the selected text an inline equation; Mod+Shift+M comments; Mod+L
+  offers the page's link. Typing `>` and a space makes a toggle, `a.` or
+  `i.` a numbered list, and `~words~` strikes the words. The canvas runs in
+  its own frame, so the shell's shortcuts never see these keys.
+- Mod+/ opens the block actions at the cursor (`src/canvas/actions.tsx`), a
+  searchable menu: turn into (a callout among them), colour and background,
+  duplicate, copy link to block, comment, AI and delete. The slash menu has
+  Duplicate, Delete and Block actions too.
+- A pasted web address stays a link and a small menu offers what else it
+  may become (`src/canvas/paste-link.tsx`): Dismiss, Mention (a page
+  mention when the address is an OpenPages page the person may read, a
+  short link with the site's name otherwise), Bookmark, and Embed for the
+  providers the embed block allows. Pasted over selected words in one block
+  it links them.
+- Copy link to block (block menu, block actions) shows a notice whose Copy
+  link button has the shell copy `/pages/<id>/<block>`: the canvas cannot
+  know the shell's address, and the shell hands the app no `#` part of an
+  address, so the block id is a path segment. Opening that address shows
+  the page scrolled to the block, highlighted for two seconds, in the
+  editor, for readers and in the reader canvas; it waits for the block to
+  appear when the page is still loading or arrives through the room.
 - A locked page opens read only, in the editor too, and the actions refuse
   to change what it says, its title, its look and pictures, or to take it
   back to an earlier version. The lock guards against accidents: whoever may

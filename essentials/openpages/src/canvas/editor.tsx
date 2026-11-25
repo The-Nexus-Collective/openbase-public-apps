@@ -41,7 +41,10 @@ import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
 import { openEquation, openInlineEquation } from './equations'
 import { focusEmbed } from './embed'
 import { setDiagramWords } from './code-block'
-import { embedOf } from '../../shared/blocks/embeds'
+import { ACTIONS, actionItems, openActions } from './actions'
+import { duplicateBlocks, pageKeys, type KeyHooks } from './keys'
+import { PasteMenu, pasteLink, type PastedLink } from './paste-link'
+import { useBlockFocus } from './focus'
 import { dateItems, DatesContext, mentionItems, useToday, type ReminderAsk } from './date-mention'
 import { WordsContext, wordsFor, type Words } from './words'
 import { TouchToolbar, useBlockDrag, useTouch } from './touch'
@@ -77,6 +80,8 @@ export type EditorMessage =
   | { type: 'blockToPage'; block: string; title: string; body: string }
   | { type: 'placed'; pages: string[] }
   | { type: 'openPage'; id: string }
+  | { type: 'blockLink'; block: string }
+  | { type: 'pageLink' }
   | ({ type: 'comment' } & TextAnchor)
   | { type: 'ai'; block: string; selection: string; anchor: { from: number; to: number; text: string } | null }
   | { type: 'aiPlaced'; at: number; replaced: boolean }
@@ -102,7 +107,6 @@ const UNREADABLE = {
   pl: 'Tej strony nie da się odczytać. Przywróć wcześniejszą wersję z historii.',
 }
 let restoredAt = 0
-const FOCUS_MS = 2_000
 const HIDDEN_ITEMS = new Set(['heading_4', 'heading_5', 'heading_6'])
 
 const language = <T,>(locale: string, table: Record<string, T> & { en: T }): T => table[locale.slice(0, 2).toLowerCase()] ?? table.en
@@ -194,15 +198,23 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
   )
 
   const [drop] = useState(columnDrop)
+  const keyHooks = useRef<KeyHooks>({ comment: () => {}, pageLink: () => {}, actions: () => {}, toPage: () => {} })
+  const [keys] = useState(() => pageKeys(() => keyHooks.current))
+  const [pasted, setPasted] = useState<PastedLink | null>(null)
   const editor = useCreateBlockNote(
     withCollaboration({
       schema,
       dictionary: language(context.locale, DICTIONARIES),
-      extensions: [syntaxHighlighter, drop.extension, columnsOnTop],
+      extensions: [syntaxHighlighter, drop.extension, columnsOnTop, keys],
       dropCursor: drop.dropCursor,
       uploadFile: (file: File) => held.upload(file),
       resolveFileUrl: (url: string) => held.resolve(url),
-      pasteHandler: ({ event, editor, defaultPasteHandler }) => (pastedEmbed(editor as unknown as PageEditor, event) ? true : defaultPasteHandler()),
+      pasteHandler: ({ event, editor, defaultPasteHandler }) => {
+        const done = pasteLink(editor as unknown as PageEditor, event.clipboardData?.getData('text/plain') ?? '', host.current.props?.pages ?? [])
+        if (!done) return defaultPasteHandler()
+        setPasted(done === 'linked' ? null : done)
+        return true
+      },
       collaboration: {
         fragment: session.doc.getXmlFragment(FRAGMENT),
         user: { name: document.author, color: COLORS[(collab?.clientId ?? 0) % COLORS.length]! },
@@ -343,16 +355,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     [props?.reminders, context.locale, today, opening],
   )
   const frame = useRef<HTMLDivElement>(null)
-  const focus = props?.focus ?? null
-  useEffect(() => {
-    if (!focus) return
-    const node = frame.current?.querySelector<HTMLElement>(`[data-node-type="blockContainer"][data-id="${CSS.escape(focus.block)}"]`)
-    if (!node) return
-    node.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    node.classList.add('block-focus')
-    const timer = setTimeout(() => node.classList.remove('block-focus'), FOCUS_MS)
-    return () => clearTimeout(timer)
-  }, [focus?.block, focus?.at])
+  useBlockFocus(frame, props?.focus ?? null)
   const sideMenu = useMemo(
     () =>
       blockSideMenu({
@@ -360,9 +363,20 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
         onComment: (block) => host.current.emit({ type: 'comment', block, quote: '', at: null }),
         onAi: (block) => host.current.emit({ type: 'ai', block, selection: '', anchor: null }),
         onPage: (block, title, body) => host.current.emit({ type: 'blockToPage', block, title, body }),
+        onLink: (block) => host.current.emit({ type: 'blockLink', block }),
       }),
     [words],
   )
+  const actionHooks = {
+    comment: (block: string) => host.current.emit({ type: 'comment', block, quote: '', at: null }),
+    ai: (block: string) => host.current.emit({ type: 'ai', block, selection: '', anchor: null }),
+    blockLink: (block: string) => host.current.emit({ type: 'blockLink', block }),
+    toPage: (block: string, title: string, body: string) => host.current.emit({ type: 'blockToPage', block, title, body }),
+  }
+  const actionTargets = useRef<string[]>([])
+  const showActions = () => {
+    actionTargets.current = openActions(editor as PageEditor)
+  }
   const touch = useTouch()
   const drag = useBlockDrag(editor, frame)
   const commentHere = () => {
@@ -373,6 +387,12 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
   const askAi = () => {
     const block = editor.getTextCursorPosition().block.id
     host.current.emit({ type: 'ai', block, selection: editor.getSelectedText().slice(0, 8_000), anchor: selectedRange(editor as PageEditor, block) })
+  }
+  keyHooks.current = {
+    comment: commentHere,
+    pageLink: () => host.current.emit({ type: 'pageLink' }),
+    actions: showActions,
+    toPage: actionHooks.toPage,
   }
   const enter = () => {
     const first = (editor.document as { id: string }[])[0]
@@ -425,11 +445,13 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                     ai: (block) => host.current.emit({ type: 'ai', block, selection: '', anchor: null }),
                     templates: host.current.props?.templates ?? [],
                     fromTemplate: (template) => host.current.emit({ type: 'fromTemplate', template }),
+                    actions: showActions,
                   }),
                   query,
                 )
               }
             />
+            <SuggestionMenuController triggerCharacter={ACTIONS} getItems={async (query) => filterSuggestionItems(actionItems(editor as PageEditor, words, actionHooks, actionTargets.current), query)} />
             <SuggestionMenuController
               triggerCharacter="@"
               getItems={async (query) =>
@@ -458,6 +480,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
           </BlockNoteView>
           {touch && editable ? <TouchToolbar editor={editor} words={words} onComment={commentHere} onAi={askAi} onDrag={drag.startFromHandle} frame={frame} /> : null}
           {drag.dragging && drag.dragging.line !== null ? <div className="drop-line" style={{ top: drag.dragging.line }} /> : null}
+          {pasted && editable ? <PasteMenu key={`${pasted.block}:${pasted.url}`} pasted={pasted} editor={editor as PageEditor} words={words} frame={frame} onClose={() => setPasted(null)} /> : null}
         </div>
       </ReuseContext.Provider>
       </InlineContext.Provider>
@@ -498,15 +521,6 @@ function EquationButton({ label }: { label: string }) {
       }}
     />
   )
-}
-
-function pastedEmbed(editor: PageEditor, event: ClipboardEvent): boolean {
-  const text = event.clipboardData?.getData('text/plain').trim() ?? ''
-  if (!text || /\s/.test(text) || !embedOf(text)) return false
-  const block = editor.getTextCursorPosition().block
-  if (block.type !== 'paragraph' || (Array.isArray(block.content) && block.content.length)) return false
-  editor.updateBlock(block, { type: 'embed', props: { url: text } })
-  return true
 }
 
 function CommentButton({ label, frame, onComment }: { label: string; frame: RefObject<HTMLDivElement | null>; onComment: (anchor: TextAnchor) => void }) {
@@ -712,7 +726,7 @@ function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObje
   )
 }
 
-type SlashHooks = { createDatabase: (block: string) => void; createSubpage: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void }
+type SlashHooks = { createDatabase: (block: string) => void; createSubpage: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void; actions: () => void }
 
 function CopySyncedButton({ label, done, page }: { label: string; done: string; page: string }) {
   const Components = useComponentsContext()
@@ -842,6 +856,30 @@ export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) 
       group,
       icon: <span aria-hidden>＋</span>,
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'button', props: { label: words.button } }),
+    },
+    {
+      title: words.duplicate,
+      subtext: words.duplicateHint,
+      aliases: ['duplicate', 'copy'],
+      group: words.actions,
+      icon: <span aria-hidden>⧉</span>,
+      onItemClick: () => void duplicateBlocks(editor, [editor.getTextCursorPosition().block as never]),
+    },
+    {
+      title: editor.dictionary.drag_handle.delete_menuitem,
+      subtext: words.deleteHint,
+      aliases: ['delete', 'remove'],
+      group: words.actions,
+      icon: <span aria-hidden>🗑</span>,
+      onItemClick: () => editor.removeBlocks([editor.getTextCursorPosition().block.id]),
+    },
+    {
+      title: words.blockActions,
+      subtext: words.blockActionsHint,
+      aliases: ['turn', 'turn into', 'color', 'colour', 'actions', 'link'],
+      group: words.actions,
+      icon: <span aria-hidden>⋯</span>,
+      onItemClick: () => hooks.actions(),
     },
     ...Array.from({ length: MOST_COLUMNS - 1 }, (_, i) => ({
       title: words.columns[i]!,

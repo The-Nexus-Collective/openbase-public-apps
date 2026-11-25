@@ -13,7 +13,7 @@ type Read = { page: PageRecord; path: PageRecord[]; children: PageRecord[]; rows
 const CHILDREN_SHOWN = 200
 const ASSETS_SHOWN = 500
 
-export function PageReader({ id }: { id: string }) {
+export function PageReader({ id, block = null }: { id: string; block?: string | null }) {
   const t = useStrings()
   const navigate = useNavigate()
   const client = useClient(app)
@@ -70,7 +70,7 @@ export function PageReader({ id }: { id: string }) {
           fill
           bare
           label={page.title}
-          props={{ content, fullWidth: page.fullWidth ?? false, smallText: page.smallText ?? false, font: page.font ?? 'default' }}
+          props={{ content, fullWidth: page.fullWidth ?? false, smallText: page.smallText ?? false, font: page.font ?? 'default', focus: block ? { block, at: 0 } : null }}
           files={[content, ...files]}
         />
       ) : page.body ? (

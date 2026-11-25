@@ -14,9 +14,10 @@ import {
   usePortalElement,
 } from '@blocknote/react'
 import type { PartialBlock } from '@blocknote/core'
+import { CALLOUT_EMOJI } from './schema'
 import type { Words } from './words'
 
-type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void }
+type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void; onLink: (block: string) => void }
 type AnyBlock = { id: string; type: string; props: Record<string, unknown>; content: unknown; children: AnyBlock[] }
 
 const OWN_PAGE = new Set(['database', 'subpage'])
@@ -31,13 +32,18 @@ function useBlock() {
   return useExtensionState(SideMenuExtension, { editor, selector: (state) => state?.block }) as AnyBlock | undefined
 }
 
-function TurnInto({ label }: { label: string }) {
+function TurnInto({ label, callout }: { label: string; callout: string }) {
   const Components = useComponentsContext()!
   const editor = useBlockNoteEditor()
   const portal = usePortalElement()
   const block = useBlock()
   if (!block || !Array.isArray(block.content)) return null
-  const items = blockTypeSelectItems(editor).filter((item) => !(item.type === 'heading' && Number(item.props?.level) > 3))
+  const items = [
+    ...blockTypeSelectItems(editor)
+      .filter((item) => !(item.type === 'heading' && Number(item.props?.level) > 3))
+      .map((item) => ({ ...item, icon: <item.icon size={16} /> })),
+    { name: callout, type: 'callout', props: {}, icon: <span aria-hidden>{CALLOUT_EMOJI}</span> },
+  ]
   return (
     <Components.Generic.Menu.Root position="right" sub portalElement={portal}>
       <Components.Generic.Menu.Trigger sub>
@@ -50,7 +56,7 @@ function TurnInto({ label }: { label: string }) {
           <Components.Generic.Menu.Item
             key={`${item.type}-${JSON.stringify(item.props ?? {})}`}
             className="bn-menu-item"
-            icon={<item.icon size={16} />}
+            icon={item.icon}
             checked={block.type === item.type && Object.entries(item.props ?? {}).every(([k, v]) => block.props[k] === v)}
             onClick={() => editor.updateBlock(block.id, { type: item.type, props: item.props } as PartialBlock)}
           >
@@ -82,12 +88,12 @@ export function textOf(content: unknown): string {
     .join('')
 }
 
-function BlockMenu({ words, onComment, onAi, onPage }: Hooks) {
+function BlockMenu({ words, onComment, onAi, onPage, onLink }: Hooks) {
   const editor = useBlockNoteEditor()
   const dictionary = useDictionary()
   return (
     <DragHandleMenu>
-      <TurnInto label={words.turnInto} />
+      <TurnInto label={words.turnInto} callout={words.callout} />
       <Action hidden={(block) => OWN_PAGE.has(block.type)} run={(block) => editor.insertBlocks([copyOf(block)], block.id, 'after')}>
         {words.duplicate}
       </Action>
@@ -97,6 +103,7 @@ function BlockMenu({ words, onComment, onAi, onPage }: Hooks) {
       >
         {words.turnIntoPage}
       </Action>
+      <Action run={(block) => onLink(block.id)}>{words.copyBlockLink}</Action>
       <Action run={(block) => onComment(block.id)}>{words.comment}</Action>
       <Action run={(block) => onAi(block.id)}>{words.ai}</Action>
       <BlockColorsItem>{dictionary.drag_handle.colors_menuitem}</BlockColorsItem>

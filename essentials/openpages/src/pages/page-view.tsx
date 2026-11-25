@@ -71,6 +71,7 @@ const TOP_ROW = 90
 type ShareLinkRow = { id: string; prefix: string; createdAt: string; expiresAt: string | null; revokedAt: string | null }
 
 const VERSIONS_SHOWN = 50
+const BLOCK_ID = /^[A-Za-z0-9_-]{1,64}$/
 const RESTORE_WAIT_MS = 20_000
 
 type Everyone = 'none' | 'view' | 'comment' | 'edit' | 'full'
@@ -85,7 +86,7 @@ export function PageView({ params }: { params: Record<string, string> }) {
   const t = useStrings()
   const me = useMe(app)
   if (!me.user) return <Page title={t.page} />
-  if (me.user.role === 'visitor') return <PageReader id={params.id ?? ''} />
+  if (me.user.role === 'visitor') return <PageReader id={params.id ?? ''} block={params.block ?? null} />
   return <MemberPageView params={params} />
 }
 
@@ -265,6 +266,11 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     setNeeded([])
   }, [id])
 
+  const linkedBlock = params.block ?? null
+  useEffect(() => {
+    if (linkedBlock) setFocus({ block: linkedBlock, at: Date.now() })
+  }, [id, linkedBlock])
+
   const sharingOpen = sharing !== null
   const linksAllowed = view.data?.sharing.mayShare === true && view.data.page.status === 'active'
   const loadLinks = () => linksOf.run({ page: id }).then((res) => setLinks(res.links), () => setLinks([]))
@@ -401,6 +407,11 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     else if (message.type === 'coverFile') void run(async () => setLook.run({ id: page.id, cover: await placed(message.file) }))
     else if (message.type === 'removeCover') void run(() => setLook.run({ id: page.id, removeCover: true }))
     else if (message.type === 'openPage') navigate(`/pages/${message.id}`)
+    else if (message.type === 'blockLink' || message.type === 'pageLink') {
+      const block = message.type === 'blockLink' && BLOCK_ID.test(message.block) ? message.block : null
+      if (message.type === 'blockLink' && !block) return
+      void notify({ message: block ? t.blockLinkReady : t.pageLinkReady, links: [{ label: t.copyLink, share: { path: block ? `/pages/${page.id}/${block}` : `/pages/${page.id}`, title: page.title } }] })
+    }
     else if (message.type === 'setReminder') {
       const { type: _type, ...ask } = message
       void run(async () => {
@@ -1012,7 +1023,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           fill
           bare
           label={page.title}
-          props={{ content: reading, fullWidth: page.fullWidth ?? false, smallText: page.smallText ?? false, font: page.font ?? 'default' }}
+          props={{ content: reading, fullWidth: page.fullWidth ?? false, smallText: page.smallText ?? false, font: page.font ?? 'default', focus }}
           files={[reading, ...editorFiles]}
           onMessage={onEditor}
         />
