@@ -371,6 +371,23 @@ impl World {
             ] }
         ]);
         messages.push(bot);
+        // The line of the huddle going on in #vertrieb, and of one that ended with Ben, as the server writes them.
+        let ben = "@[Ben Okafor](person:p-ben)";
+        for (id, channel, text, event, ago) in [
+            ("m-huddle-now", "c-vertrieb", format!("{ben} started a huddle"), json!({ "kind": "huddleStarted", "who": ben, "session": "s-vertrieb" }), 3),
+            (
+                "m-huddle-ben",
+                "d-ben",
+                format!("Huddle with {ben}, @[Anna Becker](person:{ME}) ended after 12 min"),
+                json!({ "kind": "huddleEnded", "whom": format!("{ben}, @[Anna Becker](person:{ME})"), "minutes": 12, "session": "s-ben" }),
+                95,
+            ),
+        ] {
+            let mut line = message(id, channel, "p-ben", &text, now - ago * 60_000);
+            line["kind"] = json!("system");
+            line["event"] = event;
+            messages.push(line);
+        }
         messages.sort_by(|a, b| a["createdAt"].as_str().cmp(&b["createdAt"].as_str()));
         World { channels, messages, seq: 1, next: n + 1, streams: Vec::new(), uploads: BTreeMap::new(), ephemerals: Vec::new(), forms: Vec::new() }
     }

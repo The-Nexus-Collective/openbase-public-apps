@@ -856,7 +856,7 @@ pub fn message(ctx: &Ctx, m: &Message, extras: &Extras, today: jiff::civil::Date
         day: None,
         unread_above: false,
         compact: false,
-        spans: if deleted { Vec::new() } else { ctx.spans(m.text()) },
+        spans: if deleted { Vec::new() } else { ctx.spans(&m.text()) },
         reactions,
         replies: if m.parent.is_some() { 0 } else { replies },
         repliers,

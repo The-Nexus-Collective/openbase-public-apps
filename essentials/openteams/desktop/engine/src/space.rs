@@ -1673,7 +1673,7 @@ impl Space {
             (false, false) => format!("{author} in {}", ctx.channel_title(&m.channel)),
             (false, true) => lang::fill(lang::t().meeting_in, &[("channel", &ctx.channel_title(&m.channel))]),
         };
-        let mut body: String = ctx.spans(m.text()).iter().map(|s| if s.kind == SpanKind::Break { " " } else { s.text.as_str() }).collect();
+        let mut body: String = ctx.spans(&m.text()).iter().map(|s| if s.kind == SpanKind::Break { " " } else { s.text.as_str() }).collect();
         if starting {
             body = lang::fill(lang::t().meeting_started, &[("name", &author), ("text", &body)]);
         }

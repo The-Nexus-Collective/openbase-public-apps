@@ -21,9 +21,12 @@ export const SYSTEM_EVENTS = [
   'appJoined',
   'appAdded',
   'appRemoved',
+  'huddleStarted',
+  'huddleEnded',
 ] as const
 
-export type SystemEvent = { kind: (typeof SYSTEM_EVENTS)[number]; who?: string; whom?: string; name?: string; topic?: string }
+/** `session` and `minutes` belong to a huddle's line: the room's meeting it is about, and how long it lasted. */
+export type SystemEvent = { kind: (typeof SYSTEM_EVENTS)[number]; who?: string; whom?: string; name?: string; topic?: string; session?: string; minutes?: number }
 
 type Lines = Record<SystemEvent['kind'], (e: Required<SystemEvent>) => string>
 
@@ -51,6 +54,8 @@ const LINES: Record<Language, Lines> = {
     appJoined: (e) => `The app ${e.name} joined`,
     appAdded: (e) => `${e.who} added the app ${e.name}`,
     appRemoved: (e) => `${e.who} removed the app ${e.name}`,
+    huddleStarted: (e) => `${e.who} started a huddle`,
+    huddleEnded: (e) => `Huddle with ${e.whom} ended after ${e.minutes} min`,
   },
   de: {
     created: (e) => `${e.who} hat #${e.name} erstellt`,
@@ -73,6 +78,8 @@ const LINES: Record<Language, Lines> = {
     appJoined: (e) => `Die App ${e.name} ist beigetreten`,
     appAdded: (e) => `${e.who} hat die App ${e.name} hinzugefügt`,
     appRemoved: (e) => `${e.who} hat die App ${e.name} entfernt`,
+    huddleStarted: (e) => `${e.who} hat einen Huddle gestartet`,
+    huddleEnded: (e) => `Huddle mit ${e.whom} nach ${e.minutes} Min. beendet`,
   },
   pl: {
     created: (e) => `${e.who} tworzy #${e.name}`,
@@ -95,6 +102,8 @@ const LINES: Record<Language, Lines> = {
     appJoined: (e) => `Aplikacja ${e.name} dołącza`,
     appAdded: (e) => `${e.who} dodaje aplikację ${e.name}`,
     appRemoved: (e) => `${e.who} usuwa aplikację ${e.name}`,
+    huddleStarted: (e) => `${e.who} rozpoczyna huddle`,
+    huddleEnded: (e) => `Huddle (${e.whom}) zakończony po ${e.minutes} min`,
   },
   nb: {
     created: (e) => `${e.who} opprettet #${e.name}`,
@@ -117,6 +126,8 @@ const LINES: Record<Language, Lines> = {
     appJoined: (e) => `Appen ${e.name} ble med`,
     appAdded: (e) => `${e.who} la til appen ${e.name}`,
     appRemoved: (e) => `${e.who} fjernet appen ${e.name}`,
+    huddleStarted: (e) => `${e.who} startet en huddle`,
+    huddleEnded: (e) => `Huddle med ${e.whom} ble avsluttet etter ${e.minutes} min`,
   },
 }
 
@@ -129,5 +140,5 @@ export function isSystemEvent(value: unknown): value is SystemEvent {
 export function systemText(e: SystemEvent, language: Language): string {
   const [open, close] = QUOTES[language]
   const name = e.name ?? ''
-  return LINES[language][e.kind]({ kind: e.kind, who: e.who ?? '', whom: e.whom ?? '', topic: e.topic ?? '', name: QUOTED.has(e.kind) ? `${open}${name}${close}` : name })
+  return LINES[language][e.kind]({ kind: e.kind, who: e.who ?? '', whom: e.whom ?? '', topic: e.topic ?? '', name: QUOTED.has(e.kind) ? `${open}${name}${close}` : name, session: e.session ?? '', minutes: e.minutes ?? 0 })
 }

@@ -1098,7 +1098,7 @@ fn fill(v: &mut Views, space: &Space, dirty: u16) {
                     thread: h.record.parent.clone(),
                     author: ctx.person(&h.record.author),
                     when: time::short_time(&h.record.created_at),
-                    spans: crate::view::mark_matches(ctx.spans(h.record.text()), &s.query),
+                    spans: crate::view::mark_matches(ctx.spans(&h.record.text()), &s.query),
                 })
                 .collect(),
             error: s.error.clone(),

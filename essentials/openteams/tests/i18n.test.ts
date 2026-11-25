@@ -49,11 +49,20 @@ describe('lines about a channel', () => {
     for (const kind of SYSTEM_EVENTS) {
       const line = systemText({ kind, who, whom, name: 'team-nord', topic: 'Q3 planning' }, language)
       expect(line.length).toBeGreaterThan(0)
-      if (kind !== 'appJoined') expect(line).toContain(who)
-      if (kind === 'added' || kind === 'removed') expect(line).toContain(whom)
+      if (kind !== 'appJoined' && kind !== 'huddleEnded') expect(line).toContain(who)
+      if (kind === 'added' || kind === 'removed' || kind === 'huddleEnded') expect(line).toContain(whom)
       if (kind === 'topic') expect(line).toContain('Q3 planning')
       if (kind === 'created' || kind === 'renamed') expect(line).toContain('#team-nord')
     }
+  })
+
+  it.each([
+    ['en', 'Huddle with @[Ben](person:b2) ended after 12 min'],
+    ['de', 'Huddle mit @[Ben](person:b2) nach 12 Min. beendet'],
+    ['pl', 'Huddle (@[Ben](person:b2)) zakończony po 12 min'],
+    ['nb', 'Huddle med @[Ben](person:b2) ble avsluttet etter 12 min'],
+  ] as const)('a huddle that ended says in %s who was in it and how long it lasted', (language, line) => {
+    expect(systemText({ kind: 'huddleEnded', whom, minutes: 12, session: 's1' }, language)).toBe(line)
   })
 
   it.each([

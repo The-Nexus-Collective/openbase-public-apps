@@ -10,8 +10,9 @@ It speaks English, German, Polish and Norwegian, in the language each person cho
 OpenBase.one, English when they chose another language or none; dates follow the person's own
 locale, British English when they chose none. Lines about a channel ("Anna changed the topic",
 "Anna added Ben", "The app “X” joined") are kept as what happened (`event`) next to an English
-text, so on the web each reader sees them in their own language; lines written before keep the
-text they were stored with. Message notifications reach each recipient in their own language, and
+text, so on the web each reader sees them in their own language, and on the Mac and the iPhone in
+the program's language (the engine's `system.rs` keeps the same words); lines written before keep
+the text they were stored with. Message notifications reach each recipient in their own language, and
 a Slack app form's required-field error and the note that a command did not arrive are in the
 language of the person they are for.
 
@@ -27,7 +28,10 @@ moderates. The headphones in the header open `/h/:id`, which joins at once with 
 and the camera off; going elsewhere keeps the call in the shell's corner window. The meeting
 triggers (`huddleStarted`, `huddleJoined`, `huddleLeft`, `huddleEnded`) write who of the workspace
 is in it into `channels.huddle`, read from the room itself, so the header shows their faces and
-*Join*, and the sidebar a marker. Nothing of the call is kept.
+*Join*, and the sidebar a marker. `huddleStarted` also writes a line into the conversation ("Anna
+started a huddle", `event.session` naming the room's meeting); `huddleEnded` turns that line into
+who was in it and how long it lasted, from the room's attendance, and writes it then if the start
+was missed. Nothing else of the call is kept.
 
 ## Meetings
 

@@ -101,6 +101,8 @@ pub struct Message {
     pub author: String,
     pub text: Option<String>,
     pub kind: String,
+    /// For a line about the conversation: what happened, read in the program's language.
+    pub event: Option<Value>,
     pub parent: Option<String>,
     pub last_reply_at: Option<String>,
     pub repliers: Option<Vec<String>>,
@@ -177,8 +179,14 @@ impl Message {
         self.author == person && self.kind == "message" && !self.deleted() && self.bot().is_none()
     }
 
-    pub fn text(&self) -> &str {
-        self.text.as_deref().unwrap_or_default()
+    /// The text as the person reads it: a line about the conversation in the program's language.
+    pub fn text(&self) -> std::borrow::Cow<'_, str> {
+        if self.kind == "system"
+            && let Some(line) = self.event.as_ref().and_then(|e| crate::system::line(e, crate::lang::current()))
+        {
+            return line.into();
+        }
+        self.text.as_deref().unwrap_or_default().into()
     }
 
     pub fn mentions(&self, person: &str) -> bool {
