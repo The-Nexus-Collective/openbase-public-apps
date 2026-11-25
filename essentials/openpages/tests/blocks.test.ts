@@ -195,4 +195,98 @@ describe('synced blocks and buttons in markdown', () => {
     const kept = carryOver({ v: 1, blocks: [button], provenance: {} }, { v: 1, ...fromMarkdown('New text') })
     expect(kept.blocks.find((b) => b.type === 'button')?.children[0]?.id).toBe(B)
   })
+
+  it('writes columns as their blocks in order, and keeps them while their text is unchanged', () => {
+    const para = (id: string, value: string): Block => ({ id, type: 'paragraph', props: {}, content: [text(value)], children: [] })
+    const column = (id: string, children: Block[]): Block => ({ id, type: 'column', props: { width: 1 }, children })
+    const list: Block = { id: A, type: 'columnList', props: {}, children: [column('c1', [para('p1', 'Left'), para('p2', 'More left')]), column('c2', [para('p3', 'Right')])] }
+    const old: Envelope = { v: 1, blocks: [para('p0', 'Intro'), list], provenance: {} }
+    const md = toMarkdown(old.blocks)
+    expect(md).toBe('Intro\n\nLeft\n\nMore left\n\nRight')
+    expect(fromMarkdown(md).blocks.map((b) => b.type)).toEqual(['paragraph', 'paragraph', 'paragraph', 'paragraph'])
+    expect(carryOver(old, { v: 1, ...fromMarkdown(`${md}\n\nAdded`) }).blocks.map((b) => b.type)).toEqual(['paragraph', 'columnList', 'paragraph'])
+    expect(carryOver(old, { v: 1, ...fromMarkdown(`Before\n\n${md}`) }).blocks.map((b) => b.type)).toEqual(['paragraph', 'paragraph', 'columnList'])
+  })
+
+  describe('a markdown edit inside columns', () => {
+    const para = (id: string, value: string, props: Block['props'] = {}): Block => ({ id, type: 'paragraph', props, content: [text(value)], children: [] })
+    const column = (id: string, width: number, children: Block[]): Block => ({ id, type: 'column', props: { width }, children })
+    const inside: Block = { id: 'p9', type: 'paragraph', props: {}, content: [text('Snippet')], children: [] }
+    const old: Envelope = {
+      v: 1,
+      blocks: [
+        para('p0', 'Intro'),
+        {
+          id: A,
+          type: 'columnList',
+          props: {},
+          children: [
+            column('c1', 1.5, [{ id: 't1', type: 'tableOfContents', props: {}, children: [] }, para('p1', 'Left', { textColor: 'red' }), { id: 'k1', type: 'button', props: { label: 'Add' }, children: [inside] }]),
+            column('c2', 0.5, [para('p2', 'Right one'), para('p3', 'Right two')]),
+          ],
+        },
+        para('p4', 'Outro'),
+      ],
+      provenance: { p1: [B], p3: [B] },
+    }
+    const ids = (blocks: Block[]): unknown => blocks.map((b) => (b.children.length ? { [b.id]: ids(b.children) } : b.id))
+    const edited = (from: string | RegExp, to: string) => carryOver(old, { v: 1, ...fromMarkdown(toMarkdown(old.blocks, old.provenance).replace(from, to)) })
+
+    it('changes only the block whose text changed, and keeps the columns and every other block as it was', () => {
+      const kept = edited('Right two', 'Right too')
+      expect(kept.blocks).toHaveLength(3)
+      const list = kept.blocks[1]!
+      expect(list.id).toBe(A)
+      expect(list.children.map((c) => [c.id, c.props.width])).toEqual([['c1', 1.5], ['c2', 0.5]])
+      expect(ids(list.children[0]!.children)).toEqual(['t1', 'p1', { k1: ['p9'] }])
+      expect(list.children[0]!.children[1]!.props).toEqual({ textColor: 'red' })
+      const right = list.children[1]!.children
+      expect(right[0]!.id).toBe('p2')
+      expect(right[1]!.id).not.toBe('p3')
+      expect(right[1]!.content).toEqual([text('Right too')])
+      expect(kept.provenance).toEqual({ p1: [B], [right[1]!.id]: [B] })
+      expect(ids([kept.blocks[0]!, kept.blocks[2]!])).toEqual(['p0', 'p4'])
+    })
+
+    it('puts a block added inside a column into that column', () => {
+      const kept = edited('Right one', 'Right one\n\nRight between')
+      expect(kept.blocks[1]!.children[1]!.children.map((b) => b.content)).toEqual([[text('Right one')], [text('Right between')], [text('Right two')]])
+    })
+
+    it('removes a column whose text was all deleted, and unwraps a list left with one column', () => {
+      const kept = edited(/Right one\n\nRight two\n<!--[^>]*-->\n\n/, '')
+      expect(kept.blocks.map((b) => b.type)).toEqual(['paragraph', 'tableOfContents', 'paragraph', 'button', 'paragraph'])
+      expect(ids(kept.blocks)).toEqual(['p0', 't1', 'p1', { k1: ['p9'] }, 'p4'])
+    })
+
+    it('places each block of a longer rewrite by its neighbours', () => {
+      const atEnd = edited(/Right two\n<!--[^>]*-->/, 'Right too\n\nExtra one\n\nExtra two')
+      expect(atEnd.blocks.map((b) => b.type)).toEqual(['paragraph', 'columnList', 'paragraph', 'paragraph', 'paragraph'])
+      expect(atEnd.blocks[1]!.children[1]!.children.map((b) => b.content)).toEqual([[text('Right one')], [text('Right too')]])
+      expect(atEnd.blocks.slice(2).map((b) => b.content)).toEqual([[text('Extra one')], [text('Extra two')], [text('Outro')]])
+
+      const inMiddle = edited('Right one', 'Right won\n\nExtra one')
+      expect(inMiddle.blocks.map((b) => b.type)).toEqual(['paragraph', 'columnList', 'paragraph'])
+      expect(inMiddle.blocks[1]!.children[1]!.children.map((b) => b.content)).toEqual([[text('Right won')], [text('Extra one')], [text('Right two')]])
+    })
+  })
+
+  it('unwraps a column list nested inside another block, keeping its blocks and their ids, when a markdown edit comes in', () => {
+    const para = (id: string, value: string): Block => ({ id, type: 'paragraph', props: {}, content: [text(value)], children: [] })
+    const nested: Block = {
+      id: 'l1',
+      type: 'columnList',
+      props: {},
+      children: [
+        { id: 'c1', type: 'column', props: { width: 1 }, children: [{ id: 't1', type: 'tableOfContents', props: {}, children: [] }, para('p1', 'Left')] },
+        { id: 'c2', type: 'column', props: { width: 1 }, children: [{ id: 'k1', type: 'button', props: { label: 'Add' }, children: [para('p9', 'Snippet')] }, para('p2', 'Right')] },
+      ],
+    }
+    const toggle: Block = { id: 'g1', type: 'toggleListItem', props: {}, content: [text('More')], children: [nested] }
+    const old: Envelope = { v: 1, blocks: [para('p0', 'Intro'), toggle], provenance: {} }
+    const kept = carryOver(old, { v: 1, ...fromMarkdown(toMarkdown(old.blocks).replace('Intro', 'Intro!')) })
+    const back = kept.blocks.find((b) => b.id === 'g1')!
+    expect(back.children.map((b) => b.id)).toEqual(['t1', 'p1', 'k1', 'p2'])
+    expect(back.children[2]!.children[0]!.id).toBe('p9')
+  })
 })

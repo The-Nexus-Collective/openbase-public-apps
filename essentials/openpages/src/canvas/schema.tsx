@@ -2,6 +2,7 @@ import { BlockNoteSchema, createCodeBlockSpec, defaultBlockSpecs, defaultInlineC
 import { codeBlockOptions } from '@blocknote/code-block'
 import { createReactBlockSpec, createReactInlineContentSpec } from '@blocknote/react'
 import { Bookmark, Callout, Contents, DatabaseBlock, SubpageBlock, SyncedBlock, TemplateButton } from './blocks'
+import { startResize } from './columns'
 
 export const PageMention = createReactInlineContentSpec(
   { type: 'pageMention', propSchema: { slug: { default: '' }, label: { default: '' } }, content: 'none' },
@@ -62,6 +63,23 @@ const button = createReactBlockSpec(
   { render: (props) => <TemplateButton {...(props as unknown as Parameters<typeof TemplateButton>[0])} /> },
 )
 
+const columnList = createReactBlockSpec(
+  { type: 'columnList', propSchema: {}, content: 'none', layoutOnly: true, children: { allow: ['column'], min: 2 } },
+  { renderFrame: ({ slotRef }) => <div className="column-list" ref={slotRef} /> },
+)
+
+const column = createReactBlockSpec(
+  { type: 'column', propSchema: { width: { default: 1 } }, content: 'none', layoutOnly: true, placeable: 'namedOnly', children: { exclude: ['columnList'] } },
+  {
+    renderFrame: ({ block, editor, slotRef }) => (
+      <div className="column" style={{ flexGrow: block.props.width }}>
+        <div className="column-body" ref={slotRef} />
+        <span className="column-resize" contentEditable={false} onPointerDown={(event) => startResize(event, editor, block.id)} />
+      </div>
+    ),
+  },
+)
+
 export const schema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
@@ -73,6 +91,8 @@ export const schema = BlockNoteSchema.create({
     subpage: subpage(),
     synced: synced(),
     button: button(),
+    columnList: columnList(),
+    column: column(),
   },
   inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, personMention: PersonMention },
 })

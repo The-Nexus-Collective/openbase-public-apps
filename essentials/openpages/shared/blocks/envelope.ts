@@ -228,14 +228,32 @@ function align(a: string[], b: string[], match: Int32Array, a0: number, a1: numb
 const numbered = (block: Block | undefined) => block?.type === 'numberedListItem'
 const startOf = (block: Block) => (Number(block.props.start) > 1 ? Math.trunc(Number(block.props.start)) : 1)
 
+type Slot = { list: Block; column: number } | null
+
+function unnested(blocks: Block[], top: boolean): Block[] {
+  const same = (a: Block[], b: Block[]) => a.length === b.length && a.every((x, i) => x === b[i])
+  const within = (block: Block, children: Block[]) => (same(children, block.children) ? block : { ...block, children })
+  return blocks.flatMap((block): Block[] => {
+    if (block.type !== 'columnList') return [within(block, unnested(block.children, false))]
+    if (!top) return unnested(block.children.flatMap((column) => column.children), false)
+    return [within(block, block.children.map((column) => within(column, unnested(column.children, false))))]
+  })
+}
+
+const unitsOf = (blocks: Block[]): { block: Block; slot: Slot }[] =>
+  blocks.flatMap((block): { block: Block; slot: Slot }[] =>
+    block.type === 'columnList' ? block.children.flatMap((column, i) => column.children.map((inside) => ({ block: inside, slot: { list: block, column: i } }))) : [{ block, slot: null }],
+  )
+
 export function carryOver(old: Envelope | null, next: Envelope): Envelope {
   if (!old?.blocks.length) return next
+  const units = unitsOf(unnested(old.blocks, true))
   const b = next.blocks.map((block) => alone(block, next.provenance))
   const there = new Set(b)
   const a: string[] = []
   const first: number[] = []
   const sizes: number[] = []
-  for (const block of old.blocks) {
+  for (const { block } of units) {
     const text = alone(block, old.provenance)
     const parts = !text ? [] : there.has(text) ? [text] : readAs(text)
     first.push(a.length)
@@ -254,10 +272,24 @@ export function carryOver(old: Envelope | null, next: Envelope): Envelope {
 
   const blocks: Block[] = []
   const provenance: Provenance = {}
-  const keep = (from: Envelope, block: Block) => {
-    blocks.push(block)
+  const lists = new Map<Block, Block>()
+  const keep = (from: Envelope, block: Block, slot: Slot) => {
+    if (!slot) blocks.push(block)
+    else {
+      let list = lists.get(slot.list)
+      if (!list) {
+        list = { ...slot.list, children: slot.list.children.map((column) => ({ ...column, children: [] })) }
+        lists.set(slot.list, list)
+        blocks.push(list)
+      }
+      list.children[slot.column]!.children.push(block)
+    }
     for (const id of [block.id, ...below(block)]) if (Object.hasOwn(from.provenance, id)) provenance[id] = from.provenance[id]!
   }
+  let last: Slot = null
+  let gone: Slot[] = []
+  let k = 0
+  const slotFor = (following: Slot): Slot => (k < gone.length ? gone[k++]! : last && following && last.list === following.list ? last : null)
   const renumbered = (block: Block, to: number): Block => {
     const now = next.blocks[to]!
     if (!numbered(block) || !numbered(now) || numbered(next.blocks[to - 1]) || startOf(block) === startOf(now)) return block
@@ -269,16 +301,27 @@ export function carryOver(old: Envelope | null, next: Envelope): Envelope {
   for (let i = 0; i < at.length; i++) {
     const size = sizes[i]!
     const to = at[i]!
+    const { block, slot } = units[i]!
     if (size && to < 0) {
       dropped = true
+      gone.push(slot)
       continue
     }
     const before = size ? to : dropped ? ahead[i + 1]! : j
-    while (j < before) keep(next, next.blocks[j++]!)
-    keep(old, size ? renumbered(old.blocks[i]!, to) : old.blocks[i]!)
+    while (j < before) keep(next, next.blocks[j++]!, (last = slotFor(slot)))
+    keep(old, size ? renumbered(block, to) : block, slot)
     if (size) j = to + size
     dropped = false
+    last = slot
+    gone = []
+    k = 0
   }
-  while (j < b.length) keep(next, next.blocks[j++]!)
-  return { v: 1, blocks, provenance }
+  while (j < b.length) keep(next, next.blocks[j++]!, (last = slotFor(null)))
+  const made = new Set(lists.values())
+  const settled = blocks.flatMap((block) => {
+    if (!made.has(block)) return [block]
+    const columns = block.children.filter((column) => column.children.length)
+    return columns.length > 1 ? [{ ...block, children: columns }] : columns.flatMap((column) => column.children)
+  })
+  return { v: 1, blocks: settled, provenance }
 }

@@ -8,6 +8,7 @@ import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
 import type { Block } from '../shared/blocks/types'
 import { copyOf, textOf } from '../src/canvas/block-menu'
 import { knownBlocks, newerInBlocks, newerInDoc, newerInUpdate, readableDoc } from '../src/canvas/newer'
+import { insertColumns, liftNested, mayPlaceBeside, placeBeside } from '../src/canvas/columns'
 import { FRAGMENT, schema } from '../src/canvas/schema'
 
 const PAGE = [
@@ -75,7 +76,7 @@ describe('a page from a newer version', () => {
     const vector = Y.encodeStateVector(doc)
     const block = new Y.XmlElement('blockContainer')
     block.setAttribute('id', 'x1')
-    block.insert(0, [new Y.XmlElement('equation')])
+    block.insert(0, [new Y.XmlElement('futureBlock')])
     ;(doc.getXmlFragment(FRAGMENT).get(0) as Y.XmlElement).insert(0, [block])
     expect(newerInUpdate(Y.encodeStateAsUpdate(doc, vector))).toBe(true)
     expect(newerInDoc(doc)).toBe(true)
@@ -85,7 +86,7 @@ describe('a page from a newer version', () => {
     const inline = page()
     const vector = Y.encodeStateVector(inline)
     const heading = container(inline).get(0) as Y.XmlElement
-    heading.insert(1, [new Y.XmlElement('dateMention')])
+    heading.insert(1, [new Y.XmlElement('futureMention')])
     expect(newerInUpdate(Y.encodeStateAsUpdate(inline, vector))).toBe(true)
 
     const styled = page()
@@ -100,7 +101,7 @@ describe('a page from a newer version', () => {
     const vector = Y.encodeStateVector(doc)
     const group = doc.getXmlFragment(FRAGMENT).get(0) as Y.XmlElement
     doc.transact(() => {
-      group.insert(0, [new Y.XmlElement('equation')])
+      group.insert(0, [new Y.XmlElement('futureBlock')])
       group.delete(0, 1)
     })
     expect(newerInUpdate(Y.encodeStateAsUpdate(doc, vector))).toBe(false)
@@ -110,9 +111,9 @@ describe('a page from a newer version', () => {
     const blocks = fromMarkdown('Opens at five.').blocks
     expect(newerInBlocks(blocks)).toBe(false)
     const strange = [
-      { ...blocks[0]!, content: [{ type: 'text', text: 'At ', styles: { highlight: true } }, { type: 'dateMention', props: { date: '2026-11-24' } }] },
-      { id: 'e1', type: 'equation', props: {}, children: [] },
-      { id: 'p1', type: 'paragraph', props: {}, content: [], children: [{ id: 'e2', type: 'embed', props: {}, children: [] }] },
+      { ...blocks[0]!, content: [{ type: 'text', text: 'At ', styles: { highlight: true } }, { type: 'futureMention', props: { date: '2026-11-24' } }] },
+      { id: 'e1', type: 'futureBlock', props: {}, children: [] },
+      { id: 'p1', type: 'paragraph', props: {}, content: [], children: [{ id: 'e2', type: 'futureEmbed', props: {}, children: [] }] },
     ] as never as Block[]
     expect(newerInBlocks(strange)).toBe(true)
     expect(newerInBlocks([strange[2]!])).toBe(true)
@@ -172,7 +173,7 @@ describe('a page from a newer version', () => {
   it('shows what a page from a newer version holds inside the blocks it cannot show', () => {
     const blocks = fromMarkdown('Before\n\nInside one\n\nInside two\n\nAfter').blocks
     const [before, one, two, after] = blocks
-    const strange = [before!, { id: 'c1', type: 'columnList', props: {}, children: [{ id: 'k1', type: 'column', props: {}, children: [one!] }, { id: 'k2', type: 'column', props: {}, children: [two!] }] }, after!] as Block[]
+    const strange = [before!, { id: 'c1', type: 'futureList', props: {}, children: [{ id: 'k1', type: 'futureColumn', props: {}, children: [one!] }, { id: 'k2', type: 'futureColumn', props: {}, children: [two!] }] }, after!] as Block[]
     expect(knownBlocks(strange).map((b) => textOf(b.content))).toEqual(['Before', 'Inside one', 'Inside two', 'After'])
 
     const doc = blocksToYDoc(BlockNoteEditor.create({ schema }), fromMarkdown('Before\n\nAfter').blocks as never, FRAGMENT)
@@ -191,14 +192,183 @@ describe('a page from a newer version', () => {
     outer.setAttribute('id', 'o1')
     const children = new Y.XmlElement('blockGroup')
     children.insert(0, [kept('i1')])
-    outer.insert(0, [new Y.XmlElement('equation'), children])
-    const layout = new Y.XmlElement('columnList')
-    const column = new Y.XmlElement('column')
+    outer.insert(0, [new Y.XmlElement('futureBlock'), children])
+    const layout = new Y.XmlElement('futureList')
+    const column = new Y.XmlElement('futureColumn')
     column.insert(0, [kept('i2')])
     layout.insert(0, [column])
     group.insert(1, [outer, layout])
     const shown = yDocToBlocks(BlockNoteEditor.create({ schema }), readableDoc(doc, FRAGMENT), FRAGMENT)
     expect(shown.map((b) => textOf(b.content))).toEqual(['Before', 'Kept inside', 'Kept inside', 'After'])
     expect(newerInDoc(readableDoc(doc, FRAGMENT))).toBe(false)
+  })
+})
+
+const para = (text: string) => ({ type: 'paragraph' as const, content: text })
+const shapeOf = (blocks: { type: string; content?: unknown; children: unknown[] }[]): unknown =>
+  blocks.map((b) => (b.type === 'columnList' || b.type === 'column' ? { [b.type]: shapeOf(b.children as never) } : textOf(b.content)))
+
+function withColumns(...columns: string[][]) {
+  const editor = BlockNoteEditor.create({ schema })
+  editor.replaceBlocks(editor.document, [para('Above'), { type: 'columnList', children: columns.map((texts) => ({ type: 'column', children: texts.map(para) })) }, para('Below')] as never)
+  return editor
+}
+
+describe('columns', () => {
+  it('puts empty columns in place of the empty block the slash menu was opened in', () => {
+    const editor = BlockNoteEditor.create({ schema })
+    editor.replaceBlocks(editor.document, [para('Intro'), para('/')] as never)
+    editor.setTextCursorPosition(editor.document[1]!.id, 'end')
+    insertColumns(editor, 3)
+    const [intro, list] = editor.document
+    expect(textOf(intro!.content)).toBe('Intro')
+    expect(list!.type).toBe('columnList')
+    expect(list!.children.map((c) => [c.type, c.children.map((b) => b.type)])).toEqual([['column', ['paragraph']], ['column', ['paragraph']], ['column', ['paragraph']]])
+    expect(editor.getTextCursorPosition().block.id).toBe(list!.children[0]!.children[0]!.id)
+    expect(editor.document).toHaveLength(2)
+  })
+
+  it('adds columns after a block that has text', () => {
+    const editor = BlockNoteEditor.create({ schema })
+    editor.replaceBlocks(editor.document, [para('Intro')] as never)
+    editor.setTextCursorPosition(editor.document[0]!.id, 'end')
+    insertColumns(editor, 2)
+    expect(shapeOf(editor.document as never)).toEqual(['Intro', { columnList: [{ column: [''] }, { column: [''] }] }])
+  })
+
+  it('puts columns at the top of the page, below the block the slash menu was opened in', () => {
+    const editor = BlockNoteEditor.create({ schema })
+    editor.replaceBlocks(editor.document, [{ type: 'toggleListItem', content: 'More', children: [para('Inside')] }, para('After')] as never)
+    editor.setTextCursorPosition(editor.document[0]!.children[0]!.id, 'end')
+    insertColumns(editor, 2)
+    expect(shapeOf(editor.document as never)).toEqual(['More', { columnList: [{ column: [''] }, { column: [''] }] }, 'After'])
+    expect(editor.document[0]!.children.map((b) => b.type)).toEqual(['paragraph'])
+
+    editor.setTextCursorPosition(editor.document[1]!.children[1]!.children[0]!.id, 'end')
+    insertColumns(editor, 3)
+    expect(editor.document.map((b) => b.type)).toEqual(['toggleListItem', 'columnList', 'columnList', 'paragraph'])
+    expect(editor.document[2]!.children).toHaveLength(3)
+  })
+
+  it('unwraps a column list that ends up inside another block, and leaves one at the top alone', () => {
+    const editor = BlockNoteEditor.create({ schema })
+    editor.replaceBlocks(editor.document, [
+      { type: 'toggleListItem', content: 'More', children: [para('Inside')] },
+      { type: 'columnList', children: [{ type: 'column', children: [para('Left')] }, { type: 'column', children: [para('Right')] }] },
+    ] as never)
+    expect(editor.document.map((b) => b.type)).toEqual(['toggleListItem', 'columnList'])
+    const list = editor.document[1]!
+    expect(editor.transact((tr) => liftNested(tr))).toBe(false)
+    editor.transact(() => {
+      editor.removeBlocks([list.id])
+      editor.insertBlocks([copyOf(list as never)], editor.document[0]!.children[0]!.id, 'after')
+    })
+    expect(editor.document[0]!.children.map((b) => b.type)).toEqual(['paragraph', 'columnList'])
+    expect(editor.transact((tr) => liftNested(tr))).toBe(true)
+    expect(shapeOf(editor.document as never)).toEqual(['More'])
+    expect(shapeOf(editor.document[0]!.children as never)).toEqual(['Inside', 'Left', 'Right'])
+  })
+
+  it('writes the blocks of each column in order, and reads them back as plain blocks', () => {
+    const editor = withColumns(['Left', 'More left'], ['Right'])
+    const text = toMarkdown(editor.document as never)
+    expect(text).toBe('Above\n\nLeft\n\nMore left\n\nRight\n\nBelow')
+    expect(fromMarkdown(text).blocks.map((b) => b.type)).toEqual(['paragraph', 'paragraph', 'paragraph', 'paragraph', 'paragraph'])
+  })
+
+  it('keeps numbered lists counting within their own column', () => {
+    const editor = BlockNoteEditor.create({ schema })
+    const item = (text: string) => ({ type: 'numberedListItem', content: text })
+    editor.replaceBlocks(editor.document, [{ type: 'columnList', children: [{ type: 'column', children: [item('a'), item('b')] }, { type: 'column', children: [item('c')] }] }] as never)
+    expect(toMarkdown(editor.document as never)).toBe('1. a\n2. b\n\n1. c')
+  })
+
+  it('removes a column that was emptied and unwraps a list left with one column', () => {
+    const three = withColumns(['Left'], ['Middle'], ['Right'])
+    three.removeBlocks([three.document[1]!.children[1]!.children[0]!.id])
+    expect(shapeOf(three.document as never)).toEqual(['Above', { columnList: [{ column: ['Left'] }, { column: ['Right'] }] }, 'Below'])
+
+    const two = withColumns(['Left', 'More left'], ['Right'])
+    two.removeBlocks([two.document[1]!.children[1]!.children[0]!.id])
+    expect(shapeOf(two.document as never)).toEqual(['Above', 'Left', 'More left', 'Below'])
+  })
+
+  it('places a dragged block beside another, in a new column list or as a new column', () => {
+    const editor = BlockNoteEditor.create({ schema })
+    editor.replaceBlocks(editor.document, [para('One'), para('Two'), para('Three'), para('Four')] as never)
+    const [one, two, three, four] = editor.document
+    expect(mayPlaceBeside(editor, [two as never], one!.id)).toBe(true)
+    placeBeside(editor, [two!.id], one!.id, 'right', true)
+    expect(shapeOf(editor.document as never)).toEqual([{ columnList: [{ column: ['One'] }, { column: ['Two'] }] }, 'Three', 'Four'])
+    expect(editor.document[0]!.children[1]!.children[0]!.id).toBe(two!.id)
+
+    placeBeside(editor, [three!.id], one!.id, 'left', true)
+    expect(shapeOf(editor.document as never)).toEqual([{ columnList: [{ column: ['Three'] }, { column: ['One'] }, { column: ['Two'] }] }, 'Four'])
+
+    placeBeside(editor, [one!.id], four!.id, 'left', true)
+    expect(shapeOf(editor.document as never)).toEqual([{ columnList: [{ column: ['Three'] }, { column: ['Two'] }] }, { columnList: [{ column: ['One'] }, { column: ['Four'] }] }])
+
+    placeBeside(editor, [two!.id], four!.id, 'right', false)
+    expect(shapeOf(editor.document as never)).toEqual([{ columnList: [{ column: ['Three'] }, { column: ['Two'] }] }, { columnList: [{ column: ['One'] }, { column: ['Four'] }, { column: ['Two'] }] }])
+    expect(editor.document[1]!.children[2]!.children[0]!.id).not.toBe(two!.id)
+  })
+
+  it('keeps the dragged blocks where they were when the block they were dropped beside is gone', () => {
+    const editor = BlockNoteEditor.create({ schema })
+    editor.replaceBlocks(editor.document, [para('One'), para('Two'), para('Three')] as never)
+    const [one, two, three] = editor.document
+    editor.removeBlocks([one!.id])
+    expect(placeBeside(editor, [two!.id], one!.id, 'right', true)).toBe(false)
+    expect(shapeOf(editor.document as never)).toEqual(['Two', 'Three'])
+    editor.updateBlock(two!.id, { content: 'Two, edited meanwhile' } as never)
+    editor.removeBlocks([two!.id])
+    expect(placeBeside(editor, [two!.id], three!.id, 'left', true)).toBe(false)
+    expect(shapeOf(editor.document as never)).toEqual(['Three'])
+  })
+
+  it('places what the dragged block holds at the moment of the drop', () => {
+    const editor = BlockNoteEditor.create({ schema })
+    editor.replaceBlocks(editor.document, [para('One'), para('Two')] as never)
+    const [one, two] = editor.document
+    editor.updateBlock(two!.id, { content: 'Two, edited meanwhile' } as never)
+    expect(placeBeside(editor, [two!.id], one!.id, 'right', true)).toBe(true)
+    expect(shapeOf(editor.document as never)).toEqual([{ columnList: [{ column: ['One'] }, { column: ['Two, edited meanwhile'] }] }])
+  })
+
+  it('leaves inline databases and pages out when it copies columns', () => {
+    const editor = BlockNoteEditor.create({ schema })
+    editor.replaceBlocks(editor.document, [
+      { type: 'columnList', children: [{ type: 'column', children: [para('Notes'), { type: 'database', props: { page: 'd1', title: 'Tasks' } }] }, { type: 'column', children: [{ type: 'subpage', props: { page: 's1', title: 'Plan' } }] }] },
+    ] as never)
+    const [list] = editor.document
+    editor.insertBlocks([copyOf(list as never)], list!.id, 'after')
+    const copy = editor.document[1]!
+    expect(copy.type).toBe('columnList')
+    expect(copy.children.map((c) => c.children.map((b) => b.type))).toEqual([['paragraph'], ['paragraph']])
+    expect(JSON.stringify(copy)).not.toMatch(/"d1"|"s1"/)
+  })
+
+  it('does not place a block beside itself, inside a nested block or past five columns', () => {
+    const editor = withColumns(['A'], ['B'], ['C'], ['D'], ['E'])
+    const list = editor.document[1]!
+    const a = list.children[0]!.children[0]!
+    expect(mayPlaceBeside(editor, [a as never], a.id)).toBe(false)
+    expect(mayPlaceBeside(editor, [editor.document[0] as never], a.id)).toBe(false)
+    expect(mayPlaceBeside(editor, [list as never], editor.document[0]!.id)).toBe(false)
+    editor.replaceBlocks(editor.document, [{ type: 'bulletListItem', content: 'Item', children: [para('Under')] }, para('Free')] as never)
+    expect(mayPlaceBeside(editor, [editor.document[1] as never], editor.document[0]!.children[0]!.id)).toBe(false)
+  })
+
+  it('keeps columns, their widths and their blocks through the shared document', () => {
+    const editor = withColumns(['Left'], ['Right'])
+    editor.updateBlock(editor.document[1]!.children[0]!.id, { props: { width: 1.5 } } as never)
+    const doc = blocksToYDoc(editor, editor.document as never, FRAGMENT)
+    const other = new Y.Doc()
+    Y.applyUpdate(other, Y.encodeStateAsUpdate(doc))
+    const back = yDocToBlocks(BlockNoteEditor.create({ schema }), other, FRAGMENT)
+    expect(back).toEqual(editor.document)
+    expect(back[1]!.children.map((c) => c.props)).toEqual([{ width: 1.5 }, { width: 1 }])
+    const envelope = parseEnvelope(serializeEnvelope({ v: 1, blocks: back as never, provenance: {} }))
+    expect(shapeOf(envelope!.blocks)).toEqual(shapeOf(editor.document as never))
   })
 })

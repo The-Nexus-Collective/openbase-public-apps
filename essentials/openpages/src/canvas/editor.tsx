@@ -35,6 +35,7 @@ import { bindSaving } from './saving'
 import { InlineContext, ReuseContext, rememberSynced, type InlineDatabase, type SyncedView, type TemplateChoice } from './blocks'
 import { markQuotes, selectionAnchor, type TextAnchor } from './anchors'
 import { blockSideMenu } from './block-menu'
+import { columnDrop, columnsOnTop, insertColumns, MOST_COLUMNS } from './columns'
 import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
 import { WordsContext, wordsFor, type Words } from './words'
 
@@ -182,11 +183,13 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     }),
   )
 
+  const [drop] = useState(columnDrop)
   const editor = useCreateBlockNote(
     withCollaboration({
       schema,
       dictionary: language(context.locale, DICTIONARIES),
-      extensions: [syntaxHighlighter],
+      extensions: [syntaxHighlighter, drop.extension, columnsOnTop],
+      dropCursor: drop.dropCursor,
       uploadFile: (file: File) => held.upload(file),
       resolveFileUrl: (url: string) => held.resolve(url),
       collaboration: {
@@ -711,6 +714,14 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
       icon: <span aria-hidden>＋</span>,
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'button', props: { label: words.button } }),
     },
+    ...Array.from({ length: MOST_COLUMNS - 1 }, (_, i) => ({
+      title: words.columns[i]!,
+      subtext: words.columnsHint,
+      aliases: ['columns', 'layout', 'side by side', String(i + 2)],
+      group,
+      icon: <span aria-hidden>▥</span>,
+      onItemClick: () => insertColumns(editor, i + 2),
+    })),
     ...hooks.templates.slice(0, 20).map((t) => ({
       title: `${words.fromTemplate}: ${t.title}`,
       subtext: t.title,

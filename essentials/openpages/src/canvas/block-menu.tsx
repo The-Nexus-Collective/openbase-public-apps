@@ -19,7 +19,12 @@ import type { Words } from './words'
 type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void }
 type AnyBlock = { id: string; type: string; props: Record<string, unknown>; content: unknown; children: AnyBlock[] }
 
-export const copyOf = (block: AnyBlock): PartialBlock => ({ type: block.type, props: block.props, content: block.content, children: block.children.map(copyOf) }) as PartialBlock
+const OWN_PAGE = new Set(['database', 'subpage'])
+
+export const copyOf = (block: AnyBlock): PartialBlock => {
+  const children = block.children.filter((child) => !OWN_PAGE.has(child.type)).map(copyOf)
+  return { type: block.type, props: block.props, content: block.content, children: block.type === 'column' && !children.length ? [{ type: 'paragraph' }] : children } as PartialBlock
+}
 
 function useBlock() {
   const editor = useBlockNoteEditor()
@@ -83,7 +88,7 @@ function BlockMenu({ words, onComment, onAi, onPage }: Hooks) {
   return (
     <DragHandleMenu>
       <TurnInto label={words.turnInto} />
-      <Action hidden={(block) => block.type === 'database' || block.type === 'subpage'} run={(block) => editor.insertBlocks([copyOf(block)], block.id, 'after')}>
+      <Action hidden={(block) => OWN_PAGE.has(block.type)} run={(block) => editor.insertBlocks([copyOf(block)], block.id, 'after')}>
         {words.duplicate}
       </Action>
       <Action

@@ -68,6 +68,8 @@ const en = {
   duplicate: 'Duplicate',
   linkToPage: 'Link to page',
   linkToPageHint: 'A link to another page, or a person',
+  columns: ['2 columns', '3 columns', '4 columns', '5 columns'],
+  columnsHint: 'Blocks side by side',
 }
 
 export type Words = typeof en
@@ -140,6 +142,8 @@ const de: Words = {
   duplicate: 'Duplizieren',
   linkToPage: 'Link zu Seite',
   linkToPageHint: 'Ein Link zu einer anderen Seite oder einer Person',
+  columns: ['2 Spalten', '3 Spalten', '4 Spalten', '5 Spalten'],
+  columnsHint: 'Blöcke nebeneinander',
 }
 
 const nb: Words = {
@@ -210,6 +214,8 @@ const nb: Words = {
   duplicate: 'Dupliser',
   linkToPage: 'Lenke til side',
   linkToPageHint: 'En lenke til en annen side, eller en person',
+  columns: ['2 kolonner', '3 kolonner', '4 kolonner', '5 kolonner'],
+  columnsHint: 'Blokker side om side',
 }
 
 const pl: Words = {
@@ -280,6 +286,8 @@ const pl: Words = {
   duplicate: 'Duplikuj',
   linkToPage: 'Link do strony',
   linkToPageHint: 'Link do innej strony lub osoby',
+  columns: ['2 kolumny', '3 kolumny', '4 kolumny', '5 kolumn'],
+  columnsHint: 'Bloki obok siebie',
 }
 
 const TABLE: Record<string, Words> = { en, de, nb, no: nb, pl }

@@ -136,6 +136,16 @@ describe('the editor in its canvas', () => {
     expect(el.textContent).toContain('Opens at five.')
   })
 
+  it('shows columns side by side, each as wide as it was set', async () => {
+    const para = (id: string, value: string) => ({ id, type: 'paragraph', props: {}, content: [{ type: 'text', text: value, styles: {} }], children: [] })
+    const envelope = { v: 1, provenance: {}, blocks: [{ id: 'l1', type: 'columnList', props: {}, children: [{ id: 'c1', type: 'column', props: {}, children: [para('p1', 'Left')] }, { id: 'c2', type: 'column', props: { width: 2 }, children: [para('p2', 'Right')] }] }] }
+    const { doc } = fakeDocument(new TextEncoder().encode(JSON.stringify(envelope)))
+    const { el } = await show(doc)
+    await vi.waitFor(() => expect(el.querySelectorAll('.column-list .column')).toHaveLength(2), { timeout: 5_000, interval: 5 })
+    const columns = [...el.querySelectorAll<HTMLElement>('.column-list .column')]
+    expect(columns.map((c) => [c.textContent, c.style.flexGrow])).toEqual([['Left', '1'], ['Right', '2']])
+  })
+
   describe('restoring a version', () => {
     const files = { files: [ref('v0')], readFile: async () => new Blob([text('# Depot\n\nAn earlier version.')]) }
     const ask = (at: number) => ({ props: { pages: [], restore: { file: 'v0', at } }, ...files })
