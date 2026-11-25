@@ -9,7 +9,6 @@ import {
   Dialog,
   EmptyState,
   FileLink,
-  Filter,
   FilterBar,
   Form,
   Grid,
@@ -32,9 +31,7 @@ import {
   UploadButton,
   useNavigate,
   type BoardColumn,
-  type FilterOperator,
-  type FilterProps,
-  type FilterValue,
+  type DropDetail,
   type MenuEntry,
   type SelectOption,
   type TableColumn,
@@ -52,6 +49,8 @@ import { errorText } from '../shared'
 import { AutomationsPanel } from './automations'
 import { ChartLayout, FeedLayout, FormEditor, FormFill } from './database-layouts'
 import { calculationOf, displayChoice, displayMenu, formatCalc, groupChange, groupLabel as labelOfGroup, GroupSections, viewGroups, type DisplayPatch } from './view-display'
+import { AdvancedFilter, FilterChip, rulesCount, SortsDialog, sortsLabel, titleProperty, type Rules } from './database-filters'
+import { DuplicateDatabase, PeekToolbar, RowSelection } from './database-rows'
 
 const WATCHED = ['pages', 'cells', 'views', 'cellFiles'] as const
 const COLOR_HEX: Record<string, string> = {
@@ -132,6 +131,8 @@ function stampText(v: unknown): string | null {
 const isError = (v: unknown): v is { error: string } => !!v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { error?: unknown }).error === 'string'
 const VIEW_ICONS: Record<string, string> = { table: 'grid', board: 'layout', list: 'list', gallery: 'image', calendar: 'calendar', timeline: 'chart', chart: 'chart', form: 'edit', feed: 'inbox' }
 type ViewKind = 'table' | 'board' | 'list' | 'gallery' | 'calendar' | 'timeline' | 'chart' | 'form' | 'feed'
+const ROW_DRAG = 'openpages-row'
+const OPEN_LABEL = (t: Strings, mode: 'side' | 'center' | 'page') => (mode === 'side' ? t.openInSide : mode === 'center' ? t.openInCenter : t.openInPage)
 const VIEW_LABEL = (t: Strings, type: ViewKind) => t[`view${type[0]!.toUpperCase()}${type.slice(1)}` as keyof Strings] as string
 type Linked = Record<string, { title: string; icon: string | null }>
 const DAY = 86_400_000
@@ -491,120 +492,24 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
   )
 }
 
-export type Op = ViewFilter['op'] | 'checked' | 'unchecked'
-export const BARE: Op[] = ['empty', 'filled', 'checked', 'unchecked']
-const SYMBOLS: Partial<Record<Op, string>> = { isNot: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤' }
-const worked = (p: DatabaseProperty) => p.type === 'formula' || p.type === 'rollup'
-const typed = (p: DatabaseProperty) => TEXTLIKE_TYPES.includes(p.type as (typeof TEXTLIKE_TYPES)[number]) || p.type === 'url'
-
-export function operatorsOf(p: DatabaseProperty, t: Strings): FilterOperator[] | undefined {
-  const words: Partial<Record<Op, string>> = { contains: t.filterContains, has: t.filterContains, is: p.type === 'number' || p.type === 'uniqueId' ? '=' : t.filterIs, empty: t.filterEmpty, filled: t.filterFilled, group: t.filterInGroup, checked: t.filterChecked, unchecked: t.filterUnchecked }
-  const of = (ops: Op[]) => ops.map((value) => ({ value, label: SYMBOLS[value] ?? words[value] ?? value, ...(BARE.includes(value) ? { noValue: true } : {}) }))
-  if (typed(p)) return of(['contains', 'is', 'empty', 'filled'])
-  if (p.type === 'number') return of(['is', 'isNot', 'gt', 'gte', 'lt', 'lte', 'empty', 'filled'])
-  if (p.type === 'uniqueId') return of(['is', 'isNot', 'gt', 'gte', 'lt', 'lte'])
-  if (p.type === 'relation') return of(['has', 'empty', 'filled'])
-  if (p.type === 'status') return of(['is', 'group'])
-  if (worked(p)) return of(['contains', 'is', 'gt', 'gte', 'lt', 'lte', 'checked', 'unchecked', 'empty', 'filled'])
-  return undefined
-}
-
-export function savedOperator(p: DatabaseProperty, filters: ViewFilter[]): Op | undefined {
-  const f = filters.find((x) => x.property === p.id)
-  if (!f) return undefined
-  if (worked(p) && f.op === 'is' && typeof f.value === 'boolean') return f.value ? 'checked' : 'unchecked'
-  return f.op
-}
-
-export function filterKind(p: DatabaseProperty): FilterProps['kind'] {
-  if (p.type === 'person' || p.type === 'createdBy' || p.type === 'editedBy') return 'person'
-  if (p.type === 'date' || stamped(p)) return 'date-range'
-  if (p.type === 'number' || p.type === 'uniqueId') return 'number'
-  if (typed(p) || worked(p)) return 'text'
-  return 'select'
-}
-
-export function filterOptions(p: DatabaseProperty, op: Op | undefined, t: Strings): FilterProps['options'] {
-  if (p.type === 'checkbox') return [{ value: 'yes', label: t.yes }, { value: 'no', label: t.no }]
-  if (p.type === 'files') return [{ value: 'filled', label: t.filterFilled }, { value: 'empty', label: t.filterEmpty }]
-  if (p.type === 'verification') return [{ value: 'verified', label: t.verified }, { value: 'expired', label: t.verificationExpired }, { value: 'none', label: t.notVerified }]
-  if (p.type === 'status' && op === 'group') return STATUS_GROUPS.map((g) => ({ value: g, label: t[`statusGroup_${g}`] }))
-  return (p.options ?? []).map((o) => ({ value: o.id, label: o.label }))
-}
-
-export function bareFilter(id: string, op: Op): ViewFilter {
-  return op === 'checked' || op === 'unchecked' ? { property: id, op: 'is', value: op === 'checked' } : { property: id, op: op as ViewFilter['op'] }
-}
-
-export function viewFilters(properties: DatabaseProperty[], filters: ViewFilter[], id: string, value: FilterValue, op?: Op): ViewFilter[] {
-  const rest = filters.filter((f) => f.property !== id)
-  const p = properties.find((x) => x.id === id)
-  const empty = value === '' || (Array.isArray(value) && value.length === 0) || (typeof value === 'object' && !Array.isArray(value) && !value.from && !value.to)
-  if (!p || empty) return rest
-  if (op && BARE.includes(op)) return [...rest, bareFilter(id, op)]
-  if (p.type === 'files') return [...rest, { property: id, op: value === 'empty' ? 'empty' : 'filled' }]
-  if (p.type === 'verification') return [...rest, { property: id, op: 'is', value: value as string }]
-  if (p.type === 'number' || p.type === 'uniqueId' || (worked(p) && op !== 'is' && op !== 'contains')) {
-    const n = Number(p.type === 'uniqueId' ? String(value).replace(/^\D+/, '') : value)
-    if (Number.isFinite(n) && String(value).trim()) return [...rest, { property: id, op: op as ViewFilter['op'], value: p.type === 'uniqueId' ? Math.trunc(n) : n }]
-    return p.type === 'number' || p.type === 'uniqueId' ? filters : [...rest, { property: id, op: op as ViewFilter['op'], value: String(value) }]
-  }
-  if (op) return [...rest, { property: id, op: op as ViewFilter['op'], value: value as string | string[] }]
-  if (p.type === 'select') return [...rest, { property: id, op: 'is', value: value as string[] }]
-  if (p.type === 'multi') return [...rest, { property: id, op: 'has', value: value as string }]
-  if (p.type === 'person' || p.type === 'createdBy' || p.type === 'editedBy') return [...rest, { property: id, op: 'is', value: value as string }]
-  if (p.type === 'checkbox') return [...rest, { property: id, op: 'is', value: value === 'yes' }]
-  if (p.type === 'date' || stamped(p)) {
-    const r = value as { from?: string; to?: string }
-    return [...rest, ...(r.from ? [{ property: id, op: 'gte' as const, value: r.from }] : []), ...(r.to ? [{ property: id, op: 'lte' as const, value: r.to }] : [])]
-  }
-  return rest
-}
-
-export function filterValue(p: DatabaseProperty, filters: ViewFilter[]): FilterValue | undefined {
-  const mine = filters.filter((f) => f.property === p.id)
-  if (!mine.length) return undefined
-  if (p.type === 'date' || stamped(p)) return { from: (mine.find((f) => f.op === 'gte')?.value as string) ?? undefined, to: (mine.find((f) => f.op === 'lte')?.value as string) ?? undefined }
-  if (p.type === 'checkbox') return mine[0]!.value === true ? 'yes' : 'no'
-  if (p.type === 'files') return mine[0]!.op
-  if (p.type === 'verification') return typeof mine[0]!.value === 'string' ? mine[0]!.value : undefined
-  const v = mine[0]!.value
-  if (typeof v === 'number') return String(v)
-  return typeof v === 'boolean' || v === null ? undefined : v
-}
-
-function filledByFilters(properties: DatabaseProperty[], filters: ViewFilter[]): Record<string, unknown> {
+function filledByFilters(properties: DatabaseProperty[], view: { filters: ViewFilter[]; match: string }): Record<string, unknown> {
   const values: Record<string, unknown> = {}
-  for (const f of filters) {
+  if (view.match === 'or') return values
+  for (const f of view.filters) {
     const p = properties.find((x) => x.id === f.property)
     if (!p) continue
     if (single(p) && f.op === 'is' && Array.isArray(f.value) && f.value.length === 1) values[p.id] = f.value[0]
-    else if (p.type === 'multi' && typeof f.value === 'string') values[p.id] = [f.value]
-    else if (p.type === 'person' && typeof f.value === 'string') values[p.id] = [f.value]
+    else if (single(p) && f.op === 'is' && typeof f.value === 'string') values[p.id] = f.value
+    else if (p.type === 'multi' && f.op === 'has' && typeof f.value === 'string') values[p.id] = [f.value]
+    else if (p.type === 'person' && (f.op === 'has' || f.op === 'is') && typeof f.value === 'string') values[p.id] = [f.value]
     else if (p.type === 'checkbox' && typeof f.value === 'boolean') values[p.id] = f.value
-    else if (p.type === 'date' && f.op === 'gte' && typeof f.value === 'string') values[p.id] = f.value
+    else if (p.type === 'date' && (f.op === 'gte' || f.op === 'is') && typeof f.value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f.value)) values[p.id] = f.value
+    else if (p.type === 'date' && f.op === 'between' && Array.isArray(f.value) && f.value[0]) values[p.id] = f.value[0]
   }
   return values
 }
 
 type Choices = { rows: { id: string; title: string; icon: string | null }[]; more: boolean }
-
-export function RelationFilter({ relation, ...props }: FilterProps & { relation: string }) {
-  const t = useStrings()
-  const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState('')
-  const picked = typeof props.value === 'string' && props.value ? [props.value] : []
-  const found = useReadAction<Choices>(app, 'relationChoices', open || picked.length ? { database: relation, browse: open, ...(picked.length ? { ids: picked } : {}), ...(open && search.trim() ? { search: search.trim() } : {}) } : null, { collections: WATCHED })
-  return (
-    <Filter
-      {...props}
-      options={(found.data?.rows ?? []).map((r) => ({ value: r.id, label: `${r.icon ? `${r.icon} ` : ''}${r.title || t.untitled}` }))}
-      onOpenChange={setOpen}
-      onSearch={setSearch}
-      note={found.data?.more ? t.relationChoicesMore : undefined}
-    />
-  )
-}
 
 export type DatabaseTabs = { title: string; views: PageView[]; view: string; add?: () => void }
 
@@ -675,7 +580,12 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const setViewId = onViewId
   const [search, setSearch] = useState('')
   const [posts, setPosts] = useState(30)
-  const query = useReadAction<QueryViewResult>(app, 'queryView', { database, timeZone: ZONE, posts, ...(viewId ? { view: viewId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }, { collections: WATCHED })
+  const [shownRows, setShownRows] = useState<{ view: string | null; n: number }>({ view: null, n: 0 })
+  const loaded = shownRows.view === viewId ? shownRows.n : 0
+  const query = useReadAction<QueryViewResult>(app, 'queryView', { database, timeZone: ZONE, today: localDay(), posts, ...(loaded ? { shown: loaded } : {}), ...(viewId ? { view: viewId } : {}), ...(search.trim() ? { search: search.trim() } : {}) }, { collections: WATCHED })
+  const duplicateView = useAction<{ id: string }>(app, 'duplicateView')
+  const movePage = useAction(app, 'movePage')
+  const [inserting, setInserting] = useState<{ key: string; after: boolean } | null>(null)
   const addRow = useAction<{ id: string }>(app, 'addRow')
   const rowTemplates = useReadAction<{ templates: { id: string; title: string; icon: string | null }[]; defaultTemplate: string | null }>(app, 'rowTemplates', { database }, { collections: ['pages'] })
   const setDefault = useAction(app, 'setDefaultTemplate')
@@ -702,6 +612,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const targetProps = useReadAction<{ properties: { id: string; name: string; type: PropertyType }[] }>(app, 'databaseProperties', rollupTarget ? { database: rollupTarget } : null, { collections: ['pages'] })
   const [newRow, setNewRow] = useState<string | null>(null)
   const [peek, setPeek] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
+  const [copyingDatabase, setCopyingDatabase] = useState(false)
+  const duplicateRows = useAction<{ ids: string[] }>(app, 'duplicateRows')
   const [moved, setMoved] = useState<{ view: string; layout: ViewLayout } | null>(null)
   const [naming, setNaming] = useState<{ type: ViewKind; name: string } | null>(null)
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
@@ -709,8 +622,12 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const [opening, setOpening] = useState<string | null>(null)
   const [retyping, setRetyping] = useState<{ id: string; name: string; type: PropertyType } | null>(null)
   const [editing, setEditing] = useState<{ id: string; name: string; options: SelectChoice[]; added: string; addedGroup: StatusGroup } | null>(null)
-  const [chosen, setChosen] = useState<Record<string, Op>>({})
   const [automating, setAutomating] = useState(false)
+  const [advanced, setAdvanced] = useState(false)
+  const [sorting, setSorting] = useState(false)
+  const setMyView = useAction(app, 'setMyView')
+  const resetMyView = useAction(app, 'resetMyView')
+  const saveForEveryone = useAction(app, 'saveViewForEveryone')
   const press = usePress(run, () => query.refresh(), setOpening)
 
   const data = query.data
@@ -740,6 +657,10 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const onGroupChange = (change: ViewGroupChange) => setDisplay(groupChange(display, change))
   const calcText = (v: Parameters<typeof formatCalc>[0]) => formatCalc(v, t, shortDate)
   const calculationFor = (key: string, type: PropertyType | 'title') => calculationOf(key, type, display, data.calculations, writable, t, shortDate)
+  const changeQuery = (patch: Partial<Rules> & { sorts?: { property: string; direction: 'asc' | 'desc' }[] }) => {
+    if (!view.id) return
+    void act(() => setMyView.run({ view: view.id, ...patch }))
+  }
 
   const saveProperty = async () => {
     if (!draft?.name.trim()) return
@@ -752,14 +673,23 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     if (draft.type === 'formula' && !draft.formula.trim()) return
     if (draft.type === 'rollup' && (!draft.rollupRelation || !draft.rollupProperty)) return
     const extra = draft.type === 'formula' ? { formula: draft.formula.trim() } : draft.type === 'rollup' ? { rollup: { relation: draft.rollupRelation, property: draft.rollupProperty, aggregate: draft.aggregate } } : draft.type === 'uniqueId' && draft.prefix.trim() ? { prefix: draft.prefix.trim() } : draft.type === 'button' ? { button: buttonSpec(draft.button, properties) } : AI_TYPES.includes(draft.type) && draft.ai.on && draft.ai.instruction.trim() ? { ai: { instruction: draft.ai.instruction.trim(), auto: draft.ai.auto } } : {}
-    await act(() => addProperty.run({ database, name: draft.name.trim(), type: draft.type, ...(options ? { options } : {}), ...(draft.type === 'relation' ? { relation: draft.relation } : {}), ...extra }), t.propertyAdded)
+    const at = inserting
+    await act(async () => {
+      const made = (await addProperty.run({ database, name: draft.name.trim(), type: draft.type, ...(options ? { options } : {}), ...(draft.type === 'relation' ? { relation: draft.relation } : {}), ...extra })) as DatabaseProperty
+      if (!at || !view.id) return
+      const order = tableColumns.map((c) => c.key)
+      const index = order.indexOf(at.key)
+      order.splice(index < 0 ? order.length : index + (at.after ? 1 : 0), 0, made.id)
+      await updateView.run({ view: view.id, layout: { order, sizes: layout.sizes }, ...(view.shown.length ? { shown: [...view.shown, made.id] } : {}) })
+    }, t.propertyAdded)
+    setInserting(null)
     setDraft(null)
   }
 
   const saveRow = async () => {
     if (!newRow?.trim() || addRow.loading) return
     const parent = subOf && data.subItems ? { [data.subItems.property]: [subOf] } : {}
-    await act(() => addRow.run({ database, title: newRow.trim(), values: { ...filledByFilters(properties, view.filters), ...parent }, today: localDay() }))
+    await act(() => addRow.run({ database, title: newRow.trim(), values: { ...filledByFilters(properties, view), ...parent }, today: localDay() }))
     if (subOf) setExpanded((e) => ({ ...e, [subOf]: true }))
     setSubOf(null)
     setNewRow(null)
@@ -775,6 +705,8 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const nestBy = data.subItems?.display === 'nested' ? data.subItems.property : null
   const treed = nest(rows, nestBy, expanded)
   const toggle = (rowId: string, open: boolean) => setExpanded((e) => ({ ...e, [rowId]: open }))
+  const openRow = (id: string) => (view.openIn === 'page' ? navigate(`/pages/${id}`) : setPeek(id))
+  const peekOrder = (view.type === 'table' || view.type === 'list' ? treed.rows : rows).map((r) => r.id)
   const subItemEntry: MenuEntry[] = writable && data.subItems ? [{ id: 'sub-item', label: t.addSubItem, icon: 'add' }] : []
   const buttonProps = properties.filter((p) => p.type === 'button')
   const pressEntries: MenuEntry[] = writable ? buttonProps.map((p) => ({ id: `press:${p.id}`, label: p.name, icon: 'play' })) : []
@@ -794,8 +726,11 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     ...(data.dependencies
       ? [{ type: 'group' as const, label: t.dependencyShift, items: [{ id: 'shift:overlap', label: t.shiftOverlap, checked: data.dependencies.shift === 'overlap' }, { id: 'shift:none', label: t.shiftNone, checked: data.dependencies.shift === 'none' }] }]
       : []),
+    { type: 'separator' as const },
+    { id: 'duplicate-database', label: t.duplicateDatabase, icon: 'copy' },
   ]
   const onLinksMenu = (id: string) => {
+    if (id === 'duplicate-database') setCopyingDatabase(true)
     if (id === 'sub-items') void act(() => setSubItems.run({ database, on: !data.subItems, name: t.parentItem }))
     if (id.startsWith('display:')) void act(() => setSubItems.run({ database, on: true, display: id.slice('display:'.length) }))
     if (id === 'dependencies') void act(() => setDependencies.run({ database, on: !data.dependencies, name: t.blockedBy }))
@@ -840,12 +775,12 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   const columnMenu = (p: DatabaseProperty): MenuEntry[] => {
     const sorts = p.type === 'files' || p.type === 'button' || p.type === 'verification' ? [] : sortEntries
     return writable
-      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(choosing(p) ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(p.type === 'uniqueId' ? [{ id: 'prefix', label: t.changePrefix, icon: 'edit' }] : []), ...(p.type === 'button' ? [{ id: 'button', label: t.editButton, icon: 'edit' }] : []), ...(AI_TYPES.includes(p.type) ? [{ id: 'ai', label: t.aiSettings, icon: 'sparkles' }, ...(p.ai ? [{ id: 'ai-fill', label: t.aiFillNow, icon: 'sparkles' }] : [])] : []), ...(CONVERTIBLE_TYPES.includes(p.type as (typeof CONVERTIBLE_TYPES)[number]) ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...sorts, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
+      ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(choosing(p) ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(p.type === 'uniqueId' ? [{ id: 'prefix', label: t.changePrefix, icon: 'edit' }] : []), ...(p.type === 'button' ? [{ id: 'button', label: t.editButton, icon: 'edit' }] : []), ...(AI_TYPES.includes(p.type) ? [{ id: 'ai', label: t.aiSettings, icon: 'sparkles' }, ...(p.ai ? [{ id: 'ai-fill', label: t.aiFillNow, icon: 'sparkles' }] : [])] : []), ...(CONVERTIBLE_TYPES.includes(p.type as (typeof CONVERTIBLE_TYPES)[number]) ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...sorts, { id: 'insert-left', label: t.insertLeft, icon: 'arrow-left' }, { id: 'insert-right', label: t.insertRight, icon: 'arrow-right' }, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
       : sorts
   }
   const placed = [{ key: 'title', label: t.title, sortable: true, menu: sortEntries, calculation: calculationFor('title', 'title') } as TableColumn, ...shown.map((p) => ({ ...column(p, writable), menu: columnMenu(p), calculation: calculationFor(p.id, p.type) }))]
   const onColumnMenu = ({ key, id }: { key: string; id: string }) => {
-    if (id === 'asc' || id === 'desc') return changeView({ sorts: [{ property: key, direction: id }] })
+    if (id === 'asc' || id === 'desc') return changeQuery({ sorts: [{ property: key, direction: id }] })
     const p = properties.find((x) => x.id === key)
     if (!p) return
     if (id === 'rename') setRenaming({ id: p.id, name: p.name })
@@ -856,6 +791,10 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     if (id === 'type') setRetyping({ id: p.id, name: p.name, type: p.type })
     if (id === 'options') setEditing({ id: p.id, name: p.name, options: (p.options ?? []).map((o) => ({ ...o })), added: '', addedGroup: 'todo' })
     if (id === 'hide') changeView({ shown: shown.map((x) => x.id).filter((x) => x !== p.id) })
+    if (id === 'insert-left' || id === 'insert-right') {
+      setInserting({ key: p.id, after: id === 'insert-right' })
+      newProperty()
+    }
     if (id === 'delete') void act(() => deleteProperty.run({ database, property: p.id }), t.propertyDeleted)
   }
   const saveOptions = async () => {
@@ -936,6 +875,15 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     { id: 'new-chart', label: t.newChartView, icon: 'chart' },
     { id: 'new-form', label: t.newFormView, icon: 'edit' },
     { id: 'new-feed', label: t.newFeedView, icon: 'inbox' },
+    ...(view.id
+      ? [
+          { type: 'separator' as const },
+          { type: 'group' as const, label: t.openPagesIn, items: (['side', 'center', 'page'] as const).map((mode) => ({ id: `open-in:${mode}`, label: OPEN_LABEL(t, mode), checked: view.openIn === mode })) },
+          ...(view.type === 'table' || view.type === 'list' || view.type === 'gallery' ? [{ type: 'group' as const, label: t.loadLimit, items: [10, 25, 50, 100, 0].map((n) => ({ id: `limit:${n}`, label: n ? String(n) : t.loadAll, checked: (view.limit ?? 0) === n })) }] : []),
+          { type: 'separator' as const },
+          { id: 'duplicate-view', label: t.duplicateView, icon: 'copy' },
+        ]
+      : []),
     ...(data.views.length > 1 && view.id ? [{ id: 'delete-view', label: t.deleteView, icon: 'trash', tone: 'danger' as const }] : []),
   ]
   const propertyMenu: MenuEntry[] = properties.map((p) => ({ id: `delete:${p.id}`, label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }))
@@ -947,11 +895,14 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     ...(templates.length ? [{ type: 'separator' as const }] : []),
     { id: 'default:', label: t.noDefaultTemplate, checked: preset === null },
     ...templates.map((tpl) => ({ id: `default:${tpl.id}`, label: fill(t.defaultTemplateIs, { title: tpl.title }), checked: preset === tpl.id })),
+    { type: 'separator' as const },
+    ...templates.map((tpl) => ({ id: `dup:${tpl.id}`, label: fill(t.duplicateTemplate, { title: tpl.title }), icon: 'copy' })),
   ]
   const onTemplateMenu = (id: string) => {
     const today = new Date()
     const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-    if (id.startsWith('use:')) void act(() => addRow.run({ database, template: id.slice(4), today: day }).then((made) => setPeek(made.id)))
+    if (id.startsWith('use:')) void act(() => addRow.run({ database, template: id.slice(4), today: day }).then((made) => openRow(made.id)))
+    if (id.startsWith('dup:')) void act(() => duplicateRows.run({ rows: [id.slice(4)] }).then(() => rowTemplates.refresh()))
     if (id.startsWith('default:')) void act(() => setDefault.run({ database, ...(id.length > 8 ? { template: id.slice(8) } : {}) }).then(() => rowTemplates.refresh()))
   }
 
@@ -966,6 +917,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     if (id === 'new-form') setNaming({ type: 'form', name: t.viewForm })
     if (id === 'new-feed') setNaming({ type: 'feed', name: t.viewFeed })
     if (id === 'delete-view') void act(() => deleteView.run({ view: view.id }).then(() => setViewId(null)))
+    if (id.startsWith('open-in:')) changeView({ openIn: id.slice('open-in:'.length) })
+    if (id.startsWith('limit:')) changeView({ limit: Number(id.slice('limit:'.length)) })
+    if (id === 'duplicate-view') void run(async () => setViewId((await duplicateView.run({ view: view.id, name: fill(t.copyOf, { title: view.name }).slice(0, 100) })).id))
   }
 
   const groupProp = view.groupBy ? properties.find((p) => p.id === view.groupBy) : null
@@ -1075,7 +1029,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
         const cover = preview === 'cover' ? (data.covers?.[r.id] ?? pictureOf(r)) : null
         const excerpt = preview === 'content' ? data.excerpts?.[r.id] : undefined
         return (
-          <Card key={r.id} padding="none" label={r.title} onPress={() => setPeek(r.id)} {...(pressEntries.length ? { menu: pressEntries, onMenuSelect: (id: string) => pressEntry(r.id, id) } : {})}>
+          <Card key={r.id} padding="none" label={r.title} onPress={() => openRow(r.id)} {...(pressEntries.length ? { menu: pressEntries, onMenuSelect: (id: string) => pressEntry(r.id, id) } : {})}>
             {cover ? <Image file={cover} alt="" fit={display.fitImage ? 'contain' : 'cover'} aspect={size === 'small' ? 'square' : 'video'} /> : null}
             <Stack gap="xs">
               <Text weight="medium" truncate>
@@ -1102,7 +1056,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     </Grid>
   )
   const listOf = (list: typeof treed.rows, adding: boolean) => (
-    <List onAdd={writable && adding ? (title) => void act(() => addRow.run({ database, title, values: filledByFilters(properties, view.filters), today: localDay() })) : undefined} addLabel={t.newRow}>
+    <List onAdd={writable && adding ? (title) => void act(() => addRow.run({ database, title, values: filledByFilters(properties, view), today: localDay() })) : undefined} addLabel={t.newRow}>
       {list.map((r) => (
         <ListItem
           key={r.id}
@@ -1110,7 +1064,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
           caption={idOf(r)}
           thumbnail={pictureOf(r)}
           title={r.icon ? `${r.icon} ${r.title}` : r.title}
-          onPress={() => setPeek(r.id)}
+          onPress={() => openRow(r.id)}
           {...(nestBy && adding ? { depth: treed.depth[r.id] ?? 0 } : {})}
           {...(adding && r.id in treed.open ? { expanded: treed.open[r.id], onExpandChange: (open: boolean) => toggle(r.id, open) } : {})}
           {...(subItemEntry.length || pressEntries.length ? { menu: [...subItemEntry, ...pressEntries], onMenuSelect: (id: string) => (id === 'sub-item' ? startSubItem(r.id) : pressEntry(r.id, id)) } : {})}
@@ -1144,36 +1098,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   }
 
   const groupable = properties.filter((p) => single(p) || p.type === 'checkbox' || p.type === 'person')
-  const setFilter = (p: DatabaseProperty, value: FilterValue, op: Op | undefined) => {
-    const next = viewFilters(properties, view.filters, p.id, value, op)
-    if (!next.some((f) => f.property === p.id)) setChosen((c) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== p.id)))
-    changeView({ filters: next })
-  }
-  const pickOperator = (p: DatabaseProperty, op: Op) => {
-    setChosen((c) => ({ ...c, [p.id]: op }))
-    const rest = view.filters.filter((f) => f.property !== p.id)
-    if (BARE.includes(op)) return changeView({ filters: [...rest, bareFilter(p.id, op)] })
-    const was = savedOperator(p, view.filters)
-    if (!was) return
-    const value = filterValue(p, view.filters)
-    const keeps = !BARE.includes(was) && p.type !== 'status' && value !== undefined
-    changeView({ filters: keeps ? viewFilters(properties, view.filters, p.id, value, op) : rest })
-  }
-  const filterOf = (p: DatabaseProperty) => {
-    const operators = operatorsOf(p, t)
-    const operator = operators ? (savedOperator(p, view.filters) ?? chosen[p.id] ?? (operators[0]!.value as Op)) : undefined
-    const props: FilterProps = {
-      id: p.id,
-      label: p.name,
-      kind: filterKind(p),
-      multiple: p.type === 'select' || (p.type === 'status' && operator === 'is'),
-      options: filterOptions(p, operator, t),
-      value: filterValue(p, view.filters),
-      ...(operators ? { operators, operator, onOperatorChange: (op: string) => pickOperator(p, op as Op) } : {}),
-      onChange: (value) => setFilter(p, value, operator),
-    }
-    return p.type === 'relation' && p.relation ? <RelationFilter key={p.id} relation={p.relation} {...props} /> : <Filter key={p.id} {...props} />
-  }
+  const filterable = [titleProperty(t), ...properties.filter((p) => p.type !== 'button')]
+  const rules: Rules = { match: view.match, filters: view.filters, groups: view.groups }
+  const advancedOn = view.match === 'or' || view.groups.length > 0
 
   return (
     <Stack>
@@ -1202,9 +1129,56 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       </Stack>
       <AutomationsPanel database={database} properties={properties} open={automating} onClose={() => setAutomating(false)} run={run} />
 
-      {view.type === 'form' ? null : <FilterBar search={search} searchPlaceholder={t.searchRows} onSearchChange={setSearch} onClear={writable ? () => changeView({ filters: [] }) : undefined}>
-        {writable ? properties.filter((p) => p.type !== 'button').map(filterOf) : null}
-      </FilterBar>}
+      {view.type === 'form' ? null : (
+        <>
+          <FilterBar
+            search={search}
+            searchPlaceholder={t.searchRows}
+            onSearchChange={setSearch}
+            onClear={view.id ? () => changeQuery({ filters: [], groups: [], match: 'and' }) : undefined}
+            actions={
+              view.id ? (
+                <Stack direction="horizontal" gap="xs">
+                  <Button variant="ghost" icon="sort" onPress={() => setSorting(true)}>
+                    {sortsLabel(t, view.sorts.length)}
+                  </Button>
+                  <Button variant="ghost" icon="filter" onPress={() => setAdvanced(true)}>
+                    {advancedOn ? fill(t.advancedFilterCount, { n: rulesCount(rules) }) : t.advancedFilter}
+                  </Button>
+                  {view.personal ? (
+                    <Button variant="ghost" icon="undo" onPress={() => void act(() => resetMyView.run({ view: view.id }))}>
+                      {t.resetView}
+                    </Button>
+                  ) : null}
+                  {view.personal && writable ? (
+                    <Button variant="primary" icon="save" onPress={() => void act(() => saveForEveryone.run({ view: view.id }))}>
+                      {t.saveForEveryone}
+                    </Button>
+                  ) : null}
+                </Stack>
+              ) : undefined
+            }
+          >
+            {advancedOn ? null : filterable.map((p) => <FilterChip key={p.id} p={p} properties={filterable} filters={view.filters} onChange={(filters) => changeQuery({ filters })} />)}
+          </FilterBar>
+          {view.personal ? (
+            <Text tone="muted" size="sm">
+              {t.viewOnlyForYou}
+            </Text>
+          ) : null}
+          <AdvancedFilter
+            open={advanced}
+            properties={filterable}
+            value={rules}
+            onClose={() => setAdvanced(false)}
+            onSave={(next) => {
+              setAdvanced(false)
+              changeQuery(next)
+            }}
+          />
+          <SortsDialog open={sorting} properties={[titleProperty(t), ...properties]} sorts={view.sorts} onClose={() => setSorting(false)} onChange={(sorts) => changeQuery({ sorts })} />
+        </>
+      )}
 
       {writable && (view.type === 'calendar' || view.type === 'timeline') && dates.length ? (
         <Stack direction="horizontal">
@@ -1224,6 +1198,11 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       ) : null}
 
       {data.truncated ? <Banner tone="warning">{t.rowsTruncated}</Banner> : null}
+      {data.total > rows.length && (view.type === 'table' || view.type === 'list' || view.type === 'gallery') ? (
+        <Button variant="ghost" icon="chevron-down" onPress={() => setShownRows({ view: viewId, n: rows.length + (view.limit ?? 25) })}>
+          {fill(t.loadMore, { n: data.total - rows.length })}
+        </Button>
+      ) : null}
 
       {view.type === 'chart' ? (
         <ChartLayout data={data} t={t} hex={COLOR_HEX} writable={writable} change={changeView} />
@@ -1243,7 +1222,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
             cardSize={size}
             coverFit={display.fitImage ? 'contain' : 'cover'}
             onGroupChange={onGroupChange}
-            onCardPress={(id) => setPeek(id)}
+            onCardPress={(id) => openRow(id)}
             {...(pressEntries.length ? { cardMenu: pressEntries, onCardAction: ({ cardId, actionId }: { cardId: string; actionId: string }) => pressEntry(cardId, actionId) } : {})}
             onMove={(move) => {
               if (move.from === move.to) return
@@ -1266,7 +1245,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
             }}
             events={events}
             editable={writable}
-            onSelect={(id) => setPeek(id)}
+            onSelect={(id) => openRow(id)}
             onMove={({ id, start }) => {
               const row = rows.find((r) => r.id === id)
               const before = row ? startOf(row) : null
@@ -1294,7 +1273,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
             editable={writable}
             links={links}
             onLink={writable && blockedBy ? addLink : undefined}
-            onRowPress={(id) => setPeek(id)}
+            onRowPress={(id) => openRow(id)}
             onMove={({ id, start, end }) => reschedule(id, dayOf(start), end ? dayOf(end) : null)}
           />
         ) : (
@@ -1339,18 +1318,27 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
             changeView({ layout: next })
           }}
           emptyText={t.noRows}
-          onAdd={writable ? (title) => void act(() => addRow.run({ database, title, values: filledByFilters(properties, view.filters), today: localDay() })) : undefined}
+          onAdd={writable ? (title) => void act(() => addRow.run({ database, title, values: filledByFilters(properties, view), today: localDay() })) : undefined}
           addLabel={t.newRow}
           sort={sort}
-          onSortChange={(s) => changeView({ sorts: [{ property: s.key, direction: s.direction }] })}
+          onSortChange={(s) => changeQuery({ sorts: [{ property: s.key, direction: s.direction }] })}
           onColumnMenu={onColumnMenu}
           onColumnAdd={writable ? newProperty : undefined}
           addColumnLabel={t.addProperty}
-          onRowPress={(id) => setPeek(id)}
+          onRowPress={(id) => openRow(id)}
           {...(nestBy ? { tree: { depth: treed.depth, expanded: treed.open }, onRowExpand: ({ rowId, expanded: open }: { rowId: string; expanded: boolean }) => toggle(rowId, open) } : {})}
-          rowMenu={writable ? [{ id: 'open', label: t.openAsPage, icon: 'external' }, ...subItemEntry, ...pressEntries, ...aiEntries, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' }] : [{ id: 'open', label: t.openAsPage, icon: 'external' }]}
+          rowMenu={writable ? [{ id: 'open', label: t.openAsPage, icon: 'external' }, { id: 'copy-link', label: t.copyLink, icon: 'link', share: { path: '/pages/{id}' } }, { id: 'duplicate', label: t.duplicate, icon: 'copy' }, ...subItemEntry, ...pressEntries, ...aiEntries, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' }] : [{ id: 'open', label: t.openAsPage, icon: 'external' }, { id: 'copy-link', label: t.copyLink, icon: 'link', share: { path: '/pages/{id}' } }]}
+          {...(writable ? { selectable: true, selected, onSelectionChange: setSelected } : {})}
+          {...(writable && !view.sorts.length && !nestBy ? { rowDrag: ROW_DRAG, rowDropAccept: [ROW_DRAG], onRowDrop: ({ rowId, ...drop }: DropDetail & { rowId: string }) => {
+            if (drop.kind !== 'items') return
+            const moving = drop.items.map((i) => i.data).filter((d): d is string => typeof d === 'string' && d !== rowId)
+            void act(async () => {
+              for (const id of moving) await movePage.run({ id, parent: database, before: rowId })
+            })
+          } } : {})}
           onRowAction={({ rowId, actionId }) => {
             if (actionId === 'open') navigate(`/pages/${rowId}`)
+            if (actionId === 'duplicate') void act(() => duplicateRows.run({ rows: [rowId] }))
             if (actionId === 'sub-item') startSubItem(rowId)
             if (actionId === 'delete') void act(() => archive.run({ id: rowId }))
             pressEntry(rowId, actionId)
@@ -1361,20 +1349,18 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
         </Table>
       )}
 
+      {view.type === 'table' ? <RowSelection selected={selected.filter((id) => rows.some((r) => r.id === id))} properties={properties} writable={writable} run={act} onClear={() => setSelected([])} /> : null}
+
       <Dialog
         open={peek !== null}
         title={rows.find((r) => r.id === peek)?.title ?? ''}
-        side="right"
-        modal={false}
+        {...(view.openIn === 'center' ? { side: 'center' as const, size: 'lg' as const } : { side: 'right' as const, modal: false })}
         onClose={() => setPeek(null)}
-        actions={
-          <Button icon="external" onPress={() => peek && navigate(`/pages/${peek}`)}>
-            {t.openAsPage}
-          </Button>
-        }
+        toolbar={peek ? <PeekToolbar order={peekOrder} peek={peek} onPeek={setPeek} onOpen={() => navigate(`/pages/${peek}`)} /> : undefined}
       >
         {peek ? <RowProperties page={peek} run={act} /> : null}
       </Dialog>
+      <DuplicateDatabase open={copyingDatabase} database={database} title={data.database.title} onClose={() => setCopyingDatabase(false)} />
 
       <Dialog
         open={draft !== null}

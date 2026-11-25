@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
-import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES, type ChartSpec } from '../openbase.app'
+import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN } from '../openbase.app'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
@@ -17,14 +17,19 @@ type RelationRecord = RecordOf<typeof relationCells>
 type RowCollection = 'cells' | 'relationCells'
 type ViewRecord = RecordOf<typeof views>
 export type ViewType = (typeof VIEW_TYPES)[number]
+export type OpenIn = (typeof OPEN_IN)[number]
 type Where = Record<string, unknown>
 
 const ROWS_PAGE = 500
+const VIEW_FIELDS = Object.keys(views.fields).filter((k) => k !== 'database')
 const ROWS_MAX = 2_000
 const PEOPLE_MAX = 20
 const RELATIONS_MAX = 50
 const OPTIONS_MAX = 50
 const FILTERS_MAX = 17
+const GROUPS_MAX = 5
+const RULES_MAX = 30
+const SORTS_MAX = 5
 const CONDITIONS_MAX = 20
 const OR_MAX = 10
 const SCHEMA_TRIES = 10
@@ -140,6 +145,7 @@ const property = (schema: DatabaseSchema, id: string): DatabaseProperty => {
 }
 
 const endSlot = (slot: string) => slot.replace(/^date/, 'dateEnd')
+export const ownedSlots = (schema: DatabaseSchema): Set<string> => new Set(schema.properties.filter((p) => p.slot && !isComputed(p) && !unslotted(p)).flatMap((p) => (p.type === 'date' ? [p.slot, endSlot(p.slot)] : [p.slot])))
 const TEXTLIKE = new Set<PropertyType>(TEXTLIKE_TYPES)
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE = /^\+?[0-9 ()./-]{3,40}$/
@@ -583,15 +589,15 @@ export async function continueConversion(ctx: Ctx, work: Conversion, step: Step 
 async function fitViews(ctx: Ctx, database: string, property: string, type: PropertyType): Promise<void> {
   const left = (await databaseById(ctx, database)).schema.properties
   for (const view of await ctx.db.collection('views').list({ where: { database }, limit: 100 })) {
-    const filters = (view.query?.filters ?? []).filter((f) => f.property !== property)
+    const query = withoutFilterOn(view.query, property)
     const groupBy = view.groupBy === property && !GROUPABLE.includes(type) ? null : (view.groupBy ?? null)
     const subGroupBy = !groupBy || (view.subGroupBy === property && !GROUPABLE.includes(type)) ? null : (view.subGroupBy ?? null)
     const keptEnd = view.endBy === property && type !== 'date' ? null : (view.endBy ?? null)
     const dateBy = view.dateBy === property && type !== 'date' ? (left.find((p) => p.type === 'date' && p.id !== keptEnd)?.id ?? null) : (view.dateBy ?? null)
     const endBy = dateBy === null ? null : keptEnd
     const calculations = fittingCalculations(view.display, property, type)
-    if (filters.length !== (view.query?.filters ?? []).length || groupBy !== (view.groupBy ?? null) || subGroupBy !== (view.subGroupBy ?? null) || dateBy !== (view.dateBy ?? null) || endBy !== (view.endBy ?? null) || calculations) {
-      await ctx.db.collection('views').update(view.id, { query: { filters, sorts: view.query?.sorts ?? [] }, groupBy, subGroupBy, dateBy, endBy, ...(calculations ? { display: { ...view.display, calculations } } : {}) })
+    if (ruleCount(query) !== ruleCount(view.query) || groupBy !== (view.groupBy ?? null) || subGroupBy !== (view.subGroupBy ?? null) || dateBy !== (view.dateBy ?? null) || endBy !== (view.endBy ?? null) || calculations) {
+      await ctx.db.collection('views').update(view.id, { query, groupBy, subGroupBy, dateBy, endBy, ...(calculations ? { display: { ...view.display, calculations } } : {}) })
     }
   }
 }
@@ -612,8 +618,7 @@ export async function deleteProperty(ctx: Ctx, input: { database: string; proper
   })
   const left = (await databaseById(ctx, input.database)).schema.properties
   for (const view of await ctx.db.collection('views').list({ where: { database: input.database }, limit: 100 })) {
-    const filters = (view.query?.filters ?? []).filter((f) => f.property !== gone.id)
-    const sorts = (view.query?.sorts ?? []).filter((s) => s.property !== gone.id)
+    const query = withoutFilterOn(view.query, gone.id)
     const shown = (view.shown ?? []).filter((s) => s !== gone.id)
     const groupBy = view.groupBy === gone.id ? null : (view.groupBy ?? null)
     const subGroupBy = !groupBy || view.subGroupBy === gone.id ? null : (view.subGroupBy ?? null)
@@ -621,7 +626,7 @@ export async function deleteProperty(ctx: Ctx, input: { database: string; proper
     const dateBy = view.dateBy !== gone.id ? (view.dateBy ?? null) : (left.find((p) => p.type === 'date' && p.id !== keptEnd)?.id ?? null)
     const endBy = dateBy === null ? null : keptEnd
     const calculations = fittingCalculations(view.display, gone.id, null)
-    await ctx.db.collection('views').update(view.id, { query: { filters, sorts }, shown, groupBy, subGroupBy, dateBy, endBy, ...(calculations ? { display: { ...view.display, calculations } } : {}) })
+    await ctx.db.collection('views').update(view.id, { query: { ...query, sorts: query.sorts.filter((s) => s.property !== gone.id) }, shown, groupBy, subGroupBy, dateBy, endBy, ...(calculations ? { display: { ...view.display, calculations } } : {}) })
   }
   if (gone.type === 'files') await continueDropping(ctx, { database: input.database, property: gone.id })
   else if (gone.type === 'verification') await continueDropping(ctx, { database: input.database, property: gone.id, collection: 'verifications' })
@@ -817,7 +822,7 @@ async function valueFor(ctx: Ctx, prop: DatabaseProperty, value: unknown, end: u
       return set(ids.length ? `|${ids.join('|')}|` : null)
     }
     case 'person': {
-      const ids = Array.isArray(value) ? [...new Set(value)] : null
+      const ids = Array.isArray(value) ? [...new Set(value.map((v) => (v === ME ? ctx.user.id : v)))] : null
       if (!ids || ids.length > PEOPLE_MAX || ids.some((v) => typeof v !== 'string')) throw invalid(`${prop.name} takes up to ${PEOPLE_MAX} people`, [prop.id])
       for (const id of ids as string[]) if (!(await ctx.people.get(id))) throw invalid(`${prop.name}: someone is not a member of the workspace`, [prop.id])
       return set(ids.length ? ids : null)
@@ -1293,12 +1298,94 @@ export async function expireVerification(ctx: Ctx, work: { verification: string;
   return true
 }
 
-const COMPUTED_OPS: FilterOp[] = ['is', 'contains', 'empty', 'filled', 'gt', 'gte', 'lt', 'lte', 'before', 'after']
+const COMPUTED_OPS: FilterOp[] = ['is', 'isNot', 'contains', 'notContains', 'startsWith', 'endsWith', 'empty', 'filled', 'gt', 'gte', 'lt', 'lte', 'before', 'after', 'between']
+const WORDS: FilterOp[] = ['contains', 'notContains', 'startsWith', 'endsWith']
+const SEARCHED: PropertyType[] = ['text', 'url', 'email', 'phone', 'select', 'status', 'multi', 'number']
+const LOAD_LIMITS = [10, 25, 50, 100]
+const LIMITED: ViewType[] = ['table', 'list', 'gallery']
+const IN_MEMORY: FilterOp[] = ['isNot', 'notContains', 'startsWith', 'endsWith', 'hasNot']
+
+const isDay = (v: unknown): v is string => typeof v === 'string' && DATE.test(v)
+const isSpan = (v: unknown): v is [string, string] => Array.isArray(v) && v.length === 2 && isDay(v[0]) && isDay(v[1]) && v[0] <= v[1]
 
 function checkComputedFilter(prop: DatabaseProperty, f: ViewFilter): void {
   const v = f.value
-  const fits = COMPUTED_OPS.includes(f.op) && (f.op === 'empty' || f.op === 'filled' || (f.op === 'contains' ? typeof v === 'string' && !!v : typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'))
+  const fits = COMPUTED_OPS.includes(f.op) && (f.op === 'empty' || f.op === 'filled' || (f.op === 'between' ? isSpan(v) : WORDS.includes(f.op) ? typeof v === 'string' && !!v : typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean'))
   if (!fits) throw invalid(`The filter on ${prop.name} does not fit its type`, [prop.id])
+}
+
+export type Scope = { zone: string | null; me: string | null; today: string }
+export const DATE_TOKENS = ['@today', '@tomorrow', '@yesterday', '@weekAgo', '@weekAhead', '@monthAgo', '@monthAhead'] as const
+const WITHIN = /^(?:(past|next):(\d{1,3}):(day|week|month|year)|this:(week|month|year))$/
+const CHECK: Scope = { zone: null, me: 'me', today: '2000-01-01' }
+
+const addMonths = (date: string, months: number) => {
+  const d = new Date(`${date}T00:00:00Z`)
+  const day = d.getUTCDate()
+  const first = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, 1))
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate()
+  return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(day, last))).toISOString().slice(0, 10)
+}
+
+function tokenDay(token: string, today: string): string | null {
+  switch (token) {
+    case '@today':
+      return today
+    case '@tomorrow':
+      return addDays(today, 1)
+    case '@yesterday':
+      return addDays(today, -1)
+    case '@weekAgo':
+      return addDays(today, -7)
+    case '@weekAhead':
+      return addDays(today, 7)
+    case '@monthAgo':
+      return addMonths(today, -1)
+    case '@monthAhead':
+      return addMonths(today, 1)
+  }
+  return null
+}
+
+function withinSpan(spec: string, today: string): [string, string] | null {
+  const m = WITHIN.exec(spec)
+  if (!m) return null
+  if (m[4]) {
+    if (m[4] === 'week') {
+      const from = addDays(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7))
+      return [from, addDays(from, 6)]
+    }
+    if (m[4] === 'month') {
+      const from = `${today.slice(0, 7)}-01`
+      return [from, addDays(addMonths(from, 1), -1)]
+    }
+    return [`${today.slice(0, 4)}-01-01`, `${today.slice(0, 4)}-12-31`]
+  }
+  const n = Number(m[2])
+  if (n < 1 || n > 365) return null
+  const sign = m[1] === 'past' ? -1 : 1
+  const unit = m[3]
+  const other = unit === 'day' ? addDays(today, sign * n) : unit === 'week' ? addDays(today, sign * n * 7) : addMonths(today, sign * n * (unit === 'year' ? 12 : 1))
+  return sign < 0 ? [other, today] : [today, other]
+}
+
+function resolveValue(v: ViewFilter['value'], scope: Scope): ViewFilter['value'] {
+  if (v === ME) return scope.me ?? ME
+  if (typeof v === 'string') return v.startsWith('@') ? (tokenDay(v, scope.today) ?? v) : v
+  if (Array.isArray(v)) return v.map((x) => (x === ME ? (scope.me ?? ME) : x.startsWith('@') ? (tokenDay(x, scope.today) ?? x) : x))
+  return v ?? null
+}
+
+export function resolveFilter(f: ViewFilter, scope: Scope): ViewFilter {
+  if (f.op === 'within') {
+    const span = typeof f.value === 'string' ? withinSpan(f.value, scope.today) : null
+    return span ? { property: f.property, op: 'between', value: span } : f
+  }
+  return { property: f.property, op: f.op, value: resolveValue(f.value ?? null, scope) }
+}
+
+export function scopeOf(zone: string | null, me: string | null, today?: string | null): Scope {
+  return { zone, me, today: isDay(today) ? today : dayIn(new Date().toISOString(), zone) }
 }
 
 function groupIds(prop: DatabaseProperty, group: StatusGroup): string[] {
@@ -1333,6 +1420,7 @@ function conditionFor(prop: DatabaseProperty, f: ViewFilter): Where {
       if (typeof v !== 'string' || !v) break
       if (f.op === 'is') return { [slot]: v }
       if (f.op === 'contains') return { [slot]: { contains: v } }
+      if (f.op === 'isNot' || f.op === 'notContains' || f.op === 'startsWith' || f.op === 'endsWith') return {}
       break
     case 'uniqueId':
       if (typeof v !== 'number' || !Number.isInteger(v) || v < 0) break
@@ -1347,6 +1435,7 @@ function conditionFor(prop: DatabaseProperty, f: ViewFilter): Where {
       if (f.op === 'gt' || f.op === 'gte' || f.op === 'lt' || f.op === 'lte') return { [slot]: { [f.op]: v } }
       break
     case 'date':
+      if (f.op === 'between' && isSpan(v)) return { [slot]: { gte: v[0], lte: v[1] } }
       if (typeof v !== 'string' || !DATE.test(v)) break
       if (f.op === 'is') return { [slot]: v }
       if (f.op === 'before') return { [slot]: { lt: v } }
@@ -1359,14 +1448,16 @@ function conditionFor(prop: DatabaseProperty, f: ViewFilter): Where {
     case 'select':
     case 'status':
       if (f.op === 'group' && prop.type === 'status' && isGroup(v)) return { [slot]: { in: groupIds(prop, v) } }
+      if (f.op === 'isNot' && (Array.isArray(v) ? list(v) : typeof v === 'string' && v)) return {}
       if (f.op !== 'is') break
       if (Array.isArray(v)) return { [slot]: { in: list(v) } }
       if (typeof v === 'string' && v) return { [slot]: v }
       break
     case 'multi': {
-      if (f.op !== 'has') break
+      if (f.op !== 'has' && f.op !== 'hasNot') break
       const ids = typeof v === 'string' ? list([v]) : Array.isArray(v) ? list(v) : null
       if (!ids || ids.length > OR_MAX) break
+      if (f.op === 'hasNot') return {}
       return ids.length === 1 ? { [slot]: { contains: `|${ids[0]}|` } } : { or: ids.map((o) => ({ [slot]: { contains: `|${o}|` } })) }
     }
     case 'formula':
@@ -1379,6 +1470,7 @@ function conditionFor(prop: DatabaseProperty, f: ViewFilter): Where {
       return {}
     case 'person':
     case 'relation':
+      if (f.op === 'hasNot' && ((typeof v === 'string' && v) || (Array.isArray(v) && list(v)))) return {}
       if (f.op !== 'is' && f.op !== 'has') break
       if (typeof v === 'string' && v) return { [slot]: v }
       if (Array.isArray(v)) return { [slot]: { in: list(v) } }
@@ -1411,7 +1503,17 @@ function mergeInto(where: Where, cond: Where): boolean {
 const conditionsIn = (where: Where) =>
   Object.entries(where).reduce((n, [k, v]) => n + (k === 'or' ? (v as Where[]).reduce((m, g) => m + Object.keys(g).length, 0) : 1), 0)
 
-type Compiled = { where: Where; extra: { prop: DatabaseProperty; filter: ViewFilter }[] }
+type Test = (row: ViewRow) => boolean
+type Compiled = { where: Where; tests: Test[] }
+export type Filtering = { filters: ViewFilter[]; match: FilterMatch; groups: FilterGroup[] }
+
+const filteringOf = (q: Partial<ViewQuery> | null | undefined): Filtering => ({ filters: q?.filters ?? [], match: q?.match === 'or' ? 'or' : 'and', groups: q?.groups ?? [] })
+const ruleCount = (q: Partial<ViewQuery> | null | undefined) => (q?.filters ?? []).length + (q?.groups ?? []).reduce((n, g) => n + g.filters.length, 0)
+
+function withoutFilterOn(q: Partial<ViewQuery> | null | undefined, property: string): ViewQuery {
+  const kept = (fs: ViewFilter[]) => fs.filter((f) => f.property !== property)
+  return { filters: kept(q?.filters ?? []), sorts: q?.sorts ?? [], match: q?.match ?? 'and', groups: (q?.groups ?? []).map((g) => ({ match: g.match, filters: kept(g.filters) })).filter((g) => g.filters.length) }
+}
 
 function propertyFor(schema: DatabaseSchema, id: string): DatabaseProperty {
   return id === 'title' ? TITLE : property(schema, id)
@@ -1424,50 +1526,116 @@ function idSearch(schema: DatabaseSchema, search: string): string | null {
   return found ? seqOf(Number(found[1])) : null
 }
 
-function compile(schema: DatabaseSchema, database: string, filters: ViewFilter[], search: string): Compiled {
+function compile(schema: DatabaseSchema, database: string, filtering: Filtering, search: string, scope: Scope): Compiled {
   const where: Where = { database, status: 'active', template: null }
-  const extra: Compiled['extra'] = []
-  for (const filter of filters) {
-    const prop = schema.properties.find((p) => p.id === filter.property) ?? (filter.property === 'title' ? TITLE : null)
-    if (!prop) continue
-    const cond = conditionFor(prop, filter)
-    if (prop.type === 'relation' || prop.type === 'files' || prop.type === 'verification' || isComputed(prop) || filter.op === 'isNot' || !mergeInto(where, cond)) extra.push({ prop, filter })
+  const tests: Test[] = []
+  const known = (f: ViewFilter) => schema.properties.find((p) => p.id === f.property) ?? (f.property === 'title' ? TITLE : null)
+  const single = (f: ViewFilter): Test[] => {
+    const prop = known(f)
+    if (!prop) return []
+    const resolved = resolveFilter(f, scope)
+    return [(r) => matches(prop, resolved, r, scope.zone)]
   }
-  if (search) {
+  const together = (g: FilterGroup): Test[] => {
+    const parts = g.filters.flatMap(single)
+    if (!parts.length) return []
+    return [(r) => (g.match === 'or' ? parts.some((t) => t(r)) : parts.every((t) => t(r)))]
+  }
+  if (filtering.match === 'or') {
+    const items = [...filtering.filters.flatMap(single), ...filtering.groups.flatMap(together)]
+    if (items.length) tests.push((r) => items.some((t) => t(r)))
+  } else {
+    for (const filter of filtering.filters) {
+      const prop = known(filter)
+      if (!prop) continue
+      const resolved = resolveFilter(filter, scope)
+      const cond = conditionFor(prop, resolved)
+      if (prop.type === 'relation' || prop.type === 'files' || prop.type === 'verification' || isComputed(prop) || IN_MEMORY.includes(resolved.op) || !mergeInto(where, cond)) tests.push((r) => matches(prop, resolved, r, scope.zone))
+    }
+    for (const g of filtering.groups) tests.push(...together(g))
+  }
+  const searchable = schema.properties.filter((p) => SEARCHED.includes(p.type))
+  if (search && searchable.length) {
+    const id = idSearch(schema, search)
+    const uid = schema.properties.find((p) => p.type === 'uniqueId')
+    const needle = search.toLowerCase()
+    tests.push((r) => r.title.toLowerCase().includes(needle) || (!!id && !!uid && r.values[uid.id] === Number(id)) || searchable.some((p) => previewText(p, r.values[p.id] ?? null, {}, new Map()).toLowerCase().includes(needle)))
+  } else if (search) {
     const filter: ViewFilter = { property: 'title', op: 'contains', value: search }
     const id = idSearch(schema, search)
-    if (!(id && mergeInto(where, { or: [{ title: { contains: search } }, { seq: id }] })) && !mergeInto(where, { title: { contains: search } })) extra.push({ prop: TITLE, filter })
+    if (!(id && mergeInto(where, { or: [{ title: { contains: search } }, { seq: id }] })) && !mergeInto(where, { title: { contains: search } })) tests.push((r) => matches(TITLE, filter, r, scope.zone))
   }
-  return { where, extra }
+  return { where, tests }
 }
-
-const FILTER_OPS: FilterOp[] = ['is', 'contains', 'empty', 'filled', 'gt', 'gte', 'lt', 'lte', 'before', 'after', 'has', 'isNot', 'group']
 
 export function cleanFilters(schema: DatabaseSchema, raw: unknown): ViewFilter[] {
   if (!Array.isArray(raw)) throw invalid('Filters are a list')
   if (raw.length > FILTERS_MAX) throw invalid(`A view has at most ${FILTERS_MAX} filters`)
   const out: ViewFilter[] = []
   for (const f of raw) {
-    if (!f || typeof f !== 'object' || typeof f.property !== 'string' || !FILTER_OPS.includes(f.op)) throw invalid('A filter names a property and an operator')
+    if (!f || typeof f !== 'object' || typeof f.property !== 'string' || !(FILTER_OPS as readonly string[]).includes(f.op)) throw invalid('A filter names a property and an operator')
     const filter: ViewFilter = { property: f.property, op: f.op, value: f.value ?? null }
-    conditionFor(propertyFor(schema, f.property), filter)
+    conditionFor(propertyFor(schema, f.property), resolveFilter(filter, CHECK))
     out.push(filter)
   }
-  const { where } = compile(schema, 'x', out, '')
+  const { where } = compile(schema, 'x', { filters: out, match: 'and', groups: [] }, '', CHECK)
   if (conditionsIn(where) > CONDITIONS_MAX) throw invalid(`A view's filters make more than ${CONDITIONS_MAX} conditions`)
   return out
 }
 
+const cleanMatch = (raw: unknown): FilterMatch => {
+  if (raw === undefined || raw === null) return 'and'
+  if (typeof raw !== 'string' || !(FILTER_MATCHES as readonly string[]).includes(raw)) throw invalid('Filters match with and or or')
+  return raw as FilterMatch
+}
+
+export function cleanGroups(schema: DatabaseSchema, raw: unknown): FilterGroup[] {
+  if (!Array.isArray(raw)) throw invalid('Filter groups are a list')
+  if (raw.length > GROUPS_MAX) throw invalid(`A view has at most ${GROUPS_MAX} filter groups`)
+  return raw.map((g) => {
+    if (!g || typeof g !== 'object') throw invalid('A filter group has filters and how they match')
+    const group = g as { match?: unknown; filters?: unknown }
+    return { match: cleanMatch(group.match), filters: cleanFilters(schema, group.filters ?? []) }
+  })
+}
+
+function requireFewRules(q: Partial<ViewQuery>): void {
+  if (ruleCount(q) > RULES_MAX) throw invalid(`A view has at most ${RULES_MAX} filter rules`)
+}
+
 export function cleanSorts(schema: DatabaseSchema, raw: unknown): ViewSort[] {
   if (!Array.isArray(raw)) throw invalid('Sorts are a list')
-  return raw.slice(0, 3).map((s) => {
+  if (raw.length > SORTS_MAX) throw invalid(`A view has at most ${SORTS_MAX} sorts`)
+  const seen = new Set<string>()
+  return raw.flatMap((s) => {
     if (!s || typeof s !== 'object' || typeof s.property !== 'string' || (s.direction !== 'asc' && s.direction !== 'desc')) throw invalid('A sort names a property and a direction')
     if (s.property !== 'title' && s.property !== 'created') {
       const prop = property(schema, s.property)
       if (prop.type === 'multi' || prop.type === 'person' || prop.type === 'relation' || prop.type === 'files' || prop.type === 'button' || prop.type === 'verification') throw invalid(`${prop.name} cannot be sorted`, [prop.id])
     }
-    return { property: s.property, direction: s.direction }
+    if (seen.has(s.property)) return []
+    seen.add(s.property)
+    return [{ property: s.property, direction: s.direction }]
   })
+}
+
+function keptQuery(schema: DatabaseSchema, q: Partial<ViewQuery> | null | undefined): ViewQuery {
+  const fits = (f: ViewFilter) => {
+    try {
+      cleanFilters(schema, [f])
+      return true
+    } catch {
+      return false
+    }
+  }
+  const sorts = (q?.sorts ?? []).filter((s) => {
+    try {
+      return cleanSorts(schema, [s]).length > 0
+    } catch {
+      return false
+    }
+  })
+  return { filters: (q?.filters ?? []).filter(fits), sorts, match: q?.match === 'or' ? 'or' : 'and', groups: (q?.groups ?? []).map((g) => ({ match: g.match, filters: g.filters.filter(fits) })).filter((g) => g.filters.length) }
 }
 
 export type ViewState = {
@@ -1477,6 +1645,9 @@ export type ViewState = {
   position: number
   filters: ViewFilter[]
   sorts: ViewSort[]
+  match: FilterMatch
+  groups: FilterGroup[]
+  personal: boolean
   groupBy: string | null
   shown: string[]
   layout: ViewLayout
@@ -1486,6 +1657,8 @@ export type ViewState = {
   chart: ChartSpec | null
   subGroupBy: string | null
   display: ViewDisplay
+  openIn: OpenIn
+  limit: number | null
 }
 
 /** The calculations of a view without the one on `property` when its new type (`null`: deleted) has no such calculation; `null` when nothing changes. */
@@ -1557,6 +1730,9 @@ const viewState = (v: ViewRecord): ViewState => ({
   position: v.position ?? 0,
   filters: v.query?.filters ?? [],
   sorts: v.query?.sorts ?? [],
+  match: v.query?.match === 'or' ? 'or' : 'and',
+  groups: v.query?.groups ?? [],
+  personal: false,
   groupBy: v.groupBy ?? null,
   shown: v.shown ?? [],
   layout: { order: v.layout?.order ?? [], sizes: v.layout?.sizes ?? {} },
@@ -1566,6 +1742,8 @@ const viewState = (v: ViewRecord): ViewState => ({
   chart: v.chart ?? null,
   subGroupBy: v.subGroupBy ?? null,
   display: v.display ?? {},
+  openIn: v.openIn ?? 'side',
+  limit: v.limit ?? null,
 })
 
 export async function viewsOf(ctx: Ctx, database: string): Promise<ViewState[]> {
@@ -1583,6 +1761,8 @@ type ViewInput = {
   type?: ViewType | null
   filters?: unknown
   sorts?: unknown
+  match?: FilterMatch | null
+  groups?: unknown
   groupBy?: string | null
   shown?: unknown
   layout?: unknown
@@ -1592,6 +1772,8 @@ type ViewInput = {
   chart?: unknown
   subGroupBy?: string | null
   display?: unknown
+  openIn?: OpenIn | null
+  limit?: number | null
 }
 const COLUMN_MIN = 40
 const COLUMN_MAX = 1_200
@@ -1607,7 +1789,7 @@ function cleanLayout(schema: DatabaseSchema, raw: unknown): ViewLayout {
   return { order, sizes }
 }
 
-type ViewPatch = Partial<Omit<ViewRecord, 'groupBy' | 'dateBy' | 'endBy' | 'subGroupBy'>> & { groupBy?: string | null; dateBy?: string | null; endBy?: string | null; subGroupBy?: string | null }
+type ViewPatch = Partial<Omit<ViewRecord, 'groupBy' | 'dateBy' | 'endBy' | 'subGroupBy' | 'limit'>> & { groupBy?: string | null; dateBy?: string | null; endBy?: string | null; subGroupBy?: string | null; limit?: number | null }
 
 const DATED: ViewType[] = ['calendar', 'timeline']
 
@@ -1621,7 +1803,12 @@ function viewPatch(schema: DatabaseSchema, input: ViewInput, type: ViewType, bef
   const patch: ViewPatch = {}
   const filters = input.filters !== undefined && input.filters !== null ? cleanFilters(schema, input.filters) : null
   const sorts = input.sorts !== undefined && input.sorts !== null ? cleanSorts(schema, input.sorts) : null
-  if (filters || sorts || !before) patch.query = { filters: filters ?? before?.query?.filters ?? [], sorts: sorts ?? before?.query?.sorts ?? [] }
+  const groups = input.groups !== undefined && input.groups !== null ? cleanGroups(schema, input.groups) : null
+  const match = input.match ? cleanMatch(input.match) : null
+  if (filters || sorts || groups || match || !before) {
+    patch.query = { filters: filters ?? before?.query?.filters ?? [], sorts: sorts ?? before?.query?.sorts ?? [], match: match ?? before?.query?.match ?? 'and', groups: groups ?? before?.query?.groups ?? [] }
+    requireFewRules(patch.query)
+  }
   if (input.name) patch.name = input.name
   if (input.type) patch.type = input.type
   if (input.shown !== undefined && input.shown !== null) {
@@ -1669,6 +1856,11 @@ function viewPatch(schema: DatabaseSchema, input: ViewInput, type: ViewType, bef
   if (input.coverBy) patch.coverBy = input.coverBy
   if (input.chart !== undefined && input.chart !== null) patch.chart = cleanChart(schema, input.chart, before?.chart ?? null)
   else if (type === 'chart' && !before?.chart) patch.chart = fitChart(schema, null)
+  if (input.openIn) patch.openIn = input.openIn
+  if (input.limit !== undefined && input.limit !== null) {
+    if (input.limit !== 0 && !LOAD_LIMITS.includes(input.limit)) throw invalid('A load limit is 10, 25, 50 or 100 rows, or 0 for every row', ['limit'])
+    patch.limit = input.limit || null
+  }
   return patch
 }
 
@@ -1686,6 +1878,18 @@ export async function updateView(ctx: Ctx, input: ViewInput & { view: string }):
   return viewState(await ctx.db.collection('views').update(view.id, viewPatch(schema, input, input.type ?? view.type, view) as never))
 }
 
+export async function duplicateView(ctx: Ctx, input: { view: string; name: string }): Promise<ViewState> {
+  const view = await viewById(ctx, input.view)
+  await changeableDatabase(ctx, view.database)
+  const all = await viewsOf(ctx, view.database)
+  if (all.length >= 50) throw refused('too_many_views', 'A database has at most 50 views')
+  const at = all.findIndex((v) => v.id === view.id)
+  const next = all[at + 1]
+  const position = next ? ((view.position ?? 0) + next.position) / 2 : (view.position ?? 0) + 1
+  const fields = Object.fromEntries(Object.entries(view).filter(([k, v]) => VIEW_FIELDS.includes(k) && v !== null && v !== undefined))
+  return viewState(await ctx.db.collection('views').insert({ ...fields, database: view.database, name: input.name, position } as never))
+}
+
 export async function deleteView(ctx: Ctx, input: { view: string }, before?: (view: string) => Promise<void>): Promise<{ deleted: string }> {
   const view = await viewById(ctx, input.view)
   await changeableDatabase(ctx, view.database)
@@ -1693,6 +1897,60 @@ export async function deleteView(ctx: Ctx, input: { view: string }, before?: (vi
   if (before) await before(view.id)
   await ctx.db.collection('views').delete(view.id)
   return { deleted: view.id }
+}
+
+type PrefRecord = RecordOf<typeof viewPrefs>
+
+async function prefOf(ctx: Ctx, view: string): Promise<PrefRecord | null> {
+  if (!ctx.user.id) return null
+  const [found] = await ctx.db.collection('viewPrefs').list({ where: { view, person: ctx.user.id }, limit: 1 }).catch(() => [])
+  return found ?? null
+}
+
+export type ViewChange = { view: string; filters?: unknown; sorts?: unknown; match?: FilterMatch | null; groups?: unknown }
+
+export async function setMyView(ctx: Ctx, input: ViewChange): Promise<ViewState> {
+  const view = await viewById(ctx, input.view)
+  const { page, schema } = await databaseById(ctx, view.database)
+  if (page.status !== 'active') throw refused('page_archived', 'The database is deleted')
+  const held = await prefOf(ctx, view.id)
+  const base = keptQuery(schema, held?.query ?? view.query)
+  const query: ViewQuery = {
+    filters: input.filters !== undefined && input.filters !== null ? cleanFilters(schema, input.filters) : base.filters,
+    sorts: input.sorts !== undefined && input.sorts !== null ? cleanSorts(schema, input.sorts) : base.sorts,
+    match: input.match ? cleanMatch(input.match) : (base.match ?? 'and'),
+    groups: input.groups !== undefined && input.groups !== null ? cleanGroups(schema, input.groups) : (base.groups ?? []),
+  }
+  requireFewRules(query)
+  const col = ctx.db.collection('viewPrefs')
+  if (held) await col.update(held.id, { query })
+  else {
+    try {
+      await col.insert({ view: view.id, database: page.id, person: ctx.user.id, query })
+    } catch (err) {
+      const raced = isConflict(err) ? await prefOf(ctx, view.id) : null
+      if (!raced) throw err
+      await col.update(raced.id, { query })
+    }
+  }
+  return { ...viewState(view), ...query, match: query.match ?? 'and', groups: query.groups ?? [], personal: true }
+}
+
+export async function resetMyView(ctx: Ctx, input: { view: string }): Promise<ViewState> {
+  const view = await viewById(ctx, input.view)
+  const held = await prefOf(ctx, view.id)
+  if (held) await ctx.db.collection('viewPrefs').delete(held.id)
+  return viewState(view)
+}
+
+export async function saveViewForEveryone(ctx: Ctx, input: { view: string }): Promise<ViewState> {
+  const view = await viewById(ctx, input.view)
+  const { schema } = await changeableDatabase(ctx, view.database)
+  const held = await prefOf(ctx, view.id)
+  if (!held) return viewState(view)
+  const saved = viewState(await ctx.db.collection('views').update(view.id, { query: keptQuery(schema, held.query) }))
+  await ctx.db.collection('viewPrefs').delete(held.id)
+  return saved
 }
 
 export type ViewRow = { id: string; title: string; icon: string | null; values: RowValues }
@@ -1715,6 +1973,7 @@ export type QueriedView = {
   chart: ChartData | null
   posts: Record<string, Post>
   truncated: boolean
+  total: number
   subItems: SubItems | null
   dependencies: Dependencies | null
 }
@@ -1856,10 +2115,25 @@ function matches(prop: DatabaseProperty, f: ViewFilter, row: ViewRow, zone: stri
   if (f.op === 'filled') return prop.type === 'checkbox' ? v === true : !blank(v)
   const want = f.value
   const at = v && typeof v === 'object' && !Array.isArray(v) ? ('start' in v ? v.start : null) : v
-  const start = (prop.type === 'created' || prop.type === 'edited') && typeof at === 'string' && typeof want === 'string' && DATE.test(want) ? dayIn(at, zone) : at
+  const daily = isDay(want) || (Array.isArray(want) && want.every(isDay))
+  const start = (prop.type === 'created' || prop.type === 'edited') && typeof at === 'string' && daily ? dayIn(at, zone) : at
+  const text = typeof start === 'string' || typeof start === 'number' ? String(start).toLowerCase() : null
+  const word = typeof want === 'string' ? want.toLowerCase() : null
+  const any = (w: ViewFilter['value']) => Array.isArray(v) && (Array.isArray(w) ? w.some((x) => (v as string[]).includes(x)) : (v as string[]).includes(w as string))
   switch (f.op) {
     case 'isNot':
-      return blank(start) || start !== want
+      if (Array.isArray(v)) return !any(want)
+      return blank(start) || (Array.isArray(want) ? !want.includes(start as string) : start !== want)
+    case 'hasNot':
+      return !any(want)
+    case 'notContains':
+      return text === null || word === null || !text.includes(word)
+    case 'startsWith':
+      return text !== null && word !== null && text.startsWith(word)
+    case 'endsWith':
+      return text !== null && word !== null && text.endsWith(word)
+    case 'between':
+      return !blank(start) && Array.isArray(want) && (start as string) >= want[0]! && (start as string) <= want[1]!
     case 'group':
       return prop.type === 'status' && isGroup(want) && groupIds(prop, want).includes(start as string)
     case 'is':
@@ -1887,21 +2161,22 @@ function matches(prop: DatabaseProperty, f: ViewFilter, row: ViewRow, zone: stri
   return false
 }
 
-export function rowMatches(schema: DatabaseSchema, filters: ViewFilter[], row: ViewRow, zone: string | null): boolean {
+export function rowMatches(schema: DatabaseSchema, filters: ViewFilter[], row: ViewRow, zone: string | null, me: string | null = null): boolean {
+  const scope = scopeOf(zone, me)
   return filters.every((f) => {
     const prop = schema.properties.find((p) => p.id === f.property) ?? (f.property === 'title' ? TITLE : null)
-    return !prop || matches(prop, f, row, zone)
+    return !prop || matches(prop, resolveFilter(f, scope), row, zone)
   })
 }
 
 export async function matchingRows(ctx: Ctx, database: string, filters: ViewFilter[], zone: string | null, max: number): Promise<ViewRow[]> {
   const { page, schema } = await databaseById(ctx, database)
-  const { where, extra } = compile(schema, page.id, filters, '')
+  const { where, tests } = compile(schema, page.id, { filters, match: 'and', groups: [] }, '', scopeOf(zone, ctx.user.id))
   const fetched: CellRecord[] = []
   for (let offset = 0; offset < ROWS_MAX; offset += ROWS_PAGE) {
     const batch = await ctx.db.collection('cells').list({ where: where as never, orderBy: { field: 'position', direction: 'asc' }, limit: ROWS_PAGE, offset })
     fetched.push(...batch)
-    if (batch.length < ROWS_PAGE || (!extra.length && fetched.length >= max)) break
+    if (batch.length < ROWS_PAGE || (!tests.length && fetched.length >= max)) break
   }
   const relations = new Map<string, RelationRecord>()
   if (schema.properties.some((p) => p.type === 'relation')) {
@@ -1911,7 +2186,7 @@ export async function matchingRows(ctx: Ctx, database: string, filters: ViewFilt
     }
   }
   const rows: ViewRow[] = await withComputed(ctx, schema, fetched.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null, values: valuesOf(schema, c, relations.get(c.page) ?? null) })))
-  return rows.filter((r) => extra.every(({ prop, filter }) => matches(prop, filter, r, zone))).slice(0, max)
+  return rows.filter((r) => tests.every((t) => t(r))).slice(0, max)
 }
 
 function groupsOf(prop: DatabaseProperty, rows: ViewRow[]): ViewGroup[] {
@@ -1933,19 +2208,21 @@ function groupsOf(prop: DatabaseProperty, rows: ViewRow[]): ViewGroup[] {
 
 function ordering(schema: DatabaseSchema, sorts: ViewSort[]) {
   const sorted = sorts.map((s) => ({ ...s, prop: s.property === 'created' ? null : s.property === 'title' ? TITLE : (schema.properties.find((p) => p.id === s.property) ?? undefined) })).filter((s) => s.prop !== undefined)
-  const inSql = sorted.every((s) => s.prop === null || s.prop === TITLE || SQL_SORTED.includes(s.prop!.type))
+  const inSql = sorted.length <= 2 && sorted.every((s) => s.prop === null || s.prop === TITLE || SQL_SORTED.includes(s.prop!.type))
   const orderBy = inSql
     ? [...sorted.map((s) => ({ field: s.prop === null ? 'createdAt' : fieldOf(s.prop!), direction: s.direction })), { field: 'position', direction: 'asc' as const }].slice(0, 3)
     : [{ field: 'position', direction: 'asc' as const }]
   return { sorted, inSql, orderBy }
 }
 
-export async function queryView(ctx: Ctx, input: { database: string; view?: string | null; search?: string | null; timeZone?: string | null; posts?: number | null }): Promise<QueriedView> {
+export async function queryView(ctx: Ctx, input: { database: string; view?: string | null; search?: string | null; timeZone?: string | null; today?: string | null; mine?: boolean; posts?: number | null; shown?: number | null }): Promise<QueriedView> {
   const zone = zoneOf(input.timeZone)
   const { page, schema } = await databaseById(ctx, input.database)
   const all = await viewsOf(ctx, page.id)
-  const view = (input.view ? all.find((v) => v.id === input.view) : all[0]) ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' as const, chart: null, subGroupBy: null, display: {} }
-  const { where, extra } = compile(schema, page.id, view.filters, input.search?.trim().slice(0, 200) ?? '')
+  const saved = (input.view ? all.find((v) => v.id === input.view) : all[0]) ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], match: 'and' as const, groups: [], personal: false, groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' as const, chart: null, subGroupBy: null, display: {}, openIn: 'side' as const, limit: null }
+  const mine = saved.id && input.mine ? await prefOf(ctx, saved.id) : null
+  const view = mine?.query ? { ...saved, ...keptQuery(schema, mine.query), personal: true } : saved
+  const { where, tests } = compile(schema, page.id, filteringOf(view), input.search?.trim().slice(0, 200) ?? '', scopeOf(zone, ctx.user.id, input.today))
   const { sorted, inSql, orderBy } = ordering(schema, view.sorts)
   const fetched: CellRecord[] = []
   const seen = new Set<string>()
@@ -1968,7 +2245,7 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
     }
   }
   let rows: ViewRow[] = await withComputed(ctx, schema, fetched.map((c) => ({ id: c.page, title: c.title, icon: c.icon ?? null, values: valuesOf(schema, c, relations.get(c.page) ?? null) })))
-  if (extra.length) rows = rows.filter((r) => extra.every(({ prop, filter }) => matches(prop, filter, r, zone)))
+  if (tests.length) rows = rows.filter((r) => tests.every((t) => t(r)))
   if (!inSql) {
     rows = [...rows].sort((a, b) => {
       for (const s of sorted) {
@@ -1982,10 +2259,14 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
   const groupProp = view.type === 'board' ? grouping : null
   const subProp = grouping && view.subGroupBy && view.type !== 'board' ? (schema.properties.find((p) => p.id === view.subGroupBy) ?? null) : null
   const calc = calculator(schema, view.display)
+  const calculations = calc(rows)
+  const total = rows.length
+  const allRows = rows
+  if (view.limit && LIMITED.includes(view.type) && !grouping) rows = rows.slice(0, Math.max(view.limit, Math.min(input.shown ?? 0, ROWS_MAX)))
   const linked = await linkedTitles(ctx, schema, rows)
   const preview = view.display.cardPreview ?? (view.type === 'gallery' ? (view.coverBy === 'none' ? 'none' : 'cover') : 'none')
   const cards = view.type === 'gallery' || view.type === 'board' ? await cardsOf(ctx, rows, { covers: preview === 'cover', excerpts: preview === 'content' }) : { covers: {}, excerpts: {} }
-  const chart = view.type === 'chart' ? chartOf(schema, fitChart(schema, view.chart), rows, (iso) => dayIn(iso, zone)) : null
+  const chart = view.type === 'chart' ? chartOf(schema, fitChart(schema, view.chart), allRows, (iso) => dayIn(iso, zone)) : null
   const posts = view.type === 'feed' ? await postsOf(ctx, rows, new Map(fetched.map((c) => [c.page, c])), Math.min(POSTS_MAX, Math.max(1, Math.floor(input.posts ?? 30)))) : {}
   return {
     database: { id: page.id, title: page.title, writable: page.status === 'active' && !page.locked && (await canWrite(ctx, page.id)) },
@@ -1994,13 +2275,14 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
     view,
     rows,
     groups: groupProp ? groupsOf(groupProp, rows) : null,
-    sections: grouping ? sectionsOf(grouping, subProp, rows, calc) : null,
-    calculations: calc(rows),
+    sections: grouping ? sectionsOf(grouping, subProp, allRows, calc) : null,
+    calculations,
     linked,
     ...cards,
     chart,
     posts,
     truncated,
+    total,
     subItems: linking(schema, page.id, schema.subItems) ? schema.subItems! : null,
     dependencies: linking(schema, page.id, schema.dependencies) ? schema.dependencies! : null,
   }
@@ -2056,9 +2338,9 @@ export function previewText(prop: DatabaseProperty, value: CellValue, linked: Qu
 }
 
 async function firstRows(ctx: Ctx, db: PageState, schema: DatabaseSchema, view: ViewState | undefined): Promise<{ rows: ViewRow[]; total: number; truncated: boolean }> {
-  const { where, extra } = compile(schema, db.id, view?.filters ?? [], '')
+  const { where, tests } = compile(schema, db.id, filteringOf(view), '', scopeOf(null, ctx.user.id))
   const { inSql, orderBy } = ordering(schema, view?.sorts ?? [])
-  if (extra.length || !inSql) {
+  if (tests.length || !inSql) {
     const queried = await queryView(ctx, { database: db.id, view: view?.id ?? null })
     return { rows: queried.rows.slice(0, PREVIEW_ROWS), total: queried.rows.length, truncated: queried.truncated }
   }

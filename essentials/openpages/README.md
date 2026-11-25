@@ -36,9 +36,11 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `cellFiles` | The files of a row's Files & media properties, one record a file | whoever reads the row |
 | `verifications` | Who verified a row, when, until when, and whether it ran out; one per row and verification property | whoever reads the row |
 | `aiFills` | A fingerprint of what the AI read when it last filled a cell, so it fills again only when that changed | whoever reads the row |
-| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`), what a chart draws (`chart`), sub-grouping (`subGroupBy`) and display settings (`display`) | whoever reads the database |
+| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`), what a chart draws (`chart`), sub-grouping (`subGroupBy`) display settings (`display`), how rows open (`openIn`: side peek, center peek or full page), the load limit of a table, list or gallery (`limit`) | whoever reads the database |
 | `forms` | The form of a form view: title, description, the questions (properties with their names, types and options as saved, required, a line about each), who may answer (`audience`) and whether it takes answers (`open`) | whoever reads the database, and every member while `members` is set |
 | `responses` | An answer to a form by someone who may not add rows to its database, until the app has made the row | that person only |
+| `rowCopies` | While a database is being duplicated: which row each copied row came from and whether its links to the database's own rows are set; dropped when done | whoever reads the copy |
+| `viewPrefs` | The filters and sorts a person set on a view for themselves (`query`), until they reset them or save them for everyone | that person only |
 
 Pages change only through actions; nobody writes records directly. The one
 thing a client writes itself is a new file in `pages.content`, which the
@@ -272,13 +274,50 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   and `orderBy`; a second filter on one property that cannot join the first
   in one condition, and sorts by select (option order) or checkbox, run in the
   app over the rows read. A view shows up to 2,000 rows. A view whose filters
-  the platform could not read is refused when saved. Every property filters:
-  text, URL, email and phone by contains, is, empty and not empty; numbers by
-  =, ≠, >, ≥, <, ≤ and empty; a status by its options or its group (`group`);
-  relations by a linked row or being empty; created and edited times by a
-  range of days (UTC) and their people by a person. Filters by relations,
-  formulas, rollups, those times and people, and ≠ run in the app over the
-  rows read. A board groups by a select, status, checkbox or people property
+  the platform could not read is refused when saved. Every property filters,
+  with Notion's operators: the title, text, URL, email and phone by contains,
+  does not contain, is, is not, starts with, ends with, empty and not empty;
+  numbers by =, ≠, >, ≥, <, ≤ and empty; a select by is and is not; a status
+  also by its group (`group`); multi-selects, people and relations by
+  contains, does not contain (`hasNot`) and empty; people also by "@me", the
+  reader; dates by is, before, after, on or before, on or after, between
+  (`between`, two days) and within a period (`within`: `past:N:day|week|month|year`,
+  `next:N:…`, `this:week|month|year`), each day either a date or one of
+  `@today`, `@tomorrow`, `@yesterday`, `@weekAgo`, `@weekAhead`, `@monthAgo`
+  and `@monthAhead`, worked out from the reader's today (`queryView`'s
+  `today`, else its time zone); created and edited times the same way in the
+  reader's time zone. Filters by relations, formulas, rollups, those times and
+  people, and the negative and word operators run in the app over the rows
+  read. A view's filters are all of them (`match: 'and'`, the default) or any
+  of them (`or`), with up to five groups (`groups`), each all or any of its
+  own filters, as Notion's advanced filter; groups and "any" run in the app.
+  A view has up to 30 rules and up to five sorts, applied in order (more than
+  two, or one by a select, run in the app). Anyone who may read a database
+  changes the filters and sorts of a view for themselves (`setMyView`, kept
+  in `viewPrefs` for that person only) until they reset them (`resetMyView`);
+  whoever may change the database saves theirs for everyone
+  (`saveViewForEveryone`). A filter of their own on a property deleted or
+  changed since is left out.
+- Rows are duplicated (`duplicateRows`, up to 50) right after themselves
+  with the same title, values, relations, files and what the row page says;
+  a template row stays a template; "page added" automations run as for a new
+  row. Selected rows are edited together (`editRows`: the same values on up
+  to 100 rows, every row checked first) or deleted together (`archiveRows`).
+- A database is duplicated (`duplicateDatabase`) right after itself: its
+  properties (the same ids and slots) and its page always; its views, its
+  automations, its rows and its template rows unless asked not to. A
+  relation of the database to itself (sub-items, dependencies) links the
+  copy to itself, and the copies of rows link the copies of the rows they
+  linked; relations to other databases stay. Rows are copied in steps after
+  the answer (`continueWork`, with `rowCopies` keeping which row each came
+  from until their links are set), so the answer says `copying` while they
+  are. Copying sets off no automation.
+- A view is duplicated right after itself (`duplicateView`) with everything
+  it keeps. A table, list or gallery with a load limit (`limit`: 10, 25, 50
+  or 100) gives that many rows, or as many as the reader loaded (`shown`),
+  and says how many there are (`total`). Search finds rows by their title,
+  unique ID and text, number and option values; with no such property it
+  stays the platform's title condition. A board groups by a select, status, checkbox or people property
   (a new board by the first status); moving a card sets that value, and for
   people swaps the person of the column it left for the one it joined.
   Tables, lists, galleries and timelines group the same way (`groupBy`) and
@@ -751,6 +790,23 @@ OpenPages is no workflow tool and calls nothing outside itself.
   in the chart.
 - A database page shows its views (table, board, list, gallery, calendar,
   timeline, chart, form, feed) as tabs in the page header, with filters, search and sorting.
+  Everyone who reads the database filters and sorts it, as in Notion only for
+  themselves at first: a line says so, with Reset and, for whoever may
+  change the database, Save for everyone. A Sort button lists the sorts to
+  add, reorder and remove; Advanced filter edits rules and groups joined by
+  and or or; while a view filters that way, its filter chips step aside.
+  A view opens its rows (Views menu, "Open pages in") beside it, in the
+  middle or as a full page; the peek has previous and next row buttons (also
+  Mod+Shift+K and Mod+Shift+J), copies the row's link and opens it as a page;
+  Escape closes it. A table's rows are selected with checkboxes: the bar
+  that shows then edits one property of all of them, duplicates or deletes
+  them. The row menu also duplicates a row and copies its link, the template
+  menu duplicates a template, and the database's More menu duplicates the
+  database with or without its rows, views, automations and templates.
+  The Views menu also duplicates the view and sets its load limit, with
+  Load more under the rows. Without sorts, table rows are dragged into
+  their order (`movePage`). A column's menu inserts a property to its left
+  or right.
   A calendar adds a row on the day clicked, and entries and timeline bars
   are dragged to new dates. In a table, whoever may change the database edits values in
   place (SDK 1.57.0), and columns are resized and moved; the view keeps their
@@ -872,16 +928,24 @@ Every action is a described contract, so the assistant can do what the screens d
 | `discardImport` | write | Deletes the pages an import made and ends it. |
 | `setCell` | write | One property value of a row, checked against its type. |
 | `setCells` | write | Several values of one row at once, all or none; with a timeline `view`, shifts the rows it blocks as its dependencies say. |
+| `editRows` | write | The same values on up to 100 rows at once; every row is checked first. |
+| `archiveRows` | write | Deletes up to 100 rows at once. |
+| `duplicateRows` | write | Copies rows, each right after itself, with values, relations, files and page. |
+| `duplicateDatabase` | write | Copies a database right after it, with or without its views, automations, rows and templates; rows in steps. |
 | `setSubItems` | write | Turns sub-items of a database on or off, nested or flat. |
 | `setDependencies` | write | Turns dependencies of a database on or off, shifting or not. |
 | `row` | read | A row's properties and values, its database, and its sub-items and the rows it blocks when those are on. |
-| `queryView` | read | The rows of a database through a view, filtered, sorted and grouped. |
+| `queryView` | read | The rows of a database through a view, filtered, sorted and grouped, with the person's own filters and sorts when they set some (`personal`). |
+| `setMyView` | write | The filters, groups and sorts of a view for the person only; anyone who may read the database. |
+| `resetMyView` | write | Drops the person's own filters and sorts of a view. |
+| `saveViewForEveryone` | write | Makes the person's own filters and sorts the view's, for everyone; whoever may change the database. |
 | `createView` | write | A view of a database. |
 | `updateView` | write | Changes a view. |
 | `deleteView` | write | Deletes a view; the last one stays. |
 | `setForm` | write | The title, description, questions, audience and whether a form view's form takes answers. |
 | `form` | read | A form to answer; public, people outside the workspace open only forms for anyone with the link. |
 | `submitForm` | write | Answers a form; the answer becomes a row of its database. Public. |
+| `duplicateView` | write | Copies a view right after it under a new name. |
 | `databasePreviews` | read | The databases inside a page with their first rows as text, for inline databases. |
 
 The `pageChanged` and `extract` triggers run as the app.

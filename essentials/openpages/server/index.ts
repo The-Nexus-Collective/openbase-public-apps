@@ -1,6 +1,6 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f, type FileRef } from '@openbase/app-sdk'
-import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, PAGE_FONTS, PAGE_SHOWS, PDF_SIZES, PROPERTY_TYPES, SPACE_ACCESS, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
+import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, FILTER_MATCHES, OPEN_IN, PAGE_FONTS, PAGE_SHOWS, PDF_SIZES, PROPERTY_TYPES, SPACE_ACCESS, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
   assetsOf,
@@ -38,8 +38,9 @@ import { dropReminders, remind, remindersOf, setReminder, syncReminders } from '
 import { exportTree } from './exporting'
 import { pdfFiles, pdfRendered, pdfState, startPdf } from './pdf'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
-import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, continueClearing, continueConversion, continueDropping, type Conversion, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, pressButton, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, type Clearing } from './database'
+import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, continueClearing, continueConversion, continueDropping, type Conversion, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, pressButton, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, type Clearing } from './database'
 import { searchPages } from './search'
+import { continueDuplicating, copyForm, duplicateDatabase, duplicateRows, type Duplicating } from './duplicate'
 import { automate, automationsOf, deleteAutomation, noticeAdded, noticeEdit, runDue, saveAutomation, setAutomation, watchRow, type RowEvent } from './automations'
 import { dropForm, ensureForm, filledForm, formOfView, rowFromResponse, setForm, submitForm } from './forms'
 import { stripComments } from './wiki'
@@ -1207,7 +1208,7 @@ const queryViewAction = defineAction(
   app,
   {
     description:
-      'Reads a database through one of its views (the first when `view` is left out): its properties, its views, and the rows the view\'s filters keep, in its sort order, grouped for a board. `search` narrows by title. Up to 2,000 rows. A chart view adds `chart`: its groups, each with what it measures; a feed view adds `posts`: the start of what the first `posts` rows (30 unless given, up to 300) say, who made each and when; a form view adds `form`.',
+      'Reads a database through one of its views (the first when `view` is left out): its properties, its views, and the rows the view\'s filters keep, in its sort order, grouped for a board. `search` narrows by the title, the unique ID and the text, number and option values. Up to 2,000 rows; a table, list or gallery with a load limit gives that many, or `shown`, and says how many there are (`total`). A chart view adds `chart`: its groups, each with what it measures; a feed view adds `posts`: the start of what the first `posts` rows (30 unless given, up to 300) say, who made each and when; a form view adds `form`.',
     effect: 'read',
     input: {
       database: f.ref('pages', { required: true }),
@@ -1215,11 +1216,48 @@ const queryViewAction = defineAction(
       search: f.string({ maxLength: 200 }),
       timeZone: f.string({ maxLength: 64, description: 'The reader\'s time zone, e.g. Europe/Oslo, for filters by the day a row was made or changed and for a chart by those days; UTC without it.' }),
       posts: f.number({ integer: true, min: 1, max: 300, description: 'How many rows of a feed come with the start of what they say.' }),
+      today: f.string({ maxLength: 10, description: 'The reader\'s today as YYYY-MM-DD, for filters relative to today; from the time zone without it.' }),
+      shown: f.number({ integer: true, min: 0, max: 2000, description: 'How many rows the reader loaded so far, past a view\'s load limit ("Load more").' }),
     },
   },
   async (input, ctx) => {
-    const queried = await queryView(ctx, { database: input.database, view: input.view ?? null, search: input.search ?? null, timeZone: input.timeZone ?? null, posts: input.posts ?? null })
+    const queried = await queryView(ctx, { database: input.database, view: input.view ?? null, search: input.search ?? null, timeZone: input.timeZone ?? null, posts: input.posts ?? null, today: input.today ?? null, mine: true, shown: input.shown ?? null })
     return { ...queried, form: queried.view.type === 'form' && queried.view.id ? await formOfView(ctx, queried.view.id) : null }
+  },
+)
+
+const setMyViewAction = defineAction(
+  app,
+  {
+    description: 'Changes the filters and sorts of a view for the person only, as Notion does until "Save for everyone": `filters`, `match`, `groups` and `sorts` as in createView. Everyone who may read the database may; the view others see stays. queryView then reads the view with them and says `personal`.',
+    effect: 'write',
+    input: { view: f.string({ required: true, maxLength: 64 }), filters: f.json(), sorts: f.json(), match: f.enum(FILTER_MATCHES), groups: f.json() },
+  },
+  async (input, ctx) => setMyView(ctx, { view: input.view, filters: input.filters, sorts: input.sorts, match: input.match ?? null, groups: input.groups }),
+)
+
+const resetMyViewAction = defineAction(
+  app,
+  {
+    description: 'Drops the filters and sorts the person set on a view for themselves, so they see the view as everyone does.',
+    effect: 'write',
+    input: { view: f.string({ required: true, maxLength: 64 }) },
+  },
+  async (input, ctx) => resetMyView(ctx, { view: input.view }),
+)
+
+const saveViewForEveryoneAction = defineAction(
+  app,
+  {
+    description: 'Saves the filters and sorts the person set on a view for themselves as the view\'s own, for everyone, and drops their own. Only someone who may change the database does.',
+    effect: 'write',
+    input: { view: f.string({ required: true, maxLength: 64 }) },
+  },
+  async (input, ctx) => {
+    const saved = await saveViewForEveryone(ctx, { view: input.view })
+    const view = await ctx.db.collection('views').get(input.view)
+    if (view) await republishSoon(ctx, view.database)
+    return saved
   },
 )
 
@@ -1249,6 +1287,97 @@ const setCellsAction = defineAction(
     await noticeEdit(ctx, watched)
     await republishRow(ctx, input.row)
     return written
+  },
+)
+
+const ROWS_AT_ONCE = 100
+
+const rowIds = (raw: unknown): string[] => {
+  const ids = Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && !!x))] : []
+  if (!ids.length || ids.length > ROWS_AT_ONCE) throw invalid(`Name 1 to ${ROWS_AT_ONCE} rows`, ['rows'])
+  return ids
+}
+
+async function changeableRows(ctx: Ctx, ids: string[]): Promise<PageState[]> {
+  const rows: PageState[] = []
+  for (const id of ids) {
+    const row = await pageById(ctx, id)
+    if (!row || row.kind !== 'row' || !row.parent) throw notFound('Row')
+    if (row.status !== 'active') throw refused('page_archived', 'A row is deleted')
+    await requireChange(ctx, row)
+    requireUnlocked(row)
+    const db = await pageById(ctx, row.parent)
+    if (db) requireUnlocked(db)
+    rows.push(row)
+  }
+  return rows
+}
+
+const editRowsAction = defineAction(
+  app,
+  {
+    description: 'Sets the same property values on several rows at once, as Notion\'s "Edit property" for selected rows: `rows` up to 100 row ids, `values` as in setCells. Every row is checked first; only someone who may change all of them does, not while one or its database is locked.',
+    effect: 'write',
+    input: { rows: f.json<string[]>({ required: true }), values: f.json({ required: true }) },
+  },
+  async (input, ctx) => {
+    const values = input.values
+    if (!values || typeof values !== 'object' || Array.isArray(values) || Object.keys(values).length > 20) throw invalid('Values map up to 20 property ids to values')
+    const rows = await changeableRows(ctx, rowIds(input.rows))
+    for (const row of rows) {
+      const watched = await watchRow(ctx, row.id)
+      await setCells(ctx, { row: row.id, values: values as Record<string, unknown> })
+      await noticeEdit(ctx, watched)
+    }
+    for (const db of new Set(rows.map((r) => r.parent!))) await republishSoon(ctx, db)
+    return { edited: rows.length }
+  },
+)
+
+const archiveRowsAction = defineAction(
+  app,
+  {
+    description: 'Deletes several rows of databases at once, as Notion\'s delete for selected rows: `rows` up to 100 row ids. Every row is checked first; they go to the trash like a deleted page.',
+    effect: 'write',
+    input: { rows: f.json<string[]>({ required: true }) },
+  },
+  async (input, ctx) => {
+    const rows = await changeableRows(ctx, rowIds(input.rows))
+    for (const row of rows) await archivePage(ctx, row)
+    return { deleted: rows.length }
+  },
+)
+
+const duplicateRowsAction = defineAction(
+  app,
+  {
+    description: 'Copies rows of a database, each right after itself, as Notion\'s Duplicate: the same title, values, relations, files and what the row page says; a template row stays a template. `rows` up to 50 row ids. Only someone who may add rows to the database does.',
+    effect: 'write',
+    input: { rows: f.json<string[]>({ required: true }) },
+  },
+  async (input, ctx) => {
+    const made = await duplicateRows(ctx, { rows: Array.isArray(input.rows) ? input.rows.filter((x): x is string => typeof x === 'string') : [] })
+    for (const id of made.ids) {
+      const row = await pageById(ctx, id)
+      if (row?.parent) await noticeAdded(ctx, row.parent, row.id)
+    }
+    return made
+  },
+)
+
+const duplicateDatabaseAction = defineAction(
+  app,
+  {
+    description: 'Copies a database right after it under `title`, as Notion\'s Duplicate: its properties and what its page says always; `views` its views (else one table), `automations` its automations, `rows` its rows with their values, relations, files and pages, `templates` its template rows, each unless false. Relations between its own rows link the copies. Many rows are copied in steps after the answer (`copying`). The person needs to be allowed to change the place.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }), rows: f.boolean(), views: f.boolean(), automations: f.boolean(), templates: f.boolean() },
+  },
+  async (input, ctx) => {
+    const title = str(input.title, 300)
+    if (!title) throw invalid('The copy needs a title', ['title'])
+    const made = await duplicateDatabase(ctx, { id: input.id, title, rows: input.rows !== false, views: input.views !== false, automations: input.automations !== false, templates: input.templates !== false })
+    await quietly(() => autoFollow(ctx, made.id, ctx.user.id))
+    return made
   },
 )
 
@@ -1343,8 +1472,10 @@ const databasePreviewsAction = defineAction(
 const viewInput = {
   name: f.string({ maxLength: 100 }),
   type: f.enum(VIEW_TYPES),
-  filters: f.json(),
+  filters: f.json({ description: '[{ property, op, value }]; op is, isNot, contains, notContains, startsWith, endsWith, empty, filled, gt, gte, lt, lte, before, after, between [from, to], within (past:7:day, next:1:month, this:week…), has, hasNot or group. "@me" is the reader; "@today", "@weekAgo"… are days from today.' }),
   sorts: f.json(),
+  match: f.enum(FILTER_MATCHES),
+  groups: f.json(),
   groupBy: f.string({ maxLength: 20 }),
   shown: f.json(),
   layout: f.json(),
@@ -1354,13 +1485,15 @@ const viewInput = {
   chart: f.json(),
   subGroupBy: f.string({ maxLength: 20 }),
   display: f.json(),
+  openIn: f.enum(OPEN_IN),
+  limit: f.number({ integer: true, min: 0, max: 100, description: 'How many rows a table, list or gallery loads at first: 10, 25, 50 or 100; 0 for all.' }),
 }
 
 const createViewAction = defineAction(
   app,
   {
     description:
-      'Adds a view to a database: `type` table, board, list, gallery, calendar, timeline, chart, form or feed, `filters` as [{ property, op, value }] (op is, isNot, contains, empty, filled, gt, gte, lt, lte, before, after, has, or group with todo, progress or done for a status; property "title" filters the title), `sorts` as [{ property, direction }], `groupBy` the property a board, table, list, gallery or timeline groups by (a select, status, checkbox or people property), `subGroupBy` a second such property that groups each group again (not on a board), `shown` the properties shown in order, `dateBy` the date property a calendar or timeline places rows by (the first date property when left out), `endBy` a second date property a timeline ends rows by (else the end of the date range), `coverBy` `page` to show each row\'s cover on a gallery card or `none`, `chart` { kind (column, bar, line, donut), groupBy, step (day, week, month, year), measure (count, sum, average, min, max), of, order (property, asc, desc), labels, legend, hideEmpty }, `display` how the view shows its rows: { collapsed, hidden (group ids, `group/sub` for a sub-group), hideEmpty, calculations { property id or title: countAll, countValues, countUnique, countEmpty, countNotEmpty, percentEmpty, percentNotEmpty, sum, average, median, min, max, range (numbers), earliest, latest, dateRange (dates), checked, unchecked, percentChecked, percentUnchecked (checkboxes), or none }, wrap, frozen (0 to 5 columns), cardSize small, medium or large, cardPreview cover, content or none, fitImage, zoom hours, day, week, biweek, month, quarter or year, showTable, weekends, calendarView month or week }; on a change only the given keys change and calculations merge. Calculations are computed over every row of the view, not only the loaded ones. A form view gets a form; setForm changes it. Only someone who may change the database does.',
+      'Adds a view to a database: `type` table, board, list, gallery, calendar, timeline, chart, form or feed; `filters` (see the field), `match` and/or with `groups` [{ match, filters }], `sorts` (up to 5); `groupBy` and `subGroupBy` (select, status, checkbox or people; no sub-groups on a board); `shown` properties in order; `dateBy`, `endBy` for a calendar or timeline; `coverBy` page or none; `openIn` side, center or page; `limit` the load limit; `chart` { kind, groupBy, step, measure, of, order, labels, legend, hideEmpty }; `display` { collapsed, hidden, hideEmpty, calculations { property or title: a Notion calculation or none }, wrap, frozen 0-5, cardSize, cardPreview, fitImage, zoom, showTable, weekends, calendarView }, where a change merges the given keys. Calculations cover every row of the view. A form view gets a form (setForm). Only someone who may change the database does.',
     effect: 'write',
     input: { database: f.ref('pages', { required: true }), ...viewInput, name: f.string({ required: true, maxLength: 100 }), type: f.enum(VIEW_TYPES, { required: true }) },
   },
@@ -1386,6 +1519,24 @@ const updateViewAction = defineAction(
     else if (view?.type === 'form') await dropForm(ctx, changed.id)
     if (view) await republishSoon(ctx, view.database)
     return changed
+  },
+)
+
+const duplicateViewAction = defineAction(
+  app,
+  {
+    description: 'Copies a view of a database right after it under `name`: its type, filters, sorts, grouping, shown properties, columns, chart and the rest, and a form view\'s form (for people who may read the database when it was for anyone). Only someone who may change the database does.',
+    effect: 'write',
+    input: { view: f.string({ required: true, maxLength: 64 }), name: f.string({ required: true, maxLength: 100 }) },
+  },
+  async (input, ctx) => {
+    const name = str(input.name, 100)
+    if (!name) throw invalid('The view needs a name', ['name'])
+    const made = await duplicateView(ctx, { view: input.view, name })
+    const view = await ctx.db.collection('views').get(made.id)
+    if (view) await copyForm(ctx, input.view, { id: view.id, database: view.database })
+    if (view) await republishSoon(ctx, view.database)
+    return made
   },
 )
 
@@ -1855,14 +2006,15 @@ const expireVerificationTrigger = defineTrigger(
 
 const continueWork = defineTrigger(
   app,
-  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring the pages and rows below a page, emptying a deleted property or option, moving values into a new type, deleting the files of a deleted property' },
+  { on: { timer: true }, as: 'actor', description: 'Goes on with work too large for one action, in steps, as the person who started it: deleting or restoring the pages and rows below a page, emptying a deleted property or option, moving values into a new type, deleting the files of a deleted property, copying the rows of a duplicated database' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping } | null
+    const data = event.data as { cascade?: Cascade; clearing?: Clearing; converting?: Conversion; dropping?: Dropping; duplicating?: Duplicating } | null
     if (data?.cascade) await cascade(ctx, data.cascade)
     else if (data?.clearing) await continueClearing(ctx, data.clearing)
     else if (data?.converting) await continueConversion(ctx, data.converting)
     else if (data?.dropping) await continueDropping(ctx, data.dropping)
+    else if (data?.duplicating) await continueDuplicating(ctx, data.duplicating)
   },
 )
 
@@ -1946,6 +2098,9 @@ export default createWorker(app, {
     fillWithAi: fillWithAiAction,
     row: rowAction,
     queryView: queryViewAction,
+    setMyView: setMyViewAction,
+    resetMyView: resetMyViewAction,
+    saveViewForEveryone: saveViewForEveryoneAction,
     relationChoices: relationChoicesAction,
     databasePreviews: databasePreviewsAction,
     automations: automationsAction,
@@ -1966,6 +2121,10 @@ export default createWorker(app, {
     resumeImport: resumeImportAction,
     discardImport: discardImportAction,
     setCells: setCellsAction,
+    editRows: editRowsAction,
+    archiveRows: archiveRowsAction,
+    duplicateRows: duplicateRowsAction,
+    duplicateDatabase: duplicateDatabaseAction,
     setSubItems: setSubItemsAction,
     setDependencies: setDependenciesAction,
     createView: createViewAction,
@@ -1974,6 +2133,7 @@ export default createWorker(app, {
     setForm: setFormAction,
     form: formAction,
     submitForm: submitFormAction,
+    duplicateView: duplicateViewAction,
     publishPage: publishPageAction,
     unpublishPage: unpublishPageAction,
     publication: publicationAction,

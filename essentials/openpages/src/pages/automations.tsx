@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Card, Dialog, EmptyState, Filter, FilterBar, List, ListItem, Menu, PeopleField, Properties, Property, Select, Stack, Switch, Text, TextField, useShellContext, type FilterProps, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Banner, Button, Card, Dialog, EmptyState, FilterBar, List, ListItem, Menu, PeopleField, Properties, Property, Select, Stack, Switch, Text, TextField, useShellContext, type MenuEntry } from '@openbase/app-sdk/ui'
 import app, { type AutomationStep, type AutomationTrigger, type AutomationValue, type DatabaseProperty, type ViewFilter } from '../../openbase.app'
 import type { AutomationsResult, TreeResult } from '../../server/index'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
-import { BARE, bareFilter, filterKind, filterOptions, filterValue, operatorsOf, optionsOf, RelationFilter, RelationProperty, savedOperator, viewFilters, type Op } from './database-view'
+import { optionsOf, RelationProperty } from './database-view'
+import { FilterChip } from './database-filters'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 type Mode = AutomationValue['mode']
@@ -116,32 +117,7 @@ function Values({ properties, values, scheduled, onChange }: { properties: Datab
 }
 
 function Conditions({ properties, filters, onChange }: { properties: DatabaseProperty[]; filters: ViewFilter[]; onChange: (filters: ViewFilter[]) => void }) {
-  const t = useStrings()
-  const [chosen, setChosen] = useState<Record<string, Op>>({})
-  return (
-    <FilterBar onClear={() => onChange([])}>
-      {properties.map((p) => {
-        const operators = operatorsOf(p, t)
-        const operator = operators ? (savedOperator(p, filters) ?? chosen[p.id] ?? (operators[0]!.value as Op)) : undefined
-        const pick = (op: string) => {
-          setChosen((c) => ({ ...c, [p.id]: op as Op }))
-          const rest = filters.filter((f) => f.property !== p.id)
-          onChange(BARE.includes(op as Op) ? [...rest, bareFilter(p.id, op as Op)] : rest)
-        }
-        const props: FilterProps = {
-          id: p.id,
-          label: p.name,
-          kind: filterKind(p),
-          multiple: p.type === 'select' || (p.type === 'status' && operator === 'is'),
-          options: filterOptions(p, operator, t),
-          value: filterValue(p, filters),
-          ...(operators ? { operators, operator, onOperatorChange: pick } : {}),
-          onChange: (value) => onChange(viewFilters(properties, filters, p.id, value, operator)),
-        }
-        return p.type === 'relation' && p.relation ? <RelationFilter key={p.id} relation={p.relation} {...props} /> : <Filter key={p.id} {...props} />
-      })}
-    </FilterBar>
-  )
+  return <FilterBar onClear={() => onChange([])}>{properties.map((p) => <FilterChip key={p.id} p={p} properties={properties} filters={filters} onChange={onChange} />)}</FilterBar>
 }
 
 function TriggerValue({ p, value, onChange }: { p: DatabaseProperty; value: string; onChange: (v: string) => void }) {

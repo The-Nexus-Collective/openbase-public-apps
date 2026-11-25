@@ -22,6 +22,7 @@ export const CHART_MEASURES = ['count', 'sum', 'average', 'min', 'max'] as const
 export const CHART_STEPS = ['day', 'week', 'month', 'year'] as const
 export const CHART_ORDERS = ['property', 'asc', 'desc'] as const
 export const FORM_AUDIENCES = ['database', 'workspace', 'anyone'] as const
+export const OPEN_IN = ['side', 'center', 'page'] as const
 export const SLOTS = { text: 12, number: 12, date: 8, select: 12, multi: 8, checkbox: 10, url: 6, person: 4, relation: 4 } as const
 export const SPACE_ACCESS = ['none', 'view', 'comment', 'edit', 'full'] as const
 
@@ -42,10 +43,14 @@ export const DEPENDENCY_SHIFTS = ['overlap', 'none'] as const
 export type SubItems = { on: boolean; property: string; display: (typeof SUB_ITEM_DISPLAYS)[number] }
 export type Dependencies = { on: boolean; property: string; shift: (typeof DEPENDENCY_SHIFTS)[number] }
 export type DatabaseSchema = { properties: DatabaseProperty[]; clearing?: string[]; defaultTemplate?: string | null; converting?: Converting[]; reserved?: Reserved[]; subItems?: SubItems; dependencies?: Dependencies }
-export type FilterOp = 'is' | 'contains' | 'empty' | 'filled' | 'gt' | 'gte' | 'lt' | 'lte' | 'before' | 'after' | 'has' | 'isNot' | 'group'
+export const FILTER_OPS = ['is', 'contains', 'empty', 'filled', 'gt', 'gte', 'lt', 'lte', 'before', 'after', 'has', 'isNot', 'group', 'notContains', 'startsWith', 'endsWith', 'hasNot', 'between', 'within'] as const
+export type FilterOp = (typeof FILTER_OPS)[number]
+export const FILTER_MATCHES = ['and', 'or'] as const
+export type FilterMatch = (typeof FILTER_MATCHES)[number]
 export type ViewFilter = { property: string; op: FilterOp; value?: string | number | boolean | string[] | null }
+export type FilterGroup = { match: FilterMatch; filters: ViewFilter[] }
 export type ViewSort = { property: string; direction: 'asc' | 'desc' }
-export type ViewQuery = { filters: ViewFilter[]; sorts: ViewSort[] }
+export type ViewQuery = { filters: ViewFilter[]; sorts: ViewSort[]; match?: FilterMatch; groups?: FilterGroup[] }
 export type ViewLayout = { order: string[]; sizes: Record<string, number> }
 export const CALCULATIONS = ['countAll', 'countValues', 'countUnique', 'countEmpty', 'countNotEmpty', 'percentEmpty', 'percentNotEmpty', 'sum', 'average', 'median', 'min', 'max', 'range', 'earliest', 'latest', 'dateRange', 'checked', 'unchecked', 'percentChecked', 'percentUnchecked'] as const
 export type Calculation = (typeof CALCULATIONS)[number]
@@ -537,6 +542,8 @@ export const views = defineCollection({
     subGroupBy: f.string({ maxLength: 20, label: 'Sub-group by', description: 'The property the groups of a view are grouped by again.' }),
     display: f.json<ViewDisplay>({ label: 'Display', description: 'How the view shows its rows: collapsed and hidden groups, calculations per property, wrapped cells, frozen columns, card size and preview, timeline zoom and table, calendar weekends and week or month.' }),
     chart: f.json<ChartSpec>({ label: 'Chart', description: 'What a chart draws: its kind, the property it groups rows by, what it measures and how it shows the groups.' }),
+    limit: f.number({ integer: true, min: 10, max: 100, label: 'Load limit', description: 'How many rows a table, list or gallery shows before "Load more": 10, 25, 50 or 100; every row when not set.' }),
+    openIn: f.enum(OPEN_IN, { label: 'Open pages in', description: 'How a row opens from the view: beside it (side, when not set), in the middle (center) or as a full page.' }),
   },
 })
 
@@ -570,6 +577,36 @@ export const responses = defineCollection({
     person: f.person({ required: true, label: 'Answered by' }),
     title: f.string({ maxLength: 300, label: 'Title' }),
     answers: f.json<Record<string, unknown>>({ label: 'Answers', description: 'The values given, by property id.' }),
+  },
+})
+
+/** Which row of a database each row of its copy was made from, while the copy is being made; dropped once the copy's links between its own rows are set. */
+export const rowCopies = defineCollection({
+  label: 'Rows being copied',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'], inherit: ['database'] },
+  unique: [['database', 'from']],
+  fields: {
+    database: f.ref('pages', { required: true, label: 'Copy', description: 'The database made as a copy.' }),
+    from: f.string({ required: true, maxLength: 64, label: 'Row copied' }),
+    to: f.string({ required: true, maxLength: 64, label: 'Its copy' }),
+    linked: f.boolean({ label: 'Linked', description: 'True once the copy links to the copies of the rows its row linked to.' }),
+  },
+})
+
+/** The filters and sorts a person set on a view for themselves, until they reset them or save them for everyone; only that person sees them. */
+export const viewPrefs = defineCollection({
+  label: 'My view filters',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner'], write: ['owner'] },
+  unique: [['view', 'person']],
+  fields: {
+    view: f.string({ required: true, maxLength: 64, label: 'View' }),
+    database: f.string({ required: true, maxLength: 64, label: 'Database' }),
+    person: f.person({ required: true, label: 'Person' }),
+    query: f.json<ViewQuery>({ label: 'Filters and sorts', description: 'What the view keeps and in which order for this person, read and written as a whole.' }),
   },
 })
 
@@ -755,7 +792,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, reactions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, forms, responses, automations, imports, importItems, published, publications, webHolds, settings, pageViews, aiCalls, pdfExports },
+  collections: { pages, revisions, links, attachments, assets, comments, reactions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, settings, pageViews, aiCalls, pdfExports },
   services: ['ai', 'web'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],

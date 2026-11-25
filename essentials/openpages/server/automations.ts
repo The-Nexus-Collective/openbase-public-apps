@@ -352,7 +352,7 @@ export async function automate(ctx: Ctx, event: RowEvent, key: string): Promise<
   const ran: string[] = []
   for (const a of list) {
     const zone = a.zone ?? 'UTC'
-    if (!a.rule || !reachedValue(a.rule.trigger, schema, row, zone) || !rowMatches(schema, a.rule.conditions ?? [], row, zone)) continue
+    if (!a.rule || !reachedValue(a.rule.trigger, schema, row, zone) || !rowMatches(schema, a.rule.conditions ?? [], row, zone, ctx.user.id)) continue
     try {
       await runOnRow(ctx, a, row, [...event.chain, a.id], key)
       await mark(ctx, a, null)

@@ -431,13 +431,13 @@ describe('the page screen with the editor', () => {
 
   it('shows each database the editor placed live, with its views, a full page link and read-only for who may not change it', async () => {
     const queried: { database: string; view?: string }[] = []
-    const viewOf = (id: string, name: string, type: string) => ({ id, name, type, position: 0, filters: [], sorts: [], groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' })
+    const viewOf = (id: string, name: string, type: string) => ({ id, name, type, position: 0, filters: [], sorts: [], match: 'and', groups: [], personal: false, groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page', openIn: 'side', limit: null, subGroupBy: null, display: {} })
     const views = [viewOf('v1', 'All rows', 'table'), viewOf('v2', 'By status', 'board')]
     let writable = true
     h.handlers.queryView = async (input: { database: string; view?: string }) => {
       queried.push(input)
       const view = views.find((v) => v.id === input.view) ?? views[0]!
-      return { database: { id: input.database, title: 'Tasks', writable }, properties: [], views, view, rows: [{ id: 'r1', title: 'Write', icon: null, values: {} }], groups: null, linked: {}, covers: {}, truncated: false, subItems: null, dependencies: null }
+      return { database: { id: input.database, title: 'Tasks', writable }, properties: [], views, view, rows: [{ id: 'r1', title: 'Write', icon: null, values: {} }], groups: null, linked: {}, covers: {}, truncated: false, total: 1, subItems: null, dependencies: null }
     }
     h.handlers.rowTemplates = async () => ({ templates: [], defaultTemplate: null })
     const { el, unmount } = await mount('A')
