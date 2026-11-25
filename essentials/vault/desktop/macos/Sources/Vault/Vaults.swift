@@ -252,11 +252,13 @@ struct ItemDetail: View {
             ForEach(item.sections, id: \.index) { section in
                 Section(section.title) {
                     ForEach(section.fields, id: \.index) { field in
+                        let label = field.brand.map { "\(field.label) · \($0)" } ?? field.label
+                        let shown = field.value.map { fieldDisplay(kind: field.kind, value: $0) }
                         if field.concealed {
-                            SecretRow(label: field.label, value: field.value, field: .concealed(section: section.index, field: field.index), item: item)
+                            SecretRow(label: label, value: shown, field: .concealed(section: section.index, field: field.index), item: item)
                         } else {
-                            DetailRow(label: field.label, copy: { model.copied(field.value ?? "") }) {
-                                Text(field.value ?? "")
+                            DetailRow(label: label, copy: { model.copied(field.value ?? "") }) {
+                                Text(shown ?? "")
                             }
                         }
                     }

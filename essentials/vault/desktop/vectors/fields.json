@@ -1,0 +1,269 @@
+{
+  "format": "vault-field-vectors-v1",
+  "cases": [
+    {
+      "kind": "cardNumber",
+      "value": "4242424242424242",
+      "display": "4242 4242 4242 4242",
+      "stored": "4242424242424242",
+      "warning": null,
+      "brand": "Visa"
+    },
+    {
+      "kind": "cardNumber",
+      "value": "4242 4242 4242 4241",
+      "display": "4242 4242 4242 4241",
+      "stored": "4242424242424241",
+      "warning": "cardCheck",
+      "brand": "Visa"
+    },
+    {
+      "kind": "cardNumber",
+      "value": "378282246310005",
+      "display": "3782 822463 10005",
+      "stored": "378282246310005",
+      "warning": null,
+      "brand": "American Express"
+    },
+    {
+      "kind": "cardNumber",
+      "value": "5555555555554444",
+      "display": "5555 5555 5555 4444",
+      "stored": "5555555555554444",
+      "warning": null,
+      "brand": "Mastercard"
+    },
+    {
+      "kind": "cardNumber",
+      "value": "2223003122003222",
+      "display": "2223 0031 2200 3222",
+      "stored": "2223003122003222",
+      "warning": null,
+      "brand": "Mastercard"
+    },
+    {
+      "kind": "cardNumber",
+      "value": "6011111111111117",
+      "display": "6011 1111 1111 1117",
+      "stored": "6011111111111117",
+      "warning": null,
+      "brand": "Discover"
+    },
+    {
+      "kind": "cardNumber",
+      "value": "3056930009020004",
+      "display": "3056 9300 0902 0004",
+      "stored": "3056930009020004",
+      "warning": null,
+      "brand": "Diners Club"
+    },
+    {
+      "kind": "cardNumber",
+      "value": "36227206271667",
+      "display": "3622 720627 1667",
+      "stored": "36227206271667",
+      "warning": null,
+      "brand": "Diners Club"
+    },
+    {
+      "kind": "cardNumber",
+      "value": "3566002020360505",
+      "display": "3566 0020 2036 0505",
+      "stored": "3566002020360505",
+      "warning": null,
+      "brand": "JCB"
+    },
+    {
+      "kind": "cardNumber",
+      "value": "6200000000000005",
+      "display": "6200 0000 0000 0005",
+      "stored": "6200000000000005",
+      "warning": null,
+      "brand": "UnionPay"
+    },
+    {
+      "kind": "cardNumber",
+      "value": "6759649826438453",
+      "display": "6759 6498 2643 8453",
+      "stored": "6759649826438453",
+      "warning": null,
+      "brand": "Maestro"
+    },
+    {
+      "kind": "cardNumber",
+      "value": "4111-1111-1111-1111",
+      "display": "4111 1111 1111 1111",
+      "stored": "4111-1111-1111-1111",
+      "warning": null,
+      "brand": "Visa"
+    },
+    {
+      "kind": "cardNumber",
+      "value": " 4111 1111\t1111 1111 ",
+      "display": "4111 1111 1111 1111",
+      "stored": "4111111111111111",
+      "warning": null,
+      "brand": "Visa"
+    },
+    {
+      "kind": "cardNumber",
+      "value": "4242 abcd",
+      "display": "4242 abcd",
+      "stored": "4242abcd",
+      "warning": "cardDigits",
+      "brand": null
+    },
+    {
+      "kind": "cardNumber",
+      "value": "1234",
+      "display": "1234",
+      "stored": "1234",
+      "warning": "cardCheck",
+      "brand": null
+    },
+    {
+      "kind": "cardNumber",
+      "value": "9999999999999995",
+      "display": "9999 9999 9999 9995",
+      "stored": "9999999999999995",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "cardNumber",
+      "value": "",
+      "display": "",
+      "stored": "",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "cvv",
+      "value": "123",
+      "display": "123",
+      "stored": "123",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "cvv",
+      "value": "1234",
+      "display": "1234",
+      "stored": "1234",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "cvv",
+      "value": "12",
+      "display": "12",
+      "stored": "12",
+      "warning": "cvv",
+      "brand": null
+    },
+    {
+      "kind": "cvv",
+      "value": "12a",
+      "display": "12a",
+      "stored": "12a",
+      "warning": "cvv",
+      "brand": null
+    },
+    {
+      "kind": "pin",
+      "value": "0000",
+      "display": "0000",
+      "stored": "0000",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "pin",
+      "value": "12-34",
+      "display": "12-34",
+      "stored": "12-34",
+      "warning": "pin",
+      "brand": null
+    },
+    {
+      "kind": "expiry",
+      "value": "08/2028",
+      "display": "08/28",
+      "stored": "08/2028",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "expiry",
+      "value": "8/28",
+      "display": "8/28",
+      "stored": "08/2028",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "expiry",
+      "value": "0828",
+      "display": "0828",
+      "stored": "08/2028",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "expiry",
+      "value": "08 / 28",
+      "display": "08 / 28",
+      "stored": "08/2028",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "expiry",
+      "value": "12-2027",
+      "display": "12-2027",
+      "stored": "12/2027",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "expiry",
+      "value": "13/28",
+      "display": "13/28",
+      "stored": "13/28",
+      "warning": "expiry",
+      "brand": null
+    },
+    {
+      "kind": "expiry",
+      "value": "soon",
+      "display": "soon",
+      "stored": "soon",
+      "warning": "expiry",
+      "brand": null
+    },
+    {
+      "kind": "expiry",
+      "value": "",
+      "display": "",
+      "stored": "",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "menu",
+      "value": "visa",
+      "display": "visa",
+      "stored": "visa",
+      "warning": null,
+      "brand": null
+    },
+    {
+      "kind": "",
+      "value": "  as typed ",
+      "display": "  as typed ",
+      "stored": "  as typed ",
+      "warning": null,
+      "brand": null
+    }
+  ]
+}

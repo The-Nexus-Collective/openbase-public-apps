@@ -493,8 +493,8 @@ fn a_draft_adds_moves_renames_and_removes_fields_and_sections() {
     start.sections = vec![SectionDraft {
         title: "Card".into(),
         fields: vec![
-            FieldDraft { label: "PIN".into(), value: "1234".into(), concealed: true, origin: None },
-            FieldDraft { label: "Bank".into(), value: "Example".into(), concealed: false, origin: None },
+            FieldDraft { label: "PIN".into(), value: "1234".into(), concealed: true, origin: None, kind: String::new(), id: String::new() },
+            FieldDraft { label: "Bank".into(), value: "Example".into(), concealed: false, origin: None, kind: String::new(), id: String::new() },
         ],
         origin: None,
     }];
@@ -506,13 +506,34 @@ fn a_draft_adds_moves_renames_and_removes_fields_and_sections() {
     edited.sections[0].fields.swap(0, 1);
     edited.sections[0].fields[1].label = " Card PIN ".into();
     edited.sections[0].fields[0].concealed = true;
-    edited.sections[0].fields.push(FieldDraft { label: "Expiry".into(), value: "12/29".into(), concealed: false, origin: None });
-    edited.sections[0].fields.push(FieldDraft { label: " ".into(), value: String::new(), concealed: false, origin: None });
+    edited.sections[0].fields.push(FieldDraft {
+        label: "Expiry".into(),
+        value: "12/29".into(),
+        concealed: false,
+        origin: None,
+        kind: String::new(),
+        id: String::new(),
+    });
+    edited.sections[0].fields.push(FieldDraft {
+        label: " ".into(),
+        value: String::new(),
+        concealed: false,
+        origin: None,
+        kind: String::new(),
+        id: String::new(),
+    });
     edited.sections.insert(
         0,
         SectionDraft {
             title: " Server ".into(),
-            fields: vec![FieldDraft { label: "Host".into(), value: "db.example".into(), concealed: false, origin: None }],
+            fields: vec![FieldDraft {
+                label: "Host".into(),
+                value: "db.example".into(),
+                concealed: false,
+                origin: None,
+                kind: String::new(),
+                id: String::new(),
+            }],
             origin: None,
         },
     );

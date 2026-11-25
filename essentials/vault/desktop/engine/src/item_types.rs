@@ -2,10 +2,12 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use serde::Deserialize;
+use serde_json::{Map, Value};
 
-use crate::bridge::{CategoryRow, ItemTypeView};
+use crate::bridge::{CategoryRow, ItemTypeView, TemplateFieldView};
 use crate::core::blank;
-use crate::item::{Contents, Kind};
+use crate::field_kinds::{card_brand, card_digits};
+use crate::item::{Contents, Field, Kind, Section};
 
 pub(crate) const LOGIN: &str = "Login";
 pub(crate) const SECURE_NOTE: &str = "Secure Note";
@@ -15,6 +17,22 @@ struct Icons {
     symbol: String,
 }
 
+#[derive(Deserialize, Clone)]
+pub(crate) struct TemplateField {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub options: Vec<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct TemplateSection {
+    pub title: String,
+    pub fields: Vec<TemplateField>,
+}
+
 #[derive(Deserialize)]
 pub(crate) struct ItemType {
     pub name: String,
@@ -22,12 +40,23 @@ pub(crate) struct ItemType {
     pub kind: String,
     pub symbol: String,
     pub creatable: bool,
+    #[serde(default)]
+    pub primary: String,
+    #[serde(default)]
+    pub sections: Vec<TemplateSection>,
 }
 
 #[derive(Deserialize, Default)]
 struct Table {
     generic: Icons,
+    concealed: Vec<String>,
     types: Vec<ItemType>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Meta {
+    pub kind: String,
+    pub id: String,
 }
 
 static TABLE: LazyLock<Table> = LazyLock::new(|| serde_json::from_str(include_str!("../../../src/item-types.json")).unwrap_or_default());
@@ -76,9 +105,104 @@ pub(crate) fn creatable() -> Vec<ItemTypeView> {
         .collect()
 }
 
+fn template_fields(name: &str) -> impl Iterator<Item = &'static TemplateField> {
+    find(name).into_iter().flat_map(|t| t.sections.iter().flat_map(|s| s.fields.iter()))
+}
+
+pub(crate) fn template_field(item_type: &str, id: &str) -> Option<&'static TemplateField> {
+    (!id.is_empty()).then(|| template_fields(item_type).find(|f| f.id == id)).flatten()
+}
+
+pub(crate) fn has_template(item_type: &str) -> bool {
+    template_fields(item_type).next().is_some()
+}
+
+pub(crate) fn template_field_view(item_type: &str, id: &str) -> Option<TemplateFieldView> {
+    template_field(item_type, id).map(|f| TemplateFieldView { label: f.label.clone(), kind: f.kind.clone(), options: f.options.clone() })
+}
+
+pub(crate) fn conceals(kind: &str) -> bool {
+    TABLE.concealed.iter().any(|k| k == kind)
+}
+
+fn new_field(field: &TemplateField) -> Field {
+    let mut extra = Map::new();
+    if !field.kind.is_empty() {
+        extra.insert("kind".into(), Value::String(field.kind.clone()));
+    }
+    extra.insert("id".into(), Value::String(field.id.clone()));
+    Field { label: field.label.clone(), value: String::new(), concealed: conceals(&field.kind), extra }
+}
+
 pub(crate) fn template(name: &str) -> Option<Contents> {
     let found = find(name).filter(|t| t.creatable)?;
     let kind = if found.kind == "login" { Kind::Login } else { Kind::Note };
     let item_type = if name == LOGIN || name == SECURE_NOTE { String::new() } else { name.to_string() };
-    Some(Contents { kind, item_type, ..blank() })
+    let sections = found
+        .sections
+        .iter()
+        .map(|s| Section { title: s.title.clone(), fields: s.fields.iter().map(new_field).collect(), extra: Map::new() })
+        .collect();
+    Some(Contents { kind, item_type, sections, ..blank() })
+}
+
+fn stored_meta(field: &Field) -> Meta {
+    let text = |key: &str| field.extra.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
+    Meta { kind: text("kind"), id: text("id") }
+}
+
+pub(crate) fn metas(contents: &Contents) -> Vec<Vec<Meta>> {
+    let mut metas: Vec<Vec<Meta>> = contents.sections.iter().map(|s| s.fields.iter().map(stored_meta).collect()).collect();
+    if !has_template(&contents.item_type) {
+        return metas;
+    }
+    let mut taken: Vec<String> = metas.iter().flatten().filter(|m| !m.id.is_empty()).map(|m| m.id.clone()).collect();
+    for (section, row) in contents.sections.iter().zip(metas.iter_mut()) {
+        for (field, meta) in section.fields.iter().zip(row.iter_mut()) {
+            if !meta.id.is_empty() {
+                continue;
+            }
+            let label = field.label.trim().to_lowercase();
+            let Some(found) = template_fields(&contents.item_type).find(|f| !taken.contains(&f.id) && f.label.to_lowercase() == label) else {
+                continue;
+            };
+            taken.push(found.id.clone());
+            if meta.kind.is_empty() {
+                meta.kind.clone_from(&found.kind);
+            }
+            meta.id.clone_from(&found.id);
+        }
+    }
+    metas
+}
+
+fn find_field<'a>(contents: &'a Contents, metas: &[Vec<Meta>], id: &str) -> Option<(usize, usize, &'a Field)> {
+    contents
+        .sections
+        .iter()
+        .zip(metas)
+        .enumerate()
+        .flat_map(|(s, (section, row))| section.fields.iter().zip(row).enumerate().map(move |(f, (field, meta))| (s, f, field, meta)))
+        .find(|(_, _, field, meta)| meta.id == id && !field.value.is_empty())
+        .map(|(s, f, field, _)| (s, f, field))
+}
+
+pub(crate) fn primary(contents: &Contents, metas: &[Vec<Meta>]) -> Option<(usize, usize)> {
+    let id = &find(&contents.item_type)?.primary;
+    if id.is_empty() {
+        return None;
+    }
+    find_field(contents, metas, id).map(|(s, f, _)| (s, f))
+}
+
+pub(crate) fn summary(contents: &Contents) -> Option<String> {
+    if contents.item_type != "Credit Card" {
+        return None;
+    }
+    let metas = metas(contents);
+    let number = find_field(contents, &metas, "ccnum").map_or("", |(_, _, f)| f.value.as_str());
+    let brand = card_brand(number).map(String::from).or_else(|| find_field(contents, &metas, "type").map(|(_, _, f)| f.value.clone()));
+    let last = card_digits(number).filter(|d| d.len() >= 4).map(|d| format!("•••• {}", &d[d.len() - 4..]));
+    let parts: Vec<String> = brand.into_iter().chain(last).collect();
+    (!parts.is_empty()).then(|| parts.join(" "))
 }

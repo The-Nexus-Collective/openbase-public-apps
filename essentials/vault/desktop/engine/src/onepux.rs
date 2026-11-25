@@ -5,6 +5,7 @@ use zeroize::Zeroizing;
 
 use crate::core::blank;
 use crate::item::{Contents, Field, Kind, Link, MAX_ITEM_TEXT, Section};
+use crate::item_types;
 
 pub const MAX_EXPORT_BYTES: usize = 50 * 1024 * 1024;
 const MAX_UNPACKED_BYTES: u64 = 256 * 1024 * 1024;
@@ -258,6 +259,16 @@ fn label_of(value: &Value, first: &str) -> String {
     or(text(value.get(first)), || or(text(value.get("id")), || "Field".into()))
 }
 
+fn known(item_type: &str, id: &str, mut fields: Vec<Field>) -> Vec<Field> {
+    if let (Some(found), Some(first)) = (item_types::template_field(item_type, id), fields.first_mut()) {
+        if !found.kind.is_empty() {
+            first.extra.insert("kind".into(), Value::String(found.kind.clone()));
+        }
+        first.extra.insert("id".into(), Value::String(found.id.clone()));
+    }
+    fields
+}
+
 fn map_item(raw: &Value, skip: &mut Vec<String>) -> Result<Contents, ImportError> {
     let overview = raw.get("overview");
     let details = raw.get("details");
@@ -300,7 +311,8 @@ fn map_item(raw: &Value, skip: &mut Vec<String>) -> Result<Contents, ImportError
     for section in list(get(details, "sections")) {
         let mut fields = Vec::new();
         for f in list(section.get("fields")) {
-            fields.extend(convert(&label_of(f, "title"), f.get("value"), &mut contents.totp, skip)?);
+            let converted = convert(&label_of(f, "title"), f.get("value"), &mut contents.totp, skip)?;
+            fields.extend(known(&contents.item_type, &text(f.get("id")), converted));
         }
         if !fields.is_empty() {
             contents.sections.push(Section { title: or(text(section.get("title")), || "Details".into()), fields, extra: Map::new() });

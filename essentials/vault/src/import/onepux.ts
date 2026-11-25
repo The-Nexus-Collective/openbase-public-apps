@@ -1,5 +1,6 @@
 import { unzipSync } from 'fflate'
 import { EMPTY, MAX_ITEM_TEXT, type Contents, type Field, type ItemSection } from '../item'
+import { templateField } from '../item-types'
 
 export type ParsedItem = { source: string; content: Contents }
 export type Skipped = { title: string; reason: string }
@@ -56,6 +57,12 @@ function convert(label: string, value: Raw, item: { totp: string }, skip: (reaso
   return []
 }
 
+function known(type: string, id: string, fields: Field[]): Field[] {
+  const match = templateField(type, id)
+  if (!match || !fields.length) return fields
+  return [{ ...fields[0]!, ...(match.kind ? { kind: match.kind } : {}), id: match.id }, ...fields.slice(1)]
+}
+
 function mapItem(raw: Raw, skip: (reason: string) => void): Contents {
   const overview: Raw = raw.overview ?? {}, details: Raw = raw.details ?? {}
   const category = text(raw.categoryUuid)
@@ -82,7 +89,7 @@ function mapItem(raw: Raw, skip: (reason: string) => void): Contents {
   if (category === '005' && !content.password) content.password = text(details.password)
   if (loginExtras.length) content.sections.push({ title: 'Login fields', fields: loginExtras })
   for (const section of Array.isArray(details.sections) ? details.sections : []) {
-    const fields = (Array.isArray(section.fields) ? section.fields : []).flatMap((f: Raw) => convert(text(f.title) || text(f.id) || 'Field', f.value, content, skip))
+    const fields = (Array.isArray(section.fields) ? section.fields : []).flatMap((f: Raw) => known(content.type, text(f.id), convert(text(f.title) || text(f.id) || 'Field', f.value, content, skip)))
     if (fields.length) content.sections.push({ title: text(section.title) || 'Details', fields } satisfies ItemSection)
   }
   return content

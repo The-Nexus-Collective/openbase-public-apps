@@ -124,18 +124,20 @@ struct ItemEditor: View {
                                 label: fieldText(s, f, \.label),
                                 value: fieldText(s, f, \.value),
                                 concealed: fieldConcealed(s, f),
+                                kind: hasField(s, f) ? draft.sections[s].fields[f].kind : "",
+                                template: hasField(s, f) ? templateField(itemType: draft.itemType, id: draft.sections[s].fields[f].id) : nil,
                                 first: f == 0,
                                 last: f == draft.sections[s].fields.count - 1,
                                 move: { moveField(s, f, by: $0) },
                                 remove: { removeField(s, f) }
                             )
                         }
-                        addFieldMenu { draft.sections[s].fields.append(FieldDraft(label: "", value: "", concealed: $0, origin: nil)) }
+                        addFieldMenu { draft.sections[s].fields.append(FieldDraft(label: "", value: "", concealed: $0, origin: nil, kind: "", id: "")) }
                     }
                 }
                 Section {
                     addFieldMenu(title: "Add Section with Field") { concealed in
-                        draft.sections.append(SectionDraft(title: "", fields: [FieldDraft(label: "", value: "", concealed: concealed, origin: nil)], origin: nil))
+                        draft.sections.append(SectionDraft(title: "", fields: [FieldDraft(label: "", value: "", concealed: concealed, origin: nil, kind: "", id: "")], origin: nil))
                     }
                 } footer: {
                     Text("Empty fields and sections without fields are left out when you save.").font(.caption).foregroundStyle(.secondary)
@@ -266,6 +268,8 @@ private struct FieldRow: View {
     @Binding var label: String
     @Binding var value: String
     @Binding var concealed: Bool
+    let kind: String
+    let template: TemplateFieldView?
     let first: Bool
     let last: Bool
     let move: (Int) -> Void
@@ -273,15 +277,44 @@ private struct FieldRow: View {
     @State private var shown = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            TextField("Label", text: $label, prompt: Text("Label"))
-                .labelsHidden()
-                .frame(width: 140)
+        VStack(alignment: .leading, spacing: 4) {
+            if let template {
+                LabeledContent(template.label) {
+                    HStack(spacing: 6) {
+                        input(prompt: kind == "expiry" ? "MM/YY" : template.label)
+                        if !template.options.isEmpty {
+                            Menu {
+                                ForEach(template.options, id: \.self) { option in
+                                    Button(option) { value = option }
+                                }
+                            } label: {
+                                Label("Choose \(template.label)", systemImage: "chevron.up.chevron.down").labelStyle(.iconOnly)
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                        }
+                    }
+                }
+            } else {
+                custom
+            }
+            if let warning = fieldWarning(kind: kind, value: value) {
+                Label(warning, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func input(prompt: String) -> some View {
+        HStack(spacing: 6) {
             Group {
                 if concealed && !shown {
-                    SecureField("Value", text: $value, prompt: Text("Value"))
+                    SecureField("Value", text: $value, prompt: Text(prompt))
                 } else {
-                    TextField("Value", text: $value, prompt: Text("Value"))
+                    TextField("Value", text: $value, prompt: Text(prompt))
                         .font(concealed ? .body.monospaced() : .body)
                 }
             }
@@ -289,6 +322,15 @@ private struct FieldRow: View {
             if concealed {
                 IconButton(symbol: shown ? "eye.slash" : "eye", label: shown ? "Hide value" : "Show value") { shown.toggle() }
             }
+        }
+    }
+
+    private var custom: some View {
+        HStack(spacing: 8) {
+            TextField("Label", text: $label, prompt: Text("Label"))
+                .labelsHidden()
+                .frame(width: 140)
+            input(prompt: "Value")
             Menu {
                 Toggle("Hidden", isOn: $concealed)
                 Divider()

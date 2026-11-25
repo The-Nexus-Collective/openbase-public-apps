@@ -75,3 +75,12 @@ The password strength table both clients must agree on. TS checks `passwordStren
 - Otherwise the score comes from an estimate in bits. The password is first cut to its shortest repeating unit. Each run of 3 or more characters that repeat or step by one code point (`aaa`, `abc`, `321`) costs `log2(pool) + log2(run length)`. Each common word from the shared list (compared case-insensitively, with `0 1 ! 3 4 @ 5 $ 7` read as `o i i e a a s s t`) costs 10. The longer match wins, and a run wins a tie. Every other character adds `log2(pool)`, but no more than twice the number of distinct characters count. `pool` adds 26, 26, 10 and 33 for lowercase, uppercase, digits and anything else.
 - Under 60 bits is `Weak` (1), under 100 `Fair` (2), otherwise `Strong` (3).
 - Vault for Mac's Watchtower calls a login password weak when its score is below 2. The web's master password meter keeps its own 14-character minimum (`masterStrength`).
+
+## `fields.json`
+
+```
+{ "format": "vault-field-vectors-v1",
+  "cases": [{ kind, value, display, stored, warning, brand }] }
+```
+
+How a typed field (`cardNumber`, `cvv`, `pin`, `expiry`, `menu`, none) shows, stores and warns. Written by hand; `tests/unit/field-kinds.test.ts` and the engine's `field_kinds_tests.rs` both check every case. `display` is what the item shows (card numbers grouped by brand, `MM/YYYY` as `MM/YY`), `stored` is what a save writes (card numbers without spaces, a readable expiry as `MM/YYYY`), `warning` is the warning code or `null` (a warning never blocks a save), and `brand` is the card brand from the number, only for `cardNumber`.

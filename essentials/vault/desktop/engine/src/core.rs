@@ -17,10 +17,11 @@ use crate::bridge::{
 };
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
+use crate::field_kinds;
 use crate::history::{Removed, Version};
 use crate::importer::{ImportAct, Importer};
 use crate::item::{Contents, Field as ItemField, Kind, Section};
-use crate::item_types;
+use crate::item_types::{self, Meta};
 use crate::listing::{self, Showing};
 use crate::local::Local;
 use crate::matching;
@@ -185,6 +186,7 @@ pub(crate) fn blank() -> Contents {
 }
 
 pub(crate) fn draft(contents: &Contents) -> Draft {
+    let metas = item_types::metas(contents);
     Draft {
         title: contents.title.clone(),
         kind: item_kind(contents.kind),
@@ -197,14 +199,23 @@ pub(crate) fn draft(contents: &Contents) -> Draft {
         sections: contents
             .sections
             .iter()
+            .zip(&metas)
             .zip(0u32..)
-            .map(|(section, s)| SectionDraft {
+            .map(|((section, row), s)| SectionDraft {
                 title: section.title.clone(),
                 fields: section
                     .fields
                     .iter()
+                    .zip(row)
                     .zip(0u32..)
-                    .map(|(f, i)| FieldDraft { label: f.label.clone(), value: f.value.clone(), concealed: f.concealed, origin: Some(i) })
+                    .map(|((f, meta), i)| FieldDraft {
+                        label: f.label.clone(),
+                        value: f.value.clone(),
+                        concealed: f.concealed,
+                        origin: Some(i),
+                        kind: meta.kind.clone(),
+                        id: meta.id.clone(),
+                    })
                     .collect(),
                 origin: Some(s),
             })
@@ -247,8 +258,16 @@ fn sections(before: Vec<Section>, edited: Vec<SectionDraft>) -> Vec<Section> {
                 .into_iter()
                 .filter(|f| !(f.label.trim().is_empty() && f.value.is_empty()))
                 .map(|f| {
-                    let extra = f.origin.and_then(|i| old_fields.get_mut(i as usize)).and_then(Option::take).map_or_else(Map::new, |old| old.extra);
-                    ItemField { label: f.label.trim().into(), value: f.value, concealed: f.concealed, extra }
+                    let mut extra =
+                        f.origin.and_then(|i| old_fields.get_mut(i as usize)).and_then(Option::take).map_or_else(Map::new, |old| old.extra);
+                    for (key, value) in [("kind", &f.kind), ("id", &f.id)] {
+                        if value.is_empty() {
+                            extra.shift_remove(key);
+                        } else {
+                            extra.insert(key.into(), Value::String(value.clone()));
+                        }
+                    }
+                    ItemField { label: f.label.trim().into(), value: field_kinds::stored(&f.kind, &f.value), concealed: f.concealed, extra }
                 })
                 .collect();
             (!fields.is_empty()).then(|| Section { title: edited.title.trim().into(), fields, extra })
@@ -284,6 +303,7 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
         one_time: None,
         links: Vec::new(),
         sections: Vec::new(),
+        primary: None,
         notes: String::new(),
         tags: Vec::new(),
         favorite: false,
@@ -309,32 +329,43 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
         )
         .filter(|link| !link.url.is_empty())
         .collect();
+    let metas = item_types::metas(c);
+    let templated = item_types::has_template(&c.item_type);
     view.sections = c
         .sections
         .iter()
+        .zip(&metas)
         .enumerate()
-        .map(|(s, section)| SectionView {
+        .map(|(s, (section, row))| SectionView {
             index: s as u32,
-            title: if section.title.is_empty() { "Details".into() } else { section.title.clone() },
+            title: if section.title.is_empty() && !templated { "Details".into() } else { section.title.clone() },
             fields: section
                 .fields
                 .iter()
+                .zip(row)
                 .enumerate()
-                .filter(|(_, field)| !field.value.is_empty())
-                .map(|(f, field)| FieldView {
-                    index: f as u32,
-                    label: field.label.clone(),
-                    concealed: field.concealed,
-                    value: (!field.concealed || shown.contains(&Field::Concealed { section: s as u32, field: f as u32 }))
-                        .then(|| field.value.clone()),
-                })
+                .filter(|(_, (field, _))| !field.value.is_empty())
+                .map(|(f, (field, meta))| field_view(&c.item_type, s, f, field, meta, shown))
                 .collect(),
         })
+        .filter(|section| !section.fields.is_empty())
         .collect();
+    view.primary = item_types::primary(c, &metas).map(|(s, f)| Field::Concealed { section: s as u32, field: f as u32 });
     view.notes = c.notes.clone();
     view.tags = c.tags.clone();
     view.favorite = c.favorite;
     view
+}
+
+fn field_view(item_type: &str, s: usize, f: usize, field: &ItemField, meta: &Meta, shown: &[Field]) -> FieldView {
+    FieldView {
+        index: f as u32,
+        label: item_types::template_field(item_type, &meta.id).map_or_else(|| field.label.clone(), |t| t.label.clone()),
+        concealed: field.concealed,
+        value: (!field.concealed || shown.contains(&Field::Concealed { section: s as u32, field: f as u32 })).then(|| field.value.clone()),
+        kind: meta.kind.clone(),
+        brand: (meta.kind == "cardNumber").then(|| field_kinds::card_brand(&field.value)).flatten().map(String::from),
+    }
 }
 
 fn quick_row(listed: Listed, workspace: &WorkspaceView, names: &BTreeMap<String, String>) -> QuickRow {

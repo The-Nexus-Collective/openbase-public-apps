@@ -1,4 +1,5 @@
 import type { Field, ItemSection } from './item'
+import { stored } from './field-kinds'
 
 const move = <T>(list: T[], from: number, by: -1 | 1): T[] => {
   const to = from + by
@@ -21,6 +22,6 @@ export const removeField = (sections: ItemSection[], section: number, field: num
 
 export function tidySections(sections: ItemSection[]): ItemSection[] {
   return sections
-    .map((s) => ({ ...s, title: s.title.trim(), fields: s.fields.filter((f) => f.label.trim() || f.value).map((f) => ({ ...f, label: f.label.trim() })) }))
+    .map((s) => ({ ...s, title: s.title.trim(), fields: s.fields.filter((f) => f.label.trim() || f.value).map((f) => ({ ...f, label: f.label.trim(), value: stored(f.kind, f.value) })) }))
     .filter((s) => s.fields.length)
 }

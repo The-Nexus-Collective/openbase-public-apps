@@ -2,10 +2,11 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
+use crate::bridge::Field as Shown;
 use crate::bridge::{ItemKind, ItemScope, ItemSort};
-use crate::core::{apply, blank, draft};
+use crate::core::{apply, blank, draft, item_view};
 use crate::item::{Contents, Kind, parse_contents};
-use crate::item_types::{categories, category, creatable, label, symbol, template, types};
+use crate::item_types::{categories, category, creatable, label, metas, summary, symbol, template, template_field_view, types};
 use crate::listing::{Showing, list};
 use crate::onepux::CATEGORIES;
 use crate::store::Store;
@@ -101,9 +102,9 @@ fn search_finds_an_item_by_its_stored_type_and_its_shown_name() {
 }
 
 #[test]
-fn new_item_offers_login_secure_note_and_password() {
+fn new_item_offers_login_secure_note_password_and_credit_card() {
     let names: Vec<String> = creatable().into_iter().map(|t| t.name).collect();
-    assert_eq!(names, ["Login", "Secure Note", "Password"]);
+    assert_eq!(names, ["Login", "Secure Note", "Password", "Credit Card"]);
 }
 
 #[test]
@@ -123,7 +124,7 @@ fn a_new_password_is_a_login_typed_password_and_keeps_its_type_when_saved() {
 fn a_new_login_or_secure_note_stays_untyped_and_types_without_a_template_cannot_be_made_yet() {
     assert_eq!(template("Login").map(|c| (c.kind == Kind::Login, c.item_type)), Some((true, String::new())));
     assert_eq!(template("Secure Note").map(|c| (c.kind == Kind::Note, c.item_type)), Some((true, String::new())));
-    assert!(template("Credit Card").is_none());
+    assert!(template("Server").is_none());
     assert!(template("Boarding Pass").is_none());
 }
 
@@ -142,4 +143,182 @@ fn a_field_s_kind_and_id_are_kept_when_the_item_is_edited() {
         json!({ "label": "Number", "value": "4242424242424242", "concealed": true, "kind": "cardNumber", "id": "ccnum" })
     );
     assert_eq!(stored["type"], "Credit Card");
+}
+
+type Row = (String, String, String, bool);
+
+fn layout(c: &Contents) -> Vec<(String, Vec<Row>)> {
+    let metas = metas(c);
+    c.sections
+        .iter()
+        .zip(metas)
+        .map(|(s, row)| (s.title.clone(), s.fields.iter().zip(row).map(|(f, m)| (m.id, f.label.clone(), m.kind, f.concealed)).collect()))
+        .collect()
+}
+
+fn row(id: &str, label: &str, kind: &str, concealed: bool) -> Row {
+    (id.into(), label.into(), kind.into(), concealed)
+}
+
+#[test]
+fn a_new_credit_card_has_1password_s_card_fields_in_order_with_number_verification_number_and_pin_concealed() {
+    let card = template("Credit Card").unwrap();
+    assert!(card.kind == Kind::Note);
+    assert_eq!(card.item_type, "Credit Card");
+    assert_eq!(
+        layout(&card),
+        [
+            (
+                String::new(),
+                vec![
+                    row("cardholder", "Cardholder name", "", false),
+                    row("type", "Type", "menu", false),
+                    row("ccnum", "Number", "cardNumber", true),
+                    row("cvv", "Verification number", "cvv", true),
+                    row("expiry", "Expiry date", "expiry", false),
+                    row("validFrom", "Valid from", "expiry", false),
+                ]
+            ),
+            (
+                "Contact information".into(),
+                vec![
+                    row("bank", "Issuing bank", "", false),
+                    row("phoneLocal", "Phone (local)", "", false),
+                    row("phoneTollFree", "Phone (toll free)", "", false),
+                    row("phoneIntl", "Phone (intl)", "", false),
+                    row("website", "Website", "", false),
+                ]
+            ),
+            (
+                "Additional details".into(),
+                vec![
+                    row("pin", "PIN", "pin", true),
+                    row("creditLimit", "Credit limit", "", false),
+                    row("cashLimit", "Cash withdrawal limit", "", false),
+                    row("interest", "Interest rate", "", false),
+                    row("issuenumber", "Issue number", "", false),
+                ]
+            ),
+        ]
+    );
+    assert_eq!(template_field_view("Credit Card", "type").map(|f| f.options.len()), Some(8));
+    assert!(template_field_view("Credit Card", "").is_none());
+    assert!(template_field_view("Wireless Router", "ccnum").is_none());
+}
+
+#[test]
+fn a_new_card_saves_its_number_without_spaces_and_its_expiry_as_mm_yyyy_even_when_the_number_fails_the_check() {
+    let mut edited = draft(&template("Credit Card").unwrap());
+    edited.title = "Company Visa".into();
+    edited.sections[0].fields[2].value = "4242 4242 4242 4241".into();
+    edited.sections[0].fields[4].value = "8/28".into();
+    let mut saved = blank();
+    apply(edited, &mut saved);
+    let stored = serde_json::to_value(&saved).unwrap();
+    assert_eq!(
+        stored["sections"][0]["fields"][2],
+        json!({ "label": "Number", "value": "4242424242424241", "concealed": true, "kind": "cardNumber", "id": "ccnum" })
+    );
+    assert_eq!(stored["sections"][0]["fields"][4]["value"], "08/2028");
+    assert_eq!(stored["sections"][0]["fields"][0], json!({ "label": "Cardholder name", "value": "", "concealed": false, "id": "cardholder" }));
+}
+
+fn imported(fields: &[(&str, &str, bool)]) -> Contents {
+    let fields: Vec<Value> =
+        fields.iter().map(|(label, value, concealed)| json!({ "label": label, "value": value, "concealed": concealed })).collect();
+    contents(
+        json!({ "title": "Old card", "kind": "note", "type": "Credit Card", "username": "", "password": "", "url": "", "notes": "", "sections": [{ "title": "Details", "fields": fields }] }),
+    )
+}
+
+#[test]
+fn an_older_imported_card_gets_field_kinds_and_ids_from_1password_s_english_labels_when_shown_and_written_only_on_save() {
+    let card = imported(&[
+        ("number", "4111111111111111", true),
+        ("verification number", "123", true),
+        ("expiry date", "12/2027", false),
+        ("PIN", "0000", true),
+        ("Number", "second", false),
+        ("nickname", "blue", false),
+    ]);
+    let before = serde_json::to_value(&card).unwrap();
+    assert_eq!(
+        layout(&card)[0].1,
+        [
+            row("ccnum", "number", "cardNumber", true),
+            row("cvv", "verification number", "cvv", true),
+            row("expiry", "expiry date", "expiry", false),
+            row("pin", "PIN", "pin", true),
+            row("", "Number", "", false),
+            row("", "nickname", "", false),
+        ]
+    );
+    assert_eq!(serde_json::to_value(&card).unwrap(), before);
+    let mut saved = card.clone();
+    apply(draft(&card), &mut saved);
+    let stored = serde_json::to_value(&saved).unwrap();
+    assert_eq!(
+        stored["sections"][0]["fields"][0],
+        json!({ "label": "number", "value": "4111111111111111", "concealed": true, "kind": "cardNumber", "id": "ccnum" })
+    );
+    assert_eq!(stored["sections"][0]["fields"][5], json!({ "label": "nickname", "value": "blue", "concealed": false }));
+}
+
+#[test]
+fn inference_leaves_other_types_and_fields_that_already_have_an_id_alone() {
+    let wifi = contents(
+        json!({ "title": "w", "kind": "note", "type": "Wireless Router", "username": "", "password": "", "url": "", "notes": "", "sections": [{ "title": "", "fields": [{ "label": "number", "value": "1", "concealed": false }] }] }),
+    );
+    assert_eq!(layout(&wifi)[0].1, [row("", "number", "", false)]);
+    let card = contents(
+        json!({ "title": "c", "kind": "note", "type": "Credit Card", "username": "", "password": "", "url": "", "notes": "", "sections": [{ "title": "", "fields": [{ "label": "number", "value": "1", "concealed": false, "id": "custom" }] }] }),
+    );
+    assert_eq!(layout(&card)[0].1, [row("custom", "number", "", false)]);
+}
+
+#[test]
+fn a_card_is_listed_by_brand_and_last_four() {
+    assert_eq!(summary(&imported(&[("number", "4242 4242 4242 4242", true)])).as_deref(), Some("Visa •••• 4242"));
+    assert_eq!(summary(&imported(&[("type", "mc", false), ("number", "9999999999999995", true)])).as_deref(), Some("mc •••• 9995"));
+    assert_eq!(summary(&imported(&[("cardholder name", "A. Person", false)])), None);
+    assert_eq!(summary(&contents(typed("w", "note", "Wireless Router"))), None);
+}
+
+#[test]
+fn a_card_shows_template_labels_formatted_kinds_its_brand_and_copies_its_number_first_in_quick_access() {
+    let world = world();
+    let (vault, key) = world.vault(&world.me, &[], "Personal");
+    let mut card = template("Credit Card").unwrap();
+    card.title = "Company Visa".into();
+    card.sections[0].fields[0].label = "Karteninhaber".into();
+    card.sections[0].fields[0].value = "A. Person".into();
+    card.sections[0].fields[2].value = "5555555555554444".into();
+    card.sections[0].fields[3].value = "123".into();
+    card.sections[0].fields[4].value = "08/2028".into();
+    let id = world.put(&vault, &key, serde_json::to_value(&card).unwrap());
+    let mut session = world.session();
+    let mut vaults = world.vaults(Store::memory());
+    vaults.load(&mut session, &vault).unwrap();
+    let rows = list(vaults.entries(&mut session), &BTreeMap::new(), &Showing::Scope(&ItemScope::All), ItemSort::default());
+    assert_eq!(rows.iter().map(|r| r.detail.as_str()).collect::<Vec<_>>(), ["Mastercard •••• 4444"]);
+    let (listed, stored) = vaults.item(&mut session, &vault, &id).unwrap();
+    let view = item_view(listed, stored.as_ref(), &[], None);
+    assert_eq!(view.sections.len(), 1);
+    assert_eq!(view.sections[0].title, "");
+    let fields: Vec<(String, String, Option<String>, Option<String>)> =
+        view.sections[0].fields.iter().map(|f| (f.label.clone(), f.kind.clone(), f.value.clone(), f.brand.clone())).collect();
+    assert_eq!(
+        fields,
+        [
+            ("Cardholder name".into(), String::new(), Some("A. Person".into()), None),
+            ("Number".into(), "cardNumber".into(), None, Some("Mastercard".into())),
+            ("Verification number".into(), "cvv".into(), None, None),
+            ("Expiry date".into(), "expiry".into(), Some("08/2028".into()), None),
+        ]
+    );
+    assert_eq!(view.primary, Some(Shown::Concealed { section: 0, field: 2 }));
+    let (listed, stored) = vaults.item(&mut session, &vault, &id).unwrap();
+    let revealed = item_view(listed, stored.as_ref(), &[Shown::Concealed { section: 0, field: 3 }], None);
+    assert_eq!(revealed.sections[0].fields[2].value.as_deref(), Some("123"));
+    assert_eq!(vaults.copy(&mut session, &vault, &id, crate::vaults::Secret::Field { section: 0, field: 2 }).unwrap().as_str(), "5555555555554444");
 }

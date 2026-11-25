@@ -11,7 +11,7 @@ use crate::generator::{self, Recipe};
 use crate::importer::ImportAct;
 use crate::sealing::{VAULT_COLORS, VAULT_ICONS};
 use crate::watchtower::WatchtowerView;
-use crate::{icons, item_types, strength, totp};
+use crate::{field_kinds, icons, item_types, strength, totp};
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Config {
@@ -115,6 +115,13 @@ pub struct ItemTypeView {
     pub symbol: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TemplateFieldView {
+    pub label: String,
+    pub kind: String,
+    pub options: Vec<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum SortBy {
     Title,
@@ -152,6 +159,8 @@ pub struct FieldView {
     pub label: String,
     pub concealed: bool,
     pub value: Option<String>,
+    pub kind: String,
+    pub brand: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -186,6 +195,7 @@ pub struct ItemView {
     pub one_time: Option<OneTimeCode>,
     pub links: Vec<LinkView>,
     pub sections: Vec<SectionView>,
+    pub primary: Option<Field>,
     pub notes: String,
     pub tags: Vec<String>,
     pub favorite: bool,
@@ -201,6 +211,8 @@ pub struct FieldDraft {
     pub value: String,
     pub concealed: bool,
     pub origin: Option<u32>,
+    pub kind: String,
+    pub id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -810,6 +822,21 @@ pub fn clear_website_icons(cache_dir: String) {
 #[uniffi::export]
 pub fn new_item_types() -> Vec<ItemTypeView> {
     item_types::creatable()
+}
+
+#[uniffi::export]
+pub fn template_field(item_type: String, id: String) -> Option<TemplateFieldView> {
+    item_types::template_field_view(&item_type, &id)
+}
+
+#[uniffi::export]
+pub fn field_display(kind: String, value: String) -> String {
+    field_kinds::displayed(&kind, &value)
+}
+
+#[uniffi::export]
+pub fn field_warning(kind: String, value: String) -> Option<String> {
+    field_kinds::warning(&kind, &value).map(field_kinds::message)
 }
 
 #[uniffi::export]

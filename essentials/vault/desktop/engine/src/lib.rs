@@ -10,6 +10,9 @@ mod crypto;
 mod device;
 #[cfg(any(test, feature = "walkthrough"))]
 mod fake;
+mod field_kinds;
+#[cfg(test)]
+mod field_kinds_tests;
 mod fill;
 #[cfg(test)]
 mod fill_tests;

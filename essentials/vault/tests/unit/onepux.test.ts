@@ -42,6 +42,28 @@ it('keeps a credit card as a typed note with concealed number and readable expir
   })
 })
 
+it('writes card field kinds and ids from 1Password’s field ids, and leaves other types’ fields plain', () => {
+  const real = (id: string, title: string, value: Raw) => ({ title, id, value })
+  const card = item('002', { title: 'Company Visa' }, { sections: [
+    { title: '', name: '', fields: [real('cardholder', 'cardholder name', { string: 'A. Person' }), real('type', 'type', { creditCardType: 'visa' }), real('ccnum', 'number', { creditCardNumber: '4242424242424242' }), real('cvv', 'verification number', { concealed: '123' }), real('expiry', 'expiry date', { monthYear: 202808 }), real('validFrom', 'valid from', { monthYear: 202308 })] },
+    { title: 'Additional Details', name: 'details', fields: [real('pin', 'PIN', { concealed: '0000' }), real('custom1', 'nickname', { string: 'blue' })] },
+  ] })
+  const wifi = item('109', { title: 'Office' }, { sections: [{ title: '', fields: [real('ccnum', 'number', { string: '1' })] }] })
+  const [a, b] = one([card, wifi]).vaults[0]!.items
+  expect(a!.content.sections).toEqual([
+    { title: 'Details', fields: [
+      { label: 'cardholder name', value: 'A. Person', concealed: false, id: 'cardholder' },
+      { label: 'type', value: 'visa', concealed: false, kind: 'menu', id: 'type' },
+      { label: 'number', value: '4242424242424242', concealed: true, kind: 'cardNumber', id: 'ccnum' },
+      { label: 'verification number', value: '123', concealed: true, kind: 'cvv', id: 'cvv' },
+      { label: 'expiry date', value: '08/2028', concealed: false, kind: 'expiry', id: 'expiry' },
+      { label: 'valid from', value: '08/2023', concealed: false, kind: 'expiry', id: 'validFrom' },
+    ] },
+    { title: 'Additional Details', fields: [{ label: 'PIN', value: '0000', concealed: true, kind: 'pin', id: 'pin' }, { label: 'nickname', value: 'blue', concealed: false }] },
+  ])
+  expect(b!.content.sections[0]!.fields[0]).toEqual({ label: 'number', value: '1', concealed: false })
+})
+
 it('keeps identity dates, addresses, emails and SSH keys', () => {
   const identity = item('004', { title: 'Me' }, { sections: [{ title: 'Identity', fields: [field('birth date', { date: 946684800 }), field('address', { address: { street: '1 Main', city: 'Town', zip: '00-001', country: 'pl', state: '' } }), field('email', { email: { email_address: 'me@x', provider: null } })] }] })
   const ssh = item('114', { title: 'Server key' }, { sections: [{ title: '', fields: [field('private key', { sshKey: { privateKey: '-----BEGIN KEY-----', metadata: { publicKey: 'ssh-ed25519 AAA', fingerprint: 'SHA256:x' } } })] }] })
@@ -134,6 +156,7 @@ function sampleExport(): Uint8Array {
     }, { favIndex: 1 }),
     at('005', { title: 'Router' }, { password: 'secret' }, { favIndex: '2' }),
     at('002', { title: 'Visa' }, { sections: [{ title: '', fields: [field('number', { creditCardNumber: '4111111111111111' }), field('expiry', { monthYear: 202712 }), field('old expiry', { monthYear: 199901 }), field('type', { creditCardType: 'visa' }), field('phone', { phone: '+48 1' }), field('menu', { menu: 'a' }), field('ref', { reference: 'r' }), field('url', { url: 'https://bank' }), field('gender', { gender: 'x' })] }] }),
+    at('002', { title: 'Company Visa' }, { sections: [{ title: '', fields: [{ title: 'cardholder name', id: 'cardholder', value: { string: 'A. Person' } }, { title: 'number', id: 'ccnum', value: { creditCardNumber: '4242424242424242' } }, { title: 'verification number', id: 'cvv', value: { concealed: '123' } }, { title: 'expiry date', id: 'expiry', value: { monthYear: 202808 } }] }, { title: 'Additional Details', fields: [{ title: 'PIN', id: 'pin', value: { concealed: '0000' } }] }] }),
     at('004', { title: '' }, { sections: [{ title: 'Identity', fields: [field('birth date', { date: 946684800 }), field('moon', { date: -14182940 }), field('far', { date: 253402300800 }), field('address', { address: { street: '1 Main', city: 'Town', zip: '00-001', country: 'pl', state: '' } }), field('no address', { address: {} }), field('email', { email: { email_address: 'me@x', provider: null } }), field('no email', { email: {} }), { title: '', id: '', value: { string: 'unnamed' } }, { id: 'only-id', value: { string: 'id label' } }, field('empty', {}), field('weird', { someNewKind: 1 })] }, { title: 'Nothing', fields: [] }] }),
     at('114', { title: 'Server key' }, { sections: [{ title: 'Key', fields: [field('private key', { sshKey: { privateKey: '-----BEGIN KEY-----', metadata: { publicKey: 'ssh-ed25519 AAA' } } }), field('public only', { sshKey: { metadata: { publicKey: 'ssh-rsa B' } } })] }] }),
     at('003', { title: 'Has file' }, { notesPlain: 'y', sections: [{ title: '', fields: [field('copy', { file: { fileName: 'a.pdf' } }), field('passkey', { passkey: { rpId: 'x' } })] }] }),

@@ -121,7 +121,7 @@ fn listed(vault: &str, id: &str, entry: &Entry, editable: bool) -> Listed {
     let (title, detail, editable, website, category) = match entry {
         Entry::Item(_, c) => (
             c.title.clone(),
-            if c.username.is_empty() { c.url.clone() } else { c.username.clone() },
+            if c.username.is_empty() { item_types::summary(c).unwrap_or_else(|| c.url.clone()) } else { c.username.clone() },
             editable,
             listing::website(c),
             item_types::category(c).to_string(),

@@ -234,6 +234,12 @@ enum Walkthrough {
             press(kVK_ANSI_O, "o", [.command])
         }
 
+        await step(model, "Quick Access for a card", until: { !panels().isEmpty && !model.quick.items.isEmpty }) { model.toggleQuickAccess() }
+        await step(model, "Quick Access: search the card", until: { titles().first == "Company Visa" && quick.item?.title == "Company Visa" && quick.primary == .concealed(section: 0, field: 2) }) {
+            quick.query = "company visa"
+        }
+        await step(model, "Quick Access: Return copies the card number", until: { quick.message?.hasPrefix("Number copied") == true }) { press(kVK_Return, "\r") }
+        await step(model, "Quick Access closes after the card number", until: { panels().isEmpty }) {}
         await step(model, "Quick Access to close", until: { !panels().isEmpty && !model.quick.items.isEmpty }) { model.toggleQuickAccess() }
         await step(model, "Quick Access: Escape closes", until: { panels().isEmpty && model.quick.items.isEmpty }) { press(kVK_Escape, "\u{1B}") }
     }
@@ -359,6 +365,60 @@ enum Walkthrough {
         let passwords = ItemScope.category(name: "Password")
         await step(model, "category Password", until: { model.screen.scope == passwords && titles() == ["Office Door"] }) {
             model.selectSidebar(passwords.sidebarTag)
+        }
+        await card(model)
+    }
+
+    private static func filled(_ draft: Draft, _ values: [String: String]) -> Draft {
+        var draft = draft
+        for s in draft.sections.indices {
+            for f in draft.sections[s].fields.indices {
+                if let value = values[draft.sections[s].fields[f].id] { draft.sections[s].fields[f].value = value }
+            }
+        }
+        return draft
+    }
+
+    private static func card(_ model: AppModel) async {
+        let ids = { model.screen.editor?.draft.sections.flatMap { $0.fields.map(\.id) } ?? [] }
+        await step(model, "new Credit Card", until: { model.screen.editor?.draft.itemType == "Credit Card" && model.screen.editor?.item == nil && ids().contains("ccnum") && ids().contains("pin") }) {
+            model.engine.newItemOf(itemType: "Credit Card")
+        }
+        guard fieldWarning(kind: "cardNumber", value: "4242 4242 4242 4241") != nil, fieldWarning(kind: "cardNumber", value: "4242 4242 4242 4242") == nil,
+              fieldWarning(kind: "cvv", value: "12") != nil, fieldWarning(kind: "expiry", value: "8/28") == nil
+        else { fail(model, "the card field warnings are wrong") }
+        let fields = { model.screen.item?.sections.flatMap(\.fields) ?? [] }
+        let number = { fields().first { $0.kind == "cardNumber" } }
+        await step(model, "save a card whose number fails the check", until: { model.screen.editor == nil && model.screen.item?.title == "Company Visa" && model.screen.item?.category == "Credit Card" }) {
+            guard let draft = model.screen.editor?.draft else { return }
+            var card = filled(draft, ["cardholder": "A. Person", "type": "Visa", "ccnum": "4242 4242 4242 4241", "cvv": "123", "expiry": "8/28", "pin": "0000"])
+            card.title = "Company Visa"
+            model.engine.saveItem(draft: card)
+        }
+        guard number()?.brand == "Visa", number()?.value == nil, fields().first(where: { $0.kind == "expiry" }).map({ fieldDisplay(kind: $0.kind, value: $0.value ?? "") }) == "08/28",
+              model.screen.item?.primary == .concealed(section: 0, field: 2)
+        else { fail(model, "the card does not show its brand, hidden number and MM/YY expiry") }
+        await step(model, "reveal the card number", until: { number()?.value.map { fieldDisplay(kind: "cardNumber", value: $0) } == "4242 4242 4242 4241" }) {
+            model.engine.reveal(field: .concealed(section: 0, field: 2), shown: true)
+        }
+        await step(model, "reveal the verification number", until: { fields().first { $0.kind == "cvv" }?.value == "123" }) {
+            model.engine.reveal(field: .concealed(section: 0, field: 3), shown: true)
+        }
+        await step(model, "reveal the PIN", until: { fields().first { $0.kind == "pin" }?.value == "0000" }) {
+            model.engine.reveal(field: .concealed(section: 2, field: 0), shown: true)
+        }
+        let cards = ItemScope.category(name: "Credit Card")
+        let detail = { model.screen.items.first { $0.title == "Company Visa" }?.detail }
+        await step(model, "category Credit Card", until: { model.screen.scope == cards && model.screen.items.map(\.title) == ["Company Visa"] && detail() == "Visa •••• 4241" }) {
+            model.selectSidebar(cards.sidebarTag)
+        }
+        guard let item = model.screen.items.first(where: { $0.title == "Company Visa" }) else { fail(model, "the card is not listed") }
+        await step(model, "edit the card", until: { model.screen.editor?.item == item.id && model.screen.editor?.draft.sections.first?.fields.first { $0.id == "ccnum" }?.value == "4242424242424241" }) {
+            model.engine.editItem(vault: item.vault, item: item.id)
+        }
+        await step(model, "save the card with a valid number", until: { model.screen.editor == nil && detail() == "Visa •••• 4242" }) {
+            guard let draft = model.screen.editor?.draft else { return }
+            model.engine.saveItem(draft: filled(draft, ["ccnum": "4242 4242 4242 4242"]))
         }
     }
 }

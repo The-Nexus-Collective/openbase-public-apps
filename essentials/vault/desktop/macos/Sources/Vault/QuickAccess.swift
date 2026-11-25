@@ -102,7 +102,7 @@ final class QuickAccess: NSObject, NSWindowDelegate {
         if item.hasTotp { list.append((.totp, "One-time code", "••• •••")) }
         for section in item.sections {
             for field in section.fields {
-                list.append((.concealed(section: section.index, field: field.index), field.label.isEmpty ? section.title : field.label, field.value ?? "••••••••"))
+                list.append((.concealed(section: section.index, field: field.index), field.label.isEmpty ? section.title : field.label, field.value.map { fieldDisplay(kind: field.kind, value: $0) } ?? "••••••••"))
             }
         }
         return list.enumerated().map { QuickField(id: $0.offset, field: $0.element.0, label: $0.element.1, value: $0.element.2) }
@@ -110,6 +110,7 @@ final class QuickAccess: NSObject, NSWindowDelegate {
 
     var primary: Field {
         guard let item else { return .password }
+        if let primary = item.primary { return primary }
         if item.hasPassword { return .password }
         if item.hasTotp { return .totp }
         return item.username == nil ? .password : .username
@@ -272,7 +273,8 @@ final class QuickAccess: NSObject, NSWindowDelegate {
             let field = fields[detailSelection]
             copy(field.field, label: field.label)
         } else {
-            copy(primary)
+            let primary = primary
+            copy(primary, label: fields.first { $0.field == primary }?.label)
         }
     }
 
