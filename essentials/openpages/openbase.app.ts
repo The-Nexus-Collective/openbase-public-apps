@@ -620,6 +620,24 @@ export const webHolds = defineCollection({
   },
 })
 
+export const PDF_SIZES = ['A4', 'Letter'] as const
+
+export const pdfExports = defineCollection({
+  label: 'PDF exports',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    source: f.file({ accept: ['text/html'], maxSizeMb: 25, label: 'Document', description: 'The page as one HTML document, as the browser drew it for the PDF.' }),
+    job: f.string({ maxLength: 64, label: 'Job' }),
+    status: f.enum(['rendering', 'done', 'failed'], { required: true, label: 'Status' }),
+    file: f.file({ accept: ['application/pdf'], maxSizeMb: 200, label: 'PDF' }),
+    error: f.string({ maxLength: 500, label: 'Why it failed' }),
+  },
+})
+
 /** Workspace settings of the app, one record; only admins change them. */
 export const settings = defineCollection({
   label: 'Settings',
@@ -668,7 +686,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, reactions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, automations, imports, importItems, published, publications, webHolds, settings, pageViews, aiCalls },
+  collections: { pages, revisions, links, attachments, assets, comments, reactions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, automations, imports, importItems, published, publications, webHolds, settings, pageViews, aiCalls, pdfExports },
   services: ['ai'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],

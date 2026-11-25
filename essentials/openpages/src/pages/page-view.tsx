@@ -55,10 +55,11 @@ import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
 import { PageAnalytics } from './page-analytics'
 import { DatabaseView, RowProperties, type DatabaseTabs } from './database-view'
 import { PageReader } from './page-reader'
-import { pack, type ExportFormat } from '../exporting'
+import { fileName, pack, printable, type ExportFormat } from '../exporting'
 import { renderDiagram } from '../canvas/mermaid'
 import { useNotionImport } from '../import-notion'
 import type { Exported } from '../../server/exporting'
+import type { PdfExport, PdfSize } from '../../server/pdf'
 
 const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets', 'favorites', 'follows'] as const
 const PRESENCE_SHOWN = 5
@@ -74,7 +75,9 @@ type Everyone = 'none' | 'view' | 'comment' | 'edit' | 'full'
 type ShareDraft = { viewers: string[]; viewerTeams: string[]; commenters: string[]; commenterTeams: string[]; contributors: string[]; contributorTeams: string[]; editors: string[]; editorTeams: string[]; everyone: Everyone }
 type Panel = 'comments' | 'history' | 'details'
 type Copying = { title: string; children: boolean }
-type Exporting = { format: ExportFormat; children: boolean }
+type Exporting = { format: ExportFormat; children: boolean; size: PdfSize; scale: number }
+
+const PDF_SCALES = [50, 75, 90, 100, 110, 125, 150, 200]
 
 export function PageView({ params }: { params: Record<string, string> }) {
   const t = useStrings()
@@ -143,6 +146,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const fromTemplate = useAction<{ id: string }>(app, 'fromTemplate')
   const setTemplate = useAction(app, 'setTemplate')
   const exportPages = useAction<Exported>(app, 'exportPages')
+  const exportPdf = useAction<PdfExport>(app, 'exportPdf')
+  const [printing, setPrinting] = useState<{ id: string; name: string } | null>(null)
+  const printed = useReadAction<PdfExport>(app, 'pdfExport', printing ? { id: printing.id } : null, { collections: ['pdfExports'] })
   const notion = useNotionImport()
   const [exporting, setExporting] = useState<Exporting | null>(null)
   const [picking, setPicking] = useState(false)
@@ -297,6 +303,26 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
+
+  const savePdf = async (file: FileRef, name: string) => {
+    try {
+      const target = await saveFileDialog({ name, title: t.exportPdfTitle })
+      if (!target) return
+      const pdf = await (await client.files.download(file.id)).arrayBuffer()
+      await client.files.save(new Blob([pdf], { type: 'application/pdf' }), target)
+      void notify(t.exported)
+    } catch (err) {
+      void notify(errorText(err, t))
+    }
+  }
+
+  useEffect(() => {
+    const state = printed.data
+    if (!printing || !state || state.id !== printing.id || state.status === 'rendering') return
+    setPrinting(null)
+    if (state.status === 'done' && state.file) void savePdf(state.file, printing.name)
+    else void notify(state.error ?? t.exportPdfFailed)
+  }, [printed.data, printing])
 
   if (!data || !page) {
     return (
@@ -474,9 +500,24 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     }
   }
 
+  const startPdf = async (choice: Exporting) => {
+    const exported = await exportPages.run({ page: page.id, children: choice.children, fileIds: true })
+    const doc = await printable(exported, (source) => renderDiagram(source, false))
+    const name = fileName(page.title)
+    const source = await client.files.upload(new Blob([doc.html], { type: 'text/html' }), { collection: 'pdfExports', field: 'source', name: `${name}.html` })
+    const started = await exportPdf.run({ page: page.id, source, files: doc.files, size: choice.size, scale: choice.scale })
+    setPrinting({ id: started.id, name: `${name}.pdf` })
+    setExporting(null)
+    void notify(t.exportPdfStarted)
+  }
+
   const exportPage = async () => {
     if (!exporting) return
     try {
+      if (exporting.format === 'pdf') {
+        await startPdf(exporting)
+        return
+      }
       const exported = await exportPages.run({ page: page.id, children: exporting.children })
       const packed = await pack(exported, exporting.format, async (file) => new Uint8Array(await (await client.files.download(file)).arrayBuffer()), (source) => renderDiagram(source, false))
       const target = await saveFileDialog({ name: packed.name, title: t.exportTitle })
@@ -594,7 +635,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'inside') void addInside(page.id)
     if (choice === 'database') void newDatabase()
     if (choice === 'import') void bringIn()
-    if (choice === 'export') setExporting({ format: 'markdown', children: false })
+    if (choice === 'export') setExporting({ format: 'markdown', children: false, size: 'A4', scale: 100 })
     if (choice === 'brain') {
       void (async () => {
         try {
@@ -1160,7 +1201,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
             <Button variant="ghost" onPress={() => setExporting(null)}>
               {t.cancel}
             </Button>
-            <Button variant="primary" loading={exportPages.loading} onPress={() => void exportPage()}>
+            <Button variant="primary" loading={exportPages.loading || exportPdf.loading} onPress={() => void exportPage()}>
               {t.exportSave}
             </Button>
           </>
@@ -1174,11 +1215,30 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
               options={[
                 { value: 'markdown', label: t.exportAsMarkdown },
                 { value: 'html', label: t.exportAsHtml },
+                { value: 'pdf', label: t.exportAsPdf },
               ]}
-              onChange={(value) => setExporting({ ...exporting, format: value === 'html' ? 'html' : 'markdown' })}
+              onChange={(value) => setExporting({ ...exporting, format: value === 'html' || value === 'pdf' ? value : 'markdown' })}
             />
+            {exporting.format === 'pdf' ? (
+              <>
+                <Select
+                  label={t.exportPageSize}
+                  value={exporting.size}
+                  options={[
+                    { value: 'A4', label: 'A4' },
+                    { value: 'Letter', label: 'Letter' },
+                  ]}
+                  onChange={(value) => setExporting({ ...exporting, size: value === 'Letter' ? 'Letter' : 'A4' })}
+                />
+                <Select
+                  label={t.exportScale}
+                  value={String(exporting.scale)}
+                  options={PDF_SCALES.map((s) => ({ value: String(s), label: `${s} %` }))}
+                  onChange={(value) => setExporting({ ...exporting, scale: Number(value) || 100 })}
+                />
+              </>
+            ) : null}
             {data.children.length ? <Checkbox label={t.withChildren} checked={exporting.children} onChange={(on) => setExporting({ ...exporting, children: on })} /> : null}
-            <Text tone="muted">{t.exportPdfHint}</Text>
           </Form>
         ) : null}
       </Dialog>

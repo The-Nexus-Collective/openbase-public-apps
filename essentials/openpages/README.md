@@ -559,7 +559,7 @@ OpenPages is no workflow tool and calls nothing outside itself.
 
 ### Export and import
 
-- Export (page menu) saves a page as Markdown or HTML; with the pages inside
+- Export (page menu) saves a page as Markdown, HTML or PDF; with the pages inside
   it (up to 200), a `.zip` of folders. A database comes as CSV with its rows
   as pages in its folder, template rows left out. Synced blocks are written
   out as their source block where the person may read it and left out
@@ -572,9 +572,18 @@ OpenPages is no workflow tool and calls nothing outside itself.
   keeps `$$…$$`, the link and the columns as `::::columns` / `:::column`
   directives, which reading Markdown turns back into columns. HTML escapes any HTML the text holds; a CSV cell that starts with
   `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading
-  `'` so spreadsheets do not run it. There is no PDF: BlockNote's PDF
-  exporter is GPL-3.0 or commercial and the platform renders none, so export
-  HTML and print it.
+  `'` so spreadsheets do not run it.
+- PDF export (A4 or Letter, a scale from 50 to 200 percent, the pages inside
+  on request) is one PDF: each page starts a new sheet, links between the
+  exported pages jump inside the PDF, a database's rows come as a table
+  after its page, and an embed is its link. The browser builds one HTML
+  document with diagrams drawn as SVG and equations as MathML, names the
+  page's pictures `file:<id>` (`exportPages` with `fileIds`), and uploads it
+  for `pdfExports.source`; `exportPdf` hands it to the platform's
+  `ctx.files.renderPdf`, which draws it without scripts or network
+  (ADR 0019). The trigger `pdfRendered` keeps the PDF on the person's
+  `pdfExports` record, and the page saves it where the person chooses once
+  `pdfExport` says done. Only the person who started an export sees it.
 - HTML export draws Mermaid diagrams as pictures in the browser exporting
   them; a diagram that cannot be drawn keeps its code, and Markdown keeps
   the code. Pages on the web draw diagrams through the shell's `RichText`;

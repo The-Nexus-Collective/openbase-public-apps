@@ -79,7 +79,7 @@ function layoutOf(blocks: Block[], provenance: Provenance): Layout {
   return out
 }
 
-export async function exportTree(ctx: Ctx, root: PageState, children: boolean): Promise<Exported> {
+export async function exportTree(ctx: Ctx, root: PageState, children: boolean, fileIds = false): Promise<Exported> {
   if (root.status !== 'active') throw refused('page_archived', 'A deleted page is not exported')
   const folders = new Map<string, Folder>()
   const folderOf = (path: string) => {
@@ -122,7 +122,7 @@ export async function exportTree(ctx: Ctx, root: PageState, children: boolean): 
       if (!markdown.includes(`file:${a.file.id}`)) continue
       const at = `${folder}/${folderOf(folder).file(a.file.name)}`
       files.push({ path: at, file: a.file.id, name: a.file.name })
-      moved.push([`file:${a.file.id}`, relative(path, at)])
+      if (!fileIds) moved.push([`file:${a.file.id}`, relative(path, at)])
     }
     const rewrite = (text: string) =>
       moved

@@ -1,6 +1,6 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
-import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, PAGE_FONTS, PAGE_SHOWS, PROPERTY_TYPES, SPACE_ACCESS, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
+import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, PAGE_FONTS, PAGE_SHOWS, PDF_SIZES, PROPERTY_TYPES, SPACE_ACCESS, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
   assetsOf,
@@ -36,6 +36,7 @@ import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, template
 import { syncedOf } from './synced'
 import { dropReminders, remind, remindersOf, setReminder, syncReminders } from './reminders'
 import { exportTree } from './exporting'
+import { pdfFiles, pdfRendered, pdfState, startPdf } from './pdf'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
 import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, continueClearing, continueConversion, continueDropping, type Conversion, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, pressButton, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, type Clearing } from './database'
 import { searchPages } from './search'
@@ -932,11 +933,47 @@ const syncedBlocksAction = defineAction(
 const exportPagesAction = defineAction(
   app,
   {
-    description: 'A page as Markdown to save: with `children` also every page inside it (up to 200), databases as CSV, and the pictures and files they show as files to download. Links between exported pages point at each other.',
+    description: 'A page as Markdown to save: with `children` also every page inside it (up to 200), databases as CSV, and the pictures and files they show as files to download. Links between exported pages point at each other. With `fileIds` the pages name pictures and files as file:<id> instead of paths, for a PDF.',
     effect: 'read',
-    input: { page: f.ref('pages', { required: true }), children: f.boolean() },
+    input: { page: f.ref('pages', { required: true }), children: f.boolean(), fileIds: f.boolean() },
   },
-  async (input, ctx) => exportTree(ctx, await requirePage(ctx, input.page), input.children === true),
+  async (input, ctx) => exportTree(ctx, await requirePage(ctx, input.page), input.children === true, input.fileIds === true),
+)
+
+const exportPdfAction = defineAction(
+  app,
+  {
+    description:
+      'Starts making a PDF of a page: `source` is the page (with the pages inside it when the person chose so) as one HTML document, uploaded for pdfExports.source, with diagrams drawn as SVG and pictures named file:<id>; `files` are the ids of those pictures. `size` is A4 or Letter, `scale` a percentage. The PDF is ready when `pdfExport` says done.',
+    effect: 'write',
+    input: {
+      page: f.ref('pages', { required: true }),
+      source: f.file({ required: true, maxSizeMb: 25, description: 'The HTML document, uploaded for pdfExports.source' }),
+      files: f.json<string[]>({ description: 'Ids of the pictures the document shows, at most 100' }),
+      size: f.enum(PDF_SIZES, { required: true }),
+      scale: f.number({ required: true, integer: true, min: 10, max: 200 }),
+    },
+  },
+  async (input, ctx) => startPdf(ctx, await requirePage(ctx, input.page), { source: input.source, files: pdfFiles(input.files), size: input.size, scale: input.scale }),
+)
+
+const pdfExportAction = defineAction(
+  app,
+  {
+    description: 'How a PDF the person started with `exportPdf` stands: rendering, done with the file to download, or failed with the reason.',
+    effect: 'read',
+    input: { id: f.ref('pdfExports', { required: true }) },
+  },
+  async (input, ctx) => pdfState(ctx, input.id),
+)
+
+const pdfRenderedTrigger = defineTrigger(
+  app,
+  { on: { files: true }, as: 'actor', description: 'Keeps the finished PDF of an export, or why it failed' },
+  async (event, ctx) => {
+    if (event.kind !== 'files') return
+    await pdfRendered(ctx, event)
+  },
 )
 
 const importState = (r: ImportRecord) => ({ id: r.id, phase: r.phase, total: r.total ?? 0, made: r.made ?? 0, filled: r.filled ?? 0, error: r.error ?? null, resumable: r.phase === 'failed' && !!r.failedIn, skipped: r.skipped ?? [] })
@@ -1811,6 +1848,8 @@ export default createWorker(app, {
     setDefaultTemplate: setDefaultTemplateAction,
     syncedBlocks: syncedBlocksAction,
     exportPages: exportPagesAction,
+    exportPdf: exportPdfAction,
+    pdfExport: pdfExportAction,
     startImport: startImportAction,
     runImport: runImportAction,
     resumeImport: resumeImportAction,
@@ -1830,6 +1869,6 @@ export default createWorker(app, {
     setPublishSettings: setPublishSettingsAction,
     writeWithAi: writeWithAiAction,
   },
-  triggers: { pageChanged, pageCreated, pageDeleted, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, remind: remindTrigger, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger, automate: automateTrigger, automationDue, expireVerification: expireVerificationTrigger, cellsAdded, cellsChanged, aiFill: aiFillTrigger },
+  triggers: { pageChanged, pageCreated, pageDeleted, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, remind: remindTrigger, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger, automate: automateTrigger, automationDue, expireVerification: expireVerificationTrigger, cellsAdded, cellsChanged, aiFill: aiFillTrigger, pdfRendered: pdfRenderedTrigger },
   pages,
 })

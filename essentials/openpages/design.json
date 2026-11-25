@@ -1741,6 +1741,71 @@
           "label": "Taken off"
         }
       }
+    },
+    "pdfExports": {
+      "label": "PDF exports",
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner",
+          "app"
+        ],
+        "write": [
+          "owner",
+          "app"
+        ]
+      },
+      "writes": "actions",
+      "classification": "internal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true,
+          "label": "Person"
+        },
+        "page": {
+          "type": "ref",
+          "collection": "pages",
+          "required": true,
+          "label": "Page"
+        },
+        "source": {
+          "type": "file",
+          "accept": [
+            "text/html"
+          ],
+          "maxSizeMb": 25,
+          "label": "Document"
+        },
+        "job": {
+          "type": "string",
+          "maxLength": 64,
+          "label": "Job"
+        },
+        "status": {
+          "type": "enum",
+          "values": [
+            "rendering",
+            "done",
+            "failed"
+          ],
+          "required": true,
+          "label": "Status"
+        },
+        "file": {
+          "type": "file",
+          "accept": [
+            "application/pdf"
+          ],
+          "maxSizeMb": 200,
+          "label": "PDF"
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 500,
+          "label": "Why it failed"
+        }
+      }
     }
   },
   "actions": {
@@ -2023,6 +2088,14 @@
     "databaseProperties": {
       "effect": "read",
       "description": "The properties of a database the person may read, with their ids and types, for building a rollup over a relation to it."
+    },
+    "exportPdf": {
+      "effect": "write",
+      "description": "Starts making a PDF of a page the person may read, with the pages inside it on request, in A4 or Letter at a scale."
+    },
+    "pdfExport": {
+      "effect": "read",
+      "description": "How a PDF the person started stands, and the file once it is made."
     }
   },
   "rules": [
@@ -2600,6 +2673,15 @@
       "enforcedBy": [
         "addComment",
         "comments.access"
+      ]
+    },
+    {
+      "id": "R73",
+      "text": "A PDF export is drawn from what the person may read: the page, the pages inside it they may read and the pictures they may open. Only the person who started it sees it and its file.",
+      "enforcedBy": [
+        "exportPdf",
+        "pdfExport",
+        "pdfExports.access"
       ]
     }
   ],
@@ -4013,6 +4095,31 @@
       "given": "a shared page whose block says the same word twice",
       "when": "a colleague starts a thread on the second time the word is said, and one on words the block does not say",
       "then": "the first keeps the word and where its second time starts, the second keeps the whole block and no place"
+    },
+    {
+      "id": "S151",
+      "rule": "R73",
+      "covers": [
+        "exportPages",
+        "exportPdf",
+        "pdfExport"
+      ],
+      "expect": "allowed",
+      "given": "a page with a picture and a page inside it",
+      "when": "the person exports it as a PDF in Letter at 90 percent with the pages inside it",
+      "then": "the document holds both pages with the picture, the PDF is made in the background and the person downloads it"
+    },
+    {
+      "id": "S152",
+      "rule": "R73",
+      "covers": [
+        "exportPdf",
+        "pdfExport"
+      ],
+      "expect": "refused",
+      "given": "a PDF export of one person and a page another person may not read",
+      "when": "the other person asks for the export, exports the unreadable page, or names files that are not ids",
+      "then": "each is refused and nothing is made"
     }
   ],
   "answers": {},
