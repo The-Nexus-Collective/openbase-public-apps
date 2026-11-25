@@ -89,7 +89,7 @@ function headerTrail(path: { id: string; title: string }[]): { label: string; pa
   return crumbs.length > 6 ? [crumbs[0]!, { label: '…' }, ...crumbs.slice(-4)] : crumbs
 }
 
-function moveTargets(nodes: TreeResult['nodes'], from: string, t: Strings, own: string | null): TreeNode[] {
+export function moveTargets(nodes: TreeResult['nodes'], from: string, t: Strings, own: string | null): TreeNode[] {
   const known = new Set(nodes.map((n) => n.id))
   const inside = new Map<string, TreeResult['nodes']>()
   const top: TreeResult['nodes'] = []

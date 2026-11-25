@@ -16,6 +16,7 @@ import {
   readDriveText,
   refused,
   requireChange,
+  restorePage,
   rootOf,
   slugsFor,
   snapshot,
@@ -310,6 +311,20 @@ export async function movePage(ctx: Ctx, page: PageState, parentId: string, befo
   const moved = await ctx.db.collection('pages').update(page.id, { parent: parent.id, position, ...own })
   await syncRow(ctx, moved)
   return pageState(moved)
+}
+
+export async function restoreInto(ctx: Ctx, page: PageState, parentId: string): Promise<PageState> {
+  if (page.status === 'active') throw refused('not_archived', 'The page is not archived')
+  if (page.kind === 'space') throw refused('space_stays', 'Spaces stay at the top level')
+  if (page.kind === 'row') throw refused('row_stays', 'A row stays in its database')
+  if (page.trashRoot && page.trashRoot !== page.id) throw refused('deleted_with_another', 'This page was deleted with the page it sits in; restore that one')
+  await requireChange(ctx, page)
+  const parent = await writableParent(ctx, parentId, await levelsBelow(ctx, page.id, 'archived'))
+  if (parent.kind === 'database') throw refused('database_rows', 'A database holds rows; add a row instead')
+  const to = await rootOf(ctx, parent)
+  if (to.kind !== 'shared' && to.id !== (await rootOf(ctx, page)).id) throw refused('closed_place', 'Pages move into a private or partly shared place only from inside it')
+  const position = await placeBefore(ctx, await siblingsIn(ctx, parent.id), null)
+  return restorePage(ctx, page, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: 'Restored into another place' }, { parent: parent.id, position })
 }
 
 const ROWS_RENUMBERED = 20_000

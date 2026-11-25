@@ -613,7 +613,11 @@ OpenPages is no workflow tool and calls nothing outside itself.
 
 - Opening the app goes to the last page the person opened, or to their
   private space the first time. All pages lists the spaces and pages as a
-  tree, with search and the deleted pages.
+  tree, with the pages the person visited last, search and the deleted
+  pages. Deleted pages are searched by title and narrowed to who deleted
+  them (`trashedBy`) and the space they came from; each is restored where
+  it was or, with Restore to, into another place. Pages are not deleted
+  for good: the platform keeps every page's revisions and history.
 - The app's navigation holds the page tree (`src/navigation.ts`, nested
   entries of SDK 1.55.0): Favourites, the spaces with their pages, the
   person's private pages, the pages shared with them from places they cannot
@@ -709,7 +713,8 @@ Every action is a described contract, so the assistant can do what the screens d
 | `openPage` | write | Gets a page ready for the editor: writes its content from its text when it has none. |
 | `attachAsset` | write | Keeps a picture or file placed on a page with that page. |
 | `archivePage` | write | Deletes a page with every page inside it. |
-| `restorePage` | write | Brings a deleted page back, with the pages deleted with it. |
+| `restorePage` | write | Brings a deleted page back, with the pages deleted with it: where it was, or at the end of another place the person may change (`parent`). |
+| `deletedPages` | read | The deleted pages the person may read, newest first, with who deleted each, the space and page it sat in and whether they may restore it; `query`, `by` and `space` narrow it. |
 | `renamePage` | write | Gives a page or space another title; the slug stays. |
 | `enter` | write | Makes the person's private space on first use and names the space of the workspace. |
 | `tree` | read | The spaces and pages the person may read, each with the place it sits in. |

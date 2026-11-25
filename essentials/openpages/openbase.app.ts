@@ -100,6 +100,7 @@ export const pages = defineCollection({
     defaultSpace: f.boolean({ label: 'Workspace space', description: 'True on the one space everyone in the workspace starts with; empty everywhere else.' }),
     trashRoot: f.string({ maxLength: 40, label: 'Deleted with', description: 'The page whose deletion took this one along; its own id on that page.' }),
     trashedAt: f.datetime({ label: 'Deleted at' }),
+    trashedBy: f.person({ label: 'Deleted by' }),
     content: f.file({ accept: ['application/json'], maxSizeMb: 5, label: 'Content', description: 'What the page says, as blocks. The body is its text as markdown.' }),
     extractedFrom: f.string({ maxLength: 64, label: 'Body written from', description: 'The content file the body was last written from.' }),
     bodyTruncated: f.boolean({ label: 'Body is the start only', description: 'True when the content is longer than a body can hold.' }),

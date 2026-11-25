@@ -194,7 +194,7 @@ async function syncLinks(ctx: Ctx, pageId: string, body: string, active: boolean
   }
 }
 
-type PagePatch = Partial<Pick<PageState, 'title' | 'summary' | 'body' | 'aliases' | 'status' | 'summaryBodyLength' | 'trashRoot'>> & { trashedAt?: string | null; envelope?: Envelope }
+type PagePatch = Partial<Pick<PageState, 'title' | 'summary' | 'body' | 'aliases' | 'status' | 'summaryBodyLength' | 'trashRoot' | 'parent'>> & { trashedAt?: string | null; trashedBy?: string | null; position?: number; envelope?: Envelope }
 
 export async function hydrate(ctx: Ctx, page: PageState): Promise<PageState> {
   if (!page.content || (page.content.id === page.extractedFrom && !page.bodyTruncated)) return page
@@ -304,14 +304,14 @@ export async function continueLater(ctx: Ctx, key: string, data: Record<string, 
   await ctx.timers.set({ trigger: 'continueWork', key, at: new Date(), data })
 }
 
-async function below(ctx: Ctx, rootId: string, max: number): Promise<{ pages: PageState[]; levels: number }> {
+async function below(ctx: Ctx, rootId: string, max: number, status: 'active' | 'archived' = 'active'): Promise<{ pages: PageState[]; levels: number }> {
   const pages: PageState[] = []
   let levels = 0
   let level = [rootId]
   while (level.length) {
     const next: string[] = []
     for (const id of level) {
-      for (const r of await ctx.db.collection('pages').list({ where: { parent: id, status: 'active', kind: { in: ['page', 'space', 'database', null] } }, limit: 500 })) {
+      for (const r of await ctx.db.collection('pages').list({ where: { parent: id, status, kind: { in: ['page', 'space', 'database', null] } }, limit: 500 })) {
         pages.push(pageState(r))
         next.push(r.id)
       }
@@ -323,8 +323,8 @@ async function below(ctx: Ctx, rootId: string, max: number): Promise<{ pages: Pa
   return { pages, levels }
 }
 
-export async function levelsBelow(ctx: Ctx, id: string): Promise<number> {
-  return (await below(ctx, id, MOVE_MAX)).levels
+export async function levelsBelow(ctx: Ctx, id: string, status: 'active' | 'archived' = 'active'): Promise<number> {
+  return (await below(ctx, id, MOVE_MAX, status)).levels
 }
 
 async function trashBelow(ctx: Ctx, root: string, revision: RevisionArgs, step: Step): Promise<boolean> {
@@ -386,17 +386,17 @@ export async function trashPage(ctx: Ctx, page: PageState, revision: RevisionArg
   if (page.kind === 'space' && (page.defaultSpace || page.privateOf.length > 0)) throw refused('space_kept', 'This space cannot be deleted')
   await requireChange(ctx, page)
   await below(ctx, page.id, TRASH_MAX)
-  const done = await commit(ctx, page, { status: 'archived', trashRoot: page.id, trashedAt: new Date().toISOString() }, revision)
+  const done = await commit(ctx, page, { status: 'archived', trashRoot: page.id, trashedAt: new Date().toISOString(), trashedBy: editorOf(ctx) }, revision)
   await cascade(ctx, { op: 'trash', root: page.id, page: page.id, revision: { ...revision, changeSummary: `Deleted with "${page.title}"`.slice(0, 500) } })
   return done
 }
 
-export async function restorePage(ctx: Ctx, page: PageState, revision: RevisionArgs): Promise<PageState> {
+export async function restorePage(ctx: Ctx, page: PageState, revision: RevisionArgs, place: { parent: string; position: number } | null = null): Promise<PageState> {
   if (page.status === 'active') throw refused('not_archived', 'The page is not archived')
   await requireChange(ctx, page)
-  const parent = page.parent ? await pageById(ctx, page.parent) : null
+  const parent = place ? null : page.parent ? await pageById(ctx, page.parent) : null
   if (parent && parent.status !== 'active') throw refused('parent_archived', 'The page it sits in is archived; restore that one first')
-  const patch = { status: 'active' as const, trashRoot: null, trashedAt: null }
+  const patch = { status: 'active' as const, trashRoot: null, trashedAt: null, trashedBy: null, ...place }
   const { page: restored } = await commit(ctx, page, patch, revision)
   const root = page.trashRoot
   if (!root) return restored

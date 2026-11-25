@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { useAction, useCollection, useReadAction, useSearch } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Menu, notify, Page, Select, TextField, Tree, useNavigate, type TreeNode } from '@openbase/app-sdk/ui'
+import { useAction, usePeople, useReadAction, useSearch } from '@openbase/app-sdk/react'
+import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Menu, notify, Page, Section, Select, Stack, TextField, Tree, useNavigate, type TreeNode } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { TreeResult } from '../../server/index'
+import type { DeletedResult, PagesResult, TreeResult } from '../../server/index'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { QuickFind } from '../quick-find'
 import { errorText, useConfirm } from '../shared'
+import { moveTargets } from './page-view'
 
 type View = 'pages' | 'trash'
 type Access = 'none' | 'view' | 'comment' | 'edit' | 'full'
@@ -13,6 +14,9 @@ type Creating = { kind: 'page'; parent: string; title: string } | { kind: 'space
 
 const WATCHED = ['pages'] as const
 const SHARED = 'shared-with-me'
+const ALL = 'all'
+const RECENT_SHOWN = 5
+type Restoring = { id: string; to: string | null }
 
 function treeItems(data: TreeResult, t: Strings): { items: TreeNode[]; open: string[] } {
   const known = new Set(data.nodes.map((n) => n.id))
@@ -58,7 +62,18 @@ function Pages({ start }: { start: View }) {
   const move = useAction(app, 'movePage')
   const archive = useAction(app, 'archivePage')
   const restore = useAction(app, 'restorePage')
-  const deleted = useCollection(app, 'pages', { where: { status: 'archived' }, orderBy: { field: 'trashedAt', direction: 'desc' }, limit: 200 })
+  const [trashQuery, setTrashQuery] = useState('')
+  const [trashBy, setTrashBy] = useState(ALL)
+  const [trashSpace, setTrashSpace] = useState(ALL)
+  const [restoring, setRestoring] = useState<Restoring | null>(null)
+  const people = usePeople(app)
+  const recent = useReadAction<PagesResult>(app, 'recent', {}, { collections: ['visits', 'pages'] })
+  const deleted = useReadAction<DeletedResult>(
+    app,
+    'deletedPages',
+    { ...(trashQuery.trim() ? { query: trashQuery.trim() } : {}), ...(trashBy !== ALL ? { by: trashBy } : {}), ...(trashSpace !== ALL ? { space: trashSpace } : {}) },
+    { collections: WATCHED },
+  )
   const search = useSearch(app, 'pages', query.trim() ? { semantic: query.trim(), where: { status: 'active' }, limit: 30 } : null)
   const { dialog, confirm } = useConfirm(t)
 
@@ -70,8 +85,8 @@ function Pages({ start }: { start: View }) {
   const searching = query.trim().length > 0
   const built = data ? treeItems(data, t) : { items: [], open: [] }
   const home = data?.company ?? data?.own ?? null
-  const gone = new Set(deleted.items.map((p) => p.id))
-  const roots = deleted.items.filter((p) => !p.trashRoot || p.trashRoot === p.id || !gone.has(p.trashRoot))
+  const trash = deleted.data
+  const filtering = trashQuery.trim() !== '' || trashBy !== ALL || trashSpace !== ALL
 
   const run = async (call: () => Promise<unknown>, done?: string) => {
     try {
@@ -102,7 +117,7 @@ function Pages({ start }: { start: View }) {
       onRefresh={tree.refresh}
       views={[
         { value: 'pages', label: t.pages },
-        { value: 'trash', label: t.archived, count: roots.length || undefined },
+        { value: 'trash', label: t.archived, count: trash?.total || undefined },
       ]}
       view={view}
       onViewChange={(v) => setView(v === 'trash' ? 'trash' : 'pages')}
@@ -124,28 +139,51 @@ function Pages({ start }: { start: View }) {
     >
       <QuickFind />
       {view === 'trash' ? (
-        roots.length === 0 ? (
-          <EmptyState icon="trash" title={t.noTrash} />
-        ) : (
-          <List>
-            {roots.map((p) => (
-              <ListItem
-                key={p.id}
-                icon="document"
-                title={p.title}
-                subtitle={p.summary ?? undefined}
-                meta={date(p.trashedAt ?? p.updatedAt)}
-                quiet
-                onPress={() => navigate(`/pages/${p.id}`)}
-                menu={[{ id: 'restore', label: t.restore, icon: 'restore' }]}
-                onMenuSelect={() => void run(() => restore.run({ id: p.id }), t.restored)}
-              />
-            ))}
-          </List>
-        )
+        <>
+          {trash?.total ? (
+            <>
+              <TextField label={t.searchDeleted} value={trashQuery} onChange={setTrashQuery} placeholder={t.searchDeleted} />
+              <Stack direction="horizontal" gap="sm">
+                <Select label={t.deletedBy} value={trashBy} options={[{ value: ALL, label: t.anyone }, ...trash.people.map((p) => ({ value: p, label: people.name(p) }))]} onChange={setTrashBy} />
+                <Select label={t.deletedFrom} value={trashSpace} options={[{ value: ALL, label: t.allSpaces }, ...trash.spaces.map((s) => ({ value: s.id, label: s.id === data?.own ? t.privateSpace : s.title }))]} onChange={setTrashSpace} />
+              </Stack>
+            </>
+          ) : null}
+          {!trash || deleted.loading ? null : trash.pages.length === 0 ? (
+            <EmptyState icon="trash" title={filtering ? t.noResults : t.noTrash} />
+          ) : (
+            <List>
+              {trash.pages.map((p) => (
+                <ListItem
+                  key={p.id}
+                  icon={p.kind === 'space' ? 'folder' : p.kind === 'database' ? 'sheet' : 'document'}
+                  title={p.icon ? `${p.icon} ${p.title}` : p.title}
+                  subtitle={[p.parent ? fill(t.deletedIn, { title: p.parent.id === data?.own ? t.privateSpace : p.parent.title }) : null, p.trashedBy ? fill(t.deletedByPerson, { name: people.name(p.trashedBy) }) : null].filter(Boolean).join(' · ') || undefined}
+                  meta={date(p.trashedAt)}
+                  quiet
+                  onPress={() => navigate(`/pages/${p.id}`)}
+                  menu={p.restorable ? [{ id: 'restore', label: t.restore, icon: 'restore' }, ...(p.kind === 'space' ? [] : [{ id: 'restoreTo', label: t.restoreTo, icon: 'arrow-right' }])] : []}
+                  onMenuSelect={(choice) => {
+                    if (choice === 'restore') void run(() => restore.run({ id: p.id }), t.restored)
+                    if (choice === 'restoreTo') setRestoring({ id: p.id, to: null })
+                  }}
+                />
+              ))}
+            </List>
+          )}
+        </>
       ) : (
         <>
           {data?.truncated ? <Banner tone="warning">{t.treeTruncated}</Banner> : null}
+          {!searching && recent.data?.pages.length ? (
+            <Section title={t.recentlyVisited}>
+              <List>
+                {recent.data.pages.slice(0, RECENT_SHOWN).map((p) => (
+                  <ListItem key={p.id} icon={p.icon ? undefined : 'document'} title={p.icon ? `${p.icon} ${p.title}` : p.title} onPress={() => navigate(`/pages/${p.id}`)} />
+                ))}
+              </List>
+            </Section>
+          ) : null}
           <TextField label={t.searchPages} description={t.searchHint} value={query} onChange={setQuery} placeholder={t.searchPages} />
           {searching ? (
             !search.loading && search.hits.length === 0 ? (
@@ -227,6 +265,32 @@ function Pages({ start }: { start: View }) {
             ) : null}
           </Form>
         ) : null}
+      </Dialog>
+      <Dialog
+        open={restoring !== null}
+        title={t.restoreTo}
+        onClose={() => setRestoring(null)}
+        actions={
+          <>
+            <Button variant="ghost" onPress={() => setRestoring(null)}>
+              {t.cancel}
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!restoring?.to}
+              loading={restore.loading}
+              onPress={() => {
+                const to = restoring?.to
+                if (!restoring || !to) return
+                void run(() => restore.run({ id: restoring.id, parent: to }), t.restored).then(() => setRestoring(null))
+              }}
+            >
+              {t.restore}
+            </Button>
+          </>
+        }
+      >
+        {restoring && data ? <Tree label={t.restoreTo} items={moveTargets(data.nodes, restoring.id, t, data.own)} selected={restoring.to ?? undefined} onSelect={(to) => setRestoring({ ...restoring, to })} /> : null}
       </Dialog>
       {dialog}
     </Page>

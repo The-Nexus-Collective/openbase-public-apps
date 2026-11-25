@@ -46,7 +46,8 @@ import { dropPublished, extendPublished, guardPublished, rewritePublished, waiti
 import { AI_MODES, writeWithAi } from './ai'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
-import { enter, importFile, movePage, newPage, newSpace, requireShare, setInherit, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
+import { enter, importFile, movePage, newPage, newSpace, requireShare, restoreInto, setInherit, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
+import { deletedPages } from './trash'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
 
@@ -262,12 +263,29 @@ const archivePageAction = defineAction(
 const restorePageAction = defineAction(
   app,
   {
-    description: 'Brings a deleted page back, with the pages that were deleted with it. The page it sits in has to be there; restore that one first otherwise.',
+    description:
+      'Brings a deleted page back, with the pages that were deleted with it. Without `parent` it goes back where it was, and the page it sat in has to be there; restore that one first otherwise. With `parent` it comes back at the end of that page or space instead, which the person needs to be allowed to change, and from then on follows who may read and change that place.',
     effect: 'write',
-    input: { id: f.ref('pages', { required: true }) },
+    input: { id: f.ref('pages', { required: true }), parent: f.ref('pages') },
   },
-  async (input, ctx) =>
-    restorePage(ctx, await requirePage(ctx, input.id), { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: 'Restored' }),
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.id)
+    if (!input.parent) return restorePage(ctx, page, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: 'Restored' })
+    const restored = await restoreInto(ctx, page, input.parent)
+    if (page.parent !== input.parent) await ctx.timers.set({ trigger: 'extendPublished', key: `extendPublished:${page.id}:${page.version}`, at: new Date(), data: { page: page.id, by: ctx.user.id, from: page.parent } })
+    return restored
+  },
+)
+
+const deletedPagesAction = defineAction(
+  app,
+  {
+    description:
+      'The pages in the trash the person may read, newest first: each page deleted on its own or with the pages inside it, with who deleted it, the space and page it sat in, and whether the person may restore it. `query` keeps pages whose title holds those words, `by` the ones a person deleted, `space` the ones from one space. Also lists everyone who deleted a page there and every space they came from, for choosing.',
+    effect: 'read',
+    input: { query: f.string({ maxLength: 200 }), by: f.person(), space: f.ref('pages') },
+  },
+  async (input, ctx) => deletedPages(ctx, { query: input.query ?? null, by: input.by ?? null, space: input.space ?? null }),
 )
 
 const renamePageAction = defineAction(
@@ -1707,6 +1725,7 @@ const continueWork = defineTrigger(
 export type PageViewResult = Awaited<ReturnType<typeof pageView>>
 export type RevisionResult = Awaited<ReturnType<typeof revision>>
 export type TreeResult = Awaited<ReturnType<typeof treeAction>>
+export type DeletedResult = Awaited<ReturnType<typeof deletedPagesAction>>
 export type EnterResult = Awaited<ReturnType<typeof enterAction>>
 export type CommentsResult = Awaited<ReturnType<typeof commentsAction>>
 export type UpdatesResult = Awaited<ReturnType<typeof updatesAction>>
@@ -1727,6 +1746,7 @@ export default createWorker(app, {
     attachAsset: attachAssetAction,
     archivePage: archivePageAction,
     restorePage: restorePageAction,
+    deletedPages: deletedPagesAction,
     renamePage: renamePageAction,
     enter: enterAction,
     tree: treeAction,
