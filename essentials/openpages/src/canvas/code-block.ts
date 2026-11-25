@@ -97,13 +97,22 @@ function diagram(block: string, editable: boolean, dom: HTMLElement | DocumentFr
 
 const base = createCodeBlockSpec(codeBlockOptions)
 const render = base.implementation.render!
+const languages = codeBlockOptions.supportedLanguages ?? {}
+
+export function knownLanguage(language: unknown): string {
+  const asked = typeof language === 'string' ? language.trim().toLowerCase() : ''
+  if (asked in languages) return asked
+  const found = Object.entries(languages).find(([id, { aliases }]) => id.toLowerCase() === asked || aliases?.some((a) => a.toLowerCase() === asked))
+  return found?.[0] ?? 'text'
+}
 
 export const codeBlock: typeof base = {
   ...base,
   implementation: {
     ...base.implementation,
     render(block, editor) {
-      const made = render.call(this, block, editor)
+      const language = knownLanguage(block.props.language)
+      const made = render.call(this, language === block.props.language ? block : { ...block, props: { ...block.props, language } }, editor)
       if (!isDiagram(block.props.language) || !made.contentDOM) return made
       const text = Array.isArray(block.content) ? block.content.map((part: { text?: string }) => part.text ?? '').join('') : ''
       const drawn = diagram(block.id, editor.isEditable, made.dom, made.contentDOM, text)

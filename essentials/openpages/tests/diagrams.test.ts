@@ -7,7 +7,7 @@ import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
 import { diagramsIn, htmlOf, pack } from '../src/exporting'
 import { newerInBlocks } from '../src/canvas/newer'
 import { schema } from '../src/canvas/schema'
-import { diagramView } from '../src/canvas/code-block'
+import { diagramView, knownLanguage } from '../src/canvas/code-block'
 
 vi.mock('../src/canvas/mermaid', async (original) => ({
   ...(await original<typeof import('../src/canvas/mermaid')>()),
@@ -138,5 +138,31 @@ describe('Mermaid diagrams in an HTML export', () => {
     expect(html).toContain('<code class="language-mermaid">broken --&gt;')
     const markdown = new TextDecoder().decode((await pack(exported as never, 'markdown', async () => new Uint8Array(), draw)).bytes)
     expect(markdown).toContain('```mermaid\nbroken -->')
+  })
+})
+
+describe('code blocks in a language named by another name', () => {
+  afterEach(() => {
+    for (const r of roots.splice(0)) r.unmount()
+    window.document.body.innerHTML = ''
+  })
+
+  it('finds the language by its other names, and shows plain text for one it does not know', () => {
+    expect(knownLanguage('ts')).toBe('typescript')
+    expect(knownLanguage(' TS ')).toBe('typescript')
+    expect(knownLanguage('typescript')).toBe('typescript')
+    expect(knownLanguage('mermaid')).toBe('mermaid')
+    expect(knownLanguage('cobol-1960')).toBe('text')
+    expect(knownLanguage(undefined)).toBe('text')
+  })
+
+  it('opens a page whose code block says ts, keeping what the page says', async () => {
+    const page = `\`\`\`ts\nconst gate = 'east'\n\`\`\`\n\n\`\`\`mermaid\n${FLOW}\n\`\`\``
+    expect(fromMarkdown(page).blocks[0]).toMatchObject({ type: 'codeBlock', props: { language: 'ts' } })
+    const el = await show(page, true)
+    const blocks = el.querySelectorAll('.bn-block-content[data-content-type="codeBlock"]')
+    expect(blocks).toHaveLength(2)
+    expect(blocks[0]!.textContent).toContain("const gate = 'east'")
+    expect(blocks[0]!.querySelector('select')?.value).toBe('typescript')
   })
 })
