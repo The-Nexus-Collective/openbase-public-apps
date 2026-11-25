@@ -758,6 +758,7 @@ describe('cycles', () => {
     expect(await list({ topLevel: true, title: 'Sub' })).toEqual([])
     expect(await list({ parent: a.id, group: 'all' })).toEqual(['Sub'])
     expect(await list({ parent: a.id, topLevel: true, group: 'all' })).toEqual(['Sub'])
+    expect(await list({ parent: [a.id, s.id], group: 'all' })).toEqual(['Sub'])
     expect((await list({ unassigned: true, group: 'active' })).sort()).toEqual(['Nobody', 'Sub'])
   })
 

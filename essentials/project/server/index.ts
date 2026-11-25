@@ -1809,13 +1809,13 @@ const FILTERS = {
   module: f.json({ description: 'Id of a module, or a list of them (any of)' }),
   type: f.string({ description: 'Id of a work item type' }),
   topLevel: f.boolean({ description: 'Leave subtasks out' }),
-  parent: f.string({ description: 'Only the subtasks of this task' }),
+  parent: f.json({ description: 'Only the subtasks of this task, or of any of a list of up to 50 tasks' }),
   archived: f.boolean(),
   orderBy: f.enum(ORDER_KEYS),
   direction: f.enum(['asc', 'desc'] as const, { description: 'Reverses the usual direction of orderBy when it differs' }),
 }
 
-type FilterInput = { group?: TaskGroup | null; stage?: unknown; state?: unknown; title?: string | null; dueFrom?: string | null; dueBy?: string | null; startFrom?: string | null; startBy?: string | null; createdFrom?: string | null; createdUntil?: string | null; updatedFrom?: string | null; updatedUntil?: string | null; dated?: boolean | null; assignee?: unknown; unassigned?: boolean | null; author?: unknown; mention?: unknown; priority?: unknown; label?: unknown; cycle?: unknown; module?: unknown; type?: string | null; topLevel?: boolean | null; parent?: string | null; archived?: boolean | null }
+type FilterInput = { group?: TaskGroup | null; stage?: unknown; state?: unknown; title?: string | null; dueFrom?: string | null; dueBy?: string | null; startFrom?: string | null; startBy?: string | null; createdFrom?: string | null; createdUntil?: string | null; updatedFrom?: string | null; updatedUntil?: string | null; dated?: boolean | null; assignee?: unknown; unassigned?: boolean | null; author?: unknown; mention?: unknown; priority?: unknown; label?: unknown; cycle?: unknown; module?: unknown; type?: string | null; topLevel?: boolean | null; parent?: unknown; archived?: boolean | null }
 
 function anyOf(value: unknown, name: string, check: (v: unknown) => boolean): unknown[] {
   if (value == null || value === '') return []
@@ -1862,7 +1862,7 @@ function taskWhere(space: Space | null, input: FilterInput): Where {
     ...pick('cycle', anyOf(input.cycle, 'cycle', isId)),
     ...pick('modules', anyOf(input.module, 'module', isId)),
     ...(input.type ? { type: input.type } : {}),
-    ...(input.parent ? { parent: input.parent } : input.topLevel ? { parent: null } : {}),
+    ...(input.parent ? pick('parent', anyOf(input.parent, 'parent', isId)) : input.topLevel ? { parent: null } : {}),
   }
 }
 

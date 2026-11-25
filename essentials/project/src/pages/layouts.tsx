@@ -358,6 +358,21 @@ function useRowEdits(ctx: Context) {
 
 const NEST_MAX = 3
 
+function treeOrder(top: KeyedTask[], open: string[], kids: KeyedTask[]): Array<{ task: KeyedTask; depth: number }> {
+  const byParent = new Map<string, KeyedTask[]>()
+  for (const x of kids) if (x.task.parent) byParent.set(x.task.parent, [...(byParent.get(x.task.parent) ?? []), x])
+  const out: Array<{ task: KeyedTask; depth: number }> = []
+  const seen = new Set<string>()
+  const walk = (x: KeyedTask, depth: number) => {
+    if (seen.has(x.task.id)) return
+    seen.add(x.task.id)
+    out.push({ task: x, depth })
+    if (open.includes(x.task.id)) for (const child of byParent.get(x.task.id) ?? []) walk(child, depth + 1)
+  }
+  for (const x of top) walk(x, 0)
+  return out
+}
+
 function Subtasks({ space, parent, render }: { space: string; parent: string; render: (task: KeyedTask) => ReactNode }) {
   const read = useReadAction<TaskList>(app, 'listTasks', { space, parent, group: 'all', limit: 200 }, { collections: ['tasks'] })
   return <>{(read.data?.tasks ?? []).map(render)}</>
@@ -378,6 +393,9 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
   const [groupRows, setGroupRows] = useState(GROUP_ROWS)
   const touches = (change: { record?: Record<string, unknown> }) => !change.record || change.record.space === ctx.space.id
   const list = useReadAction<TaskList>(app, 'listTasks', grouped ? null : listInput(ctx, limit, spreadsheet ? (page - 1) * PAGE : 0), { collections: ['tasks'], touches })
+  const [unfolded, setUnfolded] = useState<string[]>([])
+  const unfold = (id: string, on: boolean, depth: number) => (depth >= NEST_MAX ? ctx.onOpen(id) : setUnfolded(on ? [...unfolded, id] : unfolded.filter((x) => x !== id)))
+  const kids = useReadAction<TaskList>(app, 'listTasks', spreadsheet && unfolded.length ? { space: ctx.space.id, parent: unfolded.slice(0, 50), group: 'all', limit: 500 } : null, { collections: ['tasks'], touches })
   const groups = useReadAction<BoardData>(app, 'board', grouped ? groupsInput(ctx, groupRows) : null, { collections: ['tasks', 'stages'], touches })
   const [picked, setPicked] = useState<string[]>([])
   const shown = [...(list.data?.tasks ?? []), ...(groups.data?.columns ?? []).flatMap((c) => c.tasks)]
@@ -394,31 +412,40 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
       </SelectionBar>
     ) : null
   const sort = SORTABLE.includes(d.order) ? { key: d.order, direction: d.direction || (d.order === 'start' || d.order === 'due' ? ('asc' as const) : ('desc' as const)) } : undefined
-  const table = (tasks: KeyedTask[], extra: Record<string, unknown>) => (
-    <Table
-      columns={columns}
-      rows={tasks.map(row)}
-      emptyText={t('noTasks')}
-      columnsEditable
-      onColumnsChange={onColumns}
-      sort={sort}
-      onSortChange={(next) => onSort(next.key, next.direction)}
-      onColumnMenu={({ key, id }) => (id === 'clear' ? onSort('createdAt', 'desc') : onSort(key, id === 'asc' ? 'asc' : 'desc'))}
-      rowMenu={edits.menu}
-      selectable={!ctx.space.archived}
-      selected={pickedShown}
-      onSelectionChange={setPicked}
-      onRowAction={({ rowId, actionId }) => edits.run(rowId, actionId, tasks.find((x) => x.task.id === rowId)?.task, me, tasks.find((x) => x.task.id === rowId)?.key)}
-      activeRow={ctx.openId ?? undefined}
-      rowPath="/tasks/{id}"
-      onRowPress={ctx.onOpen}
-      onCellChange={ctx.space.archived ? undefined : ({ rowId, key, value }) => edits.change(rowId, key, cellValue(key, value))}
-      addLabel={t('addTask')}
-      onAdd={add({})}
-      {...extra}
-    />
-  )
-  const [unfolded, setUnfolded] = useState<string[]>([])
+  const table = (tasks: KeyedTask[], extra: Record<string, unknown>) => {
+    const ordered = treeOrder(tasks, unfolded, kids.data?.tasks ?? [])
+    const all = ordered.map((o) => o.task)
+    const depth = new Map(ordered.map((o) => [o.task.task.id, o.depth]))
+    return (
+      <Table
+        columns={columns}
+        rows={all.map(row)}
+        tree={{
+          depth: Object.fromEntries(depth),
+          expanded: Object.fromEntries(ordered.filter((o) => o.task.counts?.subtasks).map((o) => [o.task.task.id, unfolded.includes(o.task.task.id)])),
+        }}
+        onRowExpand={({ rowId, expanded }) => unfold(rowId, expanded, depth.get(rowId) ?? 0)}
+        emptyText={t('noTasks')}
+        columnsEditable
+        onColumnsChange={onColumns}
+        sort={sort}
+        onSortChange={(next) => onSort(next.key, next.direction)}
+        onColumnMenu={({ key, id }) => (id === 'clear' ? onSort('createdAt', 'desc') : onSort(key, id === 'asc' ? 'asc' : 'desc'))}
+        rowMenu={edits.menu}
+        selectable={!ctx.space.archived}
+        selected={pickedShown}
+        onSelectionChange={setPicked}
+        onRowAction={({ rowId, actionId }) => edits.run(rowId, actionId, all.find((x) => x.task.id === rowId)?.task, me, all.find((x) => x.task.id === rowId)?.key)}
+        activeRow={ctx.openId ?? undefined}
+        rowPath="/tasks/{id}"
+        onRowPress={ctx.onOpen}
+        onCellChange={ctx.space.archived ? undefined : ({ rowId, key, value }) => edits.change(rowId, key, cellValue(key, value))}
+        addLabel={t('addTask')}
+        onAdd={add({})}
+        {...extra}
+      />
+    )
+  }
   const item = ({ task, key, counts }: KeyedTask, depth: number): ReactNode => (
     <Fragment key={task.id}>
       <ListItem
@@ -436,7 +463,7 @@ export function ListLayout({ ctx, me, spreadsheet, onColumns, onSort }: { ctx: C
         onPress={() => ctx.onOpen(task.id)}
         depth={depth}
         expanded={counts?.subtasks ? unfolded.includes(task.id) : undefined}
-        onExpandChange={(on) => (depth >= NEST_MAX ? ctx.onOpen(task.id) : setUnfolded(on ? [...unfolded, task.id] : unfolded.filter((id) => id !== task.id)))}
+        onExpandChange={(on) => unfold(task.id, on, depth)}
       />
       {unfolded.includes(task.id) ? <Subtasks space={ctx.space.id} parent={task.id} render={(x) => item(x, depth + 1)} /> : null}
     </Fragment>
