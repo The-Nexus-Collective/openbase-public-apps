@@ -1075,6 +1075,24 @@ pub fn spawn(config: Config, inbox: Sender<Input>, rx: Receiver<Input>, shared: 
     });
 }
 
+fn recent_path(store: &std::path::Path) -> PathBuf {
+    store.with_extension("recent.json")
+}
+
+pub(crate) fn load_recent(path: &std::path::Path) -> Vec<(String, String, String)> {
+    let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
+    let mut recent: Vec<(String, String, String)> = serde_json::from_str(&text).unwrap_or_default();
+    recent.truncate(RECENT_ROWS);
+    recent
+}
+
+pub(crate) fn save_recent(path: &std::path::Path, recent: &[(String, String, String)]) -> std::io::Result<()> {
+    let text = serde_json::to_string(recent).map_err(std::io::Error::other)?;
+    let partial = path.with_extension("recent.json.partial");
+    std::fs::write(&partial, text)?;
+    std::fs::rename(&partial, path)
+}
+
 fn store_path(data_dir: &str, origin: &str) -> Option<PathBuf> {
     if data_dir.is_empty() {
         return None;
@@ -1100,6 +1118,7 @@ impl Core {
 
     fn with(config: Config, desktop: Arc<Desktop>, ranges: Arc<dyn Ranges>, inbox: Sender<Input>, shared: Arc<Shared>) -> Core {
         let store = store_path(&config.data_dir, desktop.api().origin());
+        let recent = store.as_deref().map(|path| load_recent(&recent_path(path))).unwrap_or_default();
         let answers = inbox.clone();
         let done = Arc::new(move |prefix, body| {
             let _ = answers.send(Input::Range(prefix, body));
@@ -1119,7 +1138,7 @@ impl Core {
             spaces: BTreeMap::new(),
             quick: None,
             quick_selected: None,
-            recent: Vec::new(),
+            recent,
             notify: false,
             watch: Watchtower::new(ranges, done),
             watchtower: WatchtowerView::default(),
@@ -1538,6 +1557,7 @@ impl Core {
             Some(Ok(value)) => {
                 if let Some(tenant) = workspace.or_else(|| self.current.clone()) {
                     remember(&mut self.recent, (tenant, vault, item));
+                    self.keep_recent();
                 }
                 if let Some(listener) = &self.listener {
                     listener.clipboard(value.to_string());
@@ -1623,12 +1643,21 @@ impl Core {
         });
     }
 
+    fn keep_recent(&self) {
+        if let Some(path) = &self.store {
+            let _ = save_recent(&recent_path(path), &self.recent);
+        }
+    }
+
     fn forget_all(&mut self) {
         for space in self.spaces.values_mut() {
             space.forget();
         }
         self.spaces.clear();
         self.recent.clear();
+        if let Some(path) = &self.store {
+            let _ = std::fs::remove_file(recent_path(path));
+        }
         self.quick_selected = None;
         self.current = None;
         self.unavailable = None;
