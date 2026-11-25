@@ -136,6 +136,7 @@ enum Walkthrough {
         }
         await step(model, "Command-R reveals the secure fields", until: { model.screen.item?.password != nil }) { model.toggleSecrets() }
         await step(model, "Command-R conceals them again", until: { model.screen.item?.password == nil }) { model.toggleSecrets() }
+        await findAndDelete(model, tracker: tracker.id)
         await step(model, "keyboard shortcuts", until: { model.shortcutsShown }) { model.showShortcuts() }
         await step(model, "close keyboard shortcuts", until: { !model.shortcutsShown }) { model.shortcutsShown = false }
         await step(model, "Large Type", until: { !panels().isEmpty }) { model.largeType() }
@@ -191,17 +192,69 @@ enum Walkthrough {
             model.clearIconCache()
         }
 
+        await hotKeys(model)
+
         let before = Set(NSApp.windows.map(ObjectIdentifier.init))
         let opened = { NSApp.windows.filter { !before.contains(ObjectIdentifier($0)) && $0.isVisible && !($0 is NSPanel) } }
         await step(model, "settings", until: { !opened().isEmpty }) { openSettings() }
         await step(model, "close settings", until: { opened().isEmpty }) { opened().forEach { $0.close() } }
 
-        await step(model, "lock", until: { model.screen.state == .locked }) { model.engine.lock() }
+        await step(model, "Lock hot key", until: { model.screen.state == .locked }) { model.hotKeyPressed(.lock) }
         await step(model, "unlock", until: { model.screen.state == .unlocked && !model.screen.syncing && model.screen.vaults.count == 3 }) {
             model.engine.unlock(password: password)
         }
         await step(model, "watchtower All issues after unlock", until: { model.watch == .all }) { model.selectSidebar(WatchFilter.all.tag) }
         await lockedQuickAccess(model)
+    }
+
+    private static func menuItems(_ menu: NSMenu?) -> [NSMenuItem] {
+        menu?.items.flatMap { [$0] + menuItems($0.submenu) } ?? []
+    }
+
+    private static func findAndDelete(_ model: AppModel, tracker: String) async {
+        guard let main = model.mainWindow else { fail(model, "no main window") }
+        let commands = { (key: String) in
+            menuItems(NSApp.mainMenu).filter { $0.keyEquivalent == key && $0.keyEquivalentModifierMask.intersection(.deviceIndependentFlagsMask) == .command }
+        }
+        log("Command-F menu items: \(commands("f").map(\.title)), Command-Delete menu items: \(commands("\u{8}").map(\.title))")
+        await step(model, "Command-F reaches Edit › Find first", until: { commands("f").first?.title == "Find" }) {}
+        let searching = { (main.firstResponder as? NSTextView)?.delegate is NSSearchField }
+        await step(model, "Command-F focuses search", until: searching) { model.focusSearch() }
+        await step(model, "Command-Delete in the search field edits the text", until: { searching() && !model.deletingItem }) {
+            model.deleteShortcut(in: main)
+        }
+        await step(model, "leave the search field", until: { !searching() }) { main.makeFirstResponder(nil) }
+        await step(model, "Command-Delete asks before deleting", until: { model.deletingItem }) { model.deleteShortcut(in: main) }
+        log("delete confirmation as a sheet: \(main.attachedSheet != nil)")
+        await step(model, "cancel the delete", until: { !model.deletingItem && main.attachedSheet == nil && model.screen.item?.id == tracker }) {
+            model.deletingItem = false
+        }
+    }
+
+    private static func hotKeys(_ model: AppModel) async {
+        await step(model, "global Quick Access and Lock hot keys", until: {
+            model.hotKeys[.lock] == HotKey.lock.standard && model.hotKeys[.quickAccess] != nil && model.hotKeys[.showVault] == nil
+                && model.hotKeyProblems.isEmpty
+        }) {}
+        let show = Shortcut(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(controlKey | optionKey | cmdKey), key: "V")
+        await step(model, "record a Show Vault hot key", until: { model.hotKeys[.showVault] == show && model.hotKeyProblems[.showVault] == nil }) {
+            model.setHotKey(.showVault, show)
+        }
+        await step(model, "a hot key Vault already uses is refused", until: { model.hotKeys[.lock] == HotKey.lock.standard }) {
+            model.setHotKey(.lock, show)
+        }
+        guard let main = model.mainWindow else { fail(model, "no main window") }
+        await step(model, "minimize Vault", until: { main.isMiniaturized }) { main.miniaturize(nil) }
+        await step(model, "Show Vault hot key", until: { !main.isMiniaturized && main.isVisible }) { model.hotKeyPressed(.showVault) }
+        await step(model, "keyboard shortcuts with the hot keys", until: { model.shortcutsShown }) { model.showShortcuts() }
+        await step(model, "close keyboard shortcuts again", until: { !model.shortcutsShown }) { model.shortcutsShown = false }
+        await step(model, "clear the Show Vault hot key", until: { model.hotKeys[.showVault] == nil && model.hotKeyProblems[.showVault] == nil }) {
+            model.setHotKey(.showVault, nil)
+        }
+        await step(model, "clear the Lock hot key", until: { model.hotKeys[.lock] == nil }) { model.setHotKey(.lock, nil) }
+        await step(model, "Lock hot key back to its default", until: { model.hotKeys[.lock] == HotKey.lock.standard && model.hotKeyProblems[.lock] == nil }) {
+            model.setHotKey(.lock, HotKey.lock.standard)
+        }
     }
 
     private static func press(_ code: Int, _ characters: String, _ flags: NSEvent.ModifierFlags = []) {

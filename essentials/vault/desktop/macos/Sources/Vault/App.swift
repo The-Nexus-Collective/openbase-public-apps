@@ -50,6 +50,10 @@ struct VaultApp: App {
                     .disabled(item?.hasSecrets != true)
                 Button(tr("menu.largeType")) { model.largeType() }
                     .disabled(item?.hasPassword != true)
+                Divider()
+                Button(tr("scopes.deleteEllipsis")) { model.deleteShortcut(in: NSApp.keyWindow) }
+                    .keyboardShortcut(.delete, modifiers: .command)
+                    .disabled(item?.editable != true)
                 if let item {
                     ItemCopyMenu(model: model, vault: item.vault, item: item.id, title: item.title, shortcut: true)
                 }
@@ -63,6 +67,10 @@ struct VaultApp: App {
                     .keyboardShortcut("v", modifiers: .command)
                 Button(tr("menu.selectAll")) { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
                     .keyboardShortcut("a", modifiers: .command)
+                Divider()
+                Button(tr("menu.find")) { model.focusSearch() }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .disabled(model.screen.state != .unlocked)
             }
             CommandGroup(before: .sidebar) {
                 let unlocked = model.screen.state == .unlocked
@@ -103,19 +111,17 @@ struct MenuBarMenu: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        if let key = model.shortcut.equivalent, model.shortcutProblem == nil {
-            Button(tr("menu.quickAccess")) { model.toggleQuickAccess() }
-                .keyboardShortcut(key, modifiers: model.shortcut.eventModifiers)
-        } else {
-            Button(tr("menu.quickAccess")) { model.toggleQuickAccess() }
-        }
+        Button(tr("menu.quickAccess")) { model.toggleQuickAccess() }
+            .keyboardShortcut(model.menuShortcut(.quickAccess))
         Button(tr("menu.openVault")) {
             model.openMain = openWindow
             model.showMain()
         }
+        .keyboardShortcut(model.menuShortcut(.showVault))
         Button(tr("menu.generator")) { model.showGenerator() }
         if model.screen.state == .unlocked {
             Button(tr("lock")) { model.engine.lock() }
+                .keyboardShortcut(model.menuShortcut(.lock))
         }
         Button(tr("menu.settings")) {
             NSApp.activate(ignoringOtherApps: true)

@@ -396,6 +396,7 @@
 "menu.copyPassword" = "Kopier passord";
 "menu.copyUsername" = "Kopier brukernavn";
 "menu.cut" = "Klipp ut";
+"menu.find" = "Søk";
 "menu.generator" = "Passordgenerator…";
 "menu.import" = "Importer fra 1Password …";
 "menu.item" = "Element";
@@ -439,9 +440,9 @@
 "notice.autoFillOn" = "Vault foreslår påloggingene dine i Safari og apper neste gang du låser opp.";
 "notice.copied" = "Kopiert.";
 "notice.copiedClears" = "Kopiert. Vault tømmer utklippstavlen om {time}.";
+"notice.hotKeyRefused" = "macOS avviste {shortcut}. En annen app kan bruke den; velg en annen.";
 "notice.iconsCleared" = "Vault fjernet nettstedsymbolene den hadde lagret.";
 "notice.noWritableVault" = "Ingen av hvelvene dine i {workspace} lar deg legge til elementer.";
-"notice.shortcutRefused" = "macOS avviste {shortcut}, så Hurtigtilgang har ingen snarvei. En annen app kan bruke den; velg en annen.";
 "notice.thisAccount" = "denne kontoen";
 "notice.unlockForCode" = "Lås opp Vault for å legge til engangskoden for {account}.";
 "offline" = "Ingen forbindelse til serveren.";
@@ -585,6 +586,7 @@
 "serverStatus" = "Serveren svarte med feil {status}.";
 "setUpInBrowser" = "Sett opp Vault i nettleseren først";
 "settings.autoFill" = "Autoutfyll";
+"settings.clear" = "Fjern";
 "settings.clearClipboard" = "Tøm utklippstavlen etter kopiering";
 "settings.clearIconCache" = "Tøm symbolbuffer";
 "settings.fillPasswords" = "Fyll ut passord i Safari og apper";
@@ -594,12 +596,14 @@
 "settings.hours.other" = "{n} timer";
 "settings.lockAfterIdle" = "Lås når Macen har vært inaktiv i";
 "settings.lockOnSleep" = "Lås når Macen går i dvale eller skjermen låses";
+"settings.lockShortcut" = "Snarvei for å låse";
 "settings.loginAddFailed" = "macOS lot ikke Vault åpnes ved pålogging: {reason}";
 "settings.loginNeedsApproval" = "Tillat Vault i Systeminnstillinger › Generelt › Påloggingsobjekter for å fullføre.";
 "settings.loginRemoveFailed" = "macOS fjernet ikke Vault fra påloggingsobjekter: {reason}";
 "settings.minutes.one" = "{n} minutt";
 "settings.minutes.other" = "{n} minutter";
 "settings.never" = "Aldri";
+"settings.noShortcut" = "Ta opp snarvei";
 "settings.openAtLogin" = "Åpne Vault når du logger på";
 "settings.openAutoFill" = "Åpne innstillinger for autoutfyll…";
 "settings.openLoginItems" = "Åpne innstillinger for påloggingsobjekter";
@@ -610,6 +614,7 @@
 "settings.seconds.other" = "{n} sekunder";
 "settings.security" = "Sikkerhet";
 "settings.shortcutHelp" = "Trykk taster med ⌘, ⌥ eller ⌃. Esc avbryter.";
+"settings.showVaultShortcut" = "Snarvei for å vise Vault";
 "settings.showWebsiteIcons" = "Vis nettstedsymboler";
 "settings.touchIdUnlockFirst" = "Lås opp dette arbeidsområdet først for å slå på Touch ID.";
 "settings.touchIdWorkspace" = "Lås opp {workspace} med Touch ID";
@@ -626,11 +631,13 @@
 "shortcuts.copyField" = "Kopier det valgte feltet";
 "shortcuts.copyPassword" = "Kopier passordet";
 "shortcuts.copyUsername" = "Kopier brukernavnet";
+"shortcuts.delete" = "Flytt elementet til Nylig slettet";
 "shortcuts.duplicate" = "Dupliser elementet";
 "shortcuts.edit" = "Rediger elementet";
 "shortcuts.generator" = "Passordgenerator";
 "shortcuts.items" = "Elementer";
 "shortcuts.keyboard" = "Tastatursnarveier";
+"shortcuts.lockAnywhere" = "Lås Vault fra hvilken som helst app";
 "shortcuts.navigation" = "Navigering";
 "shortcuts.newLogin" = "Ny pålogging";
 "shortcuts.newVault" = "Nytt hvelv";
@@ -639,8 +646,10 @@
 "shortcuts.quickAccessGroup" = "Hurtigtilgang";
 "shortcuts.reveal" = "Vis eller skjul sikre felt";
 "shortcuts.save" = "Lagre endringer";
+"shortcuts.search" = "Søk i alle elementer";
 "shortcuts.settings" = "Innstillinger";
 "shortcuts.showFields" = "Vis feltene i elementet";
+"shortcuts.showVault" = "Vis Vault fra hvilken som helst app";
 "shortcuts.tabOrRight" = "⇥ eller ⌘→";
 "shortcuts.vaults" = "Hvelv, i rekkefølgen i sidepanelet";
 "signIn.button" = "Logg inn med OpenBase.one";

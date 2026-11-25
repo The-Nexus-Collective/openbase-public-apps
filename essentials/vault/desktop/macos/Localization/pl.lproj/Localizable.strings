@@ -402,6 +402,7 @@
 "menu.copyPassword" = "Kopiuj hasło";
 "menu.copyUsername" = "Kopiuj nazwę użytkownika";
 "menu.cut" = "Wytnij";
+"menu.find" = "Znajdź";
 "menu.generator" = "Generator haseł…";
 "menu.import" = "Importuj z 1Password …";
 "menu.item" = "Element";
@@ -445,9 +446,9 @@
 "notice.autoFillOn" = "Vault będzie podpowiadać twoje loginy w Safari i aplikacjach po następnym odblokowaniu.";
 "notice.copied" = "Skopiowano.";
 "notice.copiedClears" = "Skopiowano. Vault wyczyści schowek po upływie: {time}.";
+"notice.hotKeyRefused" = "macOS odrzucił skrót {shortcut}. Może używa go inna aplikacja; wybierz inny.";
 "notice.iconsCleared" = "Vault usunął zapisane ikony stron.";
 "notice.noWritableVault" = "Żaden z twoich sejfów w obszarze roboczym {workspace} nie pozwala dodawać elementów.";
-"notice.shortcutRefused" = "macOS odrzucił skrót {shortcut}, więc szybki dostęp nie ma skrótu. Może używa go inna aplikacja; wybierz inny.";
 "notice.thisAccount" = "tego konta";
 "notice.unlockForCode" = "Odblokuj Vault, aby dodać kod jednorazowy dla {account}.";
 "offline" = "Brak połączenia z serwerem.";
@@ -595,6 +596,7 @@
 "serverStatus" = "Serwer odpowiedział błędem {status}.";
 "setUpInBrowser" = "Najpierw skonfiguruj Vault w przeglądarce";
 "settings.autoFill" = "Autouzupełnianie";
+"settings.clear" = "Wyczyść";
 "settings.clearClipboard" = "Czyść schowek po skopiowaniu";
 "settings.clearIconCache" = "Wyczyść pamięć podręczną ikon";
 "settings.fillPasswords" = "Wypełniaj hasła w Safari i aplikacjach";
@@ -606,6 +608,7 @@
 "settings.hours.other" = "{n} godziny";
 "settings.lockAfterIdle" = "Blokuj, gdy Mac jest bezczynny przez";
 "settings.lockOnSleep" = "Blokuj, gdy Mac przechodzi w stan uśpienia lub ekran zostaje zablokowany";
+"settings.lockShortcut" = "Skrót blokowania";
 "settings.loginAddFailed" = "macOS nie pozwolił otwierać Vault po zalogowaniu: {reason}";
 "settings.loginNeedsApproval" = "Aby dokończyć, zezwól na Vault w Ustawieniach systemowych › Ogólne › Rzeczy otwierane podczas logowania.";
 "settings.loginRemoveFailed" = "macOS nie usunął Vault z rzeczy otwieranych podczas logowania: {reason}";
@@ -614,6 +617,7 @@
 "settings.minutes.one" = "{n} minuta";
 "settings.minutes.other" = "{n} minuty";
 "settings.never" = "Nigdy";
+"settings.noShortcut" = "Nagraj skrót";
 "settings.openAtLogin" = "Otwieraj Vault po zalogowaniu";
 "settings.openAutoFill" = "Otwórz ustawienia autouzupełniania…";
 "settings.openLoginItems" = "Otwórz ustawienia rzeczy otwieranych podczas logowania";
@@ -626,6 +630,7 @@
 "settings.seconds.other" = "{n} sekundy";
 "settings.security" = "Bezpieczeństwo";
 "settings.shortcutHelp" = "Naciśnij klawisze z ⌘, ⌥ lub ⌃. Esc anuluje.";
+"settings.showVaultShortcut" = "Skrót pokazania Vault";
 "settings.showWebsiteIcons" = "Pokazuj ikony stron";
 "settings.touchIdUnlockFirst" = "Najpierw odblokuj ten obszar roboczy, aby włączyć Touch ID.";
 "settings.touchIdWorkspace" = "Odblokowuj obszar roboczy {workspace} za pomocą Touch ID";
@@ -642,11 +647,13 @@
 "shortcuts.copyField" = "Kopiuj wybrane pole";
 "shortcuts.copyPassword" = "Kopiuj hasło";
 "shortcuts.copyUsername" = "Kopiuj nazwę użytkownika";
+"shortcuts.delete" = "Przenieś element do sekcji „Ostatnio usunięte”";
 "shortcuts.duplicate" = "Duplikuj element";
 "shortcuts.edit" = "Edytuj element";
 "shortcuts.generator" = "Generator haseł";
 "shortcuts.items" = "Elementy";
 "shortcuts.keyboard" = "Skróty klawiszowe";
+"shortcuts.lockAnywhere" = "Zablokuj Vault z dowolnej aplikacji";
 "shortcuts.navigation" = "Nawigacja";
 "shortcuts.newLogin" = "Nowy login";
 "shortcuts.newVault" = "Nowy sejf";
@@ -655,8 +662,10 @@
 "shortcuts.quickAccessGroup" = "Szybki dostęp";
 "shortcuts.reveal" = "Pokaż lub ukryj pola chronione";
 "shortcuts.save" = "Zapisz zmiany";
+"shortcuts.search" = "Szukaj we wszystkich elementach";
 "shortcuts.settings" = "Ustawienia";
 "shortcuts.showFields" = "Pokaż pola elementu";
+"shortcuts.showVault" = "Pokaż Vault z dowolnej aplikacji";
 "shortcuts.tabOrRight" = "⇥ lub ⌘→";
 "shortcuts.vaults" = "Sejfy, w kolejności z paska bocznego";
 "signIn.button" = "Zaloguj się przez OpenBase.one";

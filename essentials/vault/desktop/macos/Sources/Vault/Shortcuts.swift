@@ -29,6 +29,36 @@ extension AppModel {
         copy(.username)
     }
 
+    var mainWindow: NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }
+    }
+
+    func deleteShortcut(in window: NSWindow?) {
+        if let editor = window?.firstResponder as? NSTextView, editor.isEditable {
+            editor.deleteToBeginningOfLine(nil)
+            return
+        }
+        guard let window, window == mainWindow, window.attachedSheet == nil,
+              screen.state == .unlocked, screen.editor == nil, screen.item?.editable == true
+        else { return }
+        deletingItem = true
+    }
+
+    func focusSearch() {
+        showMain()
+        guard let window = mainWindow, screen.state == .unlocked else { return }
+        if let item = window.toolbar?.items.lazy.compactMap({ $0 as? NSSearchToolbarItem }).first {
+            item.beginSearchInteraction()
+        } else if let field = window.contentView?.superview.flatMap({ Self.searchField(in: $0) }) {
+            window.makeFirstResponder(field)
+        }
+    }
+
+    private static func searchField(in view: NSView) -> NSSearchField? {
+        if let field = view as? NSSearchField { return field }
+        return view.subviews.lazy.compactMap { searchField(in: $0) }.first
+    }
+
     func toggleSecrets() {
         guard screen.state == .unlocked, let item = screen.item else { return }
         let show = !item.anySecretShown
@@ -47,11 +77,18 @@ struct ShortcutsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
+    private var global: [(String, String)] {
+        var rows: [(String, String)] = []
+        if let shortcut = model.hotKeys[.quickAccess] { rows.append((shortcut.display, tr("shortcuts.quickAccess"))) }
+        if let shortcut = model.hotKeys[.showVault] { rows.append((shortcut.display, tr("shortcuts.showVault"))) }
+        if let shortcut = model.hotKeys[.lock] { rows.append((shortcut.display, tr("shortcuts.lockAnywhere"))) }
+        if model.hotKeys[.lock] != HotKey.lock.standard { rows.append(("⇧⌘L", tr("lock"))) }
+        return rows
+    }
+
     private var groups: [(String, [(String, String)])] {
         [
-            (tr("vault"), [
-                (model.shortcut.display, tr("shortcuts.quickAccess")),
-                ("⇧⌘L", tr("lock")),
+            (tr("vault"), global + [
                 ("⌘,", tr("shortcuts.settings")),
                 ("⌘/", tr("shortcuts.keyboard")),
                 ("⌥⌘G", tr("shortcuts.generator")),
@@ -61,6 +98,7 @@ struct ShortcutsSheet: View {
                 ("⌘2 – ⌘9", tr("shortcuts.vaults")),
             ]),
             (tr("shortcuts.items"), [
+                ("⌘F", tr("shortcuts.search")),
                 ("⌘N", tr("shortcuts.newLogin")),
                 ("⇧⌘N", tr("shortcuts.newVault")),
                 ("⌘E", tr("shortcuts.edit")),
@@ -71,6 +109,7 @@ struct ShortcutsSheet: View {
                 ("⇧⌘C", tr("shortcuts.copyPassword")),
                 ("⌥⌘C", tr("shortcuts.copyCode")),
                 ("⌘R", tr("shortcuts.reveal")),
+                ("⌘⌫", tr("shortcuts.delete")),
             ]),
             (tr("shortcuts.quickAccessGroup"), [
                 ("↑ ↓", tr("shortcuts.choose")),

@@ -396,6 +396,7 @@
 "menu.copyPassword" = "Copy Password";
 "menu.copyUsername" = "Copy Username";
 "menu.cut" = "Cut";
+"menu.find" = "Find";
 "menu.generator" = "Password Generator…";
 "menu.import" = "Import from 1Password …";
 "menu.item" = "Item";
@@ -439,9 +440,9 @@
 "notice.autoFillOn" = "Vault suggests your logins in Safari and apps after you next unlock.";
 "notice.copied" = "Copied.";
 "notice.copiedClears" = "Copied. Vault clears the clipboard in {time}.";
+"notice.hotKeyRefused" = "macOS refused {shortcut}. Another app may use it; choose a different one.";
 "notice.iconsCleared" = "Vault removed the website icons it saved.";
 "notice.noWritableVault" = "None of your vaults in {workspace} lets you add items.";
-"notice.shortcutRefused" = "macOS refused {shortcut}, so Quick Access has no shortcut. Another app may use it; choose a different one.";
 "notice.thisAccount" = "this account";
 "notice.unlockForCode" = "Unlock Vault to add the one-time code for {account}.";
 "offline" = "No connection to the server.";
@@ -585,6 +586,7 @@
 "serverStatus" = "The server answered with error {status}.";
 "setUpInBrowser" = "Set up Vault in the browser first";
 "settings.autoFill" = "AutoFill";
+"settings.clear" = "Clear";
 "settings.clearClipboard" = "Clear the clipboard after copying";
 "settings.clearIconCache" = "Clear Icon Cache";
 "settings.fillPasswords" = "Fill passwords in Safari and apps";
@@ -594,12 +596,14 @@
 "settings.hours.other" = "{n} hours";
 "settings.lockAfterIdle" = "Lock after the Mac is idle for";
 "settings.lockOnSleep" = "Lock when the Mac sleeps or the screen locks";
+"settings.lockShortcut" = "Lock shortcut";
 "settings.loginAddFailed" = "macOS did not let Vault open at login: {reason}";
 "settings.loginNeedsApproval" = "Allow Vault in System Settings › General › Login Items to finish.";
 "settings.loginRemoveFailed" = "macOS did not remove Vault from login items: {reason}";
 "settings.minutes.one" = "{n} minute";
 "settings.minutes.other" = "{n} minutes";
 "settings.never" = "Never";
+"settings.noShortcut" = "Record shortcut";
 "settings.openAtLogin" = "Open Vault when you log in";
 "settings.openAutoFill" = "Open AutoFill Settings…";
 "settings.openLoginItems" = "Open Login Items Settings";
@@ -610,6 +614,7 @@
 "settings.seconds.other" = "{n} seconds";
 "settings.security" = "Security";
 "settings.shortcutHelp" = "Press keys with ⌘, ⌥ or ⌃. Esc cancels.";
+"settings.showVaultShortcut" = "Show Vault shortcut";
 "settings.showWebsiteIcons" = "Show website icons";
 "settings.touchIdUnlockFirst" = "Unlock this workspace first to turn on Touch ID.";
 "settings.touchIdWorkspace" = "Unlock {workspace} with Touch ID";
@@ -626,11 +631,13 @@
 "shortcuts.copyField" = "Copy the chosen field";
 "shortcuts.copyPassword" = "Copy the password";
 "shortcuts.copyUsername" = "Copy the username";
+"shortcuts.delete" = "Move the item to Recently Deleted";
 "shortcuts.duplicate" = "Duplicate the item";
 "shortcuts.edit" = "Edit the item";
 "shortcuts.generator" = "Password generator";
 "shortcuts.items" = "Items";
 "shortcuts.keyboard" = "Keyboard shortcuts";
+"shortcuts.lockAnywhere" = "Lock Vault, from any app";
 "shortcuts.navigation" = "Navigation";
 "shortcuts.newLogin" = "New login";
 "shortcuts.newVault" = "New vault";
@@ -639,8 +646,10 @@
 "shortcuts.quickAccessGroup" = "Quick Access";
 "shortcuts.reveal" = "Reveal or conceal secure fields";
 "shortcuts.save" = "Save changes";
+"shortcuts.search" = "Search all items";
 "shortcuts.settings" = "Settings";
 "shortcuts.showFields" = "Show the item's fields";
+"shortcuts.showVault" = "Show Vault, from any app";
 "shortcuts.tabOrRight" = "⇥ or ⌘→";
 "shortcuts.vaults" = "Vaults, in sidebar order";
 "signIn.button" = "Sign in with OpenBase.one";

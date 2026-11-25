@@ -396,6 +396,7 @@
 "menu.copyPassword" = "Passwort kopieren";
 "menu.copyUsername" = "Benutzernamen kopieren";
 "menu.cut" = "Ausschneiden";
+"menu.find" = "Suchen";
 "menu.generator" = "Passwortgenerator …";
 "menu.import" = "Aus 1Password importieren …";
 "menu.item" = "Eintrag";
@@ -439,9 +440,9 @@
 "notice.autoFillOn" = "Vault schlägt deine Logins in Safari und Apps vor, sobald du das nächste Mal entsperrst.";
 "notice.copied" = "Kopiert.";
 "notice.copiedClears" = "Kopiert. Vault leert die Zwischenablage in {time}.";
+"notice.hotKeyRefused" = "macOS hat {shortcut} abgelehnt. Vielleicht nutzt ihn eine andere App; wähle einen anderen.";
 "notice.iconsCleared" = "Vault hat die gespeicherten Website-Symbole entfernt.";
 "notice.noWritableVault" = "In keinem deiner Tresore in {workspace} kannst du Einträge hinzufügen.";
-"notice.shortcutRefused" = "macOS hat {shortcut} abgelehnt, deshalb hat der Schnellzugriff keinen Kurzbefehl. Vielleicht nutzt ihn eine andere App; wähle einen anderen.";
 "notice.thisAccount" = "dieses Konto";
 "notice.unlockForCode" = "Entsperre Vault, um den Einmalcode für {account} hinzuzufügen.";
 "offline" = "Keine Verbindung zum Server.";
@@ -585,6 +586,7 @@
 "serverStatus" = "Der Server hat mit Fehler {status} geantwortet.";
 "setUpInBrowser" = "Richte Vault zuerst im Browser ein";
 "settings.autoFill" = "Automatisch ausfüllen";
+"settings.clear" = "Entfernen";
 "settings.clearClipboard" = "Zwischenablage nach dem Kopieren leeren";
 "settings.clearIconCache" = "Symbol-Cache leeren";
 "settings.fillPasswords" = "Passwörter in Safari und Apps ausfüllen";
@@ -594,12 +596,14 @@
 "settings.hours.other" = "{n} Stunden";
 "settings.lockAfterIdle" = "Sperren, wenn der Mac inaktiv ist seit";
 "settings.lockOnSleep" = "Sperren, wenn der Mac in den Ruhezustand wechselt oder der Bildschirm gesperrt wird";
+"settings.lockShortcut" = "Kurzbefehl zum Sperren";
 "settings.loginAddFailed" = "macOS hat nicht erlaubt, Vault beim Anmelden zu öffnen: {reason}";
 "settings.loginNeedsApproval" = "Erlaube Vault unter Systemeinstellungen › Allgemein › Anmeldeobjekte, um den Vorgang abzuschließen.";
 "settings.loginRemoveFailed" = "macOS hat Vault nicht aus den Anmeldeobjekten entfernt: {reason}";
 "settings.minutes.one" = "{n} Minute";
 "settings.minutes.other" = "{n} Minuten";
 "settings.never" = "Nie";
+"settings.noShortcut" = "Kurzbefehl aufnehmen";
 "settings.openAtLogin" = "Vault beim Anmelden öffnen";
 "settings.openAutoFill" = "Einstellungen für „Automatisch ausfüllen“ öffnen …";
 "settings.openLoginItems" = "Einstellungen für Anmeldeobjekte öffnen";
@@ -610,6 +614,7 @@
 "settings.seconds.other" = "{n} Sekunden";
 "settings.security" = "Sicherheit";
 "settings.shortcutHelp" = "Drücke Tasten mit ⌘, ⌥ oder ⌃. Esc bricht ab.";
+"settings.showVaultShortcut" = "Kurzbefehl zum Anzeigen von Vault";
 "settings.showWebsiteIcons" = "Website-Symbole anzeigen";
 "settings.touchIdUnlockFirst" = "Entsperre zuerst diesen Workspace, um Touch ID einzuschalten.";
 "settings.touchIdWorkspace" = "{workspace} mit Touch ID entsperren";
@@ -626,11 +631,13 @@
 "shortcuts.copyField" = "Ausgewähltes Feld kopieren";
 "shortcuts.copyPassword" = "Passwort kopieren";
 "shortcuts.copyUsername" = "Benutzernamen kopieren";
+"shortcuts.delete" = "Eintrag nach „Zuletzt gelöscht“ verschieben";
 "shortcuts.duplicate" = "Eintrag duplizieren";
 "shortcuts.edit" = "Eintrag bearbeiten";
 "shortcuts.generator" = "Passwortgenerator";
 "shortcuts.items" = "Einträge";
 "shortcuts.keyboard" = "Tastaturkurzbefehle";
+"shortcuts.lockAnywhere" = "Vault sperren, aus jeder App";
 "shortcuts.navigation" = "Navigation";
 "shortcuts.newLogin" = "Neuer Login";
 "shortcuts.newVault" = "Neuer Tresor";
@@ -639,8 +646,10 @@
 "shortcuts.quickAccessGroup" = "Schnellzugriff";
 "shortcuts.reveal" = "Geschützte Felder anzeigen oder verbergen";
 "shortcuts.save" = "Änderungen speichern";
+"shortcuts.search" = "Alle Einträge durchsuchen";
 "shortcuts.settings" = "Einstellungen";
 "shortcuts.showFields" = "Felder des Eintrags anzeigen";
+"shortcuts.showVault" = "Vault anzeigen, aus jeder App";
 "shortcuts.tabOrRight" = "⇥ oder ⌘→";
 "shortcuts.vaults" = "Tresore, in der Reihenfolge der Seitenleiste";
 "signIn.button" = "Mit OpenBase.one anmelden";

@@ -32,7 +32,6 @@ struct QuickField: Identifiable {
 final class QuickAccess: NSObject, NSWindowDelegate {
     @ObservationIgnored private let model: AppModel
     @ObservationIgnored private var panel: QuickPanel?
-    @ObservationIgnored private var hotKey: EventHotKeyRef?
     @ObservationIgnored private var pending: String?
     @ObservationIgnored private var serial = 0
     @ObservationIgnored private var prompted = false
@@ -48,24 +47,6 @@ final class QuickAccess: NSObject, NSWindowDelegate {
     init(model: AppModel) {
         self.model = model
         super.init()
-        install()
-    }
-
-    private func install() {
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, data in
-            guard let data else { return noErr }
-            let quick = Unmanaged<QuickAccess>.fromOpaque(data).takeUnretainedValue()
-            MainActor.assumeIsolated { quick.toggle() }
-            return noErr
-        }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
-    }
-
-    func register(_ shortcut: Shortcut) -> Bool {
-        if let hotKey { UnregisterEventHotKey(hotKey) }
-        hotKey = nil
-        let id = EventHotKeyID(signature: OSType(0x5641_4C54), id: 1)
-        return RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, id, GetApplicationEventTarget(), 0, &hotKey) == noErr
     }
 
     var visible: Bool { panel?.isVisible == true }

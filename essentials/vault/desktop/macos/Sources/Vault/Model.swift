@@ -32,12 +32,14 @@ final class AppModel {
     var deletingPasskey: ItemView?
     var unsyncedShown = false
     var shortcutsShown = false
+    var deletingItem = false
     var notice: String?
-    var shortcut: Shortcut
-    var shortcutProblem: String?
+    var hotKeys: [HotKey: Shortcut]
+    var hotKeyProblems: [HotKey: String] = [:]
     static weak var shared: AppModel?
     @ObservationIgnored private var pendingLink: (url: String, link: OtpAuth)?
     @ObservationIgnored private(set) var quickAccess: QuickAccess?
+    @ObservationIgnored private var keys: HotKeys?
     @ObservationIgnored var openMain: OpenWindowAction?
     @ObservationIgnored private var generator: GeneratorPanel?
     @ObservationIgnored private let largeTypePanel = LargeType()
@@ -51,7 +53,7 @@ final class AppModel {
         icons = WebsiteIcons(enabled: Preferences.showsWebsiteIcons)
         engine = Self.makeEngine()
         engine.setIdle(seconds: UInt64(Preferences.autoLockSeconds))
-        shortcut = Shortcut.saved
+        hotKeys = Dictionary(uniqueKeysWithValues: HotKey.allCases.compactMap { key in key.saved.map { (key, $0) } })
         biometrics = LAContext().canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         account = engine.account()
         screen = engine.screen()
@@ -69,7 +71,8 @@ final class AppModel {
         engine.listen(listener: bridge)
         observe()
         quickAccess = QuickAccess(model: self)
-        applyShortcut()
+        keys = HotKeys { [weak self] key in self?.hotKeyPressed(key) }
+        for key in HotKey.allCases { applyHotKey(key) }
         Self.shared = self
         AppLanguage.apply(account)
     }
@@ -128,16 +131,35 @@ final class AppModel {
         quickAccess?.toggle()
     }
 
-    func setShortcut(_ shortcut: Shortcut) {
-        shortcut.save()
-        self.shortcut = shortcut
-        applyShortcut()
+    func setHotKey(_ key: HotKey, _ shortcut: Shortcut?) {
+        if let shortcut, hotKeys.contains(where: { $0.key != key && $0.value.keyCode == shortcut.keyCode && $0.value.modifiers == shortcut.modifiers }) {
+            NSSound.beep()
+            return
+        }
+        key.save(shortcut)
+        hotKeys[key] = shortcut
+        applyHotKey(key)
     }
 
-    private func applyShortcut() {
-        shortcutProblem = quickAccess?.register(shortcut) == false
-            ? tr("notice.shortcutRefused", ["shortcut": shortcut.display])
+    private func applyHotKey(_ key: HotKey) {
+        let shortcut = hotKeys[key]
+        hotKeyProblems[key] = keys?.register(key, shortcut) == false
+            ? tr("notice.hotKeyRefused", ["shortcut": shortcut?.display ?? ""])
             : nil
+    }
+
+    func hotKeyPressed(_ key: HotKey) {
+        Log.info("hot key \(key)")
+        switch key {
+        case .quickAccess: toggleQuickAccess()
+        case .lock: if screen.state == .unlocked { engine.lock() }
+        case .showVault: showMain()
+        }
+    }
+
+    func menuShortcut(_ key: HotKey) -> KeyboardShortcut? {
+        guard hotKeyProblems[key] == nil, let shortcut = hotKeys[key], let equivalent = shortcut.equivalent else { return nil }
+        return KeyboardShortcut(equivalent, modifiers: shortcut.eventModifiers)
     }
 
     func open(_ url: URL) {

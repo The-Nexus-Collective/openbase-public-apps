@@ -9,6 +9,8 @@ enum Preferences {
     static let lockOnSleep = "lockOnSleep"
     static let clipboard = "clipboardSeconds"
     static let shortcut = "quickAccessShortcut"
+    static let lockShortcut = "lockShortcut"
+    static let showVaultShortcut = "showVaultShortcut"
     static let fillPasswords = "fillPasswords"
     static let autoFillHint = "autoFillHintShown"
     static let websiteIcons = "showWebsiteIcons"
@@ -49,16 +51,6 @@ struct Shortcut: Codable, Equatable {
     static let standard = ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0))
         ? Shortcut(keyCode: UInt32(kVK_ANSI_Backslash), modifiers: UInt32(optionKey | cmdKey), key: "\\")
         : Shortcut(keyCode: UInt32(kVK_Space), modifiers: UInt32(shiftKey | cmdKey), key: "Space")
-
-    static var saved: Shortcut {
-        guard let data = UserDefaults.standard.data(forKey: Preferences.shortcut),
-              let shortcut = try? JSONDecoder().decode(Shortcut.self, from: data) else { return .standard }
-        return shortcut
-    }
-
-    func save() {
-        if let data = try? JSONEncoder().encode(self) { UserDefaults.standard.set(data, forKey: Preferences.shortcut) }
-    }
 
     var display: String {
         var text = ""
@@ -158,11 +150,13 @@ struct SettingsView: View {
                             .buttonStyle(.link)
                     }
                 }
-                LabeledContent(tr("settings.quickAccessShortcut")) {
-                    ShortcutRecorder(shortcut: model.shortcut) { model.setShortcut($0) }
-                }
-                if let problem = model.shortcutProblem {
-                    Text(problem).font(.callout).foregroundStyle(.red)
+                ForEach(HotKey.allCases, id: \.self) { key in
+                    LabeledContent(key.label) {
+                        ShortcutRecorder(shortcut: model.hotKeys[key], standard: key.standard) { model.setHotKey(key, $0) }
+                    }
+                    if let problem = model.hotKeyProblems[key] {
+                        Text(problem).font(.callout).foregroundStyle(.red)
+                    }
                 }
             }
         }
@@ -212,8 +206,9 @@ struct SettingsView: View {
 }
 
 struct ShortcutRecorder: View {
-    let shortcut: Shortcut
-    let change: (Shortcut) -> Void
+    let shortcut: Shortcut?
+    let standard: Shortcut?
+    let change: (Shortcut?) -> Void
     @State private var recording = false
     @State private var monitor: Any?
 
@@ -222,12 +217,16 @@ struct ShortcutRecorder: View {
             Button {
                 recording ? stop() : start()
             } label: {
-                Text(recording ? tr("settings.typeShortcut") : shortcut.display)
+                Text(recording ? tr("settings.typeShortcut") : shortcut?.display ?? tr("settings.noShortcut"))
                     .frame(minWidth: 120)
             }
             .toolTip(recording ? tr("settings.shortcutHelp") : tr("settings.recordShortcut"))
-            if shortcut != .standard && !recording {
-                Button(tr("settings.reset")) { change(.standard) }
+            if shortcut != nil && !recording {
+                Button(tr("settings.clear")) { change(nil) }
+                    .buttonStyle(.link)
+            }
+            if let standard, shortcut != standard && !recording {
+                Button(tr("settings.reset")) { change(standard) }
                     .buttonStyle(.link)
             }
         }

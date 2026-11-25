@@ -211,7 +211,6 @@ struct ItemList: View {
 struct ItemDetail: View {
     @Environment(AppModel.self) private var model
     let item: ItemView
-    @State private var deleting = false
 
     var body: some View {
         Form {
@@ -343,12 +342,12 @@ struct ItemDetail: View {
                     Button { model.engine.editItem(vault: item.vault, item: item.id) } label: { Label(tr("edit"), systemImage: "pencil") }
                         .help(tr("item.editHelp"))
                         .keyboardShortcut("e", modifiers: .command)
-                    Button(role: .destructive) { deleting = true } label: { Label(tr("delete"), systemImage: "trash") }
+                    Button(role: .destructive) { model.deletingItem = true } label: { Label(tr("delete"), systemImage: "trash") }
                         .help(tr("delete"))
                 }
             }
         }
-        .deleteConfirmation(isPresented: $deleting) { model.engine.deleteItem(vault: item.vault, item: item.id) }
+        .deleteConfirmation(isPresented: Bindable(model).deletingItem) { model.engine.deleteItem(vault: item.vault, item: item.id) }
         .passkeyDeleteConfirmation(model)
     }
 }
