@@ -44,6 +44,7 @@ import { setDiagramWords } from './code-block'
 import { embedOf } from '../../shared/blocks/embeds'
 import { dateItems, DatesContext, mentionItems, useToday, type ReminderAsk } from './date-mention'
 import { WordsContext, wordsFor, type Words } from './words'
+import { TouchToolbar, useBlockDrag, useTouch } from './touch'
 
 export type EditorProps = {
   pages: { id: string; slug: string; title: string; icon: string | null }[]
@@ -360,6 +361,17 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       }),
     [words],
   )
+  const touch = useTouch()
+  const drag = useBlockDrag(editor, frame)
+  const commentHere = () => {
+    const anchor = frame.current ? selectionAnchor(frame.current) : null
+    const at = anchor ?? { block: editor.getTextCursorPosition().block.id, quote: editor.getSelectedText().replace(/\s+/g, ' ').trim().slice(0, 300), at: null }
+    host.current.emit({ type: 'comment', ...withSpan(editor, at) })
+  }
+  const askAi = () => {
+    const block = editor.getTextCursorPosition().block.id
+    host.current.emit({ type: 'ai', block, selection: editor.getSelectedText().slice(0, 8_000), anchor: selectedRange(editor as PageEditor, block) })
+  }
   const enter = () => {
     const first = (editor.document as { id: string }[])[0]
     if (first) editor.setTextCursorPosition(first.id, 'start')
@@ -371,7 +383,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       <DatesContext.Provider value={dates}>
       <InlineContext.Provider value={inline}>
       <ReuseContext.Provider value={reuse}>
-        <div ref={frame} className={`page${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}${layout?.font && layout.font !== 'default' ? ` font-${layout.font}` : ''}`} onClick={follow}>
+        <div ref={frame} className={`page${touch ? ' touch' : ''}${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}${layout?.font && layout.font !== 'default' ? ` font-${layout.font}` : ''}`} onClick={follow}>
           <ThreadMarks frame={frame} editor={editor} threads={props?.threads ?? []} label={words.threads} onOpen={(block) => host.current.emit({ type: 'thread', block })} />
           {editable ? null : <BlockComment frame={frame} label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote, at: null })} />}
           {editable ? null : <SelectionComment frame={frame} label={words.comment} onComment={(anchor) => host.current.emit({ type: 'comment', ...withSpan(editor, anchor) })} />}
@@ -388,7 +400,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
           {newer ? <p className="page-newer" role="status">{session.newer ? `${words.newer} ${words.newerHidden}` : words.newer}</p> : null}
           <BlockNoteView editor={editor} editable={editable} theme={context.theme} emojiPicker={false} slashMenu={false} formattingToolbar={false} sideMenu={false}>
             <SideMenuController sideMenu={sideMenu} />
-            <FormattingToolbarController
+            {touch ? null : <FormattingToolbarController
               formattingToolbar={() => (
                 <FormattingToolbar>
                   {[
@@ -400,7 +412,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                   ]}
                 </FormattingToolbar>
               )}
-            />
+            />}
             <SuggestionMenuController
               triggerCharacter="/"
               getItems={async (query) =>
@@ -442,6 +454,8 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
               }
             />
           </BlockNoteView>
+          {touch && editable ? <TouchToolbar editor={editor} words={words} onComment={commentHere} onAi={askAi} onDrag={drag.startFromHandle} frame={frame} /> : null}
+          {drag.dragging && drag.dragging.line !== null ? <div className="drop-line" style={{ top: drag.dragging.line }} /> : null}
         </div>
       </ReuseContext.Provider>
       </InlineContext.Provider>

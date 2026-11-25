@@ -82,7 +82,14 @@ platform allows whoever may change the page.
   editor read only. A deleted page, and a page read through a share link
   without the app, show their content file in a read-only editor (the
   canvas `reader`), so equations, columns and embeds look as they do while
-  editing. On a phone a page reads as text.
+  editing. A phone runs the same editor in its canvas, edited together like
+  on a computer (ADR 0019). On a touch screen (`(pointer: coarse)`,
+  `src/canvas/touch.tsx`) the floating formatting bar gives way to a block
+  toolbar above the keyboard: insert (the slash menu), turn into, styles,
+  mention, comment, AI, nest, move, a handle to drag the block, undo, redo
+  and done. The side menu's handle drags blocks by touch too; text is 17 px
+  and every button 44 px high. The page menu on a phone keeps "Edit as
+  text", the markdown editor, for where the canvas cannot run.
 - A page that has no content yet gets one from `openPage` before the editor
   opens; the text stays as it is.
 - Editing together runs over the shell's room. `provider.ts` carries Yjs

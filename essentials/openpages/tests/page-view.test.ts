@@ -128,6 +128,7 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     Page: ({ title, children, actions }: any) => e('div', { 'data-el': 'page' }, e('h1', null, title), actions, children),
     PeopleField: () => null,
     RichText: ({ value }: any) => e('div', { 'data-rich': '1' }, value),
+    RichTextField: ({ value }: any) => e('textarea', { 'data-body': '1', value, readOnly: true }),
     Section: box('section'),
     SegmentedControl: () => null,
     Select: () => null,
@@ -289,18 +290,20 @@ describe('the page screen with the editor', () => {
     unmount()
   })
 
-  it('opens the editor on the current content after the page was read on a phone', async () => {
+  it('edits the page in its editor on a phone too, with editing it as text kept as a fallback', async () => {
+    h.formFactor = 'phone'
     const { el, unmount } = await mount('A')
     await showing(el, 'a1')
-    server.pages.A!.content = file('a7-autosaved')
-    await refreshAll()
-    expect(shown(el)).toBe('a1')
-    h.formFactor = 'phone'
-    await refreshAll()
-    await showing(el, null)
-    h.formFactor = 'desktop'
-    await refreshAll()
-    await showing(el, 'a7-autosaved')
+    expect(el.querySelector('[data-body]')).toBeNull()
+    await press(el, '[data-menu="editText"]')
+    await until(() => expect(el.querySelector<HTMLTextAreaElement>('[data-body]')?.value).toBe('body of A'))
+    unmount()
+  })
+
+  it('offers editing as text only on a phone', async () => {
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    expect(el.querySelector('[data-menu="editText"]')).toBeNull()
     unmount()
   })
 

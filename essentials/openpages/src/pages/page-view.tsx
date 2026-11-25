@@ -181,7 +181,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const pinned = useRef<{ page: string; file: FileRef; fresh: number } | null>(null)
 
   const data = view.data
-  const reads = !data || data.page.kind === 'space' || data.page.kind === 'database' || data.page.status !== 'active' || phone
+  const reads = !data || data.page.kind === 'space' || data.page.kind === 'database' || data.page.status !== 'active'
   const content = data?.page.content ?? null
   const writes = data?.access.write === true
   const assets = data?.assets
@@ -299,7 +299,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   if (reads) pinned.current = null
   else if (content && (pinned.current?.page !== page.id || pinned.current.fresh !== fresh)) pinned.current = { page: page.id, file: content, fresh }
   const editing = !reads && pinned.current?.page === page.id ? pinned.current.file : null
-  const reading = !editing && !active && !phone && page.kind !== 'space' && page.kind !== 'database' ? page.content ?? null : null
+  const reading = !editing && !active && page.kind !== 'space' && page.kind !== 'database' ? page.content ?? null : null
   const title = own ? t.privateSpace : page.title
 
   const reopen = async () => {
@@ -574,6 +574,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'fromTemplate') setPicking(true)
     if (choice === 'share') openSharing()
     if (choice === 'rename') setRenaming(page.title)
+    if (choice === 'editText') setDraft({ title: page.title, summary: page.summary, body: page.body })
     if (choice === 'details') setPanel('details')
     if (choice === 'history') setPanel('history')
     if (choice === 'duplicate') setCopying({ title: fill(t.copyOf, { title: page.title }).slice(0, 300), children: false })
@@ -616,6 +617,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         ...(mayChange && page.kind !== 'database' && page.kind !== 'row' ? [{ id: 'notion', label: t.importNotion, icon: 'upload' }] : []),
         { id: 'details', label: t.pageDetails, icon: 'list' },
         ...(editing || !mayChange ? [] : [{ id: 'rename', label: t.rename, icon: 'edit' }]),
+        ...(phone && mayChange && page.kind !== 'database' && !(page as { bodyTruncated?: boolean }).bodyTruncated ? [{ id: 'editText', label: t.editAsText, icon: 'edit' }] : []),
         ...(mayChange ? [{ type: 'separator' as const }, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const }] : []),
       ]
 
@@ -761,11 +763,6 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       ) : null}
       <Toggle icon="star" label={data.favorite ? t.unfavorite : t.favorite} pressed={data.favorite} onChange={(on) => void run(() => favorite.run({ page: page.id, on }))} />
       <Toggle icon="bell" label={data.following ? t.unfollow : t.follow} pressed={data.following} onChange={(on) => void run(() => followPage.run({ page: page.id, on }))} />
-      {phone && !space && mayChange && !(page as { bodyTruncated?: boolean }).bodyTruncated ? (
-        <Button icon="edit" onPress={() => setDraft({ title: page.title, summary: page.summary, body: page.body })}>
-          {t.edit}
-        </Button>
-      ) : null}
       <Menu label={t.more} items={pageMenu} onSelect={more} />
     </>
   )
