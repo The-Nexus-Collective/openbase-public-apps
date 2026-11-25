@@ -1,4 +1,4 @@
-import type { PageFont } from '../openbase.app'
+import type { PageFont, PageShow } from '../openbase.app'
 import { archivePage, commit, notFound, isConflict, pageById, pageState, refused, requireChange, requireUnlocked, syncRow, type Ctx, type PageState } from './engine'
 import { readEnvelope } from './content'
 import type { Block } from '../shared/blocks/types'
@@ -10,7 +10,7 @@ const FAVORITES_READ = 200
 const VISITS_READ = 100
 
 export type Look = { icon?: string | null; iconImage?: string | null; cover?: string | null; removeCover?: boolean | null }
-export type Options = { fullWidth?: boolean | null; smallText?: boolean | null; locked?: boolean | null; font?: PageFont | null }
+export type Options = { fullWidth?: boolean | null; smallText?: boolean | null; locked?: boolean | null; font?: PageFont | null; showBacklinks?: PageShow | null; showDiscussions?: PageShow | null }
 export type PageLink = { id: string; title: string; icon: string | null }
 
 async function ownAsset(ctx: Ctx, page: PageState, id: string): Promise<string> {
@@ -48,6 +48,8 @@ export async function setOptions(ctx: Ctx, page: PageState, options: Options): P
   const patch: Record<string, boolean | string> = {}
   for (const key of ['fullWidth', 'smallText', 'locked'] as const) if (typeof options[key] === 'boolean') patch[key] = options[key]
   if (options.font) patch.font = options.font
+  if (options.showBacklinks) patch.showBacklinks = options.showBacklinks
+  if (options.showDiscussions) patch.showDiscussions = options.showDiscussions
   if (!Object.keys(patch).length) return page
   return pageState(await ctx.db.collection('pages').update(page.id, patch))
 }

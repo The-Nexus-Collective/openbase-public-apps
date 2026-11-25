@@ -1,6 +1,6 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f } from '@openbase/app-sdk'
-import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, PAGE_FONTS, PROPERTY_TYPES, SPACE_ACCESS, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
+import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, PAGE_FONTS, PAGE_SHOWS, PROPERTY_TYPES, SPACE_ACCESS, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
   assetsOf,
@@ -680,13 +680,13 @@ const setPageOptionsAction = defineAction(
   app,
   {
     description:
-      'Sets how a page is shown and kept: `fullWidth` uses the whole window, `smallText` a smaller text, `locked` opens it for reading only until someone who may change it unlocks it, `font` its typeface (default, serif or mono). Only someone who may change the page does.',
+      'Sets how a page is shown and kept: `fullWidth` uses the whole window, `smallText` a smaller text, `locked` opens it for reading only until someone who may change it unlocks it, `font` its typeface (default, serif or mono). As Notion\'s Customize page: `showBacklinks` and `showDiscussions` say whether the pages linking here and the comments on the whole page show above what it says, `expanded`, behind a button (`popover`) or `off`. Only someone who may change the page does.',
     effect: 'write',
-    input: { id: f.ref('pages', { required: true }), fullWidth: f.boolean(), smallText: f.boolean(), locked: f.boolean(), font: f.enum(PAGE_FONTS) },
+    input: { id: f.ref('pages', { required: true }), fullWidth: f.boolean(), smallText: f.boolean(), locked: f.boolean(), font: f.enum(PAGE_FONTS), showBacklinks: f.enum(PAGE_SHOWS), showDiscussions: f.enum(PAGE_SHOWS) },
   },
   async (input, ctx) => {
-    const page = await setOptions(ctx, await requirePage(ctx, input.id), { fullWidth: input.fullWidth ?? null, smallText: input.smallText ?? null, locked: input.locked ?? null, font: input.font ?? null })
-    return { id: page.id, fullWidth: page.fullWidth, smallText: page.smallText, locked: page.locked, font: page.font }
+    const page = await setOptions(ctx, await requirePage(ctx, input.id), { fullWidth: input.fullWidth ?? null, smallText: input.smallText ?? null, locked: input.locked ?? null, font: input.font ?? null, showBacklinks: input.showBacklinks ?? null, showDiscussions: input.showDiscussions ?? null })
+    return { id: page.id, fullWidth: page.fullWidth, smallText: page.smallText, locked: page.locked, font: page.font, showBacklinks: page.showBacklinks, showDiscussions: page.showDiscussions }
   },
 )
 

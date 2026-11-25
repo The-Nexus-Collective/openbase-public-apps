@@ -9,7 +9,9 @@ import {
   Button,
   Canvas,
   Checkbox,
+  Conversation,
   Dialog,
+  Disclosure,
   EmptyState,
   FileLink,
   Form,
@@ -20,6 +22,7 @@ import {
   openFileDialog,
   Page,
   PeopleField,
+  Popover,
   RichText,
   RichTextField,
   saveFileDialog,
@@ -43,7 +46,7 @@ import type { EditorMessage, EditorProps } from '../canvas/editor'
 import type { ReaderMessage, ReaderProps } from '../canvas/reader'
 import type { InlineDatabase, SyncedView, TemplateChoice } from '../canvas/blocks'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
-import { addInside, madeNow, onMoveRequest } from '../navigation'
+import { addInside, madeNow, onPageRequest } from '../navigation'
 import { QuickFind } from '../quick-find'
 import { errorText, readableMarkdown, useConfirm } from '../shared'
 import { PublishSection } from './publish-section'
@@ -59,6 +62,9 @@ import type { Exported } from '../../server/exporting'
 
 const WATCHED = ['pages', 'revisions', 'links', 'attachments', 'assets', 'favorites', 'follows'] as const
 const PRESENCE_SHOWN = 5
+const SHOWS = ['expanded', 'popover', 'off'] as const
+const TOP_HEIGHT = 360
+const TOP_ROW = 90
 type ShareLinkRow = { id: string; prefix: string; createdAt: string; expiresAt: string | null; revokedAt: string | null }
 
 const VERSIONS_SHOWN = 50
@@ -119,6 +125,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const createDatabase = useAction<{ id: string }>(app, 'createDatabase')
   const createPage = useAction<{ id: string }>(app, 'createPage')
   const placePages = useAction(app, 'placePages')
+  const addComment = useAction(app, 'addComment')
   const importPage = useAction<{ id: string }>(app, 'importPage')
   const setLook = useAction(app, 'setPageLook')
   const setOptions = useAction(app, 'setPageOptions')
@@ -198,7 +205,14 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (id) void visit.run({ page: id }).catch(() => {})
   }, [id])
 
-  useEffect(() => onMoveRequest(id, () => setMoving(null)), [id])
+  const [renameAsked, setRenameAsked] = useState(false)
+  const [backlinksOpen, setBacklinksOpen] = useState(true)
+  useEffect(() => onPageRequest(id, (kind) => (kind === 'move' ? setMoving(null) : setRenameAsked(true))), [id])
+  useEffect(() => {
+    if (!renameAsked || view.data?.page.id !== id) return
+    setRenaming(view.data.page.title)
+    setRenameAsked(false)
+  }, [renameAsked, view.data, id])
 
   useEffect(() => {
     setAiAsk(null)
@@ -604,6 +618,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'fullWidth') void run(() => setOptions.run({ id: page.id, fullWidth: !page.fullWidth }))
     if (choice === 'smallText') void run(() => setOptions.run({ id: page.id, smallText: !page.smallText }))
     if (choice.startsWith('font:')) void run(() => setOptions.run({ id: page.id, font: choice.slice(5) }))
+    if (choice.startsWith('backlinks:')) void run(() => setOptions.run({ id: page.id, showBacklinks: choice.slice(10) }))
+    if (choice.startsWith('discussions:')) void run(() => setOptions.run({ id: page.id, showDiscussions: choice.slice(12) }))
     if (choice === 'lock') void run(() => setOptions.run({ id: page.id, locked: !page.locked }), page.locked ? t.unlocked : t.lockedDone)
     if (choice === 'delete') confirm({ text: t.archiveConfirm, confirm: t.archive, danger: true, run: () => run(() => archive.run({ id: page.id })) })
   }
@@ -624,6 +640,19 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
               { id: 'fullWidth', label: t.fullWidth, icon: 'layout', checked: page.fullWidth },
               { id: 'smallText', label: t.smallText, icon: 'type', checked: page.smallText },
               { type: 'group' as const, label: t.font, items: (['default', 'serif', 'mono'] as const).map((f) => ({ id: `font:${f}`, label: t[`font_${f}`], checked: (page.font ?? 'default') === f })) },
+              ...(page.kind === 'database'
+                ? []
+                : [
+                    {
+                      id: 'customize',
+                      label: t.customizePage,
+                      icon: 'settings' as const,
+                      items: [
+                        { type: 'group' as const, label: t.backlinksShown, items: SHOWS.map((v) => ({ id: `backlinks:${v}`, label: t[`shown_${v}`], checked: page.showBacklinks === v })) },
+                        { type: 'group' as const, label: t.discussionsShown, items: SHOWS.map((v) => ({ id: `discussions:${v}`, label: t[`shown_${v}`], checked: page.showDiscussions === v })) },
+                      ],
+                    },
+                  ]),
               { id: 'lock', label: t.lockPage, icon: 'lock', checked: page.locked },
               { type: 'separator' as const },
               ...(page.kind === 'database' || page.kind === 'row' ? [] : [{ id: 'inside', label: t.newPage, icon: 'add' }, { id: 'fromTemplate', label: t.newFromTemplate, icon: 'copy' }, { id: 'database', label: t.newDatabase, icon: 'sheet' }]),
@@ -633,6 +662,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
             ]
           : []),
         { id: 'link', label: t.copyPageLink, icon: 'link', share: { path: `/pages/${page.id}`, title: page.title } },
+        { id: 'newTab', label: t.openInNewTab, icon: 'external', openInNewTab: `/pages/${page.id}` },
         { id: 'export', label: t.exportPage, icon: 'download' },
         ...(page.kind === 'page' || page.kind === 'row' || page.kind === null ? [{ id: 'brain', label: t.addToBrain, icon: 'sparkles' }] : []),
         ...(mayChange ? [{ id: 'import', label: t.importFile, icon: 'upload' }] : []),
@@ -642,6 +672,77 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         ...(phone && mayChange && page.kind !== 'database' && !(page as { bodyTruncated?: boolean }).bodyTruncated ? [{ id: 'editText', label: t.editAsText, icon: 'edit' }] : []),
         ...(mayChange ? [{ type: 'separator' as const }, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const }] : []),
       ]
+
+  const commenting = comments.data?.commenting === true
+  const pageThreads = (comments.data?.comments ?? []).filter((c) => !c.thread && !c.block && !c.resolved)
+  const repliesTo = (thread: string) => (comments.data?.comments ?? []).filter((c) => c.thread === thread).length
+  const discussion = (height: number) => (
+    <Conversation
+      label={t.pageDiscussions}
+      height={height}
+      mentions
+      threads
+      messages={pageThreads.map((c) => ({ id: c.id, at: c.at, author: c.author ? { person: c.author } : { name: t.someone }, text: c.text, mine: c.mine, edited: c.edited, thread: { count: repliesTo(c.id) }, menu: [] }))}
+      placeholder={t.commentPlaceholder}
+      composer={commenting}
+      draftKey={`top:${page.id}`}
+      onSend={({ value }) => void run(async () => {
+        await addComment.run({ page: page.id, text: value })
+        await comments.refresh()
+      })}
+      onOpenThread={(messageId) => {
+        setAnchor(null)
+        setThread(messageId)
+        setPanel('comments')
+      }}
+    />
+  )
+  const backlinkList = (
+    <List>
+      {data.backlinks.map((b) => (
+        <ListItem key={b.id} icon="link" title={b.title} onPress={() => navigate(`/pages/${b.id}`)} />
+      ))}
+    </List>
+  )
+  const backlinkCount = data.backlinks.length === 1 ? t.oneBacklink : fill(t.backlinkCount, { count: data.backlinks.length })
+  const threadCount = pageThreads.length === 1 ? t.onePageComment : fill(t.pageCommentCount, { count: pageThreads.length })
+  const topShown = active && !space && page.kind !== 'database'
+  const backlinksBehind = topShown && page.showBacklinks === 'popover' && data.backlinks.length > 0
+  const discussionsBehind = topShown && page.showDiscussions === 'popover' && (pageThreads.length > 0 || commenting)
+  const discussionsOpen = topShown && page.showDiscussions === 'expanded'
+  const top = topShown ? (
+    <>
+      {page.showBacklinks === 'expanded' && data.backlinks.length ? (
+        <Disclosure title={backlinkCount} variant="group" open={backlinksOpen} onToggle={setBacklinksOpen}>
+          {backlinkList}
+        </Disclosure>
+      ) : null}
+      {backlinksBehind || discussionsBehind || (discussionsOpen && !pageThreads.length && commenting) ? (
+        <Stack direction="horizontal" gap="sm">
+          {backlinksBehind ? (
+            <Popover label={backlinkCount} icon="link" variant="ghost" size="sm" width="md">
+              {backlinkList}
+            </Popover>
+          ) : null}
+          {discussionsBehind ? (
+            <Popover label={pageThreads.length ? threadCount : t.addPageComment} icon="message" variant="ghost" size="sm" width="lg">
+              {discussion(TOP_HEIGHT)}
+            </Popover>
+          ) : null}
+          {discussionsOpen && !pageThreads.length && commenting ? (
+            <Button icon="message" variant="ghost" size="sm" onPress={() => {
+              setAnchor(null)
+              setThread(null)
+              setPanel('comments')
+            }}>
+              {t.addPageComment}
+            </Button>
+          ) : null}
+        </Stack>
+      ) : null}
+      {discussionsOpen && pageThreads.length ? discussion(Math.min(TOP_HEIGHT, TOP_ROW * (pageThreads.length + 1))) : null}
+    </>
+  ) : null
 
   const children = data.children.length ? (
     <List>
@@ -809,6 +910,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       {active && page.locked && mayChange && !space ? <Banner tone="info">{t.locked}</Banner> : null}
       {editing && large ? <Banner tone="danger">{t.tooLarge}</Banner> : null}
       {page.kind === 'row' && active ? <RowProperties page={page.id} run={run} /> : null}
+      {top}
       {page.kind === 'database' && active ? (
         <DatabaseView database={page.id} run={run} viewId={openView} onViewId={(to) => setDbView({ page: page.id, view: to })} onTabs={setTabs} />
       ) : editing ? (

@@ -6,6 +6,8 @@ export const REVISION_ACTORS = ['user', 'system'] as const
 export const PAGE_KINDS = ['page', 'space', 'database', 'row'] as const
 export const PAGE_FONTS = ['default', 'serif', 'mono'] as const
 export type PageFont = (typeof PAGE_FONTS)[number]
+export const PAGE_SHOWS = ['expanded', 'popover', 'off'] as const
+export type PageShow = (typeof PAGE_SHOWS)[number]
 export const STORED_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'person', 'relation', 'email', 'phone', 'status'] as const
 export const TEXTLIKE_TYPES = ['text', 'email', 'phone'] as const
 export const CONVERTIBLE_TYPES = ['text', 'number', 'date', 'select', 'multi', 'checkbox', 'url', 'email', 'phone', 'status'] as const
@@ -112,6 +114,8 @@ export const pages = defineCollection({
     unplaced: f.boolean({ label: 'Waits for its block', description: 'True on a page made from the sidebar inside another page until a Page block for it is in that page.' }),
     template: f.boolean({ label: 'Template', description: 'True on a page people start new pages from, or on a row new rows of its database start from; empty everywhere else.' }),
     viewHistory: f.boolean({ label: 'Show view history', description: 'False when people who may change the page chose not to keep who viewed it; kept when not set.' }),
+    showBacklinks: f.enum(PAGE_SHOWS, { label: 'Backlinks', description: 'How the pages linking here show above what the page says: listed, behind a button, or not at all; behind a button when not set.' }),
+    showDiscussions: f.enum(PAGE_SHOWS, { label: 'Page discussions', description: 'How the comments on the whole page show above what it says: listed, behind a button, or not at all; listed when not set.' }),
   },
 })
 

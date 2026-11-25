@@ -96,6 +96,21 @@ describe('the sidebar', () => {
     expect(h.navigations).toEqual(['/pages/c', '/pages/made'])
   })
 
+  it('renames from the entry menu on the page itself, and opens a page in a new tab', async () => {
+    const { onNavigation, onPageRequest, useNavigation } = await import('../src/navigation')
+    const nav = useNavigation()!
+    const entry = nav.sections!.find((s) => s.id === 'spaces')!.items[0]!.children!.find((i) => i.path === '/pages/a')!
+    expect(entry.menu!.find((m) => 'id' in m && m.id === 'newTab')).toMatchObject({ openInNewTab: '/pages/a' })
+    const asked: string[] = []
+    const stop = onPageRequest('a', (kind) => asked.push(kind))
+    onNavigation({ type: 'menu', path: '/pages/a', entry: 'rename' })
+    onNavigation({ type: 'menu', path: '/pages/a', entry: 'move' })
+    stop()
+    expect(asked).toEqual(['rename', 'move'])
+    expect(h.navigations).toEqual(['/pages/a', '/pages/a'])
+    expect(h.calls).toEqual([])
+  })
+
   it('makes the + of the private pages create an untitled page there, opened with its title to type over', async () => {
     const { addInside, madeNow, useNavigation } = await import('../src/navigation')
     const nav = useNavigation()!

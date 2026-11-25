@@ -613,11 +613,17 @@ OpenPages is no workflow tool and calls nothing outside itself.
   Dragging an entry before, after or into another moves it with `movePage`
   (`before` sets the order); on a phone, where there is no dragging, the
   entry's menu has Move to. The menu also keeps it as a favourite, copies it,
-  copies its link and deletes it.
+  copies its link, opens it in a new tab, renames it (on the page, in its
+  rename dialog) and deletes it.
 - A page has a compact header: Share, Comments, History and Favourite, and a
   menu with full width, small text, lock, new page inside, duplicate, move
   to, copy link, export as Markdown, bring in a file, details and delete.
   Comments, History and Details open as panels beside the page.
+- Customize page in the page menu says, per page, how the pages linking
+  here (backlinks) and the comments on the whole page show above what the
+  page says: expanded, behind a button (popover) or off. Backlinks start
+  behind a button and page comments expanded, as in Notion; whoever may
+  change the page chooses for everyone.
 - The History panel starts with the page's views for people who may change
   the page: how many people opened it each day over the last 30 or 90 days
   and who opened it last.
@@ -719,7 +725,7 @@ Every action is a described contract, so the assistant can do what the screens d
 | `setInherit` | write | Whether a page takes access from its place; stopping keeps everyone who reaches it now as its own access. Full access only; not on spaces or rows. |
 | `revertPage` | write | Restores a page to an earlier revision, as a new revision. |
 | `setPageLook` | write | The emoji or picture before the title and the cover, from pictures placed on the page; not while locked. |
-| `setPageOptions` | write | Full width, small text and the lock. |
+| `setPageOptions` | write | Full width, small text, the font and the lock; as Customize page, how backlinks and the comments on the whole page show above it (`showBacklinks`, `showDiscussions`: `expanded`, `popover` or `off`). |
 | `duplicatePage` | write | Copies a page right after it under a new title, with its text, its own copies of its pictures and files and its look; `children` also copies the pages inside it in their order. More than 50 pages are refused before anything is made; a copy that fails halfway is deleted again. |
 | `favorite` | write | Keeps a page among the person's favourites (`on`) or takes it out; taking out works also for a page they may no longer read. |
 | `favorites` | read | The person's favourite pages in their order. |

@@ -7,6 +7,7 @@ import { errorText } from './shared'
 
 type Node = TreeResult['nodes'][number]
 type Run = (input: Record<string, unknown>) => Promise<unknown>
+type Request = 'move' | 'rename'
 
 const SHOWN = 450
 const CHILDREN = 200
@@ -20,20 +21,27 @@ const nav: {
   favorites: Set<string>
   web: Set<string>
   calls: Record<'createPage' | 'openPage' | 'movePage' | 'favorite' | 'archivePage' | 'duplicatePage' | 'createDatabase', Run> | null
-  moveRequest: { id: string; listener: ((id: string) => void) | null }
-} = { t: null, navigate: null, nodes: new Map(), own: null, favorites: new Set(), web: new Set(), calls: null, moveRequest: { id: '', listener: null } }
+  request: { id: string; kind: Request; listener: ((id: string) => void) | null }
+} = { t: null, navigate: null, nodes: new Map(), own: null, favorites: new Set(), web: new Set(), calls: null, request: { id: '', kind: 'move', listener: null } }
 
-export function onMoveRequest(page: string, open: () => void): () => void {
+export function onPageRequest(page: string, open: (kind: Request) => void): () => void {
   const listener = (id: string) => {
     if (id !== page) return
-    nav.moveRequest.id = ''
-    open()
+    nav.request.id = ''
+    open(nav.request.kind)
   }
-  nav.moveRequest.listener = listener
-  listener(nav.moveRequest.id)
+  nav.request.listener = listener
+  listener(nav.request.id)
   return () => {
-    if (nav.moveRequest.listener === listener) nav.moveRequest.listener = null
+    if (nav.request.listener === listener) nav.request.listener = null
   }
+}
+
+function ask(id: string, kind: Request): void {
+  nav.request.id = id
+  nav.request.kind = kind
+  nav.navigate?.(`/pages/${id}`)
+  nav.request.listener?.(id)
 }
 
 export const madeNow = new Set<string>()
@@ -48,8 +56,10 @@ function menuFor(n: Node, t: Strings): MenuEntry[] {
     ...(n.kind !== 'space'
       ? [
           ...(n.kind === 'page' ? [{ id: 'duplicate', label: t.duplicate, icon: 'copy' }] : []),
+          { id: 'rename', label: t.rename, icon: 'edit' },
           { id: 'move', label: t.moveTo, icon: 'arrow-right' },
           { id: 'link', label: t.copyPageLink, icon: 'link', share: { path: `/pages/${n.id}`, title: n.title } },
+          { id: 'newTab', label: t.openInNewTab, icon: 'external', openInNewTab: `/pages/${n.id}` },
           { type: 'separator' as const },
           { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const },
         ]
@@ -176,10 +186,6 @@ export function onNavigation(e: NavigationEvent): void {
     if (e.entry === 'favorite' || e.entry === 'unfavorite') void attempt(() => calls.favorite({ page: id, on: e.entry === 'favorite' }))
     if (e.entry === 'delete') void attempt(() => calls.archivePage({ id }), t.deleted)
     if (e.entry === 'duplicate' && n) void attempt(() => calls.duplicatePage({ id, title: fill(t.copyOf, { title: n.title }).slice(0, 300) }), t.duplicated)
-    if (e.entry === 'move') {
-      nav.moveRequest.id = id
-      nav.navigate?.(`/pages/${id}`)
-      nav.moveRequest.listener?.(id)
-    }
+    if (e.entry === 'move' || e.entry === 'rename') ask(id, e.entry)
   }
 }

@@ -76,6 +76,23 @@ describe('how a page looks and is kept', () => {
     await expect(member.action('setPageOptions', { id: ids.own, locked: true })).rejects.toMatchObject({ status: 404 })
   })
 
+  it('[S162] keeps per page how backlinks and page discussions show, as Customize page does, for whoever may change it', async () => {
+    type Shown = { page: { showBacklinks: string; showDiscussions: string } }
+    const page = await employee.action<Made>('createPage', { parent: ids.company, title: 'Visitor Parking' })
+    expect((await colleague.action<Shown>('pageView', { id: page.id })).page).toMatchObject({ showBacklinks: 'popover', showDiscussions: 'expanded' })
+
+    expect(await employee.action('setPageOptions', { id: page.id, showBacklinks: 'expanded', showDiscussions: 'off' })).toMatchObject({ showBacklinks: 'expanded', showDiscussions: 'off' })
+    await employee.action('setPageOptions', { id: page.id, smallText: true })
+    expect((await colleague.action<Shown>('pageView', { id: page.id })).page).toMatchObject({ showBacklinks: 'expanded', showDiscussions: 'off' })
+    await employee.action('setPageOptions', { id: page.id, showDiscussions: 'popover' })
+    expect((await colleague.action<Shown>('pageView', { id: page.id })).page).toMatchObject({ showBacklinks: 'expanded', showDiscussions: 'popover' })
+
+    await expect(employee.action('setPageOptions', { id: page.id, showBacklinks: 'sometimes' })).rejects.toThrow()
+    const viewed = await employee.action<Made>('createPage', { parent: ids.own, title: 'Parking Permits' })
+    await employee.action('sharePage', { id: viewed.id, viewers: [people.colleague.id] })
+    await expect(colleague.action('setPageOptions', { id: viewed.id, showBacklinks: 'off' })).rejects.toMatchObject({ status: 403 })
+  })
+
   it('[S90] copies a page next to it with what it says, its pictures, its look and, when asked, the pages inside it', async () => {
     const inside = await employee.action<Made>('createPage', { parent: ids.page, title: 'Night Shift' })
     await employee.action('editPage', { id: inside.id, body: 'Lock the gate.' })

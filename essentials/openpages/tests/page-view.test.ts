@@ -113,13 +113,17 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     },
     Dialog: ({ open, children, actions }: any) => (open ? e('div', { 'data-el': 'dialog' }, children, actions) : null),
     Disclosure: box('disclosure'),
+    Popover: box('popover'),
     EmptyState: ({ title }: any) => e('div', { 'data-el': 'empty' }, title),
     FileLink: () => null,
     Form: box('form'),
     List: box('list'),
     ListItem: ({ title, menu, onMenuSelect }: any) =>
       e('div', { 'data-item': title }, title, ...(menu ?? []).map((m: any) => e('button', { key: m.id, 'data-item-menu': `${title}:${m.id}`, onClick: () => onMenuSelect(m.id) }, m.label))),
-    Menu: ({ items, onSelect }: any) => e('div', null, ...items.map((i: any) => e('button', { key: i.id, 'data-menu': i.id, onClick: () => onSelect(i.id) }, i.label))),
+    Menu: ({ items, onSelect }: any) => {
+      const flat = (list: any[]): any[] => list.flatMap((i: any) => (i.items ? flat(i.items) : [i]))
+      return e('div', null, ...flat(items).map((i: any) => e('button', { key: i.id ?? i.label, 'data-menu': i.id, onClick: () => onSelect(i.id) }, i.label)))
+    },
     notify: async (text: string) => {
       h.notes.push(text)
     },
@@ -357,6 +361,30 @@ describe('the page screen with the editor', () => {
     await until(() => expect(h.conversation?.composer).toBe(false))
     expect(h.conversation.messages[0].menu.map((i: any) => i.id)).toEqual(['delete'])
     gone.unmount()
+  })
+
+  it('shows backlinks and the comments on the whole page above it as the page is customized, and keeps the choice per page', async () => {
+    const shown = (show: Record<string, string>) => async ({ id }: { id: string }) => ({ ...view(server.pages[id]!), page: { ...view(server.pages[id]!).page, ...show }, backlinks: [{ id: 'L', slug: 'linker', title: 'Linker' }] })
+    h.handlers.pageView = shown({ showBacklinks: 'expanded', showDiscussions: 'expanded' })
+    h.handlers.setPageOptions = async () => ({})
+    h.conversation = null
+    const { el, unmount } = await mount('A')
+    await showing(el, 'a1')
+    await until(() => expect(el.querySelector('[data-item="Linker"]')).not.toBeNull())
+    await until(() => expect(h.conversation?.messages.map((m: any) => m.id)).toEqual(['c1', 'c2', 'c3']))
+    h.conversation.onSend({ value: 'On the whole page' })
+    await until(() => expect(h.calls.find((c) => c.name === 'addComment')?.input).toEqual({ page: 'A', text: 'On the whole page' }))
+    await press(el, '[data-menu="backlinks:off"]')
+    await until(() => expect(h.calls.find((c) => c.name === 'setPageOptions')?.input).toEqual({ id: 'A', showBacklinks: 'off' }))
+    unmount()
+
+    h.handlers.pageView = shown({ showBacklinks: 'off', showDiscussions: 'off' })
+    h.conversation = null
+    const off = await mount('A')
+    await showing(off.el, 'a1')
+    expect(off.el.querySelector('[data-item="Linker"]')).toBeNull()
+    expect(h.conversation).toBeNull()
+    off.unmount()
   })
 
   it('shows a visitor holding a link the page as text, with where it sits and the pages inside it, and calls no action', async () => {
