@@ -359,7 +359,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     }
     else if (message.type === 'comment') {
       setThread(null)
-      setAnchor({ block: message.block, quote: message.quote, at: message.at ?? null })
+      setAnchor({ block: message.block, quote: message.quote, at: message.at ?? null, endBlock: message.endBlock ?? null, endQuote: message.endQuote ?? null, span: message.span ?? null })
       setPanel('comments')
     } else if (message.type === 'thread') {
       const open = (comments.data?.comments ?? []).filter((c) => !c.thread && c.block === message.block && !c.resolved)

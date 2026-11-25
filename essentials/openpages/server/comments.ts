@@ -18,6 +18,9 @@ export type CommentView = {
   block: string | null
   quote: string | null
   offset: number | null
+  endBlock: string | null
+  endQuote: string | null
+  span: string | null
   thread: string | null
   resolved: boolean
   resolvedBy: string | null
@@ -26,6 +29,7 @@ export type CommentView = {
 
 const BLOCK = /^[A-Za-z0-9_-]{1,64}$/
 const QUOTE_MAX = 300
+const SPAN = /^[A-Za-z0-9+/]{2,180}={0,2}\.[A-Za-z0-9+/]{2,180}={0,2}$/
 const REMOVED_BATCH = 500
 const REMOVED_ROUNDS = 40
 
@@ -52,11 +56,34 @@ export function anchorIn(text: string, given: string | null | undefined, hint: n
   return { quote: wanted, offset: best }
 }
 
-async function quoteOf(ctx: Ctx, page: PageState, block: string, given: string | null | undefined, hint: number | null | undefined): Promise<{ quote: string; offset: number | null } | null> {
+function idsInOrder(blocks: Block[], out: string[] = []): string[] {
+  for (const b of blocks) {
+    out.push(b.id)
+    idsInOrder(b.children, out)
+  }
+  return out
+}
+
+export function endIn(blocks: Block[], start: string, end: string | null | undefined, given: string | null | undefined): { block: string; quote: string | null } | null {
+  if (!end || end === start || !BLOCK.test(end)) return null
+  const order = idsInOrder(blocks)
+  const from = order.indexOf(start)
+  if (from < 0 || order.indexOf(end) <= from) return null
+  const text = blockText(blocks, end) ?? ''
+  const wanted = words(given ?? '').slice(-QUOTE_MAX)
+  return { block: end, quote: wanted && text.includes(wanted) ? wanted : null }
+}
+
+type Given = { quote?: string | null; offset?: number | null; endBlock?: string | null; endQuote?: string | null }
+type Anchored = { quote: string | null; offset: number | null; endBlock: string | null; endQuote: string | null }
+
+async function anchorOf(ctx: Ctx, page: PageState, block: string, given: Given): Promise<Anchored> {
   const envelope = await readEnvelope(ctx.files, page.content?.id)
   const text = envelope ? blockText(envelope.blocks, block) : null
-  if (!text) return null
-  return anchorIn(text, given, hint)
+  if (!envelope || !text) return { quote: null, offset: null, endBlock: null, endQuote: null }
+  const start = anchorIn(text, given.quote, given.offset)
+  const end = endIn(envelope.blocks, block, given.endBlock, given.endQuote)
+  return { quote: start.quote || null, offset: start.offset, endBlock: end?.block ?? null, endQuote: end?.quote ?? null }
 }
 
 export const mentionsIn = (text: string): string[] => [...new Set([...text.matchAll(MENTION)].map((m) => m[1]!.toLowerCase()))].slice(0, MENTIONS_MAX)
@@ -117,6 +144,9 @@ export async function listComments(ctx: Ctx, pageId: string): Promise<{ comments
         block: c.block ?? null,
         quote: c.quote ?? null,
         offset: typeof c.offset === 'number' ? c.offset : null,
+        endBlock: c.endBlock ?? null,
+        endQuote: c.endQuote ?? null,
+        span: c.span ?? null,
         thread: c.thread ?? null,
         resolved: root && c.resolved === true,
         resolvedBy: root ? (c.resolvedBy ?? null) : null,
@@ -134,7 +164,7 @@ async function rootOf(ctx: Ctx, id: string, page: string) {
   return root
 }
 
-export async function addComment(ctx: Ctx, input: { page: string; text: string; block?: string | null; quote?: string | null; offset?: number | null; thread?: string | null }): Promise<{ id: string }> {
+export async function addComment(ctx: Ctx, input: { page: string; text: string; block?: string | null; quote?: string | null; offset?: number | null; endBlock?: string | null; endQuote?: string | null; span?: string | null; thread?: string | null }): Promise<{ id: string }> {
   const page = await readable(ctx, input.page)
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page takes no comments')
   const text = cleanText(input.text)
@@ -142,8 +172,9 @@ export async function addComment(ctx: Ctx, input: { page: string; text: string; 
   const root = input.thread ? await rootOf(ctx, input.thread, page.id) : null
   const block = root ? (root.block ?? null) : input.block?.trim() || null
   if (block && !BLOCK.test(block)) throw refused('bad_block', 'A thread names a block of the page by its id')
-  const anchor = !root && block ? await quoteOf(ctx, page, block, input.quote, input.offset) : null
-  const made = await ctx.db.collection('comments').insert({ page: page.id, author: ctx.user.id, text, mentions, edited: false, block, quote: anchor?.quote || null, offset: anchor?.offset ?? null, thread: root?.id ?? null })
+  const anchor = !root && block ? await anchorOf(ctx, page, block, input) : null
+  const span = anchor && input.span && SPAN.test(input.span) ? input.span : null
+  const made = await ctx.db.collection('comments').insert({ page: page.id, author: ctx.user.id, text, mentions, edited: false, block, quote: anchor?.quote ?? null, offset: anchor?.offset ?? null, endBlock: anchor?.endBlock ?? null, endQuote: anchor?.endQuote ?? null, span, thread: root?.id ?? null })
   await tell(ctx, page, made.id, mentions, text)
   return { id: made.id }
 }

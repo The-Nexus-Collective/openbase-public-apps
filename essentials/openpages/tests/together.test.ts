@@ -58,6 +58,21 @@ describe('threads on words', () => {
     expect(listed.find((c) => c.text === 'Which one?')).toMatchObject({ quote: 'quick', offset: second })
     expect(listed.find((c) => c.text === 'This?')).toMatchObject({ quote: 'The quick fox and the quick dog.', offset: null })
   })
+
+  it('keeps a thread on words across blocks: where they start, the block they end in and its words, and where the editor placed them', async () => {
+    const page = await sharedPage('Words Across Blocks')
+    await employee.action('editPage', { id: page, body: 'The quick fox jumps.\n\nOver the lazy dog.\n\nAnd the slow cat sleeps.' })
+    const [first, second, third] = await blocksOf(page)
+    const span = 'AQLBl4mFAgA=.AQLBl4mFAhQ='
+    await colleague.action('addComment', { page, text: 'All of this?', block: first!.id, quote: 'fox jumps.', offset: 10, endBlock: third!.id, endQuote: 'And  the slow', span })
+    await colleague.action('addComment', { page, text: 'Backwards?', block: third!.id, quote: 'slow cat', endBlock: first!.id, endQuote: 'The quick', span: '<script>' })
+    await colleague.action('addComment', { page, text: 'Changed since?', block: first!.id, quote: 'quick fox', endBlock: second!.id, endQuote: 'Under the sleepy dog' })
+    type Spanned = { text: string; quote: string | null; offset: number | null; endBlock: string | null; endQuote: string | null; span: string | null }
+    const listed = (await colleague.action<{ comments: Spanned[] }>('comments', { page })).comments
+    expect(listed.find((c) => c.text === 'All of this?')).toMatchObject({ quote: 'fox jumps.', offset: 10, endBlock: third!.id, endQuote: 'And the slow', span })
+    expect(listed.find((c) => c.text === 'Backwards?')).toMatchObject({ quote: 'slow cat', endBlock: null, endQuote: null, span: null })
+    expect(listed.find((c) => c.text === 'Changed since?')).toMatchObject({ quote: 'quick fox', endBlock: second!.id, endQuote: null })
+  })
 })
 
 describe('threads on blocks', () => {

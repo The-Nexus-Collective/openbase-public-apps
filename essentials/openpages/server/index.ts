@@ -462,7 +462,7 @@ const addCommentAction = defineAction(
   app,
   {
     description:
-      'Comments on a page the person may read. Mention someone as @[Name](person:<id>) and they are told, if they may read the page. `block` starts a thread about one block of the page, `quote` keeps the words of it the thread is about and `offset` says where in the text of the block they start, so the same words found twice point at the right ones; `thread` answers the thread that starts with that comment. People following the page are told quietly. A deleted page takes no comments.',
+      'Comments on a page the person may read. Mention someone as @[Name](person:<id>) and they are told, if they may read the page. `block` starts a thread about one block of the page, `quote` keeps the words of it the thread is about and `offset` says where in the text of the block they start, so the same words found twice point at the right ones; words across several blocks end in `endBlock`, with `endQuote` the words of that block up to where they end, and `span` is where the editor placed them while editing together; `thread` answers the thread that starts with that comment. People following the page are told quietly. A deleted page takes no comments.',
     effect: 'write',
     input: {
       page: f.ref('pages', { required: true }),
@@ -470,10 +470,13 @@ const addCommentAction = defineAction(
       block: f.string({ maxLength: 64 }),
       quote: f.string({ maxLength: 1_000 }),
       offset: f.number({ integer: true, min: 0, max: 1_000_000 }),
+      endBlock: f.string({ maxLength: 64 }),
+      endQuote: f.string({ maxLength: 1_000 }),
+      span: f.string({ maxLength: 400 }),
       thread: f.ref('comments'),
     },
   },
-  async (input, ctx) => addComment(ctx, { page: input.page, text: input.text, block: input.block ?? null, quote: input.quote ?? null, offset: input.offset ?? null, thread: input.thread ?? null }),
+  async (input, ctx) => addComment(ctx, { page: input.page, text: input.text, block: input.block ?? null, quote: input.quote ?? null, offset: input.offset ?? null, endBlock: input.endBlock ?? null, endQuote: input.endQuote ?? null, span: input.span ?? null, thread: input.thread ?? null }),
 )
 
 const resolveThreadAction = defineAction(

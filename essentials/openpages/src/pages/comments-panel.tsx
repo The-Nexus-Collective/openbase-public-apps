@@ -6,17 +6,20 @@ import type { CommentsResult } from '../../server/index'
 import { fill, type Strings } from '../i18n'
 
 type Comment = CommentsResult['comments'][number]
-export type Anchor = { block: string; quote: string; at: number | null }
+export type Anchor = { block: string; quote: string; at: number | null; endBlock?: string | null; endQuote?: string | null; span?: string | null }
+type Mark = { quote: string; at: number | null; endBlock: string | null; endQuote: string | null; span: string | null }
 
 const HEIGHT = 520
 
-export function threadCounts(comments: Comment[]): { block: string; count: number; quotes: { quote: string; at: number | null }[] }[] {
-  const open = new Map<string, { count: number; quotes: { quote: string; at: number | null }[] }>()
+export const quoted = (c: { quote: string | null; endBlock?: string | null; endQuote?: string | null }) => (c.quote && c.endBlock ? `${c.quote} … ${c.endQuote ?? ''}`.trim() : (c.quote ?? ''))
+
+export function threadCounts(comments: Comment[]): { block: string; count: number; quotes: Mark[] }[] {
+  const open = new Map<string, { count: number; quotes: Mark[] }>()
   for (const c of comments) {
     if (c.thread || !c.block || c.resolved) continue
     const now = open.get(c.block) ?? { count: 0, quotes: [] }
     now.count++
-    if (c.quote && c.offset !== null) now.quotes.push({ quote: c.quote, at: c.offset })
+    if ((c.quote && c.offset !== null) || c.endBlock || c.span) now.quotes.push({ quote: c.quote ?? '', at: c.offset, endBlock: c.endBlock, endQuote: c.endQuote, span: c.span })
     open.set(c.block, now)
   }
   return [...open].map(([block, v]) => ({ block, ...v }))
@@ -60,7 +63,7 @@ export function CommentsPanel(props: {
       id: c.id,
       at: c.at,
       author: c.author ? { person: c.author } : { name: t.someone },
-      text: root && c.quote && !head ? `> ${c.quote.replace(/\n/g, ' ')}\n\n${c.text}` : c.text,
+      text: root && c.quote && !head ? `> ${quoted(c).replace(/\n/g, ' ')}\n\n${c.text}` : c.text,
       mine: c.mine,
       edited: c.edited,
       ...(root && !head ? { thread: { count: answers.length, ...(answers.length ? { lastAt: answers.at(-1)!.at, people: [...new Set(answers.map((a) => a.author).filter((a): a is string => Boolean(a)))].reverse() } : {}) } } : {}),
@@ -115,7 +118,7 @@ export function CommentsPanel(props: {
         <Button icon="back" variant="ghost" onPress={() => props.onThread(null)}>
           {t.backToThreads}
         </Button>
-        {head.quote ? <Banner tone="info">{fill(t.onBlock, { quote: head.quote })}</Banner> : null}
+        {head.quote ? <Banner tone="info">{fill(t.onBlock, { quote: quoted(head) })}</Banner> : null}
         <Conversation
           {...common}
           head={message(head, true)}
@@ -142,7 +145,7 @@ export function CommentsPanel(props: {
         ]}
         onChange={(v) => setTab(v === 'resolved' ? 'resolved' : 'open')}
       />
-      {anchor ? <Banner tone="info">{anchor.quote ? fill(t.onBlock, { quote: anchor.quote }) : t.onBlockShort}</Banner> : null}
+      {anchor ? <Banner tone="info">{anchor.quote ? fill(t.onBlock, { quote: quoted(anchor) }) : t.onBlockShort}</Banner> : null}
       {!shown.length && !anchor ? <EmptyState icon="message" title={tab === 'resolved' ? t.noResolved : t.noThreads} /> : null}
       <Conversation
         {...common}
@@ -154,7 +157,7 @@ export function CommentsPanel(props: {
         onOpenThread={(messageId) => props.onThread(messageId)}
         onSend={({ value }) => {
           const at = anchor
-          void done(() => add.run({ page: props.page, text: value, ...(at ? { block: at.block, quote: at.quote, ...(at.at !== null ? { offset: at.at } : {}) } : {}) }))
+          void done(() => add.run({ page: props.page, text: value, ...(at ? { block: at.block, quote: at.quote, ...(at.at !== null ? { offset: at.at } : {}), ...(at.endBlock ? { endBlock: at.endBlock, endQuote: at.endQuote ?? null } : {}), ...(at.span ? { span: at.span } : {}) } : {}) }))
           if (at) props.onAnchorDone()
         }}
       />

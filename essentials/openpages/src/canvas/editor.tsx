@@ -33,7 +33,8 @@ import { knownBlocks, newerInBlocks, newerInDoc, newerInUpdate, readableDoc } fr
 import { RoomProvider } from './provider'
 import { bindSaving } from './saving'
 import { InlineContext, ReuseContext, rememberSynced, type InlineDatabase, type SyncedView, type TemplateChoice } from './blocks'
-import { markQuotes, selectionAnchor, type TextAnchor } from './anchors'
+import { markQuotes, selectionAnchor, type QuoteMark, type TextAnchor } from './anchors'
+import { boundOf, spanAt, spanOf } from './spans'
 import { blockSideMenu } from './block-menu'
 import { columnDrop, columnsOnTop, insertColumns, MOST_COLUMNS } from './columns'
 import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
@@ -47,7 +48,7 @@ export type EditorProps = {
   pages: { id: string; slug: string; title: string; icon: string | null }[]
   people?: { id: string; name: string }[]
   reminders?: { mention: string; remind: string }[]
-  threads?: { block: string; count: number; quotes?: { quote: string; at: number | null }[] }[]
+  threads?: { block: string; count: number; quotes?: QuoteMark[] }[]
   focus?: { block: string; at: number } | null
   restore: { file: string; at: number } | null
   head: Head
@@ -74,7 +75,7 @@ export type EditorMessage =
   | { type: 'blockToPage'; block: string; title: string; body: string }
   | { type: 'placed'; pages: string[] }
   | { type: 'openPage'; id: string }
-  | { type: 'comment'; block: string; quote: string; at: number | null }
+  | ({ type: 'comment' } & TextAnchor)
   | { type: 'ai'; block: string; selection: string; anchor: { from: number; to: number; text: string } | null }
   | { type: 'aiPlaced'; at: number; replaced: boolean }
   | { type: 'aiDropped'; at: number }
@@ -371,7 +372,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
         <div ref={frame} className={`page${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}${layout?.font && layout.font !== 'default' ? ` font-${layout.font}` : ''}`} onClick={follow}>
           <ThreadMarks frame={frame} editor={editor} threads={props?.threads ?? []} label={words.threads} onOpen={(block) => host.current.emit({ type: 'thread', block })} />
           {editable ? null : <BlockComment frame={frame} label={words.comment} onComment={(block, quote) => host.current.emit({ type: 'comment', block, quote, at: null })} />}
-          {editable ? null : <SelectionComment frame={frame} label={words.comment} onComment={(anchor) => host.current.emit({ type: 'comment', ...anchor })} />}
+          {editable ? null : <SelectionComment frame={frame} label={words.comment} onComment={(anchor) => host.current.emit({ type: 'comment', ...withSpan(editor, anchor) })} />}
           {layout ? (
             <PageHead
               head={{ ...layout.head, mayChange: layout.head.mayChange && editable }}
@@ -390,7 +391,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                 <FormattingToolbar>
                   {[
                     ...getFormattingToolbarItems(),
-                    <CommentButton key="comment" label={words.comment} frame={frame} onComment={(anchor) => host.current.emit({ type: 'comment', ...anchor })} />,
+                    <CommentButton key="comment" label={words.comment} frame={frame} onComment={(anchor) => host.current.emit({ type: 'comment', ...withSpan(editor, anchor) })} />,
                     <EquationButton key="equation" label={words.equationButton} />,
                     <AiButton key="ai" label={words.ai} onAsk={(block, selection, anchor) => host.current.emit({ type: 'ai', block, selection, anchor })} />,
                     ...(host.current.props?.page ? [<CopySyncedButton key="synced" label={words.copySynced} done={words.copiedSynced} page={host.current.props.page} />] : []),
@@ -622,9 +623,40 @@ function BlockComment({ frame, label, onComment }: { frame: RefObject<HTMLDivEle
   )
 }
 
+function withSpan(editor: PageEditor, anchor: TextAnchor): TextAnchor {
+  const view = editor.prosemirrorView
+  const sel = view.dom.ownerDocument.getSelection()
+  const bound = boundOf(editor.prosemirrorState)
+  if (!sel?.rangeCount || sel.isCollapsed || !bound) return anchor
+  try {
+    const range = sel.getRangeAt(0)
+    const span = spanOf(bound, view.posAtDOM(range.startContainer, range.startOffset), view.posAtDOM(range.endContainer, range.endOffset))
+    return span ? { ...anchor, span } : anchor
+  } catch {
+    return anchor
+  }
+}
+
+function spanRange(editor: PageEditor, span: string): Range | null {
+  const bound = boundOf(editor.prosemirrorState)
+  const at = bound ? spanAt(bound, span) : null
+  if (!at) return null
+  try {
+    const view = editor.prosemirrorView
+    const from = view.domAtPos(at.from)
+    const to = view.domAtPos(at.to)
+    const range = view.dom.ownerDocument.createRange()
+    range.setStart(from.node, from.offset)
+    range.setEnd(to.node, to.offset)
+    return range
+  } catch {
+    return null
+  }
+}
+
 type Mark = { block: string; count: number; top: number }
 
-function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObject<HTMLDivElement | null>; editor: PageEditor; threads: { block: string; count: number; quotes?: { quote: string; at: number | null }[] }[]; label: string; onOpen: (block: string) => void }) {
+function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObject<HTMLDivElement | null>; editor: PageEditor; threads: { block: string; count: number; quotes?: QuoteMark[] }[]; label: string; onOpen: (block: string) => void }) {
   const [marks, setMarks] = useState<Mark[]>([])
   useEffect(() => {
     let unmark = () => {}
@@ -632,11 +664,11 @@ function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObje
       const root = frame.current
       if (!root) return
       unmark()
-      unmark = markQuotes(root, threads.map((t) => ({ block: t.block, quotes: t.quotes ?? [] })))
+      unmark = markQuotes(root, threads.map((t) => ({ block: t.block, quotes: t.quotes ?? [] })), (span) => spanRange(editor, span))
       const base = root.getBoundingClientRect().top
       setMarks(
         threads.flatMap((t) => {
-          const node = root.querySelector<HTMLElement>(`[data-node-type="blockContainer"][data-id="${CSS.escape(t.block)}"]`)
+          const node = [t.block, ...(t.quotes ?? []).flatMap((q) => (q.endBlock ? [q.endBlock] : []))].map((id) => root.querySelector<HTMLElement>(`[data-node-type="blockContainer"][data-id="${CSS.escape(id)}"]`)).find(Boolean)
           return node ? [{ block: t.block, count: t.count, top: node.getBoundingClientRect().top - base }] : []
         }),
       )

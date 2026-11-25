@@ -23,7 +23,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `assets` | Pictures and files people placed on a page in the editor | whoever reads the page |
 | `favorites` | The pages a person keeps at hand, in their order | that person only |
 | `visits` | When a person last opened a page, for their recent pages | that person only |
-| `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote` and where they start in the block's text in `offset`), answers in a thread (`thread`), whether a thread is resolved and by whom | whoever reads the page |
+| `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote` and where they start in the block's text in `offset`; words across blocks also name the block they end in, `endBlock`, its words up to the end, `endQuote`, and where the editor placed them, `span`), answers in a thread (`thread`), whether a thread is resolved and by whom | whoever reads the page |
 | `follows` | The pages a person follows, and the ones they stopped following (`on: false`) | that person only |
 | `changes` | One per page: who changed it since its followers were last told, when they are told next (`due`) and when they were last told (`toldAt`) | the app only |
 | `mentions` | The people a page mentions who were told about it, so each is told once per page | the app only |
@@ -534,7 +534,19 @@ OpenPages is no workflow tool and calls nothing outside itself.
   else the start of the block with no place. The editor marks the words of
   open threads by finding them again in their block, nearest that place, and
   keeps them out of the content file; words no longer in the block leave the
-  thread on the whole block. Blocks with open threads carry a marker in the
+  thread on the whole block.
+- Words selected across several blocks start one thread: it keeps the words
+  from where the selection starts to the end of the first block, the last
+  block and its words up to where the selection ends (`endBlock`,
+  `endQuote`; kept only when the last block comes after the first in the
+  saved page), and where the editor placed both ends as Yjs relative
+  positions (`span`). While the editing session that made them lives, the
+  editor marks the words from those positions, so typing before them, in
+  them or in another person's editor moves the mark with the words. After
+  that it finds the words again: from the start words to the end words,
+  every block between them marked; when one end is gone, only what is left
+  of the other.
+- Blocks with open threads carry a marker in the
   margin that opens them, and Show in the page scrolls to the block. A thread is answered, resolved and opened again in the panel; an
   answer opens a resolved thread again.
 - `@` in the editor mentions a person as well as a page. People mentioned in
