@@ -36,7 +36,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `cellFiles` | The files of a row's Files & media properties, one record a file | whoever reads the row |
 | `verifications` | Who verified a row, when, until when, and whether it ran out; one per row and verification property | whoever reads the row |
 | `aiFills` | A fingerprint of what the AI read when it last filled a cell, so it fills again only when that changed | whoever reads the row |
-| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`), what a chart draws (`chart`) | whoever reads the database |
+| `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`), what a chart draws (`chart`), sub-grouping (`subGroupBy`) and display settings (`display`) | whoever reads the database |
 | `forms` | The form of a form view: title, description, the questions (properties with their names, types and options as saved, required, a line about each), who may answer (`audience`) and whether it takes answers (`open`) | whoever reads the database, and every member while `members` is set |
 | `responses` | An answer to a form by someone who may not add rows to its database, until the app has made the row | that person only |
 
@@ -118,9 +118,15 @@ platform allows whoever may change the page.
   from `@blocknote/code-block`, image, video, audio, file) and three of the
   app's own: callout (an emoji and a highlighted text), table of contents
   (the page's headings as links) and bookmark (a web address as a card).
-  The canvas has no network and the platform reaches only approved origins,
-  so a bookmark keeps the address and a title people can change; it fetches
-  no preview.
+  The canvas has no network: when an address is put on a page, the canvas
+  asks the page (message `preview`), the `previewLink` action loads it with
+  `ctx.web.preview`, keeps the icon and picture as page files (`assets`)
+  and the canvas writes title, description, site, icon and picture into
+  the block once (`site` set means done); a title people changed stays.
+  A link mention (`linkMention`, inline: `url`, `label`, `icon`) is filled
+  the same way and shows the icon and the title; Markdown writes it as a
+  link. The paste menu's Mention inserts it for any site but OpenPages
+  itself, and its Bookmark a bookmark with only the address.
 - A code block in Mermaid shows its diagram, drawn in the canvas by
   `mermaid` (strict security, no HTML in labels), which loads only when a
   page has one. Code, Preview and Split switch what the block shows, for the
@@ -275,6 +281,17 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   rows read. A board groups by a select, status, checkbox or people property
   (a new board by the first status); moving a card sets that value, and for
   people swaps the person of the column it left for the one it joined.
+  Tables, lists, galleries and timelines group the same way (`groupBy`) and
+  once more by a second such property (`subGroupBy`); `queryView` returns
+  the groups as `sections` with their row ids and counts. A view keeps its
+  display settings in `display`: collapsed and hidden groups, hiding empty
+  groups, the calculation under each property (counts and percents for all,
+  sum, average, median, min, max and range for numbers, earliest, latest and
+  date range for dates, checked and unchecked for checkboxes), wrapped cells,
+  frozen columns, card size, card preview (cover, page content or none) and
+  fit, timeline zoom (hours to year) and table, and calendar weekends and
+  week or month. Calculations are worked out by `queryView` over every row
+  the view keeps (`server/calculate.ts`), for the whole view and each group.
 - Formulas and rollups (`type: 'formula'` and `'rollup'`, at most 20 per
   database) take no slot and are never stored: `queryView`, `row` and the CSV
   export work them out for the rows they read, as the reader. A formula is a
@@ -326,8 +343,9 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   a `cellFiles` record (row, property, file), at most 10 a cell, uploaded for
   `cellFiles.file` and kept with `attachCellFile`, taken off with
   `removeCellFile`. Whoever reads the row opens them. The row's panel shows
-  pictures as thumbnails with open, download and remove; a table shows the
-  file names, a board the number of files, a gallery and a list the first
+  pictures as thumbnails with open, download and remove; a table shows
+  thumbnails of pictures and links to other files in the cell, a board the
+  number of files, a gallery and a list the first
   picture when the row has no cover. They filter by being empty or not (in
   the app), do not sort or change type, count as their number in formulas,
   are left out of published tables, and deleting the property deletes their
@@ -349,8 +367,9 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   checked when the button is saved. `pressButton` writes the values as the
   person, so only someone who may change the row sets them, and returns
   what to open; a page they may not read opens nothing. The row panel shows
-  buttons as buttons (a web address opens in a new tab); tables, boards,
-  galleries and lists offer them in the row's menu. Buttons hold no value,
+  buttons as buttons (a web address opens in a new tab); a table shows them
+  as buttons in their cells, and tables, boards, galleries and lists offer
+  them in the row's menu. Buttons hold no value,
   do not filter or sort, and are left out of published tables.
 - Verification (`verification`, one a database) is Notion's wiki
   verification: `verifyRow` marks the row verified by the person, until a

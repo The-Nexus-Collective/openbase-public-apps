@@ -1,0 +1,145 @@
+import type { ReactNode } from 'react'
+import { Disclosure, List, ListItem, Menu, type MenuEntry, type TableColumn, type ViewGroup, type ViewGroupChange } from '@openbase/app-sdk/ui'
+import type { Calculation, DatabaseProperty, PropertyType, ViewDisplay } from '../../openbase.app'
+import { calculationsFor, type CalcValue } from '../../shared/calculations'
+import { fill, type Strings } from '../i18n'
+
+export type Section = { id: string; value: string; label: string; color: string | null; count: number; rows: string[]; calculations: Record<string, CalcValue>; sections?: Section[] }
+export type DisplayPatch = Omit<ViewDisplay, 'calculations'> & { calculations?: Record<string, Calculation | null> }
+
+export const NO_VALUE = '__none'
+
+const calcLabel = (t: Strings, calc: Calculation) => t[`calc_${calc}`]
+
+export function formatCalc(v: CalcValue, t: Strings, date: (iso: string) => string): string {
+  if (v.kind === 'percent') return new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(v.value ?? 0)
+  if (v.kind === 'number') return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(v.value ?? 0)
+  if (v.kind === 'date') return v.from ? date(v.from) : '–'
+  if (v.kind === 'dateRange') return fill(t.dateRangeDays, { n: v.value ?? 0 })
+  return String(v.value ?? 0)
+}
+
+/** The footer cell of a column: the chosen calculation and its value, and for those who may change the view the calculations to choose from. */
+export function calculationOf(key: string, type: PropertyType | 'title', display: ViewDisplay, totals: Record<string, CalcValue> | undefined, writable: boolean, t: Strings, date: (iso: string) => string): TableColumn['calculation'] {
+  const offered = calculationsFor(type)
+  const chosen = display.calculations?.[key]
+  if (!offered.length || (!chosen && !writable)) return undefined
+  const value = totals?.[key]
+  return {
+    ...(chosen ? { label: calcLabel(t, chosen), value: value ? formatCalc(value, t, date) : '–' } : {}),
+    ...(writable ? { menu: [{ id: 'none', label: t.calcNone, checked: !chosen }, { type: 'separator' as const }, ...offered.map((c) => ({ id: c, label: calcLabel(t, c), checked: c === chosen }))] } : {}),
+  }
+}
+
+export function groupLabel(p: DatabaseProperty | null | undefined, value: string, label: string, t: Strings): string {
+  if (!p) return label
+  if (value === NO_VALUE) return fill(t.noValue, { name: p.name })
+  if (p.type === 'checkbox') return value === 'true' ? t.yes : t.no
+  return label
+}
+
+export const toggled = (list: string[] | undefined, id: string, on: boolean) => (on ? [...new Set([...(list ?? []), id])] : (list ?? []).filter((x) => x !== id))
+
+/** The view's groups as the SDK draws them, with the view's collapsed and hidden groups and, unless shown, without empty ones. */
+export function viewGroups(sections: Section[], display: ViewDisplay, label: (section: Section, depth: number) => string, color: (name: string | null) => string | undefined, calc: (v: CalcValue) => string, depth = 0): ViewGroup[] {
+  return sections
+    .filter((s) => !display.hideEmpty || s.count > 0)
+    .map((s) => ({
+      id: s.id,
+      label: label(s, depth),
+      color: color(s.color),
+      count: s.count,
+      rows: s.rows,
+      ...(s.sections ? { groups: viewGroups(s.sections, display, label, color, calc, depth + 1) } : {}),
+      collapsed: (display.collapsed ?? []).includes(s.id),
+      hidden: (display.hidden ?? []).includes(s.id),
+      calculations: Object.fromEntries(Object.entries(s.calculations).map(([k, v]) => [k, calc(v)])),
+    }))
+}
+
+export function groupChange(display: ViewDisplay, change: ViewGroupChange): DisplayPatch {
+  return {
+    ...(change.collapsed !== undefined ? { collapsed: toggled(display.collapsed, change.id, change.collapsed) } : {}),
+    ...(change.hidden !== undefined ? { hidden: toggled(display.hidden, change.id, change.hidden) } : {}),
+  }
+}
+
+/** Groups of a list or gallery: a section per group that opens and closes, its sub-groups inside, the hidden ones at the end. */
+export function GroupSections({ groups, draw, onChange, t }: { groups: ViewGroup[]; draw: (rows: string[]) => ReactNode; onChange?: (change: ViewGroupChange) => void; t: Strings }) {
+  const section = (g: ViewGroup): ReactNode => (
+    <Disclosure
+      key={g.id}
+      variant="group"
+      title={g.label}
+      count={g.count}
+      color={g.color}
+      open={!g.collapsed}
+      onToggle={(open) => onChange?.({ id: g.id, collapsed: !open })}
+      actions={onChange ? <Menu label={t.hideGroup} icon="more" variant="ghost" size="sm" items={[{ id: 'hide', label: t.hideGroup, icon: 'eye-off' }]} onSelect={() => onChange({ id: g.id, hidden: true })} /> : undefined}
+    >
+      {g.groups ? g.groups.filter((s) => !s.hidden).map(section) : draw(g.rows ?? [])}
+    </Disclosure>
+  )
+  const hidden = groups.filter((g) => g.hidden)
+  return (
+    <>
+      {groups.filter((g) => !g.hidden).map(section)}
+      {hidden.length ? (
+        <Disclosure variant="group" title={fill(t.hiddenGroups, { n: hidden.length })}>
+          <List>
+            {hidden.map((g) => (
+              <ListItem key={g.id} title={g.label} meta={String(g.count ?? 0)} {...(onChange ? { menu: [{ id: 'show', label: t.showGroup, icon: 'eye' }], quickActions: ['show'], onMenuSelect: () => onChange({ id: g.id, hidden: false }) } : {})} />
+            ))}
+          </List>
+        </Disclosure>
+      ) : null}
+    </>
+  )
+}
+
+const GROUPABLE: PropertyType[] = ['select', 'status', 'checkbox', 'person']
+const GROUPED = ['table', 'list', 'gallery', 'timeline']
+
+/** The view options menu: grouping, sub-grouping and empty groups, and per view type wrapping and freezing, cards or the timeline's table. */
+export function displayMenu(kind: string, properties: DatabaseProperty[], view: { groupBy: string | null; subGroupBy: string | null; display: ViewDisplay }, columns: { key: string; label: string }[], t: Strings): MenuEntry[] {
+  const groupable = properties.filter((p) => GROUPABLE.includes(p.type))
+  const d = view.display
+  const out: MenuEntry[] = []
+  if (GROUPED.includes(kind) && groupable.length) {
+    out.push({ id: 'group', label: t.groupBy, icon: 'layers', items: [{ id: 'group:', label: t.groupNone, checked: !view.groupBy }, ...groupable.map((p) => ({ id: `group:${p.id}`, label: p.name, checked: view.groupBy === p.id }))] })
+    if (view.groupBy) {
+      out.push({ id: 'sub', label: t.subGroupBy, icon: 'layers', items: [{ id: 'sub:', label: t.groupNone, checked: !view.subGroupBy }, ...groupable.filter((p) => p.id !== view.groupBy).map((p) => ({ id: `sub:${p.id}`, label: p.name, checked: view.subGroupBy === p.id }))] })
+    }
+  }
+  if (view.groupBy && (GROUPED.includes(kind) || kind === 'board')) out.push({ id: 'hideEmpty', label: t.hideEmptyGroups, checked: d.hideEmpty === true })
+  if (kind === 'table') {
+    out.push({ type: 'separator' }, { id: 'wrap', label: t.wrapCells, checked: d.wrap === true })
+    out.push({ id: 'freeze', label: t.freezeColumns, items: [{ id: 'freeze:0', label: t.freezeNone, checked: !d.frozen }, ...columns.slice(0, 5).map((c, i) => ({ id: `freeze:${i + 1}`, label: fill(t.freezeUpTo, { name: c.label }), checked: d.frozen === i + 1 }))] })
+  }
+  if (kind === 'gallery' || kind === 'board') {
+    const preview = d.cardPreview ?? (kind === 'gallery' ? 'cover' : 'none')
+    out.push(
+      { type: 'separator' },
+      { id: 'size', label: t.cardSize, items: (['small', 'medium', 'large'] as const).map((s) => ({ id: `size:${s}`, label: t[`card${s[0]!.toUpperCase()}${s.slice(1)}` as 'cardSmall'], checked: (d.cardSize ?? 'medium') === s })) },
+      { id: 'preview', label: t.cardPreview, items: (['cover', 'content', 'none'] as const).map((s) => ({ id: `preview:${s}`, label: t[`cardPreview${s[0]!.toUpperCase()}${s.slice(1)}` as 'cardPreviewCover'], checked: preview === s })) },
+      { id: 'fit', label: t.fitImage, checked: d.fitImage === true },
+    )
+  }
+  if (kind === 'timeline') out.push({ type: 'separator' }, { id: 'table', label: t.showTable, checked: d.showTable !== false })
+  return out
+}
+
+/** What a choice in the view options menu changes on the view. */
+export function displayChoice(id: string, view: { display: ViewDisplay }): Record<string, unknown> | null {
+  const d = view.display
+  if (id.startsWith('group:')) return id.length > 6 ? { groupBy: id.slice(6) } : { clearGroup: true }
+  if (id.startsWith('sub:')) return id.length > 4 ? { subGroupBy: id.slice(4) } : { clearSubGroup: true }
+  if (id === 'hideEmpty') return { display: { hideEmpty: !d.hideEmpty } }
+  if (id === 'wrap') return { display: { wrap: !d.wrap } }
+  if (id.startsWith('freeze:')) return { display: { frozen: Number(id.slice(7)) } }
+  if (id.startsWith('size:')) return { display: { cardSize: id.slice(5) } }
+  if (id.startsWith('preview:')) return { display: { cardPreview: id.slice(8) } }
+  if (id === 'fit') return { display: { fitImage: !d.fitImage } }
+  if (id === 'table') return { display: { showTable: d.showTable === false } }
+  return null
+}

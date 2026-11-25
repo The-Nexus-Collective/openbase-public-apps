@@ -2683,6 +2683,15 @@
         "pdfExport",
         "pdfExports.access"
       ]
+    },
+    {
+      "id": "R74",
+      "text": "A view groups its rows by a select, status, checkbox or people property and each group once more by another; it keeps which groups are collapsed or hidden, the calculation shown under each property (computed over every row the view keeps, not only the rows on screen), wrapped cells, frozen columns, card size and preview, timeline zoom and table, and calendar weekends and week or month. Whoever may change the database changes them; whoever reads it sees them.",
+      "enforcedBy": [
+        "createView",
+        "updateView",
+        "queryView"
+      ]
     }
   ],
   "scenarios": [
@@ -4120,6 +4129,43 @@
       "given": "a PDF export of one person and a page another person may not read",
       "when": "the other person asks for the export, exports the unreadable page, or names files that are not ids",
       "then": "each is refused and nothing is made"
+    },
+    {
+      "id": "S175",
+      "rule": "R74",
+      "covers": [
+        "createView",
+        "updateView",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a database whose rows have a status, a priority and an amount",
+      "when": "someone groups a table by status and sub-groups it by priority, collapses one group and hides another",
+      "then": "every reader gets each group with its rows and count, the sub-groups inside, and the collapsed and hidden groups as kept; a sub-group by the same property or without a group is refused, and dropping the group drops the sub-group"
+    },
+    {
+      "id": "S176",
+      "rule": "R74",
+      "covers": [
+        "updateView",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a filtered table with numbers, dates and checkboxes",
+      "when": "someone chooses a sum, a median, a date range, a percent checked and a count of unique values",
+      "then": "the totals and each group count every row the view keeps, a calculation a property does not offer is refused, choosing none removes it, and deleting the property drops its calculation"
+    },
+    {
+      "id": "S177",
+      "rule": "R74",
+      "covers": [
+        "updateView",
+        "queryView"
+      ],
+      "expect": "allowed",
+      "given": "a gallery, a timeline and a calendar of one database",
+      "when": "someone sets wrapping, frozen columns, card size, page content as card preview, timeline zoom and table, and calendar weekends and week",
+      "then": "the view keeps each setting, the gallery cards carry the start of each page text, and wrong values are refused; someone who may only read the database changes nothing"
     }
   ],
   "answers": {},

@@ -336,7 +336,7 @@ function inlineOf(tokens: Token[] = [], base: Styles = {}): { content: Inline[];
         const link = t as Tokens.Link | Tokens.Image
         const inner = t.type === 'link' ? inlineOf((t as Tokens.Link).tokens, styles) : { content: [plain(unescaped(link.text) || link.href, { ...styles })], ids: [] }
         ids.push(...inner.ids)
-        const content = inner.content.flatMap((n): StyledText[] => (n.type === 'text' ? [n] : n.type === 'link' ? n.content : n.type === 'personMention' ? [plain(`@${n.props.label}`, { ...styles })] : n.type === 'inlineEquation' ? [plain(n.content, { ...styles })] : n.type === 'dateMention' ? [plain(dateText(n.props), { ...styles })] : [plain(n.props.label || n.props.slug, { ...styles })]))
+        const content = inner.content.flatMap((n): StyledText[] => (n.type === 'text' ? [n] : n.type === 'link' ? n.content : n.type === 'personMention' ? [plain(`@${n.props.label}`, { ...styles })] : n.type === 'inlineEquation' ? [plain(n.content, { ...styles })] : n.type === 'dateMention' ? [plain(dateText(n.props), { ...styles })] : n.type === 'linkMention' ? [plain(n.props.label || n.props.url, { ...styles })] : [plain(n.props.label || n.props.slug, { ...styles })]))
         out.push({ type: 'link', href: link.href, content })
       } else if (t.type === 'html') {
         const found = markersIn(t.raw)
@@ -684,7 +684,8 @@ function inlineText(content: Block['content'], shape: 'lines' | 'line' | 'cell' 
   const table = shape === 'cell'
   let raw = ''
   let afterText = false
-  for (const node of content) {
+  for (const item of content) {
+    const node: Exclude<Inline, { type: 'linkMention' }> = item.type === 'linkMention' ? { type: 'link', href: item.props.url, content: [{ type: 'text', text: item.props.label || item.props.url, styles: {} }] } : item
     let piece: string
     if (node.type === 'link') {
       const said = node.content.map((n) => styled({ ...n, text: n.text.replace(/\s*[\r\n]\s*/g, ' ') }, table)).join('')

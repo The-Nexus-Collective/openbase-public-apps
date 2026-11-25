@@ -48,6 +48,7 @@ import { useBlockFocus } from './focus'
 import { dateItems, DatesContext, mentionItems, useToday, type ReminderAsk } from './date-mention'
 import { WordsContext, wordsFor, type Words } from './words'
 import { TouchToolbar, useBlockDrag, useTouch } from './touch'
+import { cardUpdates, LinkCardContext, type LinkCard } from './link-cards'
 
 export type EditorProps = {
   pages: { id: string; slug: string; title: string; icon: string | null }[]
@@ -71,6 +72,7 @@ export type EditorProps = {
   synced?: SyncedView[]
   templates?: TemplateChoice[]
   moved?: { blocks: string[]; at: number } | null
+  cards?: LinkCard[]
 }
 export type EditorMessage =
   | HeadMessage
@@ -92,6 +94,7 @@ export type EditorMessage =
   | { type: 'open'; slug: string }
   | { type: 'asset'; file: FileRef }
   | { type: 'missing' }
+  | { type: 'preview'; url: string }
   | { type: 'restored'; at: number; ok: boolean }
   | { type: 'unsaved'; text: string }
   | { type: 'tooLarge'; large: boolean }
@@ -292,6 +295,18 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     if (target) editor.insertBlocks(blocks, target, 'after')
     else editor.insertBlocks(blocks, (editor.document as { id: string }[]).at(-1)!.id, 'after')
   }, [editor, aiInsert?.page, aiInsert?.at, props?.page])
+  const cards = props?.cards ?? []
+  const cardsKey = cards.map((c) => `${c.url} ${c.title} ${c.icon} ${c.image}`).join('\n')
+  useEffect(() => {
+    if (!editor.isEditable) return
+    for (const card of cards) {
+      for (const update of cardUpdates(editor.document as never, card)) {
+        if ('props' in update) editor.updateBlock(update.id, { props: update.props } as never)
+        else editor.updateBlock(update.id, { content: update.content } as never)
+      }
+    }
+  }, [editor, cardsKey])
+  const askCard = useMemo(() => ({ ask: (url: string) => host.current.emit({ type: 'preview', url }) }), [])
   const made = props?.made ?? null
   useEffect(() => {
     if (!made) return
@@ -416,6 +431,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
   return (
     <WordsContext.Provider value={words}>
       <DatesContext.Provider value={dates}>
+      <LinkCardContext.Provider value={askCard}>
       <InlineContext.Provider value={inline}>
       <ReuseContext.Provider value={reuse}>
         <div ref={frame} className={`page${touch ? ' touch' : ''}${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}${layout?.font && layout.font !== 'default' ? ` font-${layout.font}` : ''}`} onClick={follow}>
@@ -498,6 +514,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
         </div>
       </ReuseContext.Provider>
       </InlineContext.Provider>
+      </LinkCardContext.Provider>
       </DatesContext.Provider>
     </WordsContext.Provider>
   )

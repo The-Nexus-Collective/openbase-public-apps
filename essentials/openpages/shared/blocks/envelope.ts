@@ -14,6 +14,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,40}$/
 const SLUG = /^[a-z0-9-]{1,80}$/
+const WEB = /^https?:\/\/[^\s]{1,2040}$/i
+const FILE_REF = /^file:[A-Za-z0-9_-]{1,64}$/
 const PERSON = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const UNPAIRED = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
 
@@ -76,6 +78,14 @@ function inlineOf(v: unknown): Inline[] {
       return tex ? [{ type: 'inlineEquation', props: {}, content: tex }] : []
     }
     if (node.type === 'dateMention') return [dateMention(isRecord(node.props) ? node.props : {}) ?? []].flat()
+    if (node.type === 'linkMention') {
+      const props = propsOf(node.props)
+      const url = typeof props.url === 'string' ? props.url.trim() : ''
+      const label = cleanLabel(typeof props.label === 'string' ? props.label : '')
+      const icon = typeof props.icon === 'string' && FILE_REF.test(props.icon) ? props.icon : ''
+      if (WEB.test(url)) return [{ type: 'linkMention', props: { url, label, icon } }]
+      return label ? [{ type: 'text', text: label, styles: {} }] : []
+    }
     if (node.type !== 'pageMention') return []
     const props = propsOf(node.props)
     const label = cleanLabel(typeof props.label === 'string' ? props.label : '')

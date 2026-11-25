@@ -5,7 +5,8 @@ export type PageMention = { type: 'pageMention'; props: { slug: string; label: s
 export type PersonMention = { type: 'personMention'; props: { id: string; label: string } }
 export type InlineEquation = { type: 'inlineEquation'; props: Record<string, never>; content: string }
 export type DateMention = { type: 'dateMention'; props: { date: string; time?: string; id?: string } }
-export type Inline = StyledText | Link | PageMention | PersonMention | InlineEquation | DateMention
+export type LinkMention = { type: 'linkMention'; props: { url: string; label: string; icon: string } }
+export type Inline = StyledText | Link | PageMention | PersonMention | InlineEquation | DateMention | LinkMention
 
 export type TableCell = { type: 'tableCell'; content: Inline[]; props: Props }
 export type TableContent = { type: 'tableContent'; headerRows?: number; columnWidths?: (number | null)[]; rows: { cells: TableCell[] }[] }

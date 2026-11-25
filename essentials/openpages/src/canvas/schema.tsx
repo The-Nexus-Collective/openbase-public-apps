@@ -6,6 +6,7 @@ import { startResize } from './columns'
 import { EmbedBlock } from './embed'
 import { EquationBlock, InlineEquation as InlineEquationView, typedEquation } from './equations'
 import { DateMention } from './date-mention'
+import { LinkMentionView } from './link-mention'
 
 export const PageMention = createReactInlineContentSpec(
   { type: 'pageMention', propSchema: { slug: { default: '' }, label: { default: '' } }, content: 'none' },
@@ -29,6 +30,11 @@ export const PersonMention = createReactInlineContentSpec(
   },
 )
 
+export const LinkMention = createReactInlineContentSpec(
+  { type: 'linkMention', propSchema: { url: { default: '' }, label: { default: '' }, icon: { default: '' } }, content: 'none' },
+  { render: ({ inlineContent }) => <LinkMentionView {...inlineContent.props} /> },
+)
+
 export const InlineEquation = createReactInlineContentSpec(
   { type: 'inlineEquation', propSchema: {}, content: 'plain' },
   { meta: { code: true, hasPreview: true }, render: (props) => <InlineEquationView {...(props as unknown as Parameters<typeof InlineEquationView>[0])} /> },
@@ -48,7 +54,7 @@ const contents = createReactBlockSpec(
 )
 
 const bookmark = createReactBlockSpec(
-  { type: 'bookmark', propSchema: { url: { default: '' }, title: { default: '' } }, content: 'none' },
+  { type: 'bookmark', propSchema: { url: { default: '' }, title: { default: '' }, description: { default: '' }, site: { default: '' }, icon: { default: '' }, image: { default: '' } }, content: 'none' },
   { render: (props) => <Bookmark {...(props as unknown as Parameters<typeof Bookmark>[0])} /> },
 )
 
@@ -115,7 +121,7 @@ export const schema = BlockNoteSchema.create({
     equation: equation(),
     embed: embed(),
   },
-  inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, personMention: PersonMention, inlineEquation: InlineEquation, dateMention: DateMention },
+  inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, personMention: PersonMention, inlineEquation: InlineEquation, dateMention: DateMention, linkMention: LinkMention },
 })
 
 export type PageEditor = typeof schema.BlockNoteEditor

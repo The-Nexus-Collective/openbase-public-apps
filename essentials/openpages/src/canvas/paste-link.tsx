@@ -10,7 +10,6 @@ export type PasteChoice = 'dismiss' | 'mention' | 'bookmark' | 'embed'
 type Item = { type: string; href?: string; text?: string; content?: unknown; props?: Record<string, unknown>; styles?: Record<string, unknown> }
 
 const PAGE_PATH = /\/pages\/([0-9A-Za-z-]{1,64})(?:[/#?]|$)/
-const MENTION_LABEL = 60
 
 export function linkOf(text: string): string | null {
   const raw = text.trim()
@@ -27,12 +26,6 @@ export function pageOfLink(url: string, pages: LinkedPage[]): LinkedPage | null 
   const parsed = new URL(url)
   const id = PAGE_PATH.exec(parsed.pathname + parsed.hash)?.[1]
   return id ? (pages.find((p) => p.id === id) ?? null) : null
-}
-
-export function mentionLabel(url: string): string {
-  const parsed = new URL(url)
-  const label = `${parsed.hostname.replace(/^www\./, '')}${parsed.pathname === '/' ? '' : parsed.pathname.replace(/\/$/, '')}`
-  return label.length > MENTION_LABEL ? `${label.slice(0, MENTION_LABEL - 1)}…` : label
 }
 
 export function pasteLink(editor: PageEditor, text: string, pages: LinkedPage[]): PastedLink | 'linked' | null {
@@ -68,7 +61,7 @@ export function choosePaste(editor: PageEditor, pasted: PastedLink, choice: Past
   if (choice === 'mention') {
     const mention: Item = pasted.page
       ? { type: 'pageMention', props: { slug: pasted.page.slug, label: pasted.page.title } }
-      : { type: 'link', href: pasted.url, content: mentionLabel(pasted.url) }
+      : { type: 'linkMention', props: { url: pasted.url, label: '', icon: '' } }
     editor.updateBlock(block.id, { content: [...parts.before, mention, ...parts.after] } as never)
     return true
   }

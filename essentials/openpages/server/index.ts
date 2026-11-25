@@ -1,5 +1,5 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
-import { f } from '@openbase/app-sdk'
+import { f, type FileRef } from '@openbase/app-sdk'
 import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, PAGE_FONTS, PAGE_SHOWS, PDF_SIZES, PROPERTY_TYPES, SPACE_ACCESS, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
@@ -250,6 +250,27 @@ const attachAssetAction = defineAction(
     requireUnlocked(page)
     const made = await ctx.db.collection('assets').insert({ page: page.id, file: input.file })
     return { id: made.id }
+  },
+)
+
+const previewLinkAction = defineAction(
+  app,
+  {
+    description: 'Loads the title, description, site, icon and picture of a web address someone put on a page, and keeps the icon and picture with the page.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), url: f.string({ required: true, maxLength: 2048 }) },
+  },
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.page)
+    await requireChange(ctx, page)
+    requireUnlocked(page)
+    const found = await ctx.web.preview({ url: input.url, into: { collection: 'assets', field: 'file' } })
+    const kept = async (file: FileRef | null) => {
+      if (!file) return ''
+      await ctx.db.collection('assets').insert({ page: page.id, file })
+      return `file:${file.id}`
+    }
+    return { url: found.url, title: found.title, description: found.description, site: found.siteName, icon: await kept(found.icon), image: await kept(found.image) }
   },
 )
 
@@ -1331,18 +1352,20 @@ const viewInput = {
   endBy: f.string({ maxLength: 20 }),
   coverBy: f.enum(['page', 'none']),
   chart: f.json(),
+  subGroupBy: f.string({ maxLength: 20 }),
+  display: f.json(),
 }
 
 const createViewAction = defineAction(
   app,
   {
     description:
-      'Adds a view to a database: `type` table, board, list, gallery, calendar, timeline, chart, form or feed, `filters` as [{ property, op, value }] (op is, isNot, contains, empty, filled, gt, gte, lt, lte, before, after, has, or group with todo, progress or done for a status; property "title" filters the title), `sorts` as [{ property, direction }], `groupBy` the property a board groups by, `shown` the properties shown in order, `dateBy` the date property a calendar or timeline places rows by (the first date property when left out), `endBy` a second date property a timeline ends rows by (else the end of the date range), `coverBy` `page` to show each row\'s cover on a gallery card or `none`, `chart` { kind (column, bar, line, donut), groupBy, step (day, week, month, year), measure (count, sum, average, min, max), of, order (property, asc, desc), labels, legend, hideEmpty }. A form view gets a form; setForm changes it. Only someone who may change the database does.',
+      'Adds a view to a database: `type` table, board, list, gallery, calendar, timeline, chart, form or feed, `filters` as [{ property, op, value }] (op is, isNot, contains, empty, filled, gt, gte, lt, lte, before, after, has, or group with todo, progress or done for a status; property "title" filters the title), `sorts` as [{ property, direction }], `groupBy` the property a board, table, list, gallery or timeline groups by (a select, status, checkbox or people property), `subGroupBy` a second such property that groups each group again (not on a board), `shown` the properties shown in order, `dateBy` the date property a calendar or timeline places rows by (the first date property when left out), `endBy` a second date property a timeline ends rows by (else the end of the date range), `coverBy` `page` to show each row\'s cover on a gallery card or `none`, `chart` { kind (column, bar, line, donut), groupBy, step (day, week, month, year), measure (count, sum, average, min, max), of, order (property, asc, desc), labels, legend, hideEmpty }, `display` how the view shows its rows: { collapsed, hidden (group ids, `group/sub` for a sub-group), hideEmpty, calculations { property id or title: countAll, countValues, countUnique, countEmpty, countNotEmpty, percentEmpty, percentNotEmpty, sum, average, median, min, max, range (numbers), earliest, latest, dateRange (dates), checked, unchecked, percentChecked, percentUnchecked (checkboxes), or none }, wrap, frozen (0 to 5 columns), cardSize small, medium or large, cardPreview cover, content or none, fitImage, zoom hours, day, week, biweek, month, quarter or year, showTable, weekends, calendarView month or week }; on a change only the given keys change and calculations merge. Calculations are computed over every row of the view, not only the loaded ones. A form view gets a form; setForm changes it. Only someone who may change the database does.',
     effect: 'write',
     input: { database: f.ref('pages', { required: true }), ...viewInput, name: f.string({ required: true, maxLength: 100 }), type: f.enum(VIEW_TYPES, { required: true }) },
   },
   async (input, ctx) => {
-    const made = await createView(ctx, { ...input, groupBy: input.groupBy === undefined ? undefined : (input.groupBy ?? null), dateBy: input.dateBy ?? undefined, endBy: input.endBy ?? undefined, coverBy: input.coverBy ?? undefined })
+    const made = await createView(ctx, { ...input, groupBy: input.groupBy === undefined ? undefined : (input.groupBy ?? null), subGroupBy: input.subGroupBy ?? undefined, dateBy: input.dateBy ?? undefined, endBy: input.endBy ?? undefined, coverBy: input.coverBy ?? undefined })
     if (made.type === 'form') await ensureForm(ctx, { id: made.id, database: input.database }, (await ctx.db.collection('pages').get(input.database))?.title ?? '')
     await republishSoon(ctx, input.database)
     return made
@@ -1352,13 +1375,13 @@ const createViewAction = defineAction(
 const updateViewAction = defineAction(
   app,
   {
-    description: 'Changes a view of a database: its name, type, filters, sorts, grouping, shown properties, dates, card picture or chart, as in createView, or `layout` { order, sizes }: the order of the columns of a table (`title` and property ids) and their widths in pixels. `clearEnd` takes a timeline\'s `endBy` away. Only someone who may change the database does.',
+    description: 'Changes a view of a database: its name, type, filters, sorts, grouping and sub-grouping, shown properties, dates, card picture, chart or display, as in createView, or `layout` { order, sizes }: the order of the columns of a table (`title` and property ids) and their widths in pixels. `clearEnd` takes a timeline\'s `endBy` away, `clearGroup` the grouping and `clearSubGroup` the sub-grouping. Only someone who may change the database does.',
     effect: 'write',
-    input: { view: f.string({ required: true, maxLength: 64 }), ...viewInput, clearGroup: f.boolean(), clearEnd: f.boolean() },
+    input: { view: f.string({ required: true, maxLength: 64 }), ...viewInput, clearGroup: f.boolean(), clearSubGroup: f.boolean(), clearEnd: f.boolean() },
   },
   async (input, ctx) => {
     const view = await ctx.db.collection('views').get(input.view)
-    const changed = await updateView(ctx, { ...input, groupBy: input.clearGroup ? null : (input.groupBy ?? undefined), dateBy: input.dateBy ?? undefined, endBy: input.clearEnd ? null : (input.endBy ?? undefined), coverBy: input.coverBy ?? undefined })
+    const changed = await updateView(ctx, { ...input, groupBy: input.clearGroup ? null : (input.groupBy ?? undefined), subGroupBy: input.clearSubGroup ? null : (input.subGroupBy ?? undefined), dateBy: input.dateBy ?? undefined, endBy: input.clearEnd ? null : (input.endBy ?? undefined), coverBy: input.coverBy ?? undefined })
     if (view && changed.type === 'form') await ensureForm(ctx, { id: changed.id, database: view.database }, (await ctx.db.collection('pages').get(view.database))?.title ?? '')
     else if (view?.type === 'form') await dropForm(ctx, changed.id)
     if (view) await republishSoon(ctx, view.database)
@@ -1866,6 +1889,7 @@ export default createWorker(app, {
     editPage: editPageAction,
     openPage: openPageAction,
     attachAsset: attachAssetAction,
+    previewLink: previewLinkAction,
     archivePage: archivePageAction,
     restorePage: restorePageAction,
     deletedPages: deletedPagesAction,

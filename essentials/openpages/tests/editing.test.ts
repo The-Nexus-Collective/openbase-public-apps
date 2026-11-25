@@ -6,6 +6,7 @@ type Entered = { own: string; company: string }
 type Made = { id: string; slug: string }
 type Opened = { content: FileRef | null }
 type Viewed = { assets: FileRef[] }
+type Card = { url: string; title: string; description: string; site: string; icon: string; image: string }
 
 const employee = as('employee')
 const colleague = as('colleague')
@@ -67,5 +68,20 @@ describe('a page in the editor', () => {
     await expect(colleague.collection('assets').insert({ page: ids.note, file })).rejects.toMatchObject({ status: 403 })
     const forSpace = await employee.files.upload(picture(), { collection: 'assets', field: 'file', name: 'space.png' })
     await expect(employee.action('attachAsset', { page: ids.company, file: forSpace })).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('[S156] loads a preview of a web address on a page and keeps its icon and picture with the page', async () => {
+    const before = (await employee.action<Viewed>('pageView', { id: ids.note })).assets.length
+    const card = await employee.action<Card>('previewLink', { page: ids.note, url: 'https://shop.example/item#top' })
+    expect(card).toEqual({ url: 'https://shop.example/item', title: 'Test page', description: 'The test preview of https://shop.example/item.', site: 'shop.example', icon: expect.stringMatching(/^file:/), image: expect.stringMatching(/^file:/) })
+    const assets = (await colleague.action<Viewed>('pageView', { id: ids.note })).assets.map((a) => `file:${a.id}`)
+    expect(assets).toHaveLength(before + 2)
+    expect(assets).toEqual(expect.arrayContaining([card.icon, card.image]))
+  })
+
+  it('[S157] loads no preview for someone who may only view the page, nor for an address in a private network', async () => {
+    await expect(colleague.action('previewLink', { page: ids.note, url: 'https://shop.example/item' })).rejects.toMatchObject({ status: 403 })
+    await expect(as('member').action('previewLink', { page: ids.note, url: 'https://shop.example/item' })).rejects.toMatchObject({ status: 404 })
+    await expect(employee.action('previewLink', { page: ids.note, url: 'http://169.254.169.254/latest/meta-data/' })).rejects.toMatchObject({ status: 400 })
   })
 })

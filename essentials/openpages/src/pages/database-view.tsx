@@ -25,6 +25,7 @@ import {
   Switch,
   Tabs,
   Table,
+  TableCell,
   Text,
   TextField,
   Timeline,
@@ -40,14 +41,17 @@ import {
   type TableRow,
   type PageView,
   type TimelineRow,
+  type TimelineScale,
+  type ViewGroupChange,
 } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
-import app, { CONVERTIBLE_TYPES, STATUS_GROUPS, TEXTLIKE_TYPES, type DatabaseProperty, type PropertyType, type SelectChoice, type StatusGroup, type ViewFilter, type ViewLayout } from '../../openbase.app'
+import app, { CONVERTIBLE_TYPES, STATUS_GROUPS, TEXTLIKE_TYPES, type Calculation, type DatabaseProperty, type PropertyType, type SelectChoice, type StatusGroup, type ViewFilter, type ViewLayout } from '../../openbase.app'
 import type { QueryViewResult, RowResult, TreeResult } from '../../server/index'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
 import { AutomationsPanel } from './automations'
 import { ChartLayout, FeedLayout, FormEditor, FormFill } from './database-layouts'
+import { calculationOf, displayChoice, displayMenu, formatCalc, groupChange, groupLabel as labelOfGroup, GroupSections, viewGroups, type DisplayPatch } from './view-display'
 
 const WATCHED = ['pages', 'cells', 'views', 'cellFiles'] as const
 const COLOR_HEX: Record<string, string> = {
@@ -140,6 +144,9 @@ const dayOf = (iso: string) => {
 const shift = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY)
 const NO_VALUE = '__none'
+const ZOOMS: TimelineScale[] = ['hours', 'day', 'week', 'biweek', 'month', 'quarter', 'year']
+const GALLERY_COLUMNS = { small: 4, medium: 3, large: 2 } as const
+const shortDate = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString()
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 type Values = Record<string, unknown>
@@ -728,6 +735,11 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     if (!writable || !view.id) return
     void act(() => updateView.run({ view: view.id, ...patch }))
   }
+  const display = view.display ?? {}
+  const setDisplay = (patch: DisplayPatch) => changeView({ display: patch })
+  const onGroupChange = (change: ViewGroupChange) => setDisplay(groupChange(display, change))
+  const calcText = (v: Parameters<typeof formatCalc>[0]) => formatCalc(v, t, shortDate)
+  const calculationFor = (key: string, type: PropertyType | 'title') => calculationOf(key, type, display, data.calculations, writable, t, shortDate)
 
   const saveProperty = async () => {
     if (!draft?.name.trim()) return
@@ -831,7 +843,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       ? [{ id: 'rename', label: t.rename, icon: 'edit' }, ...(choosing(p) ? [{ id: 'options', label: t.editOptions, icon: 'list' }] : []), ...(p.type === 'uniqueId' ? [{ id: 'prefix', label: t.changePrefix, icon: 'edit' }] : []), ...(p.type === 'button' ? [{ id: 'button', label: t.editButton, icon: 'edit' }] : []), ...(AI_TYPES.includes(p.type) ? [{ id: 'ai', label: t.aiSettings, icon: 'sparkles' }, ...(p.ai ? [{ id: 'ai-fill', label: t.aiFillNow, icon: 'sparkles' }] : [])] : []), ...(CONVERTIBLE_TYPES.includes(p.type as (typeof CONVERTIBLE_TYPES)[number]) ? [{ id: 'type', label: t.changeType, icon: 'type' }] : []), ...sorts, { id: 'hide', label: t.hideInView, icon: 'eye-off' }, { type: 'separator' as const }, { id: 'delete', label: fill(t.deleteProperty, { name: p.name }), icon: 'trash', tone: 'danger' as const }]
       : sorts
   }
-  const placed = [{ key: 'title', label: t.title, sortable: true, menu: sortEntries } as TableColumn, ...shown.map((p) => ({ ...column(p, writable), menu: columnMenu(p) }))]
+  const placed = [{ key: 'title', label: t.title, sortable: true, menu: sortEntries, calculation: calculationFor('title', 'title') } as TableColumn, ...shown.map((p) => ({ ...column(p, writable), menu: columnMenu(p), calculation: calculationFor(p.id, p.type) }))]
   const onColumnMenu = ({ key, id }: { key: string; id: string }) => {
     if (id === 'asc' || id === 'desc') return changeView({ sorts: [{ property: key, direction: id }] })
     const p = properties.find((x) => x.id === key)
@@ -957,11 +969,17 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
   }
 
   const groupProp = view.groupBy ? properties.find((p) => p.id === view.groupBy) : null
-  const groupLabel = (g: { id: string; label: string }) => {
-    if (!groupProp) return g.label
-    if (g.id === NO_VALUE) return fill(t.noValue, { name: groupProp.name })
-    if (groupProp.type === 'checkbox') return g.id === 'true' ? t.yes : t.no
-    return g.label
+  const subProp = view.subGroupBy ? properties.find((p) => p.id === view.subGroupBy) : null
+  const groupLabel = (g: { id: string; label: string }) => labelOfGroup(groupProp, g.id, g.label, t)
+  const sections = data.sections ? viewGroups(data.sections, display, (s, depth) => labelOfGroup(depth ? subProp : groupProp, s.value, s.label, t), (c) => (c ? COLOR_HEX[c] : undefined), calcText) : undefined
+  const sectionOf = new Map((data.sections ?? []).map((s) => [s.id, s]))
+  const boardCalc = Object.keys(display.calculations ?? {})[0]
+  const preview = display.cardPreview ?? (view.type === 'gallery' ? (view.coverBy === 'none' ? 'none' : 'cover') : 'none')
+  const size = display.cardSize ?? 'medium'
+  const viewOptions = displayMenu(view.type, properties, view, tableColumns.filter((c) => !c.hidden), t)
+  const onViewOptions = (id: string) => {
+    const patch = displayChoice(id, view)
+    if (patch) changeView(patch)
   }
   const groupValue = (columnId: string): unknown => {
     if (!groupProp) return null
@@ -975,9 +993,13 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     const kept = (Array.isArray(now) ? (now as string[]) : []).filter((p) => p !== from)
     return to === NO_VALUE || kept.includes(to) ? kept : [...kept, to]
   }
-  const columns: BoardColumn[] = (groups ?? []).map((g) => ({
+  const columns: BoardColumn[] = (groups ?? []).filter((g) => !display.hideEmpty || g.rows.length > 0).map((g) => ({
     id: g.id,
     title: groupLabel(g),
+    color: g.color ? COLOR_HEX[g.color] : undefined,
+    collapsed: (display.collapsed ?? []).includes(g.id),
+    hidden: (display.hidden ?? []).includes(g.id),
+    calculation: boardCalc && sectionOf.get(g.id)?.calculations[boardCalc] ? `${t[`calc_${display.calculations![boardCalc]!}`]} ${calcText(sectionOf.get(g.id)!.calculations[boardCalc]!)}` : undefined,
     cards: g.rows.map((r) => {
       const tags = shown.filter((p) => p.id !== view.groupBy && choosing(p)).flatMap((p) => {
         const text = shownText(p, (r.values as Values)[p.id], t, linked)
@@ -990,6 +1012,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
         id: r.id,
         title: r.title,
         caption: idOf(r),
+        ...(preview === 'cover' ? { cover: data.covers?.[r.id] ?? pictureOf(r) } : preview === 'content' ? { excerpt: data.excerpts?.[r.id] } : {}),
         tags: [...tags, ...(attached ? [{ label: `📎 ${attached}` }] : []), ...(verifiedOf(r) ? [{ label: `✓ ${t.verified}` }] : [])],
         people: person ? ((r.values as Values)[person.id] as string[]) : undefined,
         date: date ? ((r.values as Values)[date.id] as { start: string } | null)?.start : undefined,
@@ -1031,12 +1054,94 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
     const end = endOf(r)
     return [{ id: r.id, title: labelOf(r), start: d.start, ...(end && end >= d.start ? { end } : {}), allDay: true }]
   })
+  const timelineColumns = shown.filter((p) => p.type !== 'relation' && p.type !== 'files' && p.type !== 'button' && p.id !== view.dateBy && p.id !== view.endBy).slice(0, 3)
   const timelineRows: TimelineRow[] = rows.map((r) => {
     const d = startOf(r)
     const end = endOf(r)
-    return { id: r.id, title: labelOf(r), ...(d?.start ? { start: d.start, end: end && end >= d.start ? end : d.start } : {}) }
+    const values = Object.fromEntries(
+      timelineColumns.flatMap((p) => {
+        const text = shownText(p, (r.values as Values)[p.id], t, linked)
+        const said = Array.isArray(text) ? text.join(', ') : text
+        return said ? [[p.id, said]] : []
+      }),
+    )
+    return { id: r.id, title: labelOf(r), values, ...(d?.start ? { start: d.start, end: end && end >= d.start ? end : d.start } : {}) }
   })
   const cardProps = shown.filter((p) => p.type !== 'relation').slice(0, 3)
+  type Row = (typeof rows)[number]
+  const galleryOf = (list: Row[]) => (
+    <Grid columns={GALLERY_COLUMNS[size]}>
+      {list.map((r) => {
+        const cover = preview === 'cover' ? (data.covers?.[r.id] ?? pictureOf(r)) : null
+        const excerpt = preview === 'content' ? data.excerpts?.[r.id] : undefined
+        return (
+          <Card key={r.id} padding="none" label={r.title} onPress={() => setPeek(r.id)} {...(pressEntries.length ? { menu: pressEntries, onMenuSelect: (id: string) => pressEntry(r.id, id) } : {})}>
+            {cover ? <Image file={cover} alt="" fit={display.fitImage ? 'contain' : 'cover'} aspect={size === 'small' ? 'square' : 'video'} /> : null}
+            <Stack gap="xs">
+              <Text weight="medium" truncate>
+                {r.icon ? `${r.icon} ${r.title}` : r.title || t.untitled}
+              </Text>
+              {excerpt ? (
+                <Text tone="muted" size="sm">
+                  {excerpt}
+                </Text>
+              ) : null}
+              {cardProps.map((p) => {
+                const text = shownText(p, (r.values as Values)[p.id], t, linked)
+                const said = Array.isArray(text) ? text.join(', ') : text
+                return said ? (
+                  <Text key={p.id} tone="muted" size="sm" truncate>
+                    {said}
+                  </Text>
+                ) : null
+              })}
+            </Stack>
+          </Card>
+        )
+      })}
+    </Grid>
+  )
+  const listOf = (list: typeof treed.rows, adding: boolean) => (
+    <List onAdd={writable && adding ? (title) => void act(() => addRow.run({ database, title, values: filledByFilters(properties, view.filters), today: localDay() })) : undefined} addLabel={t.newRow}>
+      {list.map((r) => (
+        <ListItem
+          key={r.id}
+          icon="document"
+          caption={idOf(r)}
+          thumbnail={pictureOf(r)}
+          title={r.icon ? `${r.icon} ${r.title}` : r.title}
+          onPress={() => setPeek(r.id)}
+          {...(nestBy && adding ? { depth: treed.depth[r.id] ?? 0 } : {})}
+          {...(adding && r.id in treed.open ? { expanded: treed.open[r.id], onExpandChange: (open: boolean) => toggle(r.id, open) } : {})}
+          {...(subItemEntry.length || pressEntries.length ? { menu: [...subItemEntry, ...pressEntries], onMenuSelect: (id: string) => (id === 'sub-item' ? startSubItem(r.id) : pressEntry(r.id, id)) } : {})}
+          {...(verifiedOf(r) ? { marker: 'check', markerLabel: t.verified } : {})}
+        />
+      ))}
+    </List>
+  )
+  const richCell = (r: Row, p: DatabaseProperty) => {
+    if (p.type === 'files') {
+      const files = filesOf((r.values as Values)[p.id])
+      return files.length
+        ? [
+            <TableCell key={`${r.id}:${p.id}`} row={r.id} column={p.id}>
+              <Stack direction="horizontal" gap="xs" wrap>
+                {files.slice(0, 4).map((f) => (isImage(f.file) ? <Image key={f.id} file={f.file} alt={f.file.name} aspect="auto" height={24} fit="cover" rounded /> : <FileLink key={f.id} file={f.file} />))}
+              </Stack>
+            </TableCell>,
+          ]
+        : []
+    }
+    if (p.type === 'button' && writable)
+      return [
+        <TableCell key={`${r.id}:${p.id}`} row={r.id} column={p.id}>
+          <Button size="sm" variant="secondary" icon="play" onPress={() => press(r.id, p)}>
+            {p.name}
+          </Button>
+        </TableCell>,
+      ]
+    return []
+  }
 
   const groupable = properties.filter((p) => single(p) || p.type === 'checkbox' || p.type === 'person')
   const setFilter = (p: DatabaseProperty, value: FilterValue, op: Op | undefined) => {
@@ -1090,6 +1195,7 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
         ) : null}
         {writable && templates.length ? <Menu label={t.newRowFromTemplate} icon="copy" items={templateMenu} onSelect={onTemplateMenu} /> : null}
         {writable ? <Menu label={t.databaseMore} icon="layers" items={linksMenu} onSelect={onLinksMenu} /> : null}
+        {writable && viewOptions.length ? <Menu label={t.viewOptions} icon="sliders" items={viewOptions} onSelect={onViewOptions} /> : null}
         <Button icon="refresh" onPress={() => setAutomating(true)}>
           {t.automations}
         </Button>
@@ -1116,14 +1222,6 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
       {writable && view.type === 'board' && groupable.length ? (
         <Select label={t.groupBy} value={view.groupBy ?? undefined} options={groupable.map((p) => ({ value: p.id, label: p.name }))} onChange={(groupBy) => changeView({ groupBy })} />
       ) : null}
-      {writable && view.type === 'gallery' ? (
-        <Select
-          label={t.cardPicture}
-          value={view.coverBy}
-          options={[{ value: 'page', label: t.cardPictureCover }, { value: 'none', label: t.cardPictureNone }]}
-          onChange={(coverBy) => changeView({ coverBy })}
-        />
-      ) : null}
 
       {data.truncated ? <Banner tone="warning">{t.rowsTruncated}</Banner> : null}
 
@@ -1142,6 +1240,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
             label={view.name}
             columns={columns}
             disabled={!writable}
+            cardSize={size}
+            coverFit={display.fitImage ? 'contain' : 'cover'}
+            onGroupChange={onGroupChange}
             onCardPress={(id) => setPeek(id)}
             {...(pressEntries.length ? { cardMenu: pressEntries, onCardAction: ({ cardId, actionId }: { cardId: string; actionId: string }) => pressEntry(cardId, actionId) } : {})}
             onMove={(move) => {
@@ -1157,7 +1258,12 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
         dateProp ? (
           <Calendar
             label={view.name}
-            view="month"
+            view={display.calendarView ?? 'month'}
+            weekends={display.weekends !== false}
+            onWeekendsChange={(weekends) => setDisplay({ weekends })}
+            onNavigate={({ view: shownAs }) => {
+              if ((shownAs === 'month' || shownAs === 'week') && shownAs !== (display.calendarView ?? 'month')) setDisplay({ calendarView: shownAs })
+            }}
             events={events}
             editable={writable}
             onSelect={(id) => setPeek(id)}
@@ -1178,6 +1284,13 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
           <Timeline
             label={view.name}
             rows={timelineRows}
+            scale={display.zoom ?? 'month'}
+            scales={ZOOMS}
+            onScaleChange={(zoom) => setDisplay({ zoom })}
+            table={display.showTable !== false}
+            onTableChange={(showTable) => setDisplay({ showTable })}
+            columns={timelineColumns.map((p) => ({ key: p.id, label: p.name }))}
+            {...(sections ? { groups: sections, onGroupChange } : {})}
             editable={writable}
             links={links}
             onLink={writable && blockedBy ? addLink : undefined}
@@ -1189,51 +1302,21 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
         )
       ) : view.type === 'gallery' ? (
         rows.length ? (
-          <Grid columns={3}>
-            {rows.map((r) => {
-              const cover = view.coverBy === 'none' ? null : (data.covers?.[r.id] ?? pictureOf(r))
-              return (
-                <Card key={r.id} padding="none" label={r.title} onPress={() => setPeek(r.id)} {...(pressEntries.length ? { menu: pressEntries, onMenuSelect: (id: string) => pressEntry(r.id, id) } : {})}>
-                  {cover ? <Image file={cover} alt="" fit="cover" aspect="video" /> : null}
-                  <Stack gap="xs">
-                    <Text weight="medium" truncate>
-                      {r.icon ? `${r.icon} ${r.title}` : r.title || t.untitled}
-                    </Text>
-                    {cardProps.map((p) => {
-                      const text = shownText(p, (r.values as Values)[p.id], t, linked)
-                      const said = Array.isArray(text) ? text.join(', ') : text
-                      return said ? (
-                        <Text key={p.id} tone="muted" size="sm" truncate>
-                          {said}
-                        </Text>
-                      ) : null
-                    })}
-                  </Stack>
-                </Card>
-              )
-            })}
-          </Grid>
+          sections ? (
+            <GroupSections groups={sections} draw={(ids) => galleryOf(ids.flatMap((id) => rows.find((r) => r.id === id) ?? []))} onChange={writable ? onGroupChange : undefined} t={t} />
+          ) : (
+            galleryOf(rows)
+          )
         ) : (
           <EmptyState icon="image" title={t.noRows} />
         )
       ) : view.type === 'list' ? (
         rows.length || writable ? (
-          <List onAdd={writable ? (title) => void act(() => addRow.run({ database, title, values: filledByFilters(properties, view.filters), today: localDay() })) : undefined} addLabel={t.newRow}>
-            {treed.rows.map((r) => (
-              <ListItem
-                key={r.id}
-                icon="document"
-                caption={idOf(r)}
-                thumbnail={pictureOf(r)}
-                title={r.icon ? `${r.icon} ${r.title}` : r.title}
-                onPress={() => setPeek(r.id)}
-                {...(nestBy ? { depth: treed.depth[r.id] ?? 0 } : {})}
-                {...(r.id in treed.open ? { expanded: treed.open[r.id], onExpandChange: (open: boolean) => toggle(r.id, open) } : {})}
-                {...(subItemEntry.length || pressEntries.length ? { menu: [...subItemEntry, ...pressEntries], onMenuSelect: (id: string) => (id === 'sub-item' ? startSubItem(r.id) : pressEntry(r.id, id)) } : {})}
-                {...(verifiedOf(r) ? { marker: 'check', markerLabel: t.verified } : {})}
-              />
-            ))}
-          </List>
+          sections ? (
+            <GroupSections groups={sections} draw={(ids) => listOf(treed.rows.filter((r) => ids.includes(r.id)), false)} onChange={writable ? onGroupChange : undefined} t={t} />
+          ) : (
+            listOf(treed.rows, true)
+          )
         ) : (
           <EmptyState icon="sheet" title={t.noRows} />
         )
@@ -1241,6 +1324,11 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
         <Table
           columns={tableColumns}
           rows={tableRows}
+          {...(sections ? { groups: sections, onGroupChange } : {})}
+          wrap={display.wrap}
+          frozen={display.frozen}
+          calculateLabel={t.calculate}
+          onCalculationChange={({ key, id }) => setDisplay({ calculations: { [key]: id === 'none' ? null : (id as Calculation) } })}
           onCellChange={writable ? editCell : undefined}
           onOptionCreate={writable ? createCellOption : undefined}
           openRowLabel={t.openRow}
@@ -1268,7 +1356,9 @@ export function DatabaseView({ database, run, viewId, onViewId, onTabs }: { data
             pressEntry(rowId, actionId)
             if (actionId.startsWith('ai:')) fillCell(rowId, actionId.slice('ai:'.length))
           }}
-        />
+        >
+          {rows.flatMap((r) => shown.flatMap((p) => richCell(r, p)))}
+        </Table>
       )}
 
       <Dialog

@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
-import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type AiFill, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES, type ChartSpec } from '../openbase.app'
+import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES, type ChartSpec } from '../openbase.app'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
@@ -8,6 +8,8 @@ import { fillBlocks, fillPlain, fillTitle, type Variables } from './templates'
 import { CONVERTIBLE, converted } from './convert'
 import { checkFormula, COMPUTED_MAX, computeRows, isCellError, isComputed, renameInFormula, ROLLUP_LINKS, ROLLUP_TARGETS, rollupFits, type CellError, type Linked } from './computed'
 import { FormulaError } from './formula'
+import { calcInput, calculate, type CalcValue } from './calculate'
+import { calculationsFor } from '../shared/calculations'
 import { chartOf, cleanChart, fitChart, type ChartData } from './chart'
 
 type CellRecord = RecordOf<typeof cells>
@@ -583,11 +585,13 @@ async function fitViews(ctx: Ctx, database: string, property: string, type: Prop
   for (const view of await ctx.db.collection('views').list({ where: { database }, limit: 100 })) {
     const filters = (view.query?.filters ?? []).filter((f) => f.property !== property)
     const groupBy = view.groupBy === property && !GROUPABLE.includes(type) ? null : (view.groupBy ?? null)
+    const subGroupBy = !groupBy || (view.subGroupBy === property && !GROUPABLE.includes(type)) ? null : (view.subGroupBy ?? null)
     const keptEnd = view.endBy === property && type !== 'date' ? null : (view.endBy ?? null)
     const dateBy = view.dateBy === property && type !== 'date' ? (left.find((p) => p.type === 'date' && p.id !== keptEnd)?.id ?? null) : (view.dateBy ?? null)
     const endBy = dateBy === null ? null : keptEnd
-    if (filters.length !== (view.query?.filters ?? []).length || groupBy !== (view.groupBy ?? null) || dateBy !== (view.dateBy ?? null) || endBy !== (view.endBy ?? null)) {
-      await ctx.db.collection('views').update(view.id, { query: { filters, sorts: view.query?.sorts ?? [] }, groupBy, dateBy, endBy })
+    const calculations = fittingCalculations(view.display, property, type)
+    if (filters.length !== (view.query?.filters ?? []).length || groupBy !== (view.groupBy ?? null) || subGroupBy !== (view.subGroupBy ?? null) || dateBy !== (view.dateBy ?? null) || endBy !== (view.endBy ?? null) || calculations) {
+      await ctx.db.collection('views').update(view.id, { query: { filters, sorts: view.query?.sorts ?? [] }, groupBy, subGroupBy, dateBy, endBy, ...(calculations ? { display: { ...view.display, calculations } } : {}) })
     }
   }
 }
@@ -612,10 +616,12 @@ export async function deleteProperty(ctx: Ctx, input: { database: string; proper
     const sorts = (view.query?.sorts ?? []).filter((s) => s.property !== gone.id)
     const shown = (view.shown ?? []).filter((s) => s !== gone.id)
     const groupBy = view.groupBy === gone.id ? null : (view.groupBy ?? null)
+    const subGroupBy = !groupBy || view.subGroupBy === gone.id ? null : (view.subGroupBy ?? null)
     const keptEnd = view.endBy === gone.id ? null : (view.endBy ?? null)
     const dateBy = view.dateBy !== gone.id ? (view.dateBy ?? null) : (left.find((p) => p.type === 'date' && p.id !== keptEnd)?.id ?? null)
     const endBy = dateBy === null ? null : keptEnd
-    await ctx.db.collection('views').update(view.id, { query: { filters, sorts }, shown, groupBy, dateBy, endBy })
+    const calculations = fittingCalculations(view.display, gone.id, null)
+    await ctx.db.collection('views').update(view.id, { query: { filters, sorts }, shown, groupBy, subGroupBy, dateBy, endBy, ...(calculations ? { display: { ...view.display, calculations } } : {}) })
   }
   if (gone.type === 'files') await continueDropping(ctx, { database: input.database, property: gone.id })
   else if (gone.type === 'verification') await continueDropping(ctx, { database: input.database, property: gone.id, collection: 'verifications' })
@@ -1478,6 +1484,70 @@ export type ViewState = {
   endBy: string | null
   coverBy: 'page' | 'none'
   chart: ChartSpec | null
+  subGroupBy: string | null
+  display: ViewDisplay
+}
+
+/** The calculations of a view without the one on `property` when its new type (`null`: deleted) has no such calculation; `null` when nothing changes. */
+function fittingCalculations(display: ViewDisplay | null | undefined, property: string, type: PropertyType | null): Record<string, Calculation> | null {
+  const now = display?.calculations?.[property]
+  if (!now || (type && calculationsFor(type).includes(now))) return null
+  return Object.fromEntries(Object.entries(display?.calculations ?? {}).filter(([k]) => k !== property))
+}
+
+const FROZEN_MAX = 5
+const DISPLAY_IDS = 200
+
+function cleanDisplay(schema: DatabaseSchema, raw: unknown, before: ViewDisplay | null | undefined): ViewDisplay {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw invalid('Display settings are an object')
+  const given = raw as Record<string, unknown>
+  const next: ViewDisplay = { ...(before ?? {}) }
+  const ids = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 300))].slice(0, DISPLAY_IDS) : [])
+  const flag = (key: 'hideEmpty' | 'wrap' | 'fitImage' | 'showTable' | 'weekends') => {
+    if (key in given) next[key] = given[key] === true
+  }
+  const pick = <T extends string>(key: keyof ViewDisplay, values: readonly T[]): T | undefined => {
+    if (!(key in given)) return undefined
+    if (!values.includes(given[key] as T)) throw invalid(`${key} is one of ${values.join(', ')}`)
+    return given[key] as T
+  }
+  if ('collapsed' in given) next.collapsed = ids(given.collapsed)
+  if ('hidden' in given) next.hidden = ids(given.hidden)
+  flag('hideEmpty')
+  flag('wrap')
+  flag('fitImage')
+  flag('showTable')
+  flag('weekends')
+  if ('frozen' in given) {
+    const n = given.frozen
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > FROZEN_MAX) throw invalid(`frozen is a whole number from 0 to ${FROZEN_MAX}`)
+    next.frozen = n
+  }
+  const size = pick('cardSize', CARD_SIZES)
+  if (size) next.cardSize = size
+  const preview = pick('cardPreview', CARD_PREVIEWS)
+  if (preview) next.cardPreview = preview
+  const zoom = pick('zoom', TIMELINE_ZOOMS)
+  if (zoom) next.zoom = zoom
+  const calendarView = pick('calendarView', ['month', 'week'] as const)
+  if (calendarView) next.calendarView = calendarView
+  if ('calculations' in given) {
+    const patch = given.calculations
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw invalid('Calculations are an object of property and calculation')
+    const out: Record<string, Calculation> = { ...(before?.calculations ?? {}) }
+    for (const [key, calc] of Object.entries(patch)) {
+      const prop = key === 'title' ? null : schema.properties.find((p) => p.id === key)
+      if (key !== 'title' && !prop) throw invalid('No such property', [key])
+      if (calc === null || calc === 'none') {
+        delete out[key]
+        continue
+      }
+      if (!CALCULATIONS.includes(calc as Calculation) || !calculationsFor(prop ? prop.type : 'title').includes(calc as Calculation)) throw invalid(`${prop?.name ?? 'Title'} cannot be calculated as ${String(calc)}`, [key])
+      out[key] = calc as Calculation
+    }
+    next.calculations = out
+  }
+  return next
 }
 
 const viewState = (v: ViewRecord): ViewState => ({
@@ -1494,6 +1564,8 @@ const viewState = (v: ViewRecord): ViewState => ({
   endBy: v.endBy ?? null,
   coverBy: v.coverBy ?? 'page',
   chart: v.chart ?? null,
+  subGroupBy: v.subGroupBy ?? null,
+  display: v.display ?? {},
 })
 
 export async function viewsOf(ctx: Ctx, database: string): Promise<ViewState[]> {
@@ -1518,6 +1590,8 @@ type ViewInput = {
   endBy?: string | null
   coverBy?: 'page' | 'none' | null
   chart?: unknown
+  subGroupBy?: string | null
+  display?: unknown
 }
 const COLUMN_MIN = 40
 const COLUMN_MAX = 1_200
@@ -1533,7 +1607,7 @@ function cleanLayout(schema: DatabaseSchema, raw: unknown): ViewLayout {
   return { order, sizes }
 }
 
-type ViewPatch = Partial<Omit<ViewRecord, 'groupBy' | 'dateBy' | 'endBy'>> & { groupBy?: string | null; dateBy?: string | null; endBy?: string | null }
+type ViewPatch = Partial<Omit<ViewRecord, 'groupBy' | 'dateBy' | 'endBy' | 'subGroupBy'>> & { groupBy?: string | null; dateBy?: string | null; endBy?: string | null; subGroupBy?: string | null }
 
 const DATED: ViewType[] = ['calendar', 'timeline']
 
@@ -1558,10 +1632,22 @@ function viewPatch(schema: DatabaseSchema, input: ViewInput, type: ViewType, bef
   if (input.groupBy !== undefined) {
     if (input.groupBy) {
       const prop = property(schema, input.groupBy)
-      if (!GROUPABLE.includes(prop.type)) throw invalid(`A board groups by a select, status, checkbox or people property`, [prop.id])
+      if (!GROUPABLE.includes(prop.type)) throw invalid(`A view groups by a select, status, checkbox or people property`, [prop.id])
     }
     patch.groupBy = input.groupBy ?? null
+    if (!patch.groupBy) patch.subGroupBy = null
   }
+  if (input.subGroupBy !== undefined) {
+    const group = patch.groupBy !== undefined ? patch.groupBy : (before?.groupBy ?? null)
+    if (input.subGroupBy) {
+      const prop = property(schema, input.subGroupBy)
+      if (!GROUPABLE.includes(prop.type)) throw invalid(`A view groups by a select, status, checkbox or people property`, [prop.id])
+      if (!group) throw invalid('Sub-groups need a group first', [prop.id])
+      if (prop.id === group) throw invalid('Sub-groups go by another property than the groups', [prop.id])
+    }
+    patch.subGroupBy = input.subGroupBy ?? null
+  }
+  if (input.display !== undefined && input.display !== null) patch.display = cleanDisplay(schema, input.display, before?.display)
   if (type === 'board' && input.groupBy === undefined && !patch.groupBy && !before?.groupBy) {
     const first = schema.properties.find((p) => p.type === 'status') ?? schema.properties.find((p) => GROUPABLE.includes(p.type))
     if (first) patch.groupBy = first.id
@@ -1612,6 +1698,8 @@ export async function deleteView(ctx: Ctx, input: { view: string }, before?: (vi
 export type ViewRow = { id: string; title: string; icon: string | null; values: RowValues }
 export type Post = { preview: string; by: string | null; at: string; more: boolean }
 export type ViewGroup = { id: string; label: string; color: string | null; rows: ViewRow[] }
+/** A group of a view as the client draws it: `value` is the group's value (`__none` for none), `rows` the ids, `calculations` over its rows. */
+export type ViewSection = { id: string; value: string; label: string; color: string | null; count: number; rows: string[]; calculations: Record<string, CalcValue>; sections?: ViewSection[] }
 export type QueriedView = {
   database: { id: string; title: string; writable: boolean }
   properties: DatabaseProperty[]
@@ -1621,6 +1709,9 @@ export type QueriedView = {
   groups: ViewGroup[] | null
   linked: Record<string, { title: string; icon: string | null }>
   covers: Record<string, FileRef>
+  excerpts: Record<string, string>
+  sections: ViewSection[] | null
+  calculations: Record<string, CalcValue>
   chart: ChartData | null
   posts: Record<string, Post>
   truncated: boolean
@@ -1640,16 +1731,62 @@ async function linkedTitles(ctx: Ctx, schema: DatabaseSchema, rows: { values: Ro
   return Object.fromEntries(found.flat().map((c) => [c.page, { title: c.title, icon: c.icon ?? null }]))
 }
 
-async function coversOf(ctx: Ctx, rows: ViewRow[]): Promise<QueriedView['covers']> {
+const EXCERPT = 240
+
+/** The start of a page's text without its markdown marks, for a card. */
+export function excerptOf(body: string | null | undefined): string {
+  return (body ?? '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[#>*_`~|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, EXCERPT)
+}
+
+async function cardsOf(ctx: Ctx, rows: ViewRow[], want: { covers: boolean; excerpts: boolean }): Promise<Pick<QueriedView, 'covers' | 'excerpts'>> {
+  if (!want.covers && !want.excerpts) return { covers: {}, excerpts: {} }
   const pages = await Promise.all(rows.slice(0, COVERS_MAX).map((r) => ctx.db.collection('pages').get(r.id)))
   const found = await Promise.all(
     pages.map(async (p) => {
-      if (!p?.cover) return null
+      if (!want.covers || !p?.cover) return null
       const asset = await ctx.db.collection('assets').get(p.cover)
       return asset?.page === p.id ? ([p.id, asset.file] as const) : null
     }),
   )
-  return Object.fromEntries(found.filter((f): f is readonly [string, FileRef] => f !== null))
+  return {
+    covers: Object.fromEntries(found.filter((f): f is readonly [string, FileRef] => f !== null)),
+    excerpts: want.excerpts ? Object.fromEntries(pages.flatMap((p) => (p ? [[p.id, excerptOf(p.body)] as const] : [])).filter(([, text]) => text)) : {},
+  }
+}
+
+function calculator(schema: DatabaseSchema, display: ViewDisplay): (rows: ViewRow[]) => Record<string, CalcValue> {
+  const chosen = Object.entries(display.calculations ?? {}).flatMap(([key, calc]) => {
+    const prop = key === 'title' ? null : schema.properties.find((p) => p.id === key)
+    return key === 'title' || prop ? [{ key, calc, prop: prop ?? null }] : []
+  })
+  return (rows) =>
+    Object.fromEntries(
+      chosen.flatMap(({ key, calc, prop }) => {
+        const value = calculate(calc, rows.map((r) => calcInput(prop, key === 'title' ? r.title : r.values[key])))
+        return value ? [[key, value] as const] : []
+      }),
+    )
+}
+
+const GROUPED_VIEWS: ViewType[] = ['table', 'board', 'list', 'gallery', 'timeline']
+
+function sectionsOf(prop: DatabaseProperty, sub: DatabaseProperty | null, rows: ViewRow[], calc: (rows: ViewRow[]) => Record<string, CalcValue>, prefix = ''): ViewSection[] {
+  return groupsOf(prop, rows).map((g) => ({
+    id: `${prefix}${g.id}`,
+    value: g.id,
+    label: g.label,
+    color: g.color,
+    count: g.rows.length,
+    rows: g.rows.map((r) => r.id),
+    calculations: calc(g.rows),
+    ...(sub ? { sections: sectionsOf(sub, null, g.rows, calc, `${g.id}/`) } : {}),
+  }))
 }
 
 const POSTS_MAX = 300
@@ -1807,7 +1944,7 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
   const zone = zoneOf(input.timeZone)
   const { page, schema } = await databaseById(ctx, input.database)
   const all = await viewsOf(ctx, page.id)
-  const view = (input.view ? all.find((v) => v.id === input.view) : all[0]) ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' as const, chart: null }
+  const view = (input.view ? all.find((v) => v.id === input.view) : all[0]) ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' as const, chart: null, subGroupBy: null, display: {} }
   const { where, extra } = compile(schema, page.id, view.filters, input.search?.trim().slice(0, 200) ?? '')
   const { sorted, inSql, orderBy } = ordering(schema, view.sorts)
   const fetched: CellRecord[] = []
@@ -1841,9 +1978,13 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
       return 0
     })
   }
-  const groupProp = view.type === 'board' && view.groupBy ? schema.properties.find((p) => p.id === view.groupBy) : null
+  const grouping = view.groupBy && GROUPED_VIEWS.includes(view.type) ? (schema.properties.find((p) => p.id === view.groupBy) ?? null) : null
+  const groupProp = view.type === 'board' ? grouping : null
+  const subProp = grouping && view.subGroupBy && view.type !== 'board' ? (schema.properties.find((p) => p.id === view.subGroupBy) ?? null) : null
+  const calc = calculator(schema, view.display)
   const linked = await linkedTitles(ctx, schema, rows)
-  const covers = view.type === 'gallery' && view.coverBy === 'page' ? await coversOf(ctx, rows) : {}
+  const preview = view.display.cardPreview ?? (view.type === 'gallery' ? (view.coverBy === 'none' ? 'none' : 'cover') : 'none')
+  const cards = view.type === 'gallery' || view.type === 'board' ? await cardsOf(ctx, rows, { covers: preview === 'cover', excerpts: preview === 'content' }) : { covers: {}, excerpts: {} }
   const chart = view.type === 'chart' ? chartOf(schema, fitChart(schema, view.chart), rows, (iso) => dayIn(iso, zone)) : null
   const posts = view.type === 'feed' ? await postsOf(ctx, rows, new Map(fetched.map((c) => [c.page, c])), Math.min(POSTS_MAX, Math.max(1, Math.floor(input.posts ?? 30)))) : {}
   return {
@@ -1853,8 +1994,10 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
     view,
     rows,
     groups: groupProp ? groupsOf(groupProp, rows) : null,
+    sections: grouping ? sectionsOf(grouping, subProp, rows, calc) : null,
+    calculations: calc(rows),
     linked,
-    covers,
+    ...cards,
     chart,
     posts,
     truncated,

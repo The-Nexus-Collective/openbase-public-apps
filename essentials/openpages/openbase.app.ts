@@ -47,6 +47,26 @@ export type ViewFilter = { property: string; op: FilterOp; value?: string | numb
 export type ViewSort = { property: string; direction: 'asc' | 'desc' }
 export type ViewQuery = { filters: ViewFilter[]; sorts: ViewSort[] }
 export type ViewLayout = { order: string[]; sizes: Record<string, number> }
+export const CALCULATIONS = ['countAll', 'countValues', 'countUnique', 'countEmpty', 'countNotEmpty', 'percentEmpty', 'percentNotEmpty', 'sum', 'average', 'median', 'min', 'max', 'range', 'earliest', 'latest', 'dateRange', 'checked', 'unchecked', 'percentChecked', 'percentUnchecked'] as const
+export type Calculation = (typeof CALCULATIONS)[number]
+export const CARD_SIZES = ['small', 'medium', 'large'] as const
+export const CARD_PREVIEWS = ['cover', 'content', 'none'] as const
+export const TIMELINE_ZOOMS = ['hours', 'day', 'week', 'biweek', 'month', 'quarter', 'year'] as const
+export type ViewDisplay = {
+  collapsed?: string[]
+  hidden?: string[]
+  hideEmpty?: boolean
+  calculations?: Record<string, Calculation>
+  wrap?: boolean
+  frozen?: number
+  cardSize?: (typeof CARD_SIZES)[number]
+  cardPreview?: (typeof CARD_PREVIEWS)[number]
+  fitImage?: boolean
+  zoom?: (typeof TIMELINE_ZOOMS)[number]
+  showTable?: boolean
+  weekends?: boolean
+  calendarView?: 'month' | 'week'
+}
 export const AUTOMATION_MODES = ['set', 'clear', 'now', 'me'] as const
 export type AutomationValue = { property: string; mode: (typeof AUTOMATION_MODES)[number]; value?: ViewFilter['value']; end?: string | null }
 export type AutomationTrigger =
@@ -514,6 +534,8 @@ export const views = defineCollection({
     dateBy: f.string({ maxLength: 20, label: 'Dates from', description: 'The date property a calendar or timeline places its rows by.' }),
     endBy: f.string({ maxLength: 20, label: 'Ends from', description: 'A second date property a timeline takes the end of a row from; without it the end of the date range.' }),
     coverBy: f.enum(['page', 'none'], { label: 'Card picture', description: 'What a gallery shows on top of each card: the cover of the row page or nothing.' }),
+    subGroupBy: f.string({ maxLength: 20, label: 'Sub-group by', description: 'The property the groups of a view are grouped by again.' }),
+    display: f.json<ViewDisplay>({ label: 'Display', description: 'How the view shows its rows: collapsed and hidden groups, calculations per property, wrapped cells, frozen columns, card size and preview, timeline zoom and table, calendar weekends and week or month.' }),
     chart: f.json<ChartSpec>({ label: 'Chart', description: 'What a chart draws: its kind, the property it groups rows by, what it measures and how it shows the groups.' }),
   },
 })
@@ -734,7 +756,7 @@ export default defineApp({
   color: 'blue',
   category: 'knowledge',
   collections: { pages, revisions, links, attachments, assets, comments, reactions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, forms, responses, automations, imports, importItems, published, publications, webHolds, settings, pageViews, aiCalls, pdfExports },
-  services: ['ai'],
+  services: ['ai', 'web'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],
   site: { sitemaps: ['sitemap.xml'] },

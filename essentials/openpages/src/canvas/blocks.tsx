@@ -1,6 +1,7 @@
 import { useEditorChange } from '@blocknote/react'
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { EMOJI, useWords } from './words'
+import { hostOf, useAskedCard, useFileSource, WEB } from './link-cards'
 
 type Editor = {
   isEditable: boolean
@@ -116,20 +117,13 @@ export function Contents({ editor }: RenderProps) {
   )
 }
 
-const WEB = /^https?:\/\/[^\s]+$/i
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return url
-  }
-}
-
 export function Bookmark({ block, editor }: RenderProps) {
   const words = useWords()
   const [draft, setDraft] = useState('')
   const url = block.props.url
+  useAskedCard(url ?? '', !block.props.site)
+  const icon = useFileSource(block.props.icon ?? '')
+  const image = useFileSource(block.props.image ?? '')
   if (!url) {
     if (!editor.isEditable) return <div className="bookmark bookmark-empty" contentEditable={false} />
     const keep = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -146,20 +140,25 @@ export function Bookmark({ block, editor }: RenderProps) {
     )
   }
   return (
-    <div className="bookmark" contentEditable={false}>
-      {editor.isEditable ? (
-        <input
-          className="bookmark-title"
-          value={block.props.title}
-          aria-label={words.bookmarkTitle}
-          onChange={(e) => editor.updateBlock(block, { props: { title: e.target.value } })}
-        />
-      ) : (
-        <span className="bookmark-title">{block.props.title || hostOf(url)}</span>
-      )}
-      <a className="bookmark-url" href={WEB.test(url) ? url : undefined} target="_blank" rel="noopener noreferrer">
-        {url}
-      </a>
+    <div className="bookmark bookmark-card" contentEditable={false}>
+      <div className="bookmark-text">
+        {editor.isEditable ? (
+          <input
+            className="bookmark-title"
+            value={block.props.title}
+            aria-label={words.bookmarkTitle}
+            onChange={(e) => editor.updateBlock(block, { props: { title: e.target.value } })}
+          />
+        ) : (
+          <span className="bookmark-title">{block.props.title || hostOf(url)}</span>
+        )}
+        {block.props.description ? <span className="bookmark-description">{block.props.description}</span> : null}
+        <a className="bookmark-url" href={WEB.test(url) ? url : undefined} target="_blank" rel="noopener noreferrer">
+          {icon ? <img className="bookmark-icon" src={icon} alt="" /> : null}
+          <span>{url}</span>
+        </a>
+      </div>
+      {image ? <img className="bookmark-image" src={image} alt="" /> : null}
     </div>
   )
 }
@@ -297,7 +296,7 @@ export const ReuseContext = createContext<{
 export const SYNCED_KEY = 'openpages.syncedBlock'
 const BLOCK_LINK = /\/pages\/([0-9A-Za-z-]{1,64})#([A-Za-z0-9_-]{1,64})/
 
-type ViewInline = { type: string; text?: string; styles?: Record<string, unknown>; content?: ViewInline[]; props?: { label?: string; date?: string; time?: string } }
+type ViewInline = { type: string; text?: string; styles?: Record<string, unknown>; content?: ViewInline[]; props?: { label?: string; date?: string; time?: string; url?: string } }
 type ViewBlock = { id: string; type: string; props: Record<string, unknown>; content?: ViewInline[] | { type: string }; children: ViewBlock[] }
 
 function InlineView({ nodes }: { nodes: ViewInline[] }) {
@@ -305,6 +304,7 @@ function InlineView({ nodes }: { nodes: ViewInline[] }) {
     <>
       {nodes.map((n, i) => {
         if (n.type === 'link') return <InlineView key={i} nodes={n.content ?? []} />
+        if (n.type === 'linkMention') return <span key={i} className="link-mention">{n.props?.label || n.props?.url || ''}</span>
         if (n.type === 'dateMention') return <span key={i} className="date-mention">@{n.props?.date}{n.props?.time ? ` ${n.props.time}` : ''}</span>
         if (n.type === 'pageMention' || n.type === 'personMention') return <span key={i} className={n.type === 'pageMention' ? 'page-mention' : 'person-mention'}>{n.type === 'personMention' ? '@' : ''}{n.props?.label ?? ''}</span>
         const s = n.styles ?? {}

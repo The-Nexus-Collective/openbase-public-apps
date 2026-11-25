@@ -10,7 +10,7 @@ import { actionItems } from '../src/canvas/actions'
 import { slashItems } from '../src/canvas/editor'
 import { useBlockFocus } from '../src/canvas/focus'
 import { newerInBlocks } from '../src/canvas/newer'
-import { choosePaste, mentionLabel, PasteMenu, pasteChoices, pasteLink, type PastedLink } from '../src/canvas/paste-link'
+import { choosePaste, PasteMenu, pasteChoices, pasteLink, type PastedLink } from '../src/canvas/paste-link'
 import { schema, type PageEditor } from '../src/canvas/schema'
 import { wordsFor } from '../src/canvas/words'
 
@@ -81,7 +81,7 @@ describe('pasting a link', () => {
     expect(pasteLink(editor, 'https://example.org', PAGES)).toBeNull()
   })
 
-  it('mentions an OpenPages page by its link, and any other site as a short link', () => {
+  it('mentions an OpenPages page by its link, and any other site as a link mention that fills itself from the preview', () => {
     const editor = editorWith('', 'Read ')
     editor.setTextCursorPosition(at(editor).id, 'end')
     const page = pasteLink(editor, `https://openbase.one/apps/openpages/pages/${PAGES[0]!.id}/b-1`, PAGES) as PastedLink
@@ -94,8 +94,8 @@ describe('pasting a link', () => {
     editor.setTextCursorPosition(at(editor).id, 'end')
     const other = pasteLink(editor, 'https://www.example.org/lines/4/', PAGES) as PastedLink
     choosePaste(editor, other, 'mention')
-    expect((at(editor).content as unknown[]).at(-1)).toEqual({ type: 'link', href: 'https://www.example.org/lines/4/', content: [{ type: 'text', text: 'example.org/lines/4', styles: {} }] })
-    expect(mentionLabel(`https://example.org/${'x'.repeat(80)}`)).toHaveLength(60)
+    expect((at(editor).content as unknown[]).at(-1)).toEqual({ type: 'linkMention', props: { url: 'https://www.example.org/lines/4/', label: '', icon: '' } })
+    expect(newerInBlocks(editor.document as never)).toBe(false)
   })
 
   it('turns the link into a bookmark or an embed: in place of an empty block, or below the text', () => {

@@ -45,6 +45,7 @@ import {
 import app from '../../openbase.app'
 import type { CommentsResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
 import type { EditorMessage, EditorProps } from '../canvas/editor'
+import type { LinkCard } from '../canvas/link-cards'
 import type { ReaderMessage, ReaderProps } from '../canvas/reader'
 import type { InlineDatabase, SyncedView, TemplateChoice } from '../canvas/blocks'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
@@ -200,6 +201,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const open = useAction(app, 'openPage')
   const addToBrain = useAction<{ status: 'added' | 'none' }>(app, 'addToBrain')
   const attach = useAction<{ id: string }>(app, 'attachAsset')
+  const previewLink = useAction<LinkCard>(app, 'previewLink')
+  const [cards, setCards] = useState<LinkCard[]>([])
+  const askedCards = useRef(new Set<string>())
   const loadTree = useAction<TreeResult>(app, 'tree')
   const [tree, setTree] = useState<TreeResult | null>(null)
   const [versions, setVersions] = useState<FileVersion[] | null>(null)
@@ -322,8 +326,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       page: id,
       synced: synced.data?.synced ?? [],
       templates: (templates.data?.templates ?? []).map(({ id: tid, title, icon }) => ({ id: tid, title, icon })),
+      cards,
     }),
-    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks],
+    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
 
@@ -404,6 +409,18 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       if (to) navigate(`/pages/${to}`)
     } else if (message.type === 'asset') void run(() => attach.run({ page: page.id, file: message.file }))
     else if (message.type === 'missing') void view.refresh()
+    else if (message.type === 'preview') {
+      const url = message.url
+      if (askedCards.current.has(url) || !writes) return
+      askedCards.current.add(url)
+      void previewLink.run({ page: page.id, url }).then(
+        (card) => {
+          setCards((now) => [...now.filter((c) => c.url !== url), { ...card, url }].slice(-50))
+          void view.refresh()
+        },
+        () => {},
+      )
+    }
     else if (message.type === 'tooLarge') setLarge(message.large)
     else if (message.type === 'unsaved') {
       setUnsaved(message.text)
