@@ -33,6 +33,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `automations` | What a database does by itself: when (a row added, a property edited, every day or week at a time), the filters a row passes, what it does, whether it is on, its next run and how its last run went | whoever reads the database |
 | `cellFiles` | The files of a row's Files & media properties, one record a file | whoever reads the row |
 | `verifications` | Who verified a row, when, until when, and whether it ran out; one per row and verification property | whoever reads the row |
+| `aiFills` | A fingerprint of what the AI read when it last filled a cell, so it fills again only when that changed | whoever reads the row |
 | `views` | A database's views: type, filters and sorts (`query`), grouping, shown properties, column order and widths (`layout`), the date properties of a calendar or timeline (`dateBy`, `endBy`), a gallery's card picture (`coverBy`) | whoever reads the database |
 
 Pages change only through actions; nobody writes records directly. The one
@@ -295,6 +296,25 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   check mark. It filters by verified, expired or not verified (in the app),
   does not sort, reads as true or empty in formulas, and deleting the
   property deletes its records.
+- AI autofill (Notion's AI properties): a text, select or multi-select
+  property can carry `ai` { instruction, auto } in the schema. The model
+  (`AI_MODEL`) reads the row's title, its other stored properties (people
+  by name; not relations, files, worked-out or other AI-filled ones) and
+  the text of its page, follows the instruction and answers a
+  value; a select or multi-select takes only its existing options. It stays
+  a normal property: people may change the value, and it filters, sorts and
+  converts as before (a conversion to another type ends the AI filling).
+  `fillWithAi` fills one cell, or up to 10 empty cells at a time ("Fill
+  empty cells now" in the column menu; ✨ in the row's menu and panel), as
+  the person and only when they may change the database. With `auto`, a
+  change by a person to the row (`cellsAdded`, `cellsChanged`,
+  `pageChanged`) sets the `aiFill` timer a minute and a half later; it runs
+  as the app and fills the cell again only when what the model reads
+  changed (`aiFills` keeps a fingerprint per cell), so a value someone
+  corrected stays and the app's own writes never set it off again. Every
+  model request counts towards the hourly limit of the person who asked or
+  changed the row (`aiCalls`, 30 an hour, shared with writing with AI), and
+  the platform's AI budget of the app applies.
 - Properties change with a version check on the database page, so two at once
   never take the same slot. Deleting a property takes it out of the schema
   first and marks its slot as clearing; the slot is emptied in every row

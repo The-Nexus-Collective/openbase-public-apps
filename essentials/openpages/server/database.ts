@@ -1,6 +1,6 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
-import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
+import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type AiFill, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, type views, type VIEW_TYPES } from '../openbase.app'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto } from './look'
@@ -55,6 +55,16 @@ function cleanPrefix(raw: unknown): string | null {
   if (!v) return null
   if (!PREFIX.test(v)) throw invalid('A prefix is up to 10 letters and digits', ['prefix'])
   return v
+}
+
+export const AI_TYPES: PropertyType[] = ['text', 'select', 'multi']
+const AI_INSTRUCTION_MAX = 1_000
+
+function cleanAi(raw: unknown): AiFill {
+  const given = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as { instruction?: unknown; auto?: unknown }
+  const instruction = typeof given.instruction === 'string' ? given.instruction.trim().slice(0, AI_INSTRUCTION_MAX) : ''
+  if (!instruction) throw invalid('Say what the AI fills in', ['ai'])
+  return { instruction, auto: given.auto === true }
 }
 
 export const ME = '@me'
@@ -354,7 +364,9 @@ async function addUnslotted(ctx: Ctx, input: { database: string; name: string; t
   })
 }
 
-export async function addProperty(ctx: Ctx, input: { database: string; name: string; type: PropertyType; options?: unknown; format?: DatabaseProperty['format']; relation?: string | null; prefix?: unknown; button?: unknown } & ComputedInput): Promise<DatabaseProperty> {
+export async function addProperty(ctx: Ctx, input: { database: string; name: string; type: PropertyType; options?: unknown; format?: DatabaseProperty['format']; relation?: string | null; prefix?: unknown; button?: unknown; ai?: unknown } & ComputedInput): Promise<DatabaseProperty> {
+  if (input.ai !== undefined && input.ai !== null && !AI_TYPES.includes(input.type)) throw invalid('Only text, select and multi-select properties are filled by AI', ['ai'])
+  const ai = input.ai !== undefined && input.ai !== null ? cleanAi(input.ai) : null
   requireFreeName(input.name)
   if (isComputed(input)) return addComputed(ctx, input)
   if (unslotted(input)) return addUnslotted(ctx, { database: input.database, name: input.name, type: input.type as UnslottedType, prefix: input.prefix, button: input.button })
@@ -395,6 +407,7 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
       if (input.type === 'select' || input.type === 'multi') made.options = cleanOptions(input.options)
       if (input.type === 'status') made.options = cleanOptions(Array.isArray(input.options) && input.options.length ? input.options : STATUS_DEFAULTS, [], true)
       if (input.type === 'number' && input.format) made.format = input.format
+      if (ai) made.ai = ai
       if (input.type === 'relation') made.relation = input.relation!
       return { schema: { ...schema, reserved, properties: [...schema.properties, made] }, result: made }
     })
@@ -404,7 +417,7 @@ export async function addProperty(ctx: Ctx, input: { database: string; name: str
   throw refused('busy', 'The database changed at the same time; try again')
 }
 
-export async function changeProperty(ctx: Ctx, input: { database: string; property: string; name?: string | null; options?: unknown; format?: DatabaseProperty['format'] | null; type?: PropertyType | null; prefix?: string | null; button?: unknown } & ComputedInput): Promise<DatabaseProperty> {
+export async function changeProperty(ctx: Ctx, input: { database: string; property: string; name?: string | null; options?: unknown; format?: DatabaseProperty['format'] | null; type?: PropertyType | null; prefix?: string | null; button?: unknown; ai?: unknown; clearAi?: boolean } & ComputedInput): Promise<DatabaseProperty> {
   let gone: string[] = []
   const { schema: was } = await changeableDatabase(ctx, input.database)
   const current = property(was, input.property)
@@ -421,6 +434,8 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
   const rollup = input.rollup !== undefined && input.rollup !== null ? await rollupSpec(ctx, first, input.rollup) : null
   if (input.button !== undefined && input.button !== null && kind !== 'button') throw invalid('Only a button takes what a button does', ['button'])
   const button = input.button !== undefined && input.button !== null ? await buttonSpec(ctx, first, input.button) : null
+  if (input.ai !== undefined && input.ai !== null && !AI_TYPES.includes(kind)) throw invalid('Only text, select and multi-select properties are filled by AI', ['ai'])
+  const ai = input.ai !== undefined && input.ai !== null ? cleanAi(input.ai) : null
   const next = await withSchema(ctx, input.database, ({ schema }) => {
     const before = property(schema, input.property)
     const next: DatabaseProperty = { ...before }
@@ -441,6 +456,9 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
     }
     if (input.options !== undefined && input.options !== null && choosing(before.type)) next.options = cleanOptions(input.options, before.options ?? [], before.type === 'status')
     if (input.type && input.type !== before.type && TEXTLIKE.has(before.type) && TEXTLIKE.has(input.type)) next.type = input.type
+    if (!AI_TYPES.includes(next.type)) delete next.ai
+    if (ai) next.ai = ai
+    if (input.clearAi) delete next.ai
     if (input.format !== undefined && before.type === 'number') {
       if (input.format) next.format = input.format
       else delete next.format
@@ -600,11 +618,12 @@ export async function deleteProperty(ctx: Ctx, input: { database: string; proper
   }
   if (gone.type === 'files') await continueDropping(ctx, { database: input.database, property: gone.id })
   else if (gone.type === 'verification') await continueDropping(ctx, { database: input.database, property: gone.id, collection: 'verifications' })
+  if (gone.ai) await continueDropping(ctx, { database: input.database, property: gone.id, collection: 'aiFills' })
   else if (!isComputed(gone) && !unslotted(gone)) await continueClearing(ctx, { database: input.database })
   return { deleted: gone.id }
 }
 
-export type Dropping = { database: string; property: string; collection?: 'cellFiles' | 'verifications' }
+export type Dropping = { database: string; property: string; collection?: 'cellFiles' | 'verifications' | 'aiFills' }
 
 export async function continueDropping(ctx: Ctx, work: Dropping, step: Step = stepBudget(ctx)): Promise<boolean> {
   const col = ctx.db.collection(work.collection ?? 'cellFiles')
@@ -1141,7 +1160,7 @@ export async function rowOf(ctx: Ctx, id: string): Promise<{ database: { id: str
   return { database: { id: db.id, title: db.title }, properties: schema.properties, values: await rowValues(ctx, schema, row), subItems, blocking, writable }
 }
 
-async function rowValues(ctx: Ctx, schema: DatabaseSchema, row: PageState): Promise<RowValues> {
+export async function rowValues(ctx: Ctx, schema: DatabaseSchema, row: PageState): Promise<RowValues> {
   const [cell] = await ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 })
   const [rel] = await ctx.db.collection('relationCells').list({ where: { page: row.id }, limit: 1 })
   return (await withComputed(ctx, schema, [{ id: row.id, title: row.title, values: valuesOf(schema, cell ?? null, rel ?? null) }]))[0]!.values

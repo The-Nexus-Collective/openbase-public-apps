@@ -43,6 +43,7 @@ import { stripComments } from './wiki'
 import { readEnvelope } from './content'
 import { dropPublished, extendPublished, guardPublished, rewritePublished, waitingPublish, webPlaces, republishSoon, sealPublished, publicationOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
 import { AI_MODES, writeWithAi } from './ai'
+import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
 import { enter, importFile, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
 
@@ -714,12 +715,13 @@ const addPropertyAction = defineAction(
       rollup: f.json(),
       prefix: f.string({ maxLength: 10, description: 'A unique ID numbers every row once, never reusing a number, one such property a database; up to 10 letters and digits shown before the number, as TASK-12.' }),
       button: f.json({ description: 'For a button: what pressing it on a row does, { set?: { propertyId: value, as in setCells; "@me" for a people property, "@today" for a date }, url?: an http(s) address to open, page?: a page id to open } (url or page, not both); see pressButton.' }),
+      ai: f.json({ description: 'For text, select and multi: { instruction, auto } has the AI fill the property from the row\'s title, other properties and page, following the instruction; with auto true again a minute or two after the row changes. See fillWithAi.' }),
     },
   },
   async (input, ctx) => {
     const name = str(input.name, 100)
     if (!name) throw invalid('The property needs a name', ['name'])
-    return addProperty(ctx, { database: input.database, name, type: input.type, options: input.options, format: input.format ?? undefined, relation: input.relation ?? null, formula: input.formula ?? null, rollup: input.rollup ?? null, prefix: input.prefix ?? null, button: input.button ?? null })
+    return addProperty(ctx, { database: input.database, name, type: input.type, options: input.options, format: input.format ?? undefined, relation: input.relation ?? null, formula: input.formula ?? null, rollup: input.rollup ?? null, prefix: input.prefix ?? null, button: input.button ?? null, ai: input.ai ?? null })
   },
 )
 
@@ -739,9 +741,11 @@ const changePropertyAction = defineAction(
       type: f.enum(CONVERTIBLE_TYPES),
       prefix: f.string({ maxLength: 10 }),
       button: f.json({ description: 'What a button does, as in addProperty.' }),
+      ai: f.json({ description: 'Has the AI fill the property, as in addProperty.' }),
+      clearAi: f.boolean({ description: 'True to stop the AI filling the property; its values stay.' }),
     },
   },
-  async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format, formula: input.formula ?? null, rollup: input.rollup ?? null, type: input.type ?? null, prefix: input.prefix, button: input.button ?? null }),
+  async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format, formula: input.formula ?? null, rollup: input.rollup ?? null, type: input.type ?? null, prefix: input.prefix, button: input.button ?? null, ai: input.ai ?? null, clearAi: input.clearAi === true }),
 )
 
 const deletePropertyAction = defineAction(
@@ -1326,6 +1330,20 @@ const publishedPageAction = defineAction(
   },
 )
 
+const fillWithAiAction = defineAction(
+  app,
+  {
+    description: 'Has the AI fill a property set up to be filled by AI (`ai` on a text, select or multi-select property) from the row\'s title, its other properties and its page: with `row` that one cell, without it up to 10 empty cells whose row changed since the AI last looked, `more` when others wait. Each cell counts towards the person\'s hourly limit of requests to the model. Only someone who may change the database does.',
+    effect: 'write',
+    input: { database: f.ref('pages', { required: true }), property: f.string({ required: true, maxLength: 20 }), row: f.ref('pages') },
+  },
+  async (input, ctx) => {
+    const filled = await fillWithAi(ctx, { database: input.database, property: input.property, row: input.row ?? null })
+    if (filled.filled) await republishSoon(ctx, input.database)
+    return filled
+  },
+)
+
 const writeWithAiAction = defineAction(
   app,
   {
@@ -1401,6 +1419,7 @@ const pageChanged = defineTrigger(
     let guardFailed: unknown = null
     if (page.kind === 'row') {
       if (page.parent) await republishSoon(ctx, page.parent)
+      if (await isPerson(ctx, event.by)) await fillLater(ctx, page.id, event.by!)
     } else {
       const gone = await guardPublished(ctx, page).catch((err) => ((guardFailed = err), true))
       if (!gone) {
@@ -1567,6 +1586,36 @@ const automationDue = defineTrigger(
   },
 )
 
+const cellsAdded = defineTrigger(
+  app,
+  { on: { collection: 'cells', event: 'created' }, as: 'app', description: 'Has the AI fill a new row in a minute or two, when its database has properties the AI fills by itself' },
+  async (event, ctx) => {
+    if (event.kind !== 'record' || !(await isPerson(ctx, event.by))) return
+    const cell = await ctx.db.collection('cells').get(event.recordId)
+    if (cell) await fillLater(ctx, cell.page, event.by!)
+  },
+)
+
+const cellsChanged = defineTrigger(
+  app,
+  { on: { collection: 'cells', event: 'updated' }, as: 'app', description: 'Has the AI fill a row again in a minute or two after someone changed it, when its database has properties the AI fills by itself' },
+  async (event, ctx) => {
+    if (event.kind !== 'record' || !(await isPerson(ctx, event.by))) return
+    const cell = await ctx.db.collection('cells').get(event.recordId)
+    if (cell) await fillLater(ctx, cell.page, event.by!)
+  },
+)
+
+const aiFillTrigger = defineTrigger(
+  app,
+  { on: { timer: true }, as: 'app', description: 'Fills the properties of a row the AI fills by itself, where what they are filled from changed, within the hourly limit of the person who changed the row' },
+  async (event, ctx) => {
+    if (event.kind !== 'timer') return
+    const data = (event.data ?? {}) as { row?: unknown; by?: unknown }
+    if (typeof data.row === 'string' && typeof data.by === 'string') await fillAuto(ctx, { row: data.row, by: data.by })
+  },
+)
+
 const expireVerificationTrigger = defineTrigger(
   app,
   { on: { timer: true }, as: 'app', description: 'Lets the verification of a row run out when its time comes, and tells who verified it' },
@@ -1656,6 +1705,7 @@ export default createWorker(app, {
     pressButton: pressButtonAction,
     verifyRow: verifyRowAction,
     unverifyRow: unverifyRowAction,
+    fillWithAi: fillWithAiAction,
     row: rowAction,
     queryView: queryViewAction,
     relationChoices: relationChoicesAction,
@@ -1690,6 +1740,6 @@ export default createWorker(app, {
     setPublishSettings: setPublishSettingsAction,
     writeWithAi: writeWithAiAction,
   },
-  triggers: { pageChanged, pageCreated, pageDeleted, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, remind: remindTrigger, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger, automate: automateTrigger, automationDue, expireVerification: expireVerificationTrigger },
+  triggers: { pageChanged, pageCreated, pageDeleted, commentAdded, tellFollowers: tellFollowersTrigger, extract: extractContent, remind: remindTrigger, continueWork, republish, sealPublished: sealPublishedTrigger, dropPublished: dropPublishedTrigger, extendPublished: extendPublishedTrigger, rewritePublished: rewritePublishedTrigger, automate: automateTrigger, automationDue, expireVerification: expireVerificationTrigger, cellsAdded, cellsChanged, aiFill: aiFillTrigger },
   pages,
 })

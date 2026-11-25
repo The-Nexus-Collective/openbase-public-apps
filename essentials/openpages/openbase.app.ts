@@ -25,7 +25,8 @@ export type RollupAggregate = (typeof ROLLUP_AGGREGATES)[number]
 export type Rollup = { relation: string; property: string; aggregate: RollupAggregate }
 export type StatusGroup = (typeof STATUS_GROUPS)[number]
 export type SelectChoice = { id: string; label: string; color: string | null; group?: StatusGroup }
-export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; formula?: string; rollup?: Rollup; prefix?: string; button?: ButtonSpec }
+export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; formula?: string; rollup?: Rollup; prefix?: string; button?: ButtonSpec; ai?: AiFill }
+export type AiFill = { instruction: string; auto: boolean }
 export type ButtonSpec = { set?: Record<string, unknown>; url?: string; page?: string }
 export type Converting = { property: string; type: PropertyType; slot: string; options: SelectChoice[]; after: string | null; seen: string[]; touched?: string; ready?: boolean }
 export type Reserved = { id: string; slot: string; touched: string }
@@ -422,6 +423,20 @@ export const cellFiles = defineCollection({
   },
 })
 
+export const aiFills = defineCollection({
+  label: 'Filled by AI',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['app'], write: ['app'], inherit: ['page'] },
+  unique: [['page', 'property']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Row' }),
+    database: f.ref('pages', { required: true, label: 'Database' }),
+    property: f.string({ required: true, maxLength: 20, label: 'Property', description: 'The property of the database the AI filled.' }),
+    input: f.string({ required: true, maxLength: 64, label: 'Filled from', description: 'A fingerprint of what the AI read for the value, so it fills the cell again only when that changed.' }),
+  },
+})
+
 export const verifications = defineCollection({
   label: 'Verified rows',
   classification: 'internal',
@@ -608,7 +623,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, views, automations, imports, importItems, published, publications, webHolds, settings, aiCalls },
+  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, automations, imports, importItems, published, publications, webHolds, settings, aiCalls },
   services: ['ai'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],

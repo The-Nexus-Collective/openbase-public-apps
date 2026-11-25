@@ -19,11 +19,22 @@ const TASKS: Record<AiMode, string> = {
   ask: 'Answer the question about the page from what the page says. When the page does not say it, say so. Answer in the language of the question.',
 }
 
-const plain = (text: string) =>
+export const plain = (text: string) =>
   text
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/@\[([^\]]*)\]\(person:[^)]+\)/g, '$1')
     .replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_m, slug: string, label?: string) => label || slug)
+
+export async function spendAiCall(ctx: Ctx, person: string = ctx.user.id): Promise<void> {
+  const calls = ctx.db.collection('aiCalls')
+  const since = new Date(Date.now() - HOUR_MS).toISOString()
+  const mine = await calls.insert({ person, at: new Date().toISOString() })
+  if ((await calls.count({ person, at: { gte: since } } as never)) > CALLS_PER_HOUR) {
+    await calls.delete(mine.id).catch(() => null)
+    throw refused('ai_limit', `At most ${CALLS_PER_HOUR} requests to the model an hour; try again later`)
+  }
+  for (const old of await calls.list({ where: { person, at: { lt: since } } as never, limit: 10 })) await calls.delete(old.id).catch(() => null)
+}
 
 export async function writeWithAi(
   ctx: Ctx,
@@ -37,14 +48,7 @@ export async function writeWithAi(
   if (input.mode === 'translate' && !language) throw new OpenBaseError(422, 'invalid', 'Name the language to translate into', ['language'])
   if (input.mode === 'ask' && !question) throw new OpenBaseError(422, 'invalid', 'Ask a question', ['question'])
   if ((input.mode === 'improve' || input.mode === 'translate') && !selection && !whole) throw new OpenBaseError(422, 'invalid', 'There is no text to work on', ['selection'])
-  const calls = ctx.db.collection('aiCalls')
-  const since = new Date(Date.now() - HOUR_MS).toISOString()
-  const mine = await calls.insert({ person: ctx.user.id, at: new Date().toISOString() })
-  if ((await calls.count({ person: ctx.user.id, at: { gte: since } } as never)) > CALLS_PER_HOUR) {
-    await calls.delete(mine.id).catch(() => null)
-    throw refused('ai_limit', `At most ${CALLS_PER_HOUR} requests to the model an hour; try again later`)
-  }
-  for (const old of await calls.list({ where: { person: ctx.user.id, at: { lt: since } } as never, limit: 10 })) await calls.delete(old.id).catch(() => null)
+  await spendAiCall(ctx)
   const text = input.mode === 'continue' || input.mode === 'ask' ? whole : selection || whole
   const prompt = [
     `Page title: ${page.title}`,
