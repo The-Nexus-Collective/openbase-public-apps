@@ -17,10 +17,12 @@ import type { PartialBlock } from '@blocknote/core'
 import { CALLOUT_EMOJI } from './schema'
 import type { Words } from './words'
 
-type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void; onLink: (block: string) => void }
-type AnyBlock = { id: string; type: string; props: Record<string, unknown>; content: unknown; children: AnyBlock[] }
+type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void; onLink: (block: string) => void; onMove: (block: AnyBlock) => void }
+export type AnyBlock = { id: string; type: string; props: Record<string, unknown>; content: unknown; children: AnyBlock[] }
 
 const OWN_PAGE = new Set(['database', 'subpage'])
+
+export const holdsPage = (block: AnyBlock): boolean => OWN_PAGE.has(block.type) || block.children.some(holdsPage)
 
 export const copyOf = (block: AnyBlock): PartialBlock => {
   const children = block.children.filter((child) => !OWN_PAGE.has(child.type)).map(copyOf)
@@ -88,7 +90,7 @@ export function textOf(content: unknown): string {
     .join('')
 }
 
-function BlockMenu({ words, onComment, onAi, onPage, onLink }: Hooks) {
+function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove }: Hooks) {
   const editor = useBlockNoteEditor()
   const dictionary = useDictionary()
   return (
@@ -104,6 +106,9 @@ function BlockMenu({ words, onComment, onAi, onPage, onLink }: Hooks) {
         {words.turnIntoPage}
       </Action>
       <Action run={(block) => onLink(block.id)}>{words.copyBlockLink}</Action>
+      <Action hidden={holdsPage} run={onMove}>
+        {words.moveTo}
+      </Action>
       <Action run={(block) => onComment(block.id)}>{words.comment}</Action>
       <Action run={(block) => onAi(block.id)}>{words.ai}</Action>
       <BlockColorsItem>{dictionary.drag_handle.colors_menuitem}</BlockColorsItem>

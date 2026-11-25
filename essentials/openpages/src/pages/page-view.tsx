@@ -78,6 +78,7 @@ type Everyone = 'none' | 'view' | 'comment' | 'edit' | 'full'
 type ShareDraft = { viewers: string[]; viewerTeams: string[]; commenters: string[]; commenterTeams: string[]; contributors: string[]; contributorTeams: string[]; editors: string[]; editorTeams: string[]; everyone: Everyone }
 type Panel = 'comments' | 'history' | 'details'
 type Copying = { title: string; children: boolean }
+type BlockMove = { block: string; blocks: unknown[]; to: string | null; query: string }
 type Exporting = { format: ExportFormat; children: boolean; size: PdfSize; scale: number }
 
 const PDF_SCALES = [50, 75, 90, 100, 110, 125, 150, 200]
@@ -146,6 +147,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const favorite = useAction(app, 'favorite')
   const visit = useAction(app, 'visit')
   const move = useAction(app, 'movePage')
+  const moveBlocks = useAction<{ page: string }>(app, 'moveBlocks')
   const comments = useReadAction<CommentsResult>(app, 'comments', id ? { page: id } : null, { collections: ['comments'] })
   const reminders = useReadAction<{ reminders: { mention: string; remind: string }[] }>(app, 'reminders', id ? { page: id } : null, { collections: ['reminders'] })
   const setReminder = useAction(app, 'setReminder')
@@ -190,6 +192,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [copying, setCopying] = useState<Copying | null>(null)
   const [moving, setMoving] = useState<string | null | undefined>(undefined)
+  const [blockMove, setBlockMove] = useState<BlockMove | null>(null)
+  const [movedBlocks, setMovedBlocks] = useState<{ blocks: string[]; at: number } | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
   const client = useClient(app)
   const phone = useShellContext().formFactor === 'phone'
@@ -263,6 +267,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     setAnchor(null)
     setThread(null)
     setFocus(null)
+    setBlockMove(null)
+    setMovedBlocks(null)
     setNeeded([])
   }, [id])
 
@@ -312,11 +318,12 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       reminders: reminders.data?.reminders ?? [],
       threads: threadCounts(comments.data?.comments ?? []),
       focus,
+      moved: movedBlocks,
       page: id,
       synced: synced.data?.synced ?? [],
       templates: (templates.data?.templates ?? []).map(({ id: tid, title, icon }) => ({ id: tid, title, icon })),
     }),
-    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data],
+    [synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks],
   )
   const editorFiles = useMemo(() => [...(assets ?? []), ...(asked ? [asked.file] : [])], [assetIds, asked])
 
@@ -412,6 +419,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       if (message.type === 'blockLink' && !block) return
       void notify({ message: block ? t.blockLinkReady : t.pageLinkReady, links: [{ label: t.copyLink, share: { path: block ? `/pages/${page.id}/${block}` : `/pages/${page.id}`, title: page.title } }] })
     }
+    else if (message.type === 'moveBlock') setBlockMove({ block: message.block, blocks: message.blocks, to: null, query: '' })
     else if (message.type === 'setReminder') {
       const { type: _type, ...ask } = message
       void run(async () => {
@@ -590,6 +598,24 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (!moving) return
     await run(() => move.run({ id: page.id, parent: moving }), t.moved)
     setMoving(undefined)
+  }
+
+  const blockTargets = nodes.filter((n) => n.kind === 'page' && n.id !== page.id)
+  const blockTarget = blockMove?.to ? (blockTargets.find((n) => n.id === blockMove.to) ?? null) : null
+  const blockMatches = blockMove?.query.trim() ? blockTargets.filter((n) => n.title.toLowerCase().includes(blockMove.query.trim().toLowerCase())).slice(0, 30) : []
+  const moveBlockTo = async () => {
+    if (!blockMove || !blockTarget) return
+    const { block, blocks } = blockMove
+    try {
+      await moveBlocks.run({ from: page.id, to: blockTarget.id, blocks })
+      setMovedBlocks({ blocks: [block], at: Date.now() })
+      setBlockMove(null)
+      void notify({ message: fill(t.blockMoved, { title: blockTarget.title }), action: t.goToPage }).then((pressed) => {
+        if (pressed === 'action') navigate(`/pages/${blockTarget.id}`)
+      })
+    } catch (err) {
+      void notify(errorText(err, t))
+    }
   }
 
   const makeLink = async () => {
@@ -1376,6 +1402,42 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       >
         {moving && tree?.web?.includes(moving) && page.parent !== moving ? <Banner tone="warning">{t.webPlaceMove}</Banner> : null}
         <Tree label={t.moveTo} items={moveTargets(nodes, page.id, t, tree?.own ?? null)} selected={moving ?? undefined} onSelect={(to) => setMoving(to)} />
+      </Dialog>
+
+      <Dialog
+        open={blockMove !== null}
+        title={t.moveTo}
+        description={t.moveBlockHint}
+        onClose={() => setBlockMove(null)}
+        actions={
+          <>
+            <Button variant="ghost" onPress={() => setBlockMove(null)}>
+              {t.cancel}
+            </Button>
+            <Button variant="primary" disabled={!blockTarget} loading={moveBlocks.loading} onPress={() => void moveBlockTo()}>
+              {t.moveTo}
+            </Button>
+          </>
+        }
+      >
+        {blockMove ? (
+          <>
+            <TextField label={t.searchPages} value={blockMove.query} onChange={(query) => setBlockMove({ ...blockMove, query, to: null })} />
+            {blockMove.query.trim() ? (
+              blockMatches.length ? (
+                <List>
+                  {blockMatches.map((n) => (
+                    <ListItem key={n.id} icon={n.id === blockMove.to ? 'check' : 'document'} title={n.title} onPress={() => setBlockMove({ ...blockMove, to: n.id })} />
+                  ))}
+                </List>
+              ) : (
+                <Text tone="muted">{t.noMatches}</Text>
+              )
+            ) : (
+              <Tree label={t.moveTo} items={moveTargets(nodes, page.id, t, tree?.own ?? null)} selected={blockMove.to ?? undefined} onSelect={(to) => setBlockMove({ ...blockMove, to })} />
+            )}
+          </>
+        ) : null}
       </Dialog>
 
       <Dialog

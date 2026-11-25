@@ -147,7 +147,7 @@ describe('pasting a link', () => {
 })
 
 describe('block actions (Mod+/ and the slash menu)', () => {
-  const hooks = { comment: vi.fn(), ai: vi.fn(), blockLink: vi.fn(), toPage: vi.fn() }
+  const hooks = { comment: vi.fn(), ai: vi.fn(), blockLink: vi.fn(), move: vi.fn(), toPage: vi.fn() }
 
   it('turns the chosen blocks into another type, a callout among them, and colours them', () => {
     const editor = editorWith('Depot\n\nGate')
@@ -169,6 +169,8 @@ describe('block actions (Mod+/ and the slash menu)', () => {
     expect(editor.document.map((b) => (b.content as { text: string }[])[0]?.text)).toEqual(['Depot', 'Depot', 'Gate'])
     item('Copy link to block').onItemClick()
     expect(hooks.blockLink).toHaveBeenCalledWith(first)
+    item('Move to').onItemClick()
+    expect(hooks.move).toHaveBeenCalledWith(first)
     item('Comment').onItemClick()
     expect(hooks.comment).toHaveBeenCalledWith(first)
     item('Delete').onItemClick()
@@ -180,7 +182,10 @@ describe('block actions (Mod+/ and the slash menu)', () => {
     const editor = editorWith('Depot')
     editor.setTextCursorPosition(at(editor).id, 'end')
     const actions = vi.fn()
-    const items = slashItems(editor, words, { createDatabase: () => {}, createSubpage: () => {}, ai: () => {}, templates: [], fromTemplate: () => {}, actions })
+    const move = vi.fn()
+    const items = slashItems(editor, words, { createDatabase: () => {}, createSubpage: () => {}, ai: () => {}, templates: [], fromTemplate: () => {}, actions, move })
+    filterSuggestionItems(items, 'moveto')[0]!.onItemClick()
+    expect(move).toHaveBeenCalledOnce()
     filterSuggestionItems(items, 'duplicate')[0]!.onItemClick()
     expect(editor.document).toHaveLength(2)
     filterSuggestionItems(items, 'block actions')[0]!.onItemClick()

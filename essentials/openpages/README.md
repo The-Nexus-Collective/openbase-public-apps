@@ -130,6 +130,12 @@ platform allows whoever may change the page.
 - In markdown a callout is a quote starting with its emoji and a bookmark a
   link; video, audio and the table of contents have no markdown form and
   stay where they were when the page changes as text.
+- Move to (block menu, block actions, `/moveto`) picks a page (search by title, or the tree)
+  and moves the block there with the blocks inside it: `moveBlocks` adds
+  it at the end of that page, copies its pictures and files and moves the
+  comment threads about it, then the editor takes it out of this page for
+  everyone editing. Both pages must be ones the person may change. A block
+  with a page or a database inside it is moved with the page menu instead.
 - `@` in the text links another page. The History panel lists the versions
   of the content file; restoring one replaces the content for everyone
   editing.
@@ -813,6 +819,7 @@ Every action is a described contract, so the assistant can do what the screens d
 | `reactToComment` | write | Puts the person's emoji on a comment, or takes it off when they reacted with it already; whoever may comment on the page. |
 | `createSpace` | write | A space, with what everyone may do in it. Admins only. |
 | `setSpaceAccess` | write | What everyone may do in a shared space: `none`, `view`, `comment`, `edit` or `full`. Admins only. |
+| `moveBlocks` | write | Moves blocks the editor took out of one page (`from`) to the end of another (`to`), with the blocks inside them, their pictures and files and the comment threads about them; a block id the target already uses gets a new one (`renamed`). Needs the right to change both pages; not into a space or database, not blocks holding a page or database. |
 | `movePage` | write | Moves a page with everything inside it, at the end or `before` a page there; within the same place it only changes the order. Needs the right to change the page and the new place. |
 | `sharePage` | write | Sets the people and teams that may view, comment on, edit or fully access a page and everything inside it; on a page that stops taking access from its place, also what everyone may do (`everyone`). Full access only. |
 | `inviteToPage` | write | Shares a page by e-mail at a level (`full`, `edit`, `comment`, `view`): a member who signs in with the address, or a guest from outside the workspace who is sent an invitation. Full access only. |

@@ -16,7 +16,7 @@ import { htmlOf } from '../src/exporting'
 import { htmlOfMarkdown } from '../server/pages'
 
 const words = wordsFor('en')
-const hooks = { createDatabase: () => {}, createSubpage: () => {}, ai: () => {}, templates: [], fromTemplate: () => {}, actions: () => {} }
+const hooks = { createDatabase: () => {}, createSubpage: () => {}, ai: () => {}, templates: [], fromTemplate: () => {}, actions: () => {}, move: () => {} }
 const mounted: Root[] = []
 const node = globalThis as unknown as { process: { getBuiltinModule(name: 'node:fs'): { readFileSync(path: string, encoding: 'utf8'): string } } }
 const css = node.process.getBuiltinModule('node:fs').readFileSync(`${(import.meta as unknown as { dirname: string }).dirname}/../src/canvas/editor.css`, 'utf8')

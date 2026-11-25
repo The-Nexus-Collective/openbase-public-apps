@@ -35,7 +35,7 @@ import { bindSaving } from './saving'
 import { InlineContext, ReuseContext, rememberSynced, type InlineDatabase, type SyncedView, type TemplateChoice } from './blocks'
 import { markQuotes, selectionAnchor, type QuoteMark, type TextAnchor } from './anchors'
 import { boundOf, spanAt, spanOf } from './spans'
-import { blockSideMenu } from './block-menu'
+import { blockSideMenu, holdsPage } from './block-menu'
 import { columnDrop, columnsOnTop, insertColumns, MOST_COLUMNS } from './columns'
 import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
 import { openEquation, openInlineEquation } from './equations'
@@ -70,6 +70,7 @@ export type EditorProps = {
   page?: string
   synced?: SyncedView[]
   templates?: TemplateChoice[]
+  moved?: { blocks: string[]; at: number } | null
 }
 export type EditorMessage =
   | HeadMessage
@@ -82,6 +83,7 @@ export type EditorMessage =
   | { type: 'openPage'; id: string }
   | { type: 'blockLink'; block: string }
   | { type: 'pageLink' }
+  | { type: 'moveBlock'; block: string; blocks: Block[] }
   | ({ type: 'comment' } & TextAnchor)
   | { type: 'ai'; block: string; selection: string; anchor: { from: number; to: number; text: string } | null }
   | { type: 'aiPlaced'; at: number; replaced: boolean }
@@ -302,6 +304,12 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     const target = editor.getBlock(turned.block)
     if (target && target.type !== 'subpage') editor.replaceBlocks([target], [{ type: 'subpage', props: { page: turned.page, title: turned.title } }])
   }, [editor, turned?.block, turned?.page])
+  const moved = props?.moved ?? null
+  useEffect(() => {
+    if (!moved || !editor.isEditable) return
+    const present = moved.blocks.filter((id) => editor.getBlock(id))
+    if (present.length) editor.removeBlocks(present)
+  }, [editor, moved?.at])
   const openedFor = useRef(props?.page)
   const unplaced = props?.unplaced ?? []
   const unplacedKey = unplaced.map((p) => p.id).join()
@@ -364,6 +372,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
         onAi: (block) => host.current.emit({ type: 'ai', block, selection: '', anchor: null }),
         onPage: (block, title, body) => host.current.emit({ type: 'blockToPage', block, title, body }),
         onLink: (block) => host.current.emit({ type: 'blockLink', block }),
+        onMove: (block) => host.current.emit({ type: 'moveBlock', block: block.id, blocks: [block as Block] }),
       }),
     [words],
   )
@@ -371,6 +380,10 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     comment: (block: string) => host.current.emit({ type: 'comment', block, quote: '', at: null }),
     ai: (block: string) => host.current.emit({ type: 'ai', block, selection: '', anchor: null }),
     blockLink: (block: string) => host.current.emit({ type: 'blockLink', block }),
+    move: (block: string) => {
+      const found = editor.getBlock(block) as unknown as (Block & { children: Block[] }) | undefined
+      if (found && !holdsPage(found as never)) host.current.emit({ type: 'moveBlock', block, blocks: [found] })
+    },
     toPage: (block: string, title: string, body: string) => host.current.emit({ type: 'blockToPage', block, title, body }),
   }
   const actionTargets = useRef<string[]>([])
@@ -446,6 +459,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                     templates: host.current.props?.templates ?? [],
                     fromTemplate: (template) => host.current.emit({ type: 'fromTemplate', template }),
                     actions: showActions,
+                    move: () => actionHooks.move(editor.getTextCursorPosition().block.id),
                   }),
                   query,
                 )
@@ -726,7 +740,7 @@ function ThreadMarks({ frame, editor, threads, label, onOpen }: { frame: RefObje
   )
 }
 
-type SlashHooks = { createDatabase: (block: string) => void; createSubpage: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void; actions: () => void }
+type SlashHooks = { createDatabase: (block: string) => void; createSubpage: (block: string) => void; ai: (block: string) => void; templates: TemplateChoice[]; fromTemplate: (template: string) => void; actions: () => void; move: () => void }
 
 function CopySyncedButton({ label, done, page }: { label: string; done: string; page: string }) {
   const Components = useComponentsContext()
@@ -872,6 +886,14 @@ export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) 
       group: words.actions,
       icon: <span aria-hidden>🗑</span>,
       onItemClick: () => editor.removeBlocks([editor.getTextCursorPosition().block.id]),
+    },
+    {
+      title: words.moveTo,
+      subtext: words.moveToHint,
+      aliases: ['move', 'move to', 'moveto'],
+      group: words.actions,
+      icon: <span aria-hidden>↪</span>,
+      onItemClick: () => hooks.move(),
     },
     {
       title: words.blockActions,

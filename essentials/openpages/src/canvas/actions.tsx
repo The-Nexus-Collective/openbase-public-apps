@@ -13,6 +13,7 @@ export type ActionHooks = {
   comment: (block: string) => void
   ai: (block: string) => void
   blockLink: (block: string) => void
+  move: (block: string) => void
   toPage: KeyHooks['toPage']
 }
 
@@ -54,6 +55,7 @@ export function actionItems(editor: PageEditor, words: Words, hooks: ActionHooks
     { title: words.turnIntoPage, group: turn, aliases: ['turn', 'page'], icon: <span aria-hidden>📄</span>, onItemClick: () => void turnBlocksInto(editor, 'page', blocks(), hooks.toPage) },
     { title: words.duplicate, group: words.actions, aliases: ['duplicate', 'copy'], icon: <span aria-hidden>⧉</span>, onItemClick: () => void duplicateBlocks(editor, blocks()) },
     { title: words.copyBlockLink, group: words.actions, aliases: ['link', 'copy link'], icon: <span aria-hidden>🔗</span>, onItemClick: () => hooks.blockLink(first) },
+    { title: words.moveTo, group: words.actions, aliases: ['move', 'move to', 'moveto'], icon: <span aria-hidden>↪</span>, onItemClick: () => hooks.move(first) },
     { title: words.comment, group: words.actions, aliases: ['comment'], icon: <span aria-hidden>💬</span>, onItemClick: () => hooks.comment(first) },
     { title: words.ai, group: words.actions, aliases: ['ai', 'ask ai'], icon: <span aria-hidden>✨</span>, onItemClick: () => hooks.ai(first) },
     { title: dictionary.drag_handle.delete_menuitem, group: words.actions, aliases: ['delete', 'remove'], icon: <span aria-hidden>🗑</span>, onItemClick: () => editor.removeBlocks(blocks().map((b) => b.id)) },

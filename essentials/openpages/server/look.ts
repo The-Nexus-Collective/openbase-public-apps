@@ -54,7 +54,7 @@ export async function setOptions(ctx: Ctx, page: PageState, options: Options): P
   return pageState(await ctx.db.collection('pages').update(page.id, patch))
 }
 
-function relinked(blocks: Block[], files: Map<string, string>): Block[] {
+export function relinked(blocks: Block[], files: Map<string, string>): Block[] {
   return blocks.map((b) => {
     const url = typeof b.props.url === 'string' && b.props.url.startsWith('file:') ? files.get(b.props.url.slice(5)) : undefined
     return { ...b, props: url ? { ...b.props, url: `file:${url}` } : b.props, children: relinked(b.children, files) }

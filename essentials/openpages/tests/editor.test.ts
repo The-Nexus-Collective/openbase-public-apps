@@ -6,7 +6,7 @@ import * as Y from 'yjs'
 import { parseEnvelope, serializeEnvelope } from '../shared/blocks/envelope'
 import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
 import type { Block, TableContent } from '../shared/blocks/types'
-import { copyOf, textOf } from '../src/canvas/block-menu'
+import { copyOf, holdsPage, textOf } from '../src/canvas/block-menu'
 import { knownBlocks, newerInBlocks, newerInDoc, newerInUpdate, readableDoc } from '../src/canvas/newer'
 import { insertColumns, liftNested, mayPlaceBeside, placeBeside } from '../src/canvas/columns'
 import { FRAGMENT, schema } from '../src/canvas/schema'
@@ -426,5 +426,14 @@ describe('columns', () => {
     expect(back[1]!.children.map((c) => c.props)).toEqual([{ width: 1.5 }, { width: 1 }])
     const envelope = parseEnvelope(serializeEnvelope({ v: 1, blocks: back as never, provenance: {} }))
     expect(shapeOf(envelope!.blocks)).toEqual(shapeOf(editor.document as never))
+  })
+})
+
+describe('moving a block to another page', () => {
+  it('offers Move to only for blocks without a page or a database inside', () => {
+    const block = (type: string, children: never[] = []) => ({ id: type, type, props: {}, content: [], children }) as never
+    expect(holdsPage(block('paragraph', [block('bulletListItem')]))).toBe(false)
+    expect(holdsPage(block('paragraph', [block('subpage')]))).toBe(true)
+    expect(holdsPage(block('database'))).toBe(true)
   })
 })

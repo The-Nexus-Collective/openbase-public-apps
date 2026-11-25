@@ -44,6 +44,7 @@ import { automate, automationsOf, deleteAutomation, noticeAdded, noticeEdit, run
 import { dropForm, ensureForm, filledForm, formOfView, rowFromResponse, setForm, submitForm } from './forms'
 import { stripComments } from './wiki'
 import { readEnvelope } from './content'
+import { moveBlocks } from './move'
 import { dropPublished, extendPublished, guardPublished, rewritePublished, waitingPublish, webPlaces, republishSoon, sealPublished, publicationOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
 import { AI_MODES, writeWithAi } from './ai'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
@@ -410,6 +411,22 @@ const placePagesAction = defineAction(
       }
     }
     return { placed }
+  },
+)
+
+const moveBlocksAction = defineAction(
+  app,
+  {
+    description:
+      'Moves blocks the editor took out of one page to the end of another page, with the blocks inside them, their pictures and files, and the comment threads about them. The person must be able to change both pages. Blocks holding a page or a database move with movePage instead. Returns new ids for blocks whose id the target page already used.',
+    effect: 'write',
+    input: { from: f.ref('pages', { required: true }), to: f.ref('pages', { required: true }), blocks: f.json<unknown[]>({ required: true }) },
+  },
+  async (input, ctx) => {
+    const moved = await moveBlocks(ctx, { from: input.from, to: input.to, blocks: input.blocks })
+    const page = await pageById(ctx, moved.page)
+    if (page) await quietly(() => changedBy(ctx, page, ctx.user.id))
+    return moved
   },
 )
 
@@ -1857,6 +1874,7 @@ export default createWorker(app, {
     tree: treeAction,
     createPage: createPageAction,
     placePages: placePagesAction,
+    moveBlocks: moveBlocksAction,
     addToBrain: addToBrainAction,
     importPage: importPageAction,
     comments: commentsAction,
