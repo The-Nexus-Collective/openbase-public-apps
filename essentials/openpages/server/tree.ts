@@ -31,42 +31,73 @@ type PageRecord = RecordOf<typeof pages>
 const MAX_DEPTH = 20
 const TREE_PAGE = 500
 const TREE_MAX = 2000
-const SHARE_FIELDS = ['viewers', 'viewerTeams', 'editors', 'editorTeams'] as const
+const SHARE_FIELDS = ['viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams'] as const
 
 async function requireAdmin(ctx: Ctx): Promise<void> {
   if (!(await ctx.access.me()).isAdmin) throw forbidden('Only workspace admins manage spaces')
 }
 
-const memberFlags = (access: SpaceAccess) => ({ membersView: access === 'view', membersEdit: access === 'edit' })
+const memberFlags = (access: SpaceAccess) => ({ membersView: access === 'view', membersComment: access === 'comment', membersContribute: access === 'edit', membersEdit: access === 'full' })
 
 export type Sharing = {
   viewers: string[]
   viewerTeams: string[]
+  commenters: string[]
+  commenterTeams: string[]
+  contributors: string[]
+  contributorTeams: string[]
   editors: string[]
   editorTeams: string[]
   everyone: SpaceAccess
   private: boolean
   own: boolean
   adminManaged: boolean
+  mayShare: boolean
 }
 
-function sharingOf(r: PageRecord, me: string): Sharing {
+/** Full access, as in Notion: whoever may change the page and is named for full access on it or on a place above it. */
+async function fullAccess(ctx: Ctx, r: PageRecord): Promise<boolean> {
+  const col = ctx.db.collection('pages')
+  if (!(await col.can(r.id)).write) return false
+  const me = await ctx.access.me()
+  const chain = [r, ...(await col.path(r.id)).reverse()]
+  return chain.some(
+    (p) =>
+      (me.userId !== null && ((p.editors ?? []).includes(me.userId) || (p.privateOf ?? []).includes(me.userId))) ||
+      (p.editorTeams ?? []).some((t) => me.teams.includes(t)) ||
+      p.membersEdit === true ||
+      (me.isAdmin && p.adminManaged === true),
+  )
+}
+
+export async function requireShare(ctx: Ctx, page: PageState): Promise<void> {
+  await requireChange(ctx, page)
+  const r = await ctx.db.collection('pages').get(page.id)
+  if (!r || !(await fullAccess(ctx, r))) throw forbidden('Only people with full access share this page')
+}
+
+function sharingOf(r: PageRecord, me: string, mayShare = false): Sharing {
   return {
     viewers: r.viewers ?? [],
     viewerTeams: r.viewerTeams ?? [],
+    commenters: r.commenters ?? [],
+    commenterTeams: r.commenterTeams ?? [],
+    contributors: r.contributors ?? [],
+    contributorTeams: r.contributorTeams ?? [],
     editors: r.editors ?? [],
     editorTeams: r.editorTeams ?? [],
-    everyone: r.membersEdit === true ? 'edit' : r.membersView === true ? 'view' : 'none',
+    everyone: r.membersEdit === true ? 'full' : r.membersContribute === true ? 'edit' : r.membersComment === true ? 'comment' : r.membersView === true ? 'view' : 'none',
     private: (r.privateOf ?? []).length > 0,
     own: (r.privateOf ?? []).includes(me),
     adminManaged: r.adminManaged === true,
+    mayShare,
   }
 }
 
 export async function sharing(ctx: Ctx, id: string): Promise<Sharing> {
   const r = await ctx.db.collection('pages').get(id)
   if (!r) throw notFound('Page')
-  return sharingOf(r, ctx.user.id)
+  return sharingOf(r, ctx.user.id, await fullAccess(ctx, r))
 }
 
 export async function writableParent(ctx: Ctx, id: string, levels = 0): Promise<PageState> {
@@ -79,7 +110,7 @@ export async function writableParent(ctx: Ctx, id: string, levels = 0): Promise<
   return parent
 }
 
-type Placement = { parent: string; kind: 'page' } | { parent: string; kind: 'row'; position: number } | { parent: string; kind: 'database'; schema: { properties: [] } } | { kind: 'space'; adminManaged: true; membersView: boolean; membersEdit: boolean }
+type Placement = { parent: string; kind: 'page' } | { parent: string; kind: 'row'; position: number } | { parent: string; kind: 'database'; schema: { properties: [] } } | { kind: 'space'; adminManaged: true; membersView: boolean; membersComment: boolean; membersContribute: boolean; membersEdit: boolean }
 
 export async function insertNew(ctx: Ctx, title: string, placement: Placement): Promise<PageState> {
   for (const slug of slugsFor(slugify(title) || crypto.randomUUID().slice(0, 8))) {
@@ -126,7 +157,8 @@ export async function newSpace(ctx: Ctx, input: { title: string; access: SpaceAc
 export async function setSpaceAccess(ctx: Ctx, page: PageState, access: SpaceAccess): Promise<Sharing> {
   await requireAdmin(ctx)
   if (page.kind !== 'space' || page.privateOf.length > 0) throw refused('not_a_shared_space', 'Only shared spaces have a default for everyone')
-  return sharingOf(await ctx.db.collection('pages').update(page.id, memberFlags(access)), ctx.user.id)
+  await ctx.db.collection('pages').update(page.id, memberFlags(access))
+  return sharing(ctx, page.id)
 }
 
 const STEP = 1024
@@ -229,10 +261,11 @@ export type ShareInput = { [K in (typeof SHARE_FIELDS)[number]]?: string[] | nul
 
 export async function sharePage(ctx: Ctx, page: PageState, input: ShareInput): Promise<Sharing> {
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be shared')
-  await requireChange(ctx, page)
+  await requireShare(ctx, page)
   const patch: ShareInput = {}
   for (const field of SHARE_FIELDS) if (Array.isArray(input[field])) patch[field] = input[field]
-  return sharingOf(await ctx.db.collection('pages').update(page.id, patch), ctx.user.id)
+  await ctx.db.collection('pages').update(page.id, patch)
+  return sharing(ctx, page.id)
 }
 
 export type TreeNode = { id: string; slug: string; title: string; parent: string | null; kind: 'page' | 'space' | 'database'; private: boolean; icon: string | null }

@@ -46,7 +46,7 @@ import { dropPublished, extendPublished, guardPublished, rewritePublished, waiti
 import { AI_MODES, writeWithAi } from './ai'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
-import { enter, importFile, movePage, newPage, newSpace, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
+import { enter, importFile, movePage, newPage, newSpace, requireShare, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
 
@@ -313,8 +313,8 @@ const BRAIN_LIMIT = 50000
 async function readByAllMembers(ctx: Ctx, page: PageState): Promise<boolean> {
   const root = await rootOf(ctx, page)
   if (root.kind !== 'shared') return false
-  const space = (await ctx.db.collection('pages').get(root.id)) as { membersView?: boolean; membersEdit?: boolean } | null
-  return space?.membersView === true || space?.membersEdit === true
+  const space = (await ctx.db.collection('pages').get(root.id)) as { membersView?: boolean; membersComment?: boolean; membersContribute?: boolean; membersEdit?: boolean } | null
+  return space?.membersView === true || space?.membersComment === true || space?.membersContribute === true || space?.membersEdit === true
 }
 
 const addToBrainAction = defineAction(
@@ -415,12 +415,13 @@ const importPageAction = defineAction(
 const shareLinksAction = defineAction(
   app,
   {
-    description: 'The share links of a page, newest first, revoked ones included; only someone who may change the page sees them.',
+    description: 'The share links of a page, newest first, revoked ones included; only someone with full access sees them.',
     effect: 'read',
     input: { page: f.ref('pages', { required: true }) },
   },
   async (input, ctx) => {
     const page = await requirePage(ctx, input.page)
+    await requireShare(ctx, page)
     return { links: await ctx.links.list({ collection: 'pages', id: page.id }) }
   },
 )
@@ -429,13 +430,14 @@ const createShareLinkAction = defineAction(
   app,
   {
     description:
-      'Shares a page and every page inside it with anyone holding the link, without signing in, to read only; who the people are, comments and the history stay hidden. Only someone who may change the page makes one. `expiresAt` ends it at that time. Answers the address once.',
+      'Shares a page and every page inside it with anyone holding the link, without signing in, to read only; who the people are, comments and the history stay hidden. Only someone with full access makes one. `expiresAt` ends it at that time. Answers the address once.',
     effect: 'write',
     input: { page: f.ref('pages', { required: true }), expiresAt: f.datetime() },
   },
   async (input, ctx) => {
     const page = await requirePage(ctx, input.page)
     if (page.status !== 'active') throw new OpenBaseError(409, 'conflict', 'A deleted page is not shared', ['page_archived'])
+    await requireShare(ctx, page)
     return ctx.links.create({ collection: 'pages', id: page.id, ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}) })
   },
 )
@@ -443,17 +445,22 @@ const createShareLinkAction = defineAction(
 const revokeShareLinkAction = defineAction(
   app,
   {
-    description: 'Ends a share link at once; only someone who may change the page it opens does.',
+    description: 'Ends a share link of `page` at once; only someone with full access to the page does.',
     effect: 'write',
-    input: { id: f.string({ required: true, maxLength: 40 }) },
+    input: { id: f.string({ required: true, maxLength: 40 }), page: f.ref('pages', { required: true }) },
   },
-  async (input, ctx) => ctx.links.revoke(input.id),
+  async (input, ctx) => {
+    const page = await requirePage(ctx, input.page)
+    await requireShare(ctx, page)
+    if (!(await ctx.links.list({ collection: 'pages', id: page.id })).some((l) => l.id === input.id)) throw notFound('Share link')
+    return ctx.links.revoke(input.id)
+  },
 )
 
 const commentsAction = defineAction(
   app,
   {
-    description: 'The comments on a page, oldest first, with who wrote each and whether the person may remove it.',
+    description: 'The comments on a page, oldest first, with who wrote each and whether the person may remove it, and whether the person may comment on the page (`commenting`).',
     effect: 'read',
     input: { page: f.ref('pages', { required: true }) },
   },
@@ -464,7 +471,7 @@ const addCommentAction = defineAction(
   app,
   {
     description:
-      'Comments on a page the person may read. Mention someone as @[Name](person:<id>) and they are told, if they may read the page. `block` starts a thread about one block of the page, `quote` keeps the words of it the thread is about and `offset` says where in the text of the block they start, so the same words found twice point at the right ones; words across several blocks end in `endBlock`, with `endQuote` the words of that block up to where they end, and `span` is where the editor placed them while editing together; `thread` answers the thread that starts with that comment. People following the page are told quietly. A deleted page takes no comments.',
+      'Comments on a page the person may comment on: shared with them to comment or to edit. Mention someone as @[Name](person:<id>) and they are told, if they may read the page. `block` starts a thread about one block of the page, `quote` keeps the words of it the thread is about and `offset` says where in the text of the block they start, so the same words found twice point at the right ones; words across several blocks end in `endBlock`, with `endQuote` the words of that block up to where they end, and `span` is where the editor placed them while editing together; `thread` answers the thread that starts with that comment. People following the page are told quietly. A deleted page takes no comments.',
     effect: 'write',
     input: {
       page: f.ref('pages', { required: true }),
@@ -563,7 +570,7 @@ const createSpaceAction = defineAction(
   app,
   {
     description:
-      'Creates a space, a top-level place for pages. `access` says what everyone in the workspace may do in it: `none`, `view` or `edit`; share it with people and teams for the rest. Only workspace admins create spaces.',
+      'Creates a space, a top-level place for pages. `access` says what everyone in the workspace may do in it: `none`, `view`, `comment`, `edit` (change, not share) or `full` (change and share); share it with people and teams for the rest. Only workspace admins create spaces.',
     effect: 'write',
     input: { title: f.string({ required: true, maxLength: 300 }), access: f.enum(SPACE_ACCESS, { required: true }) },
   },
@@ -577,7 +584,7 @@ const createSpaceAction = defineAction(
 const setSpaceAccessAction = defineAction(
   app,
   {
-    description: 'Sets what everyone in the workspace may do in a shared space and everything inside it: `none`, `view` or `edit`. Only workspace admins change it.',
+    description: 'Sets what everyone in the workspace may do in a shared space and everything inside it: `none`, `view`, `comment`, `edit` (change, not share) or `full` (change and share). Only workspace admins change it.',
     effect: 'write',
     input: { id: f.ref('pages', { required: true }), access: f.enum(SPACE_ACCESS, { required: true }) },
   },
@@ -604,12 +611,12 @@ const sharePageAction = defineAction(
   app,
   {
     description:
-      'Shares a page and everything inside it: sets the people and teams that may view it and those that may edit it. Each list given replaces the earlier one; a list left out stays. Sharing only adds to who may already read the place the page sits in.',
+      'Shares a page and everything inside it, as Notion does: sets the people and teams that may view it (`viewers`), view and comment (`commenters`), edit but not share (`contributors`), and edit and share it, full access (`editors`). Each list given replaces the earlier one; a list left out stays. Sharing only adds to who may already read the place the page sits in. Only someone with full access shares.',
     effect: 'write',
-    input: { id: f.ref('pages', { required: true }), viewers: f.people(), viewerTeams: f.teams(), editors: f.people(), editorTeams: f.teams() },
+    input: { id: f.ref('pages', { required: true }), viewers: f.people(), viewerTeams: f.teams(), commenters: f.people(), commenterTeams: f.teams(), contributors: f.people(), contributorTeams: f.teams(), editors: f.people(), editorTeams: f.teams() },
   },
   async (input, ctx) =>
-    sharePage(ctx, await requirePage(ctx, input.id), { viewers: input.viewers, viewerTeams: input.viewerTeams, editors: input.editors, editorTeams: input.editorTeams }),
+    sharePage(ctx, await requirePage(ctx, input.id), { viewers: input.viewers, viewerTeams: input.viewerTeams, commenters: input.commenters, commenterTeams: input.commenterTeams, contributors: input.contributors, contributorTeams: input.contributorTeams, editors: input.editors, editorTeams: input.editorTeams }),
 )
 
 const revertPageAction = defineAction(

@@ -29,6 +29,7 @@ export function CommentsPanel(props: {
   t: Strings
   page: string
   active: boolean
+  commenting: boolean
   comments: Comment[]
   refresh: () => Promise<unknown>
   run: (call: () => Promise<unknown>) => Promise<void>
@@ -124,7 +125,7 @@ export function CommentsPanel(props: {
           head={message(head, true)}
           messages={(replies.get(head.id) ?? []).map((c) => message(c, false))}
           placeholder={t.replyPlaceholder}
-          composer={props.active}
+          composer={props.active && props.commenting}
           draftKey={`reply:${head.id}`}
           onSend={({ value }) => void done(() => add.run({ page: props.page, text: value, thread: head.id }))}
         />
@@ -152,7 +153,7 @@ export function CommentsPanel(props: {
         messages={shown.map((c) => message(c, true))}
         threads
         placeholder={anchor ? t.threadPlaceholder : t.commentPlaceholder}
-        composer={props.active && tab === 'open'}
+        composer={props.active && props.commenting && tab === 'open'}
         draftKey={anchor ? `block:${anchor.block}` : `page:${props.page}`}
         onOpenThread={(messageId) => props.onThread(messageId)}
         onSend={({ value }) => {

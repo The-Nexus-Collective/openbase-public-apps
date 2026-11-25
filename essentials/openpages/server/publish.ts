@@ -19,7 +19,7 @@ const PICTURES_MAX = 20
 const PICTURE_MB = 10
 const PICTURE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 const PICTURE = /!\[[^\]]*\]\(file:([0-9A-Za-z-]{1,64})(?:\s+"[^"]*")?\)/g
-const SHARING = ['parent', 'status', 'viewers', 'viewerTeams', 'editors', 'editorTeams', 'privateOf', 'membersView', 'membersEdit', 'adminManaged'] as const
+const SHARING = ['parent', 'status', 'viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams', 'privateOf', 'membersView', 'membersComment', 'membersContribute', 'membersEdit', 'adminManaged'] as const
 
 type PubRow = { id: string; version: number; page: string; root: string; published: string; publisher: string; parent?: string | null; chain?: string[] | null; sharing?: string | null; inside?: boolean | null; pictures?: string | null }
 type Planned = { page: PageState; above: string | null; pub: PubRow | null; slug: string; published: string | null }

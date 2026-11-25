@@ -57,4 +57,19 @@ describe('sharing a page', () => {
     }
     expect((await employee.collection('pages').get(ids.budget))?.title).toBe('Offsite Budget')
   })
+
+  it('lets people who can edit change a page but not share it, as Notion\'s "Can edit" next to "Full access"', async () => {
+    const shared = await employee.action<Sharing & { contributors: string[]; mayShare: boolean }>('sharePage', { id: ids.plan, contributors: [people.colleague.id] })
+    expect([shared.contributors, shared.mayShare]).toEqual([[people.colleague.id], true])
+    await colleague.action('editPage', { id: ids.budget, body: '## Total\n\nThe budget is 13,000 euros.' })
+    expect((await colleague.action<{ sharing: { mayShare: boolean } }>('pageView', { id: ids.plan })).sharing.mayShare).toBe(false)
+    await expect(colleague.action('sharePage', { id: ids.plan, viewers: [people.member.id] })).rejects.toMatchObject({ status: 403 })
+    await expect(colleague.action('sharePage', { id: ids.budget, viewers: [people.member.id] })).rejects.toMatchObject({ status: 403 })
+    await expect(colleague.action('createShareLink', { page: ids.plan })).rejects.toMatchObject({ status: 403 })
+    await employee.action('sharePage', { id: ids.plan, contributors: [], editors: [people.colleague.id] })
+    await colleague.action('sharePage', { id: ids.budget, viewers: [people.member.id] })
+    expect((await member.collection('pages').get(ids.budget))?.title).toBe('Offsite Budget')
+    await employee.action('sharePage', { id: ids.plan, editors: [] })
+    await employee.action('sharePage', { id: ids.budget, viewers: [] })
+  })
 })

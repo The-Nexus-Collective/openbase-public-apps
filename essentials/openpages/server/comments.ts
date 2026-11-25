@@ -125,9 +125,10 @@ async function tell(ctx: Ctx, page: PageState, id: string, mentions: string[], t
   })
 }
 
-export async function listComments(ctx: Ctx, pageId: string): Promise<{ comments: CommentView[]; truncated: boolean }> {
+export async function listComments(ctx: Ctx, pageId: string): Promise<{ comments: CommentView[]; truncated: boolean; commenting: boolean }> {
   const page = await readable(ctx, pageId)
-  const writes = (await ctx.db.collection('pages').can(page.id)).write
+  const access = await ctx.db.collection('pages').can(page.id)
+  const writes = access.write
   const rows = await ctx.db.collection('comments').list({ where: { page: page.id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: LIST_MAX + 1 })
   return {
     comments: rows.slice(0, LIST_MAX).map((c) => {
@@ -154,6 +155,7 @@ export async function listComments(ctx: Ctx, pageId: string): Promise<{ comments
       }
     }),
     truncated: rows.length > LIST_MAX,
+    commenting: access.comment,
   }
 }
 
@@ -167,6 +169,7 @@ async function rootOf(ctx: Ctx, id: string, page: string) {
 export async function addComment(ctx: Ctx, input: { page: string; text: string; block?: string | null; quote?: string | null; offset?: number | null; endBlock?: string | null; endQuote?: string | null; span?: string | null; thread?: string | null }): Promise<{ id: string }> {
   const page = await readable(ctx, input.page)
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page takes no comments')
+  if (!(await ctx.db.collection('pages').can(page.id)).comment) throw forbidden('This page is shared with you to view; ask for comment access to comment')
   const text = cleanText(input.text)
   const mentions = await members(ctx, mentionsIn(text))
   const root = input.thread ? await rootOf(ctx, input.thread, page.id) : null

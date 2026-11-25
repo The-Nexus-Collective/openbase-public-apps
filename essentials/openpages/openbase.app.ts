@@ -16,7 +16,7 @@ export const PROPERTY_TYPES = [...STORED_TYPES, ...UNSLOTTED_TYPES, ...COMPUTED_
 export const ROLLUP_AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
 export const VIEW_TYPES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline'] as const
 export const SLOTS = { text: 12, number: 12, date: 8, select: 12, multi: 8, checkbox: 10, url: 6, person: 4, relation: 4 } as const
-export const SPACE_ACCESS = ['none', 'view', 'edit'] as const
+export const SPACE_ACCESS = ['none', 'view', 'comment', 'edit', 'full'] as const
 
 export type PropertyType = (typeof PROPERTY_TYPES)[number]
 export type StoredType = (typeof STORED_TYPES)[number]
@@ -62,8 +62,9 @@ export const pages = defineCollection({
   opens: '/pages/:id',
   links: { where: { status: 'active' } },
   access: {
-    read: ['field:viewers', 'field:viewerTeams', 'field:editors', 'field:editorTeams', 'field:privateOf', 'members:membersView', 'members:membersEdit', 'admin:adminManaged', 'app'],
-    write: ['field:editors', 'field:editorTeams', 'field:privateOf', 'members:membersEdit', 'admin:adminManaged', 'app'],
+    read: ['field:viewers', 'field:viewerTeams', 'field:commenters', 'field:commenterTeams', 'field:contributors', 'field:contributorTeams', 'field:editors', 'field:editorTeams', 'field:privateOf', 'members:membersView', 'members:membersComment', 'members:membersContribute', 'members:membersEdit', 'admin:adminManaged', 'app'],
+    comment: ['field:commenters', 'field:commenterTeams', 'members:membersComment'],
+    write: ['field:contributors', 'field:contributorTeams', 'field:editors', 'field:editorTeams', 'field:privateOf', 'members:membersContribute', 'members:membersEdit', 'admin:adminManaged', 'app'],
     inherit: ['parent'],
   },
   unique: [['slug'], ['defaultSpace']],
@@ -80,11 +81,17 @@ export const pages = defineCollection({
     position: f.number({ label: 'Position', description: 'Order among the pages of the same parent, lowest first.' }),
     viewers: f.people({ label: 'People who can view' }),
     viewerTeams: f.teams({ label: 'Teams that can view' }),
-    editors: f.people({ label: 'People who can edit' }),
-    editorTeams: f.teams({ label: 'Teams that can edit' }),
+    commenters: f.people({ label: 'People who can comment' }),
+    commenterTeams: f.teams({ label: 'Teams that can comment' }),
+    contributors: f.people({ label: 'People who can edit', description: 'They change the page and what is inside it, but do not share it.' }),
+    contributorTeams: f.teams({ label: 'Teams that can edit', description: 'They change the page and what is inside it, but do not share it.' }),
+    editors: f.people({ label: 'People with full access', description: 'They change and share the page and what is inside it.' }),
+    editorTeams: f.teams({ label: 'Teams with full access', description: 'They change and share the page and what is inside it.' }),
     privateOf: f.people({ label: 'Private space of', description: 'Set on the one space that belongs to a single person.' }),
     membersView: f.boolean({ label: 'Everyone can view' }),
-    membersEdit: f.boolean({ label: 'Everyone can edit', backfill: true }),
+    membersComment: f.boolean({ label: 'Everyone can comment' }),
+    membersContribute: f.boolean({ label: 'Everyone can edit', description: 'Everyone in the workspace changes it, but does not share it.' }),
+    membersEdit: f.boolean({ label: 'Everyone has full access', description: 'Everyone in the workspace changes and shares it.', backfill: true }),
     adminManaged: f.boolean({ label: 'Admins manage it', backfill: true }),
     defaultSpace: f.boolean({ label: 'Workspace space', description: 'True on the one space everyone in the workspace starts with; empty everywhere else.' }),
     trashRoot: f.string({ maxLength: 40, label: 'Deleted with', description: 'The page whose deletion took this one along; its own id on that page.' }),
@@ -162,12 +169,12 @@ export const assets = defineCollection({
   },
 })
 
-/** What people say about a page; whoever reads the page reads them, and only the author changes one. */
+/** What people say about a page; whoever reads the page reads them, and only people who may comment on the page add them. */
 export const comments = defineCollection({
   label: 'Comments',
   classification: 'internal',
   writes: 'actions',
-  access: { owner: 'author', read: ['owner'], write: ['owner'], inherit: ['page'] },
+  access: { owner: 'author', read: ['owner'], write: ['commenters:page'], inherit: ['page'] },
   fields: {
     page: f.ref('pages', { required: true, label: 'Page' }),
     author: f.person({ label: 'Written by' }),

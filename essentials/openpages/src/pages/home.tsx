@@ -8,7 +8,7 @@ import { QuickFind } from '../quick-find'
 import { errorText, useConfirm } from '../shared'
 
 type View = 'pages' | 'trash'
-type Access = 'none' | 'view' | 'edit'
+type Access = 'none' | 'view' | 'comment' | 'edit' | 'full'
 type Creating = { kind: 'page'; parent: string; title: string } | { kind: 'space'; title: string; access: Access }
 
 const WATCHED = ['pages'] as const
@@ -216,11 +216,13 @@ function Pages({ start }: { start: View }) {
                 label={t.everyone}
                 value={creating.access}
                 options={[
+                  { value: 'full', label: t.everyone_full },
                   { value: 'edit', label: t.everyone_edit },
+                  { value: 'comment', label: t.everyone_comment },
                   { value: 'view', label: t.everyone_view },
                   { value: 'none', label: t.everyone_none },
                 ]}
-                onChange={(access) => setCreating({ ...creating, access: access === 'view' || access === 'none' ? access : 'edit' })}
+                onChange={(access) => setCreating({ ...creating, access: access === 'view' || access === 'comment' || access === 'full' || access === 'none' ? access : 'edit' })}
               />
             ) : null}
           </Form>

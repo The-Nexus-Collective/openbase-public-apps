@@ -153,9 +153,9 @@ const server: { pages: Record<string, Stored>; versions: Record<string, { id: st
 
 const view = (p: Stored) => ({
   page: { id: p.id, slug: p.id.toLowerCase(), title: p.title, summary: '', body: `body of ${p.id}`, aliases: [], status: p.status, kind: 'page', content: p.content, defaultSpace: false },
-  access: { read: true, write: p.write },
+  access: { read: true, comment: p.write, write: p.write },
   admin: false,
-  sharing: { own: false, private: false, viewers: [], viewerTeams: [], editors: [], editorTeams: [], everyone: 'none' },
+  sharing: { own: false, private: false, viewers: [], viewerTeams: [], commenters: [], commenterTeams: [], contributors: [], contributorTeams: [], editors: [], editorTeams: [], everyone: 'none', adminManaged: false, mayShare: p.write },
   path: [],
   children: [],
   backlinks: [],
@@ -247,6 +247,7 @@ describe('the page screen with the editor', () => {
           { id: 'c3', author: 'p3', text: 'Kept', at: '2026-11-18T10:02:00Z', edited: false, mine: false, removable: false },
         ],
         truncated: false,
+        commenting: true,
       }),
       addComment: async () => ({ id: 'c4' }),
       revertPage: async ({ page }) => {

@@ -56,7 +56,7 @@ describe('share links', () => {
   it('[S86] lets only someone who may change a page share or end its links, and reads nothing once a link ended or without one', async () => {
     await expect(colleague.action('createShareLink', { page: plan.id })).rejects.toMatchObject({ status: 403 })
     await expect(colleague.action('shareLinks', { page: plan.id })).rejects.toMatchObject({ status: 403 })
-    await expect(colleague.action('revokeShareLink', { id: shared.link.id })).rejects.toMatchObject({ status: 403 })
+    await expect(colleague.action('revokeShareLink', { id: shared.link.id, page: plan.id })).rejects.toMatchObject({ status: 403 })
     await expect(member.action('createShareLink', { page: plan.id })).rejects.toMatchObject({ status: 404 })
     expect((await createTestClient(app, { as: 'visitor' }).collection('pages').list().catch(() => [])).map((p) => p.title)).toEqual([])
 
@@ -72,7 +72,7 @@ describe('share links', () => {
     expect(await linked.collection('pages').list()).toEqual([])
     await employee.action('restorePage', { id: plan.id })
 
-    expect(await employee.action('revokeShareLink', { id: shared.link.id })).toEqual({ revoked: true })
+    expect(await employee.action('revokeShareLink', { id: shared.link.id, page: plan.id })).toEqual({ revoked: true })
     const reader = createTestClient(app, { as: 'visitor', link: shared.url })
     expect(await reader.collection('pages').get(plan.id).catch(() => null)).toBeNull()
     expect((await employee.action<Links>('shareLinks', { page: plan.id })).links[0]?.revokedAt).toBeTruthy()

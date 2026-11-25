@@ -35,7 +35,7 @@ async function tellFollowersNow(page: string): Promise<void> {
 async function sharedPage(title: string, edit = false) {
   const entered = await employee.action<Entered>('enter', {})
   const made = await employee.action<{ id: string }>('createPage', { parent: entered.own, title })
-  await employee.action('sharePage', { id: made.id, ...(edit ? { editors: [people.colleague.id] } : { viewers: [people.colleague.id] }) })
+  await employee.action('sharePage', { id: made.id, ...(edit ? { editors: [people.colleague.id] } : { commenters: [people.colleague.id] }) })
   await settle()
   return made.id
 }

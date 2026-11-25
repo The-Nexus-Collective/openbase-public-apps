@@ -3,12 +3,13 @@ import { as, client, people } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Made = { id: string; slug: string; title: string }
-type Listed = { comments: { id: string; author: string | null; text: string; edited: boolean; mine: boolean; removable: boolean }[] }
+type Listed = { comments: { id: string; author: string | null; text: string; edited: boolean; mine: boolean; removable: boolean }[]; commenting: boolean }
 type Read = { markdown: string; parent: string | null }
 
 const employee = as('employee')
 const colleague = as('colleague')
 const member = as('member')
+const manager = as('manager')
 
 const mention = (who: keyof typeof people) => `@[${people[who].name ?? who}](person:${people[who].id})`
 
@@ -18,10 +19,10 @@ describe('comments', () => {
   let mine = ''
   let theirs = ''
 
-  it('[S81] lets everyone who reads a page comment on it, the author change it, and someone who may change the page remove any', async () => {
+  it('[S81] lets everyone who may comment on a page comment on it, the author change it, and someone who may change the page remove any', async () => {
     entered = await employee.action<Entered>('enter', {})
     shared = await employee.action<Made>('createPage', { parent: entered.own, title: 'Booth Layout Notes' })
-    await employee.action('sharePage', { id: shared.id, viewers: [people.colleague.id] })
+    await employee.action('sharePage', { id: shared.id, commenters: [people.colleague.id] })
 
     theirs = (await colleague.action<{ id: string }>('addComment', { page: shared.id, text: `Can we move the screen left? ${mention('employee')}` })).id
     mine = (await employee.action<{ id: string }>('addComment', { page: shared.id, text: 'Yes, by Friday.' })).id
@@ -45,6 +46,21 @@ describe('comments', () => {
     await colleague.action('editComment', { id: stray, text: `cc @[Gone](person:${gone})` })
     expect((await employee.collection('comments').get(stray))?.mentions ?? []).toEqual([])
     await colleague.action('removeComment', { id: stray })
+  })
+
+  it('keeps people the page is shared with to view from commenting, also through the data API', async () => {
+    await employee.action('sharePage', { id: shared.id, viewers: [people.manager.id] })
+    const seen = await manager.action<Listed>('comments', { page: shared.id })
+    expect([seen.commenting, seen.comments.length]).toEqual([false, 1])
+    expect((await colleague.action<Listed>('comments', { page: shared.id })).commenting).toBe(true)
+    await expect(manager.action('addComment', { page: shared.id, text: 'Can I say something?' })).rejects.toMatchObject({ status: 403 })
+    await expect(manager.collection('comments').insert({ page: shared.id, author: people.manager.id, text: 'Sneaking in.' })).rejects.toMatchObject({ status: expect.any(Number) })
+
+    await employee.action('sharePage', { id: shared.id, viewers: [], commenters: [people.colleague.id, people.manager.id] })
+    const said = (await manager.action<{ id: string }>('addComment', { page: shared.id, text: 'Now I can.' })).id
+    await employee.action('sharePage', { id: shared.id, commenters: [people.colleague.id], viewers: [people.manager.id] })
+    await expect(manager.action('addComment', { page: shared.id, text: 'And again?' })).rejects.toMatchObject({ status: 403 })
+    await employee.action('removeComment', { id: said })
   })
 
   it('[S82] refuses comments on a page the person may not read or that is deleted, and changes of a comment by anyone but its author', async () => {

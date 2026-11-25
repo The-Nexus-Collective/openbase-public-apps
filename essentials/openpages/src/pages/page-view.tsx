@@ -64,8 +64,8 @@ type ShareLinkRow = { id: string; prefix: string; createdAt: string; expiresAt: 
 const VERSIONS_SHOWN = 50
 const RESTORE_WAIT_MS = 20_000
 
-type Everyone = 'none' | 'view' | 'edit'
-type ShareDraft = { viewers: string[]; viewerTeams: string[]; editors: string[]; editorTeams: string[]; everyone: Everyone }
+type Everyone = 'none' | 'view' | 'comment' | 'edit' | 'full'
+type ShareDraft = { viewers: string[]; viewerTeams: string[]; commenters: string[]; commenterTeams: string[]; contributors: string[]; contributorTeams: string[]; editors: string[]; editorTeams: string[]; everyone: Everyone }
 type Panel = 'comments' | 'history' | 'details'
 type Copying = { title: string; children: boolean }
 type Exporting = { format: ExportFormat; children: boolean }
@@ -235,7 +235,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   }, [id])
 
   const sharingOpen = sharing !== null
-  const linksAllowed = view.data?.access.write === true && view.data.page.status === 'active'
+  const linksAllowed = view.data?.sharing.mayShare === true && view.data.page.status === 'active'
   const loadLinks = () => linksOf.run({ page: id }).then((res) => setLinks(res.links), () => setLinks([]))
   useEffect(() => {
     setMadeLink(null)
@@ -529,7 +529,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       danger: true,
       run: async () => {
         try {
-          await revokeLink.run({ id: linkId })
+          await revokeLink.run({ id: linkId, page: id })
           await loadLinks()
         } catch (err) {
           void notify(errorText(err, t))
@@ -544,7 +544,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   }
 
   const openSharing = () =>
-    setSharing({ viewers: data.sharing.viewers, viewerTeams: data.sharing.viewerTeams, editors: data.sharing.editors, editorTeams: data.sharing.editorTeams, everyone: data.sharing.everyone })
+    setSharing({ viewers: data.sharing.viewers, viewerTeams: data.sharing.viewerTeams, commenters: data.sharing.commenters, commenterTeams: data.sharing.commenterTeams, contributors: data.sharing.contributors, contributorTeams: data.sharing.contributorTeams, editors: data.sharing.editors, editorTeams: data.sharing.editorTeams, everyone: data.sharing.everyone })
 
   const newDatabase = async () => {
     try {
@@ -747,7 +747,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           {t.newPage}
         </Button>
       ) : null}
-      {mayChange ? (
+      {data.sharing.mayShare ? (
         <Button icon="share" onPress={openSharing}>
           {t.share}
         </Button>
@@ -839,6 +839,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           t={t}
           page={page.id}
           active={active}
+          commenting={comments.data?.commenting === true}
           comments={comments.data?.comments ?? []}
           refresh={comments.refresh}
           run={(call) => run(call)}
@@ -922,15 +923,21 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
                 label={t.everyone}
                 value={sharing.everyone}
                 options={[
+                  { value: 'full', label: t.everyone_full },
                   { value: 'edit', label: t.everyone_edit },
+                  { value: 'comment', label: t.everyone_comment },
                   { value: 'view', label: t.everyone_view },
                   { value: 'none', label: t.everyone_none },
                 ]}
-                onChange={(everyone) => setSharing({ ...sharing, everyone: everyone === 'edit' || everyone === 'view' ? everyone : 'none' })}
+                onChange={(everyone) => setSharing({ ...sharing, everyone: everyone === 'full' || everyone === 'edit' || everyone === 'comment' || everyone === 'view' ? everyone : 'none' })}
               />
             ) : null}
             <PeopleField label={t.editors} value={sharing.editors} onChange={(editors) => setSharing({ ...sharing, editors })} />
             <TeamField label={t.editorTeams} value={sharing.editorTeams} onChange={(editorTeams) => setSharing({ ...sharing, editorTeams })} />
+            <PeopleField label={t.contributors} value={sharing.contributors} onChange={(contributors) => setSharing({ ...sharing, contributors })} />
+            <TeamField label={t.contributorTeams} value={sharing.contributorTeams} onChange={(contributorTeams) => setSharing({ ...sharing, contributorTeams })} />
+            <PeopleField label={t.commenters} value={sharing.commenters} onChange={(commenters) => setSharing({ ...sharing, commenters })} />
+            <TeamField label={t.commenterTeams} value={sharing.commenterTeams} onChange={(commenterTeams) => setSharing({ ...sharing, commenterTeams })} />
             <PeopleField label={t.viewers} value={sharing.viewers} onChange={(viewers) => setSharing({ ...sharing, viewers })} />
             <TeamField label={t.viewerTeams} value={sharing.viewerTeams} onChange={(viewerTeams) => setSharing({ ...sharing, viewerTeams })} />
           </Form>

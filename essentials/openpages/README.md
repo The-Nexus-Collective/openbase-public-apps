@@ -24,7 +24,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `favorites` | The pages a person keeps at hand, in their order | that person only |
 | `visits` | When a person last opened a page, for their recent pages | that person only |
 | `pageViews` | Who opened a page on a day (one record per person and day), for the page's analytics; kept 90 days, not kept while view history is off | that person, and whoever may change the page (`writers:page`); people who may only read the page see none but their own |
-| `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote` and where they start in the block's text in `offset`; words across blocks also name the block they end in, `endBlock`, its words up to the end, `endQuote`, and where the editor placed them, `span`), answers in a thread (`thread`), whether a thread is resolved and by whom | whoever reads the page |
+| `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote` and where they start in the block's text in `offset`; words across blocks also name the block they end in, `endBlock`, its words up to the end, `endQuote`, and where the editor placed them, `span`), answers in a thread (`thread`), whether a thread is resolved and by whom | whoever reads the page; added by whoever may comment on it |
 | `follows` | The pages a person follows, and the ones they stopped following (`on: false`) | that person only |
 | `changes` | One per page: who changed it since its followers were last told, when they are told next (`due`) and when they were last told (`toldAt`) | the app only |
 | `mentions` | The people a page mentions who were told about it, so each is told once per page | the app only |
@@ -154,13 +154,23 @@ platform allows whoever may change the page.
   flow down: whoever may read the place reads the page, whoever may change
   the place changes the page.
 - Spaces are the top level. Only admins create, rename, share and delete
-  them, and set what everyone may do in each: nothing, view or edit
-  (`membersView`, `membersEdit`). The one space marked `defaultSpace` is the
+  them, and set what everyone may do in each: nothing, view, comment, edit
+  or full access (`membersView`, `membersComment`, `membersContribute`,
+  `membersEdit`). The one space marked `defaultSpace` is the
   space of the whole workspace.
 - Every person has a private space (`privateOf`), made the first time they
   open the app. Admins do not see it in the app.
-- A page is shared with people and teams to view or to edit (`viewers`,
-  `viewerTeams`, `editors`, `editorTeams`). Sharing only adds access.
+- A page is shared with people and teams at Notion's four levels: "Full
+  access" (`editors`, `editorTeams`: change and share), "Can edit"
+  (`contributors`, `contributorTeams`: change, not share), "Can comment"
+  (`commenters`, `commenterTeams`) and "Can view" (`viewers`,
+  `viewerTeams`). Full access holds on a page when the person is named for
+  it there or on a place above, owns the private space, or everyone or the
+  admins have it there; only they share the page and manage its share links.
+  People who were editors before this level existed keep full access.
+  Commenting is a level of the platform (`access.comment`): only people who
+  may comment on a page, or change it, add comments to it (`comments` is
+  written by `commenters:page`). Sharing only adds access.
 - Admins reach every shared space (`adminManaged`).
 - A page moves with everything inside it. That needs the right to change the
   page, the place it sits in and the new place, and a page moves into a
@@ -681,17 +691,17 @@ Every action is a described contract, so the assistant can do what the screens d
 | `shareLinks` | read | A page's share links, revoked ones included; for someone who may change the page. |
 | `createShareLink` | write | A link anyone can read the page and the pages inside it with, without signing in; `expiresAt` ends it. Answers the address once. |
 | `revokeShareLink` | write | Ends a share link at once. |
-| `comments` | read | A page's comments, oldest first, with whether the person may remove each. |
-| `addComment` | write | A comment on a page the person may read, on one of its blocks (`block`, `quote`) or answering a thread (`thread`); `@[Name](person:<id>)` mentions are told if they may read the page, followers quietly. |
+| `comments` | read | A page's comments, oldest first, with whether the person may remove each, and whether they may comment (`commenting`). |
+| `addComment` | write | A comment on a page the person may comment on (shared to comment or edit), on one of its blocks (`block`, `quote`) or answering a thread (`thread`); `@[Name](person:<id>)` mentions are told if they may read the page, followers quietly. |
 | `resolveThread` | write | Resolves a thread or opens it again; the person who started it or someone who may change the page. |
 | `follow` | write | Follows a page the person may read (`on`), or stops following it. |
 | `updates` | read | Recent changes and comments on the pages the person follows and may still read. |
 | `editComment` | write | Changes a comment; its author only. |
 | `removeComment` | write | Removes a comment; its author or someone who may change the page. |
 | `createSpace` | write | A space, with what everyone may do in it. Admins only. |
-| `setSpaceAccess` | write | What everyone may do in a shared space: `none`, `view` or `edit`. Admins only. |
+| `setSpaceAccess` | write | What everyone may do in a shared space: `none`, `view`, `comment`, `edit` or `full`. Admins only. |
 | `movePage` | write | Moves a page with everything inside it, at the end or `before` a page there; within the same place it only changes the order. Needs the right to change the page and the new place. |
-| `sharePage` | write | Sets the people and teams that may view or edit a page and everything inside it. |
+| `sharePage` | write | Sets the people and teams that may view, comment on, edit or fully access a page and everything inside it. Full access only. |
 | `revertPage` | write | Restores a page to an earlier revision, as a new revision. |
 | `setPageLook` | write | The emoji or picture before the title and the cover, from pictures placed on the page; not while locked. |
 | `setPageOptions` | write | Full width, small text and the lock. |
