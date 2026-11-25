@@ -30,6 +30,15 @@
   text-align: center;
 }
 
+.page-newer {
+  max-width: var(--page-width, 820px);
+  margin: 16px auto 0;
+  padding: 8px 54px;
+  color: var(--ob-muted-foreground);
+  background: var(--ob-muted);
+  border-radius: 6px;
+}
+
 .page {
   --page-width: 820px;
   min-height: 100%;

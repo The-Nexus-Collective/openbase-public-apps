@@ -36,6 +36,7 @@ export class RoomProvider {
   constructor(
     readonly doc: Y.Doc,
     private readonly transport: Transport,
+    private readonly guard?: { accepts: (update: Uint8Array) => boolean; refused: () => void },
   ) {
     this.awareness = new Awareness(doc)
     doc.on('update', this.onUpdate)
@@ -98,8 +99,13 @@ export class RoomProvider {
 
   private read(data: Uint8Array): void {
     const kind = data[0]
-    if (kind === UPDATE) Y.applyUpdate(this.doc, data.subarray(1), this)
-    else if (kind === AWARENESS) applyAwarenessUpdate(this.awareness, data.subarray(1), this)
+    if (kind === UPDATE) {
+      const update = data.subarray(1)
+      if (this.guard && !this.guard.accepts(update)) {
+        this.destroy()
+        this.guard.refused()
+      } else Y.applyUpdate(this.doc, update, this)
+    } else if (kind === AWARENESS) applyAwarenessUpdate(this.awareness, data.subarray(1), this)
     else if (kind === WHO) this.announce()
     else if (kind === HELLO) {
       const from = peerOf(data)

@@ -5,7 +5,7 @@ import { BlockNoteEditor, filterSuggestionItems, insertOrUpdateBlockForSlashMenu
 import { syntaxHighlighter } from '@blocknote/code-block'
 import { SuggestionMenu } from '@blocknote/core/extensions'
 import { de, en, no, pl } from '@blocknote/core/locales'
-import { blocksToYDoc, withCollaboration } from '@blocknote/core/yjs'
+import { blocksToYDoc, withCollaboration, yDocToBlocks } from '@blocknote/core/yjs'
 import { BlockNoteView } from '@blocknote/mantine'
 import {
   FormattingToolbar,
@@ -29,6 +29,7 @@ import { digestOf, type Snapshot } from './autosave'
 import { pageFiles } from './files'
 import { PageHead, type Head, type HeadMessage } from './head'
 import { guardStore } from './guard'
+import { knownBlocks, newerInBlocks, newerInUpdate, readableDoc } from './newer'
 import { RoomProvider } from './provider'
 import { bindSaving } from './saving'
 import { InlineContext, ReuseContext, rememberSynced, type InlineDatabase, type SyncedView, type TemplateChoice } from './blocks'
@@ -80,7 +81,7 @@ export type EditorMessage =
   | { type: 'tooLarge'; large: boolean }
 
 type Props = CanvasComponentProps<EditorProps, EditorMessage>
-type Session = { doc: Y.Doc; provider: RoomProvider | null; sources: Y.Map<string[]>; joined: boolean }
+type Session = { doc: Y.Doc; provider: RoomProvider | null; sources: Y.Map<string[]>; joined: boolean; newer: boolean; editor: { isEditable: boolean } | null }
 
 const COLORS = ['#2563eb', '#16a34a', '#d97706', '#db2777', '#7c3aed', '#0891b2', '#dc2626', '#4f46e5']
 const DICTIONARIES = { de, en, nb: no, no, pl }
@@ -96,15 +97,27 @@ const HIDDEN_ITEMS = new Set(['heading_4', 'heading_5', 'heading_6'])
 
 const language = <T,>(locale: string, table: Record<string, T> & { en: T }): T => table[locale.slice(0, 2).toLowerCase()] ?? table.en
 
-function open(document: CanvasDocument): Session | null {
+function shown(blocks: Block[]): Session {
+  const doc = new Y.Doc()
+  Y.applyUpdate(doc, Y.encodeStateAsUpdate(blocksToYDoc(BlockNoteEditor.create({ schema }), blocks as never, FRAGMENT)))
+  return { doc, provider: null, sources: doc.getMap<string[]>('sources'), joined: false, newer: true, editor: null }
+}
+
+function open(document: CanvasDocument, refused: () => void): Session | null {
   const doc = new Y.Doc()
   const sources = doc.getMap<string[]>('sources')
   const collab = document.collaboration
   try {
+    if (collab?.initialUpdate && newerInUpdate(collab.initialUpdate)) {
+      const scratch = new Y.Doc()
+      Y.applyUpdate(scratch, collab.initialUpdate)
+      return shown(yDocToBlocks(BlockNoteEditor.create({ schema }), readableDoc(scratch, FRAGMENT), FRAGMENT) as unknown as Block[])
+    }
     if (collab?.initialUpdate) Y.applyUpdate(doc, collab.initialUpdate)
     else {
       const envelope = parseEnvelope(new TextDecoder().decode(document.bytes))
       if (!envelope) return null
+      if (newerInBlocks(envelope.blocks)) return shown(knownBlocks(envelope.blocks))
       Y.applyUpdate(doc, Y.encodeStateAsUpdate(blocksToYDoc(BlockNoteEditor.create({ schema }), envelope.blocks as never, FRAGMENT)))
       doc.transact(() => {
         for (const [id, ids] of Object.entries(envelope.provenance)) sources.set(id, ids)
@@ -114,7 +127,16 @@ function open(document: CanvasDocument): Session | null {
     doc.destroy()
     return null
   }
-  return { doc, provider: collab ? new RoomProvider(doc, collab.transport) : null, sources, joined: Boolean(collab?.initialUpdate) }
+  const session: Session = { doc, provider: null, sources, joined: Boolean(collab?.initialUpdate), newer: false, editor: null }
+  const guard = {
+    accepts: (update: Uint8Array) => !newerInUpdate(update, doc),
+    refused: () => {
+      if (session.editor) session.editor.isEditable = false
+      refused()
+    },
+  }
+  session.provider = collab ? new RoomProvider(doc, collab.transport, guard) : null
+  return session
 }
 
 function useRestore(props: Props, document: CanvasDocument) {
@@ -146,7 +168,7 @@ function idsOf(blocks: Block[], out = new Set<string>()): Set<string> {
   return out
 }
 
-function Bound({ session, document, context, props, emit, files, readFile, saveFile }: Props & { session: Session; document: CanvasDocument }) {
+function Bound({ session, newer, document, context, props, emit, files, readFile, saveFile }: Props & { session: Session; newer: boolean; document: CanvasDocument }) {
   const collab = document.collaboration
   const host = useRef({ props, emit, files, readFile, saveFile })
   host.current = { props, emit, files, readFile, saveFile }
@@ -176,6 +198,14 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
   )
 
   useEffect(() => () => held.release(), [held])
+  const stale = useRef(newer)
+  stale.current = newer
+  useEffect(() => {
+    session.editor = editor
+    return () => {
+      session.editor = null
+    }
+  }, [session, editor])
 
   useEffect(() => {
     if (!document.writable) return
@@ -192,14 +222,17 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
       refused: () => host.current.emit({ type: 'unsaved', text: toMarkdown(editor.document as unknown as Block[]) }),
     })
     document.ownSave()
-    document.provide(async () => take().bytes)
+    document.provide(async () => (stale.current ? null : take().bytes))
+    if (newer) return
     const saving = bindSaving({ doc: session.doc, provider: session.provider, joined: session.joined, snapshot: take, store, changed: () => document.changed() })
     collab?.attach({ encodeStateAsUpdate: (vector) => Y.encodeStateAsUpdate(session.doc, vector) })
     session.provider?.connect()
     return () => {
-      void saving.flush().finally(() => saving.stop())
+      if (!stale.current) return void saving.flush().finally(() => saving.stop())
+      saving.stop()
+      collab?.attach(null)
     }
-  }, [editor, session, document, collab])
+  }, [editor, session, document, collab, newer])
 
   useRestore({ props, emit, files, readFile, saveFile, context, document }, document)
 
@@ -217,7 +250,7 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
     const key = `${aiInsert.page}:${aiInsert.at}`
     if (inserted.current.has(key)) return
     inserted.current.add(key)
-    if (!document.writable || props?.locked) {
+    if (!document.writable || props?.locked || newer) {
       host.current.emit({ type: 'aiDropped', at: aiInsert.at })
       return
     }
@@ -278,7 +311,7 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
     }),
     [props?.synced, props?.templates],
   )
-  const editable = document.writable && !(layout?.locked ?? false)
+  const editable = document.writable && !(layout?.locked ?? false) && !newer
   const frame = useRef<HTMLDivElement>(null)
   const focus = props?.focus ?? null
   useEffect(() => {
@@ -324,6 +357,7 @@ function Bound({ session, document, context, props, emit, files, readFile, saveF
               onEnter={enter}
             />
           ) : null}
+          {newer ? <p className="page-newer" role="status">{session.newer ? `${words.newer} ${words.newerHidden}` : words.newer}</p> : null}
           <BlockNoteView editor={editor} editable={editable} theme={context.theme} emojiPicker={false} slashMenu={false} formattingToolbar={false} sideMenu={false}>
             <SideMenuController sideMenu={sideMenu} />
             <FormattingToolbarController
@@ -692,12 +726,13 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
 function PageEditor(props: Props & { document: CanvasDocument }) {
   const { document } = props
   const [session, setSession] = useState<Session | null | 'unreadable'>(null)
+  const [refused, setRefused] = useState(false)
   useEffect(() => {
-    const opened = open(document)
+    const opened = open(document, () => setRefused(true))
     setSession(opened ?? 'unreadable')
     return () => opened?.provider?.destroy()
   }, [document])
-  return session === 'unreadable' ? <Unreadable {...props} /> : session ? <Bound {...props} session={session} /> : null
+  return session === 'unreadable' ? <Unreadable {...props} /> : session ? <Bound {...props} session={session} newer={session.newer || refused} /> : null
 }
 
 function Unreadable(props: Props & { document: CanvasDocument }) {

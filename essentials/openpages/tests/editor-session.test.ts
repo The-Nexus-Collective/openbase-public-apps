@@ -2,6 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import * as Y from 'yjs'
 import { parseEnvelope, serializeEnvelope } from '../shared/blocks/envelope'
 import { fromMarkdown } from '../shared/blocks/markdown'
 
@@ -207,17 +208,104 @@ describe('the editor in its canvas', () => {
     })
   })
 
-  it('says a page it has no form for cannot be read, instead of showing nothing', async () => {
+  it('shows a page with a block from a newer version read only, with a note to reload', async () => {
     const { doc } = unknownForm()
     const { el } = await show(doc)
-    expect(el.textContent).toContain('could not be read')
+    await vi.waitFor(() => expect(el.textContent).toContain('newer version'), { timeout: 5_000, interval: 5 })
+    expect(el.textContent).toContain('after')
+    expect(el.querySelector('[contenteditable="true"]')).toBeNull()
   })
 
-  it('never saves a page it could not read, however long it stays open', async () => {
+  it('never saves or hands out a page from a newer version, however long it stays open', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    let exporter: (() => Promise<Uint8Array | null>) | null = null
     const { doc, calls } = unknownForm()
+    Object.assign(doc, {
+      provide: (fn: () => Promise<Uint8Array | null>) => {
+        exporter = fn
+      },
+    })
     await show(doc)
     await vi.advanceTimersByTimeAsync(60_000)
     expect(calls.saves).toEqual([])
+    expect(await exporter!()).toBeNull()
+  })
+
+  describe('editing together with a newer version', () => {
+    const room = async (seed: Uint8Array, line: ReturnType<typeof lineFor>) => {
+      const attached: unknown[] = []
+      const { doc, calls } = fakeDocument(text('# Depot'), { collaboration: { clientId: 7, user: { name: 'Ada' }, initialUpdate: seed, transport: line.transport, attach: (r: unknown) => attached.push(r) } })
+      const shown = await show(doc)
+      return { ...shown, calls, attached }
+    }
+    const lineFor = line
+    const seeded = async () => {
+      const { BlockNoteEditor } = await import('@blocknote/core')
+      const { blocksToYDoc } = await import('@blocknote/core/yjs')
+      const { schema } = await import('../src/canvas/schema')
+      return { source: blocksToYDoc(BlockNoteEditor.create({ schema }), fromMarkdown('# Depot\n\nOpens at five.').blocks as never, 'blocks') }
+    }
+    const equation = (source: Y.Doc) => {
+      const vector = Y.encodeStateVector(source)
+      ;(source.getXmlFragment('blocks').get(0) as Y.XmlElement).insert(0, [new Y.XmlElement('equation')])
+      return Y.encodeStateAsUpdate(source, vector)
+    }
+    const frame = (update: Uint8Array) => {
+      const out = new Uint8Array(update.length + 1)
+      out[0] = 2
+      out.set(update, 1)
+      return out
+    }
+
+    it('opens a room that already holds a newer block read only, and never joins it', async () => {
+      const { source } = await seeded()
+      equation(source)
+      const wire = lineFor()
+      const shown = await room(Y.encodeStateAsUpdate(source), wire)
+      await vi.waitFor(() => expect(shown.el.textContent).toContain('newer version'), { timeout: 5_000, interval: 5 })
+      expect(shown.el.textContent).toContain('Opens at five.')
+      expect(shown.el.textContent).toContain('cannot be shown in this version')
+      await flush()
+      expect(wire.sent).toEqual([])
+      expect(shown.calls.saves).toEqual([])
+    })
+
+    it('shows the blocks a newer block holds, in its place', async () => {
+      const { source } = await seeded()
+      const group = source.getXmlFragment('blocks').get(0) as Y.XmlElement
+      const holder = new Y.XmlElement('blockContainer')
+      holder.setAttribute('id', 'h1')
+      const inside = new Y.XmlElement('blockGroup')
+      const block = new Y.XmlElement('blockContainer')
+      block.setAttribute('id', 'h2')
+      const paragraph = new Y.XmlElement('paragraph')
+      const text = new Y.XmlText()
+      text.insert(0, 'Held by a toggle from the future')
+      paragraph.insert(0, [text])
+      block.insert(0, [paragraph])
+      inside.insert(0, [block])
+      holder.insert(0, [new Y.XmlElement('futureToggle'), inside])
+      group.insert(1, [holder])
+      const shown = await room(Y.encodeStateAsUpdate(source), lineFor())
+      await vi.waitFor(() => expect(shown.el.textContent).toContain('Held by a toggle from the future'), { timeout: 5_000, interval: 5 })
+      expect(shown.el.textContent).toContain('Opens at five.')
+    })
+
+    it('turns read only when a newer block arrives, without taking it in or sending or saving anything after', async () => {
+      const { source } = await seeded()
+      const wire = lineFor()
+      const shown = await room(Y.encodeStateAsUpdate(source), wire)
+      await vi.waitFor(() => expect(wire.sent.length).toBeGreaterThan(0), { timeout: 5_000, interval: 5 })
+      expect(shown.el.querySelector('[contenteditable="true"]')).not.toBeNull()
+      wire.deliver(frame(equation(source)))
+      expect(shown.el.querySelector('[contenteditable="true"]')).toBeNull()
+      await vi.waitFor(() => expect(shown.el.textContent).toContain('newer version'), { timeout: 5_000, interval: 5 })
+      expect(shown.el.querySelector('[contenteditable="true"]')).toBeNull()
+      const sent = wire.sent.length
+      await flush()
+      expect(wire.sent.length).toBe(sent)
+      expect(shown.calls.saves).toEqual([])
+      expect(shown.attached.at(-1)).toBeNull()
+    })
   })
 })
