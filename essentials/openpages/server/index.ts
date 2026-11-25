@@ -28,7 +28,7 @@ import {
   type Ctx,
   type PageState,
 } from './engine'
-import { addComment, editComment, listComments, removeComment, resolveThread } from './comments'
+import { addComment, editComment, listComments, reactToComment, removeComment, resolveThread } from './comments'
 import { ANALYTICS_SPANS, pageAnalytics, recordView, setViewHistory, setWorkspaceViewHistory } from './analytics'
 import { autoFollow, changedBy, following, isPerson, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, updatesOf } from './follow'
 import { duplicatePage, favoritesOf, isFavorite, pageFromTemplate, recentOf, setFavorite, setLook, setOptions, visit } from './look'
@@ -564,6 +564,16 @@ const removeCommentAction = defineAction(
     input: { id: f.ref('comments', { required: true }) },
   },
   async (input, ctx) => removeComment(ctx, input.id),
+)
+
+const reactToCommentAction = defineAction(
+  app,
+  {
+    description: 'Puts the person\'s emoji reaction on a comment, or takes it off again when they already reacted with that emoji. Whoever may comment on the page reacts; a deleted page takes no reactions.',
+    effect: 'write',
+    input: { id: f.ref('comments', { required: true }), emoji: f.string({ required: true, maxLength: 32 }) },
+  },
+  async (input, ctx) => reactToComment(ctx, { id: input.id, emoji: input.emoji }),
 )
 
 const createSpaceAction = defineAction(
@@ -1737,6 +1747,7 @@ export default createWorker(app, {
     setInherit: setInheritAction,
     editComment: editCommentAction,
     removeComment: removeCommentAction,
+    reactToComment: reactToCommentAction,
     createSpace: createSpaceAction,
     setSpaceAccess: setSpaceAccessAction,
     movePage: movePageAction,

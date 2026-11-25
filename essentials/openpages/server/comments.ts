@@ -1,10 +1,14 @@
 import { dateText } from '../shared/blocks/dates'
 import type { Block } from '../shared/blocks/types'
 import { readEnvelope } from './content'
-import { forbidden, notFound, pageById, refused, type Ctx, type PageState } from './engine'
+import { forbidden, isConflict, notFound, pageById, refused, type Ctx, type PageState } from './engine'
 
 const LIST_MAX = 500
 const MENTIONS_MAX = 20
+const REACTIONS_MAX = 2_000
+const REACTIONS_ON_COMMENT = 50
+const EMOJI = /^[\p{Extended_Pictographic}\p{Emoji_Component}\u200d\ufe0f]{1,16}$/u
+const PICTURE = /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u
 const MENTION = /@\[[^\]\n]{0,200}\]\(person:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/gi
 
 export type CommentView = {
@@ -25,7 +29,10 @@ export type CommentView = {
   resolved: boolean
   resolvedBy: string | null
   resolvable: boolean
+  reactions: Reaction[]
 }
+
+export type Reaction = { emoji: string; count: number; mine: boolean; people: string[] }
 
 const BLOCK = /^[A-Za-z0-9_-]{1,64}$/
 const QUOTE_MAX = 300
@@ -130,6 +137,7 @@ export async function listComments(ctx: Ctx, pageId: string): Promise<{ comments
   const access = await ctx.db.collection('pages').can(page.id)
   const writes = access.write
   const rows = await ctx.db.collection('comments').list({ where: { page: page.id }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: LIST_MAX + 1 })
+  const reacted = await reactionsOn(ctx, page.id)
   return {
     comments: rows.slice(0, LIST_MAX).map((c) => {
       const mine = c.author === ctx.user.id
@@ -152,10 +160,54 @@ export async function listComments(ctx: Ctx, pageId: string): Promise<{ comments
         resolved: root && c.resolved === true,
         resolvedBy: root ? (c.resolvedBy ?? null) : null,
         resolvable: root && (mine || writes),
+        reactions: reacted.get(c.id) ?? [],
       }
     }),
     truncated: rows.length > LIST_MAX,
     commenting: access.comment,
+  }
+}
+
+async function reactionsOn(ctx: Ctx, page: string): Promise<Map<string, Reaction[]>> {
+  const rows = await ctx.db.collection('reactions').list({ where: { page }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: REACTIONS_MAX })
+  const by = new Map<string, Map<string, string[]>>()
+  for (const r of rows) {
+    const emojis = by.get(r.comment) ?? new Map<string, string[]>()
+    emojis.set(r.emoji, [r.person, ...(emojis.get(r.emoji) ?? [])])
+    by.set(r.comment, emojis)
+  }
+  return new Map([...by].map(([comment, emojis]) => [comment, [...emojis].map(([emoji, people]) => ({ emoji, count: people.length, mine: people.includes(ctx.user.id), people }))]))
+}
+
+export async function reactToComment(ctx: Ctx, input: { id: string; emoji: string }): Promise<{ id: string; emoji: string; on: boolean }> {
+  const emoji = input.emoji.trim()
+  if (!EMOJI.test(emoji) || !PICTURE.test(emoji)) throw refused('not_an_emoji', 'React with one emoji')
+  const comment = await ctx.db.collection('comments').get(input.id)
+  if (!comment) throw notFound('Comment')
+  const page = await readable(ctx, comment.page)
+  if (page.status !== 'active') throw refused('page_archived', 'Comments on a deleted page stay as they are')
+  if (!(await ctx.db.collection('pages').can(page.id)).comment) throw forbidden('This page is shared with you to view; ask for comment access to react')
+  const col = ctx.db.collection('reactions')
+  const [have] = await col.list({ where: { comment: comment.id, person: ctx.user.id, emoji }, limit: 1 })
+  if (have) {
+    await col.delete(have.id)
+    return { id: comment.id, emoji, on: false }
+  }
+  if ((await col.count({ comment: comment.id })) >= REACTIONS_ON_COMMENT) throw refused('too_many_reactions', 'This comment has as many reactions as it can take')
+  try {
+    await col.insert({ page: page.id, comment: comment.id, person: ctx.user.id, emoji })
+  } catch (err) {
+    if (!isConflict(err)) throw err
+  }
+  return { id: comment.id, emoji, on: true }
+}
+
+async function dropReactions(ctx: Ctx, comment: string): Promise<void> {
+  const col = ctx.db.collection('reactions')
+  for (let round = 0; round < REMOVED_ROUNDS; round++) {
+    const batch = await col.list({ where: { comment }, limit: REMOVED_BATCH })
+    for (const r of batch) await col.delete(r.id)
+    if (batch.length < REMOVED_BATCH) break
   }
 }
 
@@ -223,10 +275,14 @@ export async function removeComment(ctx: Ctx, id: string): Promise<{ id: string;
     }
     for (let round = 0; round < REMOVED_ROUNDS; round++) {
       const replies = await col.list({ where: { thread: comment.id }, limit: REMOVED_BATCH })
-      for (const reply of replies) await col.delete(reply.id)
+      for (const reply of replies) {
+        await dropReactions(ctx, reply.id)
+        await col.delete(reply.id)
+      }
       if (replies.length < REMOVED_BATCH) break
     }
   }
+  await dropReactions(ctx, comment.id)
   await ctx.db.collection('comments').delete(comment.id)
   return { id: comment.id, removed: true }
 }

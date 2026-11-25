@@ -195,6 +195,20 @@ export const comments = defineCollection({
   },
 })
 
+export const reactions = defineCollection({
+  label: 'Reactions',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner'], write: ['commenters:page'], inherit: ['page'] },
+  unique: [['comment', 'person', 'emoji']],
+  fields: {
+    page: f.ref('pages', { required: true, label: 'Page' }),
+    comment: f.ref('comments', { required: true, label: 'Comment' }),
+    person: f.person({ required: true, label: 'Reacted by' }),
+    emoji: f.string({ required: true, maxLength: 32, label: 'Emoji' }),
+  },
+})
+
 /** The pages a person keeps at hand; only that person sees them. */
 export const favorites = defineCollection({
   label: 'Favourites',
@@ -649,7 +663,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, automations, imports, importItems, published, publications, webHolds, settings, pageViews, aiCalls },
+  collections: { pages, revisions, links, attachments, assets, comments, reactions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, automations, imports, importItems, published, publications, webHolds, settings, pageViews, aiCalls },
   services: ['ai'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],

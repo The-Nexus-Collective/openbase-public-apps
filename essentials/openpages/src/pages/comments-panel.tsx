@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Conversation, EmptyState, SegmentedControl, Stack, type ConversationMessage } from '@openbase/app-sdk/ui'
+import { useAction, usePeople } from '@openbase/app-sdk/react'
+import { Banner, Button, Conversation, EmptyState, SegmentedControl, Select, Stack, type ConversationMessage } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { CommentsResult } from '../../server/index'
 import { fill, type Strings } from '../i18n'
@@ -10,6 +10,7 @@ export type Anchor = { block: string; quote: string; at: number | null; endBlock
 type Mark = { quote: string; at: number | null; endBlock: string | null; endQuote: string | null; span: string | null }
 
 const HEIGHT = 520
+const ANYONE = 'anyone'
 
 export const quoted = (c: { quote: string | null; endBlock?: string | null; endQuote?: string | null }) => (c.quote && c.endBlock ? `${c.quote} … ${c.endQuote ?? ''}`.trim() : (c.quote ?? ''))
 
@@ -43,10 +44,13 @@ export function CommentsPanel(props: {
   const { t, comments, active, run, refresh } = props
   const [tab, setTab] = useState<'open' | 'resolved'>('open')
   const [editing, setEditing] = useState<string | undefined>(undefined)
+  const [from, setFrom] = useState(ANYONE)
+  const people = usePeople(app)
   const add = useAction(app, 'addComment')
   const edit = useAction(app, 'editComment')
   const remove = useAction(app, 'removeComment')
   const resolve = useAction(app, 'resolveThread')
+  const react = useAction(app, 'reactToComment')
 
   const replies = new Map<string, Comment[]>()
   for (const c of comments) if (c.thread) replies.set(c.thread, [...(replies.get(c.thread) ?? []), c])
@@ -67,6 +71,7 @@ export function CommentsPanel(props: {
       text: root && c.quote && !head ? `> ${quoted(c).replace(/\n/g, ' ')}\n\n${c.text}` : c.text,
       mine: c.mine,
       edited: c.edited,
+      reactions: c.reactions,
       ...(root && !head ? { thread: { count: answers.length, ...(answers.length ? { lastAt: answers.at(-1)!.at, people: [...new Set(answers.map((a) => a.author).filter((a): a is string => Boolean(a)))].reverse() } : {}) } } : {}),
       ...(c.resolved ? { badges: [{ icon: 'check' as const, label: t.resolvedThreads }] } : c.block ? { badges: [{ icon: 'message' as const, label: t.onBlockShort }] } : {}),
       menu: [
@@ -104,6 +109,8 @@ export function CommentsPanel(props: {
     label: t.comments,
     height: HEIGHT,
     mentions: true,
+    reactions: active && props.commenting,
+    onReact: ({ messageId, emoji }: { messageId: string; emoji: string }) => void done(() => react.run({ id: messageId, emoji })),
     editing,
     onMessageMenu: onMenu,
     onEdit: ({ messageId, value }: { messageId: string; value: string }) => {
@@ -133,7 +140,9 @@ export function CommentsPanel(props: {
     )
   }
 
-  const shown = roots.filter((c) => (tab === 'resolved' ? c.resolved : !c.resolved))
+  const authors = [...new Set(comments.map((c) => c.author).filter((a): a is string => Boolean(a)))]
+  const wrote = (c: Comment) => c.author === from || (replies.get(c.id) ?? []).some((r) => r.author === from)
+  const shown = roots.filter((c) => (tab === 'resolved' ? c.resolved : !c.resolved) && (from === ANYONE || wrote(c)))
   const anchor = props.anchor
   return (
     <Stack gap="sm">
@@ -146,8 +155,16 @@ export function CommentsPanel(props: {
         ]}
         onChange={(v) => setTab(v === 'resolved' ? 'resolved' : 'open')}
       />
+      {authors.length > 1 ? (
+        <Select
+          label={t.commentsFrom}
+          value={from}
+          options={[{ value: ANYONE, label: t.commentsFromAnyone }, ...authors.map((a) => ({ value: a, label: people.name(a) }))]}
+          onChange={setFrom}
+        />
+      ) : null}
       {anchor ? <Banner tone="info">{anchor.quote ? fill(t.onBlock, { quote: quoted(anchor) }) : t.onBlockShort}</Banner> : null}
-      {!shown.length && !anchor ? <EmptyState icon="message" title={tab === 'resolved' ? t.noResolved : t.noThreads} /> : null}
+      {!shown.length && !anchor ? <EmptyState icon="message" title={from !== ANYONE ? t.noCommentsFrom : tab === 'resolved' ? t.noResolved : t.noThreads} /> : null}
       <Conversation
         {...common}
         messages={shown.map((c) => message(c, true))}

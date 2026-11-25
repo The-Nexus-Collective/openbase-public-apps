@@ -25,6 +25,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `visits` | When a person last opened a page, for their recent pages | that person only |
 | `pageViews` | Who opened a page on a day (one record per person and day), for the page's analytics; kept 90 days, not kept while view history is off | that person, and whoever may change the page (`writers:page`); people who may only read the page see none but their own |
 | `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote` and where they start in the block's text in `offset`; words across blocks also name the block they end in, `endBlock`, its words up to the end, `endQuote`, and where the editor placed them, `span`), answers in a thread (`thread`), whether a thread is resolved and by whom | whoever reads the page; added by whoever may comment on it |
+| `reactions` | Emoji people put on a comment, one per person, comment and emoji | whoever reads the page; added by whoever may comment on it |
 | `follows` | The pages a person follows, and the ones they stopped following (`on: false`) | that person only |
 | `changes` | One per page: who changed it since its followers were last told, when they are told next (`due`) and when they were last told (`toldAt`) | the app only |
 | `mentions` | The people a page mentions who were told about it, so each is told once per page | the app only |
@@ -659,6 +660,9 @@ OpenPages is no workflow tool and calls nothing outside itself.
 - Blocks with open threads carry a marker in the
   margin that opens them, and Show in the page scrolls to the block. A thread is answered, resolved and opened again in the panel; an
   answer opens a resolved thread again.
+- People who may comment react to a comment with an emoji, and take their
+  reaction off by choosing it again; the panel counts each emoji and names
+  who reacted (`reactions`). From keeps the threads someone wrote in.
 - `@` in the editor mentions a person as well as a page. People mentioned in
   a page's text are told once per page (`mentions`), when the text a person
   wrote is turned into the body, named after that person; a mention inside
@@ -706,7 +710,8 @@ Every action is a described contract, so the assistant can do what the screens d
 | `follow` | write | Follows a page the person may read (`on`), or stops following it. |
 | `updates` | read | Recent changes and comments on the pages the person follows and may still read. |
 | `editComment` | write | Changes a comment; its author only. |
-| `removeComment` | write | Removes a comment; its author or someone who may change the page. |
+| `removeComment` | write | Removes a comment with its reactions; its author or someone who may change the page. |
+| `reactToComment` | write | Puts the person's emoji on a comment, or takes it off when they reacted with it already; whoever may comment on the page. |
 | `createSpace` | write | A space, with what everyone may do in it. Admins only. |
 | `setSpaceAccess` | write | What everyone may do in a shared space: `none`, `view`, `comment`, `edit` or `full`. Admins only. |
 | `movePage` | write | Moves a page with everything inside it, at the end or `before` a page there; within the same place it only changes the order. Needs the right to change the page and the new place. |

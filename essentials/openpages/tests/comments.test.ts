@@ -80,6 +80,56 @@ describe('comments', () => {
   })
 })
 
+type Reacted = { comments: { id: string; reactions: { emoji: string; count: number; mine: boolean; people: string[] }[] }[] }
+
+describe('reactions on comments', () => {
+  it('[S160] lets everyone who may comment react with an emoji, counts who reacted, and takes a reaction off when given again', async () => {
+    const entered = await employee.action<Entered>('enter', {})
+    const page = await employee.action<Made>('createPage', { parent: entered.own, title: 'Stand Lighting Notes' })
+    await employee.action('sharePage', { id: page.id, commenters: [people.colleague.id], viewers: [people.manager.id] })
+    const said = (await employee.action<{ id: string }>('addComment', { page: page.id, text: 'Warm white, not cold.' })).id
+
+    expect(await colleague.action('reactToComment', { id: said, emoji: '👍' })).toMatchObject({ on: true })
+    await employee.action('reactToComment', { id: said, emoji: '👍' })
+    await employee.action('reactToComment', { id: said, emoji: '🎉' })
+    const seen = (await colleague.action<Reacted>('comments', { page: page.id })).comments.find((c) => c.id === said)
+    expect(seen?.reactions).toEqual([
+      { emoji: '👍', count: 2, mine: true, people: [people.employee.id, people.colleague.id] },
+      { emoji: '🎉', count: 1, mine: false, people: [people.employee.id] },
+    ])
+
+    expect(await colleague.action('reactToComment', { id: said, emoji: '👍' })).toMatchObject({ on: false })
+    const after = (await manager.action<Reacted>('comments', { page: page.id })).comments.find((c) => c.id === said)
+    expect(after?.reactions.map((r) => [r.emoji, r.count, r.mine])).toEqual([
+      ['👍', 1, false],
+      ['🎉', 1, false],
+    ])
+  })
+
+  it('[S161] refuses reactions from people who may only view, words that are no emoji, and reactions written past the actions; removing the comment takes its reactions along', async () => {
+    const entered = await employee.action<Entered>('enter', {})
+    const page = await employee.action<Made>('createPage', { parent: entered.own, title: 'Stand Carpet Notes' })
+    await employee.action('sharePage', { id: page.id, commenters: [people.colleague.id], viewers: [people.manager.id] })
+    const said = (await colleague.action<{ id: string }>('addComment', { page: page.id, text: 'Grey carpet, please.' })).id
+
+    await expect(manager.action('reactToComment', { id: said, emoji: '👍' })).rejects.toMatchObject({ status: 403 })
+    await expect(member.action('reactToComment', { id: said, emoji: '👍' })).rejects.toMatchObject({ status: 404 })
+    await expect(colleague.action('reactToComment', { id: said, emoji: 'yes' })).rejects.toMatchObject({ status: 409 })
+    await expect(colleague.action('reactToComment', { id: said, emoji: '123' })).rejects.toMatchObject({ status: 409 })
+    await expect(colleague.collection('reactions').insert({ page: page.id, comment: said, person: people.colleague.id, emoji: '👍' })).rejects.toMatchObject({ status: expect.any(Number) })
+
+    await colleague.action('reactToComment', { id: said, emoji: '❤️' })
+    await employee.action('reactToComment', { id: said, emoji: '🇳🇴' })
+    expect(await employee.collection('reactions').list({ where: { comment: said } })).toHaveLength(2)
+    await colleague.action('removeComment', { id: said })
+    expect(await employee.collection('reactions').list({ where: { comment: said } })).toHaveLength(0)
+
+    const kept = (await employee.action<{ id: string }>('addComment', { page: page.id, text: 'Blue then.' })).id
+    await employee.action('archivePage', { id: page.id })
+    await expect(colleague.action('reactToComment', { id: kept, emoji: '👍' })).rejects.toMatchObject({ status: 409 })
+  })
+})
+
 describe('bringing in a file', () => {
   it('[S83] makes a page from a file inside a place the person may change, with the file attached', async () => {
     const entered = await employee.action<Entered>('enter', {})
