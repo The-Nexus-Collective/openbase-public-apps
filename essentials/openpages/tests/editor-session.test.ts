@@ -280,6 +280,41 @@ describe('the editor in its canvas', () => {
       expect(shown.calls.saves).toEqual([])
     })
 
+    it('opens read only a room whose block holds a property this version does not know, set and then changed', async () => {
+      const { source } = await seeded()
+      const paragraph = ((source.getXmlFragment('blocks').get(0) as Y.XmlElement).get(1) as Y.XmlElement).get(0) as Y.XmlElement
+      paragraph.setAttribute('width', '3')
+      paragraph.setAttribute('width', '4')
+      const wire = lineFor()
+      const shown = await room(Y.encodeStateAsUpdate(source), wire)
+      await vi.waitFor(() => expect(shown.el.textContent).toContain('newer version'), { timeout: 5_000, interval: 5 })
+      expect(shown.el.textContent).toContain('Opens at five.')
+      await flush()
+      expect(wire.sent).toEqual([])
+    })
+
+    it('turns read only when a property this version does not know changes again', async () => {
+      const { source } = await seeded()
+      const paragraph = ((source.getXmlFragment('blocks').get(0) as Y.XmlElement).get(1) as Y.XmlElement).get(0) as Y.XmlElement
+      paragraph.setAttribute('textColor', 'red')
+      const wire = lineFor()
+      const shown = await room(Y.encodeStateAsUpdate(source), wire)
+      await vi.waitFor(() => expect(wire.sent.length).toBeGreaterThan(0), { timeout: 5_000, interval: 5 })
+      const known = Y.encodeStateVector(source)
+      paragraph.setAttribute('textColor', 'blue')
+      wire.deliver(frame(Y.encodeStateAsUpdate(source, known)))
+      expect(shown.el.querySelector('[contenteditable="true"]')).not.toBeNull()
+      const later = Y.encodeStateVector(source)
+      paragraph.setAttribute('width', '3')
+      const first = Y.encodeStateAsUpdate(source, later)
+      const again = Y.encodeStateVector(source)
+      paragraph.setAttribute('width', '4')
+      wire.deliver(frame(Y.encodeStateAsUpdate(source, again)))
+      expect(shown.el.querySelector('[contenteditable="true"]')).not.toBeNull()
+      wire.deliver(frame(first))
+      expect(shown.el.querySelector('[contenteditable="true"]')).toBeNull()
+    })
+
     it('shows the blocks a newer block holds, in its place', async () => {
       const { source } = await seeded()
       const group = source.getXmlFragment('blocks').get(0) as Y.XmlElement

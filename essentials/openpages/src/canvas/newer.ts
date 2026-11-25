@@ -6,7 +6,7 @@ import { schema } from './schema'
 const HASHED_MARK = /(.*)(--[a-zA-Z0-9+/=]{8})$/
 const LEGACY_ATTRS: Record<string, readonly string[]> = {}
 
-type Known = { nodes: Map<string, Set<string>>; marks: Map<string, Set<string>>; blocks: Map<string, Set<string>>; inline: Map<string, Set<string>>; styles: Set<string> }
+type Known = { nodes: Map<string, Set<string>>; marks: Map<string, Set<string>>; blocks: Map<string, Set<string>>; inline: Map<string, Set<string>>; styles: Set<string>; cells: Set<string> }
 let known: Known | null = null
 
 const allowed = (name: string, keys: Iterable<string>) => new Set([...keys, ...(LEGACY_ATTRS[name] ?? [])])
@@ -20,6 +20,7 @@ function names(): Known {
     blocks: new Map(Object.entries(schema.blockSchema).map(([name, config]) => [name, allowed(name, Object.keys(config.propSchema))])),
     inline: new Map(Object.entries(schema.inlineContentSchema).map(([name, config]) => [name, allowed(name, typeof config === 'object' ? Object.keys(config.propSchema) : [])])),
     styles: new Set(Object.keys(schema.styleSchema)),
+    cells: allowed('tableCell', ['tableCell', 'tableHeader'].flatMap((name) => Object.keys(pm.nodes[name]?.spec.attrs ?? {}))),
   }
   return known
 }
@@ -31,38 +32,62 @@ function elementOf(item: Y.Item | undefined): Y.XmlElement | null {
   return item?.content instanceof Y.ContentType && item.content.type instanceof Y.XmlElement ? item.content.type : null
 }
 
+function markNewer(key: string, value: unknown, marks: Known['marks']): boolean {
+  const attrs = marks.get(markName(key))
+  if (!attrs) return true
+  return value !== null && typeof value === 'object' && Object.keys(value).some((name) => !attrs.has(name))
+}
+
 export function newerInUpdate(update: Uint8Array, doc?: Y.Doc): boolean {
   const { nodes, marks } = names()
   const { structs, ds } = Y.decodeUpdate(update)
   const own = new Map<string, Y.Item>()
-  for (const struct of structs) if (struct instanceof Y.Item && struct.content instanceof Y.ContentType) own.set(idKey(struct.id), struct)
-  const parentName = (parent: Y.Item['parent']): string | null => {
-    if (!(parent instanceof Y.ID)) return null
-    const local = own.get(idKey(parent))
-    if (local) return elementOf(local)?.nodeName ?? null
+  for (const struct of structs) if (struct instanceof Y.Item) own.set(idKey(struct.id), struct)
+  const stored = (id: Y.ID): Y.Item | null => {
     try {
-      return doc ? (elementOf(Y.getItem(doc.store, parent))?.nodeName ?? null) : null
+      const found = doc ? Y.getItem(doc.store, id) : null
+      return found instanceof Y.Item ? found : null
     } catch {
       return null
     }
+  }
+  const elementName = (parent: Y.Item['parent']): string | null => {
+    if (parent instanceof Y.XmlElement) return parent.nodeName
+    if (!(parent instanceof Y.ID)) return null
+    return elementOf(own.get(idKey(parent)) ?? stored(parent) ?? undefined)?.nodeName ?? null
+  }
+  const attributeOf = (item: Y.Item, depth = 0): { element: string | null; key: string } | null => {
+    if (item.parentSub !== null) return { element: elementName(item.parent), key: item.parentSub }
+    if (item.parent !== null || depth > 64) return null
+    const next = item.origin ?? item.rightOrigin
+    if (!next) return null
+    const before = own.get(idKey(next)) ?? stored(next)
+    return before ? attributeOf(before, depth + 1) : null
   }
   return structs.some((struct) => {
     if (!(struct instanceof Y.Item) || Y.isDeleted(ds, struct.id)) return false
     const content = struct.content
     if (content instanceof Y.ContentType && content.type instanceof Y.XmlElement && !nodes.has(content.type.nodeName)) return true
-    if (content instanceof Y.ContentFormat) {
-      const attrs = marks.get(markName(content.key))
-      if (!attrs) return true
-      const value: unknown = content.value
-      return value !== null && typeof value === 'object' && Object.keys(value).some((key) => !attrs.has(key))
-    }
-    if (struct.parentSub === null) return false
-    const name = parentName(struct.parent)
-    return name !== null && !(nodes.get(name)?.has(struct.parentSub) ?? true)
+    if (content instanceof Y.ContentFormat) return markNewer(content.key, content.value, marks)
+    const attribute = attributeOf(struct)
+    return attribute !== null && attribute.element !== null && !(nodes.get(attribute.element)?.has(attribute.key) ?? true)
   })
 }
 
-export const newerInDoc = (doc: Y.Doc): boolean => newerInUpdate(Y.encodeStateAsUpdate(doc), doc)
+function nodeNewer(node: Y.XmlElement | Y.XmlText | Y.XmlHook, k: Known): boolean {
+  if (node instanceof Y.XmlText) {
+    return node.toDelta().some((op: { attributes?: Record<string, unknown> }) => Object.entries(op.attributes ?? {}).some(([key, value]) => markNewer(key, value, k.marks)))
+  }
+  if (!(node instanceof Y.XmlElement)) return false
+  const attrs = k.nodes.get(node.nodeName)
+  if (!attrs || Object.keys(node.getAttributes()).some((key) => !attrs.has(key))) return true
+  return node.toArray().some((child) => nodeNewer(child, k))
+}
+
+export function newerInDoc(doc: Y.Doc, fragment: string): boolean {
+  const k = names()
+  return doc.getXmlFragment(fragment).toArray().some((node) => nodeNewer(node, k))
+}
 
 const propsKnown = (props: Props, keys: Set<string> | undefined) => keys !== undefined && Object.keys(props).every((key) => keys.has(key))
 
@@ -75,8 +100,9 @@ function inlineKnown(items: Inline[], k: Known): boolean {
 function blockKnown(block: Block, k: Known): boolean {
   if (!propsKnown(block.props, k.blocks.get(block.type))) return false
   const content = block.content
-  const inline = Array.isArray(content) ? content : (content?.rows.flatMap((row) => row.cells.flatMap((cell) => cell.content)) ?? [])
-  return inlineKnown(inline, k)
+  if (Array.isArray(content) || !content) return inlineKnown(content ?? [], k)
+  const cells = content.rows.flatMap((row) => row.cells)
+  return cells.every((cell) => propsKnown(cell.props, k.cells) && inlineKnown(cell.content, k))
 }
 
 export function newerInBlocks(blocks: Block[]): boolean {

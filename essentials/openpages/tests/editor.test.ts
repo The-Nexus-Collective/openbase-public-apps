@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import * as Y from 'yjs'
 import { parseEnvelope, serializeEnvelope } from '../shared/blocks/envelope'
 import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
-import type { Block } from '../shared/blocks/types'
+import type { Block, TableContent } from '../shared/blocks/types'
 import { copyOf, textOf } from '../src/canvas/block-menu'
 import { knownBlocks, newerInBlocks, newerInDoc, newerInUpdate, readableDoc } from '../src/canvas/newer'
 import { insertColumns, liftNested, mayPlaceBeside, placeBeside } from '../src/canvas/columns'
@@ -94,14 +94,14 @@ describe('a page from a newer version', () => {
 
   it('finds a block type the editor does not know in the shared document and in an update to it', () => {
     const doc = page()
-    expect(newerInDoc(doc)).toBe(false)
+    expect(newerInDoc(doc, FRAGMENT)).toBe(false)
     const vector = Y.encodeStateVector(doc)
     const block = new Y.XmlElement('blockContainer')
     block.setAttribute('id', 'x1')
     block.insert(0, [new Y.XmlElement('futureBlock')])
     ;(doc.getXmlFragment(FRAGMENT).get(0) as Y.XmlElement).insert(0, [block])
     expect(newerInUpdate(Y.encodeStateAsUpdate(doc, vector))).toBe(true)
-    expect(newerInDoc(doc)).toBe(true)
+    expect(newerInDoc(doc, FRAGMENT)).toBe(true)
   })
 
   it('finds inline content and styles the editor does not know', () => {
@@ -113,9 +113,9 @@ describe('a page from a newer version', () => {
 
     const styled = page()
     const words = (container(styled).get(0) as Y.XmlElement).get(0) as Y.XmlText
-    expect(newerInDoc(styled)).toBe(false)
+    expect(newerInDoc(styled, FRAGMENT)).toBe(false)
     words.format(0, 2, { highlight: true })
-    expect(newerInDoc(styled)).toBe(true)
+    expect(newerInDoc(styled, FRAGMENT)).toBe(true)
   })
 
   it('lets through an unknown block that was added and removed again', () => {
@@ -152,7 +152,7 @@ describe('a page from a newer version', () => {
     expect(newerInBlocks(written)).toBe(false)
     const editor = BlockNoteEditor.create({ schema })
     const doc = blocksToYDoc(editor, written as never, FRAGMENT)
-    expect(newerInDoc(doc)).toBe(false)
+    expect(newerInDoc(doc, FRAGMENT)).toBe(false)
     expect(newerInBlocks(yDocToBlocks(editor, doc, FRAGMENT) as never)).toBe(false)
   })
 
@@ -166,7 +166,7 @@ describe('a page from a newer version', () => {
     paragraph.setAttribute('width', '320')
     const update = Y.encodeStateAsUpdate(doc, again)
     expect(newerInUpdate(update, doc)).toBe(true)
-    expect(newerInDoc(doc)).toBe(true)
+    expect(newerInDoc(doc, FRAGMENT)).toBe(true)
 
     const fresh = page()
     const before = Y.encodeStateVector(fresh)
@@ -183,13 +183,47 @@ describe('a page from a newer version', () => {
     expect(newerInBlocks([{ ...b!, content: [{ type: 'pageMention', props: { slug: 'depot', label: 'Depot', icon: 'x' } }] } as never])).toBe(true)
   })
 
+  it('finds a property this version does not know when it is changed after it was first set, on open, join and receive', () => {
+    const source = page()
+    const element = (doc: Y.Doc) => container(doc).get(0) as Y.XmlElement
+    element(source).setAttribute('width', '3')
+    const known = Y.encodeStateVector(source)
+    const receiver = new Y.Doc()
+    Y.applyUpdate(receiver, Y.encodeStateAsUpdate(source))
+    element(source).setAttribute('width', '4')
+    const change = Y.encodeStateAsUpdate(source, known)
+    expect(newerInUpdate(change, receiver)).toBe(true)
+    expect(newerInDoc(source, FRAGMENT)).toBe(true)
+    const joined = new Y.Doc()
+    Y.applyUpdate(joined, Y.encodeStateAsUpdate(source))
+    expect(element(joined).getAttribute('width')).toBe('4')
+    expect(newerInDoc(joined, FRAGMENT)).toBe(true)
+
+    const plain = page()
+    element(plain).setAttribute('textColor', 'red')
+    const before = Y.encodeStateVector(plain)
+    const listener = new Y.Doc()
+    Y.applyUpdate(listener, Y.encodeStateAsUpdate(plain))
+    element(plain).setAttribute('textColor', 'blue')
+    expect(newerInUpdate(Y.encodeStateAsUpdate(plain, before), listener)).toBe(false)
+    expect(newerInDoc(plain, FRAGMENT)).toBe(false)
+  })
+
+  it('finds a table cell property this version does not know in saved blocks', () => {
+    const [table] = fromMarkdown('| Line | Start |\n| --- | --- |\n| 4 | 05:10 |').blocks
+    expect(newerInBlocks([table!])).toBe(false)
+    const content = table!.content as TableContent
+    const odd = { ...content, rows: content.rows.map((row, i) => (i ? row : { cells: row.cells.map((cell) => ({ ...cell, props: { ...cell.props, rotation: 90 } })) })) }
+    expect(newerInBlocks([{ ...table!, content: odd }])).toBe(true)
+  })
+
   it('finds a style value with settings this version does not know', () => {
     const styled = page()
     const words = (container(styled).get(0) as Y.XmlElement).get(0) as Y.XmlText
     words.format(0, 2, { bold: true })
-    expect(newerInDoc(styled)).toBe(false)
+    expect(newerInDoc(styled, FRAGMENT)).toBe(false)
     words.format(0, 2, { italic: { tone: 'soft' } })
-    expect(newerInDoc(styled)).toBe(true)
+    expect(newerInDoc(styled, FRAGMENT)).toBe(true)
   })
 
   it('shows what a page from a newer version holds inside the blocks it cannot show', () => {
@@ -222,7 +256,7 @@ describe('a page from a newer version', () => {
     group.insert(1, [outer, layout])
     const shown = yDocToBlocks(BlockNoteEditor.create({ schema }), readableDoc(doc, FRAGMENT), FRAGMENT)
     expect(shown.map((b) => textOf(b.content))).toEqual(['Before', 'Kept inside', 'Kept inside', 'After'])
-    expect(newerInDoc(readableDoc(doc, FRAGMENT))).toBe(false)
+    expect(newerInDoc(readableDoc(doc, FRAGMENT), FRAGMENT)).toBe(false)
   })
 })
 

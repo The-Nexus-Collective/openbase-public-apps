@@ -29,7 +29,7 @@ import { digestOf, type Snapshot } from './autosave'
 import { pageFiles } from './files'
 import { PageHead, type Head, type HeadMessage } from './head'
 import { guardStore } from './guard'
-import { knownBlocks, newerInBlocks, newerInUpdate, readableDoc } from './newer'
+import { knownBlocks, newerInBlocks, newerInDoc, newerInUpdate, readableDoc } from './newer'
 import { RoomProvider } from './provider'
 import { bindSaving } from './saving'
 import { InlineContext, ReuseContext, rememberSynced, type InlineDatabase, type SyncedView, type TemplateChoice } from './blocks'
@@ -114,13 +114,14 @@ function open(document: CanvasDocument, refused: () => void): Session | null {
   const sources = doc.getMap<string[]>('sources')
   const collab = document.collaboration
   try {
-    if (collab?.initialUpdate && newerInUpdate(collab.initialUpdate)) {
-      const scratch = new Y.Doc()
-      Y.applyUpdate(scratch, collab.initialUpdate)
-      return shown(yDocToBlocks(BlockNoteEditor.create({ schema }), readableDoc(scratch, FRAGMENT), FRAGMENT) as unknown as Block[])
-    }
-    if (collab?.initialUpdate) Y.applyUpdate(doc, collab.initialUpdate)
-    else {
+    if (collab?.initialUpdate) {
+      Y.applyUpdate(doc, collab.initialUpdate)
+      if (newerInDoc(doc, FRAGMENT)) {
+        const view = shown(yDocToBlocks(BlockNoteEditor.create({ schema }), readableDoc(doc, FRAGMENT), FRAGMENT) as unknown as Block[])
+        doc.destroy()
+        return view
+      }
+    } else {
       const envelope = parseEnvelope(new TextDecoder().decode(document.bytes))
       if (!envelope) return null
       if (newerInBlocks(envelope.blocks)) return shown(knownBlocks(envelope.blocks))
