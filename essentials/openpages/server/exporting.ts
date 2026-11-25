@@ -1,3 +1,5 @@
+import { toMarkdown } from '../shared/blocks/markdown'
+import type { Block, Provenance } from '../shared/blocks/types'
 import { readEnvelope, markdownOf } from './content'
 import { databaseCsv } from './database'
 import { pageState, refused, type Ctx, type PageState } from './engine'
@@ -7,7 +9,8 @@ import { stripComments } from './wiki'
 const EXPORT_MAX = 200
 const NAME = /[\\/:*?"<>|\u0000-\u001f\u007f]+/g
 
-export type ExportedPage = { id: string; title: string; path: string; markdown: string }
+export type Layout = (string | { columns: { width: number; markdown: string }[] })[]
+export type ExportedPage = { id: string; title: string; path: string; markdown: string; layout?: Layout }
 export type ExportedFile = { path: string; file: string; name: string }
 export type Exported = { pages: ExportedPage[]; tables: { path: string; csv: string }[]; files: ExportedFile[] }
 
@@ -57,6 +60,25 @@ const relative = (from: string, to: string) => {
 
 type Placed = { page: PageState; path: string; folder: string }
 
+function layoutOf(blocks: Block[], provenance: Provenance): Layout {
+  const out: Layout = []
+  let run: Block[] = []
+  const flush = () => {
+    if (run.length) out.push(toMarkdown(run, provenance))
+    run = []
+  }
+  for (const b of blocks) {
+    if (b.type !== 'columnList') {
+      run.push(b)
+      continue
+    }
+    flush()
+    out.push({ columns: b.children.map((c) => ({ width: Number(c.props.width) > 0 ? Number(c.props.width) : 1, markdown: toMarkdown(c.children, provenance) })) })
+  }
+  flush()
+  return out
+}
+
 export async function exportTree(ctx: Ctx, root: PageState, children: boolean): Promise<Exported> {
   if (root.status !== 'active') throw refused('page_archived', 'A deleted page is not exported')
   const folders = new Map<string, Folder>()
@@ -91,20 +113,32 @@ export async function exportTree(ctx: Ctx, root: PageState, children: boolean): 
   const out: ExportedPage[] = []
   for (const { page, path, folder } of pages) {
     const envelope = await readEnvelope(ctx.files, page.content?.id)
-    let markdown = stripComments(envelope ? markdownOf({ ...envelope, blocks: await expandSynced(ctx, envelope.blocks, page.id) }) : page.body)
+    const blocks = envelope ? await expandSynced(ctx, envelope.blocks, page.id) : null
+    const markdown = stripComments(envelope && blocks ? markdownOf({ ...envelope, blocks }) : page.body)
+    const layout = envelope && blocks?.some((b) => b.type === 'columnList') ? layoutOf(blocks, envelope.provenance) : null
     const assets = await ctx.db.collection('assets').list({ where: { page: page.id }, limit: 500 })
+    const moved: [string, string][] = []
     for (const a of assets) {
       if (!markdown.includes(`file:${a.file.id}`)) continue
       const at = `${folder}/${folderOf(folder).file(a.file.name)}`
       files.push({ path: at, file: a.file.id, name: a.file.name })
-      markdown = markdown.replaceAll(`file:${a.file.id}`, relative(path, at))
+      moved.push([`file:${a.file.id}`, relative(path, at)])
     }
-    markdown = markdown.replace(/\[\[([a-z0-9-]{1,80})(?:\|([^\]]*))?\]\]/g, (all, slug: string, label?: string) => {
-      const to = bySlug.get(slug)
-      return to ? `[${label || slug}](${relative(path, to)})` : label || all
-    })
+    const rewrite = (text: string) =>
+      moved
+        .reduce((all, [from, to]) => all.replaceAll(from, to), stripComments(text))
+        .replace(/\[\[([a-z0-9-]{1,80})(?:\|([^\]]*))?\]\]/g, (all, slug: string, label?: string) => {
+          const to = bySlug.get(slug)
+          return to ? `[${label || slug}](${relative(path, to)})` : label || all
+        })
     if (page.kind === 'database') tables.push({ path: `${path.slice(0, -3)}.csv`, csv: await databaseCsv(ctx, page.id) })
-    out.push({ id: page.id, title: page.title, path, markdown: `# ${page.title}\n\n${markdown}`.trimEnd() + '\n' })
+    out.push({
+      id: page.id,
+      title: page.title,
+      path,
+      markdown: `# ${page.title}\n\n${rewrite(markdown)}`.trimEnd() + '\n',
+      ...(layout ? { layout: [`# ${page.title}`, ...layout.map((part) => (typeof part === 'string' ? rewrite(part) : { columns: part.columns.map((c) => ({ ...c, markdown: rewrite(c.markdown) })) }))] } : {}),
+    })
   }
   return { pages: out, tables, files }
 }

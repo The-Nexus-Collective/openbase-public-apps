@@ -1,15 +1,28 @@
 import 'katex/dist/katex.min.css'
 import { createExtension, type BlockNoteEditor } from '@blocknote/core'
-import { SourceBlockWithPreview, SourceInlineContentWithPreview, useSourceBlockPreviewPopup, useSourceInlineContentPreviewPopup } from '@blocknote/react'
+import { SourceBlockWithPreviewExtension } from '@blocknote/core/extensions'
+import { SourceBlockWithPreview, SourceInlineContentWithPreview } from '@blocknote/react'
 import katex from 'katex'
-import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { TextSelection } from 'prosemirror-state'
+import { useMemo, useRef, type ReactNode } from 'react'
+import type { PageEditor } from './schema'
 import { useWords } from './words'
 
 const TYPED = /\$\$([^$\n￼]{1,2000})\$$/
-let opening = false
 
-export const openNextEquation = () => {
-  opening = true
+export function openEquation(editor: PageEditor, id: string) {
+  editor.getExtension(SourceBlockWithPreviewExtension)?.store.setState((state) => ({ ...state, popupOpen: id }))
+  editor.setTextCursorPosition(id, 'end')
+  editor.focus()
+}
+
+export function openInlineEquation(editor: PageEditor) {
+  const view = editor.prosemirrorView
+  if (!view) return
+  const { $from } = view.state.selection
+  if ($from.nodeBefore?.type.name !== 'inlineEquation') return
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, $from.pos - 1)))
+  editor.focus()
 }
 
 function rendered(tex: string, display: boolean): { html: string } | { error: string } {
@@ -31,14 +44,6 @@ function usePreview(source: string, display: boolean): { preview?: ReactNode; er
   }
 }
 
-function useOpening(source: string, editable: boolean, open: () => void) {
-  useEffect(() => {
-    if (!opening) return
-    opening = false
-    if (editable && !source) open()
-  }, [])
-}
-
 type BlockProps = { block: { id: string; content?: unknown }; editor: BlockNoteEditor<any, any, any>; contentRef: (node: HTMLElement | null) => void }
 
 const plainText = (content: unknown) => (Array.isArray(content) ? content.map((n: { text?: string }) => n.text ?? '').join('') : typeof content === 'string' ? content : '')
@@ -46,8 +51,6 @@ const plainText = (content: unknown) => (Array.isArray(content) ? content.map((n
 export function EquationBlock({ block, editor, contentRef }: BlockProps) {
   const words = useWords()
   const source = plainText(block.content)
-  const popup = useSourceBlockPreviewPopup({ editor, block })
-  useOpening(source, editor.isEditable, popup.open)
   const { preview, error } = usePreview(source, true)
   return (
     <SourceBlockWithPreview
@@ -69,8 +72,6 @@ type InlineProps = { inlineContent: { content?: unknown }; editor: BlockNoteEdit
 export function InlineEquation({ inlineContent, editor, contentRef, node, getPos }: InlineProps) {
   const words = useWords()
   const source = plainText(inlineContent.content)
-  const popup = useSourceInlineContentPreviewPopup({ editor, node, getPos })
-  useOpening(source, editor.isEditable, popup.open)
   const { preview, error } = usePreview(source, false)
   return (
     <SourceInlineContentWithPreview

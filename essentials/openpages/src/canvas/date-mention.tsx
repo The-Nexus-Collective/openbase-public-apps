@@ -71,6 +71,12 @@ export function dateItems(insert: (props: DateProps) => void, open: (id: string)
   ]
 }
 
+type MentionItem = { title: string; subtext?: string; group: string }
+
+export function mentionItems<P extends MentionItem, Q extends MentionItem, D extends MentionItem>(query: string, pages: P[], people: Q[], dates: D[]): (P | Q | D)[] {
+  return query.trim() && dates.some((d) => d.subtext) ? [...dates, ...pages, ...people] : [...pages, ...people, ...dates]
+}
+
 function DateEditor({ props, anchor, change, close }: { props: DateProps; anchor: HTMLElement; change: (next: Partial<DateProps>) => void; close: () => void }) {
   const words = useWords()
   const { reminders, setReminder } = useContext(DatesContext)

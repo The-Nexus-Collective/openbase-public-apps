@@ -76,7 +76,10 @@ platform allows whoever may change the page.
   the shell's canvas). The shell holds the session: it loads `pages.content`
   with the person's rights, keeps every save as a version and runs the room
   for editing together. Someone who may only view the page gets the same
-  editor read only.
+  editor read only. A deleted page, and a page read through a share link
+  without the app, show their content file in a read-only editor (the
+  canvas `reader`), so equations, columns and embeds look as they do while
+  editing. On a phone a page reads as text.
 - A page that has no content yet gets one from `openPage` before the editor
   opens; the text stays as it is.
 - Editing together runs over the shell's room. `provider.ts` carries Yjs
@@ -458,7 +461,10 @@ OpenPages is no workflow tool and calls nothing outside itself.
   otherwise. Pictures and files sit in the folder of their page under names
   that never clash with a page, a folder or another file, and names made only
   of dots become "Untitled". Links between exported pages point at each
-  other. HTML escapes any HTML the text holds; a CSV cell that starts with
+  other. HTML writes equations as MathML, so the file needs no fonts or
+  styles, columns side by side (one under the other on a narrow screen), and
+  an embed as a sandboxed frame of its provider with the link below; Markdown
+  keeps `$$…$$` and the link. HTML escapes any HTML the text holds; a CSV cell that starts with
   `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading
   `'` so spreadsheets do not run it. There is no PDF: BlockNote's PDF
   exporter is GPL-3.0 or commercial and the platform renders none, so export

@@ -37,9 +37,10 @@ import { markQuotes, selectionAnchor, type TextAnchor } from './anchors'
 import { blockSideMenu } from './block-menu'
 import { columnDrop, columnsOnTop, insertColumns, MOST_COLUMNS } from './columns'
 import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
-import { openNextEquation } from './equations'
+import { openEquation, openInlineEquation } from './equations'
+import { focusEmbed } from './embed'
 import { embedOf } from '../../shared/blocks/embeds'
-import { dateItems, DatesContext, useToday, type ReminderAsk } from './date-mention'
+import { dateItems, DatesContext, mentionItems, useToday, type ReminderAsk } from './date-mention'
 import { WordsContext, wordsFor, type Words } from './words'
 
 export type EditorProps = {
@@ -415,8 +416,9 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
             <SuggestionMenuController
               triggerCharacter="@"
               getItems={async (query) =>
-                [
-                  ...filterSuggestionItems(
+                mentionItems(
+                  query,
+                  filterSuggestionItems(
                     (host.current.props?.pages ?? []).map((page) => ({
                       title: page.title,
                       group: words.pages,
@@ -424,7 +426,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                     })),
                     query,
                   ).slice(0, 12),
-                  ...filterSuggestionItems(
+                  filterSuggestionItems(
                     (host.current.props?.people ?? []).map((person) => ({
                       title: person.name,
                       group: words.people,
@@ -432,8 +434,8 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                     })),
                     query,
                   ).slice(0, 8),
-                  ...dateItems((date) => editor.insertInlineContent([{ type: 'dateMention', props: date }, ' ']), setOpening, words, query, today, context.locale),
-                ]
+                  dateItems((date) => editor.insertInlineContent([{ type: 'dateMention', props: date }, ' ']), setOpening, words, query, today, context.locale),
+                )
               }
             />
           </BlockNoteView>
@@ -682,7 +684,7 @@ function CopySyncedButton({ label, done, page }: { label: string; done: string; 
   )
 }
 
-function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
+export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
   const { createDatabase } = hooks
   const group = editor.dictionary.slash_menu.emoji.group
   const own = [
@@ -743,10 +745,7 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
       aliases: ['equation', 'math', 'tex', 'latex', 'formula'],
       group,
       icon: <span aria-hidden>∑</span>,
-      onItemClick: () => {
-        openNextEquation()
-        insertOrUpdateBlockForSlashMenu(editor, { type: 'equation' })
-      },
+      onItemClick: () => openEquation(editor, insertOrUpdateBlockForSlashMenu(editor, { type: 'equation' }).id),
     },
     {
       title: words.inlineEquation,
@@ -755,8 +754,8 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
       group,
       icon: <span aria-hidden>√x</span>,
       onItemClick: () => {
-        openNextEquation()
         editor.insertInlineContent([{ type: 'inlineEquation', content: '' }])
+        openInlineEquation(editor)
       },
     },
     {
@@ -765,7 +764,7 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
       aliases: ['embed', 'iframe', 'video', 'youtube', 'vimeo', 'loom', 'figma', 'maps', 'spotify', 'miro', 'codepen'],
       group,
       icon: <span aria-hidden>▣</span>,
-      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'embed' }),
+      onItemClick: () => focusEmbed(insertOrUpdateBlockForSlashMenu(editor, { type: 'embed' }).id),
     },
     {
       title: words.database,
@@ -811,7 +810,10 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
       onItemClick: () => hooks.fromTemplate(t.id),
     })),
   ]
-  return [...getDefaultReactSlashMenuItems(editor).filter((item) => !HIDDEN_ITEMS.has((item as { key?: string }).key ?? '')), ...own]
+  const defaults = getDefaultReactSlashMenuItems(editor)
+    .filter((item) => !HIDDEN_ITEMS.has((item as { key?: string }).key ?? ''))
+    .map((item) => ((item as { key?: string }).key === 'file' ? { ...item, aliases: item.aliases?.filter((alias) => alias !== 'embed') } : item))
+  return [...defaults, ...own]
 }
 
 function PageEditor(props: Props & { document: CanvasDocument }) {

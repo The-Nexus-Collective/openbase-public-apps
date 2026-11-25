@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react'
-import type { RecordOf } from '@openbase/app-sdk'
+import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import { useClient } from '@openbase/app-sdk/react'
-import { Breadcrumbs, EmptyState, List, ListItem, Page, RichText, Section, Text, useNavigate } from '@openbase/app-sdk/ui'
+import { Breadcrumbs, Canvas, EmptyState, List, ListItem, Page, RichText, Section, Text, useNavigate } from '@openbase/app-sdk/ui'
 import app, { type cells, type pages } from '../../openbase.app'
+import type { ReaderMessage, ReaderProps } from '../canvas/reader'
 import { useStrings } from '../i18n'
 import { readableMarkdown } from '../shared'
 
 type PageRecord = RecordOf<typeof pages>
-type Read = { page: PageRecord; path: PageRecord[]; children: PageRecord[]; rows: RecordOf<typeof cells>[] } | 'missing'
+type Read = { page: PageRecord; path: PageRecord[]; children: PageRecord[]; rows: RecordOf<typeof cells>[]; files: FileRef[] } | 'missing'
 
 const CHILDREN_SHOWN = 200
+const ASSETS_SHOWN = 500
 
 export function PageReader({ id }: { id: string }) {
   const t = useStrings()
@@ -26,9 +28,15 @@ export function PageReader({ id }: { id: string }) {
       col.path(id).catch(() => []),
       col.list({ where: { parent: id, status: 'active', kind: { in: ['page', 'space', 'database', null] } }, orderBy: { field: 'position', direction: 'asc' }, limit: CHILDREN_SHOWN }).catch(() => []),
     ])
-      .then(async ([page, path, children]) => [page, path, children, page?.kind === 'database' ? await client.collection('cells').list({ where: { database: id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: CHILDREN_SHOWN }).catch(() => []) : []] as const)
+      .then(async ([page, path, children]) => [
+        page,
+        path,
+        children,
+        page?.kind === 'database' ? await client.collection('cells').list({ where: { database: id, status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: CHILDREN_SHOWN }).catch(() => []) : [],
+        page?.content ? (await client.collection('assets').list({ where: { page: id }, limit: ASSETS_SHOWN }).catch(() => [])).map((a) => a.file) : [],
+      ] as const)
       .then(
-      ([page, path, children, rows]) => live && setRead(page && page.status === 'active' ? { page, path, children, rows } : 'missing'),
+      ([page, path, children, rows, files]) => live && setRead(page && page.status === 'active' ? { page, path, children, rows, files } : 'missing'),
       () => live && setRead('missing'),
     )
     return () => {
@@ -44,9 +52,10 @@ export function PageReader({ id }: { id: string }) {
       </Page>
     )
   }
-  const { page, path, children, rows } = read
+  const { page, path, children, rows, files } = read
+  const content = page.kind !== 'database' && page.kind !== 'space' ? page.content ?? null : null
   return (
-    <Page title={page.title} icon={page.kind === 'space' ? 'folder' : page.kind === 'database' ? 'sheet' : 'document'}>
+    <Page width={content ? 'full' : undefined} title={page.title} icon={page.kind === 'space' ? 'folder' : page.kind === 'database' ? 'sheet' : 'document'}>
       {path.length ? (
         <Breadcrumbs items={[...path.map((p) => ({ id: p.id, label: p.title })), { id: page.id, label: page.title }]} onSelect={(to) => navigate(`/pages/${to}`)} />
       ) : null}
@@ -55,7 +64,16 @@ export function PageReader({ id }: { id: string }) {
           <Text tone="muted">{page.summary}</Text>
         </Section>
       ) : null}
-      {page.body ? (
+      {content ? (
+        <Canvas<ReaderProps, ReaderMessage>
+          entry="reader"
+          fill
+          bare
+          label={page.title}
+          props={{ content, fullWidth: page.fullWidth ?? false, smallText: page.smallText ?? false, font: page.font ?? 'default' }}
+          files={[content, ...files]}
+        />
+      ) : page.body ? (
         <Section>
           <RichText value={readableMarkdown(page.body)} />
         </Section>

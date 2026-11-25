@@ -1,10 +1,17 @@
-import { useLayoutEffect, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { EMBED_PROVIDERS, embedOf } from '../../shared/blocks/embeds'
 import { useWords } from './words'
 
 const WEB = /^https?:\/\/[^\s]+$/i
 const LOWEST = 120
 const HIGHEST = 1_600
+let focusing: string | null = null
+
+export function focusEmbed(id: string) {
+  const field = [...document.querySelectorAll<HTMLElement>('[data-id]')].find((node) => node.dataset.id === id)?.querySelector<HTMLInputElement>('.bookmark-input')
+  if (field) field.focus()
+  else focusing = id
+}
 
 type EmbedEditor = {
   isEditable: boolean
@@ -28,7 +35,10 @@ export function EmbedBlock({ block, editor }: Props) {
   const [wrong, setWrong] = useState(false)
   const [blocked, setBlocked] = useState(false)
   const [drag, setDrag] = useState<{ from: number; at: number; height: number } | null>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const submit = useRef(() => {})
   const url = block.props.url
+  const asking = !url && editor.isEditable
   const embed = url ? embedOf(url) : null
   useLayoutEffect(() => {
     if (!embed) return
@@ -39,22 +49,38 @@ export function EmbedBlock({ block, editor }: Props) {
     document.addEventListener('securitypolicyviolation', seen)
     return () => document.removeEventListener('securitypolicyviolation', seen)
   }, [embed?.src])
+  useEffect(() => {
+    const input = field.current
+    const view = input?.ownerDocument.defaultView
+    if (!input || !view) return
+    if (focusing === block.id) {
+      focusing = null
+      input.focus()
+    }
+    const guard = (event: KeyboardEvent) => {
+      if (event.target !== input) return
+      event.stopPropagation()
+      if (event.key !== 'Enter' || event.isComposing) return
+      event.preventDefault()
+      submit.current()
+    }
+    view.addEventListener('keydown', guard, true)
+    return () => view.removeEventListener('keydown', guard, true)
+  }, [asking, block.id])
+  submit.current = () => {
+    const value = draft.trim()
+    if (embedOf(value)) editor.updateBlock(block, { props: { url: value } })
+    else if (WEB.test(value)) editor.replaceBlocks([block], [{ type: 'bookmark', props: { url: value, title: hostOf(value) } }])
+    else setWrong(true)
+  }
   if (!url) {
     if (!editor.isEditable) return <div className="bookmark bookmark-empty" contentEditable={false} />
-    const keep = (event: KeyboardEvent<HTMLInputElement>) => {
-      if (event.key !== 'Enter') return
-      event.preventDefault()
-      const value = draft.trim()
-      if (embedOf(value)) editor.updateBlock(block, { props: { url: value } })
-      else if (WEB.test(value)) editor.replaceBlocks([block], [{ type: 'bookmark', props: { url: value, title: hostOf(value) } }])
-      else setWrong(true)
-    }
     return (
       <div className="bookmark bookmark-empty" contentEditable={false}>
-        <input className="bookmark-input" type="url" value={draft} placeholder={words.embedPaste} aria-label={words.embed} onChange={(e) => {
+        <input ref={field} className="bookmark-input" type="url" value={draft} placeholder={words.embedPaste} aria-label={words.embed} onChange={(e) => {
             setDraft(e.target.value)
             setWrong(false)
-          }} onKeyDown={keep} />
+          }} />
         <span className="bookmark-url">{wrong ? words.embedWrong : EMBED_PROVIDERS.join(', ')}</span>
       </div>
     )
@@ -94,7 +120,7 @@ export function EmbedBlock({ block, editor }: Props) {
         allow="fullscreen; encrypted-media; picture-in-picture; clipboard-write"
         allowFullScreen
         referrerPolicy="strict-origin-when-cross-origin"
-        sandbox="allow-scripts allow-same-origin allow-popups allow-presentation allow-forms"
+        sandbox="allow-scripts allow-popups allow-presentation"
       />
       <div className="embed-foot">
         <span>{embed.provider}</span>

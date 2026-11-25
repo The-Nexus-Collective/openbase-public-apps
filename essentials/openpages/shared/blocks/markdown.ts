@@ -41,8 +41,8 @@ const CLOSED_LINK = /\]\([^\s()<>\\]{0,1000}\)(?=[^ \t\n\x00-\x1f]{0,40}(?:[ \t\
 const LOCAL_PART = new Set([...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.!#$%&\'*+/=?^_`{|}~-'].map((c) => c.charCodeAt(0)))
 const EMAIL = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/
 const ADDRESS = /^[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>|]*$/
-const BLOCK_MATH = /^\$\$[ \t]*\n([\s\S]*?)\n\$\$[ \t]*(?:\n+|$)|^\$\$([^$\n]+?)\$\$[ \t]*(?:\n+|$)/
-const INLINE_MATH = /^\$\$([^$\n]+?)\$\$|^\$(?![\s$])((?:\\[^\n]|[^$\\\n])+?)(?<!\s)\$(?!\d)/
+export const BLOCK_MATH = /^\$\$[ \t]*\n([\s\S]*?)\n\$\$[ \t]*(?:\n+|$)|^\$\$([^$\n]+?)\$\$[ \t]*(?:\n+|$)/
+export const INLINE_MATH = /^\$\$([^$\n]+?)\$\$|^\$(?![\s$])((?:\\[^\n]|[^$\\\n])+?)(?<!\s)\$(?!\d)/
 const MATH_IN_TEXT = /\$\$[^$\n]+?\$\$|\$(?![\s$])(?:\\[^\n]|[^$\\\n])+?(?<!\s)\$(?!\d)/g
 const MATH = {
   block: [

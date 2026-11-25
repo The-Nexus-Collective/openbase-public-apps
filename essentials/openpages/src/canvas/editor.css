@@ -710,6 +710,18 @@
   .column-resize {
     display: none;
   }
+}
+
+.bn-editor[contenteditable="true"] .column-body > [data-node-view-content-react] > .bn-block-outer:first-child:not(:has(~ .bn-block-outer)) > .bn-block:not(:has(> .bn-block-group)) > .bn-block-content[data-content-type="paragraph"]:has(> .bn-inline-content > .ProseMirror-trailingBreak:only-child) {
+  min-height: 72px;
+  border-radius: 4px;
+  background: var(--ob-muted, rgba(0, 0, 0, 0.04));
+}
+
+.bn-editor:not(:focus) .bn-preview-with-source-popup.ProseMirror-selectednode::after {
+  content: none;
+}
+
 .equation-preview {
   cursor: pointer;
 }

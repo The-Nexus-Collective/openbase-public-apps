@@ -1,0 +1,75 @@
+import '@blocknote/core/fonts/inter.css'
+import '@blocknote/mantine/style.css'
+import './editor.css'
+import { de, en, no, pl } from '@blocknote/core/locales'
+import { BlockNoteView } from '@blocknote/mantine'
+import { useCreateBlockNote } from '@blocknote/react'
+import type { FileRef } from '@openbase/app-sdk'
+import type { CanvasComponentProps } from '@openbase/app-sdk/canvas'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
+import { parseEnvelope } from '../../shared/blocks/envelope'
+import type { Block } from '../../shared/blocks/types'
+import { pageFiles } from './files'
+import { knownBlocks } from './newer'
+import { schema } from './schema'
+import { WordsContext, wordsFor } from './words'
+
+export type ReaderProps = { content: FileRef; fullWidth?: boolean; smallText?: boolean; font?: 'default' | 'serif' | 'mono' }
+export type ReaderMessage = { type: 'open'; slug: string }
+
+type Props = CanvasComponentProps<ReaderProps, ReaderMessage>
+
+const DICTIONARIES = { de, en, nb: no, no, pl }
+const dictionaryOf = (locale: string) => Object.entries(DICTIONARIES).find(([key]) => key === locale.slice(0, 2).toLowerCase())?.[1] ?? en
+
+export function Reader(props: Props) {
+  const { readFile } = props
+  const content = props.props?.content
+  const [blocks, setBlocks] = useState<{ file: string; blocks: Block[] } | null>(null)
+  useEffect(() => {
+    if (!content) return
+    let live = true
+    readFile(content)
+      .then((blob) => blob.text())
+      .then(
+        (text) => live && setBlocks({ file: content.id, blocks: knownBlocks(parseEnvelope(text)?.blocks ?? []) }),
+        () => live && setBlocks({ file: content.id, blocks: [] }),
+      )
+    return () => {
+      live = false
+    }
+  }, [content?.id])
+  return blocks && blocks.file === content?.id ? <ReadOnly key={blocks.file} {...props} blocks={blocks.blocks} /> : null
+}
+
+function ReadOnly({ props, emit, context, files, readFile, blocks }: Props & { blocks: Block[] }) {
+  const host = useRef({ files, readFile })
+  host.current = { files, readFile }
+  const [held] = useState(() =>
+    pageFiles({
+      files: () => host.current.files,
+      readFile: (file) => host.current.readFile(file),
+      saveFile: () => Promise.reject(new Error('read only')),
+      stored: () => {},
+      missing: () => {},
+    }),
+  )
+  useEffect(() => () => held.release(), [held])
+  const editor = useCreateBlockNote({
+    schema,
+    dictionary: dictionaryOf(context.locale),
+    initialContent: blocks.length ? (blocks as never) : undefined,
+    resolveFileUrl: (url: string) => held.resolve(url),
+  })
+  const follow = (event: MouseEvent<HTMLDivElement>) => {
+    const slug = (event.target as HTMLElement).closest<HTMLElement>('[data-page]')?.dataset.page
+    if (slug) emit({ type: 'open', slug })
+  }
+  return (
+    <WordsContext.Provider value={wordsFor(context.locale)}>
+      <div className={`page${props?.fullWidth ? ' full-width' : ''}${props?.smallText ? ' small-text' : ''}${props?.font && props.font !== 'default' ? ` font-${props.font}` : ''}`} onClick={follow}>
+        <BlockNoteView editor={editor} editable={false} theme={context.theme} emojiPicker={false} slashMenu={false} formattingToolbar={false} sideMenu={false} />
+      </div>
+    </WordsContext.Provider>
+  )
+}

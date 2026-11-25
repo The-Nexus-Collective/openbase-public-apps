@@ -40,6 +40,7 @@ import {
 import app from '../../openbase.app'
 import type { CommentsResult, PageViewResult, RevisionResult, TreeResult } from '../../server/index'
 import type { EditorMessage, EditorProps } from '../canvas/editor'
+import type { ReaderMessage, ReaderProps } from '../canvas/reader'
 import type { InlineDatabase, SyncedView, TemplateChoice } from '../canvas/blocks'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { addInside, madeNow, onMoveRequest } from '../navigation'
@@ -297,6 +298,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   if (reads) pinned.current = null
   else if (content && (pinned.current?.page !== page.id || pinned.current.fresh !== fresh)) pinned.current = { page: page.id, file: content, fresh }
   const editing = !reads && pinned.current?.page === page.id ? pinned.current.file : null
+  const reading = !editing && !active && !phone && page.kind !== 'space' && page.kind !== 'database' ? page.content ?? null : null
   const title = own ? t.privateSpace : page.title
 
   const reopen = async () => {
@@ -769,7 +771,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   return (
     <Page
-      width={editing || page.kind === 'database' ? 'full' : undefined}
+      width={editing || reading || page.kind === 'database' ? 'full' : undefined}
       title={title}
       icon={space ? (data.sharing.private ? 'lock' : 'folder') : page.kind === 'database' ? 'sheet' : 'document'}
       breadcrumbs={phone ? undefined : headerTrail(data.path)}
@@ -804,6 +806,16 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         />
       ) : space ? (
         <Section>{children ?? <EmptyState icon="document" title={t.noInside} />}</Section>
+      ) : reading ? (
+        <Canvas<ReaderProps, ReaderMessage>
+          entry="reader"
+          fill
+          bare
+          label={page.title}
+          props={{ content: reading, fullWidth: page.fullWidth ?? false, smallText: page.smallText ?? false, font: page.font ?? 'default' }}
+          files={[reading, ...editorFiles]}
+          onMessage={onEditor}
+        />
       ) : (
         <Section>
           {look?.icon ? <Text>{look.icon}</Text> : null}

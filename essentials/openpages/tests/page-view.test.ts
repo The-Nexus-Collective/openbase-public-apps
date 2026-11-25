@@ -107,9 +107,9 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     Canvas: (props: any) => {
       h.canvas.push(props)
       React.useEffect(() => {
-        props.onOpened?.({ file: props.document.file, app: { slug: 'openpages', name: 'OpenPages' }, writable: h.writable })
-      }, [props.document.file.id])
-      return e('div', { 'data-canvas': props.document.file.id })
+        if (props.document) props.onOpened?.({ file: props.document.file, app: { slug: 'openpages', name: 'OpenPages' }, writable: h.writable })
+      }, [props.document?.file.id])
+      return props.document ? e('div', { 'data-canvas': props.document.file.id }) : e('div', { 'data-reader': props.props.content.id, 'data-files': props.files.map((f: any) => f.id).join() })
     },
     Dialog: ({ open, children, actions }: any) => (open ? e('div', { 'data-el': 'dialog' }, children, actions) : null),
     Disclosure: box('disclosure'),
@@ -283,6 +283,7 @@ describe('the page screen with the editor', () => {
     await press(el, '[data-menu="delete"]')
     await confirmLast(el)
     await showing(el, null)
+    expect(el.querySelector('[data-reader]')?.getAttribute('data-reader')).toBe('a5-autosaved')
     await pressText(el, 'Restore')
     await showing(el, 'a5-autosaved')
     unmount()
