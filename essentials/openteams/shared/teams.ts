@@ -17,6 +17,8 @@ export type ChannelRow = {
   muted: boolean
   starred: boolean
   notify: Notify
+  /** Who is in the conversation's huddle now; empty when nobody is. */
+  huddle: string[]
 }
 
 export type Sidebar = { channels: ChannelRow[]; direct: ChannelRow[]; starred: ChannelRow[]; unread: number; mentions: number }

@@ -23,6 +23,8 @@ pub struct ChannelRow {
     pub muted: bool,
     pub starred: bool,
     pub notify: String,
+    /// Who of the workspace is in the conversation's huddle now.
+    pub huddle: Vec<String>,
 }
 
 impl ChannelRow {

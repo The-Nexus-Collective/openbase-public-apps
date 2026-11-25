@@ -19,9 +19,19 @@ A click on someone's picture, name or mention in a conversation opens their prof
 at the right: their picture, their role in the workspace, how they are reachable, the status
 they wrote, and *Message*, which opens the direct conversation with them.
 
+## Huddles
+
+Every conversation has a huddle: the meeting room of its `channels` record (`services:
+['meetings']`), so whoever may read the conversation joins it and whoever may write it
+moderates. The headphones in the header open `/h/:id`, which joins at once with the microphone on
+and the camera off; going elsewhere keeps the call in the shell's corner window. The meeting
+triggers (`huddleStarted`, `huddleJoined`, `huddleLeft`, `huddleEnded`) write who of the workspace
+is in it into `channels.huddle`, read from the room itself, so the header shows their faces and
+*Join*, and the sidebar a marker. Nothing of the call is kept.
+
 ## Meetings
 
-OpenTeams keeps no meetings of its own. *Start meeting* in a conversation asks the
+Planned meetings are not OpenTeams' own. *Start meeting* in a conversation asks the
 workspace's holder of `meeting@1` (normally OpenMeet, `../meet`) for a meeting and posts it into
 the conversation with its join link; *Schedule meeting* does the same for a later time. Without
 a meeting app the person is told to install OpenMeet.
@@ -30,7 +40,7 @@ a meeting app the person is told to install OpenMeet.
 
 | Collection | What |
 |---|---|
-| `channels` | Channels and direct messages. Public channels are read by everyone (`members:public`), the rest by their members (`rel:memberships.person`). A direct message is found again by its sorted people (`dmKey`, unique). A `mandatory` channel has everyone in the workspace as a member: only workspace admins set it (`setMandatory`, which makes it public and adds everyone), people who come later are added by `joinMandatory` when the web app or the desktop program starts, and nobody leaves, is removed or archives it while it is set. |
+| `channels` | Channels and direct messages. Public channels are read by everyone (`members:public`), the rest by their members (`rel:memberships.person`). A direct message is found again by its sorted people (`dmKey`, unique). A `mandatory` channel has everyone in the workspace as a member: only workspace admins set it (`setMandatory`, which makes it public and adds everyone), people who come later are added by `joinMandatory` when the web app or the desktop program starts, and nobody leaves, is removed or archives it while it is set. `huddle` holds who is in its huddle now. |
 | `memberships` | Who is in a channel and who manages it (`admin`). |
 | `messages` | Messages, lines about the channel (`system`, with what happened in `event`) and meetings (`meeting`). Replies point at their thread's first message (`parent`); that message keeps the reply count and who replied. Reactions are kept on the message, reaction → people; a reaction is an emoji or up to 24 characters. A reply also sent to the conversation (`alsoInChannel`) gets a top-level copy (`echo` → the reply, `echoRoot` → its thread) that changes and goes with it. `hasLink` and `inThread` serve the search filters; `links` keeps the previews by web address, `bot` the name of the integration that posted, `from` the Slack name of an imported author without an account here. |
 | `attachments` | The files of a message (`message`) or of a draft (`draft`); the composer uploads into `attachments.file`. `setDraftFiles` keeps the files of the person's draft, so they survive a reload and follow to other devices; `channel` and `thread` return them as `draftFiles`, and `post` moves those rows to the message instead of copying them. Access is inherited from whichever of the two is set; a draft holding files is not deleted directly (`onDelete: restrict`). |

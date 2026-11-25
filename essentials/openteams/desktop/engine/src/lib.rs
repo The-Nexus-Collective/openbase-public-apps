@@ -551,6 +551,12 @@ impl Engine {
         self.send(Command::Meet(Meet::Open { workspace, reference: meeting, link, title }));
     }
 
+    /// Starts or joins the huddle of a conversation of the workspace in front, at once with the
+    /// microphone on and the camera off; the meeting views follow it like any meeting.
+    pub fn open_huddle(&self, channel: String) {
+        self.send(Command::Meet(Meet::Huddle(channel)));
+    }
+
     /// Goes into the open meeting with what the person chose.
     pub fn join_meeting(&self, choice: JoinChoice) {
         self.send(Command::Meet(Meet::Begin(choice)));

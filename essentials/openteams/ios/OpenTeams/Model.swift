@@ -22,6 +22,10 @@ final class AppModel {
     var conversation: ConversationView?
     var thread: ConversationView?
     var search: SearchView
+    /// The huddle the person is in or going into.
+    var meeting: MeetingView?
+    /// The huddle fills the screen; otherwise a bar above the app shows it.
+    var huddleOpen = false
     var browse: [BrowseView] = []
     var found: [PersonView] = []
     /// Whose profile is open, as the engine knows them now.
@@ -100,9 +104,24 @@ final class AppModel {
             case .alert:
                 let alerts = engine.takeAlerts()
                 if active, let last = alerts.last { show(last) }
-            case .assistant, .meeting: break
+            case .meeting: follow(engine.meeting())
+            case .assistant: break
             }
         }
+    }
+
+    /// The phone runs huddles itself; a meeting another app keeps opens at its link, where its
+    /// video is drawn.
+    private func follow(_ next: MeetingView?) {
+        if let next, !next.huddle, next.phase == .prejoin, let link = next.link.flatMap(URL.init(string:)) {
+            engine.leaveMeeting()
+            UIApplication.shared.open(link)
+            return
+        }
+        if meeting == nil && next != nil { huddleOpen = true }
+        if next == nil { huddleOpen = false }
+        assign(\.meeting, next)
+        HuddleAudio.shared.follow(next)
     }
 
     private func assign<T: Equatable>(_ key: ReferenceWritableKeyPath<AppModel, T>, _ value: T) {

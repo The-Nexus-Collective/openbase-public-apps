@@ -83,6 +83,16 @@ again and redraws the rows whose content changed.
   work in every window, and *Besprechung gestartet* notifications have *Beitreten*. When the same
   person is in the meeting elsewhere, the window says so. A holder without `join` opens the link in
   the browser; without a meeting app, the program says that none is installed.
+- **Huddles** (macOS, iPhone and iPad; Windows has them in the engine, not yet in its window):
+  every conversation's record has a meeting room, its huddle. The headphones in the header
+  (`open_huddle`) go in at once, microphone on and camera off, through the desktop SDK's
+  `meet_room`, without the meeting app; the sidebar marks conversations with a huddle and the
+  header shows who is in it and *Join* (`RowView::huddle`, `ConversationView::huddle`, kept by the
+  app's meeting triggers). On the Mac the huddle runs in a smaller meeting window. The phone runs
+  it itself (the engine is built with `media` for iOS; screen sharing is left out there): a screen
+  with everyone, who speaks, the microphone, the loudspeaker and leaving, a bar above the app while
+  the person reads elsewhere, and the sound keeps going when the phone locks. Meetings of the
+  meeting app still open at their link on the phone.
 
 OpenTeams talks only to the `teams` app's own actions and data, the same ones the web app uses;
 it needs the app installed in the workspace and says so when it is not.

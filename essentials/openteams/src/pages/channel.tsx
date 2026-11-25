@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useAction, useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, Menu, notify, Page, Progress, Stack, Text, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
+import { Avatar, Banner, Button, Dialog, EmptyState, Form, Meeting, Menu, notify, Page, Progress, Stack, Text, TextField, useNavigate, type MenuEntry } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { ChannelDetail, Meeting, Thread } from '../../shared/teams'
+import type { ChannelDetail, Meeting as StartedMeeting, Thread } from '../../shared/teams'
 import { Chat } from '../components/chat'
 import { DetailsDialog } from '../components/details'
 import { useT, type T } from '../i18n'
@@ -34,7 +34,7 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
   const join = useAction(app, 'joinChannel')
   const leave = useAction(app, 'leaveChannel')
   const archive = useAction(app, 'archiveChannel')
-  const meeting = useAction<Meeting>(app, 'startMeeting')
+  const meeting = useAction<StartedMeeting>(app, 'startMeeting')
   const [dialog, setDialog] = useState<'details' | 'plan' | null>(null)
   const [plan, setPlan] = useState({ title: '', day: '', from: '', to: '' })
   const [joinUrl, setJoinUrl] = useState<string | null>(null)
@@ -105,9 +105,26 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
     })
   }
 
+  const canCall = !c.archived && (c.member || c.public)
   const actions = (
-    <Stack direction="horizontal" gap="sm">
-      {!c.archived && (c.member || c.public) && (
+    <Stack direction="horizontal" gap="sm" align="center">
+      {canCall && c.huddle.length > 0 && (
+        <Stack direction="horizontal" gap="xs" align="center">
+          {c.huddle.slice(0, 3).map((p) => <Avatar key={p} person={p} size="sm" status="none" />)}
+          {c.huddle.length > 3 && <Text tone="muted" size="sm">+{c.huddle.length - 3}</Text>}
+        </Stack>
+      )}
+      {canCall && (
+        <Button
+          icon="mic"
+          variant={c.huddle.length ? 'primary' : 'secondary'}
+          label={c.huddle.length ? t('joinHuddle') : t('startHuddle')}
+          onPress={() => navigate(`/h/${c.id}`)}
+        >
+          {c.huddle.length ? t('joinHuddle') : t('huddle')}
+        </Button>
+      )}
+      {canCall && (
         <Menu
           icon="video"
           label={t('startMeeting')}
@@ -169,6 +186,34 @@ export function ChannelPage({ params }: { params: Record<string, string> }) {
           </Stack>
         </Form>
       </Dialog>
+    </Page>
+  )
+}
+
+/**
+ * The huddle of a conversation: its record's meeting room, joined at once with the microphone
+ * on and the camera off. Going elsewhere keeps the call in the shell's corner window.
+ */
+export function HuddlePage({ params }: { params: Record<string, string> }) {
+  const { t } = useT()
+  const id = params.id ?? ''
+  const channel = useChannel(id)
+  const title = useTitle()
+  const navigate = useNavigate()
+  const c = channel.data
+  if (channel.error && !c) return <NotFound t={t} />
+  if (!c) return <Page title={t('huddle')} icon="mic" width="full"><Progress label={t('loading')} /></Page>
+  const name = title(c, t)
+  const back = () => navigate(`/c/${c.id}`)
+  return (
+    <Page
+      title={t('huddle')}
+      subtitle={name}
+      icon="mic"
+      width="full"
+      actions={<Button variant="ghost" icon={c.kind === 'direct' ? 'message' : 'hash'} onPress={back}>{name}</Button>}
+    >
+      <Meeting collection="channels" record={c.id} title={name} microphone camera={false} prejoin={false} fill onLeft={back} onEnded={back} />
     </Page>
   )
 }

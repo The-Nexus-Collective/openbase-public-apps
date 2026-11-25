@@ -519,6 +519,13 @@ struct SidebarRow: View {
                 .foregroundStyle(row.muted ? .secondary : .primary)
                 .lineLimit(1)
             Spacer(minLength: 4)
+            if row.huddle {
+                Image(systemName: "headphones")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.green)
+                    .help(L("Huddle going on"))
+                    .accessibilityLabel(L("Huddle going on"))
+            }
             if let count = row.badge {
                 Badge(count: count).transition(Motion.pop(0.4))
             }

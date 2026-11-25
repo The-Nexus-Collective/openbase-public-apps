@@ -465,6 +465,17 @@ impl Space {
         }
     }
 
+    /// How a conversation is called where the person sees it: `#name`, or the people of a direct message.
+    pub fn conversation_title(&self, channel: &str) -> String {
+        let ctx = self.ctx();
+        let row = self.sidebar.as_ref().and_then(|s| s.row(channel)).or(self.detail.as_ref().filter(|d| d.row.id == channel).map(|d| &d.row));
+        match row {
+            Some(r) if r.is_direct() => ctx.title_of(r),
+            Some(r) => format!("#{}", ctx.title_of(r)),
+            None => String::new(),
+        }
+    }
+
     fn conv_mut(&mut self, key: &ConvKey) -> Option<&mut Conv> {
         [self.main.as_mut(), self.thread.as_mut()].into_iter().flatten().find(|c| &c.key == key)
     }
@@ -1993,6 +2004,7 @@ impl Space {
         let kind = view::kind_of(row);
         let name = row.map(|r| ctx.title_of(r)).unwrap_or_default();
         let detail = self.detail.as_ref().filter(|d| d.row.id == c.key.channel);
+        let huddle_row = detail.map(|d| &d.row).or(row);
         let me = ctx.me;
         let own: Vec<Message> = self
             .slack
@@ -2054,6 +2066,8 @@ impl Space {
             attachments: self.attachments.get(&c.key).map(|d| d.files.iter().map(view::attachment).collect()).unwrap_or_default(),
             form: if thread { None } else { slack::top_form(&self.slack.forms, &c.key.channel).map(slack::form) },
             commands: slack::commands(&self.slack.apps, ""),
+            huddle: if thread { Vec::new() } else { huddle_row.map(|r| r.huddle.iter().map(|p| ctx.person(p)).collect()).unwrap_or_default() },
+            can_huddle: !thread && huddle_row.is_some_and(|r| !r.archived && (r.public || detail.is_none_or(|d| d.member))),
         })
     }
 }

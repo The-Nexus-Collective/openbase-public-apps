@@ -12,7 +12,7 @@ use openbase_desktop::{ApiError, AppPerson, LiveChange, LiveEvent, OwnStatus, Pr
 use serde_json::{Value, json};
 
 use openbase_desktop::assistant::{Action, Thread, ThreadSummary};
-use openbase_desktop::meet::{Admission, MeetTarget};
+use openbase_desktop::meet::{Admission, MeetTarget, MeetTicket};
 use openbase_desktop::{TurnEvent, WindowContext};
 
 use crate::backend::{Backend, Result, WindowRun};
@@ -280,6 +280,9 @@ impl World {
         add(row("d-dana", "direct", "", "", false, &["p-dana"]), vec![ME, "p-dana"], 0, 0);
         if let Some(c) = channels.get_mut("c-zufall") {
             c.row["muted"] = json!(true);
+        }
+        if let Some(c) = channels.get_mut("c-vertrieb") {
+            c.row["huddle"] = json!(["p-ben", "p-chris"]);
         }
 
         let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
@@ -808,6 +811,10 @@ impl Backend for Demo {
 
     fn meet_join(&self, meeting: &str, _ask: bool) -> Result<Admission> {
         crate::demo_meet::join(meeting)
+    }
+
+    fn meet_room(&self, target: &MeetTarget) -> Result<MeetTicket> {
+        Ok(crate::demo_meet::room(target))
     }
 
     fn meet_control(&self, _target: &MeetTarget, action: &Value) -> Result<Value> {

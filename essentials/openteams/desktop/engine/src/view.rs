@@ -126,6 +126,8 @@ pub struct RowView {
     pub selected: bool,
     /// The other person of a direct message.
     pub person: Option<PersonView>,
+    /// Someone is in the conversation's huddle.
+    pub huddle: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -350,6 +352,10 @@ pub struct ConversationView {
     pub form: Option<FormView>,
     /// The slash commands of the workspace's Slack apps, for suggestions after `/`.
     pub commands: Vec<CommandView>,
+    /// Who is in the conversation's huddle now.
+    pub huddle: Vec<PersonView>,
+    /// The person may start or join the huddle ([`crate::Engine::open_huddle`]).
+    pub can_huddle: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -720,6 +726,7 @@ pub fn sidebar(ctx: &Ctx, workspace: &str, selected: Option<&str>) -> SidebarVie
         starred: r.starred,
         selected: selected == Some(r.id.as_str()),
         person: (r.is_direct() && r.people.len() == 1).then(|| ctx.person(&r.people[0])),
+        huddle: !r.huddle.is_empty(),
     };
     let t = lang::t();
     let sections = [("starred", t.starred, &s.starred), ("channels", t.channels, &s.channels), ("direct", t.direct, &s.direct)]

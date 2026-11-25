@@ -34,6 +34,8 @@ settings:
     DEAD_CODE_STRIPPING: YES
     LOCALIZATION_PREFERS_STRING_CATALOGS: NO
     DEVELOPMENT_LANGUAGE: en
+    # LiveKit's WebRTC inside the engine, for huddles.
+    OTHER_LDFLAGS: "$(inherited) -ObjC -lc++ -framework AVFoundation -framework AudioToolbox -framework CoreAudio -framework CoreMedia -framework CoreVideo -framework Metal -framework MetalKit -framework QuartzCore -framework VideoToolbox -framework Network"
 targets:
   OpenTeams:
     type: application
@@ -63,6 +65,9 @@ targets:
       properties:
         CFBundleDisplayName: OpenTeams
         CFBundleDevelopmentRegion: en
+        NSMicrophoneUsageDescription: OpenTeams uses the microphone so others in a huddle hear you.
+        UIBackgroundModes:
+          - audio
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.business

@@ -622,5 +622,14 @@ describe('teams', () => {
       expect(found.items.some((r) => r.name === general)).toBe(true)
     })
   })
+
+  it('[S54] a conversation nobody huddles in says so in its header and the sidebar', async () => {
+    const c = await newChannel({ members: [COLLEAGUE] })
+    const d = await admin().action<{ id: string }>('openDirect', { people: [COLLEAGUE] })
+    for (const id of [c.id, d.id]) {
+      expect((await colleague().action<ChannelDetail>('channel', { id })).huddle).toEqual([])
+      expect(rowOf(await colleague().action<Sidebar>('sidebar', {}), id)?.huddle).toEqual([])
+    }
+  })
 })
 

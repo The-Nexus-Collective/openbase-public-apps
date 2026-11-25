@@ -273,3 +273,7 @@
 "OpenTeams cannot show this field yet." = "Dieses Feld kann OpenTeams noch nicht anzeigen.";
 "Suggested" = "Vorschläge";
 "Clear" = "Leeren";
+"Start a huddle" = "Huddle starten";
+"Join the huddle with %@" = "Dem Huddle mit %@ beitreten";
+"Huddle going on" = "Huddle läuft";
+"Huddle in %@" = "Huddle in %@";

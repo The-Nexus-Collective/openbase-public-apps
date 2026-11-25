@@ -58,6 +58,7 @@ type Channel = {
   mandatory?: boolean | null
   lastMessageAt?: string | null
   dmKey?: string | null
+  huddle?: string[] | null
 }
 type Draft = { id: string; version: number; person: string; key: string; value?: string | null }
 type Attachment = { id: string; message?: string | null; draft?: string | null; channel: string; file?: FileRef | null }
@@ -260,6 +261,7 @@ function row(c: Channel, s: State | null, me: string, people: string[], counts: 
     muted: Boolean(s?.muted),
     starred: Boolean(s?.starred),
     notify: s?.notify ?? defaultNotify(c.kind),
+    huddle: c.huddle ?? [],
   }
 }
 
@@ -960,6 +962,24 @@ const startMeeting = defineAction(
   },
 )
 
+/* ---------- Huddles ---------- */
+
+/** The huddle of a conversation is the meeting room of its record: whoever may read the conversation joins it. */
+async function keepHuddle(e: TriggerEvent, ctx: Ctx): Promise<void> {
+  if (e.kind !== 'meeting') return
+  const status = e.event === 'ended' ? null : await ctx.meetings.status({ collection: 'channels', record: e.recordId }).catch(() => null)
+  if (e.event !== 'ended' && !status) return
+  const inside = [...new Set((status?.participants ?? []).filter((p) => p.kind === 'member' && p.id).map((p) => p.id as string))]
+  const c = (await ctx.db.collection('channels').get(e.recordId).catch(() => null)) as unknown as Channel | null
+  if (!c) return
+  const before = c.huddle ?? []
+  if (before.length === inside.length && before.every((p) => inside.includes(p))) return
+  await ctx.db.collection('channels').update(c.id, { huddle: inside })
+}
+
+const huddle = (event: 'started' | 'joined' | 'left' | 'ended') =>
+  defineTrigger(app, { on: { meeting: { collection: 'channels', event } }, as: 'app', description: 'Keeps who is in a conversation’s huddle, for the header and the sidebar' }, keepHuddle)
+
 /* ---------- Unread and notifications ---------- */
 
 async function names(ctx: Ctx, ids: string[]): Promise<Map<string, string>> {
@@ -1223,5 +1243,5 @@ export default createWorker(app, {
     ...slackInteractiveActions,
     slackApi,
   },
-  triggers: { delivered, previewed, repreviewed, ...slackTriggers, ...slackEventTriggers, ...slackInteractiveTriggers },
+  triggers: { delivered, previewed, repreviewed, huddleStarted: huddle('started'), huddleJoined: huddle('joined'), huddleLeft: huddle('left'), huddleEnded: huddle('ended'), ...slackTriggers, ...slackEventTriggers, ...slackInteractiveTriggers },
 })

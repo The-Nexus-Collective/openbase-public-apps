@@ -79,6 +79,15 @@ enum Tour {
             NotificationCenter.default.post(name: .tourSheet, object: "")
             try? await Task.sleep(for: .seconds(1.2))
 
+            model.engine.openHuddle(channel: "c-vertrieb")
+            try? await Task.sleep(for: .seconds(3))
+            shot("05b-huddle", folder)
+            model.huddleOpen = false
+            try? await Task.sleep(for: .seconds(1.2))
+            shot("05c-huddle-bar", folder)
+            model.engine.leaveMeeting()
+            try? await Task.sleep(for: .seconds(1))
+
             for window in windows { window.overrideUserInterfaceStyle = .dark }
             try? await Task.sleep(for: .seconds(1.5))
             shot("06-dark", folder)

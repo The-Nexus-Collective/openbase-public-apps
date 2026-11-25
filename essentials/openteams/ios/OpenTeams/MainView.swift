@@ -567,6 +567,10 @@ struct HomeRow: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
+                if row.huddle {
+                    Image(systemName: "headphones").font(.caption.weight(.semibold)).foregroundStyle(.green)
+                        .accessibilityLabel(L("Huddle going on"))
+                }
                 if row.muted {
                     Image(systemName: "bell.slash").font(.caption).foregroundStyle(.tertiary)
                 }

@@ -522,8 +522,39 @@ fn back_and_forward_lead_through_the_places_of_the_main_pane() {
     assert!(chat.chats[0].selected, "the same chat with the assistant");
 }
 
+/// The sample workspace has one meeting room for the whole process: meeting tests take turns.
+static ONE_ROOM: Mutex<()> = Mutex::new(());
+
+#[test]
+fn a_huddle_starts_in_one_click_with_the_microphone_on_and_the_camera_off() {
+    let _turn = ONE_ROOM.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let (engine, rx) = demo();
+    let c = until(&engine, &rx, "the first channel", |e| e.conversation().filter(|c| c.fresh && !c.messages.is_empty()));
+    assert!(c.can_huddle);
+    assert!(c.huddle.is_empty(), "nobody huddles in #allgemein");
+    let sidebar = engine.sidebar();
+    let rows: Vec<&view::RowView> = sidebar.sections.iter().flat_map(|s| &s.rows).collect();
+    assert!(rows.iter().find(|r| r.id == "c-vertrieb").is_some_and(|r| r.huddle), "the sales team huddles");
+    assert!(!rows.iter().find(|r| r.id == c.channel).is_some_and(|r| r.huddle));
+
+    engine.open_huddle(c.channel.clone());
+    let live = until(&engine, &rx, "the huddle", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Live && !m.people.is_empty()));
+    assert!(live.huddle);
+    assert_eq!(live.title, "#allgemein");
+    assert!(live.microphone && !live.camera, "in at once, heard and not seen");
+    assert!(live.dial_in.is_none());
+
+    engine.open_huddle(c.channel.clone());
+    let again = until(&engine, &rx, "still the huddle", |e| e.meeting().filter(|m| m.phase == meet::MeetingPhase::Live));
+    assert_eq!(again.people.len(), live.people.len(), "a second click keeps the same call");
+
+    engine.leave_meeting();
+    until(&engine, &rx, "closed", |e| e.meeting().is_none().then_some(()));
+}
+
 #[test]
 fn a_meeting_started_in_a_channel_opens_in_the_program() {
+    let _turn = ONE_ROOM.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let (engine, rx) = demo();
     until(&engine, &rx, "the first channel", |e| e.conversation().filter(|c| c.fresh && !c.messages.is_empty()));
     assert!(engine.meetings_here());

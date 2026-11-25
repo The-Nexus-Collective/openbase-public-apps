@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use openbase_desktop::ApiError;
-use openbase_desktop::meet::{self, Admission, Guest, MeetTicket};
+use openbase_desktop::meet::{self, Admission, Guest, MeetTarget, MeetTicket};
 use serde_json::{Value, json};
 
 use crate::backend::{Backend, why};
@@ -177,6 +177,8 @@ pub struct MeetingView {
     pub elsewhere: bool,
     /// The meeting's address in the browser.
     pub link: Option<String>,
+    /// A conversation's huddle: a call with the microphone on and the camera off, in one click.
+    pub huddle: bool,
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -233,6 +235,8 @@ pub struct Meeting {
     pub workspace: String,
     reference: String,
     link: Option<String>,
+    /// The app's own record whose room this is (a huddle); none for a meeting another app holds.
+    room_target: Option<MeetTarget>,
     title: String,
     phase: MeetingPhase,
     backend: Arc<dyn Backend>,
@@ -330,6 +334,7 @@ pub struct Start {
     pub workspace: String,
     pub reference: String,
     pub link: Option<String>,
+    pub room: Option<MeetTarget>,
     pub title: String,
     pub me: Option<String>,
 }
@@ -350,6 +355,7 @@ impl Meeting {
             workspace: start.workspace,
             reference: start.reference,
             link: start.link,
+            room_target: start.room,
             title: start.title,
             phase: MeetingPhase::Prejoin,
             backend,
@@ -425,9 +431,15 @@ impl Meeting {
     }
 
     fn admit(&mut self, ask: bool) {
-        let (backend, reference, session) = (Arc::clone(&self.backend), self.reference.clone(), self.session);
+        let (backend, reference, room, session) = (Arc::clone(&self.backend), self.reference.clone(), self.room_target.clone(), self.session);
         self.ask_at = None;
-        self.thread("openteams-meet", move || MeetInput::Admission(session, backend.meet_join(&reference, ask)));
+        self.thread("openteams-meet", move || {
+            let answer = match room {
+                Some(target) => backend.meet_room(&target).map(|t| Admission::Ready(Box::new(t))),
+                None => backend.meet_join(&reference, ask),
+            };
+            MeetInput::Admission(session, answer)
+        });
     }
 
     fn connect(&mut self, ticket: &MeetTicket) {
@@ -985,6 +997,7 @@ impl Meeting {
             guest_link: self.guest_link.clone(),
             elsewhere,
             link: self.link.clone(),
+            huddle: self.room_target.is_some(),
         }
     }
 }
@@ -1057,6 +1070,7 @@ mod tests {
             link: Some("https://firma.openbase.one/meet/r1".into()),
             title: "#allgemein".into(),
             me: None,
+            room: None,
         };
         let mut m = Meeting::new(start, 1, Arc::new(Bare), inbox, crate::demo_meet::connector(), Arc::default(), 0.0);
         m.begin(JoinChoice { microphone: true, ..Default::default() }, 0.0);

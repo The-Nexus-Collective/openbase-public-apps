@@ -14,7 +14,17 @@ struct RootView: View {
             case .signedOut, .signingIn:
                 SignInView().transition(.opacity)
             case .ready:
-                MainView().transition(.opacity)
+                // A plain stack, not a safe-area inset: an inset around the tab view sends the
+                // message list's collection view into a layout loop.
+                VStack(spacing: 0) {
+                    if let meeting = model.meeting, !model.huddleOpen {
+                        HuddleBar(meeting: meeting) { model.huddleOpen = true }
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 6)
+                    }
+                    MainView()
+                }
+                .transition(.opacity)
             }
             if let banner = model.banner {
                 AlertBanner(alert: banner)
@@ -34,6 +44,7 @@ struct RootView: View {
         .quickLookPreview($model.preview)
         .sheet(item: $model.profile) { ProfileSheet(profile: $0).environment(model) }
         .sheet(isPresented: $model.editingStatus) { StatusSheet().environment(model) }
+        .fullScreenCover(isPresented: $model.huddleOpen) { HuddleCover().environment(model) }
         .task { Tour.run(model) }
         .onAppear {
             appearance.apply()

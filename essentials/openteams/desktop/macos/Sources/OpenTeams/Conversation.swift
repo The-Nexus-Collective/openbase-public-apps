@@ -78,6 +78,9 @@ struct ConversationHeader: View {
                     }
                 }
             }
+            if conv.canHuddle {
+                HuddleButton(people: conv.huddle) { model.engine.openHuddle(channel: conv.channel) }
+            }
             Button { model.engine.startMeeting() } label: {
                 Image(systemName: "video").font(.system(size: 13, weight: .medium)).frame(width: 30, height: 26).contentShape(Rectangle())
             }
@@ -104,6 +107,41 @@ struct ConversationHeader: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 48)
+    }
+}
+
+/// The conversation's huddle: headphones to start one, or who is in it and *Join* while it runs.
+struct HuddleButton: View {
+    let people: [PersonView]
+    let action: () -> Void
+
+    var body: some View {
+        if people.isEmpty {
+            Button(action: action) {
+                Image(systemName: "headphones").font(.system(size: 13, weight: .medium)).frame(width: 30, height: 26).contentShape(Rectangle())
+            }
+            .buttonStyle(HeaderButton())
+            .help(L("Start a huddle"))
+        } else {
+            Button(action: action) {
+                HStack(spacing: 6) {
+                    HStack(spacing: -5) {
+                        ForEach(people.prefix(3), id: \.id) { Avatar(person: $0, size: 18) }
+                    }
+                    if people.count > 3 { Text("+\(people.count - 3)").monospacedDigit() }
+                    Image(systemName: "headphones")
+                    Text(L("Join"))
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .frame(height: 26)
+                .background(Color.green, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(L("Join the huddle with %@", people.map(\.name).formatted(.list(type: .and))))
+        }
     }
 }
 

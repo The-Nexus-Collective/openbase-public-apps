@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use openbase_desktop::assistant::{self, Action, Thread, ThreadSummary};
-use openbase_desktop::meet::{Admission, MeetTarget};
+use openbase_desktop::meet::{Admission, MeetTarget, MeetTicket};
 use openbase_desktop::{
     ApiError, AppClient, AppPerson, ClientCall, Desktop, LiveEvent, OwnStatus, PresenceSnapshot, PresenceState, TurnEvent, WindowContext, WindowPage,
     WindowQuery, WindowResult,
@@ -80,6 +80,10 @@ pub trait Backend: Send + Sync {
     // Meetings the program runs itself (see [`crate::meet`]).
 
     fn meet_join(&self, _meeting: &str, _ask: bool) -> Result<Admission> {
+        Err(ApiError::NotFound)
+    }
+    /// The way into the meeting room of one of the app's own records (a conversation's huddle).
+    fn meet_room(&self, _target: &MeetTarget) -> Result<MeetTicket> {
         Err(ApiError::NotFound)
     }
     fn meet_control(&self, _target: &MeetTarget, _action: &Value) -> Result<Value> {
@@ -206,6 +210,10 @@ impl Backend for Server {
 
     fn meet_join(&self, meeting: &str, ask: bool) -> Result<Admission> {
         self.desktop.call(&self.tenant, |api, t| api.meet_join(t, meeting, ask))
+    }
+
+    fn meet_room(&self, target: &MeetTarget) -> Result<MeetTicket> {
+        self.desktop.call(&self.tenant, |api, t| api.meet_room(t, target))
     }
 
     fn meet_control(&self, target: &MeetTarget, action: &Value) -> Result<Value> {

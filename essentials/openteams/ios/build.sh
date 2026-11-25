@@ -42,8 +42,10 @@ ios_engine() {
   cp "$generated/openteams_engine.swift" "$dir/"
   cp "$generated/openteams_engineFFI.h" "$headers/"
   printf 'module openteams_engineFFI {\n    header "openteams_engineFFI.h"\n    export *\n}\n' >"$headers/module.modulemap"
+  # With media the phone runs huddles itself (LiveKit's WebRTC); the share extension links the
+  # same library and never calls it.
   for triple in "$@"; do
-    cargo build --release --lib --manifest-path "$engine/Cargo.toml" --target "$triple"
+    cargo build --release --lib --features media --manifest-path "$engine/Cargo.toml" --target "$triple"
     args+=(-library "$bin/$triple/release/libopenteams_engine.a" -headers "$headers")
   done
   xcodebuild -create-xcframework "${args[@]}" -output "$dir/OpenTeamsEngine.xcframework"

@@ -4,7 +4,7 @@ import { mountApp, notify, useNavigate, type AppNavigation, type NavigationEvent
 import app from '../openbase.app'
 import type { ChannelRow } from '../shared/teams'
 import { titles, useT, type T } from './i18n'
-import { ChannelPage, ThreadPage } from './pages/channel'
+import { ChannelPage, HuddlePage, ThreadPage } from './pages/channel'
 import { ActivityPage, BrowsePage, DirectPage, HomePage, NewChannelPage, SavedPage, SearchPage } from './pages/more'
 import { ImportPage, ImportsPage } from './pages/import'
 import { AppsPage } from './pages/apps'
@@ -39,6 +39,7 @@ function useNavigation(): AppNavigation | null {
       ...(count && !c.muted ? { badge: count } : {}),
       ...(c.unread > 0 && !c.muted ? { unread: true } : {}),
       ...(c.muted ? { quiet: true } : {}),
+      ...(c.huddle.length ? { marker: 'mic', markerLabel: t('huddleNow') } : {}),
       menu: [
         { id: c.starred ? 'unstar' : 'star', label: c.starred ? t('unstar') : t('star'), icon: 'star' },
         { id: c.muted ? 'unmute' : 'mute', label: c.muted ? t('unmute') : t('mute'), icon: 'bell' },
@@ -100,6 +101,7 @@ mountApp({
     '/import': { title: 'Import from Slack', titles: titles('importTitle'), icon: 'upload', nav: false, component: ImportsPage },
     '/import/:id': { title: 'Slack import', titles: titles('slackImport'), nav: false, component: ImportPage },
     '/apps': { title: 'Slack apps', titles: titles('appsTitle'), icon: 'code', nav: false, component: AppsPage },
+    '/h/:id': { title: 'Huddle', titles: titles('huddle'), icon: 'mic', nav: false, component: HuddlePage },
     '/t/:id': { title: 'Thread', titles: titles('thread'), component: ThreadPage },
     '/t/:id/m/:message': { title: 'Thread', titles: titles('thread'), component: ThreadPage },
   },

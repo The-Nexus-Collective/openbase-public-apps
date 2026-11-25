@@ -47,6 +47,11 @@ pub fn join(meeting: &str) -> Result<Admission> {
     })))
 }
 
+/// The room of a conversation's huddle in the sample workspace: the same people, no dial-in.
+pub fn room(target: &MeetTarget) -> MeetTicket {
+    MeetTicket { url: "demo://meet".into(), token: "demo".into(), expires_at: 0, identity: OWN.into(), role: "moderator".into(), dial_in: None, target: target.clone() }
+}
+
 pub fn control(action: &Value) -> Result<Value> {
     let Some(room) = current() else { return Ok(json!({ "ok": false })) };
     let identity = action["identity"].as_str().unwrap_or_default().to_string();

@@ -10,11 +10,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use openbase_desktop::signin::{self, Handed};
+use openbase_desktop::meet::MeetTarget;
 use openbase_desktop::{ApiError, Desktop};
 use serde_json::Value;
 
 use crate::assistant::Ask;
-use crate::backend::{Backend, Server};
+use crate::backend::{Backend, SLUG, Server};
 use crate::demo::{self, Demo};
 use crate::meet::{Act, JoinChoice, LiveRoom, MeetInput, Meeting, MeetingView, Start};
 use crate::meet_room::Connector;
@@ -121,11 +122,22 @@ pub enum Meet {
         link: Option<String>,
         title: String,
     },
+    /// Goes into the huddle of a conversation of the workspace in front.
+    Huddle(String),
     Begin(JoinChoice),
     Act(Act),
     Caption(String, bool),
     AskAgain,
     Leave,
+}
+
+/// What a meeting opens with, before the person goes in.
+struct Opening {
+    reference: String,
+    link: Option<String>,
+    /// The app's own record whose room it is, for a huddle.
+    room: Option<MeetTarget>,
+    title: String,
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -809,10 +821,11 @@ impl Core {
 
     fn meet(&mut self, meet: Meet, now: f64) {
         self.dirty |= MEETING;
-        if let Meet::Open { workspace, reference, link, title } = meet {
-            self.open_meeting(workspace, reference, link, title, now);
-            return;
-        }
+        let meet = match meet {
+            Meet::Open { workspace, reference, link, title } => return self.open_meeting(workspace, Opening { reference, link, room: None, title }, now),
+            Meet::Huddle(channel) => return self.open_huddle(channel, now),
+            other => other,
+        };
         let Some(m) = &mut self.meeting else { return };
         match meet {
             Meet::Begin(choice) => m.begin(choice, now),
@@ -820,12 +833,32 @@ impl Core {
             Meet::Caption(text, final_text) => m.caption(&text, final_text, now),
             Meet::AskAgain => m.ask_again(now),
             Meet::Leave => m.leave(),
-            Meet::Open { .. } => {}
+            Meet::Open { .. } | Meet::Huddle(_) => {}
+        }
+    }
+
+    /// The huddle of a conversation of the workspace in front: the room of its record, joined at
+    /// once with the microphone on and the camera off. Without media it opens on the web.
+    fn open_huddle(&mut self, channel: String, now: f64) {
+        let Some(tenant) = self.current.clone() else { return };
+        let Some(space) = self.spaces.get(&tenant) else { return };
+        let title = space.conversation_title(&channel);
+        let reference = format!("huddle:{channel}");
+        let opening = Opening {
+            reference: reference.clone(),
+            link: Some(format!("{}/apps/{SLUG}/h/{channel}", openbase_desktop::origin())),
+            room: Some(MeetTarget { app: SLUG.into(), env: "live".into(), collection: "channels".into(), record: channel }),
+            title,
+        };
+        self.open_meeting(Some(tenant.clone()), opening, now);
+        if let Some(m) = self.meeting.as_mut().filter(|m| m.same(&tenant, &reference)) {
+            m.begin(JoinChoice { microphone: true, camera: false, ..Default::default() }, now);
         }
     }
 
     /// A meeting opens here before the person goes in; without media it opens in the browser.
-    fn open_meeting(&mut self, workspace: Option<String>, reference: String, link: Option<String>, title: String, now: f64) {
+    fn open_meeting(&mut self, workspace: Option<String>, opening: Opening, now: f64) {
+        let Opening { reference, link, room, title } = opening;
         let Some(tenant) = workspace.or_else(|| self.current.clone()) else { return };
         if self.meeting.as_ref().is_some_and(|m| m.same(&tenant, &reference)) {
             return;
@@ -842,7 +875,7 @@ impl Core {
             }
             return;
         };
-        let start = Start { tenant: tenant.clone(), workspace: space.name.clone(), reference, link, title, me: space.me.clone() };
+        let start = Start { tenant: tenant.clone(), workspace: space.name.clone(), reference, link, room, title, me: space.me.clone() };
         let backend = space.backend();
         if let Some(old) = &mut self.meeting {
             old.leave();

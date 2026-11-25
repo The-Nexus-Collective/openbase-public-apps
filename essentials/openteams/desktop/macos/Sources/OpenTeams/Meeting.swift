@@ -101,7 +101,7 @@ final class MeetingModel: NSObject, NSWindowDelegate {
             return
         }
         if window == nil { open(next) }
-        window?.title = next.title
+        window?.title = Self.title(of: next)
         if was?.phase != next.phase && next.phase == .prejoin { loadDevices() }
         if inviting, let link = next.guestLink {
             inviting = false
@@ -241,14 +241,20 @@ final class MeetingModel: NSObject, NSWindowDelegate {
 
     // MARK: Windows
 
+    static func title(of view: MeetingView) -> String {
+        view.huddle ? L("Huddle in %@", view.title) : view.title
+    }
+
     private func open(_ view: MeetingView) {
         guard let app else { return }
         closing = false
+        // A huddle is mostly voices: a smaller window than a meeting's.
+        let size = view.huddle ? NSSize(width: 720, height: 480) : NSSize(width: 1120, height: 720)
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 1120, height: 720),
+            contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
-        window.title = view.title
+        window.title = Self.title(of: view)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.appearance = NSAppearance(named: .darkAqua)

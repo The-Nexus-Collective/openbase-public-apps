@@ -21,6 +21,7 @@ export const channels = defineCollection({
     lastMessageAt: f.datetime({ label: 'Latest message' }),
     dmKey: f.string({ maxLength: 400, label: 'The people of a direct message, sorted' }),
     slackId: f.string({ maxLength: 20, label: 'Slack id (C…, D…), kept from an import or made for Slack apps' }),
+    huddle: f.people({ label: 'Who is in the conversation’s huddle now' }),
   },
 })
 
@@ -341,7 +342,7 @@ export const slackViews = defineCollection({
 
 export default defineApp({
   name: 'OpenTeams',
-  description: 'Channels, direct messages and threads for the workspace, with mentions, reactions, files, search and meetings',
+  description: 'Channels, direct messages and threads for the workspace, with mentions, reactions, files, search, huddles and meetings',
   subtitle: 'Chat for your workspace',
   icon: 'message',
   color: 'purple',
@@ -355,6 +356,6 @@ export default defineApp({
       'chat-message@1': { collection: 'messages', fields: { text: 'text', author: 'author' }, actions: { post: 'chatPost', update: 'chatUpdate', delete: 'chatDelete' }, callers: 'slackApps.openbaseApp' },
     },
   },
-  services: ['web', 'http'],
+  services: ['web', 'http', 'meetings'],
   desktop: { name: 'OpenTeams', program: true },
 })

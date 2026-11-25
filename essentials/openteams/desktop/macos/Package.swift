@@ -19,8 +19,10 @@ let package = Package(
             path: "Sources/OpenTeams",
             linkerSettings: [
                 // WebRTC in the engine registers Objective-C classes and categories the linker
-                // would otherwise drop.
-                .unsafeFlags(["-L", engineLib, "-Xlinker", "-ObjC"]),
+                // would otherwise drop. The library is named here as well as in the module map:
+                // the linker applies -ObjC only to libraries on its command line, not to ones a
+                // module links on its own, and without it a call crashes on NSString(StdString).
+                .unsafeFlags(["-L", engineLib, "-Xlinker", "-ObjC", "-lopenteams_engine"]),
                 .linkedFramework("Security"),
                 .linkedFramework("SystemConfiguration"),
                 .linkedFramework("CoreFoundation"),

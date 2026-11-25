@@ -27,6 +27,16 @@ struct ConversationScreen: View {
             }
             if !thread, let conv {
                 ToolbarItemGroup(placement: .topBarTrailing) {
+                    if conv.canHuddle {
+                        Button { model.engine.openHuddle(channel: conv.channel) } label: {
+                            if conv.huddle.isEmpty {
+                                Image(systemName: "headphones")
+                            } else {
+                                Label(L("Join"), systemImage: "headphones").labelStyle(.titleAndIcon).foregroundStyle(.green)
+                            }
+                        }
+                        .accessibilityLabel(conv.huddle.isEmpty ? L("Start a huddle") : L("Join the huddle with %@", conv.huddle.map(\.name).formatted(.list(type: .and))))
+                    }
                     Button { model.engine.startMeeting() } label: { Image(systemName: "video") }
                         .accessibilityLabel(L("Start meeting"))
                     Menu {
