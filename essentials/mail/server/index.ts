@@ -231,6 +231,14 @@ async function invitationOf(ctx: Ctx, message: Awaited<ReturnType<Ctx['mailboxes
   }
 }
 
+function mailGroup(mailbox: string, uid: number): string {
+  return `mail:${mailbox}:${uid}`
+}
+
+async function readNotifications(ctx: Ctx, mailbox: string, uids: number[]): Promise<void> {
+  await Promise.all(uids.map((uid) => ctx.notifications.read({ group: mailGroup(mailbox, uid) })))
+}
+
 const message = defineAction(
   app,
   {
@@ -239,7 +247,7 @@ const message = defineAction(
     input: { mailbox: f.string({ required: true, maxLength: 200 }), uid: f.number({ required: true, integer: true, min: 1 }) },
   },
   async (input, ctx): Promise<Message> => {
-    const [raw, { account }] = await Promise.all([ctx.mailboxes.read(input.mailbox, input.uid), accountOf(ctx, input.mailbox)])
+    const [raw, { account }] = await Promise.all([ctx.mailboxes.read(input.mailbox, input.uid), accountOf(ctx, input.mailbox), readNotifications(ctx, input.mailbox, [input.uid])])
     const mine = account.addresses.map((a) => a.toLowerCase())
     return {
       ...toSummary(raw),
@@ -294,7 +302,10 @@ const flag = defineAction(
     const remove = strings(input.remove, 20, 'remove')
     const allowed = (x: string) => SYSTEM_FLAGS.has(x) || /^\$[\p{L}\p{N} _.-]{1,60}$/u.test(x)
     if ([...add, ...remove].some((x) => !allowed(x) || x === '\\Deleted' || x === '\\Recent')) throw new OpenBaseError(400, 'invalid', 'Unknown flag')
-    return ctx.mailboxes.flag(input.mailbox, uidsOf(input.uids), { add, remove })
+    const uids = uidsOf(input.uids)
+    const result = await ctx.mailboxes.flag(input.mailbox, uids, { add, remove })
+    if (add.includes('\\Seen')) await readNotifications(ctx, input.mailbox, uids)
+    return result
   },
 )
 
@@ -305,13 +316,23 @@ const move = defineAction(
     effect: 'write',
     input: { mailbox: f.string({ required: true, maxLength: 200 }), uids: f.json({ required: true, description: 'Message numbers (uid) in that folder, e.g. [412, 415]' }), to: f.string({ required: true, maxLength: 200, description: 'Folder id' }) },
   },
-  async (input, ctx) => ctx.mailboxes.move(input.mailbox, uidsOf(input.uids), input.to),
+  async (input, ctx) => {
+    const uids = uidsOf(input.uids)
+    const result = await ctx.mailboxes.move(input.mailbox, uids, input.to)
+    await readNotifications(ctx, input.mailbox, uids)
+    return result
+  },
 )
 
 const remove = defineAction(
   app,
   { description: 'Moves mail to the trash; mail already in the trash is deleted for good', effect: 'write', input: { mailbox: f.string({ required: true, maxLength: 200 }), uids: f.json({ required: true, description: 'Message numbers (uid) in that folder, e.g. [412, 415]' }) } },
-  async (input, ctx) => ctx.mailboxes.remove(input.mailbox, uidsOf(input.uids)),
+  async (input, ctx) => {
+    const uids = uidsOf(input.uids)
+    const result = await ctx.mailboxes.remove(input.mailbox, uids)
+    await readNotifications(ctx, input.mailbox, uids)
+    return result
+  },
 )
 
 function escapeHtml(s: string): string {
@@ -790,22 +811,36 @@ const hideBookings = defineAction(
 )
 
 /** One record per person and mailbox that changes when mail arrives, so open lists reload by themselves. */
-const arrived = defineTrigger(app, { on: { mail: 'received' }, as: 'actor', description: 'Tells the person’s open mail screens that new mail is there' }, async (event, ctx) => {
+const arrived = defineTrigger(app, { on: { mail: 'received' }, as: 'actor', description: 'Tells the person’s open mail screens that new mail is there and notifies them of it' }, async (event, ctx) => {
   if (event.kind !== 'mail') return
   const arrivals = ctx.db.collection('arrivals')
   const where = { person: ctx.user.id, account: event.account.id }
   const at = event.at
-  const kept = (await arrivals.list({ where, limit: 1 }))[0]
-  if (kept) {
-    if (!kept.at || kept.at < at) await arrivals.update(kept.id, { at })
-    return
+  let record = (await arrivals.list({ where, limit: 1 }))[0]
+  if (!record) {
+    try {
+      record = await arrivals.insert({ ...where, at })
+    } catch {
+      record = (await arrivals.list({ where, limit: 1 }))[0]
+    }
   }
-  try {
-    await arrivals.insert({ ...where, at })
-  } catch {
-    const again = (await arrivals.list({ where, limit: 1 }))[0]
-    if (again && (!again.at || again.at < at)) await arrivals.update(again.id, { at })
-  }
+  if (!record) return
+  if (!record.at || record.at < at) await arrivals.update(record.id, { at })
+  const mail = await ctx.mailboxes.read(event.mailbox, event.uid).catch((err: unknown) => {
+    if (err instanceof OpenBaseError && err.status === 404) return null
+    throw err
+  })
+  if (!mail || mail.flags?.includes('\\Seen')) return
+  const sender = mail.from[0]
+  await ctx.notify({
+    to: [ctx.user.id],
+    record: { collection: 'arrivals', id: record.id },
+    title: sender?.name || sender?.address || mail.subject || 'New mail',
+    body: [mail.subject, mail.preview].filter(Boolean).join('\n') || undefined,
+    path: `/m/${encodeURIComponent(event.mailbox)}/${event.uid}`,
+    key: mailGroup(event.mailbox, event.uid),
+    group: mailGroup(event.mailbox, event.uid),
+  })
 })
 
 export default createWorker(app, {
