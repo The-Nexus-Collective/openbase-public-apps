@@ -1093,7 +1093,7 @@ const nb: Strings = {
 
 const pl: Strings = {
   home: 'Strony',
-  homeSubtitle: 'Przestrzenie i strony twojej przestrzeni roboczej',
+  homeSubtitle: 'Przestrzenie i strony twojego obszaru roboczego',
   searchPages: 'Szukaj stron',
   searchHint: 'Według znaczenia: pytanie lub kilka słów',
   archived: 'Usunięte',
@@ -1124,7 +1124,7 @@ const pl: Strings = {
   pageArchived: 'Ta strona jest usunięta.',
   saved: 'Zapisano',
   about: 'O aplikacji',
-  aboutText: 'OpenPages przechowuje strony twojej przestrzeni roboczej w przestrzeniach. Ludzie piszą je razem w edytorze bloków, łączą je przez [[strony]], komentują i udostępniają osobom, zespołom lub przez link. Każda zmiana zachowuje poprzednią wersję, więc każdą wersję można przywrócić.',
+  aboutText: 'OpenPages przechowuje strony twojego obszaru roboczego w przestrzeniach. Ludzie piszą je razem w edytorze bloków, łączą je przez [[strony]], komentują i udostępniają osobom, zespołom lub przez link. Każda zmiana zachowuje poprzednią wersję, więc każdą wersję można przywrócić.',
   aboutAssistant: 'Asystent czyta i przeszukuje strony, pisze je i zapisuje jako Markdown.',
   aboutAccess: 'Stronę czytają i edytują osoby, które mogą czytać i edytować przestrzeń lub stronę, w której ona leży, oraz osoby i zespoły, którym ją udostępniono. Każdy ma prywatną przestrzeń.',
   kind_create: 'Utworzono',
@@ -1139,7 +1139,7 @@ const pl: Strings = {
   newPage: 'Nowa strona',
   newSpace: 'Nowa przestrzeń',
   create: 'Utwórz',
-  everyone: 'Wszyscy w przestrzeni roboczej',
+  everyone: 'Wszyscy w obszarze roboczym',
   everyone_none: 'Brak dostępu',
   everyone_view: 'Mogą czytać',
   everyone_edit: 'Mogą edytować',

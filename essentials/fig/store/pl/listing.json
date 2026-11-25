@@ -1,6 +1,6 @@
 {
   "name": "OpenFig",
   "subtitle": "Projektowanie interfejsów i prototypy",
-  "description": "OpenFig projektuje aplikacje, strony, makiety i klikalne prototypy Twojej przestrzeni roboczej w przeglądarce: ramki, auto layout, ograniczenia, komponenty i warianty, style kolorów i tekstu, edycja wektorowa i połączenia prototypu. Otwiera pliki Figma (.fig) i Sketch z dysku, zapisuje dokument OpenFig (.figcraft) i eksportuje PNG, SVG i PDF. Na komputerze działa w programie uruchamiającym OpenBase.one. Oparte na FigCraft (MIT OR Apache-2.0).",
-  "releaseNotes": "OpenFig jako aplikacja: projektowanie interfejsów i prototypy dla Twojej przestrzeni roboczej."
+  "description": "OpenFig projektuje aplikacje, strony, makiety i klikalne prototypy Twojego obszaru roboczego w przeglądarce: ramki, auto layout, ograniczenia, komponenty i warianty, style kolorów i tekstu, edycja wektorowa i połączenia prototypu. Otwiera pliki Figma (.fig) i Sketch z dysku, zapisuje dokument OpenFig (.figcraft) i eksportuje PNG, SVG i PDF. Na komputerze działa w programie uruchamiającym OpenBase.one. Oparte na FigCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenFig jako aplikacja: projektowanie interfejsów i prototypy dla Twojego obszaru roboczego."
 }

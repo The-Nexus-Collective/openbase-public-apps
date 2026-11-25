@@ -79,7 +79,7 @@ pub fn line(event: &Value, lang: Lang) -> Option<String> {
         (Lang::Pl, "private") => format!("{who} ustawia kanał jako prywatny"),
         (Lang::Pl, "archived") => format!("{who} archiwizuje kanał"),
         (Lang::Pl, "restored") => format!("{who} przywraca kanał"),
-        (Lang::Pl, "mandatory") => format!("{who} ustawia kanał jako obowiązkowy dla wszystkich w przestrzeni roboczej"),
+        (Lang::Pl, "mandatory") => format!("{who} ustawia kanał jako obowiązkowy dla wszystkich w obszarze roboczym"),
         (Lang::Pl, "voluntary") => format!("{who} ustawia kanał z powrotem jako dobrowolny"),
         (Lang::Pl, "joined") => format!("{who} dołącza do kanału"),
         (Lang::Pl, "left") => format!("{who} opuszcza kanał"),

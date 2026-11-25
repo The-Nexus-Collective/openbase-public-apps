@@ -140,7 +140,7 @@ const nb: Strings = {
 
 const pl: Strings = {
   title: 'OpenPDF',
-  subtitle: 'Pliki PDF Twojej przestrzeni roboczej',
+  subtitle: 'Pliki PDF Twojego obszaru roboczego',
   document: 'PDF',
   start: 'Zacznij',
   write: 'Napisz PDF',
@@ -156,7 +156,7 @@ const pl: Strings = {
   search: 'Szukaj plików PDF',
   noMatches: 'Żaden plik PDF nie pasuje',
   noPdfs: 'Brak plików PDF',
-  noPdfsHint: 'Napisz nowy, połącz pliki PDF albo prześlij PDF w Plikach. Pliki PDF ze wszystkich aplikacji przestrzeni roboczej pojawiają się tutaj.',
+  noPdfsHint: 'Napisz nowy, połącz pliki PDF albo prześlij PDF w Plikach. Pliki PDF ze wszystkich aplikacji obszaru roboczego pojawiają się tutaj.',
   name: 'Nazwa',
   place: 'Lokalizacja',
   myFiles: 'Moje pliki',

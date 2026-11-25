@@ -1,6 +1,6 @@
 {
   "name": "OpenCAD",
   "subtitle": "Rysunki DWG i DXF",
-  "description": "OpenCAD otwiera, mierzy i edytuje rysunki DWG i DXF Twojej przestrzeni roboczej w przeglądarce: warstwy, bloki i atrybuty, linie, łuki, polilinie i kreskowania, wymiary i tekst, przyciąganie do obiektów, arkusze i drukowanie do PDF. Zapis zapisuje rysunek jako nową wersję jego pliku DWG lub DXF. Na komputerze działa w programie uruchamiającym OpenBase.one. Oparte na CADCraft (MIT OR Apache-2.0).",
-  "releaseNotes": "OpenCAD jako aplikacja: rysunki DWG i DXF Twojej przestrzeni roboczej w przeglądarce."
+  "description": "OpenCAD otwiera, mierzy i edytuje rysunki DWG i DXF Twojego obszaru roboczego w przeglądarce: warstwy, bloki i atrybuty, linie, łuki, polilinie i kreskowania, wymiary i tekst, przyciąganie do obiektów, arkusze i drukowanie do PDF. Zapis zapisuje rysunek jako nową wersję jego pliku DWG lub DXF. Na komputerze działa w programie uruchamiającym OpenBase.one. Oparte na CADCraft (MIT OR Apache-2.0).",
+  "releaseNotes": "OpenCAD jako aplikacja: rysunki DWG i DXF Twojego obszaru roboczego w przeglądarce."
 }

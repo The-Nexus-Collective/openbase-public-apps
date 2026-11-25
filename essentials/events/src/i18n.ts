@@ -376,7 +376,7 @@ const pl: UiStrings = {
     openEditor: 'Otwórz',
     failed: 'Nie udało się.',
     errors: {
-      limit: 'Budżet AI przestrzeni roboczej się wyczerpał. Administrator może go zwiększyć w Ustawieniach, Użycie AI.',
+      limit: 'Budżet AI obszaru roboczego się wyczerpał. Administrator może go zwiększyć w Ustawieniach, Użycie AI.',
       unavailable: 'Model projektowy jest teraz niedostępny. Spróbuj później.',
       invalid_answer: 'Projektant odpowiedział czymś nieużytecznym. Spróbuj ponownie.',
       timeout: 'Projektant pracował zbyt długo. Spróbuj ponownie, może z mniejszą zmianą.',

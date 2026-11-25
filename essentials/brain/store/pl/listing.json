@@ -1,6 +1,6 @@
 {
   "name": "Brain",
   "subtitle": "Pamięć Twojej firmy i jej agentów",
-  "description": "Brain to pamięć Twojej firmy i jej agentów. Notatki, dokumenty, korekty i to, czego dowiadują się asystent i inni agenci, są odczytywane, przypisywane do strony tematu i zachowywane wraz ze źródłem. Wspólne strony czyta cała przestrzeń robocza; wiedza przekazana jako prywatna zostaje przy osobie, która ją przekazała. Każda zmiana zachowuje poprzednią wersję, więc strony można przywrócić, a wkłady wycofać.",
+  "description": "Brain to pamięć Twojej firmy i jej agentów. Notatki, dokumenty, korekty i to, czego dowiadują się asystent i inni agenci, są odczytywane, przypisywane do strony tematu i zachowywane wraz ze źródłem. Wspólne strony czyta cały obszar roboczy; wiedza przekazana jako prywatna zostaje przy osobie, która ją przekazała. Każda zmiana zachowuje poprzednią wersję, więc strony można przywrócić, a wkłady wycofać.",
   "releaseNotes": "Brain jest teraz pamięcią Twojej firmy i jej agentów. Ręczne pisanie stron, drzewo stron, komentarze i linki do udostępniania przechodzą do OpenPages. Strony przechowywane dotąd w Brain nie są już wyświetlane."
 }

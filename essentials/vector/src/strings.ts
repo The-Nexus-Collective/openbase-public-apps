@@ -161,7 +161,7 @@ const STRINGS: Record<'en' | 'de' | 'nb' | 'pl', Strings> = {
     subtitle: "Grafika wektorowa na Twoim dysku",
     document: "Grafika",
     make: "Nowa grafika",
-    makeHint: "Pusty obszar roboczy w OpenVector",
+    makeHint: "Pusty obszar rysowania w OpenVector",
     none: "Brak grafik",
     noneHint: "Otwórz plik SVG lub AI z dysku albo zacznij nowy.",
     start: "Start",
