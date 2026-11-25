@@ -195,6 +195,10 @@ final class AppModel {
         }
     }
 
+    func largeType(text: String) {
+        largeTypePanel.show(text)
+    }
+
     private func showWantedLargeType() {
         guard let wanted = largeTypeWanted else { return }
         guard screen.state == .unlocked, let item = screen.item, item.id == wanted else {

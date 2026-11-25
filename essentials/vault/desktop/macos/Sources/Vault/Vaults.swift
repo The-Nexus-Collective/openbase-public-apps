@@ -266,11 +266,33 @@ struct ItemDetail: View {
                     ForEach(section.fields, id: \.index) { field in
                         let label = field.brand.map { "\(field.label) · \($0)" } ?? field.label
                         let shown = field.value.map { fieldDisplay(kind: field.kind, value: $0) }
-                        if field.concealed {
-                            SecretRow(label: label, value: shown, field: .concealed(section: section.index, field: field.index), item: item)
+                        let at = Field.concealed(section: section.index, field: field.index)
+                        if field.kind == "otp" {
+                            if let otp = field.oneTime {
+                                DetailRow(label: label, copy: { model.engine.copy(vault: item.vault, item: item.id, field: at) }) {
+                                    HStack(spacing: 8) {
+                                        Text(groupedCode(otp.code))
+                                            .font(.title3.monospacedDigit().weight(.medium))
+                                            .foregroundStyle(otp.remaining <= 5 ? Color.orange : Color.primary)
+                                        CountdownRing(remaining: otp.remaining, period: otp.period)
+                                    }
+                                }
+                            } else {
+                                LabeledContent(label) { Text("Not a supported one-time password secret").foregroundStyle(.secondary) }
+                            }
+                        } else if field.concealed {
+                            SecretRow(label: label, value: shown, field: at, item: item, largeType: field.kind == "password", multiline: field.kind == "multiline")
+                        } else if field.kind == "multiline" {
+                            DetailRow(label: label, copy: { model.copied(field.value ?? "") }) {
+                                Text(shown ?? "").font(.body.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                            }
                         } else {
                             DetailRow(label: label, copy: { model.copied(field.value ?? "") }) {
-                                Text(shown ?? "")
+                                Text(shown ?? "").lineLimit(field.kind == "url" ? 1 : nil).truncationMode(.middle)
+                            } actions: {
+                                if field.kind == "url", let url = URL(string: field.value ?? ""), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                                    IconButton(symbol: "arrow.up.forward.square", label: "Open \(label)") { NSWorkspace.shared.open(url) }
+                                }
                             }
                         }
                     }
@@ -377,11 +399,12 @@ struct SecretRow: View {
     let field: Field
     let item: ItemView
     var largeType = false
+    var multiline = false
 
     var body: some View {
         DetailRow(label: label, copy: { model.engine.copy(vault: item.vault, item: item.id, field: field) }) {
             if let value {
-                Text(PasswordText.coloured(value))
+                Text(multiline ? AttributedString(value) : PasswordText.coloured(value))
                     .font(.body.monospaced())
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -391,8 +414,10 @@ struct SecretRow: View {
             IconButton(symbol: value == nil ? "eye" : "eye.slash", label: value == nil ? "Show \(label)" : "Hide \(label)") {
                 model.engine.reveal(field: field, shown: value == nil)
             }
-            if largeType {
+            if largeType, field == .password {
                 IconButton(symbol: "textformat.size", label: "Show in Large Type") { model.largeType() }
+            } else if largeType, let value {
+                IconButton(symbol: "textformat.size", label: "Show in Large Type") { model.largeType(text: value) }
             }
         }
     }

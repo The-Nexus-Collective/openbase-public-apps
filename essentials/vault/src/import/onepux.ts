@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate'
 import { EMPTY, MAX_ITEM_TEXT, type Contents, type Field, type ItemSection } from '../item'
-import { templateField } from '../item-types'
+import { cardTypeName, templateField } from '../item-types'
 
 export type ParsedItem = { source: string; content: Contents }
 export type Skipped = { title: string; reason: string }
@@ -13,7 +13,7 @@ export const CATEGORIES: Record<string, string> = {
   '105': 'Membership', '106': 'Passport', '107': 'Reward Program', '108': 'Social Security Number', '109': 'Wireless Router',
   '110': 'Server', '111': 'Email Account', '112': 'API Credential', '113': 'Medical Record', '114': 'SSH Key', '115': 'Crypto Wallet',
 }
-const PLAIN = ['string', 'url', 'phone', 'menu', 'gender', 'creditCardType', 'reference']
+const PLAIN = ['string', 'url', 'phone', 'menu', 'gender', 'reference']
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 
 const MAX_UNPACKED_BYTES = 256 * 1024 * 1024
@@ -36,9 +36,10 @@ function convert(label: string, value: Raw, item: { totp: string }, skip: (reaso
   if (kind === 'totp') {
     if (!raw) return []
     if (!item.totp) { item.totp = text(raw); return [] }
-    return [{ label, value: text(raw), concealed: true }]
+    return [{ label, value: text(raw), concealed: true, kind: 'otp' }]
   }
   if (kind === 'concealed' || kind === 'creditCardNumber') return raw ? [{ label, value: text(raw), concealed: true }] : []
+  if (kind === 'creditCardType') return raw ? [{ label, value: cardTypeName(text(raw)), concealed: false }] : []
   if (PLAIN.includes(kind)) return raw ? [{ label, value: text(raw), concealed: false }] : []
   if (kind === 'email') return raw?.email_address ? [{ label, value: text(raw.email_address), concealed: false }] : []
   if (kind === 'date') return typeof raw === 'number' ? [{ label, value: new Date(raw * 1000).toISOString().slice(0, 10), concealed: false }] : []

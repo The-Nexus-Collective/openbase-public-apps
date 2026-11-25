@@ -3,21 +3,23 @@ import { EMPTY, type Contents, type Field, type ItemSection } from './item'
 import { cardBrand, cardDigits } from './field-kinds'
 import type { Key, T } from './i18n'
 
-export type TemplateField = { id: string; label: string; kind?: string; options?: string[] }
+export type TemplateField = { id: string; key?: string; label: string; kind?: string; options?: string[] }
 export type TemplateSection = { name: string; title: string; fields: TemplateField[] }
-export type ItemType = { name: string; label: string; kind: 'login' | 'note'; symbol: string; icon: string; creatable: boolean; primary?: string; sections?: TemplateSection[] }
+export type ItemType = { name: string; label: string; kind: 'login' | 'note'; symbol: string; icon: string; creatable: boolean; primary?: string; summary?: string[]; sections?: TemplateSection[] }
 export type Category = { name: string; count: number }
 
 export const ITEM_TYPES = table.types as ItemType[]
 const LOGIN = 'Login', SECURE_NOTE = 'Secure Note'
 const find = (name: string) => ITEM_TYPES.find((type) => type.name === name)
-const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1)
+const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1).replace(/_(\w)/g, (_, c: string) => c.toUpperCase())
+const CARD_TYPES: Record<string, string> = table.cardTypes
 
 export const categoryOf = (content: Pick<Contents, 'type' | 'kind'>) => content.type || (content.kind === 'login' ? LOGIN : SECURE_NOTE)
 export const typeKey = (name: string) => `type${name.replace(/[^A-Za-z]/g, '')}` as Key
 export const typeName = (name: string, t: T) => (find(name) ? t(typeKey(name)) : name)
 export const typeIcon = (name: string) => find(name)?.icon ?? table.generic.icon
-export const fieldKey = (id: string) => `field${capital(id)}` as Key
+export const fieldKey = (field: TemplateField) => `field${capital(field.key ?? field.id)}` as Key
+export const cardTypeName = (value: string) => CARD_TYPES[value.trim().toLowerCase()] ?? value
 export const sectionKey = (name: string) => `section${capital(name)}` as Key
 
 export function categories(contents: Iterable<Pick<Contents, 'type' | 'kind'>>): Category[] {
@@ -34,7 +36,7 @@ export const templateField = (type: string, id: string | undefined) => (id ? tem
 export const hasTemplate = (type: string) => templateFields(type).length > 0
 
 function newField(field: TemplateField, t: T): Field {
-  return { label: t(fieldKey(field.id)), value: '', concealed: !!field.kind && table.concealed.includes(field.kind), ...(field.kind ? { kind: field.kind } : {}), id: field.id }
+  return { label: t(fieldKey(field)), value: '', concealed: !!field.kind && table.concealed.includes(field.kind), ...(field.kind ? { kind: field.kind } : {}), id: field.id }
 }
 
 export function template(name: string, t: T): Contents {
@@ -47,12 +49,13 @@ export function typed<C extends Pick<Contents, 'type' | 'sections'>>(content: C)
   const fields = templateFields(content.type)
   if (!fields.length) return content
   const taken = new Set(content.sections.flatMap((section) => section.fields.flatMap((field) => (field.id ? [field.id] : []))))
+  const card = (field: Field) => (content.type === 'Credit Card' && field.id === 'type' ? { ...field, value: cardTypeName(field.value) } : field)
   const sections = content.sections.map((section) => ({ ...section, fields: section.fields.map((field) => {
-    if (field.id) return field
+    if (field.id) return card(field)
     const match = fields.find((f) => !taken.has(f.id) && f.label.toLowerCase() === field.label.trim().toLowerCase())
     if (!match) return field
     taken.add(match.id)
-    return { ...field, ...(match.kind && !field.kind ? { kind: match.kind } : {}), id: match.id }
+    return card({ ...field, ...(match.kind && !field.kind ? { kind: match.kind } : {}), id: match.id })
   }) }))
   return { ...content, sections }
 }
@@ -63,8 +66,9 @@ export function primaryField(content: Pick<Contents, 'type' | 'sections'>): Fiel
 }
 
 export function summary(content: Pick<Contents, 'type' | 'sections'>): string {
-  if (content.type !== 'Credit Card') return ''
   const fields = typed(content).sections.flatMap((section) => section.fields)
+  const value = (id: string) => fields.find((field) => field.id === id && field.value && !field.concealed)?.value
+  if (content.type !== 'Credit Card') return (find(content.type)?.summary ?? []).map(value).find(Boolean) ?? ''
   const number = fields.find((field) => field.id === 'ccnum')?.value ?? ''
   const digits = cardDigits(number)
   const brand = cardBrand(number) ?? fields.find((field) => field.id === 'type')?.value ?? ''

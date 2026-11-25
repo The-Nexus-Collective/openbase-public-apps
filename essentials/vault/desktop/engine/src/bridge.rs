@@ -163,6 +163,7 @@ pub struct FieldView {
     pub value: Option<String>,
     pub kind: String,
     pub brand: Option<String>,
+    pub one_time: Option<OneTimeCode>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

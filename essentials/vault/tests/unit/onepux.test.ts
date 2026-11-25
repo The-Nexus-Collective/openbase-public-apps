@@ -35,10 +35,10 @@ it('maps a standalone password to a login', () => {
 })
 
 it('keeps a credit card as a typed note with concealed number and readable expiry', () => {
-  const card = item('002', { title: 'Visa' }, { sections: [{ title: '', fields: [field('number', { creditCardNumber: '4111111111111111' }), field('verification number', { concealed: '123' }), field('expiry date', { monthYear: 202712 }), field('type', { creditCardType: 'visa' })] }] })
+  const card = item('002', { title: 'Visa' }, { sections: [{ title: '', fields: [field('number', { creditCardNumber: '4111111111111111' }), field('verification number', { concealed: '123' }), field('expiry date', { monthYear: 202712 }), field('type', { creditCardType: 'mc' })] }] })
   expect(one([card]).vaults[0]!.items[0]!.content).toMatchObject({
     kind: 'note', type: 'Credit Card',
-    sections: [{ title: 'Details', fields: [{ label: 'number', value: '4111111111111111', concealed: true }, { label: 'verification number', value: '123', concealed: true }, { label: 'expiry date', value: '12/2027', concealed: false }, { label: 'type', value: 'visa', concealed: false }] }],
+    sections: [{ title: 'Details', fields: [{ label: 'number', value: '4111111111111111', concealed: true }, { label: 'verification number', value: '123', concealed: true }, { label: 'expiry date', value: '12/2027', concealed: false }, { label: 'type', value: 'Mastercard', concealed: false }] }],
   })
 })
 
@@ -53,7 +53,7 @@ it('writes card field kinds and ids from 1Password’s field ids, and leaves oth
   expect(a!.content.sections).toEqual([
     { title: 'Details', fields: [
       { label: 'cardholder name', value: 'A. Person', concealed: false, id: 'cardholder' },
-      { label: 'type', value: 'visa', concealed: false, kind: 'menu', id: 'type' },
+      { label: 'type', value: 'Visa', concealed: false, kind: 'menu', id: 'type' },
       { label: 'number', value: '4242424242424242', concealed: true, kind: 'cardNumber', id: 'ccnum' },
       { label: 'verification number', value: '123', concealed: true, kind: 'cvv', id: 'cvv' },
       { label: 'expiry date', value: '08/2028', concealed: false, kind: 'expiry', id: 'expiry' },
@@ -62,6 +62,33 @@ it('writes card field kinds and ids from 1Password’s field ids, and leaves oth
     { title: 'Additional Details', fields: [{ label: 'PIN', value: '0000', concealed: true, kind: 'pin', id: 'pin' }, { label: 'nickname', value: 'blue', concealed: false }] },
   ])
   expect(b!.content.sections[0]!.fields[0]).toEqual({ label: 'number', value: '1', concealed: false })
+})
+
+it('maps servers, API credentials and Wi-Fi by 1Password’s field ids, keeps extra one-time passwords as live codes and unknown card types as stored', () => {
+  const real = (id: string, title: string, value: Raw) => ({ title, id, value })
+  const server = item('110', { title: 'DB' }, { sections: [
+    { title: '', name: '', fields: [real('url', 'URL', { string: 'https://db.example' }), real('username', 'username', { string: 'root' }), real('password', 'password', { concealed: 'pw' })] },
+    { title: 'Admin Console', name: 'admin_console', fields: [real('admin_console_url', 'admin console URL', { string: 'https://db.example/admin' }), real('admin_console_password', 'console password', { concealed: 'cpw' })] },
+    { title: 'Hosting Provider', name: 'hosting_provider_details', fields: [real('name', 'name', { string: 'Host Inc.' }), real('support_contact_url', 'support URL', { string: 'https://host/help' })] },
+    { title: 'Extra', fields: [real('totp1', 'one-time password', { totp: 'JBSWY3DPEHPK3PXP' }), real('totp2', 'backup code', { totp: 'GEZDGNBV' })] },
+  ] })
+  const api = item('112', { title: 'Token' }, { sections: [{ title: '', fields: [real('username', 'username', { string: 'bot' }), real('credential', 'credential', { concealed: 'sk-1' }), real('type', 'type', { menu: 'jwt' }), real('expires', 'expires', { date: 1932811260 }), real('hostname', 'hostname', { string: 'api.example' })] }] })
+  const wifi = item('109', { title: 'Office' }, { sections: [{ title: '', fields: [real('name', 'base station name', { string: 'Router' }), real('network_name', 'network name', { string: 'Office' }), real('wireless_security', 'wireless security', { menu: 'WPA' }), real('wireless_password', 'wireless network password', { concealed: 'w1f1' }), real('disk_password', 'attached storage password', { concealed: 'disk' })] }] })
+  const card = item('002', { title: 'Odd' }, { sections: [{ title: '', fields: [real('type', 'type', { creditCardType: 'bankcard' })] }] })
+  const [a, b, c, d] = one([server, api, wifi, card]).vaults[0]!.items.map((i) => i.content)
+  expect(a!.sections).toEqual([
+    { title: 'Details', fields: [{ label: 'URL', value: 'https://db.example', concealed: false, kind: 'url', id: 'url' }, { label: 'username', value: 'root', concealed: false, id: 'username' }, { label: 'password', value: 'pw', concealed: true, kind: 'password', id: 'password' }] },
+    { title: 'Admin Console', fields: [{ label: 'admin console URL', value: 'https://db.example/admin', concealed: false, kind: 'url', id: 'admin_console_url' }, { label: 'console password', value: 'cpw', concealed: true, kind: 'password', id: 'admin_console_password' }] },
+    { title: 'Hosting Provider', fields: [{ label: 'name', value: 'Host Inc.', concealed: false, id: 'name' }, { label: 'support URL', value: 'https://host/help', concealed: false, kind: 'url', id: 'support_contact_url' }] },
+    { title: 'Extra', fields: [{ label: 'backup code', value: 'GEZDGNBV', concealed: true, kind: 'otp' }] },
+  ])
+  expect([a!.kind, a!.type, a!.totp, a!.username, a!.password]).toEqual(['note', 'Server', 'JBSWY3DPEHPK3PXP', '', ''])
+  expect(b!.sections[0]!.fields).toEqual([
+    { label: 'username', value: 'bot', concealed: false, id: 'username' }, { label: 'credential', value: 'sk-1', concealed: true, kind: 'password', id: 'credential' },
+    { label: 'type', value: 'jwt', concealed: false, kind: 'menu', id: 'type' }, { label: 'expires', value: '2031-04-01', concealed: false, id: 'expires' }, { label: 'hostname', value: 'api.example', concealed: false, id: 'hostname' },
+  ])
+  expect(c!.sections[0]!.fields.map((f) => [f.id, f.kind, f.concealed])).toEqual([['name', undefined, false], ['network_name', undefined, false], ['wireless_security', 'menu', false], ['wireless_password', 'password', true], ['disk_password', 'password', true]])
+  expect(d!.sections[0]!.fields[0]!.value).toBe('bankcard')
 })
 
 it('keeps identity dates, addresses, emails and SSH keys', () => {
@@ -157,6 +184,9 @@ function sampleExport(): Uint8Array {
     at('005', { title: 'Router' }, { password: 'secret' }, { favIndex: '2' }),
     at('002', { title: 'Visa' }, { sections: [{ title: '', fields: [field('number', { creditCardNumber: '4111111111111111' }), field('expiry', { monthYear: 202712 }), field('old expiry', { monthYear: 199901 }), field('type', { creditCardType: 'visa' }), field('phone', { phone: '+48 1' }), field('menu', { menu: 'a' }), field('ref', { reference: 'r' }), field('url', { url: 'https://bank' }), field('gender', { gender: 'x' })] }] }),
     at('002', { title: 'Company Visa' }, { sections: [{ title: '', fields: [{ title: 'cardholder name', id: 'cardholder', value: { string: 'A. Person' } }, { title: 'number', id: 'ccnum', value: { creditCardNumber: '4242424242424242' } }, { title: 'verification number', id: 'cvv', value: { concealed: '123' } }, { title: 'expiry date', id: 'expiry', value: { monthYear: 202808 } }] }, { title: 'Additional Details', fields: [{ title: 'PIN', id: 'pin', value: { concealed: '0000' } }] }] }),
+    at('110', { title: 'Database server' }, { sections: [{ title: '', fields: [{ title: 'URL', id: 'url', value: { string: 'https://db.example' } }, { title: 'username', id: 'username', value: { string: 'root' } }, { title: 'password', id: 'password', value: { concealed: 'pw' } }] }, { title: 'Admin Console', name: 'admin_console', fields: [{ title: 'console password', id: 'admin_console_password', value: { concealed: 'cpw' } }] }] }),
+    at('112', { title: 'Deploy token' }, { sections: [{ title: '', fields: [{ title: 'credential', id: 'credential', value: { concealed: 'sk-1' } }, { title: 'type', id: 'type', value: { menu: 'jwt' } }, { title: 'expires', id: 'expires', value: { date: 1932811260 } }, { title: 'hostname', id: 'hostname', value: { string: 'api.example' } }] }] }),
+    at('109', { title: 'Office Wi-Fi' }, { sections: [{ title: '', fields: [{ title: 'network name', id: 'network_name', value: { string: 'Office' } }, { title: 'wireless security', id: 'wireless_security', value: { menu: 'WPA' } }, { title: 'wireless network password', id: 'wireless_password', value: { concealed: 'w1f1' } }] }] }),
     at('004', { title: '' }, { sections: [{ title: 'Identity', fields: [field('birth date', { date: 946684800 }), field('moon', { date: -14182940 }), field('far', { date: 253402300800 }), field('address', { address: { street: '1 Main', city: 'Town', zip: '00-001', country: 'pl', state: '' } }), field('no address', { address: {} }), field('email', { email: { email_address: 'me@x', provider: null } }), field('no email', { email: {} }), { title: '', id: '', value: { string: 'unnamed' } }, { id: 'only-id', value: { string: 'id label' } }, field('empty', {}), field('weird', { someNewKind: 1 })] }, { title: 'Nothing', fields: [] }] }),
     at('114', { title: 'Server key' }, { sections: [{ title: 'Key', fields: [field('private key', { sshKey: { privateKey: '-----BEGIN KEY-----', metadata: { publicKey: 'ssh-ed25519 AAA' } } }), field('public only', { sshKey: { metadata: { publicKey: 'ssh-rsa B' } } })] }] }),
     at('003', { title: 'Has file' }, { notesPlain: 'y', sections: [{ title: '', fields: [field('copy', { file: { fileName: 'a.pdf' } }), field('passkey', { passkey: { rpId: 'x' } })] }] }),

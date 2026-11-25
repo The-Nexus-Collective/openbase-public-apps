@@ -103,7 +103,7 @@ fn space(core: &Core) -> Result<(Space, Session), String> {
         query: String::new(),
         item: None,
         shown: Vec::new(),
-        totp: None,
+        totp: Vec::new(),
         editor: None,
         admin: Admin::default(),
         importer: Importer::default(),
@@ -170,7 +170,14 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
         session,
         &personal,
         Contents {
-            sections: vec![section("Network", &[("Name", "Walker Home", false), ("Password", "q8Lr-Wd2t-Zp6v", true)])],
+            sections: vec![section(
+                "Details",
+                &[
+                    ("network name", "Walker Home", false),
+                    ("wireless security", "WPA2 Personal", false),
+                    ("wireless network password", "q8Lr-Wd2t-Zp6v", true),
+                ],
+            )],
             item_type: "Wireless Router".into(),
             ..note("Wi-Fi", "The guest network has no password.")
         },

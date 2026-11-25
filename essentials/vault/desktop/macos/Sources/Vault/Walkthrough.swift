@@ -240,6 +240,18 @@ enum Walkthrough {
         }
         await step(model, "Quick Access: Return copies the card number", until: { quick.message?.hasPrefix("Number copied") == true }) { press(kVK_Return, "\r") }
         await step(model, "Quick Access closes after the card number", until: { panels().isEmpty }) {}
+        for (title, primary, copied) in [
+            ("Database Server", Field.concealed(section: 0, field: 2), "Password copied"),
+            ("Deploy Token", Field.concealed(section: 0, field: 1), "Credential copied"),
+            ("Office Wi-Fi", Field.concealed(section: 0, field: 6), "Wireless network password copied"),
+        ] {
+            await step(model, "Quick Access for \(title)", until: { !panels().isEmpty && !model.quick.items.isEmpty }) { model.toggleQuickAccess() }
+            await step(model, "Quick Access: search \(title)", until: { titles().first == title && quick.item?.title == title && quick.primary == primary }) {
+                quick.query = title.lowercased()
+            }
+            await step(model, "Quick Access: Return copies the \(title) primary field", until: { quick.message?.hasPrefix(copied) == true }) { press(kVK_Return, "\r") }
+            await step(model, "Quick Access closes after \(title)", until: { panels().isEmpty }) {}
+        }
         await step(model, "Quick Access to close", until: { !panels().isEmpty && !model.quick.items.isEmpty }) { model.toggleQuickAccess() }
         await step(model, "Quick Access: Escape closes", until: { panels().isEmpty && model.quick.items.isEmpty }) { press(kVK_Escape, "\u{1B}") }
     }
@@ -389,6 +401,7 @@ enum Walkthrough {
             model.selectSidebar(passwords.sidebarTag)
         }
         await card(model)
+        await typedItems(model)
     }
 
     private static func filled(_ draft: Draft, _ values: [String: String]) -> Draft {
@@ -441,6 +454,63 @@ enum Walkthrough {
         await step(model, "save the card with a valid number", until: { model.screen.editor == nil && detail() == "Visa •••• 4242" }) {
             guard let draft = model.screen.editor?.draft else { return }
             model.engine.saveItem(draft: filled(draft, ["ccnum": "4242 4242 4242 4242"]))
+        }
+    }
+
+    private static func typedItems(_ model: AppModel) async {
+        let fields = { model.screen.item?.sections.flatMap(\.fields) ?? [] }
+        let field = { (label: String) in fields().first { $0.label == label } }
+        let items: [(String, String, [String: String], String, UInt32, String)] = [
+            ("Server", "Database Server", ["url": "https://db.example.com", "username": "root", "password": "Srv-Pass-2026-x7"], "https://db.example.com", 2, "Srv-Pass-2026-x7"),
+            ("API Credential", "Deploy Token", ["credential": "sk-walkthrough-0001", "type": "Bearer", "hostname": "api.example.com"], "api.example.com", 1, "sk-walkthrough-0001"),
+            ("Wireless Router", "Office Wi-Fi", ["network_name": "Walker Office", "wireless_security": "WPA3 Personal", "wireless_password": "Office-WiFi-2026"], "Walker Office", 6, "Office-WiFi-2026"),
+        ]
+        for (type, title, values, detail, at, secret) in items {
+            let primary = Field.concealed(section: 0, field: at)
+            let ids = { Set(model.screen.editor?.draft.sections.flatMap { $0.fields.map(\.id) } ?? []) }
+            await step(model, "new \(type)", until: { model.screen.editor?.draft.itemType == type && model.screen.editor?.item == nil && ids().isSuperset(of: values.keys) }) {
+                model.engine.newItemOf(itemType: type)
+            }
+            await step(model, "save the \(type)", until: { model.screen.editor == nil && model.screen.item?.title == title && model.screen.item?.category == type }) {
+                guard let draft = model.screen.editor?.draft else { return }
+                var item = filled(draft, values)
+                item.title = title
+                model.engine.saveItem(draft: item)
+            }
+            guard model.screen.item?.primary == primary, fields().first(where: { $0.index == at })?.value == nil else {
+                fail(model, "the \(type) does not hide and copy its primary field")
+            }
+            await step(model, "reveal the \(type) secret", until: { fields().first { $0.index == at }?.value == secret }) {
+                model.engine.reveal(field: primary, shown: true)
+            }
+            let scope = ItemScope.category(name: type)
+            await step(model, "category \(type)", until: { model.screen.scope == scope && model.screen.items.allSatisfy { $0.category == type } && model.screen.items.first { $0.title == title }?.detail == detail }) {
+                model.selectSidebar(scope.sidebarTag)
+            }
+        }
+        let servers = ItemScope.category(name: "Server")
+        await step(model, "category Server", until: { model.screen.scope == servers && model.screen.items.map(\.title) == ["Database Server"] }) {
+            model.selectSidebar(servers.sidebarTag)
+        }
+        guard let database = model.screen.items.first else { fail(model, "Database Server is not listed") }
+        await step(model, "open Database Server", until: { model.screen.item?.id == database.id && field("URL")?.value == "https://db.example.com" }) {
+            model.engine.openItem(vault: database.vault, item: database.id)
+        }
+        guard field("URL")?.kind == "url", field("Password")?.kind == "password" else { fail(model, "the server URL is not a link or its password is not a password") }
+
+        let wifis = ItemScope.category(name: "Wireless Router")
+        await step(model, "category Wi-Fi with the imported network", until: { model.screen.scope == wifis && model.screen.items.map(\.title).contains("Wi-Fi") }) {
+            model.selectSidebar(wifis.sidebarTag)
+        }
+        guard let imported = model.screen.items.first(where: { $0.title == "Wi-Fi" }), imported.detail == "Walker Home" else { fail(model, "the imported Wi-Fi is not listed by its network name") }
+        await step(model, "open the imported Wi-Fi", until: { model.screen.item?.id == imported.id && field("Wireless network password") != nil }) {
+            model.engine.openItem(vault: imported.vault, item: imported.id)
+        }
+        guard field("Wireless network password")?.kind == "password", field("Wireless security")?.kind == "menu", model.screen.item?.primary == .concealed(section: 0, field: 2) else {
+            fail(model, "the imported Wi-Fi fields are not recognised")
+        }
+        await step(model, "reveal the imported Wi-Fi password", until: { field("Wireless network password")?.value == "q8Lr-Wd2t-Zp6v" }) {
+            model.engine.reveal(field: .concealed(section: 0, field: 2), shown: true)
         }
     }
 }

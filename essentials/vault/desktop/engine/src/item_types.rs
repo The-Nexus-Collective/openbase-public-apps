@@ -43,6 +43,8 @@ pub(crate) struct ItemType {
     #[serde(default)]
     pub primary: String,
     #[serde(default)]
+    pub summary: Vec<String>,
+    #[serde(default)]
     pub sections: Vec<TemplateSection>,
 }
 
@@ -50,6 +52,8 @@ pub(crate) struct ItemType {
 struct Table {
     generic: Icons,
     concealed: Vec<String>,
+    #[serde(rename = "cardTypes")]
+    card_types: BTreeMap<String, String>,
     types: Vec<ItemType>,
 }
 
@@ -119,6 +123,14 @@ pub(crate) fn has_template(item_type: &str) -> bool {
 
 pub(crate) fn template_field_view(item_type: &str, id: &str) -> Option<TemplateFieldView> {
     template_field(item_type, id).map(|f| TemplateFieldView { label: f.label.clone(), kind: f.kind.clone(), options: f.options.clone() })
+}
+
+pub(crate) fn card_type_name(value: &str) -> String {
+    TABLE.card_types.get(&value.trim().to_lowercase()).map_or_else(|| value.to_string(), Clone::clone)
+}
+
+pub(crate) fn shown_value(item_type: &str, meta: &Meta, value: &str) -> String {
+    if item_type == "Credit Card" && meta.id == "type" { card_type_name(value) } else { value.to_string() }
 }
 
 pub(crate) fn conceals(kind: &str) -> bool {
@@ -196,12 +208,16 @@ pub(crate) fn primary(contents: &Contents, metas: &[Vec<Meta>]) -> Option<(usize
 }
 
 pub(crate) fn summary(contents: &Contents) -> Option<String> {
-    if contents.item_type != "Credit Card" {
-        return None;
-    }
     let metas = metas(contents);
+    if contents.item_type != "Credit Card" {
+        let found = find(&contents.item_type)?;
+        return found
+            .summary
+            .iter()
+            .find_map(|id| find_field(contents, &metas, id).filter(|(_, _, f)| !f.concealed).map(|(_, _, f)| f.value.clone()));
+    }
     let number = find_field(contents, &metas, "ccnum").map_or("", |(_, _, f)| f.value.as_str());
-    let brand = card_brand(number).map(String::from).or_else(|| find_field(contents, &metas, "type").map(|(_, _, f)| f.value.clone()));
+    let brand = card_brand(number).map(String::from).or_else(|| find_field(contents, &metas, "type").map(|(_, _, f)| card_type_name(&f.value)));
     let last = card_digits(number).filter(|d| d.len() >= 4).map(|d| format!("•••• {}", &d[d.len() - 4..]));
     let parts: Vec<String> = brand.into_iter().chain(last).collect();
     (!parts.is_empty()).then(|| parts.join(" "))

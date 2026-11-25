@@ -4,9 +4,9 @@ use serde_json::{Value, json};
 
 use crate::bridge::Field as Shown;
 use crate::bridge::{ItemKind, ItemScope, ItemSort};
-use crate::core::{apply, blank, draft, item_view};
+use crate::core::{apply, blank, codes, draft, item_view};
 use crate::item::{Contents, Kind, parse_contents};
-use crate::item_types::{categories, category, creatable, label, metas, summary, symbol, template, template_field_view, types};
+use crate::item_types::{categories, category, creatable, label, metas, primary, summary, symbol, template, template_field_view, types};
 use crate::listing::{Showing, list};
 use crate::onepux::CATEGORIES;
 use crate::store::Store;
@@ -102,9 +102,9 @@ fn search_finds_an_item_by_its_stored_type_and_its_shown_name() {
 }
 
 #[test]
-fn new_item_offers_login_secure_note_password_and_credit_card() {
+fn new_item_offers_login_secure_note_password_credit_card_server_api_credential_and_wi_fi() {
     let names: Vec<String> = creatable().into_iter().map(|t| t.name).collect();
-    assert_eq!(names, ["Login", "Secure Note", "Password", "Credit Card"]);
+    assert_eq!(names, ["Login", "Secure Note", "Password", "Credit Card", "Server", "API Credential", "Wireless Router"]);
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn a_new_password_is_a_login_typed_password_and_keeps_its_type_when_saved() {
 fn a_new_login_or_secure_note_stays_untyped_and_types_without_a_template_cannot_be_made_yet() {
     assert_eq!(template("Login").map(|c| (c.kind == Kind::Login, c.item_type)), Some((true, String::new())));
     assert_eq!(template("Secure Note").map(|c| (c.kind == Kind::Note, c.item_type)), Some((true, String::new())));
-    assert!(template("Server").is_none());
+    assert!(template("Database").is_none());
     assert!(template("Boarding Pass").is_none());
 }
 
@@ -279,9 +279,10 @@ fn inference_leaves_other_types_and_fields_that_already_have_an_id_alone() {
 #[test]
 fn a_card_is_listed_by_brand_and_last_four() {
     assert_eq!(summary(&imported(&[("number", "4242 4242 4242 4242", true)])).as_deref(), Some("Visa •••• 4242"));
-    assert_eq!(summary(&imported(&[("type", "mc", false), ("number", "9999999999999995", true)])).as_deref(), Some("mc •••• 9995"));
+    assert_eq!(summary(&imported(&[("type", "mc", false), ("number", "9999999999999995", true)])).as_deref(), Some("Mastercard •••• 9995"));
     assert_eq!(summary(&imported(&[("cardholder name", "A. Person", false)])), None);
     assert_eq!(summary(&contents(typed("w", "note", "Wireless Router"))), None);
+    assert_eq!(summary(&imported(&[("type", "bankcard", false), ("number", "9999999999999995", true)])).as_deref(), Some("bankcard •••• 9995"));
 }
 
 #[test]
@@ -321,4 +322,152 @@ fn a_card_shows_template_labels_formatted_kinds_its_brand_and_copies_its_number_
     let revealed = item_view(listed, stored.as_ref(), &[Shown::Concealed { section: 0, field: 3 }], None);
     assert_eq!(revealed.sections[0].fields[2].value.as_deref(), Some("123"));
     assert_eq!(vaults.copy(&mut session, &vault, &id, crate::vaults::Secret::Field { section: 0, field: 2 }).unwrap().as_str(), "5555555555554444");
+}
+
+#[test]
+fn a_new_server_api_credential_and_wi_fi_have_1password_s_fields_in_order_with_passwords_concealed() {
+    let server = template("Server").unwrap();
+    assert!(server.kind == Kind::Note);
+    assert_eq!(
+        layout(&server),
+        [
+            (
+                String::new(),
+                vec![row("url", "URL", "url", false), row("username", "Username", "", false), row("password", "Password", "password", true)]
+            ),
+            (
+                "Admin console".into(),
+                vec![
+                    row("admin_console_url", "Admin console URL", "url", false),
+                    row("admin_console_username", "Admin console username", "", false),
+                    row("admin_console_password", "Console password", "password", true),
+                ]
+            ),
+            (
+                "Hosting provider".into(),
+                vec![
+                    row("name", "Name", "", false),
+                    row("website", "Website", "url", false),
+                    row("support_contact_url", "Support URL", "url", false),
+                    row("support_contact_phone", "Support phone", "", false),
+                ]
+            ),
+        ]
+    );
+    assert_eq!(
+        layout(&template("API Credential").unwrap()),
+        [(
+            String::new(),
+            vec![
+                row("username", "Username", "", false),
+                row("credential", "Credential", "password", true),
+                row("type", "Type", "menu", false),
+                row("filename", "Filename", "", false),
+                row("validFrom", "Valid from", "", false),
+                row("expires", "Expires", "", false),
+                row("hostname", "Hostname", "", false),
+            ]
+        )]
+    );
+    assert_eq!(
+        layout(&template("Wireless Router").unwrap()),
+        [(
+            String::new(),
+            vec![
+                row("name", "Base station name", "", false),
+                row("password", "Base station password", "password", true),
+                row("server", "Server / IP address", "", false),
+                row("airport_id", "AirPort ID", "", false),
+                row("network_name", "Network name", "", false),
+                row("wireless_security", "Wireless security", "menu", false),
+                row("wireless_password", "Wireless network password", "password", true),
+                row("disk_password", "Attached storage password", "password", true),
+            ]
+        )]
+    );
+}
+
+fn older(item_type: &str, fields: &[(&str, &str, bool)]) -> Contents {
+    let mut c = imported(fields);
+    c.item_type = item_type.into();
+    c
+}
+
+#[test]
+fn older_imported_servers_api_credentials_and_wi_fi_get_kinds_from_1password_s_labels_a_subtitle_and_a_quick_access_field() {
+    let wifi = older(
+        "Wireless Router",
+        &[
+            ("base station name", "Router", false),
+            ("network name", "Office", false),
+            ("wireless security", "WPA2 Personal", false),
+            ("wireless network password", "w1f1-pass", true),
+            ("attached storage password", "disk", true),
+        ],
+    );
+    assert_eq!(
+        layout(&wifi)[0].1,
+        [
+            row("name", "base station name", "", false),
+            row("network_name", "network name", "", false),
+            row("wireless_security", "wireless security", "menu", false),
+            row("wireless_password", "wireless network password", "password", true),
+            row("disk_password", "attached storage password", "password", true),
+        ]
+    );
+    assert_eq!(summary(&wifi).as_deref(), Some("Office"));
+    assert_eq!(primary(&wifi, &metas(&wifi)), Some((0, 3)));
+    let server = older("Server", &[("URL", "https://db.example", false), ("username", "root", false), ("password", "pw", true)]);
+    assert_eq!((summary(&server).as_deref(), primary(&server, &metas(&server))), (Some("https://db.example"), Some((0, 2))));
+    assert_eq!(summary(&older("Server", &[("username", "root", false)])).as_deref(), Some("root"));
+    let api = older("API Credential", &[("hostname", "api.example", false), ("credential", "sk-1", true)]);
+    assert_eq!((summary(&api).as_deref(), primary(&api, &metas(&api))), (Some("api.example"), Some((0, 1))));
+    assert_eq!(summary(&older("API Credential", &[("credential", "sk-1", true)])), None);
+}
+
+#[test]
+fn a_card_type_code_shows_as_its_name_when_viewed_and_edited_and_the_name_is_saved() {
+    let world = world();
+    let (vault, key) = world.vault(&world.me, &[], "Personal");
+    let card = imported(&[("type", "amex", false), ("nickname", "mc", false)]);
+    let id = world.put(&vault, &key, serde_json::to_value(&card).unwrap());
+    let mut session = world.session();
+    let mut vaults = world.vaults(Store::memory());
+    vaults.load(&mut session, &vault).unwrap();
+    let (listed, stored) = vaults.item(&mut session, &vault, &id).unwrap();
+    let view = item_view(listed, stored.as_ref(), &[], None);
+    let values: Vec<Option<String>> = view.sections[0].fields.iter().map(|f| f.value.clone()).collect();
+    assert_eq!(values, [Some("American Express".into()), Some("mc".into())]);
+    let mut saved = card.clone();
+    apply(draft(&card), &mut saved);
+    let stored = serde_json::to_value(&saved).unwrap();
+    assert_eq!(
+        stored["sections"][0]["fields"][0],
+        json!({ "label": "type", "value": "American Express", "concealed": false, "kind": "menu", "id": "type" })
+    );
+    assert_eq!(stored["sections"][0]["fields"][1]["value"], "mc");
+}
+
+#[test]
+fn an_extra_one_time_password_field_shows_a_live_code_and_copies_the_code() {
+    let world = world();
+    let (vault, key) = world.vault(&world.me, &[], "Personal");
+    let item = contents(json!({
+        "title": "DB", "kind": "note", "type": "Server", "username": "", "password": "", "url": "", "notes": "", "totp": "JBSWY3DPEHPK3PXP",
+        "sections": [{ "title": "", "fields": [
+            { "label": "secret", "value": "GEZDGNBV", "concealed": true },
+            { "label": "backup code", "value": "GEZDGNBVGY3TQOJQ", "concealed": true, "kind": "otp" },
+            { "label": "broken", "value": "not base32!", "concealed": true, "kind": "otp" }
+        ] }]
+    }));
+    let keys: Vec<Option<(u32, u32)>> = codes(&item).into_iter().map(|(at, _)| at).collect();
+    assert_eq!(keys, [None, Some((0, 1))]);
+    let id = world.put(&vault, &key, serde_json::to_value(&item).unwrap());
+    let mut session = world.session();
+    let mut vaults = world.vaults(Store::memory());
+    vaults.load(&mut session, &vault).unwrap();
+    assert_eq!(
+        (vaults.field_kind(&vault, &id, 0, 0), vaults.field_kind(&vault, &id, 0, 1), vaults.field_kind(&vault, &id, 9, 9)),
+        (String::new(), "otp".into(), String::new())
+    );
 }

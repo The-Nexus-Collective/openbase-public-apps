@@ -1,6 +1,7 @@
 {
   "generic": { "symbol": "square.dashed", "icon": "square" },
-  "concealed": ["password", "pin", "cardNumber", "cvv"],
+  "concealed": ["password", "pin", "cardNumber", "cvv", "otp"],
+  "cardTypes": { "visa": "Visa", "mc": "Mastercard", "amex": "American Express", "discover": "Discover", "jcb": "JCB", "diners": "Diners Club", "carteblanche": "Carte Blanche", "unionpay": "UnionPay", "maestro": "Maestro", "visaelectron": "Visa Electron", "laser": "Laser", "solo": "Solo", "switch": "Switch" },
   "types": [
     { "name": "Login", "label": "Login", "kind": "login", "symbol": "person.badge.key", "icon": "lock", "creatable": true },
     { "name": "Secure Note", "label": "Secure Note", "kind": "note", "symbol": "note.text", "icon": "document", "creatable": true },
@@ -29,9 +30,47 @@
         { "id": "issuenumber", "label": "Issue number" }
       ] }
     ] },
-    { "name": "Server", "label": "Server", "kind": "note", "symbol": "server.rack", "icon": "monitor", "creatable": false },
-    { "name": "API Credential", "label": "API Credential", "kind": "note", "symbol": "curlybraces.square", "icon": "code", "creatable": false },
-    { "name": "Wireless Router", "label": "Wi-Fi", "kind": "note", "symbol": "wifi", "icon": "globe", "creatable": false },
+    { "name": "Server", "label": "Server", "kind": "note", "symbol": "server.rack", "icon": "monitor", "creatable": true, "primary": "password", "summary": ["url", "username"], "sections": [
+      { "name": "", "title": "", "fields": [
+        { "id": "url", "label": "URL", "kind": "url" },
+        { "id": "username", "label": "Username" },
+        { "id": "password", "label": "Password", "kind": "password" }
+      ] },
+      { "name": "adminConsole", "title": "Admin console", "fields": [
+        { "id": "admin_console_url", "label": "Admin console URL", "kind": "url" },
+        { "id": "admin_console_username", "label": "Admin console username" },
+        { "id": "admin_console_password", "label": "Console password", "kind": "password" }
+      ] },
+      { "name": "hostingProvider", "title": "Hosting provider", "fields": [
+        { "id": "name", "label": "Name" },
+        { "id": "website", "label": "Website", "kind": "url" },
+        { "id": "support_contact_url", "label": "Support URL", "kind": "url" },
+        { "id": "support_contact_phone", "label": "Support phone" }
+      ] }
+    ] },
+    { "name": "API Credential", "label": "API Credential", "kind": "note", "symbol": "curlybraces.square", "icon": "code", "creatable": true, "primary": "credential", "summary": ["username", "hostname"], "sections": [
+      { "name": "", "title": "", "fields": [
+        { "id": "username", "label": "Username" },
+        { "id": "credential", "label": "Credential", "kind": "password" },
+        { "id": "type", "label": "Type", "kind": "menu", "options": ["Bearer", "JWT", "Other"] },
+        { "id": "filename", "label": "Filename" },
+        { "id": "validFrom", "label": "Valid from" },
+        { "id": "expires", "label": "Expires" },
+        { "id": "hostname", "label": "Hostname" }
+      ] }
+    ] },
+    { "name": "Wireless Router", "label": "Wi-Fi", "kind": "note", "symbol": "wifi", "icon": "globe", "creatable": true, "primary": "wireless_password", "summary": ["network_name"], "sections": [
+      { "name": "", "title": "", "fields": [
+        { "id": "name", "key": "baseStationName", "label": "Base station name" },
+        { "id": "password", "key": "baseStationPassword", "label": "Base station password", "kind": "password" },
+        { "id": "server", "label": "Server / IP address" },
+        { "id": "airport_id", "label": "AirPort ID" },
+        { "id": "network_name", "label": "Network name" },
+        { "id": "wireless_security", "label": "Wireless security", "kind": "menu", "options": ["None", "WEP", "WPA", "WPA2 Personal", "WPA2 Enterprise", "WPA3 Personal", "WPA3 Enterprise"] },
+        { "id": "wireless_password", "label": "Wireless network password", "kind": "password" },
+        { "id": "disk_password", "label": "Attached storage password", "kind": "password" }
+      ] }
+    ] },
     { "name": "SSH Key", "label": "SSH Key", "kind": "note", "symbol": "terminal", "icon": "unlock", "creatable": false },
     { "name": "Bank Account", "label": "Bank Account", "kind": "note", "symbol": "building.columns", "icon": "building", "creatable": false },
     { "name": "Database", "label": "Database", "kind": "note", "symbol": "cylinder.split.1x2", "icon": "layers", "creatable": false },

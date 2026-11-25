@@ -3,7 +3,7 @@ import { CATEGORIES } from '../../src/import/onepux'
 import { textFor } from '../../src/i18n'
 import { EMPTY, parseContents } from '../../src/item'
 import { tidySections } from '../../src/fields'
-import { ITEM_TYPES, categories, categoryOf, creatable, fieldKey, passwordOnly, primaryField, sectionKey, summary, template, typed, typeIcon, typeName } from '../../src/item-types'
+import { ITEM_TYPES, cardTypeName, categories, categoryOf, creatable, fieldKey, passwordOnly, primaryField, sectionKey, summary, template, typed, typeIcon, typeName } from '../../src/item-types'
 
 const LANGUAGES = ['en', 'de', 'pl', 'nb'] as const
 
@@ -42,8 +42,8 @@ it('categories list only the types present, with counts, in table order and unkn
   ])
 })
 
-it('new item offers Login, Secure Note, Password and Credit Card', () => {
-  expect(creatable().map((type) => type.name)).toEqual(['Login', 'Secure Note', 'Password', 'Credit Card'])
+it('new item offers Login, Secure Note, Password, Credit Card, Server, API Credential and Wi-Fi', () => {
+  expect(creatable().map((type) => type.name)).toEqual(['Login', 'Secure Note', 'Password', 'Credit Card', 'Server', 'API Credential', 'Wireless Router'])
 })
 
 it('a new Password is a login typed Password with only a password, and a new Login or Secure Note stays untyped', () => {
@@ -79,7 +79,7 @@ it('a new card stores labels in the creator’s language and every card field an
     const t = textFor(language)
     for (const section of sections) {
       if (section.name) expect(t(sectionKey(section.name))).not.toBe(sectionKey(section.name))
-      for (const field of section.fields) expect(t(fieldKey(field.id))).not.toBe(fieldKey(field.id))
+      for (const field of section.fields) expect(t(fieldKey(field))).not.toBe(fieldKey(field))
     }
   }
 })
@@ -98,7 +98,7 @@ it('an older imported card gets field kinds and ids from 1Password’s English l
 })
 
 it('inference leaves other types and fields that already have an id alone', () => {
-  const note = parseContents({ ...EMPTY, kind: 'note', type: 'Wireless Router', sections: [{ title: '', fields: [{ label: 'number', value: '1', concealed: false }] }] })
+  const note = parseContents({ ...EMPTY, kind: 'note', type: 'Database', sections: [{ title: '', fields: [{ label: 'number', value: '1', concealed: false }] }] })
   expect(typed(note)).toBe(note)
   const card = parseContents({ ...EMPTY, kind: 'note', type: 'Credit Card', sections: [{ title: '', fields: [{ label: 'number', value: '1', concealed: false, id: 'custom' }] }] })
   expect(typed(card).sections[0]!.fields[0]).toEqual({ label: 'number', value: '1', concealed: false, id: 'custom' })
@@ -106,9 +106,53 @@ it('inference leaves other types and fields that already have an id alone', () =
 
 it('a card is listed by brand and last four, and Quick Access copies its number', () => {
   expect(summary(imported([['number', '4242 4242 4242 4242', true]]))).toBe('Visa •••• 4242')
-  expect(summary(imported([['type', 'mc', false], ['number', '9999999999999995', true]]))).toBe('mc •••• 9995')
+  expect(summary(imported([['type', 'mc', false], ['number', '9999999999999995', true]]))).toBe('Mastercard •••• 9995')
+  expect(summary(imported([['type', 'Bankcard', false], ['number', '9999999999999995', true]]))).toBe('Bankcard •••• 9995')
   expect(summary(imported([['cardholder name', 'A. Person', false]]))).toBe('')
   expect(summary({ type: 'Wireless Router', sections: [] })).toBe('')
   expect(primaryField(imported([['cardholder name', 'A. Person', false], ['number', '5555555555554444', true]]))?.value).toBe('5555555555554444')
   expect(primaryField(imported([['number', '', true]]))).toBeUndefined()
+})
+
+const shape = (name: string) => template(name, textFor('en')).sections.map((s) => [s.title, s.fields.map((f) => [f.id, f.label, f.kind ?? '', f.concealed])])
+
+it('a new Server, API Credential and Wi-Fi have 1Password’s fields in order, as notes, with passwords concealed', () => {
+  expect(['Server', 'API Credential', 'Wireless Router'].map((name) => template(name, textFor('en')).kind)).toEqual(['note', 'note', 'note'])
+  expect(shape('Server')).toEqual([
+    ['', [['url', 'URL', 'url', false], ['username', 'Username', '', false], ['password', 'Password', 'password', true]]],
+    ['Admin console', [['admin_console_url', 'Admin console URL', 'url', false], ['admin_console_username', 'Admin console username', '', false], ['admin_console_password', 'Console password', 'password', true]]],
+    ['Hosting provider', [['name', 'Name', '', false], ['website', 'Website', 'url', false], ['support_contact_url', 'Support URL', 'url', false], ['support_contact_phone', 'Support phone', '', false]]],
+  ])
+  expect(shape('API Credential')).toEqual([
+    ['', [['username', 'Username', '', false], ['credential', 'Credential', 'password', true], ['type', 'Type', 'menu', false], ['filename', 'Filename', '', false], ['validFrom', 'Valid from', '', false], ['expires', 'Expires', '', false], ['hostname', 'Hostname', '', false]]],
+  ])
+  expect(shape('Wireless Router')).toEqual([
+    ['', [['name', 'Base station name', '', false], ['password', 'Base station password', 'password', true], ['server', 'Server / IP address', '', false], ['airport_id', 'AirPort ID', '', false],
+      ['network_name', 'Network name', '', false], ['wireless_security', 'Wireless security', 'menu', false], ['wireless_password', 'Wireless network password', 'password', true], ['disk_password', 'Attached storage password', 'password', true]]],
+  ])
+  expect(template('Wireless Router', textFor('pl')).sections[0]!.fields[6]!.label).toBe('Hasło sieci bezprzewodowej')
+})
+
+const older = (type: string, fields: Array<[string, string, boolean]>) => parseContents({ ...EMPTY, kind: 'note', type, sections: [{ title: 'Details', fields: fields.map(([label, value, concealed]) => ({ label, value, concealed })) }] })
+
+it('older imported servers, API credentials and Wi-Fi get kinds and ids from 1Password’s labels, a subtitle and a Quick Access field', () => {
+  const wifi = older('Wireless Router', [['base station name', 'Router', false], ['network name', 'Office', false], ['wireless security', 'WPA2 Personal', false], ['wireless network password', 'w1f1-pass', true], ['attached storage password', 'disk', true]])
+  expect(typed(wifi).sections[0]!.fields.map((f) => [f.id, f.kind])).toEqual([['name', undefined], ['network_name', undefined], ['wireless_security', 'menu'], ['wireless_password', 'password'], ['disk_password', 'password']])
+  expect([summary(wifi), primaryField(wifi)?.value]).toEqual(['Office', 'w1f1-pass'])
+  const server = older('Server', [['URL', 'https://db.example', false], ['username', 'root', false], ['password', 'pw', true], ['console password', 'cpw', true]])
+  expect(typed(server).sections[0]!.fields.map((f) => [f.id, f.kind])).toEqual([['url', 'url'], ['username', undefined], ['password', 'password'], ['admin_console_password', 'password']])
+  expect([summary(server), primaryField(server)?.value]).toEqual(['https://db.example', 'pw'])
+  expect(summary(older('Server', [['username', 'root', false]]))).toBe('root')
+  const api = older('API Credential', [['hostname', 'api.example', false], ['credential', 'sk-1', true]])
+  expect([summary(api), primaryField(api)?.value]).toEqual(['api.example', 'sk-1'])
+  expect(summary(older('API Credential', [['credential', 'sk-1', true]]))).toBe('')
+})
+
+it('1Password’s card type codes show as names, also on cards imported before, and unknown codes stay as stored', () => {
+  expect(['visa', 'mc', 'AMEX', 'discover', 'jcb', 'diners', 'unionpay', 'maestro', 'Mastercard', 'bankcard'].map(cardTypeName))
+    .toEqual(['Visa', 'Mastercard', 'American Express', 'Discover', 'JCB', 'Diners Club', 'UnionPay', 'Maestro', 'Mastercard', 'bankcard'])
+  const card = parseContents({ ...EMPTY, kind: 'note', type: 'Credit Card', sections: [{ title: '', fields: [{ label: 'type', value: 'amex', concealed: false, kind: 'menu', id: 'type' }, { label: 'type', value: 'mc', concealed: false }] }] })
+  expect(typed(card).sections[0]!.fields.map((f) => f.value)).toEqual(['American Express', 'mc'])
+  const old = parseContents({ ...EMPTY, kind: 'note', type: 'Credit Card', sections: [{ title: '', fields: [{ label: 'type', value: 'diners', concealed: false }] }] })
+  expect(typed(old).sections[0]!.fields[0]!.value).toBe('Diners Club')
 })

@@ -213,7 +213,7 @@ pub(crate) fn draft(contents: &Contents) -> Draft {
                     .zip(0u32..)
                     .map(|((f, meta), i)| FieldDraft {
                         label: f.label.clone(),
-                        value: f.value.clone(),
+                        value: item_types::shown_value(&contents.item_type, meta, &f.value),
                         concealed: f.concealed,
                         origin: Some(i),
                         kind: meta.kind.clone(),
@@ -368,10 +368,26 @@ fn field_view(item_type: &str, s: usize, f: usize, field: &ItemField, meta: &Met
         index: f as u32,
         label: item_types::template_field(item_type, &meta.id).map_or_else(|| field.label.clone(), |t| t.label.clone()),
         concealed: field.concealed,
-        value: (!field.concealed || shown.contains(&Field::Concealed { section: s as u32, field: f as u32 })).then(|| field.value.clone()),
+        value: (!field.concealed || shown.contains(&Field::Concealed { section: s as u32, field: f as u32 }))
+            .then(|| item_types::shown_value(item_type, meta, &field.value)),
         kind: meta.kind.clone(),
         brand: (meta.kind == "cardNumber").then(|| field_kinds::card_brand(&field.value)).flatten().map(String::from),
+        one_time: None,
     }
+}
+
+pub(crate) fn codes(contents: &Contents) -> Vec<(Option<(u32, u32)>, Totp)> {
+    let metas = item_types::metas(contents);
+    let fields = contents.sections.iter().zip(&metas).zip(0u32..).flat_map(|((section, row), s)| {
+        section
+            .fields
+            .iter()
+            .zip(row)
+            .zip(0u32..)
+            .filter(|((_, meta), _)| meta.kind == "otp")
+            .filter_map(move |((field, _), f)| totp::parse(&field.value).map(|t| (Some((s, f)), t)))
+    });
+    totp::parse(&contents.totp).map(|t| (None, t)).into_iter().chain(fields).collect()
 }
 
 fn quick_row(listed: Listed, workspace: &WorkspaceView, names: &BTreeMap<String, String>) -> QuickRow {
@@ -476,7 +492,7 @@ struct Space {
     query: String,
     item: Option<ItemView>,
     shown: Vec<Field>,
-    totp: Option<Totp>,
+    totp: Vec<(Option<(u32, u32)>, Totp)>,
     editor: Option<EditorView>,
     admin: Admin,
     importer: Importer,
@@ -545,7 +561,7 @@ impl Space {
 
     fn show_deleted(&mut self) -> Result<(), String> {
         self.item = None;
-        self.totp = None;
+        self.totp.clear();
         self.shown.clear();
         let Some(session) = self.session.as_mut() else { return Ok(()) };
         let mut rows = Vec::new();
@@ -741,11 +757,11 @@ impl Space {
 
     fn open_item(&mut self, vault: String, item: String) {
         self.item = None;
-        self.totp = None;
+        self.totp.clear();
         let Some(session) = self.session.as_mut() else { return };
         let Some((listed, contents)) = self.vaults.item(session, &vault, &item) else { return };
         let access = self.vaults.vaults(session).into_iter().find(|v| v.id == vault);
-        self.totp = contents.as_ref().and_then(|c| totp::parse(&c.totp));
+        self.totp = contents.as_ref().map(codes).unwrap_or_default();
         self.item = Some(item_view(listed, contents.as_ref(), &self.shown, access.as_ref()));
     }
 
@@ -767,7 +783,11 @@ impl Space {
         if value.is_empty() {
             return Err(empty.into());
         }
-        if field != Field::Totp {
+        let otp = match field {
+            Field::Concealed { section, field } => self.vaults.field_kind(vault, item, section as usize, field as usize) == "otp",
+            _ => field == Field::Totp,
+        };
+        if !otp {
             return Ok(value);
         }
         let code = totp::parse(&value).and_then(|t| t.code(now())).ok_or("This one-time password secret is not in a supported format.")?;
@@ -866,7 +886,7 @@ impl Space {
         if deleted.is_ok() {
             self.editor = None;
             self.item = None;
-            self.totp = None;
+            self.totp.clear();
         }
         self.reopen();
         deleted
@@ -1046,7 +1066,7 @@ impl Space {
         self.outcomes.clear();
         self.item = None;
         self.shown.clear();
-        self.totp = None;
+        self.totp.clear();
         self.editor = None;
         self.syncing = false;
         if matches!(self.state, LockState::Unlocked | LockState::Unlocking) {
@@ -1096,7 +1116,20 @@ impl Space {
         view.scope = self.collection.clone();
         view.selected = if self.collection.is_some() { None } else { self.selected.clone() };
         view.item = self.item.clone().map(|mut item| {
-            item.one_time = self.totp.as_ref().and_then(|t| t.code(now()).map(|(code, remaining)| OneTimeCode { code, remaining, period: t.period }));
+            let code = |key: Option<(u32, u32)>| {
+                self.totp
+                    .iter()
+                    .find(|(at, _)| *at == key)
+                    .and_then(|(_, t)| t.code(now()).map(|(code, remaining)| OneTimeCode { code, remaining, period: t.period }))
+            };
+            item.one_time = code(None);
+            for section in &mut item.sections {
+                for field in &mut section.fields {
+                    if field.kind == "otp" {
+                        field.one_time = code(Some((section.index, field.index)));
+                    }
+                }
+            }
             item
         });
         view.editor = self.editor.clone();
@@ -1294,7 +1327,7 @@ impl Core {
             query: String::new(),
             item: None,
             shown: Vec::new(),
-            totp: None,
+            totp: Vec::new(),
             editor: None,
             admin: Admin::default(),
             importer: Importer::default(),
@@ -1379,7 +1412,7 @@ impl Core {
                     space.collection = None;
                     space.trash = None;
                     space.item = None;
-                    space.totp = None;
+                    space.totp.clear();
                     space.shown.clear();
                 }
             }
@@ -1389,7 +1422,7 @@ impl Core {
                     space.collection = Some(scope);
                     space.trash = None;
                     space.item = None;
-                    space.totp = None;
+                    space.totp.clear();
                     space.shown.clear();
                 }
             }

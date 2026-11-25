@@ -9,7 +9,7 @@ use crate::item_types;
 
 pub const MAX_EXPORT_BYTES: usize = 50 * 1024 * 1024;
 const MAX_UNPACKED_BYTES: u64 = 256 * 1024 * 1024;
-const PLAIN: [&str; 7] = ["string", "url", "phone", "menu", "gender", "creditCardType", "reference"];
+const PLAIN: [&str; 6] = ["string", "url", "phone", "menu", "gender", "reference"];
 pub(crate) const CATEGORIES: [(&str, &str); 22] = [
     ("001", "Login"),
     ("002", "Credit Card"),
@@ -199,7 +199,16 @@ fn convert(label: &str, value: Option<&Value>, totp: &mut String, skip: &mut Vec
             *totp = text(raw);
             Vec::new()
         }
-        "totp" | "concealed" | "creditCardNumber" => plain(true),
+        "totp" => plain(true)
+            .into_iter()
+            .map(|mut f| {
+                f.extra.insert("kind".into(), Value::String("otp".into()));
+                f
+            })
+            .collect(),
+        "creditCardType" if truthy(raw) => vec![field(label, item_types::card_type_name(&text(raw)), false)],
+        "creditCardType" => Vec::new(),
+        "concealed" | "creditCardNumber" => plain(true),
         kind if PLAIN.contains(&kind) => plain(false),
         "email" => {
             let address = get(raw, "email_address");

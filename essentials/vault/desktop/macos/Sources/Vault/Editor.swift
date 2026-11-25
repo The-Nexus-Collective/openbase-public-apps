@@ -275,6 +275,7 @@ private struct FieldRow: View {
     let move: (Int) -> Void
     let remove: () -> Void
     @State private var shown = false
+    @State private var generating = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -299,6 +300,9 @@ private struct FieldRow: View {
             } else {
                 custom
             }
+            if kind == "password" && !value.isEmpty {
+                StrengthMeter(password: value)
+            }
             if let warning = fieldWarning(kind: kind, value: value) {
                 Label(warning, systemImage: "exclamationmark.triangle")
                     .font(.caption)
@@ -311,7 +315,11 @@ private struct FieldRow: View {
     private func input(prompt: String) -> some View {
         HStack(spacing: 6) {
             Group {
-                if concealed && !shown {
+                if kind == "multiline" && (!concealed || shown) {
+                    TextField("Value", text: $value, prompt: Text(prompt), axis: .vertical)
+                        .font(.body.monospaced())
+                        .lineLimit(2...10)
+                } else if concealed && !shown {
                     SecureField("Value", text: $value, prompt: Text(prompt))
                 } else {
                     TextField("Value", text: $value, prompt: Text(prompt))
@@ -321,6 +329,15 @@ private struct FieldRow: View {
             .labelsHidden()
             if concealed {
                 IconButton(symbol: shown ? "eye.slash" : "eye", label: shown ? "Hide value" : "Show value") { shown.toggle() }
+            }
+            if kind == "password" {
+                IconButton(symbol: "wand.and.stars", label: "Generate Password") { generating = true }
+                    .popover(isPresented: $generating, arrowEdge: .bottom) {
+                        GeneratorPopover { password in
+                            value = password
+                            generating = false
+                        }
+                    }
             }
         }
     }

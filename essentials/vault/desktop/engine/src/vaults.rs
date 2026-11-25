@@ -476,6 +476,15 @@ impl<S: DeviceStore> Vaults<S> {
         Ok(Zeroizing::new(value.clone()))
     }
 
+    pub fn field_kind(&self, vault: &str, item: &str, section: usize, field: usize) -> String {
+        match self.open.get(vault).and_then(|opened| opened.entries.get(item)) {
+            Some(Entry::Item(_, contents)) => {
+                item_types::metas(contents).get(section).and_then(|row| row.get(field)).map(|meta| meta.kind.clone()).unwrap_or_default()
+            }
+            _ => String::new(),
+        }
+    }
+
     pub fn create(&mut self, session: &mut Session, vault: &str, contents: Contents) -> Result<String, VaultError> {
         self.save(session, vault, None, contents)
     }

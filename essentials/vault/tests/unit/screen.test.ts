@@ -50,6 +50,8 @@ it.each([
   [{ username: '', kind: 'note' as const, type: 'Boarding Pass' }, 'Boarding Pass'],
   [{ username: '', kind: 'note' as const, type: 'Credit Card', sections: [{ title: '', fields: [{ label: 'Number', value: '5555555555554444', concealed: true, kind: 'cardNumber', id: 'ccnum' }] }] }, 'Mastercard •••• 4444'],
   [{ username: '', kind: 'note' as const, type: 'Credit Card', sections: [] }, 'Credit card'],
+  [{ username: '', kind: 'note' as const, type: 'Wireless Router', sections: [{ title: '', fields: [{ label: 'Network name', value: 'Office', concealed: false, id: 'network_name' }] }] }, 'Office'],
+  [{ username: '', kind: 'note' as const, type: 'Server', sections: [{ title: '', fields: [{ label: 'URL', value: 'https://db.example', concealed: false, kind: 'url', id: 'url' }] }] }, 'https://db.example'],
 ])('labels item %j as %j', (content, text) => {
   expect(itemSubtitle(content, t)).toBe(text)
 })
