@@ -1310,7 +1310,7 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
 }
 
 const CHOICES = 50
-const PICKED_MAX = 20
+const PICKED_MAX = RELATIONS_MAX
 
 export async function relationChoices(ctx: Ctx, input: { database: string; search?: string | null; ids?: unknown; browse: boolean }): Promise<{ rows: { id: string; title: string; icon: string | null }[]; more: boolean }> {
   const { page } = await databaseById(ctx, input.database)

@@ -159,10 +159,11 @@ function cellOf(p: DatabaseProperty, v: unknown, editable: boolean, t: Strings, 
 const NUMBER_FORMATS: Record<string, { style: 'currency' | 'percent'; currency?: string }> = { euro: { style: 'currency', currency: 'EUR' }, dollar: { style: 'currency', currency: 'USD' }, percent: { style: 'percent' } }
 
 function RelationProperty({ p, value, onChange }: { p: DatabaseProperty; value: string[]; onChange: (ids: string[]) => void }) {
+  const t = useStrings()
   const [search, setSearch] = useState('')
-  const found = useReadAction<QueryViewResult>(app, 'queryView', p.relation ? { database: p.relation, ...(search.trim() ? { search: search.trim() } : {}) } : null, { collections: WATCHED })
-  const options = (found.data?.rows ?? []).map((r) => ({ value: r.id, label: r.icon ? `${r.icon} ${r.title}` : r.title }))
-  return <Property label={p.name} type="relation" value={value} options={options} onSearch={setSearch} onChange={(ids) => onChange(Array.isArray(ids) ? ids : [ids])} />
+  const found = useReadAction<Choices>(app, 'relationChoices', p.relation ? { database: p.relation, browse: true, ...(value.length ? { ids: value } : {}), ...(search.trim() ? { search: search.trim() } : {}) } : null, { collections: WATCHED })
+  const options = (found.data?.rows ?? []).map((r) => ({ value: r.id, label: `${r.icon ? `${r.icon} ` : ''}${r.title || t.untitled}` }))
+  return <Property label={p.name} type="relation" value={value} options={options} note={found.data?.more ? t.relationChoicesMore : undefined} onSearch={setSearch} onChange={(ids) => onChange(Array.isArray(ids) ? ids : [ids])} />
 }
 
 function useOptionCreate() {

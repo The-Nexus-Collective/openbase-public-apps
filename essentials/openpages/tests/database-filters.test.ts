@@ -109,6 +109,10 @@ describe('choices for a relation filter', () => {
 
     const only = await employee.action<Choices>('relationChoices', { database: projects, ids: [ids[7]] })
     expect(only.rows.map((r) => r.title)).toEqual(['Project 07'])
+
+    const linked = ids.slice(1, 51)
+    const many = await employee.action<Choices>('relationChoices', { database: projects, ids: linked })
+    expect(many.rows.map((r) => r.id).sort()).toEqual([...linked].sort())
   })
 })
 
