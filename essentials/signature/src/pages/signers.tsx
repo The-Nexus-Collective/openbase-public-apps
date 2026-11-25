@@ -17,7 +17,7 @@ export const toInput = (s: SignerDraft, template: boolean) =>
 export function SignerFields({ value, onChange, template, roleLabel }: { value: SignerDraft; onChange: (v: SignerDraft) => void; template: boolean; roleLabel?: string }) {
   const t = useStrings()
   const { people } = usePeople(app)
-  if (template) return <TextField label={t.doc.role} value={value.role} placeholder="Customer" onChange={(role) => onChange({ ...value, role })} />
+  if (template) return <TextField label={t.doc.role} value={value.role} placeholder={t.doc.rolePlaceholder} onChange={(role) => onChange({ ...value, role })} />
   const GUEST = '__guest__'
   return (
     <Stack gap="sm">
