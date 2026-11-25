@@ -165,10 +165,10 @@ export function BoardLayout({ ctx }: { ctx: Context }) {
       cardMenu={edits.menu.filter((m) => 'id' in m && ['edit', 'link', 'newtab', 'duplicate', 'remove', 'archive', 'delete'].includes(m.id))}
       onMove={({ cardId, from, to, before, after }) => {
         const task = columns.flatMap((c) => c.tasks).find((x) => x.task.id === cardId)?.task
-        if (d.by === 'stage') return void attempt(move.run({ id: cardId, stage: to, ...(before ? { before } : after ? { after } : {}) }), t).then((ok) => void (ok || data.refresh()))
+        if (d.by === 'stage') return attempt(move.run({ id: cardId, stage: to, ...(before ? { before } : after ? { after } : {}) }), t).then((ok) => void (ok || data.refresh()))
         const patch = task && from !== to ? movePatch(d.by, task, from, to) : null
-        if (patch) void attempt(update.run({ id: cardId, ...patch }), t).then((ok) => void (ok || data.refresh()))
-        else void data.refresh()
+        if (patch) return attempt(update.run({ id: cardId, ...patch }), t).then((ok) => void (ok || data.refresh()))
+        return data.refresh()
       }}
       onAdd={space.archived || d.by === 'author' || lane?.by === 'author' ? undefined : ({ columnId, title }) => quickAdd(create.run({ space: space.id, title, ...groupPatch(d.by, columnId), ...(lane ? groupPatch(lane.by, lane.id) : {}) }), t)}
       onCardPress={ctx.onOpen}
