@@ -53,6 +53,7 @@ it.each([
   [{ username: '', kind: 'note' as const, type: 'Wireless Router', sections: [{ title: '', fields: [{ label: 'Network name', value: 'Office', concealed: false, id: 'network_name' }] }] }, 'Office'],
   [{ username: '', kind: 'note' as const, type: 'Server', sections: [{ title: '', fields: [{ label: 'URL', value: 'https://db.example', concealed: false, kind: 'url', id: 'url' }] }] }, 'https://db.example'],
   [{ username: '', kind: 'note' as const, type: 'Bank Account', sections: [{ title: '', fields: [{ label: 'Bank name', value: 'Northwind', concealed: false, id: 'bankName' }, { label: 'IBAN', value: 'DE89370400440532013000', concealed: false, kind: 'iban', id: 'iban' }] }] }, 'Northwind'],
+  [{ username: '', kind: 'note' as const, type: 'Passport', sections: [{ title: '', fields: [{ label: 'Full name', value: 'Ada Lovelace', concealed: false, id: 'fullname' }] }] }, 'Ada Lovelace'],
   [{ username: '', kind: 'note' as const, type: 'SSH Key', sections: [{ title: '', fields: [{ label: 'Key type', value: 'ed25519', concealed: false, id: 'key_type' }] }] }, 'ed25519'],
 ])('labels item %j as %j', (content, text) => {
   expect(itemSubtitle(content, t)).toBe(text)

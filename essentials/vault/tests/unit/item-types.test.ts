@@ -42,8 +42,8 @@ it('categories list only the types present, with counts, in table order and unkn
   ])
 })
 
-it('new item offers Login, Secure Note, Password, the card, server, API and Wi-Fi types, and SSH Key, Bank Account, Database, Identity and Email Account', () => {
-  expect(creatable().map((type) => type.name)).toEqual(['Login', 'Secure Note', 'Password', 'Credit Card', 'Server', 'API Credential', 'Wireless Router', 'SSH Key', 'Bank Account', 'Database', 'Identity', 'Email Account'])
+it('new item offers Login, Secure Note, Password and every templated type, Software License, Passport, Driver License and Membership last', () => {
+  expect(creatable().map((type) => type.name)).toEqual(['Login', 'Secure Note', 'Password', 'Credit Card', 'Server', 'API Credential', 'Wireless Router', 'SSH Key', 'Bank Account', 'Database', 'Identity', 'Email Account', 'Software License', 'Passport', 'Driver License', 'Membership'])
 })
 
 it('a new Password is a login typed Password with only a password, and a new Login or Secure Note stays untyped', () => {
@@ -213,4 +213,44 @@ it('older imported SSH keys, bank accounts, databases, identities and email acco
   const mail = older('Email Account', [['username', 'walker', false], ['server', 'imap.example.com', false], ['password', 'pw', true], ['SMTP server', 'smtp.example.com', false], ['username', 'walker-out', false], ['password', 'pw2', true]])
   expect(typed(mail).sections[0]!.fields.map((f) => f.id)).toEqual(['pop_username', 'pop_server', 'pop_password', 'smtp_server', 'smtp_username', 'smtp_password'])
   expect([summary(mail), primaryField(mail)?.value]).toEqual(['walker', 'pw'])
+})
+
+it('a new Software License, Passport, Driver License and Membership have 1Password’s fields in order, as notes, with the PIN concealed', () => {
+  expect(['Software License', 'Passport', 'Driver License', 'Membership'].map((name) => template(name, textFor('en')).kind)).toEqual(['note', 'note', 'note', 'note'])
+  expect(shape('Software License')).toEqual([
+    ['', [['product_version', 'Version', '', false], ['reg_code', 'License key', 'multiline', false]]],
+    ['Customer', [['reg_name', 'Licensed to', '', false], ['reg_email', 'Registered email', 'email', false], ['company', 'Company', '', false]]],
+    ['Publisher', [['download_link', 'Download page', 'url', false], ['publisher_name', 'Publisher', '', false], ['publisher_website', 'Website', 'url', false], ['retail_price', 'Retail price', '', false], ['support_email', 'Support email', 'email', false]]],
+    ['Order', [['order_date', 'Purchase date', 'date', false], ['order_number', 'Order number', '', false], ['order_total', 'Order total', '', false]]],
+  ])
+  expect(shape('Passport')).toEqual([
+    ['', [['type', 'Type', '', false], ['issuing_country', 'Issuing country', '', false], ['number', 'Number', '', false], ['fullname', 'Full name', '', false], ['sex', 'Sex', '', false],
+      ['nationality', 'Nationality', '', false], ['issuing_authority', 'Issuing authority', '', false], ['birthdate', 'Date of birth', 'date', false], ['birthplace', 'Place of birth', '', false],
+      ['issue_date', 'Issued on', 'date', false], ['expiry_date', 'Expiry date', 'date', false]]],
+  ])
+  expect(shape('Driver License')).toEqual([
+    ['', [['fullname', 'Full name', '', false], ['address', 'Address', '', false], ['birthdate', 'Date of birth', 'date', false], ['sex', 'Sex', '', false], ['height', 'Height', '', false],
+      ['number', 'Number', '', false], ['class', 'License class', '', false], ['conditions', 'Conditions / restrictions', '', false], ['state', 'State', '', false], ['country', 'Country', '', false],
+      ['expiry_date', 'Expiry date', 'expiry', false]]],
+  ])
+  expect(shape('Membership')).toEqual([
+    ['', [['org_name', 'Group', '', false], ['website', 'Website', 'url', false], ['phone', 'Telephone', 'phone', false], ['member_name', 'Member name', '', false],
+      ['member_since', 'Member since', 'expiry', false], ['expiry_date', 'Expiry date', 'expiry', false], ['membership_no', 'Member ID', '', false], ['pin', 'PIN', 'pin', true]]],
+  ])
+  expect(template('Passport', textFor('pl')).sections[0]!.fields.map((f) => f.label).slice(1, 4)).toEqual(['Kraj wydania', 'Numer', 'Imię i nazwisko'])
+})
+
+it('older imported software licenses, passports, driver licenses and memberships get kinds and ids from 1Password’s labels, a subtitle and a Quick Access field', () => {
+  const license = older('Software License', [['version', '2.1', false], ['license key', 'ABCD-1234', false], ['purchase date', '2024-03-01', false]])
+  expect(typed(license).sections[0]!.fields.map((f) => [f.id, f.kind])).toEqual([['product_version', undefined], ['reg_code', 'multiline'], ['order_date', 'date']])
+  expect([summary(license), primaryField(license)?.value]).toEqual(['2.1', 'ABCD-1234'])
+  const passport = older('Passport', [['full name', 'Ada Lovelace', false], ['number', 'P1234567', false], ['expiry date', '2031-04-01', false]])
+  expect(typed(passport).sections[0]!.fields.map((f) => [f.id, f.kind])).toEqual([['fullname', undefined], ['number', undefined], ['expiry_date', 'date']])
+  expect([summary(passport), primaryField(passport)?.value]).toEqual(['Ada Lovelace', 'P1234567'])
+  const license2 = older('Driver License', [['number', 'B072RRE2I55', false], ['expiry date', '08/2030', false], ['state', 'Berlin', false]])
+  expect(typed(license2).sections[0]!.fields.map((f) => [f.id, f.kind])).toEqual([['number', undefined], ['expiry_date', 'expiry'], ['state', undefined]])
+  expect([summary(license2), primaryField(license2)?.value]).toEqual(['Berlin', 'B072RRE2I55'])
+  const member = older('Membership', [['group', 'Climbing Club', false], ['member ID', 'M-42', false], ['PIN', '1234', true]])
+  expect(typed(member).sections[0]!.fields.map((f) => [f.id, f.kind])).toEqual([['org_name', undefined], ['membership_no', undefined], ['pin', 'pin']])
+  expect([summary(member), primaryField(member)?.value]).toEqual(['Climbing Club', 'M-42'])
 })

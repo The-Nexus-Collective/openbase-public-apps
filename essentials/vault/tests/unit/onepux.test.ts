@@ -148,6 +148,24 @@ it('maps SSH keys, bank accounts, databases, identities and email accounts by 1P
   expect([a, b, c, d, e].map((content) => [content!.kind, content!.type])).toEqual([['note', 'SSH Key'], ['note', 'Bank Account'], ['note', 'Database'], ['note', 'Identity'], ['note', 'Email Account']])
 })
 
+it('maps software licenses, passports, driver licenses and memberships by 1Password’s field ids, with dates and month-year expiries typed', () => {
+  const real = (id: string, title: string, value: Raw) => ({ title, id, value })
+  const license = item('100', { title: 'Editor' }, { sections: [
+    { title: '', fields: [real('product_version', 'version', { string: '2.1' }), real('reg_code', 'license key', { string: 'ABCD-1234' })] },
+    { title: 'Order', name: 'order', fields: [real('order_date', 'purchase date', { date: 946684800 })] },
+  ] })
+  const passport = item('106', { title: 'Passport' }, { sections: [{ title: '', fields: [real('number', 'number', { string: 'P1234567' }), real('expiry_date', 'expiry date', { date: 1932811260 })] }] })
+  const driver = item('103', { title: 'Licence' }, { sections: [{ title: '', fields: [real('number', 'number', { string: 'B07' }), real('expiry_date', 'expiry date', { monthYear: 203008 })] }] })
+  const member = item('105', { title: 'Club' }, { sections: [{ title: '', fields: [real('org_name', 'group', { string: 'Climbing Club' }), real('member_since', 'member since', { monthYear: 201905 }), real('pin', 'PIN', { concealed: '1234' })] }] })
+  const [a, b, c, d] = one([license, passport, driver, member]).vaults[0]!.items.map((i) => i.content)
+  const ids = (content: typeof a) => content!.sections.map((section) => section.fields.map((f) => [f.id, f.kind, f.value]))
+  expect(ids(a)).toEqual([[['product_version', undefined, '2.1'], ['reg_code', 'multiline', 'ABCD-1234']], [['order_date', 'date', '2000-01-01']]])
+  expect(ids(b)).toEqual([[['number', undefined, 'P1234567'], ['expiry_date', 'date', '2031-04-01']]])
+  expect(ids(c)).toEqual([[['number', undefined, 'B07'], ['expiry_date', 'expiry', '08/2030']]])
+  expect(ids(d)).toEqual([[['org_name', undefined, 'Climbing Club'], ['member_since', 'expiry', '05/2019'], ['pin', 'pin', '1234']]])
+  expect([a, b, c, d].map((content) => [content!.kind, content!.type])).toEqual([['note', 'Software License'], ['note', 'Passport'], ['note', 'Driver License'], ['note', 'Membership']])
+})
+
 it('skips archived items unless asked, documents always, and reports why', () => {
   const archived = item('003', { title: 'Old' }, { notesPlain: 'x' }, { state: 'archived' })
   const doc = item('006', { title: 'Passport scan' }, { documentAttributes: { fileName: 'scan.pdf' } })
@@ -237,6 +255,10 @@ function sampleExport(): Uint8Array {
     at('111', { title: 'Mail account' }, { sections: [{ title: '', fields: [{ title: 'username', id: 'pop_username', value: { string: 'walker' } }, { title: 'password', id: 'pop_password', value: { concealed: 'pw' } }] }, { title: 'SMTP', name: 'SMTP', fields: [{ title: 'SMTP server', id: 'smtp_server', value: { string: 'smtp.example.com' } }] }] }),
     at('004', { title: 'Ada' }, { sections: [{ title: 'Identification', name: 'name', fields: [{ title: 'birth date', id: 'birthdate', value: { date: 946684800 } }] }, { title: 'Internet Details', name: 'internet', fields: [{ title: 'email', id: 'email', value: { email: { email_address: 'ada@example.com' } } }] }] }),
     at('114', { title: 'Deploy key' }, { sections: [{ title: '', fields: [{ title: 'private key', id: 'private_key', value: { sshKey: { privateKey: '-----BEGIN KEY-----', metadata: { publicKey: 'ssh-ed25519 AAA', fingerprint: 'SHA256:x', keyType: 'ed25519' } } } }] }] }),
+    at('100', { title: 'Editor licence' }, { sections: [{ title: '', fields: [{ title: 'license key', id: 'reg_code', value: { string: 'ABCD-1234' } }] }, { title: 'Order', name: 'order', fields: [{ title: 'purchase date', id: 'order_date', value: { date: 946684800 } }] }] }),
+    at('106', { title: 'Travel passport' }, { sections: [{ title: '', fields: [{ title: 'number', id: 'number', value: { string: 'P1234567' } }, { title: 'expiry date', id: 'expiry_date', value: { date: 1932811260 } }] }] }),
+    at('103', { title: 'Driving licence' }, { sections: [{ title: '', fields: [{ title: 'number', id: 'number', value: { string: 'B07' } }, { title: 'expiry date', id: 'expiry_date', value: { monthYear: 203008 } }] }] }),
+    at('105', { title: 'Climbing club' }, { sections: [{ title: '', fields: [{ title: 'member ID', id: 'membership_no', value: { string: 'M-42' } }, { title: 'PIN', id: 'pin', value: { concealed: '1234' } }] }] }),
     at('004', { title: '' }, { sections: [{ title: 'Identity', fields: [field('birth date', { date: 946684800 }), field('moon', { date: -14182940 }), field('far', { date: 253402300800 }), field('address', { address: { street: '1 Main', city: 'Town', zip: '00-001', country: 'pl', state: '' } }), field('no address', { address: {} }), field('email', { email: { email_address: 'me@x', provider: null } }), field('no email', { email: {} }), { title: '', id: '', value: { string: 'unnamed' } }, { id: 'only-id', value: { string: 'id label' } }, field('empty', {}), field('weird', { someNewKind: 1 })] }, { title: 'Nothing', fields: [] }] }),
     at('114', { title: 'Server key' }, { sections: [{ title: 'Key', fields: [field('private key', { sshKey: { privateKey: '-----BEGIN KEY-----', metadata: { publicKey: 'ssh-ed25519 AAA' } } }), field('public only', { sshKey: { metadata: { publicKey: 'ssh-rsa B' } } })] }] }),
     at('003', { title: 'Has file' }, { notesPlain: 'y', sections: [{ title: '', fields: [field('copy', { file: { fileName: 'a.pdf' } }), field('passkey', { passkey: { rpId: 'x' } })] }] }),

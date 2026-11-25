@@ -102,7 +102,7 @@ fn search_finds_an_item_by_its_stored_type_and_its_shown_name() {
 }
 
 #[test]
-fn new_item_offers_the_first_two_batches_of_types_ssh_key_bank_account_database_identity_and_email_account_included() {
+fn new_item_offers_every_templated_type_software_license_passport_driver_license_and_membership_last() {
     let names: Vec<String> = creatable().into_iter().map(|t| t.name).collect();
     assert_eq!(
         names,
@@ -118,7 +118,11 @@ fn new_item_offers_the_first_two_batches_of_types_ssh_key_bank_account_database_
             "Bank Account",
             "Database",
             "Identity",
-            "Email Account"
+            "Email Account",
+            "Software License",
+            "Passport",
+            "Driver License",
+            "Membership"
         ]
     );
 }
@@ -667,4 +671,104 @@ fn older_imported_ssh_keys_bank_accounts_databases_identities_and_email_accounts
     let ids: Vec<String> = kinds(&mail).into_iter().map(|(id, _)| id).collect();
     assert_eq!(ids, ["pop_username", "pop_server", "pop_password", "smtp_server", "smtp_username", "smtp_password"]);
     assert_eq!((summary(&mail).as_deref(), primary(&mail, &metas(&mail))), (Some("walker"), Some((0, 2))));
+}
+
+#[test]
+fn a_new_software_license_passport_driver_license_and_membership_have_1password_s_fields_in_order_with_the_pin_concealed() {
+    for name in ["Software License", "Passport", "Driver License", "Membership"] {
+        let made = template(name).unwrap();
+        assert!(made.kind == Kind::Note && made.item_type == name, "{name}");
+    }
+    assert_eq!(
+        shape(&template("Software License").unwrap()),
+        [
+            (String::new(), plain(&[("product_version", "", false), ("reg_code", "multiline", false)])),
+            ("Customer".into(), plain(&[("reg_name", "", false), ("reg_email", "email", false), ("company", "", false)])),
+            (
+                "Publisher".into(),
+                plain(&[
+                    ("download_link", "url", false),
+                    ("publisher_name", "", false),
+                    ("publisher_website", "url", false),
+                    ("retail_price", "", false),
+                    ("support_email", "email", false),
+                ])
+            ),
+            ("Order".into(), plain(&[("order_date", "date", false), ("order_number", "", false), ("order_total", "", false)])),
+        ]
+    );
+    assert_eq!(
+        shape(&template("Passport").unwrap()),
+        [(
+            String::new(),
+            plain(&[
+                ("type", "", false),
+                ("issuing_country", "", false),
+                ("number", "", false),
+                ("fullname", "", false),
+                ("sex", "", false),
+                ("nationality", "", false),
+                ("issuing_authority", "", false),
+                ("birthdate", "date", false),
+                ("birthplace", "", false),
+                ("issue_date", "date", false),
+                ("expiry_date", "date", false),
+            ])
+        )]
+    );
+    assert_eq!(
+        shape(&template("Driver License").unwrap()),
+        [(
+            String::new(),
+            plain(&[
+                ("fullname", "", false),
+                ("address", "", false),
+                ("birthdate", "date", false),
+                ("sex", "", false),
+                ("height", "", false),
+                ("number", "", false),
+                ("class", "", false),
+                ("conditions", "", false),
+                ("state", "", false),
+                ("country", "", false),
+                ("expiry_date", "expiry", false),
+            ])
+        )]
+    );
+    assert_eq!(
+        shape(&template("Membership").unwrap()),
+        [(
+            String::new(),
+            plain(&[
+                ("org_name", "", false),
+                ("website", "url", false),
+                ("phone", "phone", false),
+                ("member_name", "", false),
+                ("member_since", "expiry", false),
+                ("expiry_date", "expiry", false),
+                ("membership_no", "", false),
+                ("pin", "pin", true),
+            ])
+        )]
+    );
+}
+
+#[test]
+fn older_imported_software_licenses_passports_driver_licenses_and_memberships_get_kinds_from_1password_s_labels_a_subtitle_and_a_quick_access_field()
+{
+    let kinds = |c: &Contents| shape(c)[0].1.iter().map(|(id, kind, _)| (id.clone(), kind.clone())).collect::<Vec<_>>();
+    let pairs = |list: &[(&str, &str)]| list.iter().map(|(id, kind)| ((*id).to_string(), (*kind).to_string())).collect::<Vec<_>>();
+    let license =
+        older("Software License", &[("version", "2.1", false), ("license key", "ABCD-1234", false), ("purchase date", "2024-03-01", false)]);
+    assert_eq!(kinds(&license), pairs(&[("product_version", ""), ("reg_code", "multiline"), ("order_date", "date")]));
+    assert_eq!((summary(&license).as_deref(), primary(&license, &metas(&license))), (Some("2.1"), Some((0, 1))));
+    let passport = older("Passport", &[("full name", "Ada Lovelace", false), ("number", "P1234567", false), ("expiry date", "2031-04-01", false)]);
+    assert_eq!(kinds(&passport), pairs(&[("fullname", ""), ("number", ""), ("expiry_date", "date")]));
+    assert_eq!((summary(&passport).as_deref(), primary(&passport, &metas(&passport))), (Some("Ada Lovelace"), Some((0, 1))));
+    let driver = older("Driver License", &[("number", "B072RRE2I55", false), ("expiry date", "08/2030", false), ("state", "Berlin", false)]);
+    assert_eq!(kinds(&driver), pairs(&[("number", ""), ("expiry_date", "expiry"), ("state", "")]));
+    assert_eq!((summary(&driver).as_deref(), primary(&driver, &metas(&driver))), (Some("Berlin"), Some((0, 0))));
+    let member = older("Membership", &[("group", "Climbing Club", false), ("member ID", "M-42", false), ("PIN", "1234", true)]);
+    assert_eq!(kinds(&member), pairs(&[("org_name", ""), ("membership_no", ""), ("pin", "pin")]));
+    assert_eq!((summary(&member).as_deref(), primary(&member, &metas(&member))), (Some("Climbing Club"), Some((0, 1))));
 }

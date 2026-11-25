@@ -605,6 +605,41 @@ enum Walkthrough {
         await step(model, "category SSH Key", until: { model.screen.scope == keys && detail("Deploy Key") == "ed25519" }) {
             model.selectSidebar(keys.sidebarTag)
         }
+        await documents(model)
+    }
+
+    private static func documents(_ model: AppModel) async {
+        let fields = { model.screen.item?.sections.flatMap(\.fields) ?? [] }
+        let field = { (label: String) in fields().first { $0.label == label } }
+        let detail = { (title: String) in model.screen.items.first { $0.title == title }?.detail }
+
+        await make(model, "Software License", "Editor License", ["product_version": "2.1", "reg_code": "EDIT-2026-WALK-0001", "reg_name": "Walker", "order_date": "2026-01-15"])
+        guard field("License key")?.kind == "multiline", field("Purchase date")?.kind == "date", model.screen.item?.primary == .concealed(section: 0, field: 1) else {
+            fail(model, "the software license does not show its key and purchase date")
+        }
+        await make(model, "Passport", "Travel Passport", ["fullname": "Walker Example", "number": "P7654321", "issue_date": "2021-04-01", "expiry_date": "2031-03-31"])
+        guard field("Expiry date")?.kind == "date", field("Issued on")?.kind == "date", field("Number")?.value == "P7654321",
+              model.screen.item?.primary == .concealed(section: 0, field: 2)
+        else { fail(model, "the passport does not show its dates and number") }
+        let passports = ItemScope.category(name: "Passport")
+        await step(model, "category Passport", until: { model.screen.scope == passports && detail("Travel Passport") == "Walker Example" }) {
+            model.selectSidebar(passports.sidebarTag)
+        }
+        await make(model, "Driver License", "Driving Licence", ["fullname": "Walker Example", "number": "B072WALK", "state": "Berlin", "expiry_date": "8/30"])
+        guard let expiry = field("Expiry date"), expiry.kind == "expiry", fieldDisplay(kind: expiry.kind, value: expiry.value ?? "") == "08/30",
+              model.screen.item?.primary == .concealed(section: 0, field: 5)
+        else { fail(model, "the driver license does not show its MM/YY expiry and number") }
+        await make(model, "Membership", "Climbing Club", ["org_name": "Climbing Club", "membership_no": "M-42", "pin": "2468"])
+        guard field("PIN")?.kind == "pin", field("PIN")?.value == nil, field("Member ID")?.value == "M-42", model.screen.item?.primary == .concealed(section: 0, field: 6) else {
+            fail(model, "the membership does not hide its PIN and copy its member ID")
+        }
+        await step(model, "reveal the membership PIN", until: { field("PIN")?.value == "2468" }) {
+            model.engine.reveal(field: .concealed(section: 0, field: 7), shown: true)
+        }
+        let memberships = ItemScope.category(name: "Membership")
+        await step(model, "category Membership", until: { model.screen.scope == memberships && detail("Climbing Club") == "Climbing Club" }) {
+            model.selectSidebar(memberships.sidebarTag)
+        }
     }
 }
 #endif

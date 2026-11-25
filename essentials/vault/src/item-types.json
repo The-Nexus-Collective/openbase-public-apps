@@ -160,10 +160,71 @@
         { "id": "phone_tollfree", "key": "phoneTollFree", "label": "Phone (toll free)", "kind": "phone" }
       ] }
     ] },
-    { "name": "Software License", "label": "Software License", "kind": "note", "symbol": "app.badge.checkmark", "icon": "archive", "creatable": false },
-    { "name": "Passport", "label": "Passport", "kind": "note", "symbol": "book.closed", "icon": "plane", "creatable": false },
-    { "name": "Driver License", "label": "Driver License", "kind": "note", "symbol": "car", "icon": "car", "creatable": false },
-    { "name": "Membership", "label": "Membership", "kind": "note", "symbol": "wallet.pass", "icon": "users", "creatable": false },
+    { "name": "Software License", "label": "Software License", "kind": "note", "symbol": "app.badge.checkmark", "icon": "archive", "creatable": true, "primary": "reg_code", "summary": ["product_version", "reg_name"], "sections": [
+      { "name": "", "title": "", "fields": [
+        { "id": "product_version", "label": "Version" },
+        { "id": "reg_code", "label": "License key", "kind": "multiline" }
+      ] },
+      { "name": "customer", "title": "Customer", "fields": [
+        { "id": "reg_name", "label": "Licensed to" },
+        { "id": "reg_email", "label": "Registered email", "kind": "email" },
+        { "id": "company", "label": "Company" }
+      ] },
+      { "name": "publisher", "title": "Publisher", "fields": [
+        { "id": "download_link", "label": "Download page", "kind": "url" },
+        { "id": "publisher_name", "label": "Publisher" },
+        { "id": "publisher_website", "key": "website", "label": "Website", "kind": "url" },
+        { "id": "retail_price", "label": "Retail price" },
+        { "id": "support_email", "label": "Support email", "kind": "email" }
+      ] },
+      { "name": "order", "title": "Order", "fields": [
+        { "id": "order_date", "label": "Purchase date", "kind": "date" },
+        { "id": "order_number", "label": "Order number" },
+        { "id": "order_total", "label": "Order total" }
+      ] }
+    ] },
+    { "name": "Passport", "label": "Passport", "kind": "note", "symbol": "book.closed", "icon": "plane", "creatable": true, "primary": "number", "summary": ["fullname", "issuing_country"], "sections": [
+      { "name": "", "title": "", "fields": [
+        { "id": "type", "label": "Type" },
+        { "id": "issuing_country", "label": "Issuing country" },
+        { "id": "number", "label": "Number" },
+        { "id": "fullname", "label": "Full name" },
+        { "id": "sex", "label": "Sex" },
+        { "id": "nationality", "label": "Nationality" },
+        { "id": "issuing_authority", "label": "Issuing authority" },
+        { "id": "birthdate", "key": "dateOfBirth", "label": "Date of birth", "kind": "date" },
+        { "id": "birthplace", "label": "Place of birth" },
+        { "id": "issue_date", "label": "Issued on", "kind": "date" },
+        { "id": "expiry_date", "key": "expiry", "label": "Expiry date", "kind": "date" }
+      ] }
+    ] },
+    { "name": "Driver License", "label": "Driver License", "kind": "note", "symbol": "car", "icon": "car", "creatable": true, "primary": "number", "summary": ["fullname", "state"], "sections": [
+      { "name": "", "title": "", "fields": [
+        { "id": "fullname", "label": "Full name" },
+        { "id": "address", "label": "Address" },
+        { "id": "birthdate", "key": "dateOfBirth", "label": "Date of birth", "kind": "date" },
+        { "id": "sex", "label": "Sex" },
+        { "id": "height", "label": "Height" },
+        { "id": "number", "label": "Number" },
+        { "id": "class", "label": "License class" },
+        { "id": "conditions", "label": "Conditions / restrictions" },
+        { "id": "state", "label": "State" },
+        { "id": "country", "label": "Country" },
+        { "id": "expiry_date", "key": "expiry", "label": "Expiry date", "kind": "expiry" }
+      ] }
+    ] },
+    { "name": "Membership", "label": "Membership", "kind": "note", "symbol": "wallet.pass", "icon": "users", "creatable": true, "primary": "membership_no", "summary": ["org_name", "member_name"], "sections": [
+      { "name": "", "title": "", "fields": [
+        { "id": "org_name", "label": "Group" },
+        { "id": "website", "label": "Website", "kind": "url" },
+        { "id": "phone", "key": "telephone", "label": "Telephone", "kind": "phone" },
+        { "id": "member_name", "label": "Member name" },
+        { "id": "member_since", "label": "Member since", "kind": "expiry" },
+        { "id": "expiry_date", "key": "expiry", "label": "Expiry date", "kind": "expiry" },
+        { "id": "membership_no", "label": "Member ID" },
+        { "id": "pin", "label": "PIN", "kind": "pin" }
+      ] }
+    ] },
     { "name": "Outdoor License", "label": "Outdoor License", "kind": "note", "symbol": "leaf", "icon": "map", "creatable": false },
     { "name": "Reward Program", "label": "Reward Program", "kind": "note", "symbol": "gift", "icon": "gift", "creatable": false },
     { "name": "Social Security Number", "label": "Social Security Number", "kind": "note", "symbol": "number.square", "icon": "hash", "creatable": false },
