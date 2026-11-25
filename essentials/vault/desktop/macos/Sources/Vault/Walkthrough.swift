@@ -127,6 +127,10 @@ enum Walkthrough {
         await step(model, "hide password", until: { model.screen.item?.password == nil }) {
             model.engine.reveal(field: .password, shown: false)
         }
+        await step(model, "Command-R reveals the secure fields", until: { model.screen.item?.password != nil }) { model.toggleSecrets() }
+        await step(model, "Command-R conceals them again", until: { model.screen.item?.password == nil }) { model.toggleSecrets() }
+        await step(model, "keyboard shortcuts", until: { model.shortcutsShown }) { model.showShortcuts() }
+        await step(model, "close keyboard shortcuts", until: { !model.shortcutsShown }) { model.shortcutsShown = false }
         await step(model, "Large Type", until: { !panels().isEmpty }) { model.largeType() }
         await step(model, "close Large Type", until: { panels().isEmpty }) { panels().forEach { $0.close() } }
         await step(model, "item history", until: { (model.history?.versions.count ?? 0) >= 3 }) {
@@ -167,6 +171,10 @@ enum Walkthrough {
         await step(model, "close password generator", until: { panels().isEmpty }) { panels().forEach { $0.close() } }
         options.save()
         await quickAccess(model)
+        await step(model, "Command-C copies the username of Bank", until: { model.screen.item?.title == "Bank" && model.notice?.hasPrefix("Copied") == true }) {
+            model.notice = nil
+            model.copyShortcut(in: NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true })
+        }
 
         let tiles = { model.icons.requested > 0 && model.icons.pending == 0 && model.icons.images.isEmpty }
         await step(model, "website icons fall back to tiles offline", until: tiles) {}
@@ -223,8 +231,8 @@ enum Walkthrough {
         await step(model, "Quick Access: search github again", until: { titles().first == "GitHub" && quick.item?.title == "GitHub" }) { quick.query = "github" }
         await step(model, "Quick Access: Command-Right shows the detail row", until: { quick.detail }) { press(kVK_RightArrow, "\u{F703}", [.command, .numericPad, .function]) }
         await step(model, "Quick Access: Escape hides the detail row", until: { !quick.detail && !panels().isEmpty }) { press(kVK_Escape, "\u{1B}") }
-        await step(model, "Quick Access: Option-Command-C copies the password", until: { quick.message?.hasPrefix("Password copied") == true }) {
-            press(kVK_ANSI_C, "c", [.command, .option])
+        await step(model, "Quick Access: Shift-Command-C copies the password", until: { quick.message?.hasPrefix("Password copied") == true }) {
+            press(kVK_ANSI_C, "c", [.command, .shift])
         }
         await step(model, "Quick Access closes after the password", until: { panels().isEmpty }) {}
 

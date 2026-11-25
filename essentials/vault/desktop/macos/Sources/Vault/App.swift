@@ -26,7 +26,7 @@ struct VaultApp: App {
                 Button("Import from 1Password …") { model.importShown = true }
                     .disabled(model.screen.state != .unlocked)
                 Button("Lock") { model.engine.lock() }
-                    .keyboardShortcut("l", modifiers: .command)
+                    .keyboardShortcut("l", modifiers: [.command, .shift])
                     .disabled(model.screen.state != .unlocked)
                 Divider()
                 Button("Password Generator…") { model.showGenerator() }
@@ -35,21 +35,48 @@ struct VaultApp: App {
             CommandMenu("Item") {
                 let item = model.screen.state == .unlocked ? model.screen.item : nil
                 Button("Copy Username") { model.copy(.username) }
-                    .keyboardShortcut("c", modifiers: [.command, .shift])
+                    .keyboardShortcut("c", modifiers: .command)
                     .disabled(item?.username == nil)
                 Button("Copy Password") { model.copy(.password) }
-                    .keyboardShortcut("c", modifiers: [.command, .option])
+                    .keyboardShortcut("c", modifiers: [.command, .shift])
                     .disabled(item?.hasPassword != true)
                 Button("Copy One-Time Code") { model.copy(.totp) }
-                    .keyboardShortcut("c", modifiers: [.command, .control])
+                    .keyboardShortcut("c", modifiers: [.command, .option])
                     .disabled(item?.oneTime == nil)
                 Divider()
+                Button("Reveal or Conceal Secure Fields") { model.toggleSecrets() }
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(item?.hasSecrets != true)
                 Button("Show Password in Large Type") { model.largeType() }
-                    .keyboardShortcut("l", modifiers: [.command, .shift])
                     .disabled(item?.hasPassword != true)
                 if let item {
                     ItemCopyMenu(model: model, vault: item.vault, item: item.id, title: item.title, shortcut: true)
                 }
+            }
+            CommandGroup(replacing: .pasteboard) {
+                Button("Cut") { NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil) }
+                    .keyboardShortcut("x", modifiers: .command)
+                Button("Copy") { model.copyShortcut(in: NSApp.keyWindow) }
+                    .keyboardShortcut("c", modifiers: .command)
+                Button("Paste") { NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil) }
+                    .keyboardShortcut("v", modifiers: .command)
+                Button("Select All") { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
+                    .keyboardShortcut("a", modifiers: .command)
+            }
+            CommandGroup(before: .sidebar) {
+                let unlocked = model.screen.state == .unlocked
+                Button("All Items") { model.selectSidebar(ItemScope.all.sidebarTag) }
+                    .keyboardShortcut("1", modifiers: .command)
+                    .disabled(!unlocked)
+                ForEach(Array(model.screen.vaults.prefix(8).enumerated()), id: \.element.id) { index, vault in
+                    Button(vault.name) { model.selectSidebar(vault.id) }
+                        .keyboardShortcut(KeyEquivalent(Character(String(index + 2))), modifiers: .command)
+                        .disabled(!unlocked)
+                }
+                Divider()
+                Button("Keyboard Shortcuts") { model.showShortcuts() }
+                    .keyboardShortcut("/", modifiers: .command)
+                Divider()
             }
             CommandGroup(replacing: .help) {
                 Button("Show Log in Finder") { Log.reveal() }
@@ -152,6 +179,7 @@ struct RootView: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: model.account.phase)
+        .sheet(isPresented: Bindable(model).shortcutsShown) { ShortcutsSheet() }
         .onAppear {
             model.openMain = openWindow
             NSApp.setActivationPolicy(.regular)

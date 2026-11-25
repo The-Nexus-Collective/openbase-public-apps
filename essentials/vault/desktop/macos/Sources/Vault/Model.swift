@@ -30,6 +30,7 @@ final class AppModel {
     var moving: PendingMove?
     var deletingPasskey: ItemView?
     var unsyncedShown = false
+    var shortcutsShown = false
     var notice: String?
     var shortcut: Shortcut
     var shortcutProblem: String?

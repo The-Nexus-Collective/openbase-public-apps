@@ -289,9 +289,9 @@ final class QuickAccess: NSObject, NSWindowDelegate {
         if modifiers.contains(.command) {
             let letter = event.charactersIgnoringModifiers?.lowercased()
             switch (modifiers.subtracting(.command), letter, code) {
-            case ([], "c", _), ([.shift], "c", _): copy(.username)
-            case ([.option], "c", _): copy(.password)
-            case ([.control], "c", _), ([], "t", _): copy(.totp)
+            case ([], "c", _): copy(.username)
+            case ([.shift], "c", _): copy(.password)
+            case ([.option], "c", _), ([], "t", _): copy(.totp)
             case ([], "o", _): open()
             case ([], _, kVK_RightArrow) where !detail && selected != nil: showDetail(true)
             case ([], _, kVK_LeftArrow) where detail: showDetail(false)
@@ -446,9 +446,9 @@ struct QuickAccessView: View {
                 Text("esc Back")
             } else {
                 Text("↩ Copy \(QuickAccess.name(quick.primary).lowercased())")
-                Text("⇧⌘C Username")
-                Text("⌥⌘C Password")
-                Text("⌃⌘C Code")
+                Text("⌘C Username")
+                Text("⇧⌘C Password")
+                Text("⌥⌘C Code")
                 Text("⇥ Details")
                 Text("⌘O Open")
                 Spacer()

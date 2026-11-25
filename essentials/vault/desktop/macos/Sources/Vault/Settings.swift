@@ -43,7 +43,9 @@ struct Shortcut: Codable, Equatable {
     var modifiers: UInt32
     var key: String
 
-    static let standard = Shortcut(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey | shiftKey), key: "Space")
+    static let standard = ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0))
+        ? Shortcut(keyCode: UInt32(kVK_ANSI_Backslash), modifiers: UInt32(optionKey | cmdKey), key: "\\")
+        : Shortcut(keyCode: UInt32(kVK_Space), modifiers: UInt32(shiftKey | cmdKey), key: "Space")
 
     static var saved: Shortcut {
         guard let data = UserDefaults.standard.data(forKey: Preferences.shortcut),

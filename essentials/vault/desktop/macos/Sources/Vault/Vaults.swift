@@ -79,7 +79,7 @@ struct VaultsPane: View {
                 .help("New item (⌘N)")
                 .disabled(!model.canAddItem)
                 Button { model.engine.lock() } label: { Label("Lock", systemImage: "lock") }
-                    .help("Lock (⌘L)")
+                    .help("Lock (⇧⌘L)")
             }
         }
     }
