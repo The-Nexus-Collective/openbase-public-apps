@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { EMPTY, MAX_ITEM_TEXT, parseContents, readContents } from '../../src/item'
+import { EMPTY, MAX_ITEM_TEXT, parseContents, readContents, withoutPasskey } from '../../src/item'
 
 const old = { title: 'Email', kind: 'login', username: 'me', password: 'pw', url: 'https://mail', notes: '', favorite: true }
 
@@ -45,4 +45,51 @@ it('reads one item without letting a broken one throw, and wipes the plaintext',
   expect(readContents(() => { throw new Error('Unable to authenticate') })).toBeNull()
   expect(readContents(() => new TextEncoder().encode('{"title":1}'))).toBeNull()
   expect(readContents(() => new TextEncoder().encode('not json'))).toBeNull()
+})
+
+const passkey = { v: 1, rpId: 'github.com', credentialId: 'q83vEjRWeJCrze8SNFZ4kA', userHandle: 'dXNlci1oYW5kbGUtYWxpY2U', userName: 'alice', userDisplayName: 'Alice', algorithm: -7, privateKey: 'ZmFrZS1rZXktbWF0ZXJpYWwtbm90LWEtcmVhbC1rZXk', created: 1764000000000 }
+
+it('reads a login with a passkey, unknown keys inside it included', () => {
+  expect(parseContents({ ...old, passkey }).passkey).toEqual(passkey)
+  expect(parseContents({ ...old, passkey: { ...passkey, backupState: true } }).passkey).toEqual({ ...passkey, backupState: true })
+  expect('passkey' in parseContents(old)).toBe(false)
+})
+
+it.each([
+  null,
+  'passkey',
+  { ...passkey, rpId: '' },
+  { ...passkey, credentialId: '' },
+  { ...passkey, userHandle: 'a+b/' },
+  { ...passkey, privateKey: 'not base64url!' },
+  { ...passkey, privateKey: undefined },
+  { ...passkey, userName: 1 },
+  { ...passkey, userDisplayName: undefined },
+  { ...passkey, algorithm: 'ES256' },
+  { ...passkey, created: -1 },
+  { ...passkey, created: 1.5 },
+  { ...passkey, v: 0 },
+])('refuses a malformed passkey %#', (value) => {
+  expect(() => parseContents({ ...old, passkey: value })).toThrow(/unsupported format/)
+})
+
+it('refuses a passkey outside a login', () => {
+  expect(() => parseContents({ ...old, kind: 'note', passkey })).toThrow(/unsupported format/)
+})
+
+it('keeps the passkey through an edit that does not know it, and removes only the passkey when asked', () => {
+  const stored = parseContents(JSON.parse(JSON.stringify({ ...old, passkey })))
+  const edited = { ...stored, title: 'GitHub (work)', password: 'new password' }
+  expect(parseContents(JSON.parse(JSON.stringify(edited))).passkey).toEqual(passkey)
+  const removed = withoutPasskey(edited)
+  expect('passkey' in removed).toBe(false)
+  expect(removed).toEqual({ ...EMPTY, ...old, title: 'GitHub (work)', password: 'new password' })
+})
+
+it('fits the largest passkey many times over in one item', () => {
+  const largest = { ...passkey, rpId: 'a'.repeat(253), credentialId: 'A'.repeat(22), userHandle: 'A'.repeat(86), userName: 'a'.repeat(64), userDisplayName: 'a'.repeat(64), privateKey: 'A'.repeat(184), created: Number.MAX_SAFE_INTEGER }
+  const bytes = new TextEncoder().encode(JSON.stringify({ passkey: largest })).length
+  expect(bytes).toBeLessThan(900)
+  expect(bytes * 7).toBeLessThan(MAX_ITEM_TEXT)
+  expect(parseContents({ ...old, passkey: largest }).passkey).toEqual(largest)
 })

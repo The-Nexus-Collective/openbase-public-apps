@@ -28,6 +28,7 @@ final class AppModel {
     var trash: TrashView?
     var history: HistoryView?
     var moving: PendingMove?
+    var deletingPasskey: ItemView?
     var notice: String?
     var shortcut: Shortcut
     var shortcutProblem: String?

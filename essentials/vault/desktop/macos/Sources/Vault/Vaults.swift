@@ -180,7 +180,16 @@ struct ItemList: View {
                 HStack(spacing: 10) {
                     ItemIcon(title: row.title, website: row.website, symbol: typeSymbol(category: row.category, symbol: row.symbol))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(row.title).lineLimit(1)
+                        HStack(spacing: 4) {
+                            Text(row.title).lineLimit(1)
+                            if row.hasPasskey {
+                                Image(systemName: "person.badge.key")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel("Passkey")
+                                    .toolTip("Passkey")
+                            }
+                        }
                         let caption = caption(row)
                         if !caption.isEmpty {
                             Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -249,6 +258,9 @@ struct ItemDetail: View {
                     }
                 }
             }
+            if let passkey = item.passkey {
+                PasskeySection(item: item, passkey: passkey)
+            }
             ForEach(item.sections, id: \.index) { section in
                 Section(section.title) {
                     ForEach(section.fields, id: \.index) { field in
@@ -310,6 +322,51 @@ struct ItemDetail: View {
             }
         }
         .deleteConfirmation(isPresented: $deleting) { model.engine.deleteItem(vault: item.vault, item: item.id) }
+        .passkeyDeleteConfirmation(model)
+    }
+}
+
+struct PasskeySection: View {
+    @Environment(AppModel.self) private var model
+    let item: ItemView
+    let passkey: PasskeyView
+
+    var body: some View {
+        Section {
+            LabeledContent("Site", value: passkey.site)
+            if !passkey.userName.isEmpty {
+                LabeledContent("Username", value: passkey.userName)
+            }
+            LabeledContent("Created", value: Date(timeIntervalSince1970: Double(passkey.created) / 1000).formatted(date: .long, time: .shortened))
+        } header: {
+            HStack {
+                Label("Passkey", systemImage: "person.badge.key")
+                Spacer()
+                if item.editable {
+                    Button("Delete Passkey…", role: .destructive) { model.deletingPasskey = item }
+                        .buttonStyle(.borderless)
+                        .textCase(nil)
+                }
+            }
+        }
+    }
+}
+
+extension View {
+    func passkeyDeleteConfirmation(_ model: AppModel) -> some View {
+        confirmationDialog(
+            "Delete the passkey?",
+            isPresented: Binding(get: { model.deletingPasskey != nil }, set: { if !$0 { model.deletingPasskey = nil } }),
+            titleVisibility: .visible,
+            presenting: model.deletingPasskey
+        ) { item in
+            Button("Delete Passkey", role: .destructive) {
+                Log.info("passkey delete")
+                model.engine.deletePasskey(vault: item.vault, item: item.id)
+            }
+        } message: { _ in
+            Text("Vault removes the passkey from this login and keeps everything else. The site still lists it: remove it in your account settings there too. Earlier versions in the item's history keep the passkey, readable by the vault's owner and editors.")
+        }
     }
 }
 

@@ -57,7 +57,8 @@ gateway in PostgreSQL.
   20 members including the owner. A 1Password export that declares more than
   256 MB unpacked is refused. Metadata (membership, public keys, IDs and
   timestamps) remains visible to the platform. No recovery/reset, autofill,
-  passkeys, attachments, offline vault, or plaintext assistant access.
+  attachments, offline vault, or plaintext assistant access. A login's passkey
+  is shown and can be deleted, but the web Vault never creates or uses one.
 
 The platform serving the client remains trusted. Automated tests are not an
 independent security audit; physical-device privacy and performance checks remain outstanding. Hosted gates,

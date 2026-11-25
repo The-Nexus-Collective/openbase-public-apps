@@ -338,7 +338,29 @@ enum Walkthrough {
             model.engine.editItem(vault: intranet.vault, item: intranet.id)
         }
         await step(model, "cancel the edit", until: { model.screen.editor == nil }) { model.engine.cancelEdit() }
+        await passkeys(model)
         await categories(model)
+    }
+
+    private static func passkeys(_ model: AppModel) async {
+        let titles = { model.screen.items.map(\.title) }
+        await step(model, "Passkeys", until: { model.screen.scope == .passkeys && titles() == ["GitHub"] && model.screen.passkeyCount == 1 && model.screen.items.first?.hasPasskey == true }) {
+            model.selectSidebar(ItemScope.passkeys.sidebarTag)
+        }
+        guard let github = model.screen.items.first else { fail(model, "Passkeys lists nothing") }
+        await step(model, "GitHub's Passkey section", until: { model.screen.item?.id == github.id && model.screen.item?.passkey?.site == "github.com" && model.screen.item?.passkey?.userName == "walker" }) {
+            model.engine.openItem(vault: github.vault, item: github.id)
+        }
+        guard let item = model.screen.item else { fail(model, "GitHub is not open") }
+        await step(model, "Delete Passkey: confirmation", until: { model.deletingPasskey != nil }) { model.deletingPasskey = item }
+        await step(model, "Delete Passkey", until: { model.deletingPasskey == nil && model.screen.item?.id == github.id && model.screen.item?.passkey == nil && model.screen.item?.hasPassword == true && model.screen.passkeyCount == 0 && titles().isEmpty }) {
+            model.deletingPasskey = nil
+            model.engine.deletePasskey(vault: item.vault, item: item.id)
+        }
+        await step(model, "GitHub keeps the passkey in its history", until: { (model.history?.versions.count ?? 0) >= 2 }) {
+            model.engine.openHistory(vault: github.vault, item: github.id)
+        }
+        await step(model, "close item history", until: { model.history == nil }) { model.engine.closeHistory() }
     }
 
     private static func categories(_ model: AppModel) async {

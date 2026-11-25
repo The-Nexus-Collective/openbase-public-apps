@@ -10,6 +10,7 @@ extension ItemScope {
         switch self {
         case .all: return Self.prefix + "all"
         case .favorites: return Self.prefix + "favorites"
+        case .passkeys: return Self.prefix + "passkeys"
         case .tag(let name): return Self.tagPrefix + name
         case .category(let name): return Self.categoryPrefix + name
         }
@@ -24,6 +25,8 @@ extension ItemScope {
             self = .all
         } else if sidebarTag == Self.favorites.sidebarTag {
             self = .favorites
+        } else if sidebarTag == Self.passkeys.sidebarTag {
+            self = .passkeys
         } else {
             return nil
         }
@@ -33,6 +36,7 @@ extension ItemScope {
         switch self {
         case .all: return "all"
         case .favorites: return "favorites"
+        case .passkeys: return "passkeys"
         case .tag: return "tag"
         case .category: return "category"
         }
@@ -42,6 +46,7 @@ extension ItemScope {
         switch self {
         case .all: return ("No items", "square.grid.2x2", "Items in every vault of this workspace show here.")
         case .favorites: return ("No favorites", "star", "Mark an item as a favorite to find it here.")
+        case .passkeys: return ("No passkeys", "person.badge.key", "Logins with a passkey show here.")
         case .tag: return ("No items with this tag", "tag", "Items with this tag show here.")
         case .category: return ("No items of this kind", "square.grid.2x2", "Items of this kind show here.")
         }
@@ -109,6 +114,9 @@ struct ScopeSidebar: View {
         Section {
             Label("All Items", systemImage: "square.grid.2x2").badge(Int(model.screen.allCount)).tag(ItemScope.all.sidebarTag)
             Label("Favorites", systemImage: "star").badge(Int(model.screen.favoriteCount)).tag(ItemScope.favorites.sidebarTag)
+            if model.screen.passkeyCount > 0 || model.screen.scope == .passkeys {
+                Label("Passkeys", systemImage: "person.badge.key").badge(Int(model.screen.passkeyCount)).tag(ItemScope.passkeys.sidebarTag)
+            }
         }
     }
 }

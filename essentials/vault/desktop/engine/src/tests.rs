@@ -178,16 +178,7 @@ fn check(v: &Vectors, generator: &str) {
             assert_eq!(as_value(read_contents(&again)), item.contents, "{}", item.name);
         }
     }
-    let largest = v.items.iter().find(|i| i.name == "max-size").unwrap();
-    let key = vault_key(&largest.vault_key, &largest.context.vault_id, largest.context.key_version);
-    assert_eq!(key.decrypt(&largest.envelope, &largest.context).unwrap().len(), MAX_ITEM_TEXT);
-    assert_eq!(serde_json::to_vec(&largest.payload).unwrap().len(), MAX_ITEM_TEXT);
-    assert!(seal(&key, &largest.payload, &largest.context).is_ok());
-    assert!(!v.oversized.is_empty());
-    for o in &v.oversized {
-        assert_eq!(serde_json::to_vec(&o.payload).unwrap().len(), o.bytes, "{}", o.name);
-        assert_eq!(seal(&key, &o.payload, &largest.context).err(), Some(Error::TextTooLarge), "{}", o.name);
-    }
+    check_sizes(v);
     for n in &v.names {
         let key = vault_key(&n.vault_key, &n.context.vault_id, n.context.key_version);
         assert_eq!(n.context, name_context(&n.key_id, n.key_version));
@@ -202,6 +193,24 @@ fn check(v: &Vectors, generator: &str) {
         assert_eq!(public_key_fingerprint(&f.public_key).unwrap(), f.fingerprint);
     }
     check_rotations(&v.rotations);
+}
+
+fn check_sizes(v: &Vectors) {
+    for item in v.items.iter().filter(|i| i.name.starts_with("max-size")) {
+        let key = vault_key(&item.vault_key, &item.context.vault_id, item.context.key_version);
+        assert_eq!(key.decrypt(&item.envelope, &item.context).unwrap().len(), MAX_ITEM_TEXT, "{}", item.name);
+    }
+    assert_eq!(v.items.iter().find(|i| i.name == "max-size-with-passkey").unwrap().contents["passkey"], passkey());
+    let largest = v.items.iter().find(|i| i.name == "max-size").unwrap();
+    let key = vault_key(&largest.vault_key, &largest.context.vault_id, largest.context.key_version);
+    assert_eq!(key.decrypt(&largest.envelope, &largest.context).unwrap().len(), MAX_ITEM_TEXT);
+    assert_eq!(serde_json::to_vec(&largest.payload).unwrap().len(), MAX_ITEM_TEXT);
+    assert!(seal(&key, &largest.payload, &largest.context).is_ok());
+    assert!(!v.oversized.is_empty());
+    for o in &v.oversized {
+        assert_eq!(serde_json::to_vec(&o.payload).unwrap().len(), o.bytes, "{}", o.name);
+        assert_eq!(seal(&key, &o.payload, &largest.context).err(), Some(Error::TextTooLarge), "{}", o.name);
+    }
 }
 
 fn check_rotations(rotations: &[RotationVector]) {
@@ -290,8 +299,26 @@ fn empty() -> Value {
     json!({ "title": "", "kind": "login", "username": "", "password": "", "url": "", "notes": "", "favorite": false, "type": "", "urls": [], "totp": "", "tags": [], "sections": [] })
 }
 
+fn passkey() -> Value {
+    json!({
+        "v": 1,
+        "rpId": "mail.example.test",
+        "credentialId": "q83vEjRWeJCrze8SNFZ4kA",
+        "userHandle": "bWUtYXQtZXhhbXBsZQ",
+        "userName": "me@example.test",
+        "userDisplayName": "Me",
+        "algorithm": -7,
+        "privateKey": "ZmFrZS1wa2NzOC1ub3QtYS1yZWFsLWtleQ",
+        "created": 1_764_000_000_000u64,
+    })
+}
+
 fn sized(bytes: usize) -> Value {
-    let base = with(&empty(), json!({ "title": "Largest item", "notes": "" }));
+    sized_with(bytes, json!({}))
+}
+
+fn sized_with(bytes: usize, over: Value) -> Value {
+    let base = with(&with(&empty(), json!({ "title": "Largest item", "notes": "" })), over);
     let pad = bytes - serde_json::to_vec(&base).unwrap().len();
     let wide = pad / 4;
     with(&base, json!({ "notes": format!("{}{}", "ż".repeat(wide), "x".repeat(pad - wide * 2)) }))
@@ -371,6 +398,11 @@ fn payloads() -> Vec<(String, Value)> {
         ("unknown-kind".into(), with(&login, json!({ "kind": "card" }))),
         ("invalid-field-shape".into(), with(&login, json!({ "sections": [{ "title": "x", "fields": [{ "label": "a", "value": "b" }] }] }))),
         ("max-size".into(), sized(MAX_ITEM_TEXT)),
+        ("login-with-passkey".into(), with(&full, json!({ "passkey": passkey() }))),
+        ("passkey-unknown-field".into(), with(&login, json!({ "passkey": with(&passkey(), json!({ "backupState": true })) }))),
+        ("passkey-on-note".into(), with(&login, json!({ "kind": "note", "passkey": passkey() }))),
+        ("passkey-malformed".into(), with(&login, json!({ "passkey": with(&passkey(), json!({ "privateKey": "" })) }))),
+        ("max-size-with-passkey".into(), sized_with(MAX_ITEM_TEXT, json!({ "passkey": passkey() }))),
     ]);
     list
 }
@@ -467,7 +499,7 @@ fn generate() -> Vectors {
         .collect();
     let rotations = payloads()
         .into_iter()
-        .filter(|(name, _)| ["login-every-field", "unknown-extra-field", "unknown-kind", "max-size"].contains(&name.as_str()))
+        .filter(|(name, _)| ["login-every-field", "unknown-extra-field", "unknown-kind", "max-size", "login-with-passkey"].contains(&name.as_str()))
         .enumerate()
         .map(|(i, (name, payload))| {
             let from = ItemContext { vault_id: vault_id.clone(), item_id: uuid(), key_version: 1, revision: 1 + i as u64 };

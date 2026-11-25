@@ -36,6 +36,22 @@ pub struct Section {
 }
 
 #[derive(Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Passkey {
+    pub v: u64,
+    pub rp_id: String,
+    pub credential_id: String,
+    pub user_handle: String,
+    pub user_name: String,
+    pub user_display_name: String,
+    pub algorithm: i64,
+    pub private_key: String,
+    pub created: u64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, PartialEq, Serialize)]
 pub struct Contents {
     pub title: String,
     pub kind: Kind,
@@ -50,6 +66,8 @@ pub struct Contents {
     pub totp: String,
     pub tags: Vec<String>,
     pub sections: Vec<Section>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub passkey: Option<Passkey>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -108,6 +126,36 @@ fn section(value: Value) -> Option<Section> {
     Some(Section { title: required(&mut data, "title", string)?, fields: required(&mut data, "fields", |v| list(v, field))?, extra: data })
 }
 
+const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
+
+fn whole(value: Value) -> Option<u64> {
+    value.as_u64().filter(|n| *n <= MAX_SAFE_INTEGER)
+}
+
+fn integer(value: Value) -> Option<i64> {
+    value.as_i64().filter(|n| n.unsigned_abs() <= MAX_SAFE_INTEGER)
+}
+
+fn base64url(value: Value) -> Option<String> {
+    string(value).filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+}
+
+fn passkey(value: Value) -> Option<Passkey> {
+    let mut data = record(value)?;
+    Some(Passkey {
+        v: required(&mut data, "v", whole).filter(|v| *v >= 1)?,
+        rp_id: required(&mut data, "rpId", string).filter(|s| !s.is_empty())?,
+        credential_id: required(&mut data, "credentialId", base64url)?,
+        user_handle: required(&mut data, "userHandle", base64url)?,
+        user_name: required(&mut data, "userName", string)?,
+        user_display_name: required(&mut data, "userDisplayName", string)?,
+        algorithm: required(&mut data, "algorithm", integer)?,
+        private_key: required(&mut data, "privateKey", base64url)?,
+        created: required(&mut data, "created", whole)?,
+        extra: data,
+    })
+}
+
 fn kind(value: Value) -> Option<Kind> {
     match value.as_str()? {
         "login" => Some(Kind::Login),
@@ -118,9 +166,14 @@ fn kind(value: Value) -> Option<Kind> {
 
 pub fn parse_contents(value: Value) -> Option<Contents> {
     let mut data = record(value)?;
+    let kind = required(&mut data, "kind", kind)?;
+    let passkey = match data.shift_remove("passkey") {
+        None => None,
+        Some(value) => Some(passkey(value).filter(|_| kind == Kind::Login)?),
+    };
     Some(Contents {
         title: required(&mut data, "title", string)?,
-        kind: required(&mut data, "kind", kind)?,
+        kind,
         username: required(&mut data, "username", string)?,
         password: required(&mut data, "password", string)?,
         url: required(&mut data, "url", string)?,
@@ -131,6 +184,7 @@ pub fn parse_contents(value: Value) -> Option<Contents> {
         totp: optional(&mut data, "totp", string)?,
         tags: optional(&mut data, "tags", |v| list(v, string))?,
         sections: optional(&mut data, "sections", |v| list(v, section))?,
+        passkey,
         extra: data,
     })
 }

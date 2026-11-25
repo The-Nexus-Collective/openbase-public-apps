@@ -54,6 +54,9 @@ Regenerate the TS files with `VAULT_WRITE_VECTORS=1 npx vitest run tests/unit/ve
   - `unknown-kind`: a `kind` other than `login` or `note` is refused (`contents: null`). TS shows nothing for it. Rust may open such items read-only, but must not rewrite them.
   - `invalid-field-shape`: refused (`contents: null`).
   - `max-size`: the plaintext is exactly `maxItemText` bytes and must seal.
+  - `login-with-passkey`, `passkey-unknown-field`: a login's `passkey` object (`v`, `rpId`, `credentialId`, `userHandle`, `userName`, `userDisplayName`, `algorithm`, `privateKey`, `created`) is read as it is, unknown keys inside it included. The key material is fake.
+  - `passkey-on-note`, `passkey-malformed`: a `passkey` on anything but a login, or one with a missing or wrong-typed field, an empty or non-base64url id, handle or key, a `v` below 1 or a negative `created`, is refused (`contents: null`).
+  - `max-size-with-passkey`: a login with a passkey of exactly `maxItemText` bytes must seal.
   - `type-*`: one entry per known type label.
 - **oversized**: `payload` serializes to `bytes` (`maxItemText + 1`) UTF-8 bytes. Sealing it must fail.
 - **names**: vault names are sealed with `context = { vaultId: keyId, itemId: "name", keyVersion, revision: 1 }`. `label` is the decoded `{ name, avatar }`. A legacy plain-string name gets the avatar the app derives from `keyId`. `label: null` means the app refuses the name.

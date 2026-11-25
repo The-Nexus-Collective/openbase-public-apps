@@ -81,6 +81,7 @@ pub struct ItemRow {
     pub has_username: bool,
     pub has_password: bool,
     pub has_totp: bool,
+    pub has_passkey: bool,
     pub website: String,
     pub category: String,
     pub symbol: String,
@@ -90,6 +91,7 @@ pub struct ItemRow {
 pub enum ItemScope {
     All,
     Favorites,
+    Passkeys,
     Tag { name: String },
     Category { name: String },
 }
@@ -178,6 +180,13 @@ pub struct OneTimeCode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PasskeyView {
+    pub site: String,
+    pub user_name: String,
+    pub created: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ItemView {
     pub vault: String,
     pub id: String,
@@ -193,6 +202,7 @@ pub struct ItemView {
     pub password: Option<String>,
     pub has_totp: bool,
     pub one_time: Option<OneTimeCode>,
+    pub passkey: Option<PasskeyView>,
     pub links: Vec<LinkView>,
     pub sections: Vec<SectionView>,
     pub primary: Option<Field>,
@@ -288,6 +298,7 @@ pub struct ScreenView {
     pub scope: Option<ItemScope>,
     pub all_count: u32,
     pub favorite_count: u32,
+    pub passkey_count: u32,
     pub tags: Vec<TagRow>,
     pub categories: Vec<CategoryRow>,
     pub adds_to: Option<String>,
@@ -597,6 +608,10 @@ impl Engine {
 
     pub fn set_favorite(&self, vault: String, item: String, favorite: bool) {
         self.send(Command::Favorite(vault, item, favorite));
+    }
+
+    pub fn delete_passkey(&self, vault: String, item: String) {
+        self.send(Command::DeletePasskey(vault, item));
     }
 
     pub fn search(&self, query: String) {

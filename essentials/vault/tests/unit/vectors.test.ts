@@ -75,10 +75,11 @@ const full = {
     { title: '', fields: [] },
   ],
 }
+const passkey = { v: 1, rpId: 'mail.example.test', credentialId: 'q83vEjRWeJCrze8SNFZ4kA', userHandle: 'bWUtYXQtZXhhbXBsZQ', userName: 'me@example.test', userDisplayName: 'Me', algorithm: -7, privateKey: 'ZmFrZS1wa2NzOC1ub3QtYS1yZWFsLWtleQ', created: 1764000000000 }
 const typeLabels = ['', 'Item', 'Login', 'Password', 'Credit Card', 'Secure Note', 'Identity', 'Document', 'Software License', 'Bank Account', 'Database', 'Driver License', 'Outdoor License', 'Membership', 'Passport', 'Reward Program', 'Social Security Number', 'Wireless Router', 'Server', 'Email Account', 'API Credential', 'Medical Record', 'SSH Key', 'Crypto Wallet']
 
-function sized(bytes: number) {
-  const base = { ...EMPTY, title: 'Largest item', notes: '' }
+function sized(bytes: number, over: object = {}) {
+  const base = { ...EMPTY, title: 'Largest item', notes: '', ...over }
   const pad = bytes - utf8(JSON.stringify(base)).length
   const wide = Math.floor(pad / 4)
   return { ...base, notes: 'ż'.repeat(wide) + 'x'.repeat(pad - wide * 2) }
@@ -97,6 +98,11 @@ function payloads(): Array<{ name: string; payload: unknown }> {
     { name: 'unknown-kind', payload: { ...login, kind: 'card' } },
     { name: 'invalid-field-shape', payload: { ...login, sections: [{ title: 'x', fields: [{ label: 'a', value: 'b' }] }] } },
     { name: 'max-size', payload: sized(MAX_ITEM_TEXT) },
+    { name: 'login-with-passkey', payload: { ...full, passkey } },
+    { name: 'passkey-unknown-field', payload: { ...login, passkey: { ...passkey, backupState: true } } },
+    { name: 'passkey-on-note', payload: { ...login, kind: 'note', passkey } },
+    { name: 'passkey-malformed', payload: { ...login, passkey: { ...passkey, privateKey: '' } } },
+    { name: 'max-size-with-passkey', payload: sized(MAX_ITEM_TEXT, { passkey }) },
   ]
 }
 
@@ -137,7 +143,7 @@ async function generate(): Promise<Vectors> {
   }))
   const derivedIds = keys.flatMap((k) => ['1password:abc123', 'żółw\u0000label', ''].map((label) => ({ vaultKey: k.bytes, vaultId, keyVersion: k.keyVersion, label, id: vaultKey(k.bytes, k).deriveId(label) })))
   const fingerprints = await Promise.all(identities.map(async (p) => ({ publicKey: p.publicKey, fingerprint: await publicKeyFingerprint(p.publicKey) })))
-  const rotations = payloads().filter(({ name }) => ['login-every-field', 'unknown-extra-field', 'max-size'].includes(name)).map(({ name, payload }, i) => {
+  const rotations = payloads().filter(({ name }) => ['login-every-field', 'unknown-extra-field', 'max-size', 'login-with-passkey'].includes(name)).map(({ name, payload }, i) => {
     const from = { vaultId, itemId: crypto.randomUUID(), keyVersion: 1, revision: 1 + i }
     const to = { ...from, keyVersion: 2, revision: from.revision + 1 }
     const before = JSON.parse(encrypt(vaultKey(keys[0]!.bytes, keys[0]!), payload, from)) as Ciphertext
@@ -196,7 +202,8 @@ describe.each([['ts', paths.ts], ['rust', paths.rust]].filter(([, path]) => exis
   })
   it('hold an item of exactly the limit and refuse one byte more', () => {
     const largest = v.items.find((i) => i.name === 'max-size')!
-    expect(vaultKey(largest.vaultKey, largest.context).decrypt(largest.envelope, largest.context).length).toBe(MAX_ITEM_TEXT)
+    for (const item of v.items.filter((i) => i.name.startsWith('max-size'))) expect(vaultKey(item.vaultKey, item.context).decrypt(item.envelope, item.context).length, item.name).toBe(MAX_ITEM_TEXT)
+    expect(v.items.find((i) => i.name === 'max-size-with-passkey')?.contents?.passkey).toEqual(passkey)
     for (const o of v.oversized) {
       expect(utf8(JSON.stringify(o.payload)).length).toBe(o.bytes)
       expect(() => encrypt(vaultKey(b64(random(32)), largest.context), o.payload, largest.context)).toThrow(/7 KiB/)

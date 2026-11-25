@@ -18,6 +18,7 @@ impl Showing<'_> {
             Showing::Search(query) => contents.is_some_and(|c| found(c, query)),
             Showing::Scope(ItemScope::All) => true,
             Showing::Scope(ItemScope::Favorites) => contents.is_some_and(|c| c.favorite),
+            Showing::Scope(ItemScope::Passkeys) => contents.is_some_and(|c| c.passkey.is_some()),
             Showing::Scope(ItemScope::Tag { name }) => contents.is_some_and(|c| {
                 let name = name.trim().to_lowercase();
                 c.tags.iter().any(|tag| tag.trim().to_lowercase() == name)
@@ -52,6 +53,10 @@ pub(crate) fn tags<'a>(contents: impl IntoIterator<Item = &'a Contents>) -> Vec<
 
 pub(crate) fn favorites<'a>(contents: impl IntoIterator<Item = &'a Contents>) -> u32 {
     contents.into_iter().filter(|c| c.favorite).count().try_into().unwrap_or(u32::MAX)
+}
+
+pub(crate) fn passkeys<'a>(contents: impl IntoIterator<Item = &'a Contents>) -> u32 {
+    contents.into_iter().filter(|c| c.passkey.is_some()).count().try_into().unwrap_or(u32::MAX)
 }
 
 fn stamp(listed: &Listed, by: SortBy) -> Option<&str> {
@@ -96,6 +101,7 @@ pub(crate) fn list(entries: Vec<(Listed, Option<&Contents>)>, names: &BTreeMap<S
             has_username: contents.is_some_and(|c| !c.username.is_empty()),
             has_password: contents.is_some_and(|c| !c.password.is_empty()),
             has_totp: contents.is_some_and(|c| !c.totp.is_empty()),
+            has_passkey: contents.is_some_and(|c| c.passkey.is_some()),
             website: contents.map(website).unwrap_or_default(),
             symbol: item_types::symbol(&listed.category),
             category: listed.category,

@@ -1,5 +1,6 @@
 export type Field = { label: string; value: string; concealed: boolean; kind?: string; id?: string }
 export type ItemSection = { title: string; fields: Field[] }
+export type Passkey = { v: number; rpId: string; credentialId: string; userHandle: string; userName: string; userDisplayName: string; algorithm: number; privateKey: string; created: number }
 export type Contents = {
   title: string
   kind: 'login' | 'note'
@@ -13,6 +14,7 @@ export type Contents = {
   totp: string
   tags: string[]
   sections: ItemSection[]
+  passkey?: Passkey
 }
 export const EMPTY: Contents = { title: '', kind: 'login', username: '', password: '', url: '', notes: '', favorite: false, type: '', urls: [], totp: '', tags: [], sections: [] }
 export const MAX_ITEM_TEXT = 7168
@@ -24,6 +26,11 @@ const isLink = (v: unknown): v is Contents['urls'][number] => isRecord(v) && isS
 const isField = (v: unknown): v is Field => isRecord(v) && isString(v.label) && isString(v.value) && typeof v.concealed === 'boolean'
   && (v.kind === undefined || isString(v.kind)) && (v.id === undefined || isString(v.id))
 const isSection = (v: unknown): v is ItemSection => isRecord(v) && isString(v.title) && isList(v.fields, isField)
+const isInteger = (v: unknown): v is number => Number.isSafeInteger(v)
+const isBase64url = (v: unknown): v is string => isString(v) && /^[A-Za-z0-9_-]+$/.test(v)
+const isPasskey = (v: unknown): v is Passkey => isRecord(v) && isInteger(v.v) && v.v >= 1 && isString(v.rpId) && v.rpId !== ''
+  && isBase64url(v.credentialId) && isBase64url(v.userHandle) && isString(v.userName) && isString(v.userDisplayName)
+  && isInteger(v.algorithm) && isBase64url(v.privateKey) && isInteger(v.created) && v.created >= 0
 
 export function parseContents(data: unknown): Contents {
   const valid = isRecord(data)
@@ -34,8 +41,14 @@ export function parseContents(data: unknown): Contents {
     && (data.urls === undefined || isList(data.urls, isLink))
     && (data.tags === undefined || isList(data.tags, isString))
     && (data.sections === undefined || isList(data.sections, isSection))
+    && (data.passkey === undefined || (data.kind === 'login' && isPasskey(data.passkey)))
   if (!valid) throw new Error('An encrypted item has an unsupported format')
   return { ...EMPTY, ...(data as Partial<Contents>), favorite: data.favorite === true }
+}
+
+export function withoutPasskey(contents: Contents): Contents {
+  const { passkey: _, ...rest } = contents
+  return rest
 }
 
 export function readContents(open: () => Uint8Array): Contents | null {

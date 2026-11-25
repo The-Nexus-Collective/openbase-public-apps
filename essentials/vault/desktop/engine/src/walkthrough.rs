@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use openbase_desktop::{AppClient, Desktop, Person, Workspace};
 use serde_json::Map;
 use sha1::{Digest, Sha1};
@@ -10,11 +12,11 @@ use super::{Core, Input, Shared, Space, blank, crypto_message, message};
 use crate::admin::Admin;
 use crate::backend::{SLUG, VaultBackend};
 use crate::bridge::{Config, LockState, Phase};
-use crate::crypto::Identity;
+use crate::crypto::{Identity, random};
 use crate::device::{Device, Scope};
 use crate::fake::Fake;
 use crate::importer::Importer;
-use crate::item::{Contents, Field, Kind, Link, Section};
+use crate::item::{Contents, Field, Kind, Link, Passkey, Section};
 use crate::local::Local;
 use crate::session::Session;
 use crate::store::Store;
@@ -130,6 +132,21 @@ fn section(title: &str, fields: &[(&str, &str, bool)]) -> Section {
     }
 }
 
+fn passkey(rp_id: &str, user_name: &str) -> Result<Passkey, VaultError> {
+    Ok(Passkey {
+        v: 1,
+        rp_id: rp_id.into(),
+        credential_id: URL_SAFE_NO_PAD.encode(random::<16>()?),
+        user_handle: URL_SAFE_NO_PAD.encode(random::<32>()?),
+        user_name: user_name.into(),
+        user_display_name: NAME.into(),
+        algorithm: -7,
+        private_key: URL_SAFE_NO_PAD.encode(random::<138>()?),
+        created: 1_764_000_000_000,
+        extra: Map::new(),
+    })
+}
+
 fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultError> {
     let personal = vaults.create_named(session, "Personal")?;
     let work = vaults.create_named(session, "Work")?;
@@ -142,6 +159,7 @@ fn seed(vaults: &mut Vaults<Local>, session: &mut Session) -> Result<(), VaultEr
             tags: vec!["code".into(), "work".into()],
             favorite: true,
             notes: "Recovery codes are in the safe.".into(),
+            passkey: Some(passkey("github.com", "walker")?),
             ..login("GitHub", "walker", "kV7pQ2xM9wL4zN8rT3yB6cF1", "https://github.com/login")
         },
     )?;
@@ -309,6 +327,41 @@ mod tests {
         assert_eq!((item.title.as_str(), item.category.as_str(), item.symbol.as_str()), ("Office Door", "Password", "key.horizontal"));
         let passwords = send(Command::SelectScope(ItemScope::Category { name: "Password".into() }));
         assert_eq!(passwords.items.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Office Door"]);
+    }
+
+    #[test]
+    fn walkthrough_shows_the_github_passkey_filters_by_it_and_deletes_it_through_a_normal_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, _rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let mut send = |command| {
+            core.handle(Input::Cmd(command));
+            core.publish();
+            let views = shared.views();
+            (views.screen.clone(), views.history.clone())
+        };
+        let titles = |screen: &crate::bridge::ScreenView| screen.items.iter().map(|r| r.title.clone()).collect::<Vec<_>>();
+
+        let passkeys = send(Command::SelectScope(ItemScope::Passkeys)).0;
+        assert_eq!((titles(&passkeys), passkeys.passkey_count), (vec!["GitHub".to_string()], 1));
+        let github = passkeys.items[0].clone();
+        assert!(github.has_passkey);
+        let all = send(Command::SelectScope(ItemScope::All)).0;
+        assert_eq!(all.items.iter().filter(|r| r.has_passkey).count(), 1);
+        send(Command::SelectScope(ItemScope::Passkeys));
+
+        let opened = send(Command::OpenItem(github.vault.clone(), github.id.clone())).0.item.unwrap();
+        let shown = opened.passkey.unwrap();
+        assert_eq!((shown.site.as_str(), shown.user_name.as_str(), shown.created), ("github.com", "walker", 1_764_000_000_000));
+
+        let deleted = send(Command::DeletePasskey(github.vault.clone(), github.id.clone())).0;
+        let item = deleted.item.unwrap();
+        assert_eq!((item.passkey, item.title.as_str(), item.username.as_deref(), item.has_totp), (None, "GitHub", Some("walker"), true));
+        assert_eq!((deleted.passkey_count, deleted.items.len(), deleted.scope), (0, 0, Some(ItemScope::Passkeys)));
+
+        let history = send(Command::Recover(Recover::OpenHistory(github.vault.clone(), github.id.clone()))).1.unwrap();
+        assert_eq!(history.versions.len(), 2);
     }
 
     #[test]

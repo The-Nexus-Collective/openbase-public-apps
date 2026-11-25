@@ -12,8 +12,8 @@ use crate::admin::{self, Act, Admin, Context};
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
     AccountView, Config, CredentialIdentity, DeletedRow, Draft, EditorView, Field, FieldDraft, FieldView, HistoryView, IdentitySet, ImportView,
-    ItemKind, ItemScope, ItemSort, ItemView, LinkView, Listener, LockState, ManageView, OneTimeCode, Phase, QuickItem, QuickRow, QuickView,
-    ScreenView, SectionDraft, SectionView, TrashView, VaultRow, VaultStatus, VersionRow, WorkspaceView,
+    ItemKind, ItemScope, ItemSort, ItemView, LinkView, Listener, LockState, ManageView, OneTimeCode, PasskeyView, Phase, QuickItem, QuickRow,
+    QuickView, ScreenView, SectionDraft, SectionView, TrashView, VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
@@ -53,6 +53,7 @@ pub enum Command {
     SelectScope(ItemScope),
     Sort(ItemSort),
     Favorite(String, String, bool),
+    DeletePasskey(String, String),
     Search(String),
     OpenItem(String, String),
     Reveal(Field, bool),
@@ -146,6 +147,7 @@ fn screen(state: LockState) -> ScreenView {
         scope: None,
         all_count: 0,
         favorite_count: 0,
+        passkey_count: 0,
         tags: Vec::new(),
         categories: Vec::new(),
         adds_to: None,
@@ -181,6 +183,7 @@ pub(crate) fn blank() -> Contents {
         totp: String::new(),
         tags: Vec::new(),
         sections: Vec::new(),
+        passkey: None,
         extra: Map::new(),
     }
 }
@@ -229,6 +232,7 @@ pub(crate) fn draft(contents: &Contents) -> Draft {
 pub(crate) fn apply(draft: Draft, contents: &mut Contents) {
     contents.title = draft.title.trim().into();
     contents.kind = match draft.kind {
+        _ if contents.passkey.is_some() => Kind::Login,
         ItemKind::Login => Kind::Login,
         ItemKind::Note => Kind::Note,
     };
@@ -301,6 +305,7 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
         password: None,
         has_totp: false,
         one_time: None,
+        passkey: None,
         links: Vec::new(),
         sections: Vec::new(),
         primary: None,
@@ -319,6 +324,7 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
     view.has_password = !c.password.is_empty();
     view.password = Some(c.password.clone()).filter(|p| !p.is_empty() && shown.contains(&Field::Password));
     view.has_totp = !c.totp.is_empty();
+    view.passkey = c.passkey.as_ref().map(|p| PasskeyView { site: p.rp_id.clone(), user_name: p.user_name.clone(), created: p.created });
     let website = Some(LinkView { label: "Website".into(), url: c.url.clone() });
     view.links = website
         .into_iter()
@@ -847,6 +853,13 @@ impl Space {
         saved.map(|_| ())
     }
 
+    fn delete_passkey(&mut self, vault: &str, item: &str) -> Result<(), String> {
+        let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
+        let saved = self.vaults.edit(session, vault, item, |contents| contents.passkey = None).map_err(|e| message(&e));
+        self.reopen();
+        saved.map(|_| ())
+    }
+
     fn delete(&mut self, vault: &str, item: &str) -> Result<(), String> {
         let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
         let deleted = self.vaults.delete(session, vault, item).map_err(|e| message(&e));
@@ -1075,6 +1088,7 @@ impl Space {
             view.categories = item_types::categories(entries.iter().filter_map(|(_, contents)| *contents));
             view.all_count = entries.len().try_into().unwrap_or(u32::MAX);
             view.favorite_count = listing::favorites(entries.iter().filter_map(|(_, contents)| *contents));
+            view.passkey_count = listing::passkeys(entries.iter().filter_map(|(_, contents)| *contents));
             view.items = listing::list(entries, &names, &showing, sort);
         }
         rows.extend(self.outcomes.iter().map(|(id, outcome)| self.row(id, outcome)));
@@ -1382,6 +1396,11 @@ impl Core {
             Command::Sort(sort) => self.sort = sort,
             Command::Favorite(vault, item, favorite) => {
                 if let Some(Err(e)) = self.space().map(|space| space.favorite(&vault, &item, favorite)) {
+                    self.say(e);
+                }
+            }
+            Command::DeletePasskey(vault, item) => {
+                if let Some(Err(e)) = self.space().map(|space| space.delete_passkey(&vault, &item)) {
                     self.say(e);
                 }
             }
