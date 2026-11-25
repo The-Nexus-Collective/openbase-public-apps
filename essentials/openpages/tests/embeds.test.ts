@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest'
+import { EMBED_FRAMES, embedOf } from '../shared/blocks/embeds'
+
+const src = (url: string) => embedOf(url)?.src ?? null
+
+describe('embeds from share links', () => {
+  it('turns the share links of every known provider into its official embed address', () => {
+    expect(src('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m5s')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?start=65')
+    expect(src('https://youtu.be/dQw4w9WgXcQ')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')
+    expect(src('https://m.youtube.com/shorts/dQw4w9WgXcQ')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ')
+    expect(src('https://vimeo.com/76979871')).toBe('https://player.vimeo.com/video/76979871')
+    expect(src('https://vimeo.com/76979871/abc123def0')).toBe('https://player.vimeo.com/video/76979871?h=abc123def0')
+    expect(src('https://www.loom.com/share/0281766fa2d04bb788eaf19e65135184')).toBe('https://www.loom.com/embed/0281766fa2d04bb788eaf19e65135184')
+    expect(src('https://www.figma.com/design/AbCdEf0123456789/Depot-map?node-id=1-2&t=x')).toBe(
+      `https://www.figma.com/embed?embed_host=openpages&url=${encodeURIComponent('https://www.figma.com/design/AbCdEf0123456789?node-id=1-2')}`,
+    )
+    expect(src('https://www.google.com/maps/place/Oslo+S/@59.9111,10.7528,15z')).toBe('https://maps.google.com/maps?q=Oslo%20S&z=15&output=embed')
+    expect(src('https://www.google.com/maps/@59.9111,10.7528,12z')).toBe('https://maps.google.com/maps?q=59.9111%2C10.7528&z=12&output=embed')
+    expect(src('https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d1999')).toBe('https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d1999')
+    expect(src('https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit?usp=sharing')).toBe('https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/preview')
+    expect(src('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit#gid=0')).toBe('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/preview')
+    expect(src('https://docs.google.com/presentation/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit')).toBe('https://docs.google.com/presentation/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/embed')
+    expect(src('https://docs.google.com/document/d/e/2PACX-1vAbCdEfGhIjKl/pub')).toBe('https://docs.google.com/document/d/e/2PACX-1vAbCdEfGhIjKl/pub?embedded=true')
+    expect(src('https://codepen.io/ada/pen/xYzAbC')).toBe('https://codepen.io/ada/embed/xYzAbC?default-tab=result')
+    expect(src('https://miro.com/app/board/uXjVOabc123=/')).toBe('https://miro.com/app/live-embed/uXjVOabc123=/')
+    expect(src('https://open.spotify.com/intl-de/track/4uLU6hMCjMI75M1A2tKUQC?si=x')).toBe('https://open.spotify.com/embed/track/4uLU6hMCjMI75M1A2tKUQC')
+    expect(embedOf('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M')?.provider).toBe('Spotify')
+  })
+
+  it('only ever frames an origin the app declares for its canvas', () => {
+    const links = [
+      'https://youtu.be/dQw4w9WgXcQ',
+      'https://vimeo.com/76979871',
+      'https://www.loom.com/share/0281766fa2d04bb788eaf19e65135184',
+      'https://www.figma.com/file/AbCdEf0123456789/x',
+      'https://www.google.com/maps/place/Oslo',
+      'https://www.google.com/maps/embed?pb=!1m18',
+      'https://docs.google.com/document/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit',
+      'https://codepen.io/ada/pen/xYzAbC',
+      'https://miro.com/app/board/uXjVOabc123=/',
+      'https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC',
+    ]
+    const used = new Set(links.map((l) => new URL(embedOf(l)!.src).origin))
+    expect([...used].sort()).toEqual([...EMBED_FRAMES].sort())
+  })
+
+  it('refuses unknown hosts, look-alike hosts, other schemes and malformed ids', () => {
+    for (const url of [
+      'https://example.org/watch?v=dQw4w9WgXcQ',
+      'https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ',
+      'https://evilyoutube.com/watch?v=dQw4w9WgXcQ',
+      'https://www.youtube.com/watch?v=short',
+      'https://www.youtube.com/watch?v=dQw4w9WgXcQ"onload="x',
+      'javascript:alert(1)//https://youtu.be/dQw4w9WgXcQ',
+      'JaVaScRiPt:alert(1)',
+      'data:text/html,<script>alert(1)</script>',
+      'ftp://youtu.be/dQw4w9WgXcQ',
+      'https://user:pass@youtu.be/dQw4w9WgXcQ',
+      'https://youtu.be:8443/dQw4w9WgXcQ',
+      'https://vimeo.com/channels/staff',
+      'https://www.loom.com/share/not-a-loom-id',
+      'https://www.figma.com/community/file/123',
+      'https://docs.google.com/forms/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/viewform',
+      'https://docs.google.com/document/d/../../evil/edit',
+      'https://codepen.io/ada/pen/../../evil',
+      'https://miro.com/app/dashboard/',
+      'https://open.spotify.com/user/someone',
+      'https://www.google.com/search?q=maps',
+      'https://www.google.com/maps/embed',
+      ' https://youtu.be/dQw4w9WgXcQ x',
+      '',
+      `https://youtu.be/${'a'.repeat(3000)}`,
+    ]) {
+      expect(embedOf(url), url).toBeNull()
+    }
+  })
+
+  it('only ever points the frame at the provider it recognised', () => {
+    const found = embedOf('https://www.google.com/maps/place/"><script>alert(1)</script>')
+    expect(found?.src.startsWith('https://maps.google.com/maps?q=')).toBe(true)
+    expect(found?.src).not.toMatch(/[<>"]/)
+    expect(src('https://www.google.com/maps/embed?pb=<script>')).toBe('https://www.google.com/maps/embed?pb=%3Cscript%3E')
+  })
+})

@@ -3,6 +3,8 @@ import { codeBlockOptions } from '@blocknote/code-block'
 import { createReactBlockSpec, createReactInlineContentSpec } from '@blocknote/react'
 import { Bookmark, Callout, Contents, DatabaseBlock, SubpageBlock, SyncedBlock, TemplateButton } from './blocks'
 import { startResize } from './columns'
+import { EmbedBlock } from './embed'
+import { EquationBlock, InlineEquation as InlineEquationView, typedEquation } from './equations'
 
 export const PageMention = createReactInlineContentSpec(
   { type: 'pageMention', propSchema: { slug: { default: '' }, label: { default: '' } }, content: 'none' },
@@ -24,6 +26,12 @@ export const PersonMention = createReactInlineContentSpec(
       </span>
     ),
   },
+)
+
+export const InlineEquation = createReactInlineContentSpec(
+  { type: 'inlineEquation', propSchema: {}, content: 'plain' },
+  { meta: { code: true, hasPreview: true }, render: (props) => <InlineEquationView {...(props as unknown as Parameters<typeof InlineEquationView>[0])} /> },
+  [typedEquation],
 )
 
 export const CALLOUT_EMOJI = '💡'
@@ -80,6 +88,16 @@ const column = createReactBlockSpec(
   },
 )
 
+const equation = createReactBlockSpec(
+  { type: 'equation', propSchema: {}, content: 'plain' },
+  { meta: { code: true, hasPreview: true }, render: (props) => <EquationBlock {...(props as unknown as Parameters<typeof EquationBlock>[0])} /> },
+)
+
+const embed = createReactBlockSpec(
+  { type: 'embed', propSchema: { url: { default: '' }, height: { default: 0 } }, content: 'none' },
+  { render: (props) => <EmbedBlock {...(props as unknown as Parameters<typeof EmbedBlock>[0])} /> },
+)
+
 export const schema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
@@ -93,8 +111,10 @@ export const schema = BlockNoteSchema.create({
     button: button(),
     columnList: columnList(),
     column: column(),
+    equation: equation(),
+    embed: embed(),
   },
-  inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, personMention: PersonMention },
+  inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, personMention: PersonMention, inlineEquation: InlineEquation },
 })
 
 export type PageEditor = typeof schema.BlockNoteEditor

@@ -1,4 +1,5 @@
 import { defineApp, defineCollection, f } from '@openbase/app-sdk'
+import { EMBED_FRAMES } from './shared/blocks/embeds'
 
 export const REVISION_KINDS = ['create', 'manual_edit', 'retract'] as const
 export const REVISION_ACTORS = ['user', 'system'] as const
@@ -517,4 +518,5 @@ export default defineApp({
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],
   site: { sitemaps: ['sitemap.xml'] },
+  canvas: { frames: EMBED_FRAMES },
 })

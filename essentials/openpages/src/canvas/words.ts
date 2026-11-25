@@ -70,6 +70,20 @@ const en = {
   linkToPageHint: 'A link to another page, or a person',
   columns: ['2 columns', '3 columns', '4 columns', '5 columns'],
   columnsHint: 'Blocks side by side',
+  equation: 'Block equation',
+  equationHint: 'A TeX formula on its own line',
+  inlineEquation: 'Inline equation',
+  inlineEquationHint: 'A TeX formula inside the text',
+  equationEmpty: 'Add a TeX equation',
+  equationPlaceholder: 'E = mc^2',
+  equationError: 'This equation has an error',
+  equationButton: 'Equation',
+  embed: 'Embed',
+  embedHint: 'A video, map, design or document from another site',
+  embedPaste: 'Paste a link and press Enter',
+  embedWrong: 'Paste a web link that starts with https://',
+  embedBlocked: '{provider} cannot be shown inside the page here.',
+  embedResize: 'Drag to change the height',
 }
 
 export type Words = typeof en
@@ -144,6 +158,20 @@ const de: Words = {
   linkToPageHint: 'Ein Link zu einer anderen Seite oder einer Person',
   columns: ['2 Spalten', '3 Spalten', '4 Spalten', '5 Spalten'],
   columnsHint: 'Blöcke nebeneinander',
+  equation: 'Formel als Block',
+  equationHint: 'Eine TeX-Formel in einer eigenen Zeile',
+  inlineEquation: 'Formel im Text',
+  inlineEquationHint: 'Eine TeX-Formel mitten im Text',
+  equationEmpty: 'TeX-Formel hinzufügen',
+  equationPlaceholder: 'E = mc^2',
+  equationError: 'Diese Formel enthält einen Fehler',
+  equationButton: 'Formel',
+  embed: 'Einbetten',
+  embedHint: 'Ein Video, eine Karte, ein Design oder Dokument von einer anderen Website',
+  embedPaste: 'Link einfügen und Enter drücken',
+  embedWrong: 'Füge einen Weblink ein, der mit https:// beginnt',
+  embedBlocked: '{provider} kann hier nicht in der Seite angezeigt werden.',
+  embedResize: 'Ziehen, um die Höhe zu ändern',
 }
 
 const nb: Words = {
@@ -216,6 +244,20 @@ const nb: Words = {
   linkToPageHint: 'En lenke til en annen side, eller en person',
   columns: ['2 kolonner', '3 kolonner', '4 kolonner', '5 kolonner'],
   columnsHint: 'Blokker side om side',
+  equation: 'Formel som blokk',
+  equationHint: 'En TeX-formel på egen linje',
+  inlineEquation: 'Formel i teksten',
+  inlineEquationHint: 'En TeX-formel inne i teksten',
+  equationEmpty: 'Legg til en TeX-formel',
+  equationPlaceholder: 'E = mc^2',
+  equationError: 'Denne formelen har en feil',
+  equationButton: 'Formel',
+  embed: 'Bygg inn',
+  embedHint: 'En video, et kart, et design eller et dokument fra et annet nettsted',
+  embedPaste: 'Lim inn en lenke og trykk Enter',
+  embedWrong: 'Lim inn en nettlenke som starter med https://',
+  embedBlocked: '{provider} kan ikke vises inne på siden her.',
+  embedResize: 'Dra for å endre høyden',
 }
 
 const pl: Words = {
@@ -288,6 +330,20 @@ const pl: Words = {
   linkToPageHint: 'Link do innej strony lub osoby',
   columns: ['2 kolumny', '3 kolumny', '4 kolumny', '5 kolumn'],
   columnsHint: 'Bloki obok siebie',
+  equation: 'Równanie w bloku',
+  equationHint: 'Wzór TeX w osobnym wierszu',
+  inlineEquation: 'Równanie w tekście',
+  inlineEquationHint: 'Wzór TeX wewnątrz tekstu',
+  equationEmpty: 'Dodaj równanie TeX',
+  equationPlaceholder: 'E = mc^2',
+  equationError: 'To równanie zawiera błąd',
+  equationButton: 'Równanie',
+  embed: 'Osadzenie',
+  embedHint: 'Wideo, mapa, projekt lub dokument z innej strony',
+  embedPaste: 'Wklej link i naciśnij Enter',
+  embedWrong: 'Wklej link zaczynający się od https://',
+  embedBlocked: 'Nie można tu pokazać {provider} wewnątrz strony.',
+  embedResize: 'Przeciągnij, aby zmienić wysokość',
 }
 
 const TABLE: Record<string, Words> = { en, de, nb, no: nb, pl }

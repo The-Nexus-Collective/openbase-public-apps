@@ -37,6 +37,8 @@ import { markQuotes, selectionAnchor, type TextAnchor } from './anchors'
 import { blockSideMenu } from './block-menu'
 import { columnDrop, columnsOnTop, insertColumns, MOST_COLUMNS } from './columns'
 import { CALLOUT_EMOJI, FRAGMENT, schema, type PageEditor } from './schema'
+import { openNextEquation } from './equations'
+import { embedOf } from '../../shared/blocks/embeds'
 import { WordsContext, wordsFor, type Words } from './words'
 
 export type EditorProps = {
@@ -192,6 +194,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
       dropCursor: drop.dropCursor,
       uploadFile: (file: File) => held.upload(file),
       resolveFileUrl: (url: string) => held.resolve(url),
+      pasteHandler: ({ event, editor, defaultPasteHandler }) => (pastedEmbed(editor as unknown as PageEditor, event) ? true : defaultPasteHandler()),
       collaboration: {
         fragment: session.doc.getXmlFragment(FRAGMENT),
         user: { name: document.author, color: COLORS[(collab?.clientId ?? 0) % COLORS.length]! },
@@ -369,6 +372,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
                   {[
                     ...getFormattingToolbarItems(),
                     <CommentButton key="comment" label={words.comment} frame={frame} onComment={(anchor) => host.current.emit({ type: 'comment', ...anchor })} />,
+                    <EquationButton key="equation" label={words.equationButton} />,
                     <AiButton key="ai" label={words.ai} onAsk={(block, selection, anchor) => host.current.emit({ type: 'ai', block, selection, anchor })} />,
                     ...(host.current.props?.page ? [<CopySyncedButton key="synced" label={words.copySynced} done={words.copiedSynced} page={host.current.props.page} />] : []),
                   ]}
@@ -436,6 +440,32 @@ function AiButton({ label, onAsk }: { label: string; onAsk: (block: string, sele
       }}
     />
   )
+}
+
+function EquationButton({ label }: { label: string }) {
+  const Components = useComponentsContext()
+  const editor = useBlockNoteEditor()
+  if (!Components) return null
+  return (
+    <Components.FormattingToolbar.Button
+      mainTooltip={label}
+      label={label}
+      icon={<span aria-hidden>√x</span>}
+      onClick={() => {
+        const tex = editor.getSelectedText().replace(/\s+/g, ' ').trim()
+        if (tex) editor.insertInlineContent([{ type: 'inlineEquation', content: tex } as never])
+      }}
+    />
+  )
+}
+
+function pastedEmbed(editor: PageEditor, event: ClipboardEvent): boolean {
+  const text = event.clipboardData?.getData('text/plain').trim() ?? ''
+  if (!text || /\s/.test(text) || !embedOf(text)) return false
+  const block = editor.getTextCursorPosition().block
+  if (block.type !== 'paragraph' || (Array.isArray(block.content) && block.content.length)) return false
+  editor.updateBlock(block, { type: 'embed', props: { url: text } })
+  return true
 }
 
 function CommentButton({ label, frame, onComment }: { label: string; frame: RefObject<HTMLDivElement | null>; onComment: (anchor: TextAnchor) => void }) {
@@ -686,6 +716,36 @@ function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) {
       group,
       icon: <span aria-hidden>🔗</span>,
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'bookmark' }),
+    },
+    {
+      title: words.equation,
+      subtext: words.equationHint,
+      aliases: ['equation', 'math', 'tex', 'latex', 'formula'],
+      group,
+      icon: <span aria-hidden>∑</span>,
+      onItemClick: () => {
+        openNextEquation()
+        insertOrUpdateBlockForSlashMenu(editor, { type: 'equation' })
+      },
+    },
+    {
+      title: words.inlineEquation,
+      subtext: words.inlineEquationHint,
+      aliases: ['inline equation', 'math', 'tex', 'latex', 'formula'],
+      group,
+      icon: <span aria-hidden>√x</span>,
+      onItemClick: () => {
+        openNextEquation()
+        editor.insertInlineContent([{ type: 'inlineEquation', content: '' }])
+      },
+    },
+    {
+      title: words.embed,
+      subtext: words.embedHint,
+      aliases: ['embed', 'iframe', 'video', 'youtube', 'vimeo', 'loom', 'figma', 'maps', 'spotify', 'miro', 'codepen'],
+      group,
+      icon: <span aria-hidden>▣</span>,
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'embed' }),
     },
     {
       title: words.database,

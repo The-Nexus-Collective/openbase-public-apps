@@ -41,6 +41,28 @@ describe('the editor and the content file', () => {
     expect(envelope).not.toBeNull()
     expect(toMarkdown(envelope!.blocks)).toBe(PAGE)
   })
+
+  it('keeps equations and embeds through the editor and the content file', () => {
+    const page = ['$$\n\\int_0^1 x\\,dx = \\tfrac{1}{2}\n$$', 'The area is $\\pi r^2$ here.', '[Vimeo](https://vimeo.com/76979871 "embed")'].join('\n\n')
+    const editor = BlockNoteEditor.create({ schema })
+    const back = yDocToBlocks(editor, blocksToYDoc(editor, fromMarkdown(page).blocks as never, FRAGMENT), FRAGMENT)
+    expect(back.map((b) => b.type)).toEqual(['equation', 'paragraph', 'embed'])
+    const envelope = parseEnvelope(serializeEnvelope({ v: 1, blocks: back as never, provenance: {} }))
+    expect(toMarkdown(envelope!.blocks)).toBe(page)
+  })
+
+  it('turns $$…$$ typed in the text into an inline equation', () => {
+    const editor = BlockNoteEditor.create({ schema })
+    const typed = (text: string) => {
+      editor.replaceBlocks(editor.document, [{ type: 'paragraph', content: text }])
+      editor.setTextCursorPosition(editor.document[0]!.id, 'end')
+      return editor.getExtension('typedEquation')!.keyboardShortcuts!.$!({ editor, event: new KeyboardEvent('keydown', { key: '$' }) })
+    }
+    expect(typed('Mass $$E = mc^2$')).toBe(true)
+    expect(editor.document[0]!.content).toEqual([{ type: 'text', text: 'Mass ', styles: {} }, { type: 'inlineEquation', props: {}, content: 'E = mc^2' }])
+    expect(typed('Price $5 $')).toBe(false)
+    expect(typed('Empty $$ $')).toBe(false)
+  })
 })
 
 describe('duplicating a block', () => {

@@ -1,0 +1,162 @@
+export type Embed = { provider: string; src: string; height: number }
+
+const MAX_URL = 2_048
+const VIDEO = 400
+const DOCUMENT = 560
+const AUDIO = 352
+const YOUTUBE = /^[\w-]{11}$/
+const NUMBER = /^\d{1,15}$/
+const HASH = /^[0-9a-f]{6,40}$/i
+const LOOM = /^[0-9a-f]{32}$/i
+const FIGMA = /^(?:file|design|proto|board|slides|deck)$/
+const FIGMA_KEY = /^[0-9A-Za-z]{10,128}$/
+const GOOGLE_ID = /^[\w-]{20,128}$/
+const PUBLISHED = /^2PACX-[\w-]{10,200}$/
+const CODEPEN_USER = /^[\w-]{1,64}$/
+const CODEPEN_PEN = /^[A-Za-z0-9]{3,32}$/
+const MIRO = /^[\w-]{6,40}=$/
+const SPOTIFY = /^(?:track|album|playlist|episode|show|artist)$/
+const SPOTIFY_ID = /^[0-9A-Za-z]{22}$/
+const SPOTIFY_LOCALE = /^intl-[a-z]{2}(?:-[a-z]{2})?$/i
+const TIME = /^(?:(\d{1,2})h)?(?:(\d{1,3})m)?(?:(\d{1,5})s?)?$/
+const PLACE = /^@(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?),(\d{1,2}(?:\.\d+)?)z$/
+
+function parsed(raw: string): URL | null {
+  const text = raw.trim()
+  if (!text || text.length > MAX_URL || /[\s\u0000-\u001f]/.test(text)) return null
+  try {
+    const url = new URL(text)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+    if (url.username || url.password || url.port) return null
+    return url
+  } catch {
+    return null
+  }
+}
+
+const host = (url: URL) => url.hostname.toLowerCase().replace(/^(?:www|m)\./, '')
+const parts = (url: URL) => url.pathname.split('/').filter(Boolean)
+
+function seconds(value: string | null): number {
+  const m = value ? TIME.exec(value) : null
+  if (!m) return 0
+  return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0)
+}
+
+function youtube(url: URL): Embed | null {
+  const at = host(url)
+  const path = parts(url)
+  let id: string | undefined
+  if (at === 'youtu.be') id = path[0]
+  else if (at === 'youtube.com' || at === 'youtube-nocookie.com' || at === 'music.youtube.com') {
+    if (path[0] === 'watch') id = url.searchParams.get('v') ?? undefined
+    else if (path[0] === 'embed' || path[0] === 'shorts' || path[0] === 'live' || path[0] === 'v') id = path[1]
+  }
+  if (!id || !YOUTUBE.test(id)) return null
+  const start = seconds(url.searchParams.get('t') ?? url.searchParams.get('start'))
+  return { provider: 'YouTube', src: `https://www.youtube-nocookie.com/embed/${id}${start ? `?start=${start}` : ''}`, height: VIDEO }
+}
+
+function vimeo(url: URL): Embed | null {
+  const at = host(url)
+  const path = parts(url)
+  const [id, hash] = at === 'player.vimeo.com' && path[0] === 'video' ? [path[1], url.searchParams.get('h') ?? undefined] : at === 'vimeo.com' ? [path[0], path[1]] : []
+  if (!id || !NUMBER.test(id)) return null
+  return { provider: 'Vimeo', src: `https://player.vimeo.com/video/${id}${hash && HASH.test(hash) ? `?h=${hash}` : ''}`, height: VIDEO }
+}
+
+function loom(url: URL): Embed | null {
+  const path = parts(url)
+  if (host(url) !== 'loom.com' || (path[0] !== 'share' && path[0] !== 'embed') || !path[1] || !LOOM.test(path[1])) return null
+  return { provider: 'Loom', src: `https://www.loom.com/embed/${path[1]}`, height: VIDEO }
+}
+
+function figma(url: URL): Embed | null {
+  const path = parts(url)
+  if (host(url) !== 'figma.com' || !path[0] || !FIGMA.test(path[0]) || !path[1] || !FIGMA_KEY.test(path[1])) return null
+  const node = url.searchParams.get('node-id')
+  const clean = `https://www.figma.com/${path[0]}/${path[1]}${node && /^[\w:-]{1,40}$/.test(node) ? `?node-id=${encodeURIComponent(node)}` : ''}`
+  return { provider: 'Figma', src: `https://www.figma.com/embed?embed_host=openpages&url=${encodeURIComponent(clean)}`, height: DOCUMENT }
+}
+
+function maps(url: URL): Embed | null {
+  const at = host(url)
+  const path = parts(url)
+  const google = at === 'google.com' || /^google\.[a-z]{2,3}(?:\.[a-z]{2})?$/.test(at)
+  if (!(google && path[0] === 'maps') && at !== 'maps.google.com') return null
+  const rest = at === 'maps.google.com' ? path : path.slice(1)
+  const pb = /(?:^\?|&)pb=([^&]*)/.exec(url.search)?.[1]
+  if (rest[0] === 'embed' && pb && /^[\w!.:,%*+-]{1,2000}$/.test(pb)) return { provider: 'Google Maps', src: `https://www.google.com/maps/embed?pb=${pb}`, height: DOCUMENT }
+  let query = url.searchParams.get('q') ?? url.searchParams.get('query') ?? ''
+  let zoom = ''
+  if (!query && (rest[0] === 'place' || rest[0] === 'search') && rest[1]) query = decodeURIComponent(rest[1]).replace(/\+/g, ' ')
+  const spot = rest.map((p) => PLACE.exec(p)).find(Boolean)
+  if (spot) {
+    zoom = String(Math.round(Number(spot[3])))
+    if (!query) query = `${spot[1]},${spot[2]}`
+  }
+  query = query.trim().slice(0, 300)
+  if (!query) return null
+  return { provider: 'Google Maps', src: `https://maps.google.com/maps?q=${encodeURIComponent(query)}${zoom ? `&z=${zoom}` : ''}&output=embed`, height: DOCUMENT }
+}
+
+const GOOGLE_KINDS: Record<string, { provider: string; view: string; published: string }> = {
+  document: { provider: 'Google Docs', view: 'preview', published: 'pub?embedded=true' },
+  spreadsheets: { provider: 'Google Sheets', view: 'preview', published: 'pubhtml?widget=true&headers=false' },
+  presentation: { provider: 'Google Slides', view: 'embed', published: 'embed' },
+}
+
+function google(url: URL): Embed | null {
+  const path = parts(url)
+  const kind = Object.hasOwn(GOOGLE_KINDS, path[0] ?? '') ? GOOGLE_KINDS[path[0]!]! : null
+  if (host(url) !== 'docs.google.com' || !kind || path[1] !== 'd' || !path[2]) return null
+  if (path[2] === 'e' && path[3] && PUBLISHED.test(path[3])) return { provider: kind.provider, src: `https://docs.google.com/${path[0]}/d/e/${path[3]}/${kind.published}`, height: DOCUMENT }
+  if (!GOOGLE_ID.test(path[2])) return null
+  return { provider: kind.provider, src: `https://docs.google.com/${path[0]}/d/${path[2]}/${kind.view}`, height: DOCUMENT }
+}
+
+function codepen(url: URL): Embed | null {
+  const path = parts(url)
+  if (host(url) !== 'codepen.io' || !path[0] || !CODEPEN_USER.test(path[0]) || !['pen', 'full', 'details', 'embed'].includes(path[1] ?? '') || !path[2] || !CODEPEN_PEN.test(path[2])) return null
+  return { provider: 'CodePen', src: `https://codepen.io/${path[0]}/embed/${path[2]}?default-tab=result`, height: VIDEO }
+}
+
+function miro(url: URL): Embed | null {
+  const path = parts(url)
+  if (host(url) !== 'miro.com' || path[0] !== 'app' || (path[1] !== 'board' && path[1] !== 'live-embed') || !path[2] || !MIRO.test(path[2])) return null
+  return { provider: 'Miro', src: `https://miro.com/app/live-embed/${path[2]}/`, height: DOCUMENT }
+}
+
+function spotify(url: URL): Embed | null {
+  const path = parts(url)
+  if (host(url) !== 'open.spotify.com') return null
+  const rest = path[0] === 'embed' ? path.slice(1) : SPOTIFY_LOCALE.test(path[0] ?? '') ? path.slice(1) : path
+  if (!rest[0] || !SPOTIFY.test(rest[0]) || !rest[1] || !SPOTIFY_ID.test(rest[1])) return null
+  return { provider: 'Spotify', src: `https://open.spotify.com/embed/${rest[0]}/${rest[1]}`, height: rest[0] === 'track' || rest[0] === 'episode' ? 152 : AUDIO }
+}
+
+const PROVIDERS = [youtube, vimeo, loom, figma, maps, google, codepen, miro, spotify]
+
+export function embedOf(raw: string): Embed | null {
+  const url = parsed(raw)
+  if (!url) return null
+  for (const provider of PROVIDERS) {
+    const found = provider(url)
+    if (found) return found
+  }
+  return null
+}
+
+export const EMBED_FRAMES = [
+  'https://www.youtube-nocookie.com',
+  'https://player.vimeo.com',
+  'https://www.loom.com',
+  'https://www.figma.com',
+  'https://www.google.com',
+  'https://maps.google.com',
+  'https://docs.google.com',
+  'https://codepen.io',
+  'https://miro.com',
+  'https://open.spotify.com',
+]
+export const EMBED_PROVIDERS = ['YouTube', 'Vimeo', 'Loom', 'Figma', 'Google Maps', 'Google Docs', 'Google Sheets', 'Google Slides', 'CodePen', 'Miro', 'Spotify']

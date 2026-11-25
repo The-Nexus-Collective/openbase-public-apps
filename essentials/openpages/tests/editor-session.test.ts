@@ -257,7 +257,7 @@ describe('the editor in its canvas', () => {
     }
     const equation = (source: Y.Doc) => {
       const vector = Y.encodeStateVector(source)
-      ;(source.getXmlFragment('blocks').get(0) as Y.XmlElement).insert(0, [new Y.XmlElement('equation')])
+      ;(source.getXmlFragment('blocks').get(0) as Y.XmlElement).insert(0, [new Y.XmlElement('futureBlock')])
       return Y.encodeStateAsUpdate(source, vector)
     }
     const frame = (update: Uint8Array) => {

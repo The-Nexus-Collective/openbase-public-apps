@@ -18,6 +18,7 @@
     "@mantine/hooks": "8.3.11",
     "@openbase/app-sdk": "file:../../packages/app-sdk",
     "fflate": "0.8.3",
+    "katex": "0.16.47",
     "marked": "15.0.12",
     "prosemirror-state": "1.4.4",
     "react": "^19.1.0",

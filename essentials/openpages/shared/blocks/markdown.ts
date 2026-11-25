@@ -1,4 +1,5 @@
 import { Lexer, type Token, type Tokens } from 'marked'
+import { embedOf } from './embeds'
 import { LIST_ITEMS, type Block, type Inline, type Link, type Props, type Provenance, type StyledText, type Styles, type TableCell, type TableContent } from './types'
 
 const MARKER = /<!--\s*contrib:([0-9a-f-]{36})\s*-->/gi
@@ -39,6 +40,35 @@ const CLOSED_LINK = /\]\([^\s()<>\\]{0,1000}\)(?=[^ \t\n\x00-\x1f]{0,40}(?:[ \t\
 const LOCAL_PART = new Set([...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.!#$%&\'*+/=?^_`{|}~-'].map((c) => c.charCodeAt(0)))
 const EMAIL = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/
 const ADDRESS = /^[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>|]*$/
+const BLOCK_MATH = /^\$\$[ \t]*\n([\s\S]*?)\n\$\$[ \t]*(?:\n+|$)|^\$\$([^$\n]+?)\$\$[ \t]*(?:\n+|$)/
+const INLINE_MATH = /^\$\$([^$\n]+?)\$\$|^\$(?![\s$])((?:\\[^\n]|[^$\\\n])+?)(?<!\s)\$(?!\d)/
+const MATH_IN_TEXT = /\$\$[^$\n]+?\$\$|\$(?![\s$])(?:\\[^\n]|[^$\\\n])+?(?<!\s)\$(?!\d)/g
+const MATH = {
+  block: [
+    (src: string): Token | undefined => {
+      const m = BLOCK_MATH.exec(src)
+      return m ? ({ type: 'blockMath', raw: m[0], text: (m[1] ?? m[2] ?? '').trim() } as Token) : undefined
+    },
+  ],
+  inline: [
+    (src: string): Token | undefined => {
+      const m = INLINE_MATH.exec(src)
+      return m ? ({ type: 'inlineMath', raw: m[0], text: (m[1] ?? m[2] ?? '').trim() } as Token) : undefined
+    },
+  ],
+  startBlock: [
+    (src: string) => {
+      const at = src.search(/^\$\$/m)
+      return at < 0 ? undefined : at
+    },
+  ],
+  startInline: [
+    (src: string) => {
+      const at = src.indexOf('$')
+      return at < 0 ? undefined : at
+    },
+  ],
+}
 
 const uniq = (ids: string[]) => [...new Set(ids)]
 const block = (type: string, props: Props = {}, content?: Inline[] | TableContent, children: Block[] = []): Block => ({
@@ -208,7 +238,7 @@ function pieces(markdown: string): { text: string; plain: boolean }[] {
 }
 
 function lex(markdown: string): Token[] | null {
-  const lexer = new Lexer({ gfm: true })
+  const lexer = new Lexer({ gfm: true, extensions: MATH as never })
   try {
     for (const piece of pieces(markdown.replace(/\r\n?/g, '\n'))) {
       if (piece.plain) {
@@ -292,11 +322,13 @@ function inlineOf(tokens: Token[] = [], base: Styles = {}): { content: Inline[];
       else if (t.type === 'del') walk((t as Tokens.Del).tokens, { ...styles, strike: true })
       else if (t.type === 'codespan') text((t as Tokens.Codespan).text, { ...styles, code: true })
       else if (t.type === 'br') text('\n', styles)
-      else if (t.type === 'link' || t.type === 'image') {
+      else if (t.type === 'inlineMath') {
+        if ((t as Tokens.Generic).text) out.push({ type: 'inlineEquation', props: {}, content: (t as Tokens.Generic).text })
+      } else if (t.type === 'link' || t.type === 'image') {
         const link = t as Tokens.Link | Tokens.Image
         const inner = t.type === 'link' ? inlineOf((t as Tokens.Link).tokens, styles) : { content: [plain(unescaped(link.text) || link.href, { ...styles })], ids: [] }
         ids.push(...inner.ids)
-        const content = inner.content.flatMap((n): StyledText[] => (n.type === 'text' ? [n] : n.type === 'link' ? n.content : n.type === 'personMention' ? [plain(`@${n.props.label}`, { ...styles })] : [plain(n.props.label || n.props.slug, { ...styles })]))
+        const content = inner.content.flatMap((n): StyledText[] => (n.type === 'text' ? [n] : n.type === 'link' ? n.content : n.type === 'personMention' ? [plain(`@${n.props.label}`, { ...styles })] : n.type === 'inlineEquation' ? [plain(n.content, { ...styles })] : [plain(n.props.label || n.props.slug, { ...styles })]))
         out.push({ type: 'link', href: link.href, content })
       } else if (t.type === 'html') {
         const found = markersIn(t.raw)
@@ -330,6 +362,7 @@ function mediaOf(tokens: Token[] = []): Block | null {
     const link = only as Tokens.Link
     return block(link.title!, { url: link.href, name: unescaped(link.text) })
   }
+  if (only.type === 'link' && (only as Tokens.Link).title === 'embed' && embedOf((only as Tokens.Link).href)) return block('embed', { url: (only as Tokens.Link).href })
   if (only.type === 'link' && (only as Tokens.Link).title === 'synced') {
     const link = only as Tokens.Link
     const ref = SYNCED_LINK.exec(link.href)
@@ -438,6 +471,9 @@ function convert(tokens: Token[], provenance: Provenance, depth: number, under =
       mark(inner.loose)
     } else if (t.type === 'code') push(block('codeBlock', { language: (t as Tokens.Code).lang ?? '' }, [plain((t as Tokens.Code).text)]))
     else if (t.type === 'hr') push(block('divider'))
+    else if (t.type === 'blockMath') {
+      if ((t as Tokens.Generic).text) push(block('equation', {}, [plain((t as Tokens.Generic).text)]))
+    }
     else if (t.type === 'table') {
       const { table, ids } = tableOf(t as Tokens.Table)
       push(table, ids)
@@ -486,6 +522,7 @@ function escapeText(value: string, table: boolean): string {
     return before && after && /[\p{L}\p{N}]/u.test(before) && /[\p{L}\p{N}]/u.test(after) ? m : '\\_'
   })
   if (table) out = out.replace(/\|/g, '\\|')
+  if (out.includes('$')) out = out.replace(MATH_IN_TEXT, (m) => m.replaceAll('$', '\\$'))
   return out
 }
 
@@ -561,9 +598,12 @@ function inlineText(content: Block['content'], shape: 'lines' | 'line' | 'cell' 
       const label = cleanLabel(node.props.label)
       if (!SLUG.test(node.props.slug)) piece = escapeText(label || node.props.slug, table)
       else piece = label ? `[[${node.props.slug}${table ? '\\|' : '|'}${labelText(label)}]]` : `[[${node.props.slug}]]`
+    } else if (node.type === 'inlineEquation') {
+      const tex = node.content.replace(/\s+/g, ' ').trim()
+      piece = tex ? `$${table ? tex.replace(/\|/g, '\\|') : tex}$` : ''
     } else piece = styled(node, table)
     if (piece.startsWith('[') && raw.endsWith('!') && !raw.endsWith('\\!')) raw = `${raw.slice(0, -1)}\\!`
-    const tail = afterText && /^[[<*_~`]/.test(piece) ? URL_TAIL.exec(raw) : null
+    const tail = afterText && /^[[<*_~`$]/.test(piece) ? URL_TAIL.exec(raw) : null
     if (tail) raw = `${raw.slice(0, tail.index)}<${tail[0]}>`
     raw += piece
     afterText = node.type === 'text' && Object.keys(node.styles).length === 0
@@ -653,6 +693,16 @@ function blockText(b: Block, provenance: Provenance, number: number): string {
           .join('\n'),
     )
   } else if (b.type === 'bookmark') own = after(url && opens(url) ? `[${label(b.props.title) || target(url)}](${target(url)})` : lineStart(label(b.props.title)))
+  else if (b.type === 'equation') {
+    const tex = (Array.isArray(b.content) ? b.content.map((n) => (n.type === 'text' ? n.text : '')).join('') : '')
+      .split('\n')
+      .filter((line) => line.trim() && line.trim() !== '$$')
+      .join('\n')
+    own = after(tex ? `$$\n${tex}\n$$` : '')
+  } else if (b.type === 'embed') {
+    const found = url ? embedOf(url) : null
+    own = after(found ? `[${label(found.provider)}](${target(url)} "embed")` : '')
+  }
   else if (b.type === 'tableOfContents') own = after('')
   else if (b.type === 'button') own = ''
   else if (b.type === 'synced') {

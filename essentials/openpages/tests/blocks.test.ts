@@ -290,3 +290,70 @@ describe('synced blocks and buttons in markdown', () => {
     expect(back.children[2]!.children[0]!.id).toBe('p9')
   })
 })
+
+describe('equations and embeds in markdown', () => {
+  const tex = (value: string): Inline => ({ type: 'inlineEquation', props: {}, content: value })
+
+  it('writes a block equation between double dollars and reads it back', () => {
+    const equation: Block = { id: A, type: 'equation', props: {}, content: [text('\\frac{a}{b}\n\n= \\{x \\mid x > 0\\}')], children: [] }
+    const md = toMarkdown([equation])
+    expect(md).toBe('$$\n\\frac{a}{b}\n= \\{x \\mid x > 0\\}\n$$')
+    expect(shape(fromMarkdown(md).blocks)).toEqual([{ type: 'equation', props: {}, content: [text('\\frac{a}{b}\n= \\{x \\mid x > 0\\}')], children: [] }])
+    expect(stable(`Before\n\n${md}\n\nAfter`)).toBe(`Before\n\n${md}\n\nAfter`)
+    expect(fromMarkdown('Text\n$$\n- a\n---\n# b\n$$').blocks.map((b) => b.type)).toEqual(['paragraph', 'equation'])
+    expect(fromMarkdown('$$ E = mc^2 $$').blocks[0]).toMatchObject({ type: 'equation', content: [text('E = mc^2')] })
+    expect(toMarkdown([{ ...equation, content: [] }])).toBe('')
+  })
+
+  it('writes an inline equation between single dollars and reads it back', () => {
+    const para: Block = { id: A, type: 'paragraph', props: {}, content: [text('Area is '), tex('\\pi r^2'), text(' and '), tex('a_{*}')], children: [] }
+    const md = toMarkdown([para])
+    expect(md).toBe('Area is $\\pi r^2$ and $a_{*}$')
+    expect(fromMarkdown(md).blocks[0]?.content).toEqual(para.content)
+    expect(stable(md)).toBe(md)
+    expect(fromMarkdown('So $$x+1$$ holds').blocks[0]?.content).toEqual([text('So '), tex('x+1'), text(' holds')])
+    expect(fromMarkdown('`$x$` costs').blocks[0]?.content).toEqual([text('$x$', { code: true }), text(' costs')])
+  })
+
+  it('keeps dollars in plain text as text', () => {
+    for (const words of ['It costs $5 and $10.', 'Pay $5-$6 now', 'A $x$ that is text', 'Both $a$b$ and $$c$$', 'Lone $ sign']) {
+      const para: Block = { id: A, type: 'paragraph', props: {}, content: [text(words)], children: [] }
+      const md = toMarkdown([para])
+      expect(fromMarkdown(md).blocks[0]?.content, words).toEqual([text(words)])
+      expect(stable(md)).toBe(md)
+    }
+    expect(toMarkdown([{ id: A, type: 'paragraph', props: {}, content: [text('It costs $5 and $10.')], children: [] }])).toBe('It costs $5 and $10.')
+  })
+
+  it('keeps an inline equation in a table cell and in a link', () => {
+    const table: Block = {
+      id: A,
+      type: 'table',
+      props: {},
+      content: { type: 'tableContent', headerRows: 1, rows: [{ cells: [{ type: 'tableCell', content: [text('Norm')], props: {} }] }, { cells: [{ type: 'tableCell', content: [tex('|x|')], props: {} }] }] },
+      children: [],
+    }
+    const md = toMarkdown([table])
+    expect(md).toBe('| Norm |\n| --- |\n| $\\|x\\|$ |')
+    const cell = (fromMarkdown(md).blocks[0]?.content as { rows: { cells: { content: Inline[] }[] }[] }).rows[1]?.cells[0]?.content
+    expect(cell).toEqual([tex('|x|')])
+    expect(fromMarkdown('[see $x$](https://example.org)').blocks[0]?.content).toEqual([{ type: 'link', href: 'https://example.org', content: [text('see '), text('x')] }])
+  })
+
+  it('reads inline equations from a saved page and drops empty ones', () => {
+    const read = parseEnvelope(JSON.stringify({ v: 1, blocks: [{ id: 'b1', type: 'paragraph', props: {}, content: [tex('x^2'), tex(''), { type: 'inlineEquation', props: {}, content: 5 }], children: [] }], provenance: {} }))
+    expect(read?.blocks[0]?.content).toEqual([tex('x^2')])
+  })
+
+  it('writes an embed as a titled link and reads it back, leaving unknown links alone', () => {
+    const embed: Block = { id: A, type: 'embed', props: { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', height: 0 }, children: [] }
+    const md = toMarkdown([embed])
+    expect(md).toBe('[YouTube](https://www.youtube.com/watch?v=dQw4w9WgXcQ "embed")')
+    expect(fromMarkdown(md).blocks[0]).toMatchObject({ type: 'embed', props: { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } })
+    expect(stable(md)).toBe(md)
+    expect(toMarkdown([{ ...embed, props: { url: 'https://example.org/x', height: 0 } }])).toBe('')
+    expect(toMarkdown([{ ...embed, props: { url: 'javascript:alert(1)', height: 0 } }])).toBe('')
+    expect(fromMarkdown('[Site](https://example.org/x "embed")').blocks[0]?.type).toBe('paragraph')
+    expect(fromMarkdown('[x](javascript:alert(1) "embed")').blocks[0]?.type).not.toBe('embed')
+  })
+})

@@ -70,6 +70,10 @@ function inlineOf(v: unknown): Inline[] {
       if (typeof props.id === 'string' && PERSON.test(props.id)) return [{ type: 'personMention', props: { id: props.id.toLowerCase(), label } }]
       return label ? [{ type: 'text', text: `@${label}`, styles: {} }] : []
     }
+    if (node.type === 'inlineEquation') {
+      const tex = typeof node.content === 'string' ? clean(node.content) : capped<unknown>(node.content, MAX_INLINE).map((n) => textOf(n)?.text ?? '').join('')
+      return tex ? [{ type: 'inlineEquation', props: {}, content: tex }] : []
+    }
     if (node.type !== 'pageMention') return []
     const props = propsOf(node.props)
     const label = cleanLabel(typeof props.label === 'string' ? props.label : '')
