@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { as, people, settle } from './helpers'
@@ -22,7 +22,7 @@ describe('chart, feed and form views', () => {
   const ids = { own: '', db: '', stage: '', points: '', due: '', tags: '', done: '' }
   const option = { todo: '', doing: '', done: '', red: '', blue: '' }
 
-  it('[S171] groups a chart by a select, a date by month, a multi-select and a checkbox, counting rows or summing a number, sorted and with empty groups hidden', async () => {
+  beforeAll(async () => {
     const entered = await employee.action<{ own: string; company: string }>('enter', {})
     ids.own = entered.own
     ids.db = (await employee.action<Made>('createDatabase', { parent: entered.own, title: 'Sprint Board' })).id
@@ -41,36 +41,57 @@ describe('chart, feed and form views', () => {
       employee.action('addRow', { database: ids.db, title: 'Billing', values: { [ids.stage]: option.done, [ids.points]: 8, [ids.done]: true } }),
       employee.action('addRow', { database: ids.db, title: 'Loose end' }),
     ])
+    await settle()
+  })
 
-    const chart = await employee.action<View>('createView', { database: ids.db, name: 'Chart', type: 'chart' })
-    expect(chart.chart).toMatchObject({ kind: 'column', groupBy: ids.stage, measure: 'count' })
-    let q = await employee.action<Queried>('queryView', { database: ids.db, view: chart.id })
+  const chartOf = async (chart?: Record<string, unknown>, filters?: unknown[]) => {
+    const view = await employee.action<View>('createView', { database: ids.db, name: 'Chart', type: 'chart', ...(chart ? { chart } : {}), ...(filters ? { filters } : {}) })
+    return { view, q: await employee.action<Queried>('queryView', { database: ids.db, view: view.id }) }
+  }
+
+  it('[S171] groups a chart by the first select, counting rows, in the colours of its options and with rows without one last', async () => {
+    const { view, q } = await chartOf()
+    expect(view.chart).toMatchObject({ kind: 'column', groupBy: ids.stage, measure: 'count' })
     expect(q.chart!.groups.map((g) => [g.id, g.value, g.color])).toEqual([[option.todo, 2, 'gray'], [option.doing, 0, 'blue'], [option.done, 1, 'green'], ['__none', 1, null]])
     expect(q.chart!.total).toBe(4)
+  })
 
-    await employee.action('updateView', { view: chart.id, chart: { measure: 'sum', of: ids.points, order: 'desc', hideEmpty: true, kind: 'bar', labels: true } })
-    q = await employee.action<Queried>('queryView', { database: ids.db, view: chart.id })
+  it('[S171] sums a number per group, sorted, with empty groups hidden', async () => {
+    const { view } = await chartOf()
+    await employee.action('updateView', { view: view.id, chart: { measure: 'sum', of: ids.points, order: 'desc', hideEmpty: true, kind: 'bar', labels: true } })
+    const q = await employee.action<Queried>('queryView', { database: ids.db, view: view.id })
     expect(q.view.chart).toMatchObject({ kind: 'bar', measure: 'sum', of: ids.points, order: 'desc', hideEmpty: true, labels: true })
     expect(q.chart!.groups.map((g) => [g.id, g.value])).toEqual([[option.todo, 8], [option.done, 8], ['__none', 0]])
     expect(q.chart!.total).toBe(16)
+  })
 
-    await employee.action('updateView', { view: chart.id, chart: { groupBy: ids.due, step: 'month', measure: 'average', order: 'property', hideEmpty: false, kind: 'line' } })
-    q = await employee.action<Queried>('queryView', { database: ids.db, view: chart.id })
+  it('[S171] groups a date by month, averaging a number', async () => {
+    const { q } = await chartOf({ groupBy: ids.due, step: 'month', measure: 'average', of: ids.points, order: 'property', kind: 'line' })
     expect(q.chart!.groups.map((g) => [g.id, g.value])).toEqual([['2026-01', 3], ['2026-02', 0], ['2026-03', 5], ['__none', 8]])
+  })
 
-    await employee.action('updateView', { view: chart.id, chart: { groupBy: ids.tags, measure: 'count', kind: 'donut' } })
-    q = await employee.action<Queried>('queryView', { database: ids.db, view: chart.id })
+  it('[S171] counts a row in each option of a multi-select', async () => {
+    const { q } = await chartOf({ groupBy: ids.tags, measure: 'count', kind: 'donut' })
     expect(q.chart!.groups.map((g) => [g.id, g.rows])).toEqual([[option.red, 2], [option.blue, 1], ['__none', 2]])
+  })
 
-    await employee.action('updateView', { view: chart.id, chart: { groupBy: ids.done }, filters: [{ property: ids.stage, op: 'is', value: [option.done, option.todo] }] })
-    q = await employee.action<Queried>('queryView', { database: ids.db, view: chart.id })
+  it('[S171] groups a checkbox, counting only the rows the filters keep', async () => {
+    const { q } = await chartOf({ groupBy: ids.done }, [{ property: ids.stage, op: 'is', value: [option.done, option.todo] }])
     expect(q.chart!.groups.map((g) => [g.id, g.rows])).toEqual([['false', 2], ['true', 1]])
+  })
 
-    await expect(employee.action('updateView', { view: chart.id, chart: { measure: 'sum', of: ids.stage } })).rejects.toMatchObject({ status: 422 })
-    await expect(employee.action('updateView', { view: chart.id, chart: { kind: 'pie' } })).rejects.toMatchObject({ status: 422 })
-    await expect(colleague.action('updateView', { view: chart.id, chart: { kind: 'line' } })).rejects.toMatchObject({ status: 404 })
-    await employee.action('deleteProperty', { database: ids.db, property: ids.done })
-    q = await employee.action<Queried>('queryView', { database: ids.db, view: chart.id })
+  it('[S171] refuses a sum of a select, an unknown chart, and changes by people who may not make them', async () => {
+    const { view } = await chartOf()
+    await expect(employee.action('updateView', { view: view.id, chart: { measure: 'sum', of: ids.stage } })).rejects.toMatchObject({ status: 422 })
+    await expect(employee.action('updateView', { view: view.id, chart: { kind: 'pie' } })).rejects.toMatchObject({ status: 422 })
+    await expect(colleague.action('updateView', { view: view.id, chart: { kind: 'line' } })).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('[S171] stops grouping by a property once it is deleted', async () => {
+    const gone = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Gone', type: 'checkbox' })).id
+    const { view } = await chartOf({ groupBy: gone })
+    await employee.action('deleteProperty', { database: ids.db, property: gone })
+    const q = await employee.action<Queried>('queryView', { database: ids.db, view: view.id })
     expect(q.chart!.by).toBeNull()
   })
 

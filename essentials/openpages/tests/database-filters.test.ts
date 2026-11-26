@@ -13,30 +13,66 @@ async function filtered(db: string, filters: unknown[]): Promise<string[]> {
   return (await employee.action<Queried>('queryView', { database: db, view })).rows.map((r) => r.title).sort()
 }
 
-describe('filters on every property type', () => {
-  it('filters text, url and numbers by their operators', async () => {
-    const { own } = await employee.action<{ own: string }>('enter', {})
-    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Shops' })).id
-    const city = (await employee.action<Property>('addProperty', { database: db, name: 'City', type: 'text' })).id
-    const site = (await employee.action<Property>('addProperty', { database: db, name: 'Site', type: 'url' })).id
-    const staff = (await employee.action<Property>('addProperty', { database: db, name: 'Staff', type: 'number' })).id
-    await employee.action('addRow', { database: db, title: 'Bakery', values: { [city]: 'Oslo', [site]: 'https://bakery.example', [staff]: 4 } })
-    await employee.action('addRow', { database: db, title: 'Florist', values: { [city]: 'Bergen', [staff]: 2 } })
-    await employee.action('addRow', { database: db, title: 'Grocer', values: { [city]: 'Oslo', [staff]: 9 } })
-    await employee.action('addRow', { database: db, title: 'Kiosk' })
+async function filteredEach(db: string, sets: unknown[][]): Promise<string[][]> {
+  return Promise.all(sets.map(async (filters, i) => {
+    const view = (await employee.action<{ id: string }>('createView', { database: db, name: `Check ${i}`, type: 'table', filters })).id
+    return (await employee.action<Queried>('queryView', { database: db, view })).rows.map((r) => r.title).sort()
+  }))
+}
 
-    expect(await filtered(db, [{ property: city, op: 'is', value: 'Oslo' }])).toEqual(['Bakery', 'Grocer'])
-    expect(await filtered(db, [{ property: city, op: 'contains', value: 'erg' }])).toEqual(['Florist'])
-    expect(await filtered(db, [{ property: city, op: 'empty' }])).toEqual(['Kiosk'])
-    expect(await filtered(db, [{ property: site, op: 'filled' }])).toEqual(['Bakery'])
-    expect(await filtered(db, [{ property: staff, op: 'is', value: 4 }])).toEqual(['Bakery'])
-    expect(await filtered(db, [{ property: staff, op: 'isNot', value: 4 }])).toEqual(['Florist', 'Grocer', 'Kiosk'])
-    expect(await filtered(db, [{ property: staff, op: 'gt', value: 4 }])).toEqual(['Grocer'])
-    expect(await filtered(db, [{ property: staff, op: 'gte', value: 4 }])).toEqual(['Bakery', 'Grocer'])
-    expect(await filtered(db, [{ property: staff, op: 'lt', value: 4 }])).toEqual(['Florist'])
-    expect(await filtered(db, [{ property: staff, op: 'lte', value: 4 }, { property: city, op: 'is', value: 'Oslo' }])).toEqual(['Bakery'])
-    expect(await filtered(db, [{ property: staff, op: 'empty' }])).toEqual(['Kiosk'])
-    await expect(filtered(db, [{ property: staff, op: 'isNot', value: 'four' }])).rejects.toMatchObject({ status: 422 })
+type Setup = { name: string; type: string }[]
+
+async function shops(properties: Setup, rows: { title: string; values: Record<string, unknown> }[]) {
+  const { own } = await employee.action<{ own: string }>('enter', {})
+  const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Shops', setup: { properties, views: [] } })).id
+  const listed = await employee.action<{ properties: { id: string; name: string }[] }>('queryView', { database: db })
+  const props = Object.fromEntries(listed.properties.map((p) => [p.name, p.id]))
+  await Promise.all(rows.map((r) => employee.action('addRow', { database: db, title: r.title, values: Object.fromEntries(Object.entries(r.values).map(([k, v]) => [props[k], v])) })))
+  return { db, props }
+}
+
+const staffed = () =>
+  shops([{ name: 'City', type: 'text' }, { name: 'Staff', type: 'number' }], [
+    { title: 'Bakery', values: { City: 'Oslo', Staff: 4 } },
+    { title: 'Florist', values: { City: 'Bergen', Staff: 2 } },
+    { title: 'Grocer', values: { City: 'Oslo', Staff: 9 } },
+    { title: 'Kiosk', values: {} },
+  ])
+
+describe('filters on every property type', () => {
+  it('filters text and url by their operators', async () => {
+    const { db, props } = await shops([{ name: 'City', type: 'text' }, { name: 'Site', type: 'url' }], [
+      { title: 'Bakery', values: { City: 'Oslo', Site: 'https://bakery.example' } },
+      { title: 'Florist', values: { City: 'Bergen' } },
+      { title: 'Grocer', values: { City: 'Oslo' } },
+      { title: 'Kiosk', values: {} },
+    ])
+    expect(await filteredEach(db, [
+      [{ property: props.City, op: 'is', value: 'Oslo' }],
+      [{ property: props.City, op: 'contains', value: 'erg' }],
+      [{ property: props.City, op: 'empty' }],
+      [{ property: props.Site, op: 'filled' }],
+    ])).toEqual([['Bakery', 'Grocer'], ['Florist'], ['Kiosk'], ['Bakery']])
+  })
+
+  it('compares numbers by is, is not, greater and less', async () => {
+    const { db, props } = await staffed()
+    expect(await filteredEach(db, [
+      [{ property: props.Staff, op: 'is', value: 4 }],
+      [{ property: props.Staff, op: 'isNot', value: 4 }],
+      [{ property: props.Staff, op: 'gt', value: 4 }],
+      [{ property: props.Staff, op: 'gte', value: 4 }],
+      [{ property: props.Staff, op: 'lt', value: 4 }],
+    ])).toEqual([['Bakery'], ['Florist', 'Grocer', 'Kiosk'], ['Grocer'], ['Bakery', 'Grocer'], ['Florist']])
+  })
+
+  it('combines a number filter with another, finds empty numbers, and refuses a number that is not one', async () => {
+    const { db, props } = await staffed()
+    expect(await filteredEach(db, [
+      [{ property: props.Staff, op: 'lte', value: 4 }, { property: props.City, op: 'is', value: 'Oslo' }],
+      [{ property: props.Staff, op: 'empty' }],
+    ])).toEqual([['Bakery'], ['Kiosk']])
+    await expect(filteredEach(db, [[{ property: props.Staff, op: 'isNot', value: 'four' }]])).rejects.toMatchObject({ status: 422 })
   })
 
   it('filters relations by a linked row or by being empty', async () => {
@@ -94,7 +130,7 @@ describe('choices for a relation filter', () => {
     const projects = (await employee.action<Made>('createDatabase', { parent: own, title: 'Projects' })).id
     const archived = (await employee.action<Property>('addProperty', { database: projects, name: 'Archived', type: 'checkbox' })).id
     const ids = [(await employee.action<Made>('addRow', { database: projects, title: 'Project 00', values: { [archived]: true } })).id]
-    for (let i = 1; i < 51; i += 10) ids.push(...(await Promise.all(Array.from({ length: 10 }, async (_, j) => (await employee.action<Made>('addRow', { database: projects, title: `Project ${String(i + j).padStart(2, '0')}` })).id))))
+    ids.push(...(await Promise.all(Array.from({ length: 50 }, async (_, i) => (await employee.action<Made>('addRow', { database: projects, title: `Project ${String(i + 1).padStart(2, '0')}` })).id))))
     await filtered(projects, [{ property: archived, op: 'is', value: false }])
 
     type Choices = { rows: { id: string; title: string }[]; more: boolean }

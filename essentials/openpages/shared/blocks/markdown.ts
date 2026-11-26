@@ -3,6 +3,7 @@ import { embedOf } from './embeds'
 import { dateText, datesIn } from './dates'
 import { rejectSuggestions } from './suggestions'
 import { LIST_ITEMS, type Block, type Inline, type Link, type Props, type Provenance, type StyledText, type Styles, type TableCell, type TableContent } from './types'
+import { cloudConnectorOf } from '../cloud-files'
 
 const MARKER = /<!--\s*contrib:([0-9a-f-]{36})\s*-->/gi
 const MENTION = /\[\[([a-z0-9-]{1,80})(?:\|([^[\]\n]{1,200}))?\]\]/g
@@ -372,6 +373,10 @@ function mediaOf(tokens: Token[] = []): Block | null {
     return block(link.title!, { url: link.href, name: unescaped(link.text) })
   }
   if (only.type === 'link' && (only as Tokens.Link).title === 'embed' && embedOf((only as Tokens.Link).href)) return block('embed', { url: (only as Tokens.Link).href })
+  if (only.type === 'link' && (only as Tokens.Link).title === 'cloud' && cloudConnectorOf((only as Tokens.Link).href)) {
+    const link = only as Tokens.Link
+    return block('cloudFile', { url: link.href, connector: cloudConnectorOf(link.href) ?? '', name: unescaped(link.text) })
+  }
   if (only.type === 'link' && (only as Tokens.Link).title === 'synced') {
     const link = only as Tokens.Link
     const ref = SYNCED_LINK.exec(link.href)
@@ -833,6 +838,8 @@ function blockText(b: Block, provenance: Provenance, number: number, columns: bo
       .filter((line) => line.trim() && line.trim() !== '$$')
       .join('\n')
     own = after(tex ? `$$\n${tex}\n$$` : '')
+  } else if (b.type === 'cloudFile') {
+    own = after(url && cloudConnectorOf(url) ? `[${label(b.props.name) || target(url)}](${target(url)} "cloud")` : '')
   } else if (b.type === 'embed') {
     const found = url ? embedOf(url) : null
     own = after(found ? `[${label(found.provider)}](${target(url)} "embed")` : '')

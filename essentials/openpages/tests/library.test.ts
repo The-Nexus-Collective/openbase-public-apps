@@ -17,14 +17,14 @@ const employee = as('employee')
 const colleague = as('colleague')
 
 describe('library', () => {
-  it('[S181] lists the shared spaces with their description, what everyone may do and how many people and teams they are shared with; only admins describe them', async () => {
+  it('[S181] lists the shared spaces with their description, what everyone may do and how many people (members and people shared with) and teams they have; only admins and owners describe them', async () => {
     const space = await client.action<Made>('createSpace', { title: 'Field Guides Shelf', access: 'comment', description: 'How we work in the field' })
     await client.action('sharePage', { id: space.id, viewers: [people.colleague.id], editors: [people.employee.id] })
     await employee.action('enter', {})
 
     const seen = await employee.action<Spaces>('spaces', {})
     expect(seen.admin).toBe(false)
-    expect(seen.spaces.find((s) => s.id === space.id)).toMatchObject({ title: 'Field Guides Shelf', description: 'How we work in the field', access: 'comment', people: 2, teams: 0, company: false })
+    expect(seen.spaces.find((s) => s.id === space.id)).toMatchObject({ title: 'Field Guides Shelf', description: 'How we work in the field', access: 'comment', people: 3, teams: 0, company: false })
     expect(seen.spaces.some((s) => s.company)).toBe(true)
 
     await expect(employee.action('describeSpace', { id: space.id, description: 'Mine now' })).rejects.toMatchObject({ status: 403 })

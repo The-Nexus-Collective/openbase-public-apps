@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { as, people } from './helpers'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { as, people, settle } from './helpers'
 
 type Made = { id: string }
 type Option = { id: string; label: string }
@@ -16,7 +16,7 @@ const member = as('member')
 describe('grouped views, calculations and display settings', () => {
   const ids = { db: '', status: '', priority: '', amount: '', due: '', done: '', note: '', table: '', rows: [] as string[], todo: '', doing: '', high: '', low: '' }
 
-  it('[S175] groups a table by status and sub-groups it by priority, and keeps collapsed and hidden groups', async () => {
+  beforeAll(async () => {
     const own = (await employee.action<{ own: string }>('enter', {})).own
     ids.db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Deals Pipeline' })).id
     const status = await employee.action<Property>('addProperty', { database: ids.db, name: 'Stage', type: 'status' })
@@ -38,30 +38,40 @@ describe('grouped views, calculations and display settings', () => {
       { title: 'Umbrella', values: { [ids.status]: ids.doing, [ids.amount]: 5 } },
     ]
     for (const r of rows) ids.rows.push((await employee.action<Made>('addRow', { database: ids.db, ...r })).id)
-    ids.table = (await employee.action<View>('createView', { database: ids.db, name: 'By stage', type: 'table', groupBy: ids.status, subGroupBy: ids.priority })).id
+    ids.table = (await employee.action<View>('createView', { database: ids.db, name: 'By stage', type: 'table', groupBy: ids.status })).id
+    await employee.action('sharePage', { id: ids.db, viewers: [people.member.id] })
+    await settle()
+  })
 
-    await expect(employee.action('updateView', { view: ids.table, subGroupBy: ids.status })).rejects.toMatchObject({ status: 422 })
-    await expect(employee.action('updateView', { view: ids.table, subGroupBy: ids.amount })).rejects.toMatchObject({ status: 422 })
+  const grouped = () => employee.action<View>('createView', { database: ids.db, name: 'By stage and priority', type: 'table', groupBy: ids.status, subGroupBy: ids.priority })
+
+  it('[S175] sub-groups a table only by another property that groups, and only a view with groups', async () => {
+    const table = await grouped()
+    await expect(employee.action('updateView', { view: table.id, subGroupBy: ids.status })).rejects.toMatchObject({ status: 422 })
+    await expect(employee.action('updateView', { view: table.id, subGroupBy: ids.amount })).rejects.toMatchObject({ status: 422 })
     const plain = await employee.action<View>('createView', { database: ids.db, name: 'Plain', type: 'list' })
     await expect(employee.action('updateView', { view: plain.id, subGroupBy: ids.priority })).rejects.toMatchObject({ status: 422 })
+  })
 
-    const kept = await employee.action<View>('updateView', { view: ids.table, display: { collapsed: [ids.todo], hidden: [`${ids.doing}/${ids.low}`] } })
+  it('[S175] groups a table by status and sub-groups it by priority, and keeps collapsed and hidden groups', async () => {
+    const table = await grouped()
+    const kept = await employee.action<View>('updateView', { view: table.id, display: { collapsed: [ids.todo], hidden: [`${ids.doing}/${ids.low}`] } })
     expect(kept).toMatchObject({ groupBy: ids.status, subGroupBy: ids.priority, display: { collapsed: [ids.todo], hidden: [`${ids.doing}/${ids.low}`] } })
-
-    await employee.action('sharePage', { id: ids.db, viewers: [people.member.id] })
-    const q = await member.action<Queried>('queryView', { database: ids.db, view: ids.table })
+    const q = await member.action<Queried>('queryView', { database: ids.db, view: table.id })
     const todo = q.sections!.find((s) => s.value === ids.todo)!
     expect(todo.count).toBe(2)
     expect(todo.sections!.find((s) => s.value === ids.high)).toMatchObject({ id: `${ids.todo}/${ids.high}`, rows: [ids.rows[0]] })
     expect(q.sections!.find((s) => s.value === ids.doing)!.sections!.find((s) => s.value === '__none')!.rows).toEqual([ids.rows[3]])
     expect(q.view.display).toMatchObject({ collapsed: [ids.todo] })
-    await expect(member.action('updateView', { view: ids.table, display: { collapsed: [] } })).rejects.toMatchObject({ status: expect.any(Number) })
+    await expect(member.action('updateView', { view: table.id, display: { collapsed: [] } })).rejects.toMatchObject({ status: expect.any(Number) })
+  })
 
-    expect(await employee.action<View>('updateView', { view: ids.table, clearSubGroup: true })).toMatchObject({ groupBy: ids.status, subGroupBy: null })
-    await employee.action('updateView', { view: ids.table, subGroupBy: ids.priority })
-    expect(await employee.action<View>('updateView', { view: ids.table, clearGroup: true })).toMatchObject({ groupBy: null, subGroupBy: null })
-    expect((await employee.action<Queried>('queryView', { database: ids.db, view: ids.table })).sections).toBeNull()
-    await employee.action('updateView', { view: ids.table, groupBy: ids.status })
+  it('[S175] takes the sub-groups away, and then the groups', async () => {
+    const table = await grouped()
+    expect(await employee.action<View>('updateView', { view: table.id, clearSubGroup: true })).toMatchObject({ groupBy: ids.status, subGroupBy: null })
+    await employee.action('updateView', { view: table.id, subGroupBy: ids.priority })
+    expect(await employee.action<View>('updateView', { view: table.id, clearGroup: true })).toMatchObject({ groupBy: null, subGroupBy: null })
+    expect((await employee.action<Queried>('queryView', { database: ids.db, view: table.id })).sections).toBeNull()
   })
 
   it('[S176] calculates over every row the view keeps, in total and per group', async () => {

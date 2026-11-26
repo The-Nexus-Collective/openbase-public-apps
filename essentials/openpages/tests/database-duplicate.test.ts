@@ -14,11 +14,17 @@ const read = (db: string, view?: string) => employee.action<Queried>('queryView'
 
 async function setup() {
   const { own } = await employee.action<{ own: string }>('enter', {})
-  const clients = (await employee.action<Made>('createDatabase', { parent: own, title: 'Clients' })).id
-  const acme = (await employee.action<Made>('addRow', { database: clients, title: 'Acme' })).id
-  const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Work' })).id
-  const stage = await employee.action<Property>('addProperty', { database: db, name: 'Stage', type: 'select', options: [{ label: 'Open' }, { label: 'Done' }] })
-  const hours = (await employee.action<Property>('addProperty', { database: db, name: 'Hours', type: 'number' })).id
+  const [{ clients, acme }, { db, stage, hours }] = await Promise.all([
+    (async () => {
+      const clients = (await employee.action<Made>('createDatabase', { parent: own, title: 'Clients' })).id
+      return { clients, acme: (await employee.action<Made>('addRow', { database: clients, title: 'Acme' })).id }
+    })(),
+    (async () => {
+      const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Work' })).id
+      const stage = await employee.action<Property>('addProperty', { database: db, name: 'Stage', type: 'select', options: [{ label: 'Open' }, { label: 'Done' }] })
+      return { db, stage, hours: (await employee.action<Property>('addProperty', { database: db, name: 'Hours', type: 'number' })).id }
+    })(),
+  ])
   const client = (await employee.action<Property>('addProperty', { database: db, name: 'Client', type: 'relation', relation: clients })).id
   const parent = (await employee.action<{ subItems: { property: string } }>('setSubItems', { database: db, on: true })).subItems.property
   const plan = (await employee.action<Made>('addRow', { database: db, title: 'Plan', values: { [stage.id]: option(stage, 'Open'), [hours]: 4, [client]: [acme] } })).id
@@ -29,21 +35,50 @@ async function setup() {
 }
 
 describe('duplicating rows', () => {
-  it('copies a row right after itself with its values, relations and what it says', async () => {
-    const { db, stage, hours, client, acme, parent, plan, build } = await setup()
+  it('copies a row with its values, relations and what it says', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const [{ clients, acme }, { db, stage, hours }] = await Promise.all([
+      (async () => {
+        const clients = (await employee.action<Made>('createDatabase', { parent: own, title: 'Clients' })).id
+        return { clients, acme: (await employee.action<Made>('addRow', { database: clients, title: 'Acme' })).id }
+      })(),
+      (async () => {
+        const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Work' })).id
+        const stage = await employee.action<Property>('addProperty', { database: db, name: 'Stage', type: 'select', options: [{ label: 'Open' }, { label: 'Done' }] })
+        return { db, stage, hours: (await employee.action<Property>('addProperty', { database: db, name: 'Hours', type: 'number' })).id }
+      })(),
+    ])
+    const client = (await employee.action<Property>('addProperty', { database: db, name: 'Client', type: 'relation', relation: clients })).id
+    const plan = (await employee.action<Made>('addRow', { database: db, title: 'Plan', values: { [stage.id]: option(stage, 'Open'), [hours]: 4, [client]: [acme] } })).id
+    await employee.action('editPage', { id: plan, body: 'Write it down first.' })
+    const { ids } = await employee.action<{ ids: string[] }>('duplicateRows', { rows: [plan] })
+    const copy = (await read(db)).rows.find((r) => r.id === ids[0])!
+    expect(copy.values[stage.id]).toBe(option(stage, 'Open'))
+    expect(copy.values[hours]).toBe(4)
+    expect(copy.values[client]).toEqual([acme])
+    expect((await employee.collection('pages').get(ids[0]!))?.body).toBe('Write it down first.')
+  })
+
+  it('copies each of several rows right after itself, keeping the row it is a sub-item of', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Work' })).id
+    const parent = (await employee.action<{ subItems: { property: string } }>('setSubItems', { database: db, on: true })).subItems.property
+    const plan = (await employee.action<Made>('addRow', { database: db, title: 'Plan' })).id
+    const build = (await employee.action<Made>('addRow', { database: db, title: 'Build', values: { [parent]: [plan] } })).id
+    await employee.action('addRow', { database: db, title: 'Ship' })
     const { ids } = await employee.action<{ ids: string[] }>('duplicateRows', { rows: [plan, build] })
     expect(ids).toHaveLength(2)
     const rows = (await read(db)).rows
     expect(rows.map((r) => r.title)).toEqual(['Plan', 'Plan', 'Build', 'Build', 'Ship'])
-    const copy = rows.find((r) => r.id === ids[0])!
-    expect(copy.values[stage.id]).toBe(option(stage, 'Open'))
-    expect(copy.values[hours]).toBe(4)
-    expect(copy.values[client]).toEqual([acme])
     expect(rows.find((r) => r.id === ids[1])!.values[parent]).toEqual([plan])
-    expect((await employee.collection('pages').get(ids[0]!))?.body).toBe('Write it down first.')
+  })
 
+  it('copies rows only for people who may change the database, only rows, and at least one', async () => {
+    const { own } = await employee.action<{ own: string }>('enter', {})
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Work' })).id
+    const row = await employee.action<Made>('addRow', { database: db, title: 'Plan' })
     await employee.action('sharePage', { id: db, viewers: [people.colleague.id] })
-    await expect(colleague.action('duplicateRows', { rows: [plan] })).rejects.toMatchObject({ status: 403 })
+    await expect(colleague.action('duplicateRows', { rows: [row.id] })).rejects.toMatchObject({ status: 403 })
     await expect(employee.action('duplicateRows', { rows: [db] })).rejects.toMatchObject({ status: 404 })
     await expect(employee.action('duplicateRows', { rows: [] })).rejects.toMatchObject({ status: 422 })
   })

@@ -1,6 +1,6 @@
 import { createWorker, defineAction, defineTrigger, OpenBaseError } from '@openbase/app-sdk/server'
 import { f, type FileRef } from '@openbase/app-sdk'
-import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, FILTER_MATCHES, OPEN_IN, PAGE_FONTS, PAGE_SHOWS, PDF_SIZES, PROPERTY_TYPES, SPACE_ACCESS, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
+import app, { CONVERTIBLE_TYPES, DEPENDENCY_SHIFTS, FILTER_MATCHES, OPEN_IN, PAGE_FONTS, PAGE_SHOWS, PAGE_STRUCTURES, PDF_SIZES, PROPERTY_TYPES, SPACE_ACCESS, SPACE_TYPES, SUB_ITEM_DISPLAYS, VIEW_TYPES } from '../openbase.app'
 import {
   archivePage,
   assetsOf,
@@ -30,13 +30,14 @@ import {
 } from './engine'
 import { addComment, editComment, listComments, reactToComment, reactToWords, removeComment, resolveThread, setThreadState } from './comments'
 import { pendingSuggestionsAction, settleSuggestionsAction, suggestEditsAction } from './suggestions'
+import { sidebarViewsAction } from './sidebar'
 import { ANALYTICS_SPANS, myViewHistory, pageAnalytics, recentVisitors, recordView, setMyViewHistory, setViewHistory, setWorkspaceViewHistory } from './analytics'
 import { updatesOfPage } from './updates'
 import { nameVersion, versionDiff, versionHistory } from './versions'
 import { setPageOwner, turnIntoWiki, unverifyPage, verifyPage, wikiOf } from './wikis'
 import { translatePage } from './translate'
 import { addEmoji, emojiOf, removeEmoji, setEmojiSettings } from './emoji'
-import { autoFollow, changedBy, following, isPerson, notifyLevel, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, updatesOf } from './follow'
+import { autoFollow, changedBy, following, isPerson, NOTIFY_LEVELS, notifyLevel, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, tellSuggested, updatesOf } from './follow'
 import { duplicatePage, favoritesOf, isFavorite, pageFromTemplate, recentOf, setFavorite, setLook, setOptions, visit } from './look'
 import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, templateById, templatesOf, variablesFor } from './templates'
 import { syncedOf } from './synced'
@@ -45,9 +46,10 @@ import { exportTree } from './exporting'
 import { pdfFiles, pdfRendered, pdfState, startPdf } from './pdf'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
 import { setPropertyAccess } from './property-access'
-import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, continueClearing, continueConversion, continueCopying, continueDropping, duplicateProperty, type Conversion, type Copying, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, setPageLayout, type Clearing } from './database'
+import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, attachCellLink, continueClearing, continueConversion, continueCopying, continueDropping, duplicateProperty, type Conversion, type Copying, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, setPageLayout, type Clearing } from './database'
 import { searchPages } from './search'
 import { pressButton } from './buttons'
+import { cloudLink, readCloudFile } from './cloud'
 import { createWithSetup, importCsv, mergeCsv, proposeDatabase } from './setup'
 import { continueDuplicating, copyForm, duplicateDatabase, duplicateRows, type Duplicating } from './duplicate'
 import { automate, automationsOf, deleteAutomation, noticeAdded, noticeEdit, noticePressed, retryHook, runDue, saveAutomation, setAutomation, watchRow, type RowEvent } from './automations'
@@ -60,7 +62,9 @@ import { AI_MODES, writeWithAi } from './ai'
 import { checkSiteDomain, setSite, setSiteDomain, siteOf } from './site'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
-import { enter, importFile, movePage, newPage, newSpace, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, setSpaceAccess, sharePage, sharing, tree, writableParent } from './tree'
+import { enter, importFile, movePage, newPage, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, sharePage, sharing, tree, writableParent } from './tree'
+import { createSpace, setSpaceAccess, syncCard } from './spaces'
+import { spaceActions } from './space-actions'
 import { describeSpace, noteRevoked, noteShareLink, publicOverview, spacesOf } from './library'
 import { deleteForever, deletedPages, emptyTrash, erasing, setTrashDays } from './trash'
 
@@ -592,9 +596,10 @@ const addCommentAction = defineAction(
       endQuote: f.string({ maxLength: 1_000 }),
       span: f.string({ maxLength: 400 }),
       thread: f.ref('comments'),
+      property: f.string({ maxLength: 64, description: 'On a row of a database: starts a thread about the value of this property of the row, by its id.' }),
     },
   },
-  async (input, ctx) => addComment(ctx, { page: input.page, text: input.text ?? '', files: input.files ?? null, block: input.block ?? null, quote: input.quote ?? null, offset: input.offset ?? null, endBlock: input.endBlock ?? null, endQuote: input.endQuote ?? null, span: input.span ?? null, thread: input.thread ?? null }),
+  async (input, ctx) => addComment(ctx, { page: input.page, text: input.text ?? '', files: input.files ?? null, block: input.block ?? null, quote: input.quote ?? null, offset: input.offset ?? null, endBlock: input.endBlock ?? null, endQuote: input.endQuote ?? null, span: input.span ?? null, thread: input.thread ?? null, property: input.property ?? null }),
 )
 
 const setThreadStateAction = defineAction(
@@ -620,11 +625,11 @@ const resolveThreadAction = defineAction(
 const followAction = defineAction(
   app,
   {
-    description: 'Follows a page, or stops following it: a follower is told quietly when someone else comments on the page or changes it. With `comments: replies` only replies in threads the person wrote in are told, as Notion\'s "Replies and @mentions"; `all` tells every comment. Writing or commenting on a page follows it, unless the person stopped following it.',
+    description: 'Follows a page, or stops following it, with Notion\'s notify levels in `level`: `updates` (All updates) tells the person quietly when someone else changes the page, comments on it or suggests an edit; `comments` (All comments) tells comments and suggestions; `replies` (Replies and @mentions) only replies in threads the person wrote in. Mentions are told at every level. The older `comments: all` is All comments and `comments: replies` is Replies and @mentions. Writing or commenting on a page follows it at All comments, unless the person stopped following it.',
     effect: 'write',
-    input: { page: f.ref('pages', { required: true }), on: f.boolean({ required: true }), comments: f.enum(['all', 'replies']) },
+    input: { page: f.ref('pages', { required: true }), on: f.boolean({ required: true }), level: f.enum(NOTIFY_LEVELS), comments: f.enum(['all', 'replies']) },
   },
-  async (input, ctx) => setFollow(ctx, input.page, input.on, input.comments),
+  async (input, ctx) => setFollow(ctx, input.page, input.on, input.comments, input.level),
 )
 
 const remindersAction = defineAction(
@@ -719,14 +724,14 @@ const createSpaceAction = defineAction(
   app,
   {
     description:
-      'Creates a space, a top-level place for pages. `access` says what everyone in the workspace may do in it: `none`, `view`, `comment`, `edit` (change, not share) or `full` (change and share); share it with people and teams for the rest. `description` is a line about what it holds. Only workspace admins create spaces.',
+      'Creates a space, a top-level place for pages, with the person as its owner. `type` says who sees and joins it: `open` (everyone; the default when `access` is not `none`), `closed` (everyone sees it, members join by invitation) or `private` (only members). `access` says what everyone in the workspace may do in an open space: `none`, `view`, `comment`, `edit` (change, not share) or `full` (change and share). `description` is a line about what it holds. Workspace admins create spaces, and everyone when admins allow it.',
     effect: 'write',
-    input: { title: f.string({ required: true, maxLength: 300 }), access: f.enum(SPACE_ACCESS, { required: true }), description: f.string({ maxLength: 500 }) },
+    input: { title: f.string({ required: true, maxLength: 300 }), access: f.enum(SPACE_ACCESS, { required: true }), type: f.enum(SPACE_TYPES), description: f.string({ maxLength: 500 }) },
   },
   async (input, ctx) => {
     const title = str(input.title, 300)
     if (!title) throw invalid('The space needs a title', ['title'])
-    const made = await newSpace(ctx, { title, access: input.access })
+    const made = await createSpace(ctx, { title, access: input.access, type: input.type ?? null })
     const description = str(input.description, 500)
     if (description) await describeSpace(ctx, made, description)
     return made
@@ -736,7 +741,7 @@ const createSpaceAction = defineAction(
 const spacesAction = defineAction(
   app,
   {
-    description: 'The shared spaces the person may read, in their order, as the Library lists them: title, icon, description, what everyone in the workspace may do in each (`access`), how many people and teams it is shared with, and which one is the space of the workspace. Also whether the person is a workspace admin.',
+    description: 'The shared spaces the person may read, in their order, as the Library lists them, then the open and closed spaces they may not read yet (`readable: false`): title, icon, description, type (open, closed, private), what everyone in the workspace may do in each (`access`), how many people (members and people shared with) and teams it has, which one is the space of the workspace, the person\'s role and whether they manage it. Also whether the person is a workspace admin, may create spaces, and whether everyone may.',
     effect: 'read',
     input: {},
   },
@@ -746,7 +751,7 @@ const spacesAction = defineAction(
 const describeSpaceAction = defineAction(
   app,
   {
-    description: 'Sets the line about what a shared space holds, shown in the Library; empty removes it. Only workspace admins.',
+    description: 'Sets the line about what a shared space holds, shown in the Library; empty removes it. Workspace admins and owners of the space.',
     effect: 'write',
     input: { id: f.ref('pages', { required: true }), description: f.string({ maxLength: 500 }) },
   },
@@ -766,7 +771,7 @@ const publicPagesAction = defineAction(
 const setSpaceAccessAction = defineAction(
   app,
   {
-    description: 'Sets what everyone in the workspace may do in a shared space and everything inside it: `none`, `view`, `comment`, `edit` (change, not share) or `full` (change and share). Only workspace admins change it.',
+    description: 'Sets what everyone in the workspace may do in a shared space and everything inside it: `none`, `view`, `comment`, `edit` (change, not share) or `full` (change and share); anything but `none` makes the space open. Workspace admins and owners of the space change it.',
     effect: 'write',
     input: { id: f.ref('pages', { required: true }), access: f.enum(SPACE_ACCESS, { required: true }) },
   },
@@ -1082,7 +1087,7 @@ const addPropertyAction = defineAction(
       formula: f.string({ maxLength: 1_000 }),
       rollup: f.json(),
       prefix: f.string({ maxLength: 10, description: 'A unique ID numbers every row once, never reusing a number, one such property a database; up to 10 letters and digits shown before the number, as TASK-12.' }),
-      button: f.json({ description: 'For a button: { set?: values as in setCells ("@me", "@today"), steps?: up to 10 of addRow, editRows, icon, notify, automation?: a "pressed" automation of this database, confirm?, variables?: up to 10 written {{name}}, url? or page? }; see pressButton.' }),
+      button: f.json({ description: 'For a button: { set?: values as in setCells ("@me", "@today"), steps?: up to 10 of addRow, editRows, icon, notify, mail, automation?: a "pressed" automation of this database, confirm?, variables?: up to 10 written {{name}}, url? or page? }; see pressButton.' }),
       ai: f.json({ description: 'For text, select and multi: { instruction, auto } has the AI fill the property from the row\'s title, other properties and page, following the instruction; with auto true again a minute or two after the row changes. See fillWithAi.' }),
     },
   },
@@ -1442,6 +1447,34 @@ const attachCellFileAction = defineAction(
   },
 )
 
+const attachCellLinkAction = defineAction(
+  app,
+  {
+    description: 'Adds a link to a file in Google Drive, OneDrive or SharePoint to a Files & media property of a row, after the files it already holds (at most 10), with the name read through the person\'s connected account when it may see the file. Only someone who may change the row does, and not while it or its database is locked.',
+    effect: 'write',
+    input: {
+      row: f.ref('pages', { required: true }),
+      property: f.string({ required: true, maxLength: 20 }),
+      url: f.string({ required: true, maxLength: 2048, description: 'The https link of the file' }),
+    },
+  },
+  async (input, ctx) => {
+    const values = await attachCellLink(ctx, { row: input.row, property: input.property, link: await cloudLink(ctx, input.url) })
+    await republishRow(ctx, input.row)
+    return values
+  },
+)
+
+const remoteFileAction = defineAction(
+  app,
+  {
+    description: 'Reads what is behind a link to a file in Google Drive, OneDrive or SharePoint, for its card on a page: name, kind, owner, last change and size, read through the person\'s connected account. `state` is found, not_connected (the person has not connected that storage), no_access (their account may not see the file) or unsupported (not such a link).',
+    effect: 'read',
+    input: { url: f.string({ required: true, maxLength: 2048 }) },
+  },
+  async (input, ctx) => readCloudFile(ctx, input.url),
+)
+
 const removeCellFileAction = defineAction(
   app,
   {
@@ -1455,7 +1488,7 @@ const removeCellFileAction = defineAction(
 const pressButtonAction = defineAction(
   app,
   {
-    description: 'Presses a button property on a row as the person: sets its values on the row, runs its steps in order, runs its automation (a "button is pressed" one) on the row and says what to open (`url`, `page`). Steps: { kind: "addRow", database, title, values } | { kind: "editRows", database, filters, values } (values as in saveAutomation; rows the person may not change are left out) | { kind: "icon", icon } | { kind: "notify", people, property, message }. Variables { name, kind: ask, today, me, title or property } are written {{name}}; asked ones come in `answers`. A button with `confirm` runs only with `confirmed`. `today` is the person\'s date; `press` names the press so a retry notifies once.',
+    description: 'Presses a button property on a row as the person: sets its values on the row, runs its steps in order, runs its automation (a "button is pressed" one) on the row and says what to open (`url`, `page`). Steps: { kind: "addRow", database, title, values } | { kind: "editRows", database, filters, values } (values as in saveAutomation; rows the person may not change are left out) | { kind: "icon", icon } | { kind: "notify", people, property, message } | { kind: "mail", to, property: an email property, subject, message } (`mailed`, `mailFailed`). Variables { name, kind: ask, today, me, title or property } are written {{name}}; asked ones come in `answers`. A button with `confirm` runs only with `confirmed`. `today` is the person\'s date; `press` names the press so a retry notifies once.',
     effect: 'write',
     input: {
       row: f.ref('pages', { required: true }),
@@ -1716,11 +1749,24 @@ const setDependenciesAction = defineAction(
 const setPageLayoutAction = defineAction(
   app,
   {
-    description: 'Sets how the page of every row of a database shows its properties, as Notion\'s Customize page layout: `top` the properties pinned to the heading of the page (up to 15, in order), `hidden` the ones always hidden, `whenEmpty` the ones hidden while they have no value, the rest always shown in a Properties panel that starts closed with `collapsed`; `hideEmpty` hides every property without a value; `icons` shows the icon of each property\'s type. A list given replaces the earlier one. `reset` goes back to the original layout. Only someone who may change the database does.',
+    description: 'Sets how the page of every row of a database shows its properties, as Notion\'s Customize page layout: `top` the properties pinned to the heading (up to 15, in order), `hidden` the ones always hidden, `whenEmpty` the ones hidden while empty, `details` the ones in the Details panel beside the page, `sections` named property groups (up to 10) under the Properties panel, the rest in a Properties panel that starts closed with `collapsed`; a property sits in one place. `hideEmpty` hides every empty property; `icons` shows each type\'s icon. `structure` tabbed shows the page in tabs, one per relation property in `tabs` (up to 5) with its linked rows. A list given replaces the earlier one. `reset` goes back to the original layout. Only someone who may change the database does.',
     effect: 'write',
-    input: { database: f.ref('pages', { required: true }), top: f.json(), hidden: f.json(), whenEmpty: f.json(), hideEmpty: f.boolean(), collapsed: f.boolean(), icons: f.boolean(), reset: f.boolean() },
+    input: {
+      database: f.ref('pages', { required: true }),
+      top: f.json(),
+      hidden: f.json(),
+      whenEmpty: f.json(),
+      details: f.json({ description: 'Property ids shown in the Details panel, in order.' }),
+      sections: f.json({ description: 'Named property groups, in order: [{ id?, name, properties: property ids }].' }),
+      structure: f.enum(PAGE_STRUCTURES),
+      tabs: f.json({ description: 'Relation property ids shown as tabs of linked rows when the structure is tabbed.' }),
+      hideEmpty: f.boolean(),
+      collapsed: f.boolean(),
+      icons: f.boolean(),
+      reset: f.boolean(),
+    },
   },
-  async (input, ctx) => ({ layout: await setPageLayout(ctx, { database: input.database, top: input.top, hidden: input.hidden, whenEmpty: input.whenEmpty, hideEmpty: input.hideEmpty ?? null, collapsed: input.collapsed ?? null, icons: input.icons ?? null, reset: input.reset ?? null }) }),
+  async (input, ctx) => ({ layout: await setPageLayout(ctx, { database: input.database, top: input.top, hidden: input.hidden, whenEmpty: input.whenEmpty, details: input.details, sections: input.sections, structure: input.structure ?? null, tabs: input.tabs, hideEmpty: input.hideEmpty ?? null, collapsed: input.collapsed ?? null, icons: input.icons ?? null, reset: input.reset ?? null }) }),
 )
 
 const automationsAction = defineAction(
@@ -1737,7 +1783,7 @@ const saveAutomationAction = defineAction(
   app,
   {
     description:
-      'Makes an automation of a database, or changes one by `id`: `trigger` says when ({ kind: "pressed" }: when a button naming it is pressed on a row), `conditions` which rows (a view\'s filters), `steps` what it does in order: { kind: "edit", values }; { kind: "addRow", database?, title, values? }; { kind: "notify", people?, property?: a people property, message? }; { kind: "editRelated", relation, values } (row triggers only); { kind: "webhook", url } posts the rows as signed JSON (x-openpages-signature); { kind: "slack", url: a Slack webhook, message? }. A new webhook or Slack origin waits for an admin\'s approval (`approvals`); failed calls are tried twice more. Addresses come back as their origin and `/…`; send that back to keep one. `values`: [{ property, mode: "set" with `value`, "clear", "now" or "me" }]. A row trigger runs as the person who made the change; a timed one as the app. Only someone who may change the database does.',
+      'Makes an automation of a database, or changes one by `id`: `trigger` says when ({ kind: "pressed" }: when a button naming it is pressed on a row), `conditions` which rows (a view\'s filters), `steps` what it does in order: { kind: "edit", values }; { kind: "addRow", database?, title, values? }; { kind: "notify", people?, property?: a people property, message? }; { kind: "editRelated", relation, values } (row triggers only); { kind: "webhook", url } posts the rows as signed JSON (x-openpages-signature); { kind: "slack", url: a Slack webhook, message? }; { kind: "mail", to, property?, subject, message? }. A new webhook or Slack origin waits for an admin\'s approval (`approvals`); failed calls are tried twice more. Addresses come back as their origin and `/…`; send that back to keep one. `values`: [{ property, mode: "set" with `value`, "clear", "now" or "me" }]. A row trigger runs as the person who made the change; a timed one as the app. Only someone who may change the database does.',
     effect: 'write',
     input: {
       id: f.ref('automations'),
@@ -2214,6 +2260,7 @@ const pageChanged = defineTrigger(
     if (event.kind !== 'record') return
     const page = await pageById(ctx, event.recordId)
     if (!page) return
+    if (page.kind === 'space') await quietly(() => syncCard(ctx, page.id))
     let guardFailed: unknown = null
     if (page.kind === 'row') {
       if (page.parent) await republishSoon(ctx, page.parent)
@@ -2277,8 +2324,9 @@ const pageCreated = defineTrigger(
   { on: { collection: 'pages', event: 'created' }, as: 'app', description: 'Tells people mentioned on a new page, and puts a new page on the web when the page it is made in was published with the pages inside it' },
   async (event, ctx) => {
     if (event.kind !== 'record') return
-    await extendPublished(ctx, event.recordId, { by: (await isPerson(ctx, event.by)) ? event.by : null })
-    if (!(await isPerson(ctx, event.by))) return
+    const person = await isPerson(ctx, event.by)
+    await extendPublished(ctx, event.recordId, { by: person ? event.by : null })
+    if (!person) return
     const page = await pageById(ctx, event.recordId)
     if (page) await tellMentioned(ctx, page, event.by)
   },
@@ -2323,11 +2371,14 @@ const commentAdded = defineTrigger(
 
 const tellFollowersTrigger = defineTrigger(
   app,
-  { on: { timer: true }, as: 'app', description: 'Tells the followers of a page, at most once in half an hour, who changed it' },
+  { on: { timer: true }, as: 'app', description: 'Tells the followers of a page, at most once in half an hour, who changed it, and that someone started suggesting edits on it' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const id = (event.data as { page?: unknown } | null)?.page
-    if (typeof id === 'string') await tellFollowers(ctx, id)
+    const data = event.data as { page?: unknown; suggested?: unknown } | null
+    const id = data?.page
+    if (typeof id !== 'string') return
+    if (typeof data?.suggested === 'string') await tellSuggested(ctx, id, data.suggested)
+    else await tellFollowers(ctx, id)
   },
 )
 
@@ -2457,9 +2508,11 @@ export type FormResult = Awaited<ReturnType<typeof formAction>>
 export type QueryViewResult = Awaited<ReturnType<typeof queryViewAction>>
 export type RowResult = Awaited<ReturnType<typeof rowAction>>
 export type AutomationsResult = Awaited<ReturnType<typeof automationsAction>>
+export type SidebarViewsResult = Awaited<ReturnType<typeof sidebarViewsAction>>
 
 export default createWorker(app, {
   actions: {
+    sidebarViews: sidebarViewsAction,
     readPage,
     search,
     listBacklinks,
@@ -2503,6 +2556,7 @@ export default createWorker(app, {
     settleSuggestions: settleSuggestionsAction,
     createSpace: createSpaceAction,
     setSpaceAccess: setSpaceAccessAction,
+    ...spaceActions,
     spaces: spacesAction,
     describeSpace: describeSpaceAction,
     publicPages: publicPagesAction,
@@ -2530,6 +2584,8 @@ export default createWorker(app, {
     addRow: addRowAction,
     setCell: setCellAction,
     attachCellFile: attachCellFileAction,
+    attachCellLink: attachCellLinkAction,
+    remoteFile: remoteFileAction,
     removeCellFile: removeCellFileAction,
     pressButton: pressButtonAction,
     verifyRow: verifyRowAction,

@@ -42,3 +42,17 @@ export function byTitle<T extends { title: string }>(list: T[], query: string): 
   const words = query.trim().toLowerCase()
   return words ? list.filter((p) => p.title.toLowerCase().includes(words)) : list
 }
+
+export const PAGE_SORTS = ['manual', 'edited', 'title'] as const
+export type PageSort = (typeof PAGE_SORTS)[number]
+export const PAGE_TYPES = ['all', 'pages', 'databases'] as const
+export type PageType = (typeof PAGE_TYPES)[number]
+
+export function sortPages<T extends { title: string; edited: string }>(list: T[], sort: PageSort, locale: string): T[] {
+  if (sort === 'manual') return list
+  return [...list].sort((a, b) => (sort === 'edited' ? b.edited.localeCompare(a.edited) : a.title.localeCompare(b.title, locale)))
+}
+
+export function ofType<T extends { kind: string }>(list: T[], type: Exclude<PageType, 'all'>): T[] {
+  return list.filter((n) => n.kind === (type === 'pages' ? 'page' : 'database'))
+}

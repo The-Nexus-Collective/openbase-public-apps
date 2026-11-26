@@ -5,11 +5,18 @@ const h = vi.hoisted(() => ({
   navigations: [] as string[],
   tree: null as unknown,
   favorites: [] as { id: string; title: string; icon: string | null }[],
+  layout: { order: [], hidden: {}, limits: {}, sorts: {}, added: [] } as { order: string[]; hidden: Record<string, boolean>; limits: Record<string, number>; sorts: Record<string, 'manual' | 'changed'>; added: { id: string; title: string }[] },
+  views: [] as unknown[],
+  reads: [] as { name: string; input: unknown }[],
+  arranged: [] as unknown[],
 }))
 
 vi.mock('@openbase/app-sdk/react', () => ({
   useMe: () => ({ user: { id: 'me', role: 'member' } }),
-  useReadAction: (_app: unknown, name: string) => ({ data: name === 'tree' ? h.tree : { pages: h.favorites } }),
+  useReadAction: (_app: unknown, name: string, input: unknown) => {
+    h.reads.push({ name, input })
+    return { data: name === 'tree' ? h.tree : name === 'sidebarViews' ? (input ? { views: h.views } : undefined) : { pages: h.favorites } }
+  },
   useAction: (_app: unknown, name: string) => ({
     run: async (input: Record<string, unknown>) => {
       h.calls.push({ name, input })
@@ -24,11 +31,16 @@ vi.mock('@openbase/app-sdk/ui', () => ({
     h.navigations.push(to)
   },
   useShellContext: () => ({ locale: 'en' }),
+  useNavigationLayout: () => h.layout,
+  arrangeNavigation: async (change: unknown) => {
+    h.arranged.push(change)
+    return true
+  },
 }))
 
 vi.mock('../openbase.app', () => ({ default: {} }))
 
-const node = (id: string, parent: string | null, kind: 'page' | 'space' = 'page', extra: Record<string, unknown> = {}) => ({ id, slug: id, title: id.toUpperCase(), parent, kind, private: false, icon: null, ...extra })
+const node = (id: string, parent: string | null, kind: 'page' | 'space' = 'page', extra: Record<string, unknown> = {}) => ({ id, slug: id, title: id.toUpperCase(), parent, kind, private: false, icon: null, changed: '2026-11-20T10:00:00.000Z', ...extra })
 
 const settle = () => new Promise((done) => setTimeout(done, 0))
 
@@ -36,6 +48,10 @@ describe('the sidebar', () => {
   beforeEach(() => {
     h.calls = []
     h.navigations = []
+    h.reads = []
+    h.arranged = []
+    h.views = []
+    h.layout = { order: [], hidden: {}, limits: {}, sorts: {}, added: [] }
     h.favorites = [{ id: 'b', title: 'Menu', icon: '🍽️' }]
     h.tree = {
       own: 'own',
@@ -58,6 +74,46 @@ describe('the sidebar', () => {
     expect(nav.sections![2]!.items.map((i) => i.path)).toEqual(['/pages/p'])
     expect(nav.sections![3]!.items.map((i) => i.path)).toEqual(['/pages/s'])
     expect(nav.sections![1]!.movable && nav.sections![2]!.movable).toBe(true)
+    expect(nav.sections!.every((s) => s.arrange)).toBe(true)
+    expect(nav.sections![2]!.items[0]!.changed).toBe('2026-11-20T10:00:00.000Z')
+    expect(h.reads.find((r) => r.name === 'sidebarViews')!.input).toBeNull()
+  })
+
+  it('shows each database view the person added to the sidebar as a section of its rows, opened from its menu', async () => {
+    h.layout = { ...h.layout, added: [{ id: 'view:v1', title: 'Tasks · Open' }] }
+    h.views = [{ id: 'v1', name: 'Open', database: { id: 'db', title: 'Tasks' }, rows: [{ id: 'r1', title: 'Write', icon: null }, { id: 'r2', title: 'Ship', icon: '🚀' }], total: 2 }]
+    const { onNavigation, useNavigation } = await import('../src/navigation')
+    const nav = useNavigation()!
+    expect(h.reads.find((r) => r.name === 'sidebarViews')!.input).toEqual({ views: ['v1'] })
+    const view = nav.sections!.find((s) => s.id === 'view:v1')!
+    expect(view).toMatchObject({ title: 'Tasks · Open', arrange: true })
+    expect(view.items).toEqual([{ title: 'Write', path: '/pages/r1', icon: 'document' }, { title: '🚀 Ship', path: '/pages/r2', icon: undefined }])
+    onNavigation({ type: 'section-menu', section: 'view:v1', entry: 'open' })
+    expect(h.navigations).toEqual(['/pages/db/v1'])
+  })
+
+  it('deletes a page dropped on Deleted pages, as its menu does, and moves one dropped into another section', async () => {
+    const { onNavigation, useNavigation } = await import('../src/navigation')
+    const nav = useNavigation()!
+    expect(nav.items!.find((i) => i.path === '/deleted')).toMatchObject({ dropTarget: true })
+    onNavigation({ type: 'drop', section: 'spaces', path: '/pages/c', target: '/deleted' })
+    onNavigation({ type: 'drop', section: 'spaces', path: '/pages/co', target: '/deleted' })
+    onNavigation({ type: 'move', section: 'private', from: 'spaces', path: '/pages/c', into: null, before: null })
+    await settle()
+    expect(h.calls).toEqual([
+      { name: 'archivePage', input: { id: 'c' } },
+      { name: 'movePage', input: { id: 'c', parent: 'own' } },
+    ])
+  })
+
+  it('adds a view to the sidebar and takes it out again', async () => {
+    const { toggleViewInSidebar, viewInSidebar } = await import('../src/navigation')
+    expect(viewInSidebar(h.layout, 'v1')).toBe(false)
+    await toggleViewInSidebar(h.layout, 'v1', 'Tasks · Open')
+    const added = { ...h.layout, added: [{ id: 'view:v1', title: 'Tasks · Open' }] }
+    expect(viewInSidebar(added, 'v1')).toBe(true)
+    await toggleViewInSidebar(added, 'v1', 'Tasks · Open')
+    expect(h.arranged).toEqual([{ added: [{ id: 'view:v1', title: 'Tasks · Open' }] }, { added: [] }])
   })
 
   it('moves a dragged page into the page it was dropped on, before the page it was dropped above, or to the top of the private pages', async () => {

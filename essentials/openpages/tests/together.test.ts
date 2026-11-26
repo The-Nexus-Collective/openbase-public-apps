@@ -289,6 +289,8 @@ describe('following pages', () => {
 
   it('[S128] tells followers who changed a page at most once per notice, and people who changed it together about each other', async () => {
     const page = await sharedPage('Floor Plan Changes', true)
+    await employee.action('follow', { page, on: true, level: 'updates' })
+    await colleague.action('follow', { page, on: true, level: 'updates' })
     await tellFollowersNow(page)
     const changed = async (persona: 'employee' | 'colleague', by: 'employee' | 'colleague') => (await noticesFor(persona, page)).filter((t) => t === said.changed[persona](people[by].name!, 'Floor Plan Changes')).length
     const start = await changed('employee', 'colleague')
@@ -308,6 +310,32 @@ describe('following pages', () => {
     await tellFollowersNow(page)
     expect(await changed('employee', 'colleague')).toBe(start + 2)
     expect(await changed('colleague', 'employee')).toBe(fromEmployee + 1)
+  })
+})
+
+describe('notify levels', () => {
+  it('[S128] tells about changes only the followers who chose All updates, while All comments still hears comments', async () => {
+    const page = await sharedPage('Catering Order', true)
+    const changes = async () => (await noticesFor('colleague', page)).filter((t) => t === said.changed.colleague(people.employee.name!, 'Catering Order')).length
+    await colleague.action('follow', { page, on: true, level: 'comments' })
+    await employee.action('editPage', { id: page, body: 'Soup for sixty.' })
+    await tellFollowersNow(page)
+    expect(await changes()).toBe(0)
+
+    await colleague.action('follow', { page, on: true, level: 'updates' })
+    expect((await colleague.action<{ notify: string }>('pageView', { id: page })).notify).toBe('updates')
+    await employee.action('editPage', { id: page, body: 'Soup for seventy.' })
+    await tellFollowersNow(page)
+    expect(await changes()).toBe(1)
+  })
+
+  it('keeps a follow made before the levels as All comments, without change notices', async () => {
+    const page = await sharedPage('Bus Times', true)
+    await colleague.action('follow', { page, on: true })
+    expect((await colleague.action<{ notify: string }>('pageView', { id: page })).notify).toBe('all')
+    await colleague.action('follow', { page, on: true, level: 'updates' })
+    await colleague.action('follow', { page, on: true, comments: 'all' })
+    expect((await colleague.action<{ notify: string }>('pageView', { id: page })).notify).toBe('all')
   })
 })
 

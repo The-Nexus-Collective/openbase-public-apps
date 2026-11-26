@@ -163,6 +163,8 @@ vi.mock('@openbase/app-sdk/ui', async () => {
     },
     useShellContext: () => ({ formFactor: h.formFactor, locale: 'en' }),
     usePath: () => '/pages/A',
+    useNavigationLayout: () => ({ order: [], hidden: {}, limits: {}, sorts: {}, added: [] }),
+    arrangeNavigation: async () => true,
     Split: box('split'),
     Pane: box('pane'),
     Divider: () => null,

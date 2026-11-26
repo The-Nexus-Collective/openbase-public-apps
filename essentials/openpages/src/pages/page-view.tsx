@@ -50,6 +50,7 @@ import { countMarkdown } from '../../shared/blocks/count'
 import type { EditorMessage, EditorProps, MentionAnswer } from '../canvas/editor'
 import { useSuggesting } from './suggesting'
 import type { LinkCard } from '../canvas/link-cards'
+import type { CloudCard } from '../canvas/cloud-file'
 import type { ReaderMessage, ReaderProps } from '../canvas/reader'
 import type { InlineDatabase, SyncedView, TemplateChoice } from '../canvas/blocks'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
@@ -57,6 +58,7 @@ import { addInside, madeNow, onPageRequest } from '../navigation'
 import { QuickFind } from '../quick-find'
 import { errorText, readableMarkdown, useConfirm } from '../shared'
 import { PublishSection } from './publish-section'
+import { SpaceSettings } from './space-settings'
 import { AiDialog, type AiAsk, type AiRange } from './ai-dialog'
 import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
 import { useCommentMentions } from './comment-mentions'
@@ -64,7 +66,7 @@ import { UpdatesPanel } from './updates-panel'
 import { VersionHistory } from './version-history'
 import type { WikiState } from '../../server/wikis'
 import type { CustomEmoji } from '../../server/emoji'
-import { DatabaseView, InlineDatabase as LiveDatabase, RowProperties, type DatabaseTabs } from './database-view'
+import { DatabaseView, InlineDatabase as LiveDatabase, PAGE_TAB, RowProperties, type DatabaseTabs } from './database-view'
 import { holderOf, LinkViewDialog, placedLinked } from './linked-view'
 import { NewDatabaseDialog } from './new-database'
 import { PageReader } from './page-reader'
@@ -88,6 +90,8 @@ const RESTORE_WAIT_MS = 20_000
 type Everyone = 'none' | 'view' | 'comment' | 'edit' | 'full'
 type ShareDraft = { viewers: string[]; viewerTeams: string[]; commenters: string[]; commenterTeams: string[]; contributors: string[]; contributorTeams: string[]; editors: string[]; editorTeams: string[]; everyone: Everyone }
 type Panel = 'comments' | 'history' | 'details'
+const NOTIFY_CHOICES = ['updates', 'all', 'replies', 'off'] as const
+const NOTIFY_WORDS = { updates: 'notifyUpdates', all: 'notifyAll', replies: 'notifyReplies', off: 'notifyOff' } as const
 type Copying = { title: string; children: boolean }
 type BlockMove = { block: string; blocks: unknown[]; to: string | null; query: string }
 type Exporting = { format: ExportFormat; children: boolean; size: PdfSize; scale: number }
@@ -160,6 +164,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const loadRevision = useAction<RevisionResult>(app, 'revision')
   const share = useAction(app, 'sharePage')
   const setAccess = useAction(app, 'setSpaceAccess')
+  const turnIntoSpace = useAction<{ id: string }>(app, 'turnIntoSpace')
+  const [spaceSettings, setSpaceSettings] = useState<string | null>(null)
   const setInherit = useAction<PageViewResult['sharing']>(app, 'setInherit')
   const invite = useAction<PageViewResult['sharing'] & { invited: { id: string; name: string; guest: boolean } }>(app, 'inviteToPage')
   const [inviting, setInviting] = useState<{ email: string; level: 'full' | 'edit' | 'comment' | 'view' }>({ email: '', level: 'view' })
@@ -232,6 +238,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [inviteMention, setInviteMention] = useState<InviteMention | null>(null)
   const [movedBlocks, setMovedBlocks] = useState<{ blocks: string[]; at: number } | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
+  const [rowTab, setRowTab] = useState<{ page: string; tab: string } | null>(null)
   const [findAsk, setFindAsk] = useState(0)
   const [presentAsk, setPresentAsk] = useState(0)
   const [jump, setJump] = useState<{ person: string; at: number } | null>(null)
@@ -243,6 +250,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const attach = useAction<{ id: string }>(app, 'attachAsset')
   const previewLink = useAction<LinkCard>(app, 'previewLink')
   const [cards, setCards] = useState<LinkCard[]>([])
+  const [cloudFiles, setCloudFiles] = useState<CloudCard[]>([])
+  const askedCloud = useRef(new Set<string>())
+  const remoteFile = useAction<CloudCard>(app, 'remoteFile')
   const askedCards = useRef(new Set<string>())
   const loadTree = useAction<TreeResult>(app, 'tree')
   const [tree, setTree] = useState<TreeResult | null>(null)
@@ -391,12 +401,13 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       synced: synced.data?.synced ?? [],
       templates: (templates.data?.templates ?? []).map(({ id: tid, title, icon }) => ({ id: tid, title, icon })),
       cards,
+      cloudFiles,
       mayShare: data?.sharing.mayShare === true && data.page.status === 'active',
       mentioned,
       ...suggesting.props,
       trail: data ? [...data.path, { id: data.page.id, title: data.page.title }].map((p) => ({ id: p.id, title: p.title, icon: nodes.find((n) => n.id === p.id)?.icon ?? null })) : [],
     }),
-    [data?.path, data?.page.id, data?.page.title, synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.floatingToc, page?.inlineComments, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards, mentioned, look?.coverY, customEmoji.data, undo, presentAsk, jump, unlockedFor],
+    [data?.path, data?.page.id, data?.page.title, synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.floatingToc, page?.inlineComments, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards, cloudFiles, mentioned, look?.coverY, customEmoji.data, undo, presentAsk, jump, unlockedFor],
   )
   const emojiFiles = (customEmoji.data?.emoji ?? []).map((e) => e.file)
   const editorFiles = useMemo(() => [...(assets ?? []), ...emojiFiles, ...(asked ? [asked.file] : [])], [assetIds, asked, emojiFiles.map((f) => f.id).join()])
@@ -492,6 +503,15 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           void view.refresh()
         },
         () => {},
+      )
+    }
+    else if (message.type === 'cloudFile') {
+      const url = message.url
+      if (askedCloud.current.has(url)) return
+      askedCloud.current.add(url)
+      void remoteFile.run({ url }).then(
+        (card) => setCloudFiles((now) => [...now.filter((c) => c.url !== url), { ...card, url }].slice(-50)),
+        () => askedCloud.current.delete(url),
       )
     }
     else if (message.type === 'tooLarge') setLarge(message.large)
@@ -865,7 +885,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'move') setMoving(null)
     if (choice.startsWith('notify:')) {
       const level = choice.slice(7)
-      void run(() => followPage.run({ page: page.id, on: level !== 'off', ...(level === 'all' || level === 'replies' ? { comments: level } : {}) }))
+      void run(() => followPage.run({ page: page.id, on: level !== 'off', ...(level === 'updates' || level === 'replies' ? { level } : level === 'all' ? { level: 'comments' } : {}) }))
     }
     if (choice === 'fullWidth') void run(() => setOptions.run({ id: page.id, fullWidth: !page.fullWidth }))
     if (choice === 'smallText') void run(() => setOptions.run({ id: page.id, smallText: !page.smallText }))
@@ -877,6 +897,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'lock') void run(() => setOptions.run({ id: page.id, locked: !page.locked }), page.locked ? t.unlocked : t.lockedDone)
     if (choice === 'present') setPresentAsk(Date.now())
     if (choice === 'deleted') navigate(`/deleted/${page.id}`)
+    if (choice === 'spaceSettings') setSpaceSettings(page.id)
+    if (choice === 'turnIntoSpace') confirm({ text: fill(t.turnIntoSpaceConfirm, { title: page.title }), confirm: t.turnIntoSpace, run: () => run(async () => navigate(`/pages/${(await turnIntoSpace.run({ id: page.id })).id}`), t.turnedIntoSpace) })
     if (choice === 'delete') confirm({ text: t.archiveConfirm, confirm: t.archive, danger: true, run: () => run(() => archive.run({ id: page.id })) })
   }
 
@@ -899,6 +921,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const counted = countMarkdown(page.body).words
   const pageFooter = [edited, fill(counted === 1 ? t.pageOneWord : t.pageWords, { n: counted })].filter((line): line is string => Boolean(line))
 
+  const otherTab = page.kind === 'row' && rowTab?.page === page.id && rowTab.tab !== PAGE_TAB ? rowTab.tab : null
+  const notifyItems = NOTIFY_CHOICES.map((level) => ({ id: `notify:${level}`, label: t[NOTIFY_WORDS[level]], checked: data.notify === level }))
+
   const pageMenu: MenuEntry[] = space
     ? [
         { id: 'import', label: t.importFile, icon: 'upload' },
@@ -907,6 +932,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         { id: 'details', label: t.pageDetails, icon: 'list' },
         { id: 'history', label: t.history, icon: 'history' },
         ...(own ? [] : [{ id: 'rename', label: t.rename, icon: 'edit' }]),
+        ...(own ? [] : [{ id: 'spaceSettings', label: t.spaceSettings, icon: 'users' }]),
         { id: 'deleted', label: t.showDeletedPages, icon: 'trash' },
         ...(own || page.defaultSpace ? [] : [{ type: 'separator' as const }, { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const }]),
       ]
@@ -942,7 +968,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         { id: 'link', label: t.copyPageLink, icon: 'link', share: { path: `/pages/${page.id}`, title: page.title } },
         ...(page.kind === 'database' ? [] : [{ id: 'contents', label: t.copyPageContents, icon: 'copy' as const, copy: page.body }]),
         ...suggesting.menu,
-        ...(active ? [{ id: 'notify', label: t.notifyMe, icon: 'bell' as const, items: (['all', 'replies', 'off'] as const).map((level) => ({ id: `notify:${level}`, label: t[`notify${level === 'all' ? 'All' : level === 'replies' ? 'Replies' : 'Off'}`], checked: data.notify === level })) }] : []),
+        ...(active ? [{ id: 'notify', label: t.notifyMe, icon: 'bell' as const, items: notifyItems }] : []),
         { id: 'newTab', label: t.openInNewTab, icon: 'external', openInNewTab: `/pages/${page.id}` },
         { id: 'history', label: t.updatesAndAnalytics, icon: 'history' },
         ...(editing ? [{ id: 'versions', label: t.versionHistory, icon: 'history' as const }] : []),
@@ -950,6 +976,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         ...(editing ? [{ id: 'present', label: t.present, icon: 'presentation' as const, shortcut: 'Mod+Alt+P' }] : []),
         ...(active && (page.kind === 'page' || page.kind === null) && page.body.trim() ? [{ id: 'translate', label: t.translatePage, icon: 'globe' as const }] : []),
         ...(active && mayChange && (page.kind === 'page' || page.kind === null) && page.parent ? [{ id: 'wiki', label: t.turnIntoWiki, icon: 'list' as const, checked: page.wiki }] : []),
+        ...(active && data.sharing.mayShare && page.kind === 'page' && !page.template && data.path.length === 1 ? [{ id: 'turnIntoSpace', label: t.turnIntoSpace, icon: 'folder' as const }] : []),
         { id: 'export', label: t.exportPage, icon: 'download' },
         ...(page.kind === 'page' || page.kind === 'row' || page.kind === null ? [{ id: 'brain', label: t.addToBrain, icon: 'sparkles' }] : []),
         ...(mayChange ? [{ id: 'import', label: t.importFile, icon: 'upload' }] : []),
@@ -1043,6 +1070,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const details = (
     <>
+      {page.kind === 'row' && active ? <RowProperties page={page.id} run={run} part="details" /> : null}
       {page.summary ? (
         <Section title={t.summary}>
           <Text tone="muted">{page.summary}</Text>
@@ -1204,7 +1232,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         </Stack>
       ) : null}
       <Toggle icon="star" label={data.favorite ? t.unfavorite : t.favorite} pressed={data.favorite} onChange={(on) => void run(() => favorite.run({ page: page.id, on }))} />
-      <Toggle icon="bell" label={data.following ? t.unfollow : t.follow} pressed={data.following} onChange={(on) => void run(() => followPage.run({ page: page.id, on }))} />
+      {active ? <Menu icon="bell" tooltip={t.notifyMe} variant={data.following ? 'secondary' : 'ghost'} items={notifyItems} onSelect={more} /> : null}
       <Menu label={t.more} items={pageMenu} onSelect={more} search={t.searchActions} footer={space ? undefined : pageFooter} />
     </>
   )
@@ -1228,12 +1256,12 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       {own ? <Banner tone="info">{t.privateHint}</Banner> : null}
       {active && page.locked && mayChange && !space && !lockable ? <Banner tone="info">{t.locked}</Banner> : null}
       {editing && large ? <Banner tone="danger">{t.tooLarge}</Banner> : null}
-      {page.kind === 'row' && active ? <RowProperties page={page.id} run={run} /> : null}
+      {page.kind === 'row' && active ? <RowProperties page={page.id} run={run} tab={otherTab ?? PAGE_TAB} onTab={(tab) => setRowTab({ page: page.id, tab })} /> : null}
       {data.wiki && active ? <WikiBar wiki={data.wiki} mayChange={mayChange} onOwner={(owner) => void run(() => setOwner.run({ page: page.id, ...(owner ? { owner } : {}) }))} onVerify={(days) => void run(() => (days === null ? unverifyPage.run({ page: page.id }) : verifyPage.run({ page: page.id, ...(days ? { until: new Date(Date.now() + days * DAY_MS).toISOString() } : {}) })))} /> : null}
       {top}
       {page.kind === 'database' && active ? (
         <DatabaseView database={page.id} run={run} viewId={openView} onViewId={(to) => setDbView({ page: page.id, view: to })} onTabs={setTabs} />
-      ) : editing ? (
+      ) : otherTab ? null : editing ? (
         <Canvas<EditorProps, EditorMessage>
           entry="editor"
           autoFocus={justMade}
@@ -1306,6 +1334,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           onThread={setThread}
           onShow={(block) => setFocus({ block, at: Date.now() })}
           pages={linkable}
+          row={page.kind === 'row'}
         />
       </Dialog>
 
@@ -1833,6 +1862,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           </Stack>
         ) : null}
       </Dialog>
+      <SpaceSettings t={t} space={spaceSettings} onClose={() => setSpaceSettings(null)} />
       {dialog}
     </Page>
   )

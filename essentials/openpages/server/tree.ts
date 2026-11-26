@@ -1,5 +1,5 @@
 import { APP_ACTOR_ID, type RecordOf } from '@openbase/app-sdk'
-import type { pages, SPACE_ACCESS } from '../openbase.app'
+import type { pages, SPACE_ACCESS, SPACE_TYPES } from '../openbase.app'
 import {
   blankPage,
   canWrite,
@@ -27,6 +27,7 @@ import {
 import { bodyFits, slugify } from './wiki'
 
 export type SpaceAccess = (typeof SPACE_ACCESS)[number]
+export type SpaceType = (typeof SPACE_TYPES)[number]
 type PageRecord = RecordOf<typeof pages>
 
 const MAX_DEPTH = 20
@@ -34,11 +35,7 @@ const TREE_PAGE = 500
 const TREE_MAX = 2000
 const SHARE_FIELDS = ['viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams'] as const
 
-async function requireAdmin(ctx: Ctx): Promise<void> {
-  if (!(await ctx.access.me()).isAdmin) throw forbidden('Only workspace admins manage spaces')
-}
-
-const memberFlags = (access: SpaceAccess) => ({ membersView: access === 'view', membersComment: access === 'comment', membersContribute: access === 'edit', membersEdit: access === 'full' })
+export const memberFlags = (access: SpaceAccess) => ({ membersView: access === 'view', membersComment: access === 'comment', membersContribute: access === 'edit', membersEdit: access === 'full' })
 
 export type Inherited = {
   from: { id: string; title: string } | null
@@ -113,13 +110,20 @@ export async function fullAccess(ctx: Ctx, r: PageRecord): Promise<boolean> {
   const col = ctx.db.collection('pages')
   if (!(await col.can(r.id)).write) return false
   const me = await ctx.access.me()
-  return (await placesOf(ctx, r)).some(
-    (p) =>
-      (me.userId !== null && ((p.editors ?? []).includes(me.userId) || (p.privateOf ?? []).includes(me.userId))) ||
-      (p.editorTeams ?? []).some((t) => me.teams.includes(t)) ||
-      p.membersEdit === true ||
-      (me.isAdmin && p.adminManaged === true),
+  const places = await placesOf(ctx, r)
+  if (
+    places.some(
+      (p) =>
+        (me.userId !== null && ((p.editors ?? []).includes(me.userId) || (p.privateOf ?? []).includes(me.userId))) ||
+        (p.editorTeams ?? []).some((t) => me.teams.includes(t)) ||
+        p.membersEdit === true ||
+        (me.isAdmin && p.adminManaged === true),
+    )
   )
+    return true
+  const space = places.find((p) => p.kind === 'space')
+  if (!space || me.userId === null) return false
+  return (await ctx.db.collection('spaceMembers').list({ where: { space: space.id, person: me.userId }, limit: 1 })).length > 0
 }
 
 export async function requireShare(ctx: Ctx, page: PageState): Promise<void> {
@@ -168,11 +172,17 @@ export async function setInherit(ctx: Ctx, page: PageState, inherit: boolean): P
     await col.update(page.id, { restricted: false })
     return sharing(ctx, page.id)
   }
+  const reach = await reachOf(ctx, r)
+  if (!reach) throw refused('takes_nothing', 'This page takes access from no place above it')
+  await col.update(page.id, { restricted: true, ...reach })
+  return sharing(ctx, page.id)
+}
+
+export async function reachOf(ctx: Ctx, r: PageRecord) {
   const from = await inheritedOf(ctx, r)
-  if (!from) throw refused('takes_nothing', 'This page takes access from no place above it')
+  if (!from) return null
   const own = sharingOf(r, ctx.user.id)
-  await col.update(page.id, {
-    restricted: true,
+  return {
     viewers: union(own.viewers, from.viewers),
     viewerTeams: union(own.viewerTeams, from.viewerTeams),
     commenters: union(own.commenters, from.commenters),
@@ -183,8 +193,7 @@ export async function setInherit(ctx: Ctx, page: PageState, inherit: boolean): P
     editorTeams: union(own.editorTeams, from.editorTeams),
     ...memberFlags(higher(own.everyone, from.everyone)),
     adminManaged: own.adminManaged || from.admins,
-  })
-  return sharing(ctx, page.id)
+  }
 }
 
 export async function writableParent(ctx: Ctx, id: string, levels = 0): Promise<PageState> {
@@ -197,7 +206,8 @@ export async function writableParent(ctx: Ctx, id: string, levels = 0): Promise<
   return parent
 }
 
-type Placement = { parent: string; kind: 'page' } | { parent: string; kind: 'row'; position: number } | { parent: string; kind: 'database'; schema: { properties: [] } } | { kind: 'space'; adminManaged: true; membersView: boolean; membersComment: boolean; membersContribute: boolean; membersEdit: boolean }
+type SpacePlacement = { kind: 'space'; adminManaged: true; membersView: boolean; membersComment: boolean; membersContribute: boolean; membersEdit: boolean; spaceType?: SpaceType; icon?: string | null } & ShareInput
+type Placement = { parent: string; kind: 'page' } | { parent: string; kind: 'row'; position: number } | { parent: string; kind: 'database'; schema: { properties: [] } } | SpacePlacement
 
 export async function insertNew(ctx: Ctx, title: string, placement: Placement): Promise<PageState> {
   for (const slug of slugsFor(slugify(title) || crypto.randomUUID().slice(0, 8))) {
@@ -235,18 +245,6 @@ export async function importFile(ctx: Ctx, input: { parent: string; file: string
     if (left?.status === 'active') await archivePage(ctx, left).catch(() => null)
     throw err
   }
-}
-
-export async function newSpace(ctx: Ctx, input: { title: string; access: SpaceAccess }): Promise<PageState> {
-  await requireAdmin(ctx)
-  return insertNew(ctx, input.title, { kind: 'space', adminManaged: true, ...memberFlags(input.access) })
-}
-
-export async function setSpaceAccess(ctx: Ctx, page: PageState, access: SpaceAccess): Promise<Sharing> {
-  await requireAdmin(ctx)
-  if (page.kind !== 'space' || page.privateOf.length > 0) throw refused('not_a_shared_space', 'Only shared spaces have a default for everyone')
-  await ctx.db.collection('pages').update(page.id, memberFlags(access))
-  return sharing(ctx, page.id)
 }
 
 const STEP = 1024
@@ -396,7 +394,7 @@ export async function sharePage(ctx: Ctx, page: PageState, input: ShareInput, ev
   return sharing(ctx, page.id)
 }
 
-export type TreeNode = { id: string; slug: string; title: string; parent: string | null; kind: 'page' | 'space' | 'database'; private: boolean; icon: string | null }
+export type TreeNode = { id: string; slug: string; title: string; parent: string | null; kind: 'page' | 'space' | 'database'; private: boolean; icon: string | null; changed: string; edited: string }
 
 export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; truncated: boolean; company: string | null; own: string | null; admin: boolean }> {
   const col = ctx.db.collection('pages')
@@ -410,7 +408,7 @@ export async function tree(ctx: Ctx): Promise<{ nodes: TreeNode[]; truncated: bo
   const own = rows.find((r) => r.kind === 'space' && (r.privateOf ?? []).includes(ctx.user.id))?.id ?? null
   const shown = await withoutDeletedPlaces(ctx, rows)
   return {
-    nodes: shown.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind === 'row' ? 'page' : (r.kind ?? 'page'), private: (r.privateOf ?? []).length > 0, icon: r.icon ?? null })),
+    nodes: shown.map((r) => ({ id: r.id, slug: r.slug, title: r.title, parent: r.kind ? (r.parent ?? null) : company, kind: r.kind === 'row' ? 'page' : (r.kind ?? 'page'), private: (r.privateOf ?? []).length > 0, icon: r.icon ?? null, changed: r.updatedAt, edited: r.updatedAt })),
     truncated: rows.length >= TREE_MAX,
     company,
     own,

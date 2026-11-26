@@ -127,7 +127,9 @@ export async function canWrite(ctx: Ctx, id: string): Promise<boolean> {
 
 export async function requireSpaceAdmin(ctx: Ctx, page: PageState): Promise<void> {
   if (page.kind !== 'space' || page.privateOf.length > 0) return
-  if (!(await ctx.access.me()).isAdmin) throw forbidden('Only workspace admins manage shared spaces')
+  if ((await ctx.access.me()).isAdmin) return
+  const [owner] = await ctx.db.collection('spaceMembers').list({ where: { space: page.id, person: ctx.user.id, role: 'owner' }, limit: 1 })
+  if (!owner) throw forbidden('Only workspace admins and owners of the space manage it')
 }
 
 export async function requireChange(ctx: Ctx, page: PageState): Promise<void> {

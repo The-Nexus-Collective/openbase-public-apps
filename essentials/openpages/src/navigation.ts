@@ -1,17 +1,19 @@
 import { useAction, useMe, useReadAction } from '@openbase/app-sdk/react'
-import { notify, useNavigate, type AppNavigation, type MenuEntry, type NavigationEvent, type NavItem, type NavSection } from '@openbase/app-sdk/ui'
+import { arrangeNavigation, notify, useNavigate, useNavigationLayout, type AppNavigation, type MenuEntry, type NavigationEvent, type NavigationLayout, type NavItem, type NavSection } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
-import type { PagesResult, TreeResult } from '../server/index'
+import type { PagesResult, SidebarViewsResult, TreeResult } from '../server/index'
 import { fill, useStrings, type Strings } from './i18n'
 import { errorText } from './shared'
 
 type Node = TreeResult['nodes'][number]
+type SidebarView = SidebarViewsResult['views'][number]
 type Run = (input: Record<string, unknown>) => Promise<unknown>
 type Request = 'move' | 'rename'
 
 const SHOWN = 450
 const CHILDREN = 200
 const PATH = /^\/pages\/([^/]+)$/
+const VIEW = 'view:'
 
 const nav: {
   t: Strings | null
@@ -20,9 +22,20 @@ const nav: {
   own: string | null
   favorites: Set<string>
   web: Set<string>
-  calls: Record<'createPage' | 'openPage' | 'movePage' | 'favorite' | 'archivePage' | 'duplicatePage' | 'createDatabase', Run> | null
+  calls: Record<'createPage' | 'openPage' | 'movePage' | 'favorite' | 'archivePage' | 'duplicatePage' | 'createDatabase' | 'turnIntoSpace', Run> | null
   request: { id: string; kind: Request; listener: ((id: string) => void) | null }
-} = { t: null, navigate: null, nodes: new Map(), own: null, favorites: new Set(), web: new Set(), calls: null, request: { id: '', kind: 'move', listener: null } }
+  layout: NavigationLayout | null
+  views: Map<string, SidebarView>
+} = { t: null, navigate: null, nodes: new Map(), own: null, favorites: new Set(), web: new Set(), calls: null, request: { id: '', kind: 'move', listener: null }, layout: null, views: new Map() }
+
+export function viewInSidebar(layout: NavigationLayout, view: string): boolean {
+  return layout.added.some((a) => a.id === VIEW + view)
+}
+
+export function toggleViewInSidebar(layout: NavigationLayout, view: string, title: string): Promise<boolean> {
+  const id = VIEW + view
+  return arrangeNavigation({ added: viewInSidebar(layout, view) ? layout.added.filter((a) => a.id !== id) : [...layout.added, { id, title: title.slice(0, 80) }] })
+}
 
 export function onPageRequest(page: string, open: (kind: Request) => void): () => void {
   const listener = (id: string) => {
@@ -60,6 +73,7 @@ function menuFor(n: Node, t: Strings): MenuEntry[] {
           { id: 'move', label: t.moveTo, icon: 'arrow-right' },
           { id: 'link', label: t.copyPageLink, icon: 'link', share: { path: `/pages/${n.id}`, title: n.title } },
           { id: 'newTab', label: t.openInNewTab, icon: 'external', openInNewTab: `/pages/${n.id}` },
+          ...(n.kind === 'page' && n.parent && nav.nodes.get(n.parent)?.kind === 'space' ? [{ id: 'turnIntoSpace', label: t.turnIntoSpace, icon: 'folder' }] : []),
           { type: 'separator' as const },
           { id: 'delete', label: t.archive, icon: 'trash', tone: 'danger' as const },
         ]
@@ -71,8 +85,11 @@ export function useNavigation(): AppNavigation | null {
   const t = useStrings()
   const me = useMe(app).user
   const member = me !== null && me.role !== 'visitor'
+  const layout = useNavigationLayout()
+  const viewIds = layout.added.filter((a) => a.id.startsWith(VIEW)).map((a) => a.id.slice(VIEW.length))
   const tree = useReadAction<TreeResult>(app, 'tree', member ? {} : null, { collections: ['pages'] }).data
   const favorites = useReadAction<PagesResult>(app, 'favorites', member ? {} : null, { collections: ['favorites', 'pages'] }).data?.pages ?? []
+  const views = useReadAction<SidebarViewsResult>(app, 'sidebarViews', member && viewIds.length ? { views: viewIds } : null, { collections: ['pages', 'cells', 'views'] }).data?.views ?? []
   const createPage = useAction(app, 'createPage')
   const openPage = useAction(app, 'openPage')
   const movePage = useAction(app, 'movePage')
@@ -80,9 +97,12 @@ export function useNavigation(): AppNavigation | null {
   const archivePage = useAction(app, 'archivePage')
   const duplicatePage = useAction(app, 'duplicatePage')
   const createDatabase = useAction(app, 'createDatabase')
+  const turnIntoSpace = useAction(app, 'turnIntoSpace')
   nav.t = t
+  nav.layout = layout
+  nav.views = new Map(views.map((v) => [VIEW + v.id, v]))
   nav.navigate = useNavigate()
-  nav.calls = { createPage: createPage.run, openPage: openPage.run, movePage: movePage.run, favorite: favorite.run, archivePage: archivePage.run, duplicatePage: duplicatePage.run, createDatabase: createDatabase.run }
+  nav.calls = { createPage: createPage.run, openPage: openPage.run, movePage: movePage.run, favorite: favorite.run, archivePage: archivePage.run, duplicatePage: duplicatePage.run, createDatabase: createDatabase.run, turnIntoSpace: turnIntoSpace.run }
   if (!member || !tree) return null
 
   nav.nodes = new Map(tree.nodes.map((n) => [n.id, n]))
@@ -106,6 +126,7 @@ export function useNavigation(): AppNavigation | null {
       menu: menuFor(n, t),
       ...(n.kind === 'database' ? {} : { add: { title: t.addInside } }),
       ...(children.length ? { children, expanded: open } : {}),
+      changed: n.changed,
     }
   }
   const items = (list: Node[], open = false) => list.map((n) => item(n, open)).filter((i): i is NavItem => i !== null)
@@ -115,13 +136,21 @@ export function useNavigation(): AppNavigation | null {
   const shared = top.filter((n) => n.kind !== 'space')
   const sections: NavSection[] = [
     ...(favorites.length
-      ? [{ id: 'favorites', title: t.favorites, collapsible: true, items: favorites.map((p) => (p.template ? { title: fill(t.newFromShortcut, { title: label(p) }), path: `/new-row/${p.template}/${p.id}/${added}`, icon: 'add' } : { title: label(p), path: `/pages/${p.id}`, icon: p.icon ? undefined : 'star' })) }]
+      ? [{ id: 'favorites', title: t.favorites, collapsible: true, arrange: true, items: favorites.map((p) => (p.template ? { title: fill(t.newFromShortcut, { title: label(p) }), path: `/new-row/${p.template}/${p.id}/${added}`, icon: 'add' } : { title: label(p), path: `/pages/${p.id}`, icon: p.icon ? undefined : 'star' })) }]
       : []),
-    { id: 'spaces', title: t.spaces, collapsible: true, movable: true, items: items(spaces, true) },
-    ...(tree.own ? [{ id: 'private', title: t.privateSpace, collapsible: true, movable: true, items: items(own), add: { title: t.newPage, path: `/new/${tree.own}/${added}` } }] : []),
-    ...(shared.length ? [{ id: 'shared', title: t.sharedWithMe, collapsible: true, items: items(shared) }] : []),
+    { id: 'spaces', title: t.spaces, collapsible: true, movable: true, arrange: true, items: items(spaces, true) },
+    ...(tree.own ? [{ id: 'private', title: t.privateSpace, collapsible: true, movable: true, arrange: true, items: items(own), add: { title: t.newPage, path: `/new/${tree.own}/${added}` } }] : []),
+    ...(shared.length ? [{ id: 'shared', title: t.sharedWithMe, collapsible: true, arrange: true, items: items(shared) }] : []),
+    ...views.map((v) => ({
+      id: VIEW + v.id,
+      title: `${v.database.title} · ${v.name}`,
+      collapsible: true,
+      arrange: true,
+      menu: [{ id: 'open', label: t.openView, icon: 'external' }],
+      items: v.rows.map((r) => ({ title: label(r), path: `/pages/${r.id}`, icon: r.icon ? undefined : 'document' })),
+    })),
   ]
-  return { sections, items: [{ title: t.updates, path: '/updates', icon: 'bell' }, ...(tree.admin ? [{ title: t.publicPages, path: '/published', icon: 'globe' }] : []), { title: t.deletedPages, path: '/deleted', icon: 'trash' }], page: '/' }
+  return { sections, items: [{ title: t.updates, path: '/updates', icon: 'bell' }, ...(tree.admin ? [{ title: t.publicPages, path: '/published', icon: 'globe' }] : []), { title: t.deletedPages, path: '/deleted', icon: 'trash', dropTarget: true }], page: '/' }
 }
 
 async function attempt(call: () => Promise<unknown>, done?: string): Promise<void> {
@@ -178,6 +207,14 @@ export function onNavigation(e: NavigationEvent): void {
     const id = pageOf(e.path)
     if (id) void addInside(id)
   } else if (e.type === 'move') moved(e)
+  else if (e.type === 'drop' && e.target === '/deleted') {
+    const id = pageOf(e.path)
+    if (id && nav.nodes.get(id)?.kind !== 'space') void attempt(() => calls.archivePage({ id }), t.deleted)
+  }
+  else if (e.type === 'section-menu' && e.entry === 'open') {
+    const view = nav.views.get(e.section)
+    if (view) nav.navigate?.(`/pages/${view.database.id}/${view.id}`)
+  }
   else if (e.type === 'menu') {
     const id = pageOf(e.path)
     const n = id ? nav.nodes.get(id) : undefined
@@ -191,5 +228,14 @@ export function onNavigation(e: NavigationEvent): void {
     if (e.entry === 'delete') void attempt(() => calls.archivePage({ id }), t.deleted)
     if (e.entry === 'duplicate' && n) void attempt(() => calls.duplicatePage({ id, title: fill(t.copyOf, { title: n.title }).slice(0, 300) }), t.duplicated)
     if (e.entry === 'move' || e.entry === 'rename') ask(id, e.entry)
+    if (e.entry === 'turnIntoSpace' && n)
+      void notify({ message: fill(t.turnIntoSpaceConfirm, { title: n.title }), action: t.turnIntoSpace }).then((answer) =>
+        answer === 'action'
+          ? attempt(async () => {
+              const made = (await calls.turnIntoSpace({ id })) as { id: string }
+              nav.navigate?.(`/pages/${made.id}`)
+            }, t.turnedIntoSpace)
+          : undefined,
+      )
   }
 }

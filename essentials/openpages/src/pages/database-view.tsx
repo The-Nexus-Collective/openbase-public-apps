@@ -14,6 +14,7 @@ import {
   Form,
   Grid,
   Image,
+  Link,
   List,
   ListItem,
   Menu,
@@ -32,6 +33,7 @@ import {
   Timeline,
   UploadButton,
   useNavigate,
+  useNavigationLayout,
   type BoardColumn,
   type DropDetail,
   type MenuEntry,
@@ -45,11 +47,13 @@ import {
   type ViewGroupChange,
 } from '@openbase/app-sdk/ui'
 import type { FileRef } from '@openbase/app-sdk'
-import app, { CONVERTIBLE_TYPES, STATUS_GROUPS, TEXTLIKE_TYPES, type Calculation, type DatabaseProperty, type PropertyType, type SelectChoice, type StatusGroup, type ViewFilter, type ViewLayout } from '../../openbase.app'
+import app, { CONVERTIBLE_TYPES, STATUS_GROUPS, TEXTLIKE_TYPES, type Calculation, type CellLink, type DatabaseProperty, type PropertyType, type SelectChoice, type StatusGroup, type ViewFilter, type ViewLayout } from '../../openbase.app'
 import type { AutomationsResult, QueryViewResult, RowResult, TreeResult } from '../../server/index'
 import { fill, useStrings, type Strings } from '../i18n'
 import { errorText } from '../shared'
-import { AutomationsPanel } from './automations'
+import { CLOUD_LABELS, cloudIcon, type CloudConnector } from '../../shared/cloud-files'
+import { toggleViewInSidebar, viewInSidebar } from '../navigation'
+import { AutomationsPanel, mailFailureText } from './automations'
 import { ChartLayout, FeedLayout, FormEditor, FormFill } from './database-layouts'
 import { calculationOf, displayChoice, displayMenu, formatCalc, groupChange, groupLabel as labelOfGroup, GroupSections, tintOf, viewGroups, type DisplayPatch } from './view-display'
 import { AdvancedFilter, FilterChip, rulesCount, SortsDialog, sortsLabel, titleProperty, type Rules } from './database-filters'
@@ -83,7 +87,7 @@ const verifiedText = (t: Strings, v: unknown): string | null => {
   return found ? (found.expired ? t.verificationExpired : t.verified) : null
 }
 const VERIFY_FOR: { id: string; days: number | null }[] = [{ id: 'verify:7', days: 7 }, { id: 'verify:30', days: 30 }, { id: 'verify:90', days: 90 }, { id: 'verify:365', days: 365 }, { id: 'verify:0', days: null }]
-type Pressed = { url: string | null; page: string | null }
+type Pressed = { url: string | null; page: string | null; mailFailed?: string | null }
 type ButtonDraft = { set: { property: string; value: string }[]; open: 'none' | 'url' | 'page'; url: string; page: string; automation: string; extra: ExtrasDraft }
 const settable = (p: DatabaseProperty) => !computed(p) && !['relation', 'files', 'uniqueId', 'button', 'verification'].includes(p.type)
 
@@ -123,8 +127,9 @@ function buttonDraft(p: DatabaseProperty | undefined): ButtonDraft {
     extra: extrasDraft(spec),
   }
 }
-type CellFile = { id: string; file: FileRef }
-const filesOf = (v: unknown): CellFile[] => (Array.isArray(v) ? v.filter((f): f is CellFile => !!f && typeof f === 'object' && 'file' in f) : [])
+type CellFile = { id: string; file: FileRef | null; link?: CellLink | null }
+const filesOf = (v: unknown): CellFile[] => (Array.isArray(v) ? v.filter((f): f is CellFile => !!f && typeof f === 'object' && 'id' in f && ('file' in f || 'link' in f)) : [])
+const fileName = (f: CellFile) => f.file?.name ?? f.link?.name ?? ''
 const idText = (p: DatabaseProperty, v: unknown): string | null => (typeof v === 'number' ? (p.prefix ? `${p.prefix}-${v}` : String(v)) : null)
 const isImage = (f: FileRef) => f.contentType.startsWith('image/')
 const AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
@@ -186,7 +191,7 @@ function shownText(p: DatabaseProperty, v: unknown, t: Strings, linked: Linked =
   if (stamped(p)) return stampText(v)
   if (p.type === 'createdBy' || p.type === 'editedBy') return typeof v === 'string' ? [v] : []
   if (p.type === 'uniqueId') return idText(p, v)
-  if (p.type === 'files') return filesOf(v).map((f) => f.file.name)
+  if (p.type === 'files') return filesOf(v).map(fileName)
   if (p.type === 'verification') return verifiedText(t, v)
   if (p.type === 'button') return null
   if (computed(p)) return computedText(v)
@@ -229,7 +234,7 @@ function cellOf(p: DatabaseProperty, v: unknown, editable: boolean, t: Strings, 
   if (p.type === 'createdBy' || p.type === 'editedBy') return typeof v === 'string' ? [v] : []
   if (computed(p)) return computedText(v)
   if (p.type === 'uniqueId') return idText(p, v)
-  if (p.type === 'files') return filesOf(v).map((f) => f.file.name)
+  if (p.type === 'files') return filesOf(v).map(fileName)
   if (p.type === 'verification') return verifiedText(t, v)
   if (p.type === 'button') return `▶ ${p.name}`
   if (p.type === 'relation') return linkedTitles(v, linked)
@@ -270,7 +275,16 @@ function withOption(p: DatabaseProperty, now: unknown, id: string): string | str
 function RowFiles({ row, p, files, writable, run, done }: { row: string; p: DatabaseProperty; files: CellFile[]; writable: boolean; run: Run; done: () => Promise<unknown> }) {
   const t = useStrings()
   const attach = useAction(app, 'attachCellFile')
+  const attachLink = useAction(app, 'attachCellLink')
   const remove = useAction(app, 'removeCellFile')
+  const [link, setLink] = useState<string | null>(null)
+  const addLink = () =>
+    void run(async () => {
+      if (!link?.trim()) return
+      await attachLink.run({ row, property: p.id, url: link.trim() })
+      setLink(null)
+      await done()
+    })
   const upload = (made: FileRef[]) =>
     void run(async () => {
       for (const file of made.slice(0, FILES_MAX - files.length)) await attach.run({ row, property: p.id, file })
@@ -286,9 +300,19 @@ function RowFiles({ row, p, files, writable, run, done }: { row: string; p: Data
           {files.map((f) => (
             <Card key={f.id} padding="sm">
               <Stack gap="xs">
-                {isImage(f.file) ? <Image file={f.file} alt={f.file.name} fit="cover" aspect="video" rounded /> : null}
-                <FileLink file={f.file} />
-                {writable ? <Button variant="ghost" size="sm" icon="trash" label={fill(t.removeFile, { name: f.file.name })} onPress={() => void run(() => remove.run({ id: f.id }).then(done))} /> : null}
+                {f.file && isImage(f.file) ? <Image file={f.file} alt={f.file.name} fit="cover" aspect="video" rounded /> : null}
+                {f.file ? <FileLink file={f.file} /> : null}
+                {f.link ? (
+                  <Link href={f.link.url}>
+                    {`${cloudIcon(f.link)} ${f.link.name}`}
+                  </Link>
+                ) : null}
+                {f.link?.connector && f.link.connector in CLOUD_LABELS ? (
+                  <Text tone="muted" size="sm">
+                    {CLOUD_LABELS[f.link.connector as CloudConnector]}
+                  </Text>
+                ) : null}
+                {writable ? <Button variant="ghost" size="sm" icon="trash" label={fill(t.removeFile, { name: fileName(f) })} onPress={() => void run(() => remove.run({ id: f.id }).then(done))} /> : null}
               </Stack>
             </Card>
           ))}
@@ -298,7 +322,23 @@ function RowFiles({ row, p, files, writable, run, done }: { row: string; p: Data
           {t.noFiles}
         </Text>
       )}
-      {writable && files.length < FILES_MAX ? <UploadButton collection="cellFiles" field="file" multiple icon="add" label={t.addFiles} onUpload={upload} /> : null}
+      {writable && files.length < FILES_MAX ? (
+        <Stack direction="horizontal" gap="xs" align="end">
+          <UploadButton collection="cellFiles" field="file" multiple icon="add" label={t.addFiles} onUpload={upload} />
+          {link === null ? (
+            <Button variant="ghost" icon="link" onPress={() => setLink('')}>
+              {t.addCloudLink}
+            </Button>
+          ) : (
+            <>
+              <TextField label={t.cloudLinkLabel} type="url" value={link} autoFocus onChange={setLink} />
+              <Button variant="secondary" loading={attachLink.loading} onPress={addLink}>
+                {t.cloudLinkAdd}
+              </Button>
+            </>
+          )}
+        </Stack>
+      ) : null}
     </Stack>
   )
 }
@@ -352,6 +392,7 @@ function ButtonFields({ database, value, onChange, properties, pages, databases 
 }
 
 function usePress(run: Run, done: () => Promise<unknown>, opened: (url: string) => void) {
+  const t = useStrings()
   const press = useAction<Pressed>(app, 'pressButton')
   const navigate = useNavigate()
   return (row: string, p: DatabaseProperty, followUrl = true, extra: PressExtra = {}) =>
@@ -360,6 +401,7 @@ function usePress(run: Run, done: () => Promise<unknown>, opened: (url: string) 
       await done()
       if (pressed.page) navigate(`/pages/${pressed.page}`)
       else if (pressed.url && followUrl) opened(pressed.url)
+      if (pressed.mailFailed) throw new Error(mailFailureText(t, pressed.mailFailed) ?? t.mailFailed)
     })
 }
 
@@ -427,7 +469,24 @@ function RowVerification({ row, p, value, writable, run, done }: { row: string; 
   )
 }
 
-export function RowProperties({ page, run }: { page: string; run: Run }) {
+export const PAGE_TAB = 'page'
+
+function LinkedRowsTab({ p, ids }: { p: DatabaseProperty; ids: string[] }) {
+  const t = useStrings()
+  const navigate = useNavigate()
+  const found = useReadAction<Choices>(app, 'relationChoices', p.relation && ids.length ? { database: p.relation, browse: false, ids } : null, { collections: WATCHED })
+  const rows = found.data?.rows ?? []
+  if (!ids.length) return <EmptyState icon="document" title={t.noLinkedRows} />
+  return (
+    <List>
+      {rows.map((r) => (
+        <ListItem key={r.id} icon="document" title={r.icon ? `${r.icon} ${r.title || t.untitled}` : r.title || t.untitled} onPress={() => navigate(`/pages/${r.id}`)} />
+      ))}
+    </List>
+  )
+}
+
+export function RowProperties({ page, run, part, tab, onTab }: { page: string; run: Run; part?: 'details'; tab?: string; onTab?: (tab: string) => void }) {
   const t = useStrings()
   const row = useReadAction<RowResult>(app, 'row', page ? { page } : null, { collections: WATCHED })
   const setCell = useAction(app, 'setCell')
@@ -437,6 +496,12 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
   const fillWithAi = useAction(app, 'fillWithAi')
   const [panelOpen, setPanelOpen] = useState<boolean | null>(null)
   const [showEmpty, setShowEmpty] = useState(false)
+  const [closed, setClosed] = useState<string[]>([])
+  const layoutNow = row.data?.row?.layout ?? null
+  useEffect(() => {
+    if (!tab || tab === PAGE_TAB || !row.data) return
+    if (layoutNow?.structure !== 'tabbed' || !(layoutNow.tabs ?? []).includes(tab)) onTab?.(PAGE_TAB)
+  }, [row.data, tab])
   const data = row.data?.row
   if (!data || !data.properties.length) return null
   const set = (property: string, value: unknown, end?: string | null) => void run(() => setCell.run({ row: page, property, value, ...(end ? { end } : {}) }).then(() => row.refresh()))
@@ -451,7 +516,7 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
     const icon = iconOf(p, data.layout)
     if (p.type === 'createdBy' || p.type === 'editedBy') return <Property key={p.id} label={p.name} icon={icon} type="people" readOnly value={typeof v === 'string' ? [v] : []} />
     if (p.type === 'uniqueId') return <Property key={p.id} label={p.name} icon={icon} readOnly value={idText(p, v) ?? undefined} />
-    if (p.type === 'files') return <Property key={p.id} label={p.name} icon={icon} type="tag" readOnly value={filesOf(v).map((f) => f.file.name)} />
+    if (p.type === 'files') return <Property key={p.id} label={p.name} icon={icon} type="tag" readOnly value={filesOf(v).map(fileName)} />
     if (p.type === 'button' || p.type === 'verification') return null
     if (stamped(p)) return <Property key={p.id} label={p.name} icon={icon} readOnly value={stampText(v) ?? undefined} />
     if (computed(p)) return <Property key={p.id} label={p.name} icon={icon} readOnly value={computedText(v) ?? undefined} />
@@ -484,6 +549,25 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
     return <Property key={p.id} label={p.name} icon={icon} value={(v as string | null) ?? undefined} onChange={(x) => set(p.id, x || null)} />
   }
   const placed = arranged(data.properties, data.layout, data.values as Values)
+  if (part === 'details') return placed.details.length ? <Properties>{placed.details.map(field)}</Properties> : null
+  const tabbed = data.layout?.structure === 'tabbed' ? (data.layout.tabs ?? []).map((id) => data.properties.find((p) => p.id === id && p.type === 'relation')).filter((p): p is DatabaseProperty => !!p) : []
+  const openTab = tabbed.find((p) => p.id === tab)
+  const idsOf = (p: DatabaseProperty) => ((data.values as Values)[p.id] as string[] | null) ?? []
+  const tabs = tabbed.length ? (
+    <Stack gap="sm">
+      <Tabs label={t.pageStructure} value={openTab ? openTab.id : PAGE_TAB} tabs={[{ value: PAGE_TAB, label: t.pageTab, icon: 'document' }, ...tabbed.map((p) => ({ value: p.id, label: p.name, icon: 'external', count: idsOf(p).length }))]} onChange={(to) => onTab?.(to)} />
+      {openTab ? <LinkedRowsTab p={openTab} ids={idsOf(openTab)} /> : null}
+    </Stack>
+  ) : null
+  const blankInSections = placed.sections.reduce((n, sec) => n + sec.blank.length, 0)
+  const sections = placed.sections.map((sec) => {
+    const inside = [...sec.shown, ...(showEmpty ? sec.blank : [])]
+    return inside.length ? (
+      <Disclosure key={sec.id} title={sec.name} count={sec.shown.length + sec.blank.length} open={!closed.includes(sec.id)} onToggle={(open) => setClosed((now) => (open ? now.filter((x) => x !== sec.id) : [...now, sec.id]))}>
+        <Properties>{inside.map(field)}</Properties>
+      </Disclosure>
+    ) : null
+  })
   const linking = (
     <>
       {data.subItems ? <Property label={t.subItems} type="tag" readOnly value={data.subItems.rows.map((r) => (r.icon ? `${r.icon} ${r.title}` : r.title || t.untitled))} /> : null}
@@ -500,15 +584,17 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
             {panel.map(field)}
             {linking}
           </Properties>
-          {placed.empty.length ? (
+          {placed.empty.length + blankInSections ? (
             <Stack direction="horizontal">
               <Button variant="ghost" size="sm" icon={showEmpty ? 'eye-off' : 'eye'} onPress={() => setShowEmpty(!showEmpty)}>
-                {showEmpty ? t.hideEmptyProperties : fill(t.emptyProperties, { n: placed.empty.length })}
+                {showEmpty ? t.hideEmptyProperties : fill(t.emptyProperties, { n: placed.empty.length + blankInSections })}
               </Button>
             </Stack>
           ) : null}
         </Stack>
       </Disclosure>
+      {sections}
+      {tabs}
     </Stack>
   ) : (
     <Properties>
@@ -516,7 +602,7 @@ export function RowProperties({ page, run }: { page: string; run: Run }) {
       {linking}
     </Properties>
   )
-  const shownHere = new Set([...placed.top, ...panel].map((p) => p.id))
+  const shownHere = new Set([...placed.top, ...panel, ...placed.details, ...placed.sections.flatMap((sec) => [...sec.shown, ...(showEmpty ? sec.blank : [])])].map((p) => p.id))
   const files = data.properties.filter((p) => p.type === 'files' && shownHere.has(p.id))
   const buttons = data.properties.filter((p) => p.type === 'button' && shownHere.has(p.id))
   const verification = data.properties.find((p) => p.type === 'verification' && shownHere.has(p.id))
@@ -690,6 +776,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
   const duplicateProperty = useAction<{ property: DatabaseProperty; copying: boolean }>(app, 'duplicateProperty')
   const [describing, setDescribing] = useState<string | null>(null)
   const [peekMode, setPeekMode] = useState<'side' | 'center' | null>(null)
+  const sidebarLayout = useNavigationLayout()
 
   const data = query.data
   const tabsKey = data ? `${data.view.id}|${data.view.display?.showTitle !== false}|${data.views.map((v) => `${v.id}:${v.name}:${v.type}`).join(',')}` : ''
@@ -850,7 +937,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
   const idProp = shown.find((p) => p.type === 'uniqueId')
   const idOf = (r: (typeof rows)[number]) => (idProp ? (idText(idProp, (r.values as Values)[idProp.id]) ?? undefined) : undefined)
   const labelOf = (r: (typeof rows)[number]) => [idOf(r), r.icon, r.title].filter(Boolean).join(' ')
-  const pictureOf = (r: (typeof rows)[number]) => shown.filter((p) => p.type === 'files').flatMap((p) => filesOf((r.values as Values)[p.id])).find((f) => isImage(f.file))?.file ?? null
+  const pictureOf = (r: (typeof rows)[number]) => shown.filter((p) => p.type === 'files').flatMap((p) => filesOf((r.values as Values)[p.id])).find((f) => !!f.file && isImage(f.file))?.file ?? null
   const layout = moved?.view === view.id ? moved.layout : view.layout
   const sortEntries: MenuEntry[] = [
     { id: 'asc', label: t.sortAscending, icon: 'arrow-up' },
@@ -961,6 +1048,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
   }
   const sort = view.sorts[0] ? { key: view.sorts[0].property, direction: view.sorts[0].direction } : undefined
 
+  const sidebarEntry: MenuEntry[] = view.id && !holder ? [viewInSidebar(sidebarLayout, view.id) ? { id: 'sidebar', label: t.removeViewFromSidebar, icon: 'pin' } : { id: 'sidebar', label: t.addViewToSidebar, icon: 'pin' }] : []
   const viewMenu: MenuEntry[] = [
     { id: 'new-table', label: t.newTableView, icon: 'grid' },
     { id: 'new-board', label: t.newBoardView, icon: 'layout' },
@@ -981,6 +1069,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
           { id: 'describe-view', label: view.description ? t.editViewDescription : t.addViewDescription, icon: 'edit' },
           { id: 'copy-view-link', label: t.copyViewLink, icon: 'link', share: { path: `/pages/${database}/${view.id}`, title: view.name } },
           { id: 'duplicate-view', label: t.duplicateView, icon: 'copy' },
+          ...sidebarEntry,
         ]
       : []),
     ...(data.views.length > 1 && view.id ? [{ id: 'delete-view', label: t.deleteView, icon: 'trash', tone: 'danger' as const }] : []),
@@ -1026,8 +1115,9 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
     if (id === 'duplicate-view') void run(async () => setViewId((await duplicateView.run({ view: view.id, name: fill(t.copyOf, { title: view.name }).slice(0, 100) })).id))
     if (id === 'colors') setColoring(true)
     if (id === 'describe-view') setDescribing(view.description ?? '')
+    if (id === 'sidebar') void toggleViewInSidebar(sidebarLayout, view.id, `${data.database.title} · ${view.name}`)
   }
-  const readerViewMenu: MenuEntry[] = view.id ? [{ id: 'copy-view-link', label: t.copyViewLink, icon: 'link', share: { path: `/pages/${database}/${view.id}`, title: view.name } }] : []
+  const readerViewMenu: MenuEntry[] = view.id ? [{ id: 'copy-view-link', label: t.copyViewLink, icon: 'link', share: { path: `/pages/${database}/${view.id}`, title: view.name } }, ...sidebarEntry] : []
 
   const groupProp = view.groupBy ? properties.find((p) => p.id === view.groupBy) : null
   const subProp = view.subGroupBy ? properties.find((p) => p.id === view.subGroupBy) : null
@@ -1189,7 +1279,17 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
         ? [
             <TableCell key={`${r.id}:${p.id}`} row={r.id} column={p.id}>
               <Stack direction="horizontal" gap="xs" wrap>
-                {files.slice(0, 4).map((f) => (isImage(f.file) ? <Image key={f.id} file={f.file} alt={f.file.name} aspect="auto" height={24} fit="cover" rounded /> : <FileLink key={f.id} file={f.file} />))}
+                {files.slice(0, 4).map((f) =>
+                  !f.file ? (
+                    <Link key={f.id} href={f.link?.url}>
+                      {`${cloudIcon(f.link ?? {})} ${fileName(f)}`}
+                    </Link>
+                  ) : isImage(f.file) ? (
+                    <Image key={f.id} file={f.file} alt={f.file.name} aspect="auto" height={24} fit="cover" rounded />
+                  ) : (
+                    <FileLink key={f.id} file={f.file} />
+                  ),
+                )}
               </Stack>
             </TableCell>,
           ]
@@ -1219,7 +1319,7 @@ export function DatabaseView({ database, holder, run, viewId, onViewId, onTabs }
         </Text>
       ) : null}
       <Stack direction="horizontal">
-        {writable ? <Menu label={t.views} icon="layout" items={viewMenu} onSelect={onViewMenu} /> : readerViewMenu.length ? <Menu label={t.views} icon="layout" items={readerViewMenu} onSelect={() => undefined} /> : null}
+        {writable ? <Menu label={t.views} icon="layout" items={viewMenu} onSelect={onViewMenu} /> : readerViewMenu.length ? <Menu label={t.views} icon="layout" items={readerViewMenu} onSelect={onViewMenu} /> : null}
         {writable ? (
           <Button icon="add" onPress={newProperty}>
             {t.addProperty}

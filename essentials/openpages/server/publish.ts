@@ -645,7 +645,7 @@ export async function extendPublished(ctx: Ctx, pageId: string, how: { by: strin
       made.find((m) => m.published === item.published)!.pub = pub.id
       await ctx.db.collection('published').update(item.published, { title: item.page.title, icon: item.page.icon, body, description: descriptionOf(body), above: slugs.get(item.above) ?? null, group, copies: copiesOf(pics) })
     }
-    await ctx.db.collection('publications').update(rootPub.id, { size: tree.length + placed.length }, { expectedVersion: rootPub.version })
+    await countPublished(ctx, above.root, rootPub.id)
     for (const item of [...placed].reverse()) await ctx.db.collection('published').update(item.published, { live: true, indexed, listed: indexed })
   } catch (err) {
     for (const m of made) {
@@ -660,6 +660,24 @@ export async function extendPublished(ctx: Ctx, pageId: string, how: { by: strin
   await refreshPublished(ctx, page.parent)
   await tellAdded(ctx, [by, rootPub.publisher], page, 'added')
   return placed.length
+}
+
+const COUNT_TRIES = 5
+
+export async function countPublished(ctx: Ctx, root: string, pub: string): Promise<number> {
+  const col = ctx.db.collection('publications')
+  for (let tries = 1; ; tries++) {
+    const row = await col.get(pub)
+    if (!row) throw notFound('Publication')
+    const size = (await treeOf(ctx, root)).length
+    if (size > PUBLISH_MAX) throw refused('too_many_pages', `At most ${PUBLISH_MAX} pages are published together`)
+    try {
+      await col.update(pub, { size }, { expectedVersion: row.version })
+      return size
+    } catch (err) {
+      if (!isConflict(err) || tries >= COUNT_TRIES) throw err
+    }
+  }
 }
 
 export async function waitingPublish(ctx: Ctx, page: PageState): Promise<void> {

@@ -115,6 +115,31 @@ describe('conditional colour, display options and linked views', () => {
     expect((await employee.action<{ pageLayout: unknown }>('queryView', { database: db })).pageLayout).toBeNull()
   })
 
+  it('groups properties into named sections and a details panel, each property in one place', async () => {
+    const db = await database('Sections')
+    const size = (await employee.action<Property>('addProperty', { database: db, name: 'Size', type: 'number' })).id
+    const note = (await employee.action<Property>('addProperty', { database: db, name: 'Note', type: 'text' })).id
+    type Laid = { layout: { sections?: { id: string; name: string; properties: string[] }[]; details?: string[] } }
+    const set = await employee.action<Laid>('setPageLayout', { database: db, sections: [{ name: '  Money ', properties: [size] }], details: [note] })
+    expect(set.layout.sections).toEqual([{ id: expect.stringMatching(/^s/), name: 'Money', properties: [size] }])
+    expect(set.layout.details).toEqual([note])
+    const kept = await employee.action<Laid>('setPageLayout', { database: db, top: [size] })
+    expect(kept.layout).toMatchObject({ top: [size], sections: [{ id: set.layout.sections![0]!.id, properties: [] }], details: [note] })
+    await expect(employee.action('setPageLayout', { database: db, details: [note], sections: [{ name: 'Twice', properties: [note] }] })).rejects.toMatchObject({ status: 422 })
+    await expect(employee.action('setPageLayout', { database: db, sections: [{ name: ' ', properties: [] }] })).rejects.toMatchObject({ status: 422 })
+  })
+
+  it('shows a row page in tabs of its relation properties only', async () => {
+    const db = await database('Tabbed')
+    const other = await database('Linked')
+    const note = (await employee.action<Property>('addProperty', { database: db, name: 'Note', type: 'text' })).id
+    const link = (await employee.action<Property>('addProperty', { database: db, name: 'Tasks', type: 'relation', relation: other })).id
+    const set = await employee.action<{ layout: unknown }>('setPageLayout', { database: db, structure: 'tabbed', tabs: [link] })
+    expect(set.layout).toMatchObject({ structure: 'tabbed', tabs: [link] })
+    await expect(employee.action('setPageLayout', { database: db, tabs: [note] })).rejects.toMatchObject({ status: 422 })
+    expect((await employee.action<{ layout: unknown }>('setPageLayout', { database: db, structure: 'simple' })).layout).not.toHaveProperty('structure')
+  })
+
   it('gives a linked view block views of its own, apart from the views of the database, and opens a view by its link', async () => {
     const db = await database('Source')
     const { own } = await employee.action<{ own: string }>('enter', {})

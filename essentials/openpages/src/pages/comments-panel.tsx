@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useAction, usePeople } from '@openbase/app-sdk/react'
+import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Conversation, EmptyState, SegmentedControl, Select, Stack, type ConversationMessage } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
-import type { CommentsResult } from '../../server/index'
+import type { CommentsResult, RowResult } from '../../server/index'
 import { fill, type Strings } from '../i18n'
 import { useCommentMentions } from './comment-mentions'
 
@@ -12,6 +12,7 @@ type Mark = { quote: string; at: number | null; endBlock: string | null; endQuot
 
 const HEIGHT = 520
 const ANYONE = 'anyone'
+const WHOLE = ''
 
 export const quoted = (c: { quote: string | null; endBlock?: string | null; endQuote?: string | null }) => (c.quote && c.endBlock ? `${c.quote} … ${c.endQuote ?? ''}`.trim() : (c.quote ?? ''))
 
@@ -42,12 +43,17 @@ export function CommentsPanel(props: {
   onThread: (id: string | null) => void
   onShow: (block: string) => void
   pages?: { id: string; title: string }[]
+  row?: boolean
 }) {
   const { t, comments, active, run, refresh } = props
   const mentionable = useCommentMentions(props.pages ?? [])
   const [tab, setTab] = useState<'open' | 'resolved'>('open')
   const [editing, setEditing] = useState<string | undefined>(undefined)
   const [from, setFrom] = useState(ANYONE)
+  const [about, setAbout] = useState(WHOLE)
+  const row = useReadAction<RowResult>(app, 'row', props.row ? { page: props.page } : null, { collections: ['pages'] })
+  const properties = row.data?.row?.properties ?? []
+  const propertyName = (id: string | null) => (id ? (properties.find((p) => p.id === id)?.name ?? null) : null)
   const people = usePeople(app)
   const add = useAction(app, 'addComment')
   const edit = useAction(app, 'editComment')
@@ -84,6 +90,7 @@ export function CommentsPanel(props: {
       attachments: c.attachments,
       badges: [
         ...(c.resolved ? [{ icon: 'check' as const, label: t.resolvedThreads }] : c.block ? [{ icon: 'message' as const, label: t.onBlockShort }] : []),
+        ...(root && propertyName(c.property) ? [{ icon: 'tag' as const, label: fill(t.onProperty, { name: propertyName(c.property)! }) }] : []),
         ...(root && c.unread ? [{ icon: 'circle' as const, label: t.unreadThread }] : []),
         ...(root && c.muted ? [{ icon: 'bell' as const, label: t.repliesMuted }] : []),
       ],
@@ -151,6 +158,7 @@ export function CommentsPanel(props: {
           {t.backToThreads}
         </Button>
         {head.quote ? <Banner tone="info">{fill(t.onBlock, { quote: quoted(head) })}</Banner> : null}
+        {propertyName(head.property) ? <Banner tone="info">{fill(t.onProperty, { name: propertyName(head.property)! })}</Banner> : null}
         <Conversation
           {...common}
           head={message(head, true)}
@@ -188,6 +196,9 @@ export function CommentsPanel(props: {
         />
       ) : null}
       {anchor ? <Banner tone="info">{anchor.quote ? fill(t.onBlock, { quote: quoted(anchor) }) : t.onBlockShort}</Banner> : null}
+      {!anchor && properties.length > 0 && props.active && props.commenting && tab === 'open' ? (
+        <Select label={t.commentAbout} value={about} options={[{ value: WHOLE, label: t.commentAboutPage }, ...properties.map((p) => ({ value: p.id, label: p.name }))]} onChange={setAbout} />
+      ) : null}
       {!shown.length && !anchor ? <EmptyState icon="message" title={from !== ANYONE ? t.noCommentsFrom : tab === 'resolved' ? t.noResolved : t.noThreads} /> : null}
       <Conversation
         {...common}
@@ -195,11 +206,12 @@ export function CommentsPanel(props: {
         threads
         placeholder={anchor ? t.threadPlaceholder : t.commentPlaceholder}
         composer={props.active && props.commenting && tab === 'open'}
-        draftKey={anchor ? `block:${anchor.block}` : `page:${props.page}`}
+        draftKey={anchor ? `block:${anchor.block}` : about ? `property:${props.page}:${about}` : `page:${props.page}`}
         onOpenThread={(messageId) => props.onThread(messageId)}
         onSend={({ value, attachments }) => {
           const at = anchor
-          void done(() => add.run({ page: props.page, text: value, ...(attachments.length ? { files: attachments } : {}), ...(at ? { block: at.block, quote: at.quote, ...(at.at !== null ? { offset: at.at } : {}), ...(at.endBlock ? { endBlock: at.endBlock, endQuote: at.endQuote ?? null } : {}), ...(at.span ? { span: at.span } : {}) } : {}) }))
+          const on = !at && about ? about : null
+          void done(() => add.run({ page: props.page, text: value, ...(attachments.length ? { files: attachments } : {}), ...(on ? { property: on } : {}), ...(at ? { block: at.block, quote: at.quote, ...(at.at !== null ? { offset: at.at } : {}), ...(at.endBlock ? { endBlock: at.endBlock, endQuote: at.endQuote ?? null } : {}), ...(at.span ? { span: at.span } : {}) } : {}) }))
           if (at) props.onAnchorDone()
         }}
       />

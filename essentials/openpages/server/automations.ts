@@ -5,6 +5,7 @@ import { canWrite, editorOf, forbidden, notFound, pageById, refused, type Ctx, t
 import { addRow, changeableDatabase, checkValues, cleanFilters, databaseById, matchingRows, rowMatches, schemaOf, setCells, valuesOf, withComputed, zoneOf, type RowValues, type ViewRow } from './database'
 import { isComputed } from './computed'
 import { dueAt } from './reminders'
+import { addressesOf, cleanMail, mailText, sendMail } from './mail'
 
 type AutomationRecord = RecordOf<typeof automations>
 type Database = { page: PageState; schema: DatabaseSchema }
@@ -213,7 +214,9 @@ async function cleanSteps(ctx: Ctx, db: Database, raw: unknown, atTime: boolean,
     } else if (s.kind === 'slack') {
       const message = typeof s.message === 'string' ? s.message.trim().slice(0, 500) : ''
       out.push({ kind: 'slack', url: hookUrl(s.url, true, before[i]), message })
-    } else throw invalid('An automation edits the row, adds a row, notifies people, edits the related rows, sends a webhook or a Slack notification', ['steps'])
+    } else if (s.kind === 'mail') {
+      out.push(cleanMail(db.schema, s))
+    } else throw invalid('An automation edits the row, adds a row, notifies people, edits the related rows, sends a webhook, a Slack notification or mail', ['steps'])
   }
   return out
 }
@@ -477,6 +480,9 @@ async function runOnRow(ctx: Ctx, a: AutomationRecord, row: ViewRow, chain: stri
       await tell(ctx, a, step, row, [...step.people, ...(step.property ? people(row.values[step.property]) : [])], `automation:${a.id}:${key}:${i}`)
     } else if (step.kind === 'editRelated') {
       for (const id of people(row.values[step.relation]).slice(0, RELATED_MAX)) await editRow(ctx, id, resolved(ctx, step.values, zone), chain)
+    } else if (step.kind === 'mail') {
+      const failed = await sendMail(ctx, { to: addressesOf(step, row.values), subject: step.subject, text: mailText(step.message, row.title), key: `automation:${a.id}:${key}:${i}` })
+      if (failed) failures.push(failed)
     } else if (isHook(step)) {
       const page = await pageById(ctx, row.id)
       const failed = page ? await deliver(ctx, a, i, step, { ...target, rows: [await readRow(ctx, target.schema, page)] }, key, 1, row.id) : null
@@ -526,7 +532,7 @@ export async function runDue(ctx: Ctx, id: string, key: string): Promise<boolean
   const steps = a.rule.steps ?? []
   const conditions = a.rule.conditions ?? []
   try {
-    const needsRows = conditions.length > 0 || steps.some((s) => s.kind === 'edit' || (s.kind === 'notify' && s.property) || isHook(s))
+    const needsRows = conditions.length > 0 || steps.some((s) => s.kind === 'edit' || ((s.kind === 'notify' || s.kind === 'mail') && s.property) || isHook(s))
     const rows = needsRows ? await matchingRows(ctx, db.id, conditions, zone, TARGETS_MAX) : []
     if (conditions.length && !rows.length) {
       await mark(ctx, a, null)
@@ -541,6 +547,10 @@ export async function runDue(ctx: Ctx, id: string, key: string): Promise<boolean
       } else if (step.kind === 'notify') {
         if (step.people.length) await tell(ctx, a, step, { id: db.id, title: db.title }, step.people, `automation:${key}:${i}`)
         if (step.property) for (const row of rows) await tell(ctx, a, step, row, people(row.values[step.property]), `automation:${key}:${i}:${row.id}`)
+      } else if (step.kind === 'mail') {
+        const sent = [await sendMail(ctx, { to: step.to, subject: step.subject, text: mailText(step.message, db.title), key: `automation:${key}:${i}` })]
+        if (step.property) for (const row of rows) sent.push(await sendMail(ctx, { to: addressesOf({ ...step, to: [] }, row.values), subject: step.subject, text: mailText(step.message, row.title), key: `automation:${key}:${i}:${row.id}` }))
+        failures.push(...new Set(sent.filter((f): f is NonNullable<typeof f> => f !== null)))
       } else if (isHook(step)) {
         const failed = await deliver(ctx, a, i, step, { db: { id: db.id, title: db.title }, schema: schemaOf(db), rows: await matchingRows(ctx, db.id, conditions, zone, TARGETS_MAX) }, key, 1, null)
         if (failed) failures.push(failed)

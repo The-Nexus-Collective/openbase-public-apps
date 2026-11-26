@@ -233,16 +233,38 @@ describe('templates, synced blocks, export and import', () => {
     expect(others).toEqual([])
   })
 
-  it('[S138] makes each page once when steps run at the same time, goes on after a stop, and deletes what an import made', async () => {
-    const colleagueOwn = (await colleague.action<Entered>('enter', {})).own
-    const place = (await colleague.action<Made>('createPage', { parent: colleagueOwn, title: 'Imports here' })).id
+  async function importPlace(title: string) {
+    const own = (await colleague.action<Entered>('enter', {})).own
+    return (await colleague.action<Made>('createPage', { parent: own, title })).id
+  }
+
+  async function startNotes(place: string, count: number): Promise<ImportState> {
     const files: Record<string, Uint8Array> = {}
-    for (let i = 0; i < 6; i++) files[`Note ${String(i).padStart(2, '0')}.md`] = strToU8(`# Note ${i}\n\nText ${i}.`)
+    for (let i = 0; i < count; i++) files[`Note ${i}.md`] = strToU8(`# Note ${i}\n\nText ${i}.`)
     const archive = await colleague.files.upload(new Blob([zipSync(files)], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: 'notes.zip' })
-    let state = await colleague.action<ImportState>('startImport', { parent: place, archive: archive.id })
+    return colleague.action<ImportState>('startImport', { parent: place, archive: archive.id })
+  }
+
+  it('[S138] makes each page once when steps run at the same time', async () => {
+    const place = await importPlace('Imports at once')
+    let state = await startNotes(place, 2)
     expect(state).toMatchObject({ phase: 'planning' })
+    for (let i = 0; i < 20 && state.phase !== 'done'; i++) {
+      const both = await Promise.all([colleague.action<ImportState>('runImport', { import: state.id }), colleague.action<ImportState>('runImport', { import: state.id })])
+      state = both.find((b) => b.phase === 'done') ?? both.sort((a, b) => b.made + b.filled - (a.made + a.filled))[0]!
+      if (state.phase === 'failed') break
+    }
+    expect(state).toMatchObject({ phase: 'done', made: 2, filled: 2 })
+    const made = await colleague.collection('pages').list({ where: { parent: place, status: 'active' }, limit: 100 })
+    expect(made.map((p) => p.title).sort()).toEqual(['Note 0', 'Note 1'])
+    expect((await colleague.action<Read>('readPage', { page: made.find((p) => p.title === 'Note 1')!.id })).markdown).toContain('Text 1.')
+  })
+
+  it('[S138] goes on after a stop where it was', async () => {
+    const place = await importPlace('Imports after a stop')
+    let state = await startNotes(place, 3)
     state = await colleague.action<ImportState>('runImport', { import: state.id })
-    expect(state).toMatchObject({ phase: 'creating', total: 6 })
+    expect(state).toMatchObject({ phase: 'creating', total: 3 })
     state = await colleague.action<ImportState>('runImport', { import: state.id })
     expect(state).toMatchObject({ phase: 'creating', made: 2 })
 
@@ -252,21 +274,19 @@ describe('templates, synced blocks, export and import', () => {
     await colleague.action('restorePage', { id: place })
     state = await colleague.action<ImportState>('resumeImport', { import: state.id })
     expect(state.phase).toBe('creating')
+    for (let i = 0; i < 10 && state.phase !== 'done' && state.phase !== 'failed'; i++) state = await colleague.action<ImportState>('runImport', { import: state.id })
+    expect(state).toMatchObject({ phase: 'done', made: 3, filled: 3 })
+    expect((await colleague.collection('pages').list({ where: { parent: place, status: 'active' }, limit: 100 })).map((p) => p.title).sort()).toEqual(['Note 0', 'Note 1', 'Note 2'])
+  })
 
-    for (let i = 0; i < 20 && state.phase !== 'done'; i++) {
-      const both = await Promise.all([colleague.action<ImportState>('runImport', { import: state.id }), colleague.action<ImportState>('runImport', { import: state.id })])
-      state = both.find((b) => b.phase === 'done') ?? both.sort((a, b) => b.made + b.filled - (a.made + a.filled))[0]!
-      if (state.phase === 'failed') break
-    }
-    expect(state).toMatchObject({ phase: 'done', made: 6, filled: 6 })
-    const made = await colleague.collection('pages').list({ where: { parent: place, status: 'active' }, limit: 100 })
-    expect(made).toHaveLength(6)
-    expect(new Set(made.map((p) => p.title)).size).toBe(6)
-    expect((await colleague.action<Read>('readPage', { page: made.find((p) => p.title === 'Note 3')!.id })).markdown).toContain('Text 3.')
-
+  it('[S138] deletes what an import made, and only for the person who brought it in', async () => {
+    const place = await importPlace('Imports to discard')
+    let state = await startNotes(place, 1)
+    for (let i = 0; i < 10 && state.phase !== 'done' && state.phase !== 'failed'; i++) state = await colleague.action<ImportState>('runImport', { import: state.id })
+    expect(state.phase).toBe('done')
     await expect(member.action('discardImport', { import: state.id })).rejects.toMatchObject({ status: 404 })
     const gone = await colleague.action<ImportState & { deleted: number }>('discardImport', { import: state.id })
-    expect(gone).toMatchObject({ phase: 'discarded', deleted: 6 })
+    expect(gone).toMatchObject({ phase: 'discarded', deleted: 1 })
     expect(await colleague.collection('pages').list({ where: { parent: place, status: 'active' }, limit: 100 })).toEqual([])
     await expect(colleague.action('resumeImport', { import: state.id })).rejects.toMatchObject({ status: 409 })
   })

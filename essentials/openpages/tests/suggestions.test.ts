@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { suggestedValue } from '../shared/blocks/suggestions'
 import type { Block, Envelope, Inline } from '../shared/blocks/types'
-import { as, people } from './helpers'
+import { as, people, settle } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Pending = { suggestions: { id: string; block: string; by: string; base: Inline[]; content: Inline[]; mine: boolean }[] }
@@ -22,6 +22,30 @@ const adding = (by: string): Inline[] => [
   { type: 'text', text: ' red', styles: { suggestAdd: suggestedValue({ by }) } },
   { type: 'text', text: ' chairs', styles: {} },
 ]
+
+describe('suggestion notices', () => {
+  it('tells the people following a page once when someone starts suggesting on it, but not those who follow only replies', async () => {
+    const { own } = await employee.action<Entered>('enter', {})
+    const id = (await employee.action<{ id: string }>('createPage', { parent: own, title: 'Chair Count' })).id
+    await employee.action('editPage', { id, body: 'Bring two chairs' })
+    await employee.action('sharePage', { id, commenters: [people.colleague.id] })
+    const first = (await blocksOf(id))[0]!.id
+    const said = `${people.colleague.name} zaproponował(a) zmiany na stronie Chair Count`
+    const told = async () => (await employee.notifications.list({ limit: 100 })).items.filter((n) => n.path === `/pages/${id}` && n.title === said).length
+    const suggest = (content: Inline[]) => colleague.action('suggestEdits', { page: id, blocks: content.length ? [{ id: first, content }] : [] })
+
+    await suggest(adding(people.colleague.id))
+    await suggest([...adding(people.colleague.id), { type: 'text', text: '!', styles: { suggestAdd: suggestedValue({ by: people.colleague.id }) } }])
+    await settle()
+    expect(await told()).toBe(1)
+
+    await employee.action('follow', { page: id, on: true, level: 'replies' })
+    await suggest([])
+    await suggest(adding(people.colleague.id))
+    await settle()
+    expect(await told()).toBe(1)
+  })
+})
 
 describe('suggested edits', () => {
   let page = ''

@@ -15,6 +15,13 @@ const member = as('member')
 const PIXEL = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))
 const picture = () => new Blob([PIXEL], { type: 'image/png' })
 
+async function plan() {
+  const { company } = await employee.action<{ company: string }>('enter', {})
+  const db = (await employee.action<Made>('createDatabase', { parent: company, title: 'Timeline Plan', setup: { properties: [{ name: 'Starts', type: 'date' }, { name: 'Finishes', type: 'date' }, { name: 'Review', type: 'date' }], views: [] } })).id
+  const listed = await employee.action<{ properties: Property[] }>('queryView', { database: db })
+  return { db, prop: Object.fromEntries(listed.properties.map((p) => [p.name, p.id])) as Record<'Starts' | 'Finishes' | 'Review', string> }
+}
+
 describe('database views', () => {
   const ids = { company: '', own: '', db: '', start: '', finish: '', size: '', row: '', other: '' }
 
@@ -44,28 +51,42 @@ describe('database views', () => {
     expect(q.rows.map((r) => r.values[ids.start])).toEqual([{ start: '2026-12-08', end: '2026-12-10' }])
   })
 
-  it('[S119] ends a timeline by a second date property or by the end of the range, moves both at once, and keeps its dates sound as properties and types change', async () => {
-    const review = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Review', type: 'date' })).id
-    const timeline = await employee.action<View>('createView', { database: ids.db, name: 'Timeline', type: 'timeline', endBy: ids.finish })
-    expect(timeline).toMatchObject({ dateBy: ids.start, endBy: ids.finish })
-    await expect(employee.action('updateView', { view: timeline.id, endBy: ids.start })).rejects.toMatchObject({ status: 422 })
-    expect(await employee.action<View>('updateView', { view: timeline.id, dateBy: ids.finish })).toMatchObject({ dateBy: ids.finish, endBy: null })
-    await employee.action('updateView', { view: timeline.id, dateBy: ids.start, endBy: ids.finish })
-    await employee.action('setCells', { row: ids.row, values: { [ids.start]: '2026-12-14', [ids.finish]: '2026-12-20', [`${ids.finish}:end`]: '2026-12-22' } })
-    const [row] = (await colleague.action<Queried>('queryView', { database: ids.db, view: timeline.id })).rows
-    expect([row!.values[ids.start], row!.values[ids.finish]]).toEqual([{ start: '2026-12-14', end: null }, { start: '2026-12-20', end: '2026-12-22' }])
-    expect(await employee.action<View>('updateView', { view: timeline.id, type: 'calendar' })).toMatchObject({ dateBy: ids.start, endBy: null })
+  it('[S119] ends a timeline by a second date property, never by the one it starts by', async () => {
+    const { db, prop } = await plan()
+    const timeline = await employee.action<View>('createView', { database: db, name: 'Timeline', type: 'timeline', endBy: prop.Finishes })
+    expect(timeline).toMatchObject({ dateBy: prop.Starts, endBy: prop.Finishes })
+    await expect(employee.action('updateView', { view: timeline.id, endBy: prop.Starts })).rejects.toMatchObject({ status: 422 })
+    expect(await employee.action<View>('updateView', { view: timeline.id, dateBy: prop.Finishes })).toMatchObject({ dateBy: prop.Finishes, endBy: null })
+  })
+
+  it('[S119] moves the start and the end of a timeline entry at once', async () => {
+    const { db, prop } = await plan()
+    const row = (await employee.action<Made>('addRow', { database: db, title: 'Beta', values: { [prop.Starts]: '2026-12-01', [`${prop.Starts}:end`]: '2026-12-03' } })).id
+    const timeline = await employee.action<View>('createView', { database: db, name: 'Timeline', type: 'timeline', endBy: prop.Finishes })
+    await employee.action('setCells', { row, values: { [prop.Starts]: '2026-12-14', [prop.Finishes]: '2026-12-20', [`${prop.Finishes}:end`]: '2026-12-22' } })
+    const [seen] = (await colleague.action<Queried>('queryView', { database: db, view: timeline.id })).rows
+    expect([seen!.values[prop.Starts], seen!.values[prop.Finishes]]).toEqual([{ start: '2026-12-14', end: null }, { start: '2026-12-20', end: '2026-12-22' }])
+  })
+
+  it('[S119] keeps the dates of a timeline sound as its type changes', async () => {
+    const { db, prop } = await plan()
+    const timeline = await employee.action<View>('createView', { database: db, name: 'Timeline', type: 'timeline', endBy: prop.Finishes })
+    expect(await employee.action<View>('updateView', { view: timeline.id, type: 'calendar' })).toMatchObject({ dateBy: prop.Starts, endBy: null })
     expect(await employee.action<View>('updateView', { view: timeline.id, type: 'table' })).toMatchObject({ dateBy: null, endBy: null })
-    expect(await employee.action<View>('updateView', { view: timeline.id, type: 'timeline', endBy: ids.finish })).toMatchObject({ dateBy: ids.start, endBy: ids.finish })
+    expect(await employee.action<View>('updateView', { view: timeline.id, type: 'timeline', endBy: prop.Finishes })).toMatchObject({ dateBy: prop.Starts, endBy: prop.Finishes })
     expect(await employee.action<View>('updateView', { view: timeline.id, clearEnd: true })).toMatchObject({ endBy: null })
-    await employee.action('updateView', { view: timeline.id, endBy: ids.finish })
-    await employee.action('deleteProperty', { database: ids.db, property: ids.finish })
-    const views = (await employee.action<Queried>('queryView', { database: ids.db, view: timeline.id })).views
-    expect(views.find((v) => v.id === timeline.id)).toMatchObject({ dateBy: ids.start, endBy: null })
-    await employee.action('deleteProperty', { database: ids.db, property: ids.start })
-    expect((await employee.action<Queried>('queryView', { database: ids.db, view: timeline.id })).view).toMatchObject({ dateBy: review, endBy: null })
-    await employee.action('deleteProperty', { database: ids.db, property: review })
-    expect((await employee.action<Queried>('queryView', { database: ids.db, view: timeline.id })).view).toMatchObject({ dateBy: null, endBy: null })
+  })
+
+  it('[S119] keeps the dates of a timeline sound as its date properties are deleted', async () => {
+    const { db, prop } = await plan()
+    const timeline = await employee.action<View>('createView', { database: db, name: 'Timeline', type: 'timeline', endBy: prop.Finishes })
+    const viewNow = async () => (await employee.action<Queried>('queryView', { database: db, view: timeline.id })).view
+    await employee.action('deleteProperty', { database: db, property: prop.Finishes })
+    expect(await viewNow()).toMatchObject({ dateBy: prop.Starts, endBy: null })
+    await employee.action('deleteProperty', { database: db, property: prop.Starts })
+    expect(await viewNow()).toMatchObject({ dateBy: prop.Review, endBy: null })
+    await employee.action('deleteProperty', { database: db, property: prop.Review })
+    expect(await viewNow()).toMatchObject({ dateBy: null, endBy: null })
   })
 
   it('[S120] shows the cover of each row on a gallery card to everyone who may read the row', async () => {

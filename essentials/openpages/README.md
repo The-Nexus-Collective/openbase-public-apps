@@ -17,6 +17,8 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | Collection | What it holds | Who sees it |
 |---|---|---|
 | `pages` | Spaces and pages: title, slug (the topic key, linked as `[[slug]]`), summary, markdown body, other names, active or archived, the page it sits in, who it is shared with | whoever may read the place it sits in, and the people and teams it is shared with |
+| `spaceMembers` | The members of a shared space, each an `owner` or a `member`; they reach the space and everything in it at full access (`rel:spaceMembers.person`) | whoever reads the space; a person joins an open space and leaves on their own, owners and admins add and remove |
+| `spaceCards` | The name, icon and description of each open or closed space, and whether anyone may join it, so everyone in the workspace sees spaces they cannot read yet | everyone in the workspace; kept by the app from the space |
 | `revisions` | The state of a page before each change through the app, with who changed it, why, and the content file it held (append-only) | whoever reads the page |
 | `links` | The `[[slug]]` links of active pages, so a page finds who links to it | whoever reads the page |
 | `attachments` | Files in Files a page was brought in from | whoever reads the page |
@@ -24,10 +26,10 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `favorites` | The pages a person keeps at hand, in their order | that person only |
 | `visits` | When a person last opened a page, for their recent pages | that person only |
 | `pageViews` | Who opened a page on a day (one record per person and day), for the page's analytics; kept 90 days, not kept while view history is off | that person, and whoever may change the page (`writers:page`); people who may only read the page see none but their own |
-| `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote` and where they start in the block's text in `offset`; words across blocks also name the block they end in, `endBlock`, its words up to the end, `endQuote`, and where the editor placed them, `span`), answers in a thread (`thread`), whether a thread is resolved and by whom; `onWords` marks the place of emoji reactions on words, which is no comment | whoever reads the page; added by whoever may comment on it |
+| `comments` | Comments on a page or on one of its blocks (`block`, with the words it was about in `quote` and where they start in the block's text in `offset`; words across blocks also name the block they end in, `endBlock`, its words up to the end, `endQuote`, and where the editor placed them, `span`), answers in a thread (`thread`), on a row the property a thread is about (`property`), whether a thread is resolved and by whom; `onWords` marks the place of emoji reactions on words, which is no comment | whoever reads the page; added by whoever may comment on it |
 | `reactions` | Emoji people put on a comment, one per person, comment and emoji | whoever reads the page; added by whoever may comment on it |
 | `suggestions` | What someone who may comment but not edit suggests for one block of a page: the block's text as it was (`base`) and with the suggestions marked (`content`); one per page, block and person, until an editor takes it in | whoever reads the page; added through `suggestEdits` by whoever may comment on it |
-| `follows` | The pages a person follows, and the ones they stopped following (`on: false`); `comments: replies` tells only replies in threads the person wrote in (Notify me: Replies and @mentions) | that person only |
+| `follows` | The pages a person follows, and the ones they stopped following (`on: false`), at a notify level: `updates: true` is All updates, the only level told of changes; `comments: replies` tells only replies in threads the person wrote in (Replies and @mentions); otherwise All comments, which also covers follows made before the levels. Comments and the start of someone's suggestions are told at All updates and All comments | that person only |
 | `changes` | One per page: who changed it since its followers were last told, when they are told next (`due`) and when they were last told (`toldAt`) | the app only |
 | `mentions` | The people a page mentions who were told about it, so each is told once per page | the app only |
 | `edits` | Who changed a page within an hour, for the updates of the people following it; kept 90 days | whoever reads the page |
@@ -128,8 +130,14 @@ platform allows whoever may change the page.
   highlighting from `@blocknote/code-block`, image, video, audio, file) and
   the app's own: callout (an emoji and a highlighted text), table of contents
   (the page's headings as links), breadcrumb (the pages above as links; no
-  markdown form, it stays where it was) and bookmark (a web address as a
-  card). Import offers bringing in a file and a Notion export, as the page
+  markdown form, it stays where it was), bookmark (a web address as a
+  card) and cloud file (`cloudFile`: a Google Drive, OneDrive or SharePoint
+  file as a live card with its icon, name, storage, owner,
+  last change and Open; the canvas asks the page (message `cloudFile`), the
+  `remoteFile` action reads it through the person's connected account each
+  time the page opens, says when the storage is not connected or the
+  account may not see it, and an editor keeps the last answer in the block;
+  in Markdown `[name](link "cloud")`). Import offers bringing in a file and a Notion export, as the page
   menu does. The block menu (⋮⋮) starts with Search actions, which opens the
   searchable block actions, and the block's type, and ends with its words and
   characters. Selected text opens Notion's selection menu, a popover in
@@ -204,8 +212,9 @@ platform allows whoever may change the page.
 - A pasted web address stays a link and a small menu offers what else it
   may become (`src/canvas/paste-link.tsx`): Dismiss, Mention (a page
   mention when the address is an OpenPages page the person may read, a
-  short link with the site's name otherwise), Bookmark, and Embed for the
-  providers the embed block allows. Pasted over selected words in one block
+  short link with the site's name otherwise), Bookmark, Embed for the
+  providers the embed block allows, and Cloud file for a Google Drive,
+  OneDrive or SharePoint link. Pasted over selected words in one block
   it links them.
 - Copy link to block (block menu, block actions) shows a notice whose Copy
   link button has the shell copy `/pages/<id>/<block>`: the canvas cannot
@@ -242,11 +251,21 @@ platform allows whoever may change the page.
 - A page sits in a space or in another page (`parent`). Reading and changing
   flow down: whoever may read the place reads the page, whoever may change
   the place changes the page.
-- Spaces are the top level. Only admins create, rename, share and delete
-  them, and set what everyone may do in each: nothing, view, comment, edit
-  or full access (`membersView`, `membersComment`, `membersContribute`,
-  `membersEdit`). The one space marked `defaultSpace` is the
-  space of the whole workspace.
+- Spaces are the top level, like Notion's teamspaces. Admins create them,
+  and everyone does once admins allow it (`settings.membersCreateSpaces`);
+  whoever creates a space is its owner. Owners and admins rename, share and
+  delete a space, give it a type (`spaceType`) and set what everyone may do
+  in an open one: nothing, view, comment, edit or full access
+  (`membersView`, `membersComment`, `membersContribute`, `membersEdit`). An
+  open space is seen and joined by everyone; a closed one is seen by
+  everyone through its card and takes members by invitation; a private one
+  only its members see. A space without a type is open when everyone may do
+  something in it, else private. The one space marked `defaultSpace` is the
+  space of the whole workspace and stays open.
+- Members of a space (`spaceMembers`) change and share everything in it;
+  owners also manage it. A space keeps one owner. A page at the top of a
+  space turns into a space of its own (`turnIntoSpace`): the pages inside
+  it become the space's pages and everyone who reached it reaches the space.
 - Every person has a private space (`privateOf`), made the first time they
   open the app. Admins do not see it in the app.
 - A page is shared with people and teams at Notion's four levels: "Full
@@ -444,7 +463,11 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
 - Files & media (`files`, at most 10 a database) take no slot: each file is
   a `cellFiles` record (row, property, file), at most 10 a cell, uploaded for
   `cellFiles.file` and kept with `attachCellFile`, taken off with
-  `removeCellFile`. Whoever reads the row opens them. The row's panel shows
+  `removeCellFile`. A link to a file in Google Drive, OneDrive or
+  SharePoint is kept the same way without bytes
+  (`attachCellLink`, `cellFiles.link`: address, storage, name, kind), its
+  name read through the person's connected account when it may see the file
+  (`ctx.remoteFiles`, ADR 0035). Whoever reads the row opens them. The row's panel shows
   pictures as thumbnails with open, download and remove; a table shows
   thumbnails of pictures and links to other files in the cell, a board the
   number of files, a gallery and a list the first
@@ -484,9 +507,12 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   in" they may not change are left out, the icon only on a row they may
   change. `press` names a press so a retry notifies once. A webhook or a
   Slack message goes through the automation a button runs. "Send mail to"
-  is not a button action yet: it waits for a send-only mail service, since
-  the workspace's mailboxes service would let OpenPages read the presser's
-  mail. The row panel shows
+  (`mail`) sends to typed addresses and the address in an email property of
+  the row, with a subject and a message that take the variables, from the
+  presser's own mailbox through `ctx.mail` (ADR 0036): OpenPages sends and
+  never reads mail. `mailed` counts the addresses; `mailFailed` says why it
+  did not go out (mail off, no mailbox, the daily limit per address). The
+  row panel shows
   buttons as buttons (a web address opens in a new tab); a table shows them
   as buttons in their cells, and tables, boards, galleries and lists offer
   them in the row's menu. A button with a confirmation or asked variables
@@ -633,7 +659,12 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
   in the database's schema (`pageLayout`) and shared by every row: up to four
   properties at the top of a row's page, the rest in a Properties panel that
   may start closed, hidden properties left out, and empty ones set apart
-  behind "N empty properties" when chosen.
+  behind "N empty properties" when chosen. Named property sections
+  (`sections`) sit under the Properties panel, properties added to the
+  details panel (`details`) show in the row's Details panel, and a tabbed
+  structure (`structure`, `tabs`) shows a Page tab and one tab per chosen
+  relation property with its linked rows. A property sits in one place;
+  layouts saved before these keys read as before.
 - A template row's menu entry "Add shortcut to sidebar" keeps it among the
   person's favourites; the sidebar shows it as "New <title>", which makes a
   row from the template (`/new-row/<database>/<template>/<n>`).
@@ -669,7 +700,7 @@ design is [ADR 0003](../../docs/adr/0003-openpages-databases.md).
 As Notion's database automations, kept to the rows of OpenPages databases.
 OpenPages is no workflow tool: the only calls outside are the webhooks and
 Slack notifications people set up, to origins a workspace admin allowed
-(ADR 0032).
+(ADR 0032), and mail through the workspace's own mail service (ADR 0036).
 
 - **Automations** in a database's toolbar lists its automations with on/off,
   edit, delete, when each last ran and, when it failed, why. Whoever may
@@ -687,7 +718,11 @@ Slack notifications people set up, to origins a workspace admin allowed
   person may change, notify people chosen and the people of a people
   property (`ctx.notify`, only those who may read the row are told), edit
   the rows linked through a relation, send a webhook, send a Slack
-  notification.
+  notification, send mail (`mail`: typed addresses and the address in an
+  email property of the row, a subject and a message, sent through
+  `ctx.mail` from the mailbox of the person who set it off, or for a daily
+  or weekly one from a shared mailbox an admin added OpenPages to; a failed
+  send shows why and is not tried again).
 - A webhook (`webhook`, an https address) posts `{ delivery, automation,
   database, rows: [{ id, title, properties: { name: value } }], sentAt }`
   with `x-openpages-delivery` and `x-openpages-signature: t=<unix>,v1=<hex

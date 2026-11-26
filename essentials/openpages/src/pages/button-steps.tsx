@@ -3,18 +3,19 @@ import { useReadAction } from '@openbase/app-sdk/react'
 import { Button, Dialog, Properties, Property, Select, Stack, Switch, Text, TextField, type SelectOption } from '@openbase/app-sdk/ui'
 import app, { BUTTON_VARIABLE_KINDS, type AutomationValue, type ButtonSpec, type ButtonStep, type ButtonVariable, type DatabaseProperty, type PropertyType, type ViewFilter } from '../../openbase.app'
 import { useStrings, type Strings } from '../i18n'
+import { addressList } from '../../shared/mail'
 
 const ME = '@me'
 const TODAY = '@today'
-const STEP_KINDS = ['addRow', 'editRows', 'icon', 'notify'] as const
+const STEP_KINDS = ['addRow', 'editRows', 'icon', 'notify', 'mail'] as const
 type StepKind = (typeof STEP_KINDS)[number]
 type Choice = { property: string; value: string }
-export type StepDraft = { kind: StepKind; database: string; title: string; values: Choice[]; filter: Choice; icon: string; people: string[]; property: string; message: string; known: TargetProperty[] }
+export type StepDraft = { kind: StepKind; database: string; title: string; values: Choice[]; filter: Choice; icon: string; people: string[]; property: string; message: string; to: string; subject: string; known: TargetProperty[] }
 export type ExtrasDraft = { steps: StepDraft[]; confirm: boolean; confirmText: string; variables: ButtonVariable[] }
 type TargetProperty = { id: string; name: string; type: PropertyType; options?: { id: string; label: string }[] }
 
 const SETTABLE: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'person']
-const blankStep = (kind: StepKind): StepDraft => ({ kind, database: '', title: '', values: [], filter: { property: '', value: '' }, icon: '', people: [], property: '', message: '', known: [] })
+const blankStep = (kind: StepKind): StepDraft => ({ kind, database: '', title: '', values: [], filter: { property: '', value: '' }, icon: '', people: [], property: '', message: '', to: '', subject: '', known: [] })
 
 function pickOf(v: AutomationValue): Choice {
   if (v.mode === 'clear') return { property: v.property, value: '' }
@@ -52,6 +53,7 @@ export function extrasDraft(spec: ButtonSpec | undefined): ExtrasDraft {
       return { ...base, database: s.database, values: s.values.map(pickOf), filter: f ? { property: f.property, value: f.value === true ? 'yes' : f.value === false ? 'no' : String(f.value ?? '') } : base.filter }
     }
     if (s.kind === 'icon') return { ...base, icon: s.icon }
+    if (s.kind === 'mail') return { ...base, to: s.to.join(', '), property: s.property ?? '', subject: s.subject, message: s.message }
     return { ...base, people: s.people, property: s.property ?? '', message: s.message }
   })
   return { steps, confirm: !!spec?.confirm, confirmText: spec?.confirm ?? '', variables: spec?.variables ?? [] }
@@ -64,13 +66,14 @@ export function extrasSpec(draft: ExtrasDraft): { steps?: ButtonStep[]; confirm?
     if (s.kind === 'addRow') return s.database && s.title.trim() ? [{ kind: 'addRow', database: s.database, title: s.title.trim(), values }] : []
     if (s.kind === 'editRows') return s.database && values.length ? [{ kind: 'editRows', database: s.database, filters: filterOf(props.find((p) => p.id === s.filter.property), s.filter), values }] : []
     if (s.kind === 'icon') return s.icon.trim() ? [{ kind: 'icon', icon: s.icon.trim() }] : []
+    if (s.kind === 'mail') return (addressList(s.to).length || s.property) && s.subject.trim() ? [{ kind: 'mail', to: addressList(s.to), property: s.property || null, subject: s.subject.trim(), message: s.message.trim() }] : []
     return s.people.length || s.property ? [{ kind: 'notify', people: s.people, property: s.property || null, message: s.message.trim() }] : []
   })
   const variables = draft.variables.filter((v) => v.name.trim())
   return { ...(steps.length ? { steps } : {}), ...(draft.confirm && draft.confirmText.trim() ? { confirm: draft.confirmText.trim() } : {}), ...(variables.length ? { variables } : {}) }
 }
 
-const STEP_LABEL = (t: Strings, kind: StepKind) => ({ addRow: t.btnAddRow, editRows: t.btnEditRows, icon: t.btnIcon, notify: t.btnNotify })[kind]
+const STEP_LABEL = (t: Strings, kind: StepKind) => ({ addRow: t.btnAddRow, editRows: t.btnEditRows, icon: t.btnIcon, notify: t.btnNotify, mail: t.btnMail })[kind]
 const KIND_LABEL = (t: Strings, kind: ButtonVariable['kind']) => ({ ask: t.variableAsk, today: t.variableToday, me: t.variableMe, title: t.variableTitle, property: t.variableProperty })[kind]
 
 function choicesFor(t: Strings, p: TargetProperty | undefined): SelectOption[] | null {
@@ -123,7 +126,19 @@ function StepFields({ step, onChange, onRemove, databases, properties }: { step:
       </>
     )
   } else if (step.kind === 'icon') body = <TextField label={t.stepIconLabel} value={step.icon} onChange={(icon) => onChange({ ...step, icon })} />
-  else {
+  else if (step.kind === 'mail') {
+    body = (
+      <>
+        <TextField label={t.mailTo} description={t.mailToHint} value={step.to} onChange={(to) => onChange({ ...step, to })} />
+        <Select label={t.mailToProperty} value={step.property} options={own(['email'])} onChange={(property) => onChange({ ...step, property })} />
+        <TextField label={t.mailSubject} description={t.buttonVariablesHint} value={step.subject} onChange={(subject) => onChange({ ...step, subject })} />
+        <TextField label={t.stepMessage} multiline value={step.message} onChange={(message) => onChange({ ...step, message })} />
+        <Text tone="muted" size="sm">
+          {t.mailFromPerson}
+        </Text>
+      </>
+    )
+  } else {
     body = (
       <>
         <Properties>

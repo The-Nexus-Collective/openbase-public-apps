@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { htmlOfMarkdown } from '../server/pages'
+import { diagramSteps, htmlOfMarkdown } from '../server/pages'
 import { descriptionOf, picturesIn, visitorMarkdown } from '../server/publish'
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
@@ -38,5 +38,19 @@ describe('layout and embeds on the web', () => {
     expect(html).toContain('<div class="column" style="flex:1 1 0"><p><strong>Left</strong></p>')
     expect(html).toContain('<div class="column" style="flex:2 1 0"><p>Right <span class="katex"><math')
     expect(html).not.toContain(':::')
+  })
+})
+
+describe('diagrams on the web', () => {
+  it('gives search engines a diagram as its steps in words, with its source in a figure', () => {
+    const html = htmlOfMarkdown('```mermaid\ngraph TD\n  A[Depot] -->|truck| B(Gate <1>)\n  B --> C\n```', (p) => p)
+    expect(html).toContain('<figure class="diagram"><ol class="diagram-steps"><li>Depot → Gate &lt;1&gt;: truck</li><li>Gate &lt;1&gt; → C</li></ol>')
+    expect(html).toContain('<pre><code class="language-mermaid">graph TD')
+    expect(htmlOfMarkdown('```js\nlet a\n```', (p) => p)).not.toContain('figure')
+  })
+
+  it('reads the messages of a sequence diagram and keeps only the source of other kinds', () => {
+    expect(diagramSteps('sequenceDiagram\n  Alice->>Bob: Hello\n  Bob-->>Alice: Hi %% note')).toEqual(['Alice → Bob: Hello', 'Bob → Alice: Hi'])
+    expect(diagramSteps('pie\n  "A": 1')).toEqual([])
   })
 })

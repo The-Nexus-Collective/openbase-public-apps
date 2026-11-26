@@ -1,11 +1,12 @@
 import { useEffect, useState, type RefObject } from 'react'
 import { embedOf } from '../../shared/blocks/embeds'
+import { cloudConnectorOf, cloudName } from '../../shared/cloud-files'
 import type { PageEditor } from './schema'
 import type { Words } from './words'
 
 export type LinkedPage = { id: string; slug: string; title: string }
-export type PastedLink = { block: string; url: string; page: LinkedPage | null; embed: boolean }
-export type PasteChoice = 'dismiss' | 'mention' | 'bookmark' | 'embed'
+export type PastedLink = { block: string; url: string; page: LinkedPage | null; embed: boolean; cloud?: boolean }
+export type PasteChoice = 'dismiss' | 'mention' | 'bookmark' | 'embed' | 'cloudFile'
 
 type Item = { type: string; href?: string; text?: string; content?: unknown; props?: Record<string, unknown>; styles?: Record<string, unknown> }
 
@@ -42,7 +43,7 @@ export function pasteLink(editor: PageEditor, text: string, pages: LinkedPage[])
   const block = editor.getTextCursorPosition().block
   if (!Array.isArray(block.content)) return null
   editor.insertInlineContent([{ type: 'link', href: url, content: url } as never])
-  return { block: block.id, url, page: pageOfLink(url, pages), embed: embedOf(url) !== null }
+  return { block: block.id, url, page: pageOfLink(url, pages), embed: embedOf(url) !== null, ...(cloudConnectorOf(url) ? { cloud: true } : {}) }
 }
 
 function withoutLink(content: Item[], url: string): { before: Item[]; after: Item[] } | null {
@@ -66,7 +67,13 @@ export function choosePaste(editor: PageEditor, pasted: PastedLink, choice: Past
     return true
   }
   if (choice === 'embed' && !pasted.embed) return false
-  const made = choice === 'embed' ? { type: 'embed', props: { url: pasted.url } } : { type: 'bookmark', props: { url: pasted.url, title: '' } }
+  if (choice === 'cloudFile' && !pasted.cloud) return false
+  const made =
+    choice === 'embed'
+      ? { type: 'embed', props: { url: pasted.url } }
+      : choice === 'cloudFile'
+        ? { type: 'cloudFile', props: { url: pasted.url, connector: cloudConnectorOf(pasted.url) ?? '', name: cloudName(pasted.url) } }
+        : { type: 'bookmark', props: { url: pasted.url, title: '' } }
   const rest = [...parts.before, ...parts.after]
   if (block.type === 'paragraph' && blank(rest)) {
     editor.updateBlock(block.id, made as never)
@@ -80,7 +87,7 @@ export function choosePaste(editor: PageEditor, pasted: PastedLink, choice: Past
 }
 
 export function pasteChoices(pasted: PastedLink): PasteChoice[] {
-  return ['dismiss', 'mention', 'bookmark', ...(pasted.embed ? (['embed'] as const) : [])]
+  return ['dismiss', ...(pasted.cloud ? (['cloudFile'] as const) : []), 'mention', 'bookmark', ...(pasted.embed ? (['embed'] as const) : [])]
 }
 
 const MOVES = new Set(['ArrowDown', 'ArrowUp', 'Enter', 'Escape', 'Tab'])
@@ -125,7 +132,7 @@ export function PasteMenu({ pasted, editor, words, frame, onClose }: { pasted: P
       doc.removeEventListener('mousedown', away, true)
     }
   })
-  const label: Record<PasteChoice, string> = { dismiss: words.pasteDismiss, mention: pasted.page ? words.pasteMentionPage : words.pasteMention, bookmark: words.bookmark, embed: words.embed }
+  const label: Record<PasteChoice, string> = { dismiss: words.pasteDismiss, mention: pasted.page ? words.pasteMentionPage : words.pasteMention, bookmark: words.bookmark, embed: words.embed, cloudFile: words.cloudFile }
   return (
     <div className="paste-menu" role="menu" aria-label={words.pasteAs} style={{ top: place.top, left: place.left }} onMouseDown={(e) => e.preventDefault()}>
       <div className="paste-menu-title">{words.pasteAs}</div>

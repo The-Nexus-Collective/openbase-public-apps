@@ -222,22 +222,29 @@ describe('pictures and pages that come later', () => {
 })
 
 describe('writing with AI', () => {
-  it('[S142] answers from the page the person may read, changes nothing, and keeps each person within the hourly limit', async () => {
+  it('[S142] answers from the page the person may read and changes nothing', async () => {
     const page = await ownPage('Launch Notes', 'We launch on Monday.')
     const before = (await employee.collection('pages').get(page))!.version
     await employee.ai.script([{ match: 'Summarize', text: 'Launch is Monday.' }], { reset: true })
     expect(await employee.action('writeWithAi', { page, mode: 'summarize' })).toEqual({ text: 'Launch is Monday.' })
     expect((await employee.collection('pages').get(page))!.version).toBe(before)
+    await expect(colleague.action('writeWithAi', { page, mode: 'continue' })).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('[S142] proofreads and edits a selection, and refuses a mode or an edit it cannot do', async () => {
+    const page = await ownPage('Launch Plan', 'We launch on Monday.')
+    await employee.ai.script([{ match: 'spelling, grammar and punctuation', text: 'We launch on Monday.' }, { match: 'as the instruction below asks', text: 'We launch on Monday!' }], { reset: true })
     await expect(employee.action('writeWithAi', { page, mode: 'translate' })).rejects.toMatchObject({ status: 422 })
-    await employee.ai.script([{ match: 'spelling, grammar and punctuation', text: 'We launch on Monday.' }, { match: 'as the instruction below asks', text: 'We launch on Monday!' }])
     expect(await employee.action('writeWithAi', { page, mode: 'proofread', selection: 'We lanch on monday' })).toEqual({ text: 'We launch on Monday.' })
     expect(await employee.action('writeWithAi', { page, mode: 'edit', selection: 'We launch on Monday.', instruction: 'Make it sound excited' })).toEqual({ text: 'We launch on Monday!' })
     await expect(employee.action('writeWithAi', { page, mode: 'edit', selection: 'We launch on Monday.' })).rejects.toMatchObject({ status: 422 })
-    await expect(colleague.action('writeWithAi', { page, mode: 'continue' })).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('[S142] keeps each person within the hourly limit', async () => {
+    const page = await ownPage('Launch Limits', 'We launch on Monday.')
     await employee.action('sharePage', { id: page, viewers: [people.member.id] })
     const used = (await member.collection('aiCalls').list({ where: { at: { gte: new Date(Date.now() - 3_600_000).toISOString() } } as never, limit: 100 })).length
-    const left = 30 - used
-    for (let i = 0; i < left; i += 10) await Promise.all(Array.from({ length: Math.min(10, left - i) }, () => member.action('writeWithAi', { page, mode: 'continue' })))
+    await Promise.all(Array.from({ length: 30 - used }, () => member.action('writeWithAi', { page, mode: 'continue' })))
     await expect(member.action('writeWithAi', { page, mode: 'continue' })).rejects.toMatchObject({ status: 409 })
     await expect(employee.action('writeWithAi', { page, mode: 'continue' })).resolves.toMatchObject({ text: expect.any(String) })
   })
@@ -245,8 +252,7 @@ describe('writing with AI', () => {
 
 describe('editing on the phone', () => {
   it('[S143] keeps headings, lists and to-dos written as text', async () => {
-    const page = await ownPage('Packing List', 'Start.')
-    await employee.action('editPage', { id: page, body: '## Bags\n\n- [ ] Passport\n- [x] Charger\n\n1. Shirts\n2. Shoes' })
+    const page = await ownPage('Packing List', '## Bags\n\n- [ ] Passport\n- [x] Charger\n\n1. Shirts\n2. Shoes')
     const read = await employee.action<{ markdown: string }>('readPage', { page })
     expect(read.markdown).toContain('## Bags')
     expect(read.markdown).toContain('- [ ] Passport')

@@ -45,25 +45,32 @@ async function own(ctx: Ctx, page: string, person: string) {
 }
 
 export type FollowComments = 'all' | 'replies'
+export const NOTIFY_LEVELS = ['updates', 'comments', 'replies'] as const
+export type NotifyLevel = (typeof NOTIFY_LEVELS)[number]
 
 export async function following(ctx: Ctx, page: string): Promise<boolean> {
   return (await own(ctx, page, ctx.user.id))?.on === true
 }
 
-export async function notifyLevel(ctx: Ctx, page: string): Promise<'off' | FollowComments> {
+export async function notifyLevel(ctx: Ctx, page: string): Promise<'off' | 'updates' | FollowComments> {
   const row = await own(ctx, page, ctx.user.id)
-  return row?.on !== true ? 'off' : row.comments === 'replies' ? 'replies' : 'all'
+  return row?.on !== true ? 'off' : row.updates === true ? 'updates' : row.comments === 'replies' ? 'replies' : 'all'
 }
 
-export async function setFollow(ctx: Ctx, pageId: string, on: boolean, comments?: FollowComments | null): Promise<{ page: string; following: boolean }> {
+function chosen(comments?: FollowComments | null, level?: NotifyLevel | null): { comments: FollowComments; updates: boolean } | null {
+  if (level) return { comments: level === 'replies' ? 'replies' : 'all', updates: level === 'updates' }
+  return comments ? { comments, updates: false } : null
+}
+
+export async function setFollow(ctx: Ctx, pageId: string, on: boolean, comments?: FollowComments | null, level?: NotifyLevel | null): Promise<{ page: string; following: boolean }> {
   const page = await pageById(ctx, pageId)
   const row = await own(ctx, pageId, ctx.user.id)
   if (!page && on) throw notFound('Page')
-  const level = comments ? { comments } : {}
+  const picked = chosen(comments, level)
   if (row) {
-    if (row.on !== on || (comments && row.comments !== comments)) await ctx.db.collection('follows').update(row.id, { on, ...level })
+    if (row.on !== on || (picked && (row.comments !== picked.comments || (row.updates === true) !== picked.updates))) await ctx.db.collection('follows').update(row.id, { on, ...(picked ?? {}) })
   } else if (page) {
-    await ctx.db.collection('follows').insert({ page: page.id, person: ctx.user.id, on, ...level })
+    await ctx.db.collection('follows').insert({ page: page.id, person: ctx.user.id, on, ...(picked ?? {}) })
   }
   return { page: pageId, following: on }
 }
@@ -89,10 +96,10 @@ export async function autoFollow(ctx: Ctx, page: string, person: string): Promis
     })
 }
 
-export async function followersOf(ctx: Ctx, page: string): Promise<string[]> {
+export async function followersOf(ctx: Ctx, page: string, updates = false): Promise<string[]> {
   const out: string[] = []
   for (let offset = 0; offset < FOLLOWERS_MAX; offset += FOLLOWERS_PAGE) {
-    const rows = await ctx.db.collection('follows').list({ where: { page, on: true }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: FOLLOWERS_PAGE, offset })
+    const rows = await ctx.db.collection('follows').list({ where: { page, on: true, ...(updates ? { updates: true } : {}) }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: FOLLOWERS_PAGE, offset })
     out.push(...rows.map((r) => r.person as string))
     if (rows.length < FOLLOWERS_PAGE) break
   }
@@ -178,7 +185,7 @@ export async function tellFollowers(ctx: Ctx, pageId: string, now = Date.now()):
   if (!page || page.status !== 'active') return []
   const names = new Map(await Promise.all(editors.map(async (e) => [e, await nameOf(ctx, e)] as const)))
   const groups = new Map<string, { to: string[]; others: string[] }>()
-  for (const follower of await followersOf(ctx, page.id)) {
+  for (const follower of await followersOf(ctx, page.id, true)) {
     const others = editors.filter((e) => e !== follower)
     if (!others.length) continue
     const key = others.join(',')
@@ -240,6 +247,31 @@ export async function tellCommentFollowers(ctx: Ctx, commentId: string): Promise
       body: text,
       path: `/pages/${page.id}?thread=${comment.thread ?? comment.id}`,
       key: `follow-comment:${comment.id}`,
+      group: `page:${page.id}`,
+      quiet: true,
+    })
+  }
+  return to
+}
+
+export async function suggestedOn(ctx: Ctx, page: string, by: string): Promise<void> {
+  await ctx.timers.set({ trigger: 'tellFollowers', key: `suggested:${page}:${by}`, at: new Date(), data: { page, suggested: by } })
+}
+
+export async function tellSuggested(ctx: Ctx, pageId: string, by: string, now = Date.now()): Promise<string[]> {
+  const page = await pageById(ctx, pageId)
+  if (!page || page.status !== 'active') return []
+  const quiet = await repliesOnly(ctx, page.id)
+  const to = (await followersOf(ctx, page.id)).filter((p) => p !== by && !quiet.has(p))
+  if (!to.length) return []
+  const name = (await nameOf(ctx, by)) ?? 'Someone'
+  for (const part of chunks(to, 500)) {
+    await ctx.notify({
+      to: part,
+      record: { collection: 'pages', id: page.id },
+      ...translate(`${name} suggested edits on ${page.title}`, `${name} hat Änderungen an ${page.title} vorgeschlagen`, `${name} foreslo endringer på ${page.title}`, `${name} zaproponował(a) zmiany na stronie ${page.title}`),
+      path: `/pages/${page.id}`,
+      key: `suggest:${page.id}:${by}:${iso(now)}`,
       group: `page:${page.id}`,
       quiet: true,
     })

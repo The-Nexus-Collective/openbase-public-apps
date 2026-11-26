@@ -11,6 +11,53 @@ const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').
 
 const SAFE_HREF = /^(https?:|mailto:|#|\/p\/[a-z0-9-]{1,80}$)/i
 const PICTURE = /^file:([0-9A-Za-z-]{1,64})$/
+const STEPS_MAX = 200
+const ARROW = /\s*(?:<-->|-\.->|==>|-->|---|--[ox])\s*(?:\|([^|]*)\|)?\s*/
+const NODE = /^([A-Za-z0-9_]+)\s*(?:[[({>]+\s*"?([^"\])}]*?)"?\s*[\])}]+)?$/
+const MESSAGE = /^\s*([^:]+?)\s*-{1,2}(?:>>|>|x|\))\s*[+-]?\s*([^:]+?)\s*:\s*(.+)$/
+
+function flowSteps(lines: string[]): string[] {
+  const names = new Map<string, string>()
+  const steps: { from: string; to: string; label: string }[] = []
+  for (const line of lines) {
+    const parts = line.trim().split(ARROW)
+    const nodes: string[] = []
+    const labels: string[] = []
+    parts.forEach((part, i) => {
+      if (i % 2) return void labels.push((part ?? '').trim())
+      const node = NODE.exec((part ?? '').trim())
+      if (!node?.[1]) return
+      if (node[2]?.trim()) names.set(node[1], node[2].trim())
+      nodes.push(node[1])
+    })
+    for (let i = 1; i < nodes.length; i++) steps.push({ from: nodes[i - 1]!, to: nodes[i]!, label: labels[i - 1] ?? '' })
+  }
+  const named = (id: string) => names.get(id) ?? id
+  return steps.map((s) => `${named(s.from)} → ${named(s.to)}${s.label ? `: ${s.label}` : ''}`)
+}
+
+export function diagramSteps(source: string): string[] {
+  const lines = source
+    .split('\n')
+    .map((l) => l.replace(/%%.*$/, ''))
+    .filter((l) => l.trim())
+  const kind = lines[0]?.trim().split(/\s+/)[0] ?? ''
+  if (kind === 'graph' || kind === 'flowchart') return flowSteps(lines.slice(1)).slice(0, STEPS_MAX)
+  if (kind !== 'sequenceDiagram') return []
+  return lines
+    .slice(1)
+    .flatMap((l) => {
+      const m = MESSAGE.exec(l)
+      return m ? [`${m[1]} → ${m[2]}: ${m[3]!.trim()}`] : []
+    })
+    .slice(0, STEPS_MAX)
+}
+
+export function diagramHtml(source: string): string {
+  const steps = diagramSteps(source)
+  const list = steps.length ? `<ol class="diagram-steps">${steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''
+  return `<figure class="diagram">${list}<pre><code class="language-mermaid">${esc(source)}</code></pre></figure>\n`
+}
 
 export function htmlOfMarkdown(markdown: string, url: (path: string) => string, pictures: ReadonlySet<string> = new Set()): string {
   const marked = new Marked({
@@ -20,6 +67,9 @@ export function htmlOfMarkdown(markdown: string, url: (path: string) => string, 
       link({ href, title, tokens }) {
         const target = SAFE_HREF.test(href) ? (href.startsWith('/p/') ? url(href) : href) : '#'
         return `<a href="${esc(target)}"${title ? ` title="${esc(title)}"` : ''}>${this.parser.parseInline(tokens)}</a>`
+      },
+      code({ text, lang }) {
+        return lang?.trim().toLowerCase() === 'mermaid' ? diagramHtml(text) : false
       },
       image({ href, text }) {
         const id = PICTURE.exec(href)?.[1]

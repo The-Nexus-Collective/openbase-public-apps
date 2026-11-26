@@ -1,6 +1,7 @@
 import { SuggestionMenu } from '@blocknote/core/extensions'
 import type { PartialBlock } from '@blocknote/core'
 import { useEffect, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
+import { openInlineEquation } from './equations'
 import type { PageEditor } from './schema'
 import type { Words } from './words'
 
@@ -214,6 +215,11 @@ export function TouchToolbar({
   const inline = Array.isArray(block.content)
   const style = (name: 'bold' | 'italic' | 'underline' | 'strike' | 'code') => () => editor.toggleStyles({ [name]: true } as never)
   const suggest = (trigger: string) => () => editor.getExtension(SuggestionMenu)?.openSuggestionMenu(trigger)
+  const equation = () => {
+    const tex = editor.getSelectedText().replace(/\s+/g, ' ').trim()
+    editor.insertInlineContent([{ type: 'inlineEquation', content: tex } as never])
+    if (!tex) openInlineEquation(editor)
+  }
   const turn = (kind: Kind) => {
     editor.updateBlock(block, { type: kind.type, props: kind.props ?? {} } as PartialBlock)
     setKinds(false)
@@ -284,6 +290,9 @@ export function TouchToolbar({
             </Key>
             <Key label={words.mention} onPress={suggest('@')}>
               @
+            </Key>
+            <Key label={words.inlineEquation} onPress={equation}>
+              √x
             </Key>
           </>
         ) : null}

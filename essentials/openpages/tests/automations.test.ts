@@ -31,6 +31,26 @@ const valuesOf = async (row: string, by = employee) => ((await by.action<{ row: 
 const listed = (database: string) => employee.action<Listed>('automations', { database })
 const today = () => new Date().toISOString().slice(0, 10)
 
+async function related() {
+  const { own, company } = await places()
+  const [{ projects, health, project }, { tasks, done }] = await Promise.all([
+    (async () => {
+      const projects = await database('Projects', own)
+      const health = (await property(projects, 'Health', 'text')).id
+      const project = (await employee.action<Made>('addRow', { database: projects, title: 'Apollo' })).id
+      return { projects, health, project }
+    })(),
+    (async () => {
+      const tasks = await database('Tasks', company)
+      return { tasks, done: (await property(tasks, 'Done', 'checkbox')).id }
+    })(),
+  ])
+  const link = (await property(tasks, 'Project', 'relation', { relation: projects })).id
+  const task = (await employee.action<Made>('addRow', { database: tasks, title: 'Launch', values: { [link]: [project] } })).id
+  const automation = (await employee.action<Automation>('saveAutomation', { database: tasks, name: 'Roll up', trigger: { kind: 'edited', property: done, value: true }, steps: [{ kind: 'editRelated', relation: link, values: [{ property: health, mode: 'set', value: 'moving' }] }] })).id
+  return { projects, tasks, health, done, project, task, automation }
+}
+
 describe('database automations', () => {
   it('[S151] fills a new row as the person who added it, and keeps who ran it and how the run went', async () => {
     const { own } = await places()
@@ -91,48 +111,42 @@ describe('database automations', () => {
     for (const persona of ['colleague', 'member'] as const) expect((await told(persona, big.id)).map((n) => [n.title, n.body])).toEqual([['Approved: Invoice 7', 'Ready to pay']])
   })
 
-  it('[S153] edits the related rows as the person, and fails the run where that person may not change them', async () => {
-    const { own, company } = await places()
-    const projects = await database('Projects', own)
-    const health = await property(projects, 'Health', 'text')
-    const project = await employee.action<Made>('addRow', { database: projects, title: 'Apollo' })
-    const tasks = await database('Tasks', company)
-    const link = await property(tasks, 'Project', 'relation', { relation: projects })
-    const done = await property(tasks, 'Done', 'checkbox')
-    const task = await employee.action<Made>('addRow', { database: tasks, title: 'Launch', values: { [link.id]: [project.id] } })
-    const saved = await employee.action<Automation>('saveAutomation', {
-      database: tasks,
-      name: 'Roll up',
-      trigger: { kind: 'edited', property: done.id, value: true },
-      steps: [{ kind: 'editRelated', relation: link.id, values: [{ property: health.id, mode: 'set', value: 'moving' }] }],
-    })
-    await employee.action('setCell', { row: task.id, property: done.id, value: true })
+  it('[S153] edits the related rows as the person', async () => {
+    const { project, task, health, done } = await related()
+    await employee.action('setCell', { row: task, property: done, value: true })
     await settle()
-    expect((await valuesOf(project.id))[health.id]).toBe('moving')
+    expect((await valuesOf(project))[health]).toBe('moving')
+  })
 
-    await employee.action('setCell', { row: project.id, property: health.id, value: 'stuck' })
-    await colleague.action('setCell', { row: task.id, property: done.id, value: false })
-    await colleague.action('setCell', { row: task.id, property: done.id, value: true })
+  it('[S153] fails the run where the person may not change the related rows', async () => {
+    const { project, task, tasks, health, done, automation } = await related()
+    await colleague.action('setCell', { row: task, property: done, value: true })
     await settle()
-    expect((await valuesOf(project.id))[health.id]).toBe('stuck')
-    const after = (await listed(tasks)).automations.find((a) => a.id === saved.id)
+    expect((await valuesOf(project))[health]).toBeNull()
+    const after = (await listed(tasks)).automations.find((a) => a.id === automation)
     expect(after).toMatchObject({ lastStatus: 'failed' })
     expect(after!.lastError).toBeTruthy()
+  })
 
-    await expect(colleague.action('saveAutomation', { database: projects, name: 'Mine', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: health.id, mode: 'clear' }] }] })).rejects.toThrow()
+  it('[S153] lets only people who may change a database save its automations, and delete them', async () => {
+    const { own, company } = await places()
+    const [projects, tasks] = await Promise.all([database('Projects', own), database('Tasks', company)])
+    const done = await property(tasks, 'Done', 'checkbox')
+    const saved = await employee.action<Automation>('saveAutomation', { database: tasks, name: 'Reset', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: done.id, mode: 'clear' }] }] })
+    await expect(colleague.action('saveAutomation', { database: projects, name: 'Mine', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: done.id, mode: 'clear' }] }] })).rejects.toMatchObject({ status: 404 })
     await expect(colleague.action('deleteAutomation', { id: saved.id })).resolves.toMatchObject({ deleted: saved.id })
     expect((await listed(tasks)).automations).toEqual([])
   })
 
   it('[S154] never sets itself off again, and stops a chain of automations three deep', async () => {
     const { own } = await places()
-    const db = await database('Switches', own)
-    const flag = await property(db, 'Flag', 'checkbox')
-    const count = await property(db, 'Count', 'number')
-    const ids: string[] = []
-    for (const [name, to, set] of [['Off again', true, false], ['On again', false, true]] as const) {
-      ids.push((await employee.action<Automation>('saveAutomation', { database: db, name, trigger: { kind: 'edited', property: flag.id, value: to }, steps: [{ kind: 'edit', values: [{ property: flag.id, mode: 'set', value: set }] }] })).id)
-    }
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Switches', setup: { properties: [{ name: 'Flag', type: 'checkbox' }, { name: 'Count', type: 'number' }], views: [] } })).id
+    const named = (await employee.action<{ properties: Property[] }>('queryView', { database: db })).properties
+    const flag = named.find((p) => p.name === 'Flag')!
+    const count = named.find((p) => p.name === 'Count')!
+    const ids = await Promise.all(
+      ([['Off again', true, false], ['On again', false, true]] as const).map(async ([name, to, set]) => (await employee.action<Automation>('saveAutomation', { database: db, name, trigger: { kind: 'edited', property: flag.id, value: to }, steps: [{ kind: 'edit', values: [{ property: flag.id, mode: 'set', value: set }] }] })).id),
+    )
     await employee.action('saveAutomation', { database: db, name: 'Count', trigger: { kind: 'edited', property: flag.id }, steps: [{ kind: 'edit', values: [{ property: count.id, mode: 'set', value: 1 }] }] })
     const row = await employee.action<Made>('addRow', { database: db, title: 'Lamp' })
     await employee.action('setCell', { row: row.id, property: flag.id, value: true })

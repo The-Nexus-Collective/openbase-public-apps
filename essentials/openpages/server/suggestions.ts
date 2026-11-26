@@ -6,6 +6,7 @@ import { onlySuggests, sameInline } from '../shared/blocks/suggestions'
 import type { Block, Inline } from '../shared/blocks/types'
 import { readEnvelope } from './content'
 import { forbidden, notFound, pageById, refused, type Ctx, type PageState } from './engine'
+import { suggestedOn } from './follow'
 
 const MOST_BLOCKS = 200
 const MOST_ROWS = 500
@@ -52,6 +53,7 @@ export async function suggestEdits(ctx: Ctx, input: { page: string; blocks: unkn
   const have = await col.list({ where: { page: page.id, author: ctx.user.id }, limit: MOST_ROWS })
   const kept: string[] = []
   const stale: string[] = []
+  let fresh = 0
   for (const block of asked) {
     const now = stored.get(block.id)?.content
     if (!Array.isArray(now) || !onlySuggests(now, block.content, ctx.user.id)) {
@@ -61,10 +63,14 @@ export async function suggestEdits(ctx: Ctx, input: { page: string; blocks: unkn
     if (sameInline(now, block.content)) continue
     const row = have.find((r) => r.block === block.id)
     if (row) await col.update(row.id, { base: { inline: now }, content: { inline: block.content } })
-    else await col.insert({ page: page.id, author: ctx.user.id, block: block.id, base: { inline: now }, content: { inline: block.content } })
+    else {
+      await col.insert({ page: page.id, author: ctx.user.id, block: block.id, base: { inline: now }, content: { inline: block.content } })
+      fresh += 1
+    }
     kept.push(block.id)
   }
   for (const row of have) if (!kept.includes(row.block) && !stale.includes(row.block)) await col.delete(row.id)
+  if (fresh && !have.length) await suggestedOn(ctx, page.id, ctx.user.id)
   return { kept, stale }
 }
 

@@ -132,6 +132,13 @@ describe('the editor on a touch screen', () => {
     }
   })
 
+  it('puts a formula inside the line from the block toolbar', async () => {
+    const el = await show()
+    await focus(el)
+    el.querySelector<HTMLButtonElement>('[role="toolbar"] button[aria-label="Inline equation"]')!.click()
+    await vi.waitFor(() => expect(el.querySelector('[data-inline-content-type="inlineEquation"]')).not.toBeNull(), { timeout: 5_000, interval: 5 })
+  })
+
   it('keeps the floating toolbar of a pointer and no block toolbar on a computer', async () => {
     coarse = false
     const el = await show()

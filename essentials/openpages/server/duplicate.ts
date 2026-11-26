@@ -42,6 +42,10 @@ async function copyRow(ctx: Ctx, cell: CellRecord, schema: DatabaseSchema, to: s
   const kept = new Set(schema.properties.map((p) => p.id))
   for (const f of await ctx.db.collection('cellFiles').list({ where: { page: cell.page }, orderBy: { field: 'createdAt', direction: 'asc' }, limit: 100 })) {
     if (!kept.has(f.property)) continue
+    if (!f.file) {
+      if (f.link) await ctx.db.collection('cellFiles').insert({ page: row.id, database: to, property: f.property, link: f.link })
+      continue
+    }
     const { bytes } = await ctx.files.read(f.file.id)
     const file = await ctx.files.upload({ collection: 'cellFiles', field: 'file', name: f.file.name, contentType: f.file.contentType }, bytes)
     await ctx.db.collection('cellFiles').insert({ page: row.id, database: to, property: f.property, file })

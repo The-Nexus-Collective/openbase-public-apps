@@ -17,15 +17,11 @@ async function gone(id: string): Promise<void> {
 describe('deleting pages forever', () => {
   const ids = { company: '', plan: '', budget: '' }
 
-  it('[S175] deletes a page in the trash for good with the pages inside it, their versions, comments and the favourites and visits of others', async () => {
+  it('[S175] deletes a page in the trash for good with the pages inside it, their versions and comments', async () => {
     ids.company = (await client.action<Entered>('enter', {})).company ?? ''
     ids.plan = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Retreat Plan' })).id
     ids.budget = (await employee.action<Made>('createPage', { parent: ids.plan, title: 'Retreat Budget' })).id
-    await employee.action('editPage', { id: ids.budget, body: '## Costs\n\nThe hotel is 9,400 euros.' })
     await member.action('addComment', { page: ids.budget, text: 'Too expensive?' })
-    await member.action('favorite', { page: ids.plan, on: true })
-    await member.action('visit', { page: ids.budget })
-    await colleague.action('follow', { page: ids.budget, on: true })
     await settle()
     expect((await client.collection('revisions').list({ where: { page: ids.budget } })).length).toBeGreaterThan(0)
 
@@ -39,9 +35,20 @@ describe('deleting pages forever', () => {
     for (const id of [ids.plan, ids.budget]) await gone(id)
     expect(await client.collection('revisions').list({ where: { page: ids.budget } })).toEqual([])
     expect(await client.collection('comments').list({ where: { page: ids.budget } })).toEqual([])
-    expect(await member.action('favorites', {})).toEqual({ pages: [] })
-    expect(await member.collection('visits').list({ where: { page: ids.budget } })).toEqual([])
     expect((await employee.action<Deleted>('deletedPages', {})).pages.some((p) => p.id === ids.plan)).toBe(false)
+  })
+
+  it('[S175] lets the favourites, visits and follows of others go with a page deleted for good', async () => {
+    const page = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Retreat Menu' })).id
+    await member.action('favorite', { page, on: true })
+    await member.action('visit', { page })
+    await colleague.action('follow', { page, on: true })
+    await employee.action('archivePage', { id: page })
+    await employee.action('deleteForever', { ids: [page] })
+    await settle()
+    expect(await member.action('favorites', {})).toEqual({ pages: [] })
+    expect(await member.collection('visits').list({ where: { page } })).toEqual([])
+    expect(await colleague.collection('follows').list({ where: { page } })).toEqual([])
   })
 
   it('[S176] deletes forever only pages in the trash, deleted on their own, by people with full access or admins', async () => {

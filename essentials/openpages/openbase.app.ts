@@ -28,6 +28,8 @@ export const FORM_AUDIENCES = ['database', 'workspace', 'anyone'] as const
 export const OPEN_IN = ['side', 'center', 'page'] as const
 export const SLOTS = { text: 12, number: 12, date: 8, select: 12, multi: 8, checkbox: 10, url: 6, person: 4, relation: 4 } as const
 export const SPACE_ACCESS = ['none', 'view', 'comment', 'edit', 'full'] as const
+export const SPACE_TYPES = ['open', 'closed', 'private'] as const
+export const SPACE_ROLES = ['owner', 'member'] as const
 
 export type PropertyType = (typeof PROPERTY_TYPES)[number]
 export type StoredType = (typeof STORED_TYPES)[number]
@@ -44,7 +46,9 @@ export const SUB_ITEM_DISPLAYS = ['nested', 'flat'] as const
 export const DEPENDENCY_SHIFTS = ['overlap', 'none'] as const
 export type SubItems = { on: boolean; property: string; display: (typeof SUB_ITEM_DISPLAYS)[number] }
 export type Dependencies = { on: boolean; property: string; shift: (typeof DEPENDENCY_SHIFTS)[number] }
-export type PageLayout = { top: string[]; hidden: string[]; hideEmpty: boolean; collapsed: boolean; whenEmpty: string[]; icons: boolean }
+export const PAGE_STRUCTURES = ['simple', 'tabbed'] as const
+export type PageSection = { id: string; name: string; properties: string[] }
+export type PageLayout = { top: string[]; hidden: string[]; hideEmpty: boolean; collapsed: boolean; whenEmpty: string[]; icons: boolean; sections?: PageSection[]; details?: string[]; structure?: (typeof PAGE_STRUCTURES)[number]; tabs?: string[] }
 export type DatabaseSchema = { properties: DatabaseProperty[]; clearing?: string[]; defaultTemplate?: string | null; converting?: Converting[]; reserved?: Reserved[]; subItems?: SubItems; dependencies?: Dependencies; pageLayout?: PageLayout }
 export const FILTER_OPS = ['is', 'contains', 'empty', 'filled', 'gt', 'gte', 'lt', 'lte', 'before', 'after', 'has', 'isNot', 'group', 'notContains', 'startsWith', 'endsWith', 'hasNot', 'between', 'within'] as const
 export type FilterOp = (typeof FILTER_OPS)[number]
@@ -97,6 +101,8 @@ export type AutomationStep =
   | { kind: 'editRelated'; relation: string; values: AutomationValue[] }
   | { kind: 'webhook'; url: string }
   | { kind: 'slack'; url: string; message: string }
+  | MailStep
+export type MailStep = { kind: 'mail'; to: string[]; property: string | null; subject: string; message: string }
 export type AutomationRule = { trigger: AutomationTrigger; conditions: ViewFilter[]; steps: AutomationStep[] }
 export const BUTTON_VARIABLE_KINDS = ['ask', 'today', 'me', 'title', 'property'] as const
 export type ButtonVariable = { name: string; kind: (typeof BUTTON_VARIABLE_KINDS)[number]; property?: string }
@@ -105,6 +111,8 @@ export type ButtonStep =
   | { kind: 'editRows'; database: string; filters: ViewFilter[]; values: AutomationValue[] }
   | { kind: 'icon'; icon: string }
   | { kind: 'notify'; people: string[]; property: string | null; message: string }
+  | MailStep
+export type CellLink = { url: string; connector: string | null; name: string; kind: 'file' | 'folder'; mediaType: string | null }
 export type ButtonSpec = { set?: Record<string, unknown>; url?: string; page?: string; steps?: ButtonStep[]; confirm?: string; variables?: ButtonVariable[]; automation?: string }
 export type ChartKind = (typeof CHART_KINDS)[number]
 export type ChartMeasure = (typeof CHART_MEASURES)[number]
@@ -123,9 +131,9 @@ export const pages = defineCollection({
   opens: '/pages/:id',
   links: { where: { status: 'active' } },
   access: {
-    read: ['field:viewers', 'field:viewerTeams', 'field:commenters', 'field:commenterTeams', 'field:contributors', 'field:contributorTeams', 'field:editors', 'field:editorTeams', 'field:privateOf', 'members:membersView', 'members:membersComment', 'members:membersContribute', 'members:membersEdit', 'admin:adminManaged', 'app'],
+    read: ['field:viewers', 'field:viewerTeams', 'field:commenters', 'field:commenterTeams', 'field:contributors', 'field:contributorTeams', 'field:editors', 'field:editorTeams', 'field:privateOf', 'members:membersView', 'members:membersComment', 'members:membersContribute', 'members:membersEdit', 'admin:adminManaged', 'rel:spaceMembers.person', 'app'],
     comment: ['field:commenters', 'field:commenterTeams', 'members:membersComment'],
-    write: ['field:contributors', 'field:contributorTeams', 'field:editors', 'field:editorTeams', 'field:privateOf', 'members:membersContribute', 'members:membersEdit', 'admin:adminManaged', 'app'],
+    write: ['field:contributors', 'field:contributorTeams', 'field:editors', 'field:editorTeams', 'field:privateOf', 'members:membersContribute', 'members:membersEdit', 'admin:adminManaged', 'rel:spaceMembers.person', 'app'],
     inherit: ['parent'],
     stopInherit: 'restricted',
   },
@@ -184,6 +192,35 @@ export const pages = defineCollection({
     coverY: f.number({ integer: true, min: 0, max: 100, label: 'Cover position', description: 'How far down the cover picture is shown, from its top (0) to its bottom (100); the middle when not set.' }),
     wiki: f.boolean({ label: 'Wiki', description: 'True on a page turned into a wiki: the pages inside it have an owner and can be verified.' }),
     owner: f.person({ label: 'Owner', description: 'On a page inside a wiki: the person who keeps it right.' }),
+    spaceType: f.enum(SPACE_TYPES, { label: 'Space type', description: 'On a shared space: open (everyone sees and joins it), closed (everyone sees it, members join by invitation) or private (only members see it). Open when everyone may do something in it, else private, when not set.' }),
+  },
+})
+
+export const spaceMembers = defineCollection({
+  label: 'Space members',
+  classification: 'personal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'], inherit: ['space'] },
+  unique: [['space', 'person']],
+  fields: {
+    space: f.ref('pages', { required: true, label: 'Space' }),
+    person: f.person({ required: true, label: 'Member' }),
+    role: f.enum(SPACE_ROLES, { required: true, label: 'Role', description: 'Owners manage the space and its members.' }),
+  },
+})
+
+export const spaceCards = defineCollection({
+  label: 'Spaces everyone sees',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['members', 'app'], write: ['admin', 'app'], inherit: ['space'] },
+  unique: [['space']],
+  fields: {
+    space: f.ref('pages', { required: true, label: 'Space' }),
+    title: f.string({ required: true, maxLength: 300, label: 'Title' }),
+    icon: f.string({ maxLength: 16, label: 'Icon' }),
+    description: f.string({ maxLength: 500, label: 'Description' }),
+    open: f.boolean({ label: 'Open', description: 'True when everyone in the workspace may join it; members join a closed space by invitation.' }),
   },
 })
 
@@ -261,6 +298,7 @@ export const comments = defineCollection({
     endBlock: f.string({ maxLength: 64, label: 'Last block', description: 'On a thread about words across several blocks: the block they end in; the quoted words then run from where they start to the end of the first block.' }),
     endQuote: f.string({ maxLength: 300, label: 'Quoted end', description: 'The words of the last block up to where the thread\'s words end, as they read then.' }),
     span: f.string({ maxLength: 400, label: 'Place while editing', description: 'Where the words start and end in the shared editing state, kept by the editor as long as that state lives; the words find them again after.' }),
+    property: f.string({ maxLength: 64, label: 'Property', description: 'On a row of a database: the property whose value the thread is about; empty for a thread about the page or a block.' }),
     thread: f.ref('comments', { onDelete: 'nullify', label: 'Reply to', description: 'The first comment of the thread this one answers; empty on a thread\'s first comment.' }),
     resolved: f.boolean({ label: 'Resolved', description: 'On a thread\'s first comment: the thread is settled and leaves the open ones.' }),
     resolvedBy: f.person({ label: 'Resolved by' }),
@@ -336,6 +374,7 @@ export const follows = defineCollection({
     person: f.person({ required: true, label: 'Person' }),
     on: f.boolean({ required: true, label: 'Following', description: 'False once the person stopped following, so writing or commenting does not make them follow again.' }),
     comments: f.enum(['all', 'replies'], { label: 'Comments', description: 'Which comments the person is told about: all of them (unset), or only replies in threads they wrote in. Mentions are told either way.' }),
+    updates: f.boolean({ label: 'All updates', description: 'True when the person chose All updates: also told when someone else changes the page. Unset means All comments or Replies and @mentions.' }),
   },
 })
 
@@ -535,7 +574,8 @@ export const cellFiles = defineCollection({
     page: f.ref('pages', { required: true, label: 'Row' }),
     database: f.ref('pages', { required: true, label: 'Database' }),
     property: f.string({ required: true, maxLength: 20, label: 'Property', description: 'The Files & media property of the database the file is a value of.' }),
-    file: f.file({ required: true, maxSizeMb: 20, label: 'File' }),
+    file: f.file({ maxSizeMb: 20, label: 'File', description: 'An uploaded file; empty for a link to a file in a cloud storage.' }),
+    link: f.json<CellLink>({ label: 'Cloud file', description: 'A link to a file in Google Drive or OneDrive, with the name and kind last read through the person who added it.' }),
   },
 })
 
@@ -821,6 +861,7 @@ export const settings = defineCollection({
     viewHistory: f.boolean({ label: 'View history', description: 'Whether the app keeps who viewed pages, for people who may change them; on when not set.' }),
     emojiAdminsOnly: f.boolean({ label: 'Only admins add emoji', description: 'Whether only workspace admins add and remove custom emoji; everyone may when not set.' }),
     trashDays: f.number({ integer: true, min: 1, max: 3650, label: 'Days in the trash', description: 'How long a deleted page stays in the trash before it is deleted for good; 30 when not set. Pages deleted before a change keep their date.' }),
+    membersCreateSpaces: f.boolean({ label: 'Members create spaces', description: 'Whether everyone in the workspace may create spaces; only admins when not set.' }),
   },
 })
 
@@ -967,8 +1008,8 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, revisions, links, attachments, assets, comments, reactions, suggestions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, linkShares, settings, site, pageViews, aiCalls, pdfExports, updates, versionNames, viewerSettings, threadStates, commentFiles, emoji },
-  services: ['ai', 'web', 'http'],
+  collections: { pages, spaceMembers, spaceCards, revisions, links, attachments, assets, comments, reactions, suggestions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, linkShares, settings, site, pageViews, aiCalls, pdfExports, updates, versionNames, viewerSettings, threadStates, commentFiles, emoji },
+  services: ['ai', 'web', 'http', 'remoteFiles', 'mail'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],
   site: { sitemaps: ['sitemap.xml'] },

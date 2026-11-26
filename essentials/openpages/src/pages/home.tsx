@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useAction, usePeople, useReadAction, useSearch } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, EmptyState, Form, List, ListItem, Menu, notify, Page, Section, Select, SelectionBar, Stack, Table, Text, TextField, Tree, useNavigate, type TreeNode } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, DropTarget, EmptyState, Form, List, ListItem, Menu, notify, Page, Section, Select, SelectionBar, Stack, Switch, Table, Text, TextField, Tree, useNavigate, useShellContext, type TreeNode } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { DeletedResult, PagesResult, SpacesResult, TreeResult } from '../../server/index'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
-import { byTitle, privatePages, sharedPages } from '../library'
+import { byTitle, ofType, PAGE_SORTS, PAGE_TYPES, privatePages, sharedPages, sortPages, type PageSort, type PageType } from '../library'
 import { QuickFind } from '../quick-find'
 import { errorText, useConfirm } from '../shared'
 import { moveTargets } from './page-view'
+import { SpaceSettings } from './space-settings'
 
 type View = 'recents' | 'favorites' | 'shared' | 'private' | 'spaces' | 'pages' | 'trash'
 type Access = 'none' | 'view' | 'comment' | 'edit' | 'full'
-type Creating = { kind: 'page'; parent: string; title: string } | { kind: 'space'; title: string; access: Access; description: string }
+type SpaceType = 'open' | 'closed' | 'private'
+type Creating = { kind: 'page'; parent: string; title: string } | { kind: 'space'; title: string; access: Access; type: SpaceType; description: string }
+type Space = SpacesResult['spaces'][number]
 type Listed = { id: string; title: string; icon: string | null; kind?: string }
 
 const VIEWS: View[] = ['recents', 'favorites', 'shared', 'private', 'spaces', 'pages', 'trash']
@@ -24,7 +27,7 @@ const RECENT_SHOWN = 5
 const TRASH_DAYS = [7, 14, 30, 60, 90, 180, 365]
 type Restoring = { id: string; to: string | null }
 
-function treeItems(data: TreeResult, t: Strings): { items: TreeNode[]; open: string[] } {
+function treeItems(data: TreeResult, t: Strings, sort: PageSort, type: PageType, locale: string): { items: TreeNode[]; open: string[] } {
   const known = new Set(data.nodes.map((n) => n.id))
   const inside = new Map<string, TreeResult['nodes']>()
   const top: TreeResult['nodes'] = []
@@ -36,8 +39,9 @@ function treeItems(data: TreeResult, t: Strings): { items: TreeNode[]; open: str
     id: n.id,
     label: n.id === data.own ? t.privateSpace : n.title,
     icon: n.kind === 'space' ? (n.private ? 'lock' : 'folder') : n.kind === 'database' ? 'sheet' : 'document',
-    children: (inside.get(n.id) ?? []).map(node),
+    children: type === 'all' ? sortPages(inside.get(n.id) ?? [], sort, locale).map(node) : [],
   })
+  if (type !== 'all') return { items: sortPages(ofType(data.nodes, type), sort, locale).map(node), open: [] }
   const spaces = top.filter((n) => n.kind === 'space')
   const shared = top.filter((n) => n.kind !== 'space')
   return {
@@ -55,6 +59,7 @@ export function HomePage() {
 }
 
 const accessLabel = (t: Strings, access: Access) => (access === 'none' ? t.everyone_none : t[`everyone_${access}`])
+const spaceAccess = (t: Strings, s: Space) => (s.type === 'open' && s.readable ? `${t.spaceType_open} · ${accessLabel(t, s.access)}` : t[`spaceType_${s.type}`])
 
 function Pages({ start, within = null }: { start: View; within?: string | null }) {
   const t = useStrings()
@@ -81,8 +86,16 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
   const people = usePeople(app)
   const recent = useReadAction<PagesResult>(app, 'recent', {}, { collections: ['visits', 'pages'] })
   const favorites = useReadAction<PagesResult>(app, 'favorites', view === 'favorites' ? {} : null, { collections: ['favorites', 'pages'] })
-  const spaces = useReadAction<SpacesResult>(app, 'spaces', view === 'spaces' ? {} : null, { collections: WATCHED })
+  const spaces = useReadAction<SpacesResult>(app, 'spaces', {}, { collections: ['pages', 'spaceMembers', 'spaceCards', 'settings'] })
   const describe = useAction(app, 'describeSpace')
+  const join = useAction(app, 'joinSpace')
+  const leave = useAction(app, 'leaveSpace')
+  const allowCreate = useAction(app, 'setSpaceCreation')
+  const [settingsOf, setSettingsOf] = useState<string | null>(null)
+  const [joining, setJoining] = useState<Space | null>(null)
+  const [sort, setSort] = useState<PageSort>('manual')
+  const [type, setType] = useState<PageType>('all')
+  const { locale } = useShellContext()
   const [filter, setFilter] = useState('')
   const [describing, setDescribing] = useState<{ id: string; text: string } | null>(null)
   const deleted = useReadAction<DeletedResult>(
@@ -100,7 +113,7 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
 
   const data = tree.data
   const searching = query.trim().length > 0
-  const built = data ? treeItems(data, t) : { items: [], open: [] }
+  const built = data ? treeItems(data, t, sort, type, locale) : { items: [], open: [] }
   const home = data?.company ?? data?.own ?? null
   const trash = deleted.data
   const filtering = trashQuery.trim() !== '' || trashBy !== ALL || trashSpace !== ALL || trashIn !== ALL
@@ -129,7 +142,7 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
 
   const create = async () => {
     if (!creating || !creating.title.trim()) return
-    const made = creating.kind === 'space' ? createSpace.run({ title: creating.title, access: creating.access, ...(creating.description.trim() ? { description: creating.description.trim() } : {}) }) : createPage.run({ parent: creating.parent, title: creating.title })
+    const made = creating.kind === 'space' ? createSpace.run({ title: creating.title, access: creating.type === 'open' ? creating.access : 'none', type: creating.type, ...(creating.description.trim() ? { description: creating.description.trim() } : {}) }) : createPage.run({ parent: creating.parent, title: creating.title })
     try {
       const { id } = await made
       setCreating(null)
@@ -163,11 +176,11 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
           variant="primary"
           items={[
             { id: 'page', label: t.newPage, icon: 'document', disabled: !home },
-            ...(data?.admin ? [{ id: 'space', label: t.newSpace, icon: 'folder' }] : []),
+            ...(spaces.data?.create ? [{ id: 'space', label: t.newSpace, icon: 'folder' }] : []),
           ]}
           onSelect={(id) => {
             if (id === 'page' && home) setCreating({ kind: 'page', parent: home, title: '' })
-            if (id === 'space') setCreating({ kind: 'space', title: '', access: 'edit', description: '' })
+            if (id === 'space') setCreating({ kind: 'space', title: '', access: 'edit', type: 'open', description: '' })
           }}
         />
       }
@@ -234,6 +247,7 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
         </>
       ) : view === 'spaces' ? (
         <>
+          {spaces.data?.admin ? <Switch label={t.membersCreateSpaces} description={t.membersCreateSpacesHint} checked={spaces.data.membersCreate} onChange={(on) => void run(() => allowCreate.run({ members: on }))} /> : null}
           <TextField label={t.filterList} value={filter} onChange={setFilter} placeholder={t.filterList} />
           <Table
             columns={[
@@ -246,14 +260,28 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
               id: s.id,
               name: [s.icon, s.title, s.company ? `· ${t.workspaceSpace}` : null].filter(Boolean).join(' '),
               description: s.description,
-              access: accessLabel(t, s.access),
-              members: fill(t.membersCount, { people: s.people, teams: s.teams }),
+              access: spaceAccess(t, s),
+              members: s.readable ? fill(t.membersCount, { people: s.people, teams: s.teams }) : '',
             }))}
             emptyText={spaces.loading ? t.loading : t.nothingHere}
-            rowPath="/pages/{id}"
-            onRowPress={(id) => navigate(`/pages/${id}`)}
-            {...(spaces.data?.admin ? { rowMenu: [{ id: 'describe', label: t.editDescription, icon: 'edit' as const }] } : {})}
-            onRowAction={({ rowId }) => setDescribing({ id: rowId, text: spaces.data?.spaces.find((s) => s.id === rowId)?.description ?? '' })}
+            onRowPress={(id) => {
+              const s = spaces.data?.spaces.find((x) => x.id === id)
+              if (s?.readable) navigate(`/pages/${id}`)
+              else if (s) setJoining(s)
+            }}
+            rowMenu={[
+              { id: 'settings', label: t.spaceSettings, icon: 'users' as const },
+              { id: 'join', label: t.joinSpace, icon: 'add' as const },
+              { id: 'leave', label: t.leaveSpace, icon: 'logout' as const },
+              ...(spaces.data?.spaces.some((s) => s.manage) ? [{ id: 'describe', label: t.editDescription, icon: 'edit' as const }] : []),
+            ]}
+            onRowAction={({ rowId, actionId }) => {
+              const s = spaces.data?.spaces.find((x) => x.id === rowId)
+              if (actionId === 'describe') setDescribing({ id: rowId, text: s?.description ?? '' })
+              if (actionId === 'settings') setSettingsOf(rowId)
+              if (actionId === 'join') void run(() => join.run({ id: rowId }), t.joinedSpace)
+              if (actionId === 'leave') void run(() => leave.run({ id: rowId }), t.leftSpace)
+            }}
           />
         </>
       ) : LISTS.includes(view) ? (
@@ -282,6 +310,12 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
             </Section>
           ) : null}
           <TextField label={t.searchPages} description={t.searchHint} value={query} onChange={setQuery} placeholder={t.searchPages} />
+          {searching ? null : (
+            <Stack direction="horizontal" gap="sm">
+              <Select label={t.sortBy} value={sort} options={PAGE_SORTS.map((v) => ({ value: v, label: t[`sort_${v}`] }))} onChange={(v) => setSort(PAGE_SORTS.find((x) => x === v) ?? 'manual')} />
+              <Select label={t.typeFilter} value={type} options={PAGE_TYPES.map((v) => ({ value: v, label: t[`type_${v}`] }))} onChange={(v) => setType(PAGE_TYPES.find((x) => x === v) ?? 'all')} />
+            </Stack>
+          )}
           {searching ? (
             !search.loading && search.hits.length === 0 ? (
               <EmptyState icon="search" title={t.noResults} />
@@ -324,6 +358,19 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
               }}
             />
           )}
+          {searching ? null : (
+            <DropTarget
+              accept={['page']}
+              label={t.dropToDelete}
+              onDrop={(detail) => {
+                const dragged = detail.kind === 'items' ? detail.items[0]?.data : null
+                if (typeof dragged !== 'string' || dragged === SHARED || nodes.find((n) => n.id === dragged)?.kind === 'space') return
+                confirm({ text: t.archiveConfirm, confirm: t.archive, danger: true, run: () => run(() => archive.run({ id: dragged }), t.deleted) })
+              }}
+            >
+              <ListItem icon="trash" title={t.deletedPages} subtitle={t.dropToDelete} quiet onPress={() => setView('trash')} />
+            </DropTarget>
+          )}
         </>
       )}
 
@@ -347,6 +394,14 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
           <Form onSubmit={() => void create()}>
             <TextField label={t.title} value={creating.title} onChange={(title) => setCreating({ ...creating, title })} required />
             {creating.kind === 'space' ? (
+              <Select
+                label={t.spaceTypeLabel}
+                value={creating.type}
+                options={(['open', 'closed', 'private'] as const).map((v) => ({ value: v, label: t[`spaceType_${v}`], description: t[`spaceTypeHint_${v}`] }))}
+                onChange={(v) => setCreating({ ...creating, type: v === 'closed' || v === 'private' ? v : 'open' })}
+              />
+            ) : null}
+            {creating.kind === 'space' && creating.type === 'open' ? (
               <Select
                 label={t.everyone}
                 value={creating.access}
@@ -413,6 +468,41 @@ function Pages({ start, within = null }: { start: View; within?: string | null }
         }
       >
         {restoring && data ? <Tree label={t.restoreTo} items={moveTargets(data.nodes, restoring.id, t, data.own)} selected={restoring.to ?? undefined} onSelect={(to) => setRestoring({ ...restoring, to })} /> : null}
+      </Dialog>
+      <SpaceSettings t={t} space={settingsOf} onClose={() => setSettingsOf(null)} />
+      <Dialog
+        open={joining !== null}
+        title={joining?.title ?? ''}
+        onClose={() => setJoining(null)}
+        actions={
+          <>
+            <Button variant="ghost" onPress={() => setJoining(null)}>
+              {t.cancel}
+            </Button>
+            {joining?.type === 'open' ? (
+              <Button
+                variant="primary"
+                loading={join.loading}
+                onPress={() => {
+                  const id = joining.id
+                  void run(() => join.run({ id }), t.joinedSpace).then(() => {
+                    setJoining(null)
+                    navigate(`/pages/${id}`)
+                  })
+                }}
+              >
+                {t.joinSpace}
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        {joining ? (
+          <Stack gap="sm">
+            {joining.description ? <Text>{joining.description}</Text> : null}
+            <Text tone="muted">{joining.type === 'open' ? t.spaceTypeHint_open : t.joinByInvitation}</Text>
+          </Stack>
+        ) : null}
       </Dialog>
       {dialog}
     </Page>

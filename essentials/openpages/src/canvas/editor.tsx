@@ -63,6 +63,7 @@ import { dateItems, DatesContext, mentionItems, useToday, type ReminderAsk } fro
 import { WordsContext, wordsFor, type Words } from './words'
 import { TouchToolbar, useBlockDrag, useTouch } from './touch'
 import { cardUpdates, LinkCardContext, type LinkCard } from './link-cards'
+import { CloudFilesContext, type CloudCard } from './cloud-file'
 import { FloatingOutline } from './outline'
 import { contentOf, SuggestBar, SuggestButton, useCommenterSuggestions, useMergeSuggestions, useSuggestKeys, useSuggestMode, type SuggestMessage, type SuggestProps } from './suggest-view'
 import { insertTabs, revealTabs } from './tabs'
@@ -96,6 +97,7 @@ export type EditorProps = {
   templates?: TemplateChoice[]
   moved?: { blocks: string[]; at: number } | null
   cards?: LinkCard[]
+  cloudFiles?: CloudCard[]
   trail?: { id: string; title: string; icon: string | null }[]
   mayShare?: boolean
   mentioned?: MentionAnswer | null
@@ -136,6 +138,7 @@ export type EditorMessage =
   | { type: 'asset'; file: FileRef }
   | { type: 'missing' }
   | { type: 'preview'; url: string }
+  | { type: 'cloudFile'; url: string }
   | { type: 'restored'; at: number; ok: boolean }
   | { type: 'unsaved'; text: string }
   | { type: 'tooLarge'; large: boolean }
@@ -351,6 +354,8 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     }
   }, [editor, cardsKey])
   const askCard = useMemo(() => ({ ask: (url: string) => host.current.emit({ type: 'preview', url }) }), [])
+  const cloudFiles = props?.cloudFiles
+  const cloud = useMemo(() => ({ files: cloudFiles ?? [], locale: context.locale, live: true, ask: (url: string) => host.current.emit({ type: 'cloudFile', url }) }), [cloudFiles, context.locale])
   const made = props?.made ?? null
   useEffect(() => {
     if (!made) return
@@ -544,6 +549,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
     <WordsContext.Provider value={words}>
       <DatesContext.Provider value={dates}>
       <LinkCardContext.Provider value={askCard}>
+      <CloudFilesContext.Provider value={cloud}>
       <InlineContext.Provider value={inline}>
       <ReuseContext.Provider value={reuse}>
         <div ref={frame} className={`page${touch ? ' touch' : ''}${layout?.fullWidth ? ' full-width' : ''}${layout?.smallText ? ' small-text' : ''}${layout?.font && layout.font !== 'default' ? ` font-${layout.font}` : ''}${presenting.on ? ' presenting' : ''}`} onClick={follow}>
@@ -670,6 +676,7 @@ function Bound({ session, newer, document, context, props, emit, files, readFile
         </div>
       </ReuseContext.Provider>
       </InlineContext.Provider>
+      </CloudFilesContext.Provider>
       </LinkCardContext.Provider>
       </DatesContext.Provider>
     </WordsContext.Provider>
@@ -1177,6 +1184,14 @@ export function slashItems(editor: PageEditor, words: Words, hooks: SlashHooks) 
       group,
       icon: <span aria-hidden>🔗</span>,
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'bookmark' }),
+    },
+    {
+      title: words.cloudFile,
+      subtext: words.cloudFileHint,
+      aliases: ['drive', 'google drive', 'onedrive', 'sharepoint', 'cloud', 'file'],
+      group,
+      icon: <span aria-hidden>☁️</span>,
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'cloudFile' }),
     },
     {
       title: words.equation,

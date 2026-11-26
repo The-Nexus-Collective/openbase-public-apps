@@ -6,13 +6,14 @@ import type { AutomationsResult, TreeResult } from '../../server/index'
 import { fill, useDate, useStrings, type Strings } from '../i18n'
 import { optionsOf, RelationProperty } from './database-view'
 import { FilterChip } from './database-filters'
+import { addressList } from '../../shared/mail'
 
 type Run = (call: () => Promise<unknown>, done?: string) => Promise<void>
 type Mode = AutomationValue['mode']
 type StepKind = AutomationStep['kind']
 type When = AutomationTrigger['kind']
 type ValueDraft = { property: string; mode: Mode; value: unknown }
-type StepDraft = { kind: StepKind; values: ValueDraft[]; database: string; title: string; people: string[]; property: string; message: string; relation: string; url: string }
+type StepDraft = { kind: StepKind; values: ValueDraft[]; database: string; title: string; people: string[]; property: string; message: string; relation: string; url: string; to: string; subject: string }
 type Draft = { id: string | null; name: string; when: When; property: string; to: string; at: string; weekday: string; conditions: ViewFilter[]; steps: StepDraft[]; approvals: Record<string, string>; secret: string | null }
 type Automation = AutomationsResult['automations'][number]
 type Fields = { properties: DatabaseProperty[] }
@@ -20,9 +21,9 @@ type Fields = { properties: DatabaseProperty[] }
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone
 const WORKED = ['formula', 'rollup', 'created', 'createdBy', 'edited', 'editedBy']
 const stored = (p: DatabaseProperty) => !WORKED.includes(p.type)
-const STEP_KINDS: StepKind[] = ['edit', 'addRow', 'notify', 'editRelated', 'webhook', 'slack']
+const STEP_KINDS: StepKind[] = ['edit', 'addRow', 'notify', 'editRelated', 'webhook', 'slack', 'mail']
 const WHENS: When[] = ['added', 'edited', 'pressed', 'daily', 'weekly']
-const sends = (kind: StepKind) => kind === 'webhook' || kind === 'slack'
+const sends = (kind: StepKind) => kind === 'webhook' || kind === 'slack' || kind === 'mail'
 const originOf = (url: string) => {
   try {
     return new URL(url).origin
@@ -32,7 +33,7 @@ const originOf = (url: string) => {
 }
 const atTime = (when: When) => when === 'daily' || when === 'weekly'
 
-const blankStep = (kind: StepKind, database: string): StepDraft => ({ kind, values: [], database, title: '', people: [], property: '', message: '', relation: '', url: '' })
+const blankStep = (kind: StepKind, database: string): StepDraft => ({ kind, values: [], database, title: '', people: [], property: '', message: '', relation: '', url: '', to: '', subject: '' })
 
 function draftOf(a: Automation | null, database: string): Draft {
   if (!a) return { id: null, name: '', when: 'added', property: '', to: '', at: '09:00', weekday: '1', conditions: [], steps: [blankStep('edit', database)], approvals: {}, secret: null }
@@ -55,6 +56,7 @@ function draftOf(a: Automation | null, database: string): Draft {
       ...(s.kind === 'editRelated' ? { relation: s.relation } : {}),
       ...(s.kind === 'webhook' ? { url: s.url } : {}),
       ...(s.kind === 'slack' ? { url: s.url, message: s.message } : {}),
+      ...(s.kind === 'mail' ? { to: s.to.join(', '), property: s.property ?? '', subject: s.subject, message: s.message } : {}),
       values: 'values' in s ? s.values.map((v) => ({ property: v.property, mode: v.mode, value: v.value ?? null })) : [],
     })),
   }
@@ -79,12 +81,13 @@ function stepsOf(d: Draft) {
     if (s.kind === 'editRelated') return { kind: s.kind, relation: s.relation, values: valuesOut(s.values) }
     if (s.kind === 'webhook') return { kind: s.kind, url: s.url.trim() }
     if (s.kind === 'slack') return { kind: s.kind, url: s.url.trim(), message: s.message.trim() }
+    if (s.kind === 'mail') return { kind: s.kind, to: addressList(s.to), property: s.property || null, subject: s.subject.trim(), message: s.message.trim() }
     return { kind: s.kind, values: valuesOut(s.values) }
   })
 }
 
 const whenLabel = (t: Strings, when: When) => ({ added: t.whenAdded, edited: t.whenEdited, pressed: t.whenPressed, daily: t.whenDaily, weekly: t.whenWeekly })[when]
-const stepLabel = (t: Strings, kind: StepKind, scheduled: boolean) => ({ edit: scheduled ? t.stepEditMatching : t.stepEdit, addRow: t.stepAddRow, notify: t.stepNotify, editRelated: t.stepEditRelated, webhook: t.stepWebhook, slack: t.stepSlack })[kind]
+const stepLabel = (t: Strings, kind: StepKind, scheduled: boolean) => ({ edit: scheduled ? t.stepEditMatching : t.stepEdit, addRow: t.stepAddRow, notify: t.stepNotify, editRelated: t.stepEditRelated, webhook: t.stepWebhook, slack: t.stepSlack, mail: t.stepMail })[kind]
 const modeLabel = (t: Strings, mode: Mode) => ({ set: t.modeSet, clear: t.modeClear, now: t.modeNow, me: t.modeMe })[mode]
 
 function ValueField({ p, value, onChange }: { p: DatabaseProperty; value: unknown; onChange: (v: unknown) => void }) {
@@ -193,6 +196,15 @@ function StepEditor({ step, database, properties, scheduled, approvals, onChange
             <Approval url={step.url} approvals={approvals} />
           </>
         ) : null}
+        {step.kind === 'mail' ? (
+          <>
+            <TextField label={t.mailTo} description={t.mailToHint} value={step.to} onChange={(to) => onChange({ ...step, to })} />
+            <Select label={t.mailToProperty} value={step.property} options={[{ value: '', label: t.automationNoProperty }, ...properties.filter((p) => p.type === 'email').map((p) => ({ value: p.id, label: p.name }))]} onChange={(property) => onChange({ ...step, property })} />
+            <TextField label={t.mailSubject} value={step.subject} onChange={(subject) => onChange({ ...step, subject })} />
+            <TextField label={t.automationMessage} multiline value={step.message} onChange={(message) => onChange({ ...step, message })} />
+            <Text tone="muted">{scheduled ? t.mailFromShared : t.mailFromPerson}</Text>
+          </>
+        ) : null}
         {sends(step.kind) ? null : step.kind === 'notify' ? (
           <>
             <PeopleField label={t.automationPeople} value={step.people} onChange={(people) => onChange({ ...step, people })} />
@@ -207,8 +219,14 @@ function StepEditor({ step, database, properties, scheduled, approvals, onChange
   )
 }
 
+export function mailFailureText(t: Strings, code: string): string | null {
+  return ({ mail_off: t.mailOff, mail_no_sender: t.mailNoSender, mail_limit: t.mailLimit, mail_refused: t.mailRefused, mail_failed: t.mailFailed } as Record<string, string>)[code] ?? null
+}
+
+const shownError = (t: Strings, error: string) => error.split('; ').map((part) => mailFailureText(t, part) ?? part).join(' ')
+
 function statusOf(a: Automation, t: Strings, when: (iso: string) => string): string {
-  if (a.lastStatus === 'failed') return fill(t.automationFailed, { time: a.lastRun ? when(a.lastRun) : '', error: a.lastError ?? '' })
+  if (a.lastStatus === 'failed') return fill(t.automationFailed, { time: a.lastRun ? when(a.lastRun) : '', error: shownError(t, a.lastError ?? '') })
   const ran = a.lastRun ? fill(t.automationLastRan, { time: when(a.lastRun) }) : t.automationNeverRan
   return a.on && a.next ? `${ran} · ${fill(t.automationNext, { time: when(a.next) })}` : ran
 }

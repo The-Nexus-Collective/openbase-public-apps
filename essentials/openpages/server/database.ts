@@ -1,7 +1,7 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import { placeText } from '../shared/place'
-import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN, ROW_COLORS, type ColorRule, type PageLayout } from '../openbase.app'
+import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type CellLink, type PageSection, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN, ROW_COLORS, type ColorRule, type PageLayout } from '../openbase.app'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto, isFavorite } from './look'
@@ -106,15 +106,47 @@ export function schemaOf(page: { schema?: unknown } | null | undefined): Databas
     ...(Array.isArray(raw?.reserved) && raw.reserved.length ? { reserved: raw.reserved.filter((r): r is Reserved => !!r && typeof r === 'object' && typeof (r as Reserved).id === 'string' && typeof (r as Reserved).slot === 'string' && typeof (r as Reserved).touched === 'string') } : {}),
     ...(isLinking<SubItems>(subItems, 'display', SUB_ITEM_DISPLAYS) ? { subItems } : {}),
     ...(isLinking<Dependencies>(dependencies, 'shift', DEPENDENCY_SHIFTS) ? { dependencies } : {}),
-    ...(isPageLayout(raw?.pageLayout) ? { pageLayout: { ...raw.pageLayout, whenEmpty: isIds(raw.pageLayout.whenEmpty) ? raw.pageLayout.whenEmpty : [], icons: raw.pageLayout.icons !== false } } : {}),
+    ...(isPageLayout(raw?.pageLayout) ? { pageLayout: layoutOf(raw.pageLayout) } : {}),
   }
 }
 
 const isIds = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string')
 const isPageLayout = (v: unknown): v is PageLayout => !!v && typeof v === 'object' && isIds((v as PageLayout).top) && isIds((v as PageLayout).hidden) && typeof (v as PageLayout).hideEmpty === 'boolean' && typeof (v as PageLayout).collapsed === 'boolean'
 const TOP_MAX = 15
+const SECTIONS_MAX = 10
+const SECTION_NAME_MAX = 60
+const TABS_MAX = 5
+const SECTION_ID = /^[A-Za-z0-9_-]{1,32}$/
 
-export async function setPageLayout(ctx: Ctx, input: { database: string; top?: unknown; hidden?: unknown; whenEmpty?: unknown; hideEmpty?: boolean | null; collapsed?: boolean | null; icons?: boolean | null; reset?: boolean | null }): Promise<PageLayout | null> {
+const isSection = (v: unknown): v is PageSection => !!v && typeof v === 'object' && typeof (v as PageSection).id === 'string' && typeof (v as PageSection).name === 'string' && isIds((v as PageSection).properties)
+
+function layoutOf(raw: PageLayout): PageLayout {
+  const { sections, details, structure, tabs, ...rest } = raw
+  const kept = Array.isArray(sections) ? sections.filter(isSection) : []
+  return {
+    ...rest,
+    whenEmpty: isIds(raw.whenEmpty) ? raw.whenEmpty : [],
+    icons: raw.icons !== false,
+    ...(kept.length ? { sections: kept } : {}),
+    ...(isIds(details) && details.length ? { details } : {}),
+    ...(structure === 'tabbed' ? { structure } : {}),
+    ...(isIds(tabs) && tabs.length ? { tabs } : {}),
+  }
+}
+
+function sectionsGiven(raw: unknown, known: (raw: unknown, name: string) => string[]): PageSection[] {
+  if (!Array.isArray(raw)) throw invalid('sections is a list of { name, properties }', ['sections'])
+  if (raw.length > SECTIONS_MAX) throw invalid(`A page has at most ${SECTIONS_MAX} property sections`, ['sections'])
+  return raw.map((item: unknown) => {
+    const given = (item && typeof item === 'object' ? item : {}) as { id?: unknown; name?: unknown; properties?: unknown }
+    const name = typeof given.name === 'string' ? given.name.trim().slice(0, SECTION_NAME_MAX) : ''
+    if (!name) throw invalid('Each property section has a name', ['sections'])
+    const id = typeof given.id === 'string' && SECTION_ID.test(given.id) ? given.id : newId('s')
+    return { id, name, properties: known(given.properties ?? [], 'sections') }
+  })
+}
+
+export async function setPageLayout(ctx: Ctx, input: { database: string; top?: unknown; hidden?: unknown; whenEmpty?: unknown; hideEmpty?: boolean | null; collapsed?: boolean | null; icons?: boolean | null; reset?: boolean | null; sections?: unknown; details?: unknown; structure?: PageLayout['structure'] | null; tabs?: unknown }): Promise<PageLayout | null> {
   return withSchema(ctx, input.database, ({ schema }) => {
     if (input.reset) {
       const { pageLayout: _dropped, ...rest } = schema
@@ -134,7 +166,31 @@ export async function setPageLayout(ctx: Ctx, input: { database: string; top?: u
     if (top.length > TOP_MAX) throw invalid(`At most ${TOP_MAX} properties are pinned to the heading of a page`, ['top'])
     const both = top.filter((id) => hidden.includes(id))
     if (both.length) throw invalid('A property is pinned or hidden, not both', both)
-    const layout: PageLayout = { top, hidden, hideEmpty: input.hideEmpty ?? before.hideEmpty, collapsed: input.collapsed ?? before.collapsed, whenEmpty, icons: input.icons ?? before.icons }
+    const given = (raw: unknown) => raw !== undefined && raw !== null
+    const placedAbove = new Set([...top, ...hidden])
+    const details = given(input.details) ? known(input.details, 'details') : (before.details ?? []).filter((id) => !placedAbove.has(id))
+    const inDetails = new Set(details)
+    const sections = given(input.sections) ? sectionsGiven(input.sections, known) : (before.sections ?? []).map((sec) => ({ ...sec, properties: sec.properties.filter((id) => !placedAbove.has(id) && !inDetails.has(id)) }))
+    const places = [...top, ...hidden, ...details, ...sections.flatMap((sec) => sec.properties)]
+    const twice = [...new Set(places.filter((id, i) => places.indexOf(id) !== i))]
+    if (twice.length) throw invalid('A property sits in one place of the page: the heading, hidden, the details panel or one section', twice)
+    const tabs = given(input.tabs) ? known(input.tabs, 'tabs') : (before.tabs ?? []).filter((id) => schema.properties.some((p) => p.id === id))
+    const notRelations = tabs.filter((id) => schema.properties.find((p) => p.id === id)?.type !== 'relation')
+    if (notRelations.length) throw invalid('A tab shows the rows of a relation property', notRelations)
+    if (tabs.length > TABS_MAX) throw invalid(`A page has at most ${TABS_MAX} tabs of related rows`, ['tabs'])
+    const structure = input.structure ?? before.structure ?? 'simple'
+    const layout: PageLayout = {
+      top,
+      hidden,
+      hideEmpty: input.hideEmpty ?? before.hideEmpty,
+      collapsed: input.collapsed ?? before.collapsed,
+      whenEmpty,
+      icons: input.icons ?? before.icons,
+      ...(sections.length ? { sections } : {}),
+      ...(details.length ? { details } : {}),
+      ...(structure === 'tabbed' ? { structure } : {}),
+      ...(tabs.length ? { tabs } : {}),
+    }
     return { schema: { ...schema, pageLayout: layout }, result: layout }
   })
 }
@@ -1179,7 +1235,7 @@ export async function shiftDependents(ctx: Ctx, input: { row: string; view: stri
   return shifted
 }
 
-export type CellFile = { id: string; file: FileRef }
+export type CellFile = { id: string; file: FileRef | null; link: CellLink | null }
 export type CellValue = string | number | boolean | string[] | CellFile[] | Verification | { start: string; end: string | null } | CellError | null
 export type RowValues = Record<string, CellValue>
 
@@ -1265,7 +1321,7 @@ async function withFiles(ctx: Ctx, schema: DatabaseSchema, rows: { id: string; v
     for (const f of (await Promise.all(batches.slice(i, i + 10).map(readBatch))).flat()) {
       const row = byRow.get(f.page)
       const now = row?.values[f.property]
-      if (row && Array.isArray(now)) row.values[f.property] = [...(now as CellFile[]), { id: f.id, file: f.file }]
+      if (row && Array.isArray(now)) row.values[f.property] = [...(now as CellFile[]), { id: f.id, file: f.file ?? null, link: f.link ?? null }]
     }
   }
 }
@@ -1348,6 +1404,16 @@ export async function attachCellFile(ctx: Ctx, input: { row: string; property: s
   if (prop.type !== 'files') throw invalid(`${prop.name} holds no files`, [prop.id])
   if ((await ctx.db.collection('cellFiles').count({ page: row.id, property: prop.id })) >= FILES_MAX) throw refused('too_many_files', `${prop.name} holds at most ${FILES_MAX} files`)
   await ctx.db.collection('cellFiles').insert({ page: row.id, database: db.id, property: prop.id, file: input.file })
+  await touchRow(ctx, row)
+  return rowValues(ctx, schema, row)
+}
+
+export async function attachCellLink(ctx: Ctx, input: { row: string; property: string; link: CellLink }): Promise<RowValues> {
+  const { row, db, schema } = await changeableRow(ctx, input.row)
+  const prop = property(schema, input.property)
+  if (prop.type !== 'files') throw invalid(`${prop.name} holds no files`, [prop.id])
+  if ((await ctx.db.collection('cellFiles').count({ page: row.id, property: prop.id })) >= FILES_MAX) throw refused('too_many_files', `${prop.name} holds at most ${FILES_MAX} files`)
+  await ctx.db.collection('cellFiles').insert({ page: row.id, database: db.id, property: prop.id, link: input.link })
   await touchRow(ctx, row)
   return rowValues(ctx, schema, row)
 }
@@ -2312,7 +2378,7 @@ export function zoneOf(raw: unknown): string | null {
   }
 }
 
-const dayIn = (iso: string, zone: string | null) => (zone && !Number.isNaN(Date.parse(iso)) ? DAYS.get(zone)!.format(new Date(iso)) : iso.slice(0, 10))
+const dayIn = (iso: string, zone: string | null) => (zone && zoneOf(zone) && !Number.isNaN(Date.parse(iso)) ? DAYS.get(zone)!.format(new Date(iso)) : iso.slice(0, 10))
 
 function matches(prop: DatabaseProperty, f: ViewFilter, row: ViewRow, zone: string | null = null): boolean {
   const raw = prop === TITLE ? row.title : (row.values[prop.id] ?? null)
@@ -2538,7 +2604,7 @@ export function previewText(prop: DatabaseProperty, value: CellValue, linked: Qu
   if (isCellError(value)) return `⚠ ${value.error}`
   if (prop.type === 'createdBy' || prop.type === 'editedBy') return typeof value === 'string' ? (names.get(value) ?? '') : ''
   if (prop.type === 'uniqueId') return typeof value === 'number' ? idText(prop, value) : ''
-  if (prop.type === 'files') return Array.isArray(value) ? (value as CellFile[]).map((f) => f.file.name).join(', ') : ''
+  if (prop.type === 'files') return Array.isArray(value) ? (value as CellFile[]).map((f) => f.file?.name ?? f.link?.name ?? '').join(', ') : ''
   if (prop.type === 'verification') return verifiedState(value) === 'verified' ? '✓' : ''
   if (prop.type === 'button') return ''
   if (isComputed(prop)) return value === true ? '✓' : value === false ? '' : String(value)

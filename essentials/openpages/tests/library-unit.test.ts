@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { linkedPages } from '../server/library'
-import { byTitle, groupHits, privatePages, sharedPages, sinceOf } from '../src/library'
+import { byTitle, groupHits, ofType, privatePages, sharedPages, sinceOf, sortPages } from '../src/library'
 
 const now = new Date('2026-11-25T15:00:00.000Z')
 const at = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString()
@@ -39,6 +39,19 @@ describe('library lists', () => {
     expect(privatePages(nodes, null)).toEqual([])
     expect(byTitle(nodes, ' shared ').map((n) => n.id)).toEqual(['c', 'd'])
     expect(byTitle(nodes, '')).toHaveLength(nodes.length)
+  })
+
+  it('sorts all pages by hand, by last edit or by title, and keeps only pages or only databases', () => {
+    const nodes = [
+      { id: 'b', title: 'Zebra notes', kind: 'page', edited: at(5) },
+      { id: 'a', title: 'apple budget', kind: 'database', edited: at(1) },
+      { id: 'c', title: 'Mango plan', kind: 'page', edited: at(9) },
+    ]
+    expect(sortPages(nodes, 'manual', 'en').map((n) => n.id)).toEqual(['b', 'a', 'c'])
+    expect(sortPages(nodes, 'edited', 'en').map((n) => n.id)).toEqual(['a', 'b', 'c'])
+    expect(sortPages(nodes, 'title', 'en').map((n) => n.id)).toEqual(['a', 'c', 'b'])
+    expect(ofType(nodes, 'pages').map((n) => n.id)).toEqual(['b', 'c'])
+    expect(ofType(nodes, 'databases').map((n) => n.id)).toEqual(['a'])
   })
 
   it('counts the open share links of each page with who made them and until when they work', () => {

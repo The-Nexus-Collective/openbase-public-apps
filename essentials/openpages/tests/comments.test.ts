@@ -82,6 +82,24 @@ describe('comments', () => {
 
 type Reacted = { comments: { id: string; reactions: { emoji: string; count: number; mine: boolean; people: string[] }[] }[] }
 
+describe('comments on a property of a row', () => {
+  it('starts a thread on the value of a property of a row, which its replies keep, and refuses a property the database does not have', async () => {
+    const { own } = await employee.action<Entered>('enter', {})
+    const db = (await employee.action<{ id: string }>('createDatabase', { parent: own, title: 'Budget Lines' })).id
+    const amount = (await employee.action<{ id: string }>('addProperty', { database: db, name: 'Amount', type: 'number' })).id
+    const row = (await employee.action<{ id: string }>('addRow', { database: db, title: 'Stage hire' })).id
+    const root = (await employee.action<{ id: string }>('addComment', { page: row, text: 'Is this with tax?', property: amount })).id
+    await employee.action('addComment', { page: row, text: 'Yes.', thread: root, property: 'ignored' })
+    const listed = (await employee.action<{ comments: { text: string; property: string | null }[] }>('comments', { page: row })).comments
+    expect(listed.map((c) => [c.text, c.property])).toEqual([
+      ['Is this with tax?', amount],
+      ['Yes.', amount],
+    ])
+    await expect(employee.action('addComment', { page: row, text: 'Which?', property: 'p404' })).rejects.toMatchObject({ status: 409 })
+    await expect(employee.action('addComment', { page: own, text: 'Not a row', property: amount })).rejects.toMatchObject({ status: 409 })
+  })
+})
+
 describe('reactions on comments', () => {
   it('[S160] lets everyone who may comment react with an emoji, counts who reacted, and takes a reaction off when given again', async () => {
     const entered = await employee.action<Entered>('enter', {})

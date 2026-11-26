@@ -3,6 +3,7 @@ import { createReactBlockSpec, createReactInlineContentSpec } from '@blocknote/r
 import { codeBlock } from './code-block'
 import { Bookmark, Breadcrumb, Callout, Contents, DatabaseBlock, LinkedViewBlock, SubpageBlock, SyncedBlock, TemplateButton } from './blocks'
 import { startResize } from './columns'
+import { CloudFileBlock } from './cloud-file'
 import { EmbedBlock } from './embed'
 import { EquationBlock, InlineEquation as InlineEquationView, typedEquation } from './equations'
 import { DateMention } from './date-mention'
@@ -60,6 +61,15 @@ const breadcrumb = createReactBlockSpec({ type: 'breadcrumb', propSchema: {}, co
 const bookmark = createReactBlockSpec(
   { type: 'bookmark', propSchema: { url: { default: '' }, title: { default: '' }, description: { default: '' }, site: { default: '' }, icon: { default: '' }, image: { default: '' } }, content: 'none' },
   { render: (props) => <Bookmark {...(props as unknown as Parameters<typeof Bookmark>[0])} /> },
+)
+
+const cloudFile = createReactBlockSpec(
+  {
+    type: 'cloudFile',
+    propSchema: { url: { default: '' }, connector: { default: '' }, name: { default: '' }, kind: { default: 'file' }, mediaType: { default: '' }, owner: { default: '' }, modified: { default: '' } },
+    content: 'none',
+  },
+  { render: (props) => <CloudFileBlock {...(props as unknown as Parameters<typeof CloudFileBlock>[0])} /> },
 )
 
 const database = createReactBlockSpec(
@@ -121,6 +131,7 @@ export const schema = BlockNoteSchema.create({
     callout: callout(),
     tableOfContents: contents(),
     bookmark: bookmark(),
+    cloudFile: cloudFile(),
     breadcrumb: breadcrumb(),
     database: database(),
     linkedView: linkedView(),

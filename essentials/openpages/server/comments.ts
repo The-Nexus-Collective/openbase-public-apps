@@ -2,6 +2,7 @@ import type { FileRef } from '@openbase/app-sdk'
 import { dateText } from '../shared/blocks/dates'
 import type { Block } from '../shared/blocks/types'
 import { readEnvelope } from './content'
+import { schemaOf } from './database'
 import { forbidden, isConflict, notFound, pageById, refused, type Ctx, type PageState } from './engine'
 
 const LIST_MAX = 500
@@ -26,6 +27,7 @@ export type CommentView = {
   endBlock: string | null
   endQuote: string | null
   span: string | null
+  property: string | null
   thread: string | null
   resolved: boolean
   resolvedBy: string | null
@@ -227,6 +229,7 @@ export async function listComments(ctx: Ctx, pageId: string): Promise<{ comments
         endBlock: c.endBlock ?? null,
         endQuote: c.endQuote ?? null,
         span: c.span ?? null,
+        property: c.property ?? null,
         thread: c.thread ?? null,
         resolved: root && c.resolved === true,
         resolvedBy: root ? (c.resolvedBy ?? null) : null,
@@ -311,7 +314,15 @@ export async function reactToWords(ctx: Ctx, input: { page: string; block: strin
   return reactToComment(ctx, { id: target.id, emoji })
 }
 
-export async function addComment(ctx: Ctx, input: { page: string; text: string; block?: string | null; quote?: string | null; offset?: number | null; endBlock?: string | null; endQuote?: string | null; span?: string | null; thread?: string | null; files?: unknown }): Promise<{ id: string }> {
+async function propertyOf(ctx: Ctx, page: PageState, given: string | null | undefined): Promise<string | null> {
+  const id = given?.trim()
+  if (!id) return null
+  const db = page.kind === 'row' && page.parent ? await ctx.db.collection('pages').get(page.parent) : null
+  if (!db || !schemaOf(db).properties.some((p) => p.id === id)) throw refused('bad_property', 'A thread on a property names a property of the database the row is in')
+  return id
+}
+
+export async function addComment(ctx: Ctx, input: { page: string; text: string; block?: string | null; quote?: string | null; offset?: number | null; endBlock?: string | null; endQuote?: string | null; span?: string | null; thread?: string | null; property?: string | null; files?: unknown }): Promise<{ id: string }> {
   const page = await readable(ctx, input.page)
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page takes no comments')
   if (!(await ctx.db.collection('pages').can(page.id)).comment) throw forbidden('This page is shared with you to view; ask for comment access to comment')
@@ -321,9 +332,10 @@ export async function addComment(ctx: Ctx, input: { page: string; text: string; 
   const root = input.thread ? await rootOf(ctx, input.thread, page.id) : null
   const block = root ? (root.block ?? null) : input.block?.trim() || null
   if (block && !BLOCK.test(block)) throw refused('bad_block', 'A thread names a block of the page by its id')
+  const property = root ? (root.property ?? null) : block ? null : await propertyOf(ctx, page, input.property)
   const anchor = !root && block ? await anchorOf(ctx, page, block, input) : null
   const span = anchor && input.span && SPAN.test(input.span) ? input.span : null
-  const made = await ctx.db.collection('comments').insert({ page: page.id, author: ctx.user.id, text, mentions, edited: false, block, quote: anchor?.quote ?? null, offset: anchor?.offset ?? null, endBlock: anchor?.endBlock ?? null, endQuote: anchor?.endQuote ?? null, span, thread: root?.id ?? null })
+  const made = await ctx.db.collection('comments').insert({ page: page.id, author: ctx.user.id, text, mentions, edited: false, block, quote: anchor?.quote ?? null, offset: anchor?.offset ?? null, endBlock: anchor?.endBlock ?? null, endQuote: anchor?.endQuote ?? null, span, thread: root?.id ?? null, ...(property ? { property } : {}) })
   for (const file of files) await ctx.db.collection('commentFiles').insert({ page: page.id, comment: made.id, file })
   await tell(ctx, page, made.id, mentions, text)
   return { id: made.id }

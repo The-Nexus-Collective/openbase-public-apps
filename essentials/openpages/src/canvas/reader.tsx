@@ -15,6 +15,7 @@ import { useBlockFocus } from './focus'
 import { knownBlocks } from './newer'
 import { schema } from './schema'
 import { WordsContext, wordsFor } from './words'
+import { CloudFilesContext } from './cloud-file'
 
 export type ReaderProps = { content: FileRef; fullWidth?: boolean; smallText?: boolean; font?: 'default' | 'serif' | 'mono'; focus?: { block: string; at: number } | null; outlined?: string[] }
 export type ReaderMessage = { type: 'open'; slug: string }
@@ -81,9 +82,11 @@ function ReadOnly({ props, emit, context, files, readFile, blocks }: Props & { b
   }
   return (
     <WordsContext.Provider value={wordsFor(context.locale)}>
+      <CloudFilesContext.Provider value={{ files: [], locale: context.locale, live: false, ask: () => {} }}>
       <div ref={frame} className={`page${props?.fullWidth ? ' full-width' : ''}${props?.smallText ? ' small-text' : ''}${props?.font && props.font !== 'default' ? ` font-${props.font}` : ''}`} onClick={follow}>
         <BlockNoteView editor={editor} editable={false} theme={context.theme} emojiPicker={false} slashMenu={false} formattingToolbar={false} sideMenu={false} />
       </div>
+      </CloudFilesContext.Provider>
     </WordsContext.Provider>
   )
 }

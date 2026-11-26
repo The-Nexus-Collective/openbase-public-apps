@@ -1,5 +1,6 @@
-import type { SpaceAccess } from './tree'
-import { forbidden, pageById, refused, type Ctx, type PageState } from './engine'
+import type { SpaceAccess, SpaceType } from './tree'
+import { forbidden, pageById, refused, requireSpaceAdmin, type Ctx, type PageState } from './engine'
+import { mayCreateSpaces, syncCard, typeOf, type SpaceRole } from './spaces'
 import { publishedListing } from './publish'
 
 const SHARED = ['viewers', 'commenters', 'contributors', 'editors'] as const
@@ -7,7 +8,7 @@ const TEAMS = ['viewerTeams', 'commenterTeams', 'contributorTeams', 'editorTeams
 const PAGE = 500
 const MAX_SPACES = 2000
 
-export type SpaceRow = { id: string; title: string; icon: string | null; description: string; access: SpaceAccess; people: number; teams: number; company: boolean }
+export type SpaceRow = { id: string; title: string; icon: string | null; description: string; access: SpaceAccess; people: number; teams: number; company: boolean; type: SpaceType; role: SpaceRole | null; manage: boolean; readable: boolean }
 
 async function every<T>(read: (offset: number) => Promise<T[]>): Promise<T[]> {
   const out: T[] = []
@@ -22,29 +23,46 @@ async function every<T>(read: (offset: number) => Promise<T[]>): Promise<T[]> {
 const accessOf = (r: { membersEdit?: boolean | null; membersContribute?: boolean | null; membersComment?: boolean | null; membersView?: boolean | null }): SpaceAccess =>
   r.membersEdit === true ? 'full' : r.membersContribute === true ? 'edit' : r.membersComment === true ? 'comment' : r.membersView === true ? 'view' : 'none'
 
-export async function spacesOf(ctx: Ctx): Promise<{ spaces: SpaceRow[]; admin: boolean }> {
+export async function spacesOf(ctx: Ctx): Promise<{ spaces: SpaceRow[]; admin: boolean; create: boolean; membersCreate: boolean }> {
+  const admin = (await ctx.access.me()).isAdmin
   const rows = await every((offset) => ctx.db.collection('pages').list({ where: { kind: 'space', status: 'active' }, orderBy: { field: 'position', direction: 'asc' }, limit: PAGE, offset }))
-  const spaces = rows
+  const members = await every((offset) => ctx.db.collection('spaceMembers').list({ limit: PAGE, offset }))
+  const roles = new Map(members.filter((m) => m.person === ctx.user.id).map((m) => [m.space, m.role]))
+  const spaces: SpaceRow[] = rows
     .filter((r) => (r.privateOf ?? []).length === 0)
-    .map((r) => ({
-      id: r.id,
-      title: r.title,
-      icon: r.icon ?? null,
-      description: r.description ?? '',
-      access: accessOf(r),
-      people: new Set(SHARED.flatMap((k) => r[k] ?? [])).size,
-      teams: new Set(TEAMS.flatMap((k) => r[k] ?? [])).size,
-      company: r.defaultSpace === true,
-    }))
-  return { spaces, admin: (await ctx.access.me()).isAdmin }
+    .map((r) => {
+      const role = roles.get(r.id) ?? null
+      return {
+        id: r.id,
+        title: r.title,
+        icon: r.icon ?? null,
+        description: r.description ?? '',
+        access: accessOf(r),
+        people: new Set([...SHARED.flatMap((k) => r[k] ?? []), ...members.filter((m) => m.space === r.id).map((m) => m.person)]).size,
+        teams: new Set(TEAMS.flatMap((k) => r[k] ?? [])).size,
+        company: r.defaultSpace === true,
+        type: typeOf(r),
+        role,
+        manage: admin || role === 'owner',
+        readable: true,
+      }
+    })
+  const seen = new Set(spaces.map((s) => s.id))
+  for (const c of await every((offset) => ctx.db.collection('spaceCards').list({ limit: PAGE, offset }))) {
+    if (seen.has(c.space)) continue
+    spaces.push({ id: c.space, title: c.title, icon: c.icon ?? null, description: c.description ?? '', access: 'none', people: 0, teams: 0, company: false, type: c.open === true ? 'open' : 'closed', role: null, manage: false, readable: false })
+  }
+  const [s] = await ctx.db.collection('settings').list({ limit: 1 })
+  return { spaces, admin, create: await mayCreateSpaces(ctx), membersCreate: s?.membersCreateSpaces === true }
 }
 
 export async function describeSpace(ctx: Ctx, page: PageState, description: string): Promise<{ id: string; description: string }> {
-  if (!(await ctx.access.me()).isAdmin) throw forbidden('Only workspace admins manage spaces')
   if (page.kind !== 'space' || page.privateOf.length > 0) throw refused('not_a_shared_space', 'Only shared spaces have a description')
   if (page.status !== 'active') throw refused('page_archived', 'A deleted space cannot be changed')
+  await requireSpaceAdmin(ctx, page)
   const text = description.trim().slice(0, 500)
   await ctx.db.collection('pages').update(page.id, { description: text })
+  await syncCard(ctx, page.id)
   return { id: page.id, description: text }
 }
 

@@ -45,6 +45,7 @@ export function blockTypeName(editor: PageEditor, words: Words, block: AnyBlock)
     database: words.database,
     tableOfContents: words.tableOfContents,
     bookmark: words.bookmark,
+    cloudFile: words.cloudFile,
     synced: words.synced,
     button: words.button,
     equation: words.equation,

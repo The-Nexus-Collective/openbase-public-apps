@@ -4,6 +4,7 @@ import { canWrite, forbidden, notFound, pageById, refused, type Ctx, type PageSt
 import { addRow, cleanFilters, databaseById, matchingRows, ME, previewText, rowById, rowValues, setCells, TODAY, type RowValues } from './database'
 import { cleanValues, editRow, noticeAdded, resolved } from './automations'
 import { setLook } from './look'
+import { addressesOf, cleanMail, mailText, sendMail, type MailFailure } from './mail'
 
 const STEPS_MAX = 10
 const VARIABLES_MAX = 10
@@ -66,7 +67,8 @@ async function cleanStep(ctx: Ctx, schema: DatabaseSchema, s: unknown): Promise<
     if (!people.length && !property) throw invalid('Say who is notified', ['people'])
     return { kind: 'notify', people, property: property?.id ?? null, message: text(s.message, 500) }
   }
-  throw invalid('A button adds a page, edits pages, changes the icon, or notifies people', ['steps'])
+  if (s.kind === 'mail') return cleanMail(schema, s)
+  throw invalid('A button adds a page, edits pages, changes the icon, notifies people or sends mail', ['steps'])
 }
 
 export async function cleanExtras(ctx: Ctx, schema: DatabaseSchema, given: Record<string, unknown>): Promise<Extras> {
@@ -123,7 +125,7 @@ function valuesFor(ctx: Ctx, schema: DatabaseSchema, values: AutomationValue[], 
 
 const people = (v: unknown): string[] => (Array.isArray(v) ? v.filter((p): p is string => typeof p === 'string') : [])
 
-export type Pressed = { values: RowValues; url: string | null; page: string | null; automation: string | null; added: string[]; edited: number; notified: number; touched: string[] }
+export type Pressed = { values: RowValues; url: string | null; page: string | null; automation: string | null; added: string[]; edited: number; notified: number; mailed: number; mailFailed: MailFailure | null; touched: string[] }
 
 export async function pressButton(ctx: Ctx, input: { row: string; property: string; today?: string | null; confirmed?: boolean; answers?: Record<string, unknown> | null; press?: string | null }): Promise<Pressed> {
   const row = await rowById(ctx, input.row)
@@ -147,7 +149,7 @@ export async function pressButton(ctx: Ctx, input: { row: string; property: stri
     })
   }
   const press = typeof input.press === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(input.press) ? input.press : crypto.randomUUID()
-  const done = { added: [] as string[], edited: 0, notified: 0, touched: [] as string[] }
+  const done = { added: [] as string[], edited: 0, notified: 0, mailed: 0, mailFailed: null as MailFailure | null, touched: [] as string[] }
   for (const [i, step] of (spec.steps ?? []).entries()) {
     const key = `button:${row.id}:${prop.id}:${press}:${i}`
     if (step.kind === 'addRow') {
@@ -175,6 +177,11 @@ export async function pressButton(ctx: Ctx, input: { row: string; property: stri
         await ctx.notify({ to, record: { collection: 'pages', id: row.id }, title: `${prop.name}: ${row.title}`.slice(0, 200), ...(step.message ? { body: fillIn(step.message, vars) } : {}), path: `/pages/${row.id}`, key, group: `page:${row.id}` })
         done.notified += to.length
       }
+    } else if (step.kind === 'mail') {
+      const to = addressesOf(step, await rowValues(ctx, schema, row))
+      const failed = await sendMail(ctx, { to, subject: fillIn(step.subject, vars), text: mailText(fillIn(step.message, vars), row.title), key })
+      if (failed) done.mailFailed = failed
+      else done.mailed += to.length
     }
   }
   const page = spec.page && (await pageById(ctx, spec.page))?.status === 'active' ? spec.page : null
