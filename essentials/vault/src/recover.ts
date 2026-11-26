@@ -19,13 +19,13 @@ function reseal(from: VaultKey, to: VaultKey, payload: string, was: ItemContext,
   try { return JSON.stringify(to.encrypt(plain, next)) } finally { plain.fill(0) }
 }
 
-export function vaultKey(session: VaultSession, page: NamePage, ownerKey: string | undefined): VaultKey | null {
+export function vaultKey(session: VaultSession, page: NamePage, ownerKey: string | undefined, keyVersion = page.vault.keyVersion): VaultKey | null {
   const v = page.vault
-  try { return session.vault(v.keyId, v.keyVersion) } catch { if (!ownerKey || ownerKey !== page.senderPublicKey) return null }
-  const grant = page.grants.find((g) => g.keyVersion === v.keyVersion && g.sender === v.owner)
+  try { return session.vault(v.keyId, keyVersion) } catch { if (!ownerKey || ownerKey !== page.senderPublicKey) return null }
+  const grant = page.grants.find((g) => g.keyVersion === keyVersion && g.sender === v.owner)
   if (!grant) return null
   session.observe(v.keyId, v.keyVersion, v.pendingKeyVersion)
-  const key = session.identity().accept(JSON.parse(grant.wrappedKey) as KeyGrant, page.senderPublicKey, { vaultId: v.keyId, keyVersion: v.keyVersion, recipientId: session.identity().personId })
+  const key = session.identity().accept(JSON.parse(grant.wrappedKey) as KeyGrant, page.senderPublicKey, { vaultId: v.keyId, keyVersion, recipientId: session.identity().personId })
   session.attach(key)
   return key
 }

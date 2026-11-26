@@ -37,6 +37,26 @@ it('extends the deadline only through explicit activity', async () => {
   expect(session.locked).toBe(true)
   expect(() => session.touch()).toThrow(/locked/)
 })
+it('takes a new idle limit while unlocked and counts it from that moment', async () => {
+  const { session } = await setup(true)
+  vi.advanceTimersByTime(900)
+  session.setIdle(4 * 60 * 60_000)
+  vi.advanceTimersByTime(4 * 60 * 60_000 - 1)
+  expect(session.locked).toBe(false)
+  session.setIdle(1000)
+  vi.advanceTimersByTime(1000)
+  expect(session.locked).toBe(true)
+})
+it('allows idle limits from one second to four hours, as Vault for Mac offers', async () => {
+  const { session, identity } = await setup()
+  expect(() => session.setIdle(999)).toThrow(/Invalid session/)
+  expect(() => session.setIdle(4 * 60 * 60_000 + 1)).toThrow(/Invalid session/)
+  expect(() => session.setIdle(1.5)).toThrow(/Invalid session/)
+  expect(() => new VaultSession(identity, 4 * 60 * 60_000 + 1)).toThrow(/Invalid session/)
+  const longest = new VaultSession(identity, 4 * 60 * 60_000)
+  sessions.push(longest)
+  expect(longest.locked).toBe(false)
+})
 it('checks the deadline even when timers were suspended', async () => {
   const identity = await Identity.unlock(profile, 'alice', password)
   let now = 0

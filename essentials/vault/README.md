@@ -49,7 +49,8 @@ gateway in PostgreSQL.
   key is granted to exactly the remaining members, items are re-encrypted in
   resumable batches, and the switch commits once no item is left on the old
   key. Copied old secrets cannot be recalled.
-- Keys live in memory, expire after five minutes without interaction, and are
+- Keys live in memory, expire after five minutes without interaction (1 minute
+  to 4 hours, chosen under More), and are
   discarded on background/logout/user change. JavaScript string copies and OS
   clipboard contents cannot be reliably erased by the app.
 - No item limit per vault (imports and rotations run in batches of 90),

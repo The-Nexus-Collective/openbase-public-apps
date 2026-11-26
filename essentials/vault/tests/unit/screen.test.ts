@@ -2,10 +2,12 @@ import { expect, it } from 'vitest'
 import { canCreate, itemSubtitle, moreEntries, unlockFailure, vaultAccess, vaultSummary } from '../../src/screen'
 import { VaultCryptoError } from '../../src/crypto/vault'
 import { textFor } from '../../src/i18n'
+import { idleText } from '../../src/preferences'
 
 const name = (person: string) => ({ ann: 'Ann', bob: 'Bob' })[person] ?? person
 const strong = 'correct horse battery staple'
 const t = textFor('en')
+const idle = { minutes: 5, text: (minutes: number) => idleText(minutes, 'en') }
 
 it.each([
   [strong, strong, true, true],
@@ -60,16 +62,24 @@ it.each([
 })
 
 it.each([
-  [false, false, ['fingerprint']],
-  [false, true, ['fingerprint']],
-  [true, false, ['vault', 'fingerprint']],
-  [true, true, ['vault', 'picture', 'fingerprint']],
+  [false, false, ['fingerprint', 'idle']],
+  [false, true, ['fingerprint', 'idle']],
+  [true, false, ['vault', 'fingerprint', 'idle']],
+  [true, true, ['vault', 'picture', 'fingerprint', 'idle']],
 ])('offers the right More entries (in a vault %j, may change picture %j)', (inVault, canChangePicture, ids) => {
-  expect(moreEntries(inVault, canChangePicture, false, t).map((entry) => 'id' in entry && entry.id)).toEqual(ids)
+  expect(moreEntries(inVault, canChangePicture, false, t, idle).map((entry) => 'id' in entry && entry.id)).toEqual(ids)
+})
+
+it('offers the idle limits of Vault for Mac in the person\'s language and ticks the one in use', () => {
+  const [entry] = moreEntries(false, false, false, textFor('de'), { minutes: 30, text: (minutes) => idleText(minutes, 'de-DE') }).filter((e) => 'id' in e && e.id === 'idle')
+  expect(entry && 'items' in entry && entry.items?.map((item) => 'id' in item && [item.label, !!item.checked])).toEqual([
+    ['1 Minute', false], ['5 Minuten', false], ['10 Minuten', false], ['30 Minuten', true], ['1 Stunde', false], ['4 Stunden', false],
+  ])
+  expect(entry && 'label' in entry && entry.label).toBe('Sperren nach Inaktivität')
 })
 
 it.each([true, false])('disables My fingerprint while another operation runs: %j', (busy) => {
-  expect(moreEntries(true, true, busy, t).filter((entry) => 'disabled' in entry && entry.disabled).map((entry) => 'id' in entry && entry.id)).toEqual(busy ? ['fingerprint'] : [])
+  expect(moreEntries(true, true, busy, t, idle).filter((entry) => 'disabled' in entry && entry.disabled).map((entry) => 'id' in entry && entry.id)).toEqual(busy ? ['fingerprint'] : [])
 })
 
 it.each([

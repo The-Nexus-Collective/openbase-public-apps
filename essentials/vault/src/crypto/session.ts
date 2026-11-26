@@ -6,6 +6,8 @@ interface TimerHost {
   clearTimer(handle: ReturnType<typeof setTimeout>): void
 }
 const INCONSISTENT = 'Vault key metadata is inconsistent'
+const MAX_IDLE = 4 * 60 * 60_000
+const validIdle = (idleMs: number) => Number.isSafeInteger(idleMs) && idleMs >= 1000 && idleMs <= MAX_IDLE
 const defaultHost: TimerHost = {
   now: () => performance.now(),
   setTimer: (fn, milliseconds) => setTimeout(fn, milliseconds),
@@ -29,7 +31,7 @@ export class VaultSession {
   #onLock?: () => void
 
   constructor(identity: Identity, idleMs = 5 * 60_000, host: TimerHost = defaultHost, onLock?: () => void) {
-    if (identity.locked || !Number.isSafeInteger(idleMs) || idleMs < 1000 || idleMs > 15 * 60_000) {
+    if (identity.locked || !validIdle(idleMs)) {
       throw new VaultCryptoError('Invalid session')
     }
     this.#onLock = onLock
@@ -60,6 +62,12 @@ export class VaultSession {
     this.#assertUnlocked()
     this.#deadline = this.#host.now() + this.#idleMs
     this.#schedule()
+  }
+  setIdle(idleMs: number): void {
+    if (!validIdle(idleMs)) throw new VaultCryptoError('Invalid session')
+    this.#assertUnlocked()
+    this.#idleMs = idleMs
+    this.touch()
   }
   identity(): Identity { return this.#assertUnlocked() }
   observe(vaultId: string, keyVersion: number, pendingKeyVersion?: number | null): void {

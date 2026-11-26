@@ -8,9 +8,9 @@ import { installSession, lockReason, lockSession, sessionGeneration } from '../s
 import { MIN_MASTER_PASSWORD, STRENGTH_TEXT, masterStrength } from '../strength'
 import { canCreate, unlockFailure } from '../screen'
 import { useT, type Key } from '../i18n'
+import { idleMinutes, idleText } from '../preferences'
 
 const api = createClient(app)
-const IDLE_MINUTES = 5
 const LOCKED_ITSELF = { idle: 'lockedIdle', away: 'lockedAway' } as const
 const FACTS: Array<[Key, Key]> = [
   ['factOne', 'factOneText'],
@@ -22,7 +22,8 @@ type Profile = { data: LockedProfile | null | undefined; loading: boolean; error
 
 export function Locked({ profile, generation }: { profile: Profile; generation: number }) {
   const shell = useShellContext()
-  const { t } = useT()
+  const { t, locale } = useT()
+  const idle = idleText(idleMinutes(), locale)
   const [step, setStep] = useState(1)
   const [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState(''), [understood, setUnderstood] = useState(false)
   const [busy, setBusy] = useState(false), [wrong, setWrong] = useState(false), [error, setError] = useState('')
@@ -50,7 +51,7 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
         await api.action('setupProfile', { ...created.profile, personId: undefined, encryptedPrivateKey: JSON.stringify(created.profile.encryptedPrivateKey) })
       }
       if (!alive()) return
-      const next = new VaultSession(identity, IDLE_MINUTES * 60_000, undefined, () => lockSession('idle'))
+      const next = new VaultSession(identity, idleMinutes() * 60_000, undefined, () => lockSession('idle'))
       identity = undefined
       installSession(next)
     } catch (e) {
@@ -64,7 +65,7 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
   return <Page title={t('vault')} icon="lock" subtitle={existing ? t('locked') : profile.loading ? undefined : t('tagline')}>
     {problem && <Banner tone="danger">{problem}</Banner>}
     <Card><Stack gap="lg">
-      {existing && reason && <Banner tone="info">{t(LOCKED_ITSELF[reason], { n: IDLE_MINUTES })}</Banner>}
+      {existing && reason && <Banner tone="info">{t(LOCKED_ITSELF[reason], { time: idle })}</Banner>}
       {!existing && !profile.loading && <Text size="sm" tone="muted">{t('stepOf', { step })}</Text>}
       {profile.loading ? <Progress label={t('loading')} /> : <><Heading>{existing ? t('unlockVault') : step === 1 ? t('setUpMaster') : t('chooseMaster')}</Heading>
       {!existing && step === 1
@@ -83,7 +84,7 @@ export function Locked({ profile, generation }: { profile: Profile; generation: 
           {!existing && <TextField label={t('typeAgain')} type="password" value={confirmation} onChange={setConfirmation} disabled={busy} error={mismatch ? t('passwordsDiffer') : undefined} />}
           {!existing && <Checkbox label={t('understood')} checked={understood} onChange={setUnderstood} />}
           <Button type="submit" variant="primary" icon="unlock" loading={busy} disabled={profile.loading || !!profile.error || !ready}>{existing ? t('unlock') : t('createMaster')}</Button>
-          {existing && <Text size="sm" tone="muted">{t('relocks', { n: IDLE_MINUTES })}</Text>}
+          {existing && <Text size="sm" tone="muted">{t('relocks', { time: idle })}</Text>}
         </Stack></Form>}</>}
     </Stack></Card>
   </Page>

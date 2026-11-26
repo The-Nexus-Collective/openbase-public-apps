@@ -7,9 +7,10 @@ import { VAULT_COLORS, VAULT_ICONS } from '../../src/sealing'
 const LANGUAGES = ['en', 'de', 'pl', 'nb'] as const
 const WITH_SLOTS: Key[] = [
   'sharedVault', 'fromOwner', 'sharedWithMany', 'ownerIs', 'deleteTooLargeFirst', 'checkOwner', 'reEncrypting', 'showMore',
-  'changedOn', 'removeTitle', 'fingerprintAsk', 'fingerprintMatches', 'lockedIdle', 'stepOf', 'masterHint', 'characters',
+  'removeTitle', 'fingerprintAsk', 'fingerprintMatches', 'lockedIdle', 'stepOf', 'masterHint', 'characters',
   'relocks', 'toImport', 'leftOut', 'newVaultNamed', 'imported', 'alreadyThere', 'preparing', 'importProgress',
-  'deletedBy', 'restoredItem', 'checkOwnerFirst', 'savedBy', 'unreadableMany', 'replacedOn',
+  'deletedBy', 'restoredItem', 'checkOwnerFirst', 'savedBy', 'unreadableMany', 'duplicateBlocked', 'vaultBlocked', 'moveTitle',
+  'moveText', 'copyTitle', 'copiedTo', 'movedTo', 'copiedNotRemoved', 'checkOwnerForAll', 'replacedOn',
 ]
 const slots = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort()
 
