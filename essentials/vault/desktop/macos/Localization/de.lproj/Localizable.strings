@@ -928,3 +928,12 @@
 "workspace.useTouchId" = "Touch ID verwenden";
 "wrongMasterPassword" = "Das Master-Passwort stimmt nicht";
 "you" = "Du";
+"browser.allowTitle" = "Vault für Chrome in {browser} erlauben, sich mit Vault zu entsperren?";
+"browser.allowDetail" = "Vault für Chrome ist dann entsperrt, solange Vault für Mac entsperrt ist, und sperrt sich mit ihm. Du kannst das in den Einstellungen entfernen.";
+"browser.allow" = "Erlauben";
+"browser.deny" = "Nicht erlauben";
+"settings.browsers" = "Browser";
+"settings.browsersDetail" = "Browser, in denen sich Vault für Chrome mit Vault für Mac entsperren darf.";
+"settings.browserAllowed" = "Erlaubt";
+"settings.browserDenied" = "Nicht erlaubt";
+"settings.removeBrowser" = "Entfernen";

@@ -928,3 +928,12 @@
 "workspace.useTouchId" = "Bruk Touch ID";
 "wrongMasterPassword" = "Hovedpassordet er ikke riktig";
 "you" = "Du";
+"browser.allowTitle" = "Vil du la Vault for Chrome i {browser} låses opp med Vault?";
+"browser.allowDetail" = "Vault for Chrome er da låst opp mens Vault for Mac er låst opp, og låses når den låses. Du kan fjerne dette i Innstillinger.";
+"browser.allow" = "Tillat";
+"browser.deny" = "Ikke tillat";
+"settings.browsers" = "Nettlesere";
+"settings.browsersDetail" = "Nettlesere der Vault for Chrome kan låses opp med Vault for Mac.";
+"settings.browserAllowed" = "Tillatt";
+"settings.browserDenied" = "Ikke tillatt";
+"settings.removeBrowser" = "Fjern";

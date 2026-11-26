@@ -9,6 +9,7 @@ import { NeedsConnect, type Connections } from './connection'
 import { errorCode } from './errors'
 import { fits, service, sites, type Site } from './matching'
 import { profileSchema, type Store, type Trust, type Workspace } from './store'
+import type { Paired, Person } from './pairing'
 import { acceptProfile, confirmOwner, openVault, type VaultAccess } from './trust'
 
 const PAGE = 200
@@ -153,6 +154,36 @@ export class Keyring {
       }
     }
     return { unlocked, wrong, problems }
+  }
+
+  async unlockPaired(ask: (people: Person[]) => Promise<Paired>): Promise<{ paired: Paired['kind']; unlocked: string[] }> {
+    const already = await this.store.unlocked()
+    const waiting: Array<{ workspace: Workspace; trust: Trust & { profile: LockedProfile } }> = []
+    for (const workspace of Object.values(await this.store.workspaces())) {
+      if (already[workspace.slug] || !workspace.tokens) continue
+      try {
+        waiting.push({ workspace, trust: await this.#profileTrust(workspace) })
+      } catch {
+        continue
+      }
+    }
+    const paired = await ask(waiting.map(({ trust }) => ({ personId: trust.profile.personId, publicKey: trust.profile.publicKey })))
+    const unlocked: string[] = []
+    if (paired.kind !== 'unlocked') return { paired: paired.kind, unlocked }
+    for (const { workspace, trust } of waiting) {
+      const { personId, publicKey } = trust.profile
+      const found = paired.identities.find((i) => i.personId === personId)
+      if (!found) continue
+      try {
+        Identity.fromSecret(personId, base64urlnopad.decode(found.secret), publicKey).lock()
+      } catch {
+        continue
+      }
+      await this.store.updateWorkspace(workspace.slug, (w) => ({ ...w, trust }))
+      await this.store.saveUnlocked(workspace.slug, { personId, publicKey, secret: found.secret })
+      unlocked.push(workspace.slug)
+    }
+    return { paired: paired.kind, unlocked }
   }
 
   async #profileTrust(workspace: Workspace): Promise<Trust & { profile: LockedProfile }> {

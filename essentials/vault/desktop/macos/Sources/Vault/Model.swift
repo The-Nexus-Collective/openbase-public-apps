@@ -59,6 +59,8 @@ final class AppModel {
     private var noticeSerial = 0
     @ObservationIgnored private var traced = ""
     @ObservationIgnored private var tracedProblem: String?
+    @ObservationIgnored private var browserServer: BrowserServer?
+    @ObservationIgnored private var browserWasUnlocked = false
 
     init() {
         Preferences.register()
@@ -80,6 +82,10 @@ final class AppModel {
         history = engine.history()
         engine.sortItems(sort: sort)
         bridge.model = self
+        Browsers.writeManifests()
+        let browsers = BrowserServer(path: Browsers.socketPath, host: self)
+        browsers.start()
+        browserServer = browsers
         engine.listen(listener: bridge)
         observe()
         quickAccess = QuickAccess(model: self)
@@ -273,6 +279,10 @@ final class AppModel {
         let screen = engine.screen()
         if self.screen != screen { self.screen = screen }
         if screen.state != .unlocked { largeTypePanel.close() }
+        if browserUnlocked != browserWasUnlocked {
+            browserWasUnlocked = browserUnlocked
+            browserServer?.broadcast(["type": browserUnlocked ? "unlocked" : "locked"])
+        }
         finishBulk()
         let windows = engine.windows()
         if self.windows != windows { self.windows = windows }

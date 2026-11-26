@@ -61,10 +61,16 @@ done
 VAULT_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$here/macos" ${walkthrough:+-Xswiftc -DVAULT_WALKTHROUGH}
 products="$(VAULT_ENGINE_LIB="$universal" swift build -c release --arch arm64 --arch x86_64 --package-path "$here/macos" ${walkthrough:+-Xswiftc -DVAULT_WALKTHROUGH} --show-bin-path)"
 
+for arch in aarch64-apple-darwin x86_64-apple-darwin; do
+  VAULT_BUNDLE="$bundle" cargo build --locked --release --manifest-path "$here/host/Cargo.toml" --target "$arch" --target-dir "$bin/host"
+done
+
 app="$stage/$name.app"
 appex="$app/Contents/PlugIns/VaultAutoFill.appex"
+host="$app/Contents/MacOS/vault-browser-host"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$appex/Contents/MacOS"
 cp "$products/Vault" "$app/Contents/MacOS/$name"
+lipo -create -output "$host" "$bin/host/aarch64-apple-darwin/release/vault-browser-host" "$bin/host/x86_64-apple-darwin/release/vault-browser-host"
 cp "$products/VaultAutoFill" "$appex/Contents/MacOS/VaultAutoFill"
 sed -e "s/@NAME@/$name/g" -e "s/@BUNDLE@/$bundle/g" -e "s/@VERSION@/$version/g" \
   -e "s/@BUILD_SHA@/$(git -C "$here" rev-parse --short HEAD 2>/dev/null || echo local)/g" \
@@ -88,6 +94,7 @@ if [ -n "${OPENBASE_SIGN_MAC_IDENTITY:-}" ]; then
   sed -e "s/@TEAM@/$team/g" -e "s/@BUNDLE@/$bundle/g" "$here/macos/Vault.entitlements" >"$work/entitlements.plist"
   sed -e "s/@TEAM@/$team/g" -e "s/@BUNDLE@/$bundle/g" "$here/macos/VaultAutoFill.entitlements" >"$work/autofill.plist"
   codesign --force --options runtime --timestamp --entitlements "$work/autofill.plist" --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$appex"
+  codesign --force --options runtime --timestamp --identifier one.openbase.vault.browser-host --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$host"
   codesign --force --options runtime --timestamp --entitlements "$work/entitlements.plist" --sign "$OPENBASE_SIGN_MAC_IDENTITY" "$app"
   codesign --verify --strict --deep --verbose=2 "$app"
   "$here/packaging/macos/check.sh" "$app" "$bundle" "$team"
@@ -98,6 +105,7 @@ else
 <plist version="1.0"><dict><key>com.apple.security.app-sandbox</key><true/></dict></plist>
 PLIST
   codesign --force --sign - --entitlements "$work/sandbox.plist" "$appex"
+  codesign --force --sign - --identifier one.openbase.vault.browser-host "$host"
   codesign --force --sign - "$app"
   "$here/packaging/macos/check.sh" "$app" "$bundle"
 fi

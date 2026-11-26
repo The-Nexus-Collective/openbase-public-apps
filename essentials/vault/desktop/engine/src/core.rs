@@ -18,6 +18,7 @@ use crate::bridge::{
     PasskeyView, PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, TrashView, UnsyncedPasskey,
     VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
+use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::{Bulk, BulkAct};
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
@@ -128,6 +129,7 @@ pub enum Input {
     SignedIn(Result<(), String>),
     Locale(String, Option<String>),
     Range(String, Option<String>),
+    Browser(Vec<BrowserPerson>, Sender<Vec<BrowserIdentity>>),
     Quit,
 }
 
@@ -1688,6 +1690,9 @@ impl Core {
             Input::SignedIn(Err(e)) => {
                 self.phase = Phase::SignedOut;
                 self.say(e);
+            }
+            Input::Browser(people, reply) => {
+                let _ = reply.send(crate::browser::identities(self.spaces.values_mut().filter_map(|s| s.session.as_mut()), &people));
             }
             Input::Quit => {}
         }

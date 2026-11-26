@@ -7,6 +7,7 @@ use std::time::Duration;
 use zeroize::Zeroizing;
 
 use crate::admin::{self, Act};
+use crate::browser::{BrowserIdentity, BrowserPerson};
 use crate::bulk::BulkAct;
 use crate::core::{self, Command, Input, Recover, Shared, WindowAct};
 use crate::generator::{self, Recipe};
@@ -654,6 +655,12 @@ impl Engine {
 
     pub fn take_notice(&self) -> Option<String> {
         self.shared.views().notice.take()
+    }
+
+    pub fn browser_identities(&self, people: Vec<BrowserPerson>) -> Vec<BrowserIdentity> {
+        let (reply, answer) = channel();
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Browser(people, reply));
+        answer.recv_timeout(Duration::from_secs(3)).unwrap_or_default()
     }
 
     pub fn take_identities(&self) -> Vec<IdentitySet> {

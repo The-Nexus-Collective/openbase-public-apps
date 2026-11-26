@@ -43,6 +43,12 @@ done
 test -f "$app/Contents/Resources/en.lproj/InfoPlist.strings" || fail "the app has no InfoPlist.strings"
 archs="$(lipo -archs "$appex/Contents/MacOS/VaultAutoFill")"
 [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "the extension is not universal ($archs)"
+host="$app/Contents/MacOS/vault-browser-host"
+test -x "$host" || fail "the app has no browser host"
+archs="$(lipo -archs "$host")"
+[[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || fail "the browser host is not universal ($archs)"
+signed="$(codesign -d --verbose=2 "$host" 2>&1)" || fail "the browser host is not signed"
+grep -qx 'Identifier=one.openbase.vault.browser-host' <<<"$signed" || fail "the browser host is not signed as one.openbase.vault.browser-host"
 
 codesign --verify --strict --deep "$app" || fail "the signature does not verify"
 for b in "$appex" "$app"; do
@@ -79,4 +85,6 @@ for f in "$ext" "$main"; do
   expect "$f" com.apple.security.application-groups:0 group.one.openbase.vault
   expect "$f" keychain-access-groups:0 "$team.$bundle"
 done
+codesign --verify --strict -R="anchor apple generic and certificate leaf[subject.OU] = \"$team\" and identifier \"one.openbase.vault.browser-host\"" "$host" ||
+  fail "the browser host does not satisfy the requirement Vault for Mac checks"
 echo "check: signed Vault.app and VaultAutoFill.appex carry the AutoFill, app group and keychain entitlements"

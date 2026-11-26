@@ -64,6 +64,11 @@ const en = {
   offerNoVault: 'You can’t add items to any vault. Ask a vault’s owner to let you edit it.',
   noUsername: 'No username',
   userOnSite: '{username} on {site}',
+  lockedApp: 'Vault locked because Vault for Mac locked.',
+  unlockWithMac: 'Unlock with Vault for Mac',
+  pairedNeedsUnlock: 'Unlock Vault for Mac to unlock here too.',
+  pairedDenied: 'Vault for Mac doesn’t allow this browser. You can change that in its Settings.',
+  pairedUnrecognized: 'Vault for Mac doesn’t recognize this browser. Unlock with your master password.',
 }
 
 type OwnKey = keyof typeof en
@@ -132,6 +137,11 @@ const de: Record<OwnKey, string> = {
   offerNoVault: 'Du kannst in keinem Tresor Einträge hinzufügen. Bitte die Person, der ein Tresor gehört, dir Bearbeitungsrechte zu geben.',
   noUsername: 'Kein Benutzername',
   userOnSite: '{username} auf {site}',
+  lockedApp: 'Vault hat sich gesperrt, weil Vault für Mac gesperrt wurde.',
+  unlockWithMac: 'Mit Vault für Mac entsperren',
+  pairedNeedsUnlock: 'Entsperre Vault für Mac, dann ist es auch hier entsperrt.',
+  pairedDenied: 'Vault für Mac erlaubt diesen Browser nicht. Du kannst das in den Einstellungen von Vault für Mac ändern.',
+  pairedUnrecognized: 'Vault für Mac erkennt diesen Browser nicht. Entsperre mit deinem Master-Passwort.',
 }
 
 const pl: Record<OwnKey, string> = {
@@ -198,6 +208,11 @@ const pl: Record<OwnKey, string> = {
   offerNoVault: 'Nie możesz dodawać elementów do żadnego sejfu. Poproś właściciela sejfu o prawo edycji.',
   noUsername: 'Bez nazwy użytkownika',
   userOnSite: '{username} w {site}',
+  lockedApp: 'Vault zablokował się, bo zablokowano Vault dla Maca.',
+  unlockWithMac: 'Odblokuj przez Vault dla Maca',
+  pairedNeedsUnlock: 'Odblokuj Vault dla Maca, a odblokuje się też tutaj.',
+  pairedDenied: 'Vault dla Maca nie pozwala tej przeglądarce. Możesz to zmienić w jego Ustawieniach.',
+  pairedUnrecognized: 'Vault dla Maca nie rozpoznaje tej przeglądarki. Odblokuj hasłem głównym.',
 }
 
 const nb: Record<OwnKey, string> = {
@@ -264,6 +279,11 @@ const nb: Record<OwnKey, string> = {
   offerNoVault: 'Du kan ikke legge til elementer i noe hvelv. Be eieren av et hvelv om å gi deg redigeringstilgang.',
   noUsername: 'Uten brukernavn',
   userOnSite: '{username} på {site}',
+  lockedApp: 'Vault låste seg fordi Vault for Mac ble låst.',
+  unlockWithMac: 'Lås opp med Vault for Mac',
+  pairedNeedsUnlock: 'Lås opp Vault for Mac, så låses det opp her også.',
+  pairedDenied: 'Vault for Mac tillater ikke denne nettleseren. Du kan endre det i innstillingene til Vault for Mac.',
+  pairedUnrecognized: 'Vault for Mac kjenner ikke igjen denne nettleseren. Lås opp med hovedpassordet.',
 }
 
 const own: Record<Language, Record<OwnKey, string>> = { en, de, pl, nb }

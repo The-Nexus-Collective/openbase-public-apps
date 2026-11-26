@@ -14,7 +14,7 @@ export function manifest(version: string, openbaseUrl = PRODUCTION_URL): chrome.
     version,
     minimum_chrome_version: '116',
     key: MANIFEST_KEY,
-    permissions: ['storage', 'idle', 'alarms', 'offscreen', 'identity', 'scripting', 'activeTab', 'clipboardWrite', 'clipboardRead'],
+    permissions: ['storage', 'idle', 'alarms', 'offscreen', 'identity', 'scripting', 'activeTab', 'clipboardWrite', 'clipboardRead', 'nativeMessaging'],
     host_permissions: [...new Set([`${PRODUCTION_URL}/*`, ...RUNTIME_HOSTS, own])],
     background: { service_worker: 'background.js', type: 'module' },
     action: { default_popup: 'popup.html', default_title: '__MSG_name__' },

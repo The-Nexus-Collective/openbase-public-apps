@@ -122,6 +122,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.alwaysShow) private var alwaysShow = false
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginProblem: String?
+    @State private var browsers = BrowserApprovals.all()
 
     var body: some View {
         Form {
@@ -144,6 +145,25 @@ struct SettingsView: View {
                         Text(tr("settings.fillPasswordsDetail"))
                     }
                     Button(tr("settings.openAutoFill")) { AutoFillSetup.openSettings() }
+                }
+            }
+            if !browsers.isEmpty {
+                Section {
+                    ForEach(browsers, id: \.browser.key) { entry in
+                        LabeledContent(entry.browser.name) {
+                            HStack {
+                                Text(entry.allowed ? tr("settings.browserAllowed") : tr("settings.browserDenied")).foregroundStyle(.secondary)
+                                Button(tr("settings.removeBrowser")) {
+                                    BrowserApprovals.forget(entry.browser.key)
+                                    browsers = BrowserApprovals.all()
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text(tr("settings.browsers"))
+                } footer: {
+                    Text(tr("settings.browsersDetail")).foregroundStyle(.secondary)
                 }
             }
             Section(tr("settings.websiteIcons")) {

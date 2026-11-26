@@ -34,9 +34,9 @@ describe('languages', () => {
 })
 
 describe('manifest', () => {
-  it('asks for the permissions of M3 and talks only to OpenBase.one and its app runtime', () => {
+  it('asks for the permissions of M4 and talks only to OpenBase.one and its app runtime', () => {
     const m = manifest('1.0.0')
-    expect(m.permissions).toEqual(['storage', 'idle', 'alarms', 'offscreen', 'identity', 'scripting', 'activeTab', 'clipboardWrite', 'clipboardRead'])
+    expect(m.permissions).toEqual(['storage', 'idle', 'alarms', 'offscreen', 'identity', 'scripting', 'activeTab', 'clipboardWrite', 'clipboardRead', 'nativeMessaging'])
     expect(m.host_permissions).toEqual(['https://openbase.one/*', 'https://*.apps.openbase.one/*'])
     expect(m.key).toMatch(/^MIIBIjAN/)
     expect(m.content_scripts).toEqual([{ matches: ['http://*/*', 'https://*/*'], js: ['content.js'], all_frames: true, run_at: 'document_idle' }])

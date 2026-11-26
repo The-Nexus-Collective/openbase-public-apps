@@ -108,13 +108,30 @@ function Reconnect({ ctx, workspaces, onConnected }: { ctx: Ctx; workspaces: Wor
   )
 }
 
+let pairingTried = false
+
 function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked: (notice: string) => void; reload: () => void; onSettings: () => void }) {
   const { t, state, language, names } = ctx
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [wrong, setWrong] = useState(false)
   const [error, setError] = useState('')
+  const [paired, setPaired] = useState<Responses['pairedUnlock']['paired'] | null>(null)
   const time = duration(state.settings.idleMinutes * 60, language)
+  const withMac = useCallback(async () => {
+    try {
+      const result = await ask({ type: 'pairedUnlock' })
+      if (result.unlocked.length) onUnlocked('')
+      else setPaired(result.paired)
+    } catch {
+      setPaired(null)
+    }
+  }, [onUnlocked])
+  useEffect(() => {
+    if (pairingTried) return
+    pairingTried = true
+    void withMac()
+  }, [withMac])
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!password || busy) return
@@ -149,6 +166,17 @@ function Unlock({ ctx, onUnlocked, reload, onSettings }: { ctx: Ctx; onUnlocked:
       <section className="card">
         {state.lockReason === 'idle' && <Banner tone="info">{t('lockedIdleAfter', { time })}</Banner>}
         {state.lockReason === 'screen' && <Banner tone="info">{t('lockedScreen')}</Banner>}
+        {state.lockReason === 'app' && <Banner tone="info">{t('lockedApp')}</Banner>}
+        {paired === 'needs_unlock' && (
+          <Banner tone="info">
+            <span>{t('pairedNeedsUnlock')}</span>
+            <button type="button" className="button button-small" onClick={() => void withMac()}>
+              {t('unlockWithMac')}
+            </button>
+          </Banner>
+        )}
+        {paired === 'denied' && <Banner tone="info">{t('pairedDenied')}</Banner>}
+        {paired === 'unrecognized' && <Banner tone="info">{t('pairedUnrecognized')}</Banner>}
         {error && <Banner tone="danger">{error}</Banner>}
         <h2>{t('unlockVault')}</h2>
         <form onSubmit={(e) => void submit(e)} className="stack">
@@ -518,6 +546,13 @@ export function App() {
     ask({ type: 'state' }).then(setState, () => setFailed(true))
   }, [])
   useEffect(reload, [reload])
+  useEffect(() => {
+    const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
+      if ('unlocked' in changes) reload()
+    }
+    chrome.storage.session.onChanged.addListener(changed)
+    return () => chrome.storage.session.onChanged.removeListener(changed)
+  }, [reload])
   const lock = useCallback(() => {
     setView({ name: 'home' })
     setNotice('')

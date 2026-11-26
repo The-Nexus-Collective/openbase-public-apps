@@ -10,6 +10,9 @@ mod archive_tests;
 mod autofill;
 mod backend;
 mod bridge;
+mod browser;
+#[cfg(test)]
+mod browser_tests;
 mod bulk;
 #[cfg(test)]
 mod bulk_tests;
@@ -103,6 +106,7 @@ pub use crate::backend::{
     Actions, CreateVault, DeletedRecord, GrantAccess, GrantRecord, ImportRow, ItemRecord, ItemsPage, NextGrant, RestoreItem, RotateItem, SaveItem,
     Server, VaultBackend, VaultGrants, VaultRecord, VersionRecord, Written,
 };
+pub use crate::browser::{BrowserIdentity, BrowserPerson};
 pub use crate::crypto::{
     CIPHERTEXT_FORMAT, Ciphertext, Error, GRANT_FORMAT, GrantContext, Identity, ItemContext, KeyGrant, LockedProfile, MAX_ITEM_BYTES, PROFILE_FORMAT,
     VaultKey, public_key_fingerprint,

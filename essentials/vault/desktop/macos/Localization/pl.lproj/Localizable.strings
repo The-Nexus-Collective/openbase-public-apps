@@ -988,3 +988,12 @@
 "workspace.useTouchId" = "Używaj Touch ID";
 "wrongMasterPassword" = "To hasło główne jest nieprawidłowe";
 "you" = "Ty";
+"browser.allowTitle" = "Pozwolić Vault dla Chrome w {browser} odblokowywać się przez Vault?";
+"browser.allowDetail" = "Vault dla Chrome będzie odblokowany, gdy Vault dla Maca jest odblokowany, i zablokuje się razem z nim. Możesz to usunąć w Ustawieniach.";
+"browser.allow" = "Pozwól";
+"browser.deny" = "Nie pozwalaj";
+"settings.browsers" = "Przeglądarki";
+"settings.browsersDetail" = "Przeglądarki, w których Vault dla Chrome może odblokowywać się przez Vault dla Maca.";
+"settings.browserAllowed" = "Dozwolona";
+"settings.browserDenied" = "Niedozwolona";
+"settings.removeBrowser" = "Usuń";

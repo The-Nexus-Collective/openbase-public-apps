@@ -7,6 +7,7 @@ import { fillTab } from './fill'
 import { Inline, type Target, type ToContent } from './inline'
 import { Keyring, type Derive } from './keyring'
 import { Locks } from './locks'
+import { HOST, Pairing } from './pairing'
 import {
   contentRequest,
   frameRequest,
@@ -40,6 +41,26 @@ const connections = new Connections({
 })
 const keyring = new Keyring(store, connections)
 const locks = new Locks(store, chrome.alarms, () => keyring.lock())
+const pairing = new Pairing(
+  () => {
+    try {
+      return chrome.runtime.connectNative(HOST)
+    } catch {
+      return null
+    }
+  },
+  (event) => {
+    if (event === 'locked') void locks.lock('app')
+    else void pairedUnlock().catch(() => undefined)
+  },
+)
+
+async function pairedUnlock(): Promise<Responses['pairedUnlock']> {
+  const result = await keyring.unlockPaired((people) => pairing.unlock(people))
+  if (result.unlocked.length) await locks.unlocked()
+  return result
+}
+
 const inline = new Inline({
   keyring,
   session: area(chrome.storage.session),
@@ -159,6 +180,7 @@ const handlers: Handlers = {
     await locks.lock('manual')
     return null
   },
+  pairedUnlock,
   settings: async (change) => {
     const { type: _, ...values } = change
     const next = await store.saveSettings(values)

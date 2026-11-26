@@ -928,3 +928,12 @@
 "workspace.useTouchId" = "Use Touch ID";
 "wrongMasterPassword" = "That master password is not right";
 "you" = "You";
+"browser.allowTitle" = "Allow Vault for Chrome in {browser} to unlock with Vault?";
+"browser.allowDetail" = "Vault for Chrome then unlocks while Vault for Mac is unlocked and locks when it locks. You can remove this in Settings.";
+"browser.allow" = "Allow";
+"browser.deny" = "Don’t Allow";
+"settings.browsers" = "Browsers";
+"settings.browsersDetail" = "Browsers in which Vault for Chrome may unlock with Vault for Mac.";
+"settings.browserAllowed" = "Allowed";
+"settings.browserDenied" = "Not allowed";
+"settings.removeBrowser" = "Remove";

@@ -46,7 +46,7 @@ export type Unlocked = z.infer<typeof unlockedSchema>
 const appSessionSchema = z.object({ token: z.string(), expiresAt: z.number(), frameUrl: z.string() })
 export type AppSession = z.infer<typeof appSessionSchema>
 
-export const lockReasons = ['idle', 'screen', 'manual'] as const
+export const lockReasons = ['idle', 'screen', 'manual', 'app'] as const
 export type LockReason = (typeof lockReasons)[number]
 
 const without = <T>(record: Record<string, T>, key: string): Record<string, T> => Object.fromEntries(Object.entries(record).filter(([k]) => k !== key))

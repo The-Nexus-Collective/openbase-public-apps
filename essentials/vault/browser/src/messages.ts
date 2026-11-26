@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { CLIPBOARD_CHOICES, IDLE_CHOICES, type Settings } from './config'
 import type { MenuView, OfferView } from './inline'
+import type { Paired } from './pairing'
 import type { Blocked, Detail, Entry, WorkspaceProblem } from './keyring'
 import { oneOf, profileSchema, type LockReason } from './store'
 
@@ -17,6 +18,7 @@ export const request = z.discriminatedUnion('type', [
   z.object({ type: z.literal('fill'), id }),
   z.object({ type: z.literal('trust'), workspace: slug, vault: id }),
   z.object({ type: z.literal('lock') }),
+  z.object({ type: z.literal('pairedUnlock') }),
   z.object({
     type: z.literal('settings'),
     idleMinutes: oneOf(IDLE_CHOICES).optional(),
@@ -39,6 +41,7 @@ export type Responses = {
   fill: { filled: number }
   trust: null
   lock: null
+  pairedUnlock: { paired: Paired['kind']; unlocked: string[] }
   settings: Settings
   disconnect: { revoked: boolean }
 }
