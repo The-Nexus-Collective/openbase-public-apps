@@ -1,6 +1,8 @@
-import type { Block } from '../shared/blocks/types'
+import type { Block, Envelope } from '../shared/blocks/types'
 import { readEnvelope } from './content'
-import { pageById, type Ctx, type PageState } from './engine'
+import { canWrite, commit, isConflict, pageById, refused, requireChange, type Ctx, type PageState } from './engine'
+import { relinked } from './look'
+import { copyFiles, filesIn } from './move'
 
 export const SYNCED_LINK = /\]\(\/pages\/([0-9A-Za-z-]{1,64})#([A-Za-z0-9_-]{1,64}) "synced"\)/g
 const SYNCED_MAX = 20
@@ -28,6 +30,85 @@ export function syncedRefs(body: string): { page: string; block: string }[] {
     if (out.length === SYNCED_MAX) break
   }
   return out
+}
+
+const TARGET_MAX = 80
+const COPIES_READ = 500
+const UNSYNC_PAGES = 50
+const ATTEMPTS = 3
+
+const targetOf = (page: string, block: string) => `#${page}:${block}`
+
+export function syncedTargets(body: string): string[] {
+  return syncedRefs(body)
+    .map((r) => targetOf(r.page, r.block))
+    .filter((t) => t.length <= TARGET_MAX)
+}
+
+export type SyncedCopies = { block: string; pages: number }
+
+async function copyingPages(ctx: Ctx, page: string): Promise<Map<string, Set<string>>> {
+  const prefix = `#${page}:`
+  const rows = await ctx.db.collection('links').list({ where: { target: { contains: prefix } }, limit: COPIES_READ })
+  const out = new Map<string, Set<string>>()
+  for (const row of rows) {
+    if (!row.target.startsWith(prefix) || row.page === page) continue
+    const block = row.target.slice(prefix.length)
+    out.set(block, (out.get(block) ?? new Set()).add(row.page))
+  }
+  return out
+}
+
+export async function syncedCopies(ctx: Ctx, page: PageState): Promise<SyncedCopies[]> {
+  return [...(await copyingPages(ctx, page.id))].map(([block, pages]) => ({ block, pages: pages.size }))
+}
+
+function fresh(blocks: Block[]): Block[] {
+  return blocks.map((b) => ({ ...b, id: crypto.randomUUID(), children: fresh(b.children) }))
+}
+
+function unsynced(blocks: Block[], page: string, block: string, copy: () => Block[]): { blocks: Block[]; changed: boolean } {
+  let changed = false
+  const walk = (list: Block[]): Block[] =>
+    list.flatMap((b) => {
+      if (b.type === 'synced' && b.props.page === page && b.props.block === block) {
+        changed = true
+        return copy()
+      }
+      return [{ ...b, children: walk(b.children) }]
+    })
+  return { blocks: walk(blocks), changed }
+}
+
+export async function unsyncAll(ctx: Ctx, source: PageState, block: string): Promise<{ unsynced: number; skipped: number }> {
+  await requireChange(ctx, source)
+  const original = find((await readEnvelope(ctx.files, source.content?.id))?.blocks ?? [], block)
+  if (!original || original.type === 'synced') throw refused('no_block', 'The block is not on this page')
+  const pages = [...((await copyingPages(ctx, source.id)).get(block) ?? [])].slice(0, UNSYNC_PAGES)
+  let done = 0
+  let skipped = 0
+  for (const id of pages) {
+    let page = await pageById(ctx, id)
+    if (!page || page.status !== 'active' || page.locked || !(await canWrite(ctx, id))) {
+      skipped += 1
+      continue
+    }
+    const files = await copyFiles(ctx, source.id, page.id, filesIn([original]))
+    for (let attempt = 1; ; attempt++) {
+      const envelope: Envelope | null = await readEnvelope(ctx.files, page.content?.id)
+      const next = envelope ? unsynced(envelope.blocks, source.id, block, () => fresh(relinked([original], files))) : null
+      if (!envelope || !next?.changed) break
+      try {
+        await commit(ctx, page, { envelope: { ...envelope, blocks: next.blocks } }, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: `Unsynced a block from "${source.title}"` })
+        done += 1
+        break
+      } catch (err) {
+        if (!isConflict(err) || attempt >= ATTEMPTS) throw err
+        page = (await pageById(ctx, id)) ?? page
+      }
+    }
+  }
+  return { unsynced: done, skipped }
 }
 
 export async function syncedOf(ctx: Ctx, host: PageState, extra: { page: string; block: string }[] = []): Promise<SyncedSource[]> {

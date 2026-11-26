@@ -139,6 +139,19 @@ describe('the editor on a touch screen', () => {
     expect(el.querySelector('[data-inline-content-type="inlineEquation"]')).not.toBeNull()
   })
 
+  it('adds a picture, duplicates and deletes the block from the block toolbar', async () => {
+    const el = await show()
+    await focus(el)
+    const press = (label: string) => act(() => el.querySelector<HTMLButtonElement>(`[role="toolbar"] button[aria-label="${label}"]`)!.click())
+    const kinds = () => [...el.querySelectorAll<HTMLElement>('.bn-block-content')].map((n) => n.dataset.contentType)
+    press('Duplicate block')
+    expect(kinds()).toEqual(['paragraph', 'paragraph', 'paragraph'])
+    press('Delete block')
+    expect(kinds()).toEqual(['paragraph', 'paragraph'])
+    press('Image')
+    expect(kinds()).toContain('image')
+  })
+
   it('keeps the floating toolbar of a pointer and no block toolbar on a computer', async () => {
     coarse = false
     const el = await show()

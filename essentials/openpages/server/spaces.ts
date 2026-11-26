@@ -96,21 +96,30 @@ async function owners(ctx: Ctx, space: string): Promise<string[]> {
 
 export type SpaceMember = { person: string; role: SpaceRole }
 
-export async function membersOf(ctx: Ctx, page: PageState): Promise<{ members: SpaceMember[]; type: SpaceType; access: SpaceAccess; manage: boolean; role: SpaceRole | null }> {
+export async function membersOf(ctx: Ctx, page: PageState): Promise<{ members: SpaceMember[]; type: SpaceType; access: SpaceAccess; manage: boolean; invite: boolean; role: SpaceRole | null }> {
   requireShared(page)
   const r = await ctx.db.collection('pages').get(page.id)
   if (!r) throw notFound('Space')
   const rows = await ctx.db.collection('spaceMembers').list({ where: { space: page.id }, limit: MEMBERS_MAX })
   const members = rows.map((m) => ({ person: m.person, role: m.role })).sort((a, b) => (a.role === b.role ? 0 : a.role === 'owner' ? -1 : 1))
   const manage = await requireSpaceAdmin(ctx, page).then(() => true, () => false)
-  return { members, type: typeOf(r), access: everyoneOf(r), manage, role: members.find((m) => m.person === ctx.user.id)?.role ?? null }
+  const role = members.find((m) => m.person === ctx.user.id)?.role ?? null
+  return { members, type: typeOf(r), access: everyoneOf(r), manage, invite: manage || (r.membersInvite === true && role !== null), role }
 }
 
 export async function setSpaceMember(ctx: Ctx, page: PageState, person: string, role: SpaceRole | null): Promise<{ members: SpaceMember[] }> {
   requireShared(page)
-  await requireSpaceAdmin(ctx, page)
   const col = ctx.db.collection('spaceMembers')
   const [had] = await col.list({ where: { space: page.id, person }, limit: 1 })
+  const adds = role === 'member' && !had
+  const manages = await requireSpaceAdmin(ctx, page).then(() => true, (err: unknown) => {
+    if (adds) return false
+    throw err
+  })
+  if (!manages) {
+    const space = await ctx.db.collection('pages').get(page.id)
+    if (space?.membersInvite !== true || !(await roleOf(ctx, page.id, ctx.user.id))) throw forbidden('Only workspace admins and owners of the space manage it')
+  }
   if (had?.role === 'owner' && role !== 'owner') {
     const left = await owners(ctx, page.id)
     if (left.length <= 1) throw refused('last_owner', 'A space keeps at least one owner')

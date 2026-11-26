@@ -2,7 +2,7 @@ import { OpenBaseError } from '@openbase/app-sdk/server'
 import { APP_ACTOR_ID, type RecordOf } from '@openbase/app-sdk'
 import { AUTOMATION_MODES, type automations, type AutomationStep, type AutomationTrigger, type AutomationValue, type DatabaseSchema, type ViewFilter } from '../openbase.app'
 import { canWrite, editorOf, forbidden, notFound, pageById, refused, type Ctx, type PageState } from './engine'
-import { addRow, changeableDatabase, checkValues, cleanFilters, databaseById, matchingRows, rowMatches, schemaOf, setCells, valuesOf, withComputed, zoneOf, type RowValues, type ViewRow } from './database'
+import { addRow, rowById, rowValues, changeableDatabase, checkValues, cleanFilters, databaseById, matchingRows, rowMatches, schemaOf, setCells, valuesOf, withComputed, zoneOf, type RowValues, type ViewRow } from './database'
 import { isComputed } from './computed'
 import { dueAt } from './reminders'
 import { addressesOf, cleanMail, mailText, sendMail } from './mail'
@@ -59,7 +59,10 @@ const personOf = (ctx: Ctx): string | null => {
   return id && id !== APP_ACTOR_ID ? id : null
 }
 
-const scheduled = (t: AutomationTrigger) => t.kind === 'daily' || t.kind === 'weekly'
+const scheduled = (t: AutomationTrigger) => TIMED.includes(t.kind)
+const TIMED: AutomationTrigger['kind'][] = ['daily', 'weekly', 'monthly', 'yearly']
+const EVERY_MAX = 99
+const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 const isHook = (s: AutomationStep): s is Extract<AutomationStep, { kind: 'webhook' | 'slack' }> => s.kind === 'webhook' || s.kind === 'slack'
 
@@ -96,12 +99,47 @@ export function dayIn(zone: string, at: number): string {
 
 const plusDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10)
 
+const monthsIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate()
+const dayOf = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, Math.min(d, monthsIn(y, m)))).toISOString().slice(0, 10)
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS)
+const mod = (n: number, m: number) => ((n % m) + m) % m
+
+export function runDays(trigger: AutomationTrigger, from: string, count = 3): string[] {
+  if (!TIMED.includes(trigger.kind) || !('at' in trigger)) return []
+  const every = trigger.every ?? 1
+  const anchor = trigger.from ?? from
+  const start = trigger.from && trigger.from > from ? trigger.from : from
+  const out: string[] = []
+  const [sy, sm] = start.split('-').map(Number) as [number, number]
+  const [ay, am] = anchor.split('-').map(Number) as [number, number]
+  if (trigger.kind === 'daily') {
+    const first = plusDays(start, mod(-daysBetween(anchor, start), every))
+    for (let i = 0; i < count; i++) out.push(plusDays(first, i * every))
+  } else if (trigger.kind === 'weekly') {
+    const weekOf = (day: string) => plusDays(day, -mod(new Date(`${day}T00:00:00Z`).getUTCDay() - 1, 7))
+    let day = plusDays(start, mod(trigger.weekday - new Date(`${start}T00:00:00Z`).getUTCDay(), 7))
+    for (let i = 0; i <= EVERY_MAX && out.length < count; i++, day = plusDays(day, 7)) if (mod(daysBetween(weekOf(anchor), weekOf(day)) / 7, every) === 0) out.push(day)
+  } else if (trigger.kind === 'monthly') {
+    for (let i = 0; i <= (count + 1) * every && out.length < count; i++) {
+      const index = sy * 12 + sm - 1 + i
+      const y = Math.floor(index / 12)
+      const m = (index % 12) + 1
+      const day = dayOf(y, m, trigger.day)
+      if (mod(index - (ay * 12 + am - 1), every) === 0 && day >= start) out.push(day)
+    }
+  } else if (trigger.kind === 'yearly') {
+    for (let y = sy; y <= sy + (count + 1) * every && out.length < count; y++) {
+      const day = dayOf(y, trigger.month, trigger.day)
+      if (mod(y - ay, every) === 0 && day >= start) out.push(day)
+    }
+  }
+  return out.filter((d) => !trigger.until || d <= trigger.until)
+}
+
 export function nextRun(trigger: AutomationTrigger, zone: string, after: number): number | null {
-  if (trigger.kind !== 'daily' && trigger.kind !== 'weekly') return null
+  if (!TIMED.includes(trigger.kind) || !('at' in trigger)) return null
   const today = dayIn(zone, after)
-  for (let i = -1; i <= 8; i++) {
-    const day = plusDays(today, i)
-    if (trigger.kind === 'weekly' && new Date(`${day}T00:00:00Z`).getUTCDay() !== trigger.weekday) continue
+  for (const day of runDays(trigger, plusDays(today, -1))) {
     const at = dueAt({ date: day, time: trigger.at, remind: 'on', zone })
     if (at !== null && at > after) return at
   }
@@ -124,18 +162,33 @@ function cleanTrigger(schema: DatabaseSchema, raw: unknown): AutomationTrigger {
     const [filter] = cleanFilters(schema, [{ property: prop.id, op: prop.type === 'multi' ? 'has' : 'is', value: t.value }])
     return { kind: 'edited', property: prop.id, value: filter!.value }
   }
-  if (t.kind === 'daily' || t.kind === 'weekly') {
+  if (t.kind === 'daily' || t.kind === 'weekly' || t.kind === 'monthly' || t.kind === 'yearly') {
     if (typeof t.at !== 'string' || !TIME.test(t.at)) throw invalid('A time of day is written HH:MM', ['trigger'])
-    if (t.kind === 'daily') return { kind: 'daily', at: t.at }
+    const whole = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max
+    if (t.every !== undefined && t.every !== null && !whole(t.every, 1, EVERY_MAX)) throw invalid(`Every is 1 to ${EVERY_MAX}`, ['trigger'])
+    const day = (v: unknown) => typeof v === 'string' && DAY.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`))
+    if ((t.from !== undefined && t.from !== null && !day(t.from)) || (t.until !== undefined && t.until !== null && !day(t.until))) throw invalid('Start and end are days written YYYY-MM-DD', ['trigger'])
+    if (typeof t.from === 'string' && typeof t.until === 'string' && t.until < t.from) throw invalid('The end comes after the start', ['trigger'])
+    const repeat = { ...(typeof t.every === 'number' && t.every > 1 ? { every: t.every } : {}), ...(typeof t.from === 'string' ? { from: t.from } : {}), ...(typeof t.until === 'string' ? { until: t.until } : {}) }
+    if (t.kind === 'daily') return { kind: 'daily', at: t.at, ...repeat }
+    if (t.kind === 'monthly' || t.kind === 'yearly') {
+      if (!whole(t.day, 1, 31)) throw invalid('A day of the month is 1 to 31', ['trigger'])
+      if (t.kind === 'monthly') return { kind: 'monthly', at: t.at, day: t.day as number, ...repeat }
+      if (!whole(t.month, 1, 12)) throw invalid('A month is 1 to 12', ['trigger'])
+      return { kind: 'yearly', at: t.at, month: t.month as number, day: t.day as number, ...repeat }
+    }
     if (typeof t.weekday !== 'number' || !Number.isInteger(t.weekday) || t.weekday < 0 || t.weekday > 6) throw invalid('A weekday is 0 (Sunday) to 6', ['trigger'])
-    return { kind: 'weekly', at: t.at, weekday: t.weekday }
+    return { kind: 'weekly', at: t.at, weekday: t.weekday, ...repeat }
   }
   if (t.kind === 'pressed') return { kind: 'pressed' }
-  throw invalid('An automation runs when a row is added, when a property is edited, when a button is pressed, or every day or week', ['trigger'])
+  throw invalid('An automation runs when a row is added, when a property is edited, when a button is pressed, or every day, week, month or year', ['trigger'])
 }
 
+const LISTED = ['multi', 'person', 'relation']
+const EDIT_MAX = 100
+
 const valueMap = (values: AutomationValue[]) =>
-  Object.fromEntries(values.filter((v) => v.mode === 'set').flatMap((v) => [[v.property, v.value], ...(v.end ? [[`${v.property}:end`, v.end]] : [])]))
+  Object.fromEntries(values.filter((v) => v.mode === 'set' || v.mode === 'add' || v.mode === 'remove').flatMap((v) => [[v.property, v.value], ...(v.end ? [[`${v.property}:end`, v.end]] : [])]))
 
 export async function cleanValues(ctx: Ctx, schema: DatabaseSchema, raw: unknown, opts: { atTime: boolean; empty: boolean }): Promise<AutomationValue[]> {
   const list = raw === undefined || raw === null ? [] : raw
@@ -150,8 +203,10 @@ export async function cleanValues(ctx: Ctx, schema: DatabaseSchema, raw: unknown
     if (mode === 'now' && prop.type !== 'date') throw invalid(`${prop.name} is not a date`, [prop.id])
     if (mode === 'me' && prop.type !== 'person') throw invalid(`${prop.name} does not take people`, [prop.id])
     if (mode === 'me' && opts.atTime) throw invalid('An automation that runs at a time has no person who triggered it', [prop.id])
+    if ((mode === 'add' || mode === 'remove') && !LISTED.includes(prop.type)) throw invalid(`${prop.name} does not hold several values`, [prop.id])
+    if ((mode === 'add' || mode === 'remove') && (!Array.isArray(v.value) || !v.value.length)) throw invalid(`Say what is added to or taken from ${prop.name}`, [prop.id])
     if (mode === 'set' && (v.value === undefined || v.value === null || v.value === '')) throw invalid(`Give ${prop.name} a value, or clear it`, [prop.id])
-    out.push(mode === 'set' ? { property: prop.id, mode, value: v.value as AutomationValue['value'], ...(typeof v.end === 'string' && v.end ? { end: v.end } : {}) } : { property: prop.id, mode })
+    out.push(mode === 'set' || mode === 'add' || mode === 'remove' ? { property: prop.id, mode, value: v.value as AutomationValue['value'], ...(typeof v.end === 'string' && v.end ? { end: v.end } : {}) } : { property: prop.id, mode })
   }
   const set = valueMap(out)
   if (Object.keys(set).length) await checkValues(ctx, schema, set)
@@ -191,8 +246,10 @@ async function cleanSteps(ctx: Ctx, db: Database, raw: unknown, atTime: boolean,
       if (into.page.status !== 'active') throw invalid('That database is deleted', ['database'])
       if (!(await canWrite(ctx, into.page.id))) throw forbidden('You may not add rows to that database')
       const title = typeof s.title === 'string' ? s.title.trim().slice(0, 300) : ''
-      if (!title) throw invalid('A new row needs a title', ['title'])
-      out.push({ kind: 'addRow', database: into.page.id, title, values: await cleanValues(ctx, into.schema, s.values, { atTime, empty: true }) })
+      const template = typeof s.template === 'string' && s.template ? await pageById(ctx, s.template) : null
+      if (s.template && (!template || template.kind !== 'row' || template.parent !== into.page.id || !template.template || template.status !== 'active')) throw invalid('A new row comes from a template of the database it goes into', ['template'])
+      if (!title && !template) throw invalid('A new row needs a title', ['title'])
+      out.push({ kind: 'addRow', database: into.page.id, title, values: await cleanValues(ctx, into.schema, s.values, { atTime, empty: true }), ...(template ? { template: template.id } : {}) })
     } else if (s.kind === 'notify') {
       const people = Array.isArray(s.people) ? [...new Set(s.people.filter((p): p is string => typeof p === 'string' && !!p))] : []
       if (people.length > PEOPLE_MAX) throw invalid(`Notify up to ${PEOPLE_MAX} people`, ['people'])
@@ -209,6 +266,13 @@ async function cleanSteps(ctx: Ctx, db: Database, raw: unknown, atTime: boolean,
       const into = await databaseById(ctx, relation.relation)
       if (!(await canWrite(ctx, into.page.id))) throw forbidden('You may not change the related database')
       out.push({ kind: 'editRelated', relation: relation.id, values: await cleanValues(ctx, into.schema, s.values, { atTime: false, empty: false }) })
+    } else if (s.kind === 'editRows') {
+      if (typeof s.database !== 'string' || !s.database) throw invalid('Name the database whose pages are edited', ['database'])
+      const into = s.database === db.page.id ? db : await databaseById(ctx, s.database)
+      if (into.page.status !== 'active') throw invalid('That database is deleted', ['database'])
+      if (!(await canWrite(ctx, into.page.id))) throw forbidden('You may not change that database')
+      const filters = s.filters === undefined || s.filters === null ? [] : cleanFilters(into.schema, s.filters)
+      out.push({ kind: 'editRows', database: into.page.id, filters, values: await cleanValues(ctx, into.schema, s.values, { atTime, empty: false }) })
     } else if (s.kind === 'webhook') {
       out.push({ kind: 'webhook', url: hookUrl(s.url, false, before[i]) })
     } else if (s.kind === 'slack') {
@@ -216,7 +280,7 @@ async function cleanSteps(ctx: Ctx, db: Database, raw: unknown, atTime: boolean,
       out.push({ kind: 'slack', url: hookUrl(s.url, true, before[i]), message })
     } else if (s.kind === 'mail') {
       out.push(cleanMail(db.schema, s))
-    } else throw invalid('An automation edits the row, adds a row, notifies people, edits the related rows, sends a webhook, a Slack notification or mail', ['steps'])
+    } else throw invalid('An automation edits the row, adds a row, notifies people, edits the related rows or the pages of a database, sends a webhook, a Slack notification or mail', ['steps'])
   }
   return out
 }
@@ -351,10 +415,14 @@ function reachedValue(trigger: AutomationTrigger, schema: DatabaseSchema, row: V
   return !!prop && rowMatches(schema, [{ property: prop.id, op: prop.type === 'multi' ? 'has' : 'is', value: trigger.value }], row, zone)
 }
 
-export function resolved(ctx: Ctx, values: AutomationValue[], zone: string): Record<string, unknown> {
+export function resolved(ctx: Ctx, values: AutomationValue[], zone: string, current: Record<string, unknown> = {}): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const v of values) {
-    if (v.mode === 'clear') out[v.property] = null
+    const now = Array.isArray(current[v.property]) ? (current[v.property] as string[]) : []
+    const given = Array.isArray(v.value) ? (v.value as string[]) : []
+    if (v.mode === 'add') out[v.property] = [...new Set([...now, ...given])]
+    else if (v.mode === 'remove') out[v.property] = now.filter((x) => !given.includes(x))
+    else if (v.mode === 'clear') out[v.property] = null
     else if (v.mode === 'now') out[v.property] = dayIn(zone, Date.now())
     else if (v.mode === 'me') {
       const me = personOf(ctx)
@@ -374,9 +442,15 @@ async function readRow(ctx: Ctx, schema: DatabaseSchema, page: PageState): Promi
   return row!
 }
 
-export async function editRow(ctx: Ctx, row: string, values: Record<string, unknown>, chain: string[]): Promise<void> {
+async function currentValues(ctx: Ctx, id: string): Promise<RowValues> {
+  const page = await rowById(ctx, id)
+  return rowValues(ctx, (await databaseById(ctx, page.parent!)).schema, page)
+}
+
+export async function editRow(ctx: Ctx, row: string, values: Record<string, unknown> | ((before: RowValues) => Record<string, unknown>), chain: string[]): Promise<void> {
   const watched = await watchRow(ctx, row, chain)
-  await setCells(ctx, { row, values })
+  const before = typeof values === 'function' ? (watched?.before ?? (await currentValues(ctx, row))) : null
+  await setCells(ctx, { row, values: typeof values === 'function' ? values(before ?? {}) : values })
   await noticeEdit(ctx, watched)
 }
 
@@ -472,14 +546,20 @@ async function runOnRow(ctx: Ctx, a: AutomationRecord, row: ViewRow, chain: stri
   const zone = a.zone ?? 'UTC'
   const failures: string[] = []
   for (const [i, step] of (a.rule?.steps ?? []).entries()) {
-    if (step.kind === 'edit') await editRow(ctx, row.id, resolved(ctx, step.values, zone), chain)
+    if (step.kind === 'edit') await editRow(ctx, row.id, resolved(ctx, step.values, zone, row.values), chain)
     else if (step.kind === 'addRow') {
-      const made = await addRow(ctx, { database: step.database, title: step.title, values: resolved(ctx, step.values, zone) })
+      const made = await addRow(ctx, { database: step.database, title: step.title, values: resolved(ctx, step.values, zone), ...(step.template ? { template: step.template } : {}) })
       await noticeAdded(ctx, step.database, made.id, chain)
     } else if (step.kind === 'notify') {
       await tell(ctx, a, step, row, [...step.people, ...(step.property ? people(row.values[step.property]) : [])], `automation:${a.id}:${key}:${i}`)
     } else if (step.kind === 'editRelated') {
-      for (const id of people(row.values[step.relation]).slice(0, RELATED_MAX)) await editRow(ctx, id, resolved(ctx, step.values, zone), chain)
+      for (const id of people(row.values[step.relation]).slice(0, RELATED_MAX)) await editRow(ctx, id, (before) => resolved(ctx, step.values, zone, before), chain)
+    } else if (step.kind === 'editRows') {
+      for (const target of await matchingRows(ctx, step.database, step.filters, zone, EDIT_MAX)) {
+        const page = await pageById(ctx, target.id)
+        if (!page || page.locked || !(await canWrite(ctx, page.id))) continue
+        await editRow(ctx, page.id, resolved(ctx, step.values, zone, target.values), chain)
+      }
     } else if (step.kind === 'mail') {
       const failed = await sendMail(ctx, { to: addressesOf(step, row.values), subject: step.subject, text: mailText(step.message, row.title), key: `automation:${a.id}:${key}:${i}` })
       if (failed) failures.push(failed)
@@ -541,9 +621,11 @@ export async function runDue(ctx: Ctx, id: string, key: string): Promise<boolean
     const failures: string[] = []
     for (const [i, step] of steps.entries()) {
       if (step.kind === 'edit') {
-        for (const row of rows) await setCells(ctx, { row: row.id, values: resolved(ctx, step.values, zone) })
+        for (const row of rows) await setCells(ctx, { row: row.id, values: resolved(ctx, step.values, zone, row.values) })
+      } else if (step.kind === 'editRows') {
+        for (const target of await matchingRows(ctx, step.database, step.filters, zone, EDIT_MAX)) await setCells(ctx, { row: target.id, values: resolved(ctx, step.values, zone, target.values) })
       } else if (step.kind === 'addRow') {
-        await addRow(ctx, { database: db.id, title: step.title, values: resolved(ctx, step.values, zone) })
+        await addRow(ctx, { database: db.id, title: step.title, values: resolved(ctx, step.values, zone), ...(step.template ? { template: step.template } : {}) })
       } else if (step.kind === 'notify') {
         if (step.people.length) await tell(ctx, a, step, { id: db.id, title: db.title }, step.people, `automation:${key}:${i}`)
         if (step.property) for (const row of rows) await tell(ctx, a, step, row, people(row.values[step.property]), `automation:${key}:${i}:${row.id}`)

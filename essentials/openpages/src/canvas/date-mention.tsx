@@ -7,7 +7,8 @@ import { addDays, dateLabel, datesFor, localDay, rangeShown } from './dates'
 import { useWords, type Words } from './words'
 
 type DateProps = { date: string; time: string; id: string; end: string; format: string }
-const REMIND_CHOICES = ['on', 'before', 'before2', 'before7'] as const
+const REMIND_CHOICES = ['on', 'm5', 'm10', 'm15', 'm30', 'h1', 'h2', 'before', 'before2', 'before7'] as const
+const TIMED_ONLY = new Set(['m5', 'm10', 'm15', 'm30', 'h1', 'h2'])
 const DAY_TIME = '09:00'
 export type ReminderAsk = { mention: string; date: string; time: string; remind: string; zone: string }
 
@@ -17,6 +18,7 @@ export const DatesContext = createContext<{
   opening: string | null
   setOpening: (id: string | null) => void
   reminders: Record<string, string>
+  due?: string[]
   setReminder: (ask: ReminderAsk) => void
 }>({
   locale: 'en',
@@ -183,7 +185,7 @@ export function DateEditor({ props, anchor, change, clear, close }: { props: Dat
         <span>{words.remind}</span>
         <select value={reminded} onChange={(e) => remind(e.target.value)}>
           <option value="">{words.remindNone}</option>
-          {REMIND_CHOICES.map((r) => (
+          {REMIND_CHOICES.filter((r) => props.time || !TIMED_ONLY.has(r) || r === reminded).map((r) => (
             <option key={r} value={r}>
               {r === 'on' ? (props.time ? words.remindAt : words.remindOnDay) : words[`remind_${r}`]}
             </option>
@@ -214,7 +216,7 @@ export const DateMention = createReactInlineContentSpec(
   {
     render: function Render({ inlineContent, updateInlineContent, editor }) {
       const words = useWords()
-      const { locale, today, opening, setOpening, reminders } = useContext(DatesContext)
+      const { locale, today, opening, setOpening, reminders, due } = useContext(DatesContext)
       const props = inlineContent.props as DateProps
       const ref = useRef<HTMLSpanElement>(null)
       const [open, setOpen] = useState(false)
@@ -231,7 +233,7 @@ export const DateMention = createReactInlineContentSpec(
       return (
         <span
           ref={ref}
-          className={`date-mention${reminders[props.id] ? ' reminded' : ''}`}
+          className={`date-mention${reminders[props.id] ? ' reminded' : ''}${reminders[props.id] && due?.includes(props.id) ? ' due' : ''}`}
           data-date={props.date}
           onClick={() => editor.isEditable && setOpen(true)}
         >

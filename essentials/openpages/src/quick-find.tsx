@@ -15,7 +15,14 @@ const WAIT_MS = 250
 const PREVIEW_CHARS = 1_500
 const SPANS: DateSpan[] = ['today', 'week', 'month', 'year']
 
+const SORTS = ['best', 'edited', 'created'] as const
+type Sort = (typeof SORTS)[number]
+type Range = { from?: string; to?: string }
+
 const text = (v: FilterValue | undefined) => (typeof v === 'string' ? v : '')
+const rangeOf = (v: FilterValue | undefined): Range => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})
+const endOfDay = (day: string) => new Date(`${day}T23:59:59.999`).toISOString()
+const startOfDay = (day: string) => new Date(`${day}T00:00:00`).toISOString()
 
 export function QuickFind({ ask = 0 }: { ask?: number }) {
   const t = useStrings()
@@ -28,6 +35,8 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
   const [by, setBy] = useState('')
   const [within, setWithin] = useState('')
   const [span, setSpan] = useState('')
+  const [range, setRange] = useState<Range>({})
+  const [sort, setSort] = useState<Sort>('best')
   const [previewing, setPreviewing] = useState(false)
   const [highlighted, setHighlighted] = useState<string | null>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -53,7 +62,7 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
   }, [open])
 
   const words = query.trim()
-  const filtered = titleOnly || by !== '' || within !== '' || span !== ''
+  const filtered = titleOnly || by !== '' || within !== '' || span !== '' || Boolean(range.from || range.to) || sort !== 'best' || words.includes('"')
   useEffect(() => {
     if (!open || words.length < 2) {
       setFound([])
@@ -69,6 +78,9 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
         ...(by ? { by } : {}),
         ...(within ? { within } : {}),
         ...(spanned ? { since: sinceOf(spanned, new Date()) } : {}),
+        ...(range.from ? { since: startOfDay(range.from) } : {}),
+        ...(range.to ? { until: endOfDay(range.to) } : {}),
+        ...(sort !== 'best' ? { sort } : {}),
       }
       void search.run(input).then(
         (res) => live && setFound(res.hits.map((h) => ({ id: h.page, title: h.title, icon: h.icon, meta: h.path.join(' / ') || undefined, excerpt: h.excerpt, updatedAt: h.updatedAt, by: h.by }))),
@@ -79,7 +91,7 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
       live = false
       clearTimeout(timer)
     }
-  }, [open, words, titleOnly, by, within, span])
+  }, [open, words, titleOnly, by, within, span, range.from, range.to, sort])
 
   useEffect(() => {
     if (!highlighted) {
@@ -150,6 +162,8 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
             setBy('')
             setWithin('')
             setSpan('')
+            setRange({})
+            setSort('best')
           }}
           actions={
             <Stack direction="horizontal" gap="sm">
@@ -168,6 +182,8 @@ export function QuickFind({ ask = 0 }: { ask?: number }) {
             onChange={(v) => setWithin(text(v))}
           />
           <Filter id="date" label={t.searchDate} value={span} options={SPANS.map((s) => ({ value: s, label: t[`date_${s}`] }))} onChange={(v) => setSpan(text(v))} />
+          <Filter id="range" label={t.searchRange} kind="date-range" value={range} onChange={(v) => setRange(rangeOf(v))} />
+          <Filter id="sort" label={t.searchSort} value={sort === 'best' ? '' : sort} options={SORTS.map((s) => ({ value: s, label: t[`searchSort_${s}`] }))} onChange={(v) => setSort(SORTS.find((s) => s === text(v)) ?? 'best')} />
         </FilterBar>
         {previewing ? (
           <Split sizes={[50, 50]}>

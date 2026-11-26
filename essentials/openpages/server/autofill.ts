@@ -98,7 +98,7 @@ function aiProperty(schema: DatabaseSchema, id: string): DatabaseProperty {
 }
 
 export async function fillWithAi(ctx: Ctx, input: { database: string; property: string; row?: string | null }): Promise<{ filled: number; more: boolean }> {
-  const { page: db, schema } = await changeableDatabase(ctx, input.database)
+  const { page: db, schema } = await changeableDatabase(ctx, input.database, true)
   const prop = aiProperty(schema, input.property)
   if (input.row) {
     const row = await pageById(ctx, input.row)

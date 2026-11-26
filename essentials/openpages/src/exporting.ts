@@ -142,3 +142,42 @@ export function printDocument(exported: Exported, diagrams: Diagrams = new Map()
 export async function printable(exported: Exported, draw: (source: string) => Promise<string>): Promise<{ html: string; files: string[] }> {
   return printDocument(exported, await drawDiagrams(exported.pages.map((p) => p.markdown), draw))
 }
+
+const PICTURE_MD = /!\[[^\]\n]*\]\([^)\s]*(?:\s+"[^"\n]*")?\)/g
+const LINK_MD = /(?<!!)\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g
+
+export function withoutFiles(exported: Exported): Exported {
+  const names = new Set(exported.files.map((f) => f.path.split('/').at(-1) ?? f.path))
+  const strip = (markdown: string) =>
+    markdown
+      .replace(PICTURE_MD, '')
+      .replace(LINK_MD, (all, text: string, href: string) => (href.startsWith('file:') || names.has(decodeURIComponent(href.split('/').at(-1) ?? '')) ? text : all))
+      .replace(/\n{3,}/g, '\n\n')
+  return {
+    ...exported,
+    files: [],
+    pages: exported.pages.map((p) => ({ ...p, markdown: strip(p.markdown), ...(p.layout ? { layout: p.layout.map((part) => (typeof part === 'string' ? strip(part) : { columns: part.columns.map((c) => ({ ...c, markdown: strip(c.markdown) })) })) } : {}) })),
+  }
+}
+
+export type ExportComment = { id: string; author: string | null; text: string; at: string; quote: string | null; thread: string | null }
+export type CommentWords = { heading: string; someone: string; name: (id: string) => string; date: (iso: string) => string }
+
+export function withComments(exported: Exported, comments: ReadonlyMap<string, ExportComment[]>, words: CommentWords): Exported {
+  return {
+    ...exported,
+    pages: exported.pages.map((p) => {
+      const all = comments.get(p.id) ?? []
+      if (!all.length) return p
+      const list = all.filter((c) => !c.thread || !all.some((r) => r.id === c.thread)).flatMap((root) => [root, ...all.filter((c) => c.thread === root.id)])
+      const lines = list.map((c) => {
+        const who = c.author ? words.name(c.author) : words.someone
+        const text = c.text.replace(/@\[([^\]]*)\]\(person:[^)]+\)/g, '@$1').replace(/\n+/g, ' ')
+        const head = `**${who}** · ${words.date(c.at)}${c.quote && !c.thread ? ` · “${c.quote}”` : ''}`
+        return c.thread ? `  - ${head}: ${text}` : `- ${head}: ${text}`
+      })
+      const section = `## ${words.heading}\n\n${lines.join('\n')}\n`
+      return { ...p, markdown: `${p.markdown.trimEnd()}\n\n${section}`, ...(p.layout ? { layout: [...p.layout, section] } : {}) }
+    }),
+  }
+}

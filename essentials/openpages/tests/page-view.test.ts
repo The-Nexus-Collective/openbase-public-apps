@@ -79,6 +79,7 @@ vi.mock('@openbase/app-sdk/react', async () => {
     },
     useClient: () => client,
     usePeople: () => ({ people: [], byId: new Map(), name: () => '', loading: false, error: null }),
+    useTeams: () => ({ teams: [], byId: new Map(), name: () => '', loading: false, error: null }),
     usePresence: () => ({ here: h.here, typing: [], setTyping: () => {} }),
     useMe: () => (h.visitor ? { user: { id: 'visitor', role: 'visitor' }, env: 'live', access: null } : { user: { id: 'p1', role: 'member' }, env: 'live', access: null }),
   }

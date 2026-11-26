@@ -37,7 +37,7 @@ function fakeDatabase(schema: DatabaseSchema, cells: Rec[]) {
       Object.assign(page, structuredClone(patch), { version: page.version + 1 })
     },
   }
-  const ctx = { env: 'test-slots', timers: { set: async () => undefined }, db: { collection: (name: string) => (name === 'pages' ? pages : rows(name === 'cells' ? cells : [])) } } as unknown as Ctx
+  const ctx = { env: 'test-slots', user: { app: true }, timers: { set: async () => undefined }, db: { collection: (name: string) => (name === 'pages' ? pages : rows(name === 'cells' ? cells : [])) } } as unknown as Ctx
   return { ctx, schema: () => schemaOf(page), onNextList: (when: Hook['when'], run: () => Promise<void>) => (hook = { when, run }) }
 }
 

@@ -1,10 +1,12 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
-import { CHART_KINDS, CHART_MEASURES, CHART_ORDERS, CHART_STEPS, type ChartSpec, type DatabaseProperty, type DatabaseSchema, type PropertyType } from '../openbase.app'
+import { CHART_HEIGHTS, CHART_KINDS, CHART_MEASURES, CHART_ORDERS, CHART_STEPS, type ChartSpec, type DatabaseProperty, type DatabaseSchema, type PropertyType } from '../openbase.app'
 import { isCellError } from './computed'
 
-export type ChartGroup = { id: string; label: string; color: string | null; value: number; rows: number }
+export type ChartGroup = { id: string; label: string; color: string | null; value: number; rows: number; ids: string[] }
 export type ChartData = { by: PropertyType | null; groups: ChartGroup[]; total: number; more: boolean }
-type Row = { values: Record<string, unknown> }
+type Row = { id?: string; values: Record<string, unknown> }
+const IDS_MAX = 50
+const NAME_MAX = 60
 
 export const CHART_NONE = '__none'
 const GROUPS_MAX = 200
@@ -73,7 +75,18 @@ export function cleanChart(schema: DatabaseSchema, raw: unknown, before: ChartSp
     if (!oneOf(CHART_ORDERS, given.order)) throw invalid('Groups are sorted as the property orders them, or by value', ['order'])
     next.order = given.order
   }
-  for (const flag of ['labels', 'legend', 'hideEmpty'] as const) {
+  if (given.height !== undefined) {
+    if (!oneOf(CHART_HEIGHTS, given.height)) throw invalid('A chart is small, medium or large', ['height'])
+    next.height = given.height
+  }
+  for (const name of ['xName', 'yName'] as const) {
+    if (given[name] === undefined) continue
+    if (given[name] !== null && typeof given[name] !== 'string') throw invalid(`${name} is text`, [name])
+    const text = typeof given[name] === 'string' ? given[name].trim().slice(0, NAME_MAX) : ''
+    if (text) next[name] = text
+    else delete next[name]
+  }
+  for (const flag of ['labels', 'legend', 'hideEmpty', 'omitZero', 'cumulative', 'grid', 'smooth', 'gradient'] as const) {
     if (given[flag] === undefined) continue
     if (typeof given[flag] !== 'boolean') throw invalid(`${flag} is true or false`, [flag])
     next[flag] = given[flag]
@@ -119,13 +132,21 @@ function measureOf(spec: ChartSpec, rows: Row[]): number {
   const sum = nums.reduce((a, b) => a + b, 0)
   if (spec.measure === 'sum') return sum
   if (spec.measure === 'average') return sum / nums.length
+  if (spec.measure === 'median') {
+    const sorted = [...nums].sort((a, b) => a - b)
+    const mid = Math.floor(sorted.length / 2)
+    return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2
+  }
+  if (spec.measure === 'range') return Math.max(...nums) - Math.min(...nums)
   return spec.measure === 'min' ? Math.min(...nums) : Math.max(...nums)
 }
+
+const idsOf = (rows: Row[]) => rows.flatMap((r) => (r.id ? [r.id] : [])).slice(0, IDS_MAX)
 
 export function chartOf(schema: DatabaseSchema, spec: ChartSpec, rows: Row[], dayOf: (iso: string) => string): ChartData {
   const prop = spec.groupBy && spec.kind !== 'number' ? schema.properties.find((p) => p.id === spec.groupBy) : null
   const total = measureOf(spec, rows)
-  if (!prop) return { by: null, groups: [{ id: 'all', label: '', color: null, value: total, rows: rows.length }], total, more: false }
+  if (!prop) return { by: null, groups: [{ id: 'all', label: '', color: null, value: total, rows: rows.length, ids: idsOf(rows) }], total, more: false }
   const members = new Map<string, Row[]>()
   for (const r of rows) for (const key of new Set(keysOf(prop, r.values[prop.id], spec.step, dayOf))) members.set(key, [...(members.get(key) ?? []), r])
   const keys: { id: string; label: string; color: string | null }[] = []
@@ -140,9 +161,14 @@ export function chartOf(schema: DatabaseSchema, spec: ChartSpec, rows: Row[], da
   if (members.has(CHART_NONE) && prop.type !== 'checkbox') keys.push({ id: CHART_NONE, label: '', color: null })
   let groups = keys.map((k) => {
     const mine = members.get(k.id) ?? []
-    return { ...k, value: mine.length ? measureOf(spec, mine) : 0, rows: mine.length }
+    return { ...k, value: mine.length ? measureOf(spec, mine) : 0, rows: mine.length, ids: idsOf(mine) }
   })
   if (spec.hideEmpty) groups = groups.filter((g) => g.rows > 0)
+  if (spec.omitZero) groups = groups.filter((g) => g.value !== 0)
   if (spec.order !== 'property') groups = [...groups].sort((a, b) => (spec.order === 'asc' ? a.value - b.value : b.value - a.value))
+  if (spec.cumulative) {
+    let run = 0
+    groups = groups.map((g) => ({ ...g, value: (run += g.value) }))
+  }
   return { by: prop.type, groups: groups.slice(0, GROUPS_MAX), total, more: groups.length > GROUPS_MAX }
 }

@@ -1,4 +1,4 @@
-import type { DatabaseProperty } from '../openbase.app'
+import type { DatabaseProperty, SiteLink } from '../openbase.app'
 import { databaseById, previewText, queryView, viewsOf } from './database'
 import { publicLevel } from './property-access'
 import { canWrite, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, slugsFor, type Ctx, type PageState } from './engine'
@@ -6,10 +6,11 @@ import { isComputed } from './computed'
 import { readEnvelope } from './content'
 import { framedEmbeds } from '../shared/blocks/embeds'
 import { toMarkdown } from '../shared/blocks/markdown'
-import { bannerOf, siteRecord, type SiteBanner } from './site'
+import { bannerOf, siteNav, siteRecord, type SiteBanner } from './site'
+import { requireSpaceAllows } from './space-rules'
 
 export type Publication = { slug: string; live: boolean; indexed: boolean; pages: number; root: string; title: string }
-export type PublishedView = { slug: string; title: string; icon: string | null; body: string; inside: { slug: string; title: string; icon: string | null }[]; above: { slug: string; title: string } | null; banner: SiteBanner | null }
+export type PublishedView = { slug: string; title: string; icon: string | null; body: string; inside: { slug: string; title: string; icon: string | null }[]; above: { slug: string; title: string } | null; path: { slug: string; title: string }[]; nav: SiteLink[]; banner: SiteBanner | null }
 export type PublishedListing = { page: string; slug: string; title: string; publisher: string; pages: number; indexed: boolean }
 
 const PUBLISH_MAX = 50
@@ -26,7 +27,7 @@ const PICTURE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/we
 const PICTURE = /!\[[^\]]*\]\(file:([0-9A-Za-z-]{1,64})(?:\s+"[^"]*")?\)/g
 const SHARING = ['parent', 'status', 'viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams', 'privateOf', 'membersView', 'membersComment', 'membersContribute', 'membersEdit', 'adminManaged', 'restricted'] as const
 
-type PubRow = { id: string; version: number; page: string; root: string; published: string; publisher: string; parent?: string | null; chain?: string[] | null; sharing?: string | null; inside?: boolean | null; pictures?: string | null }
+type PubRow = { id: string; version: number; page: string; root: string; published: string; publisher: string; parent?: string | null; chain?: string[] | null; sharing?: string | null; inside?: boolean | null; pictures?: string | null; ownSlug?: boolean | null; seoTitle?: string | null; seoDescription?: string | null; image?: string | null; computed?: string[] | null }
 type Planned = { page: PageState; above: string | null; pub: PubRow | null; slug: string; published: string | null }
 
 const slugOf = (title: string) =>
@@ -78,11 +79,15 @@ export function descriptionOf(markdown: string): string {
     .slice(0, DESCRIPTION_MAX)
 }
 
-async function tableOf(ctx: Ctx, page: PageState, room: number): Promise<string> {
+const PUBLISHABLE_COMPUTED = new Set(['formula', 'rollup'])
+
+export const shownComputed = (p: DatabaseProperty, computed: string[]) => !isComputed(p) || (PUBLISHABLE_COMPUTED.has(p.type) && computed.includes(p.id))
+
+async function tableOf(ctx: Ctx, page: PageState, room: number, computed: string[] = []): Promise<string> {
   const { schema, policies } = await databaseById(ctx, page.id)
   const [view] = await viewsOf(ctx, page.id)
   const shown = view?.shown.length ? view.shown.map((id) => schema.properties.find((p) => p.id === id)).filter((p): p is DatabaseProperty => !!p) : schema.properties
-  const props = shown.filter((p) => p.type !== 'person' && p.type !== 'relation' && p.type !== 'files' && p.type !== 'button' && p.type !== 'verification' && !isComputed(p) && publicLevel(policies, p) !== 'none')
+  const props = shown.filter((p) => p.type !== 'person' && p.type !== 'relation' && p.type !== 'files' && p.type !== 'button' && p.type !== 'verification' && shownComputed(p, computed) && publicLevel(policies, p) !== 'none')
   const q = await queryView(ctx, { database: page.id, ...(view ? { view: view.id } : {}) })
   if (!q.rows.length) return ''
   const names = new Map<string, string>()
@@ -140,11 +145,15 @@ async function laidOut(ctx: Ctx, page: PageState): Promise<string> {
   return envelope?.blocks.some((b) => b.type === 'columnList') ? toMarkdown(envelope.blocks, envelope.provenance, { columns: true }) : page.body
 }
 
-async function bodyFor(ctx: Ctx, page: PageState, known: Map<string, string>, pictures: Map<string, string> = new Map()): Promise<string> {
+async function bodyFor(ctx: Ctx, page: PageState, known: Map<string, string>, pictures: Map<string, string> = new Map(), computed: string[] = []): Promise<string> {
   const text = visitorMarkdown(await laidOut(ctx, page), known, pictures).slice(0, BODY_MAX)
   if (page.kind !== 'database') return text
-  const table = await tableOf(ctx, page, BODY_MAX - text.length - 2)
+  const table = await tableOf(ctx, page, BODY_MAX - text.length - 2, computed)
   return [text, table].filter(Boolean).join('\n\n')
+}
+
+export function extrasOf(pub: Pick<PubRow, 'seoTitle' | 'seoDescription' | 'image'> | null, body: string, pictures: Map<string, string>): { description: string; seoTitle: string | null; image: string | null } {
+  return { description: pub?.seoDescription || descriptionOf(body), seoTitle: pub?.seoTitle || null, image: (pub?.image && pictures.get(pub.image)) || null }
 }
 
 async function digest(text: string): Promise<string> {
@@ -157,7 +166,8 @@ async function sharingOf(ctx: Ctx, chain: string[]): Promise<string | null> {
   for (const id of chain) {
     const r = (await ctx.db.collection('pages').get(id)) as Record<string, unknown> | null
     if (!r || r.status !== 'active') return null
-    parts.push(SHARING.map((k) => (Array.isArray(r[k]) ? [...(r[k] as string[])].sort() : r[k] ?? null)))
+    const content = ['rowEditors', 'rowEditorTeams'].map((k) => (Array.isArray(r[k]) ? [...(r[k] as string[])].sort() : []))
+    parts.push([...SHARING.map((k) => (Array.isArray(r[k]) ? [...(r[k] as string[])].sort() : r[k] ?? null)), ...(content.some((l) => l.length) ? content : [])])
   }
   return digest(JSON.stringify(parts))
 }
@@ -253,6 +263,7 @@ export async function publishPage(ctx: Ctx, page: PageState, input: { children: 
   await requireChange(ctx, page)
   if (!(await mayPublish(ctx))) throw forbidden('Only workspace admins publish pages to the web here')
   if (page.status !== 'active') throw refused('page_archived', 'A deleted page is not published')
+  await requireSpaceAllows(ctx, page.id, 'links')
   if (page.kind === 'space' || page.kind === 'row') throw refused('not_publishable', 'Spaces and database rows are not published on their own')
   const own = await pubOf(ctx, page.id)
   if (own && own.root !== page.id) throw refused('published_with', 'This page is published with a page above it; change it there')
@@ -266,7 +277,7 @@ export async function publishPage(ctx: Ctx, page: PageState, input: { children: 
     if (pub && pub.root !== page.id) throw refused('published_elsewhere', `"${p.title}" is already published on its own; unpublish it first`)
     const row = pub ? await ctx.db.collection('published').get(pub.published) : null
     group ??= (row?.group as string | undefined) ?? null
-    const keeps = row && row.live === true && SLUG.test(row.slug) && (input.indexed || UNGUESSABLE.test(row.slug))
+    const keeps = row && row.live === true && SLUG.test(row.slug) && (input.indexed || UNGUESSABLE.test(row.slug) || pub?.ownSlug === true)
     if (row && !keeps) retired.push(row.id)
     plan.push({ page: p, above, pub, slug: keeps ? row.slug : '', published: keeps ? row.id : null })
   }
@@ -294,7 +305,7 @@ export async function publishPage(ctx: Ctx, page: PageState, input: { children: 
       const before = item.pub && item.pub.published === item.published ? readPictures(item.pub.pictures) : new Map<string, string>()
       const pics = await picturesFor(ctx, item.page, before)
       pictures.set(item.page.id, pics)
-      bodies.set(item.page.id, await bodyFor(ctx, item.page, known, pics))
+      bodies.set(item.page.id, await bodyFor(ctx, item.page, known, pics, item.pub?.computed ?? []))
     }
     for (const item of plan) {
       const fields = { page: item.page.id, root: page.id, published: item.published!, parent: item.page.parent, inside: input.children, pictures: writePictures(pictures.get(item.page.id)!), ...(item.page.id === page.id ? { size: plan.length } : {}) }
@@ -306,7 +317,7 @@ export async function publishPage(ctx: Ctx, page: PageState, input: { children: 
     for (const item of plan) {
       const body = bodies.get(item.page.id)!
       const above = item.above ? plan.find((p) => p.page.id === item.above)?.slug ?? null : null
-      const content = { title: item.page.title, icon: item.page.icon, body, description: descriptionOf(body), above, group: tree, copies: copiesOf(pictures.get(item.page.id)!) }
+      const content = { title: item.page.title, icon: item.page.icon, body, ...extrasOf(item.pub, body, pictures.get(item.page.id)!), above, group: tree, copies: copiesOf(pictures.get(item.page.id)!) }
       if (made.includes(item.published!)) await ctx.db.collection('published').update(item.published!, content)
       else {
         const old = await ctx.db.collection('published').get(item.published!)
@@ -484,12 +495,13 @@ export async function refreshPublished(ctx: Ctx, pageId: string): Promise<void> 
     const row = await ctx.db.collection('published').get(pub.published)
     if (!row || row.live !== true) return
     const pics = await picturesFor(ctx, page, readPictures(pub.pictures))
-    const body = await bodyFor(ctx, page, known, pics)
+    const body = await bodyFor(ctx, page, known, pics, pub.computed ?? [])
     const kept = writePictures(pics)
     const copies = copiesOf(pics)
+    const extras = extrasOf(pub, body, pics)
     if (kept !== (pub.pictures ?? '')) await ctx.db.collection('publications').update(pub.id, { pictures: kept })
-    if (body === row.body && page.title === row.title && (page.icon ?? null) === (row.icon ?? null) && copies === (row.copies ?? '')) return
-    await ctx.db.collection('published').update(row.id, { title: page.title, icon: page.icon, body, description: descriptionOf(body), copies })
+    if (body === row.body && page.title === row.title && (page.icon ?? null) === (row.icon ?? null) && copies === (row.copies ?? '') && extras.description === (row.description ?? '') && extras.seoTitle === (row.seoTitle ?? null) && extras.image === (row.image ?? null)) return
+    await ctx.db.collection('published').update(row.id, { title: page.title, icon: page.icon, body, ...extras, copies })
   } catch (err) {
     console.error('openpages: updating a published page failed', err)
     await ctx.db.collection('published').update(pub.published, { live: false, listed: false }).catch(() => null)
@@ -503,8 +515,15 @@ export async function publishedView(ctx: Ctx, slug: string): Promise<PublishedVi
   const [own] = await col.list({ where: { slug, live: true }, limit: 1 })
   if (!own) return null
   const inside = (await col.list({ where: { above: own.slug, live: true }, limit: PUBLISH_MAX })).map((r) => ({ slug: r.slug, title: r.title, icon: r.icon ?? null }))
-  const [up] = own.above ? await col.list({ where: { slug: own.above, live: true }, limit: 1 }) : []
-  return { slug: own.slug, title: own.title, icon: own.icon ?? null, body: own.body ?? '', inside, above: up ? { slug: up.slug, title: up.title } : null, banner: bannerOf(await siteRecord(ctx)) }
+  const path: { slug: string; title: string }[] = []
+  for (let at = own.above ?? null; at && path.length < CHAIN_MAX && !path.some((p) => p.slug === at); ) {
+    const [up] = await col.list({ where: { slug: at, live: true }, limit: 1 })
+    if (!up) break
+    path.unshift({ slug: up.slug, title: up.title })
+    at = up.above ?? null
+  }
+  const site = await siteRecord(ctx)
+  return { slug: own.slug, title: own.title, icon: own.icon ?? null, body: own.body ?? '', inside, above: path.at(-1) ?? null, path, nav: await siteNav(ctx), banner: bannerOf(site) }
 }
 
 
@@ -691,4 +710,65 @@ export async function webPlaces(ctx: Ctx): Promise<string[]> {
   if (!pubs.length) return []
   const live = new Set((await every((offset) => ctx.db.collection('published').list({ where: { live: true }, limit: PAGE, offset }))).map((r) => r.id))
   return pubs.filter((p) => live.has(p.published)).map((p) => p.page)
+}
+
+export type PublishOptions = { slug: string; ownSlug: boolean; seoTitle: string | null; seoDescription: string | null; image: string | null; computed: string[]; pictures: string[]; properties: { id: string; name: string; type: string }[] }
+
+const SEO_MAX = 300
+
+async function optionsOf(ctx: Ctx, page: PageState, pub: PubRow, slug: string): Promise<PublishOptions> {
+  const properties = page.kind === 'database' ? (await databaseById(ctx, page.id)).schema.properties.filter((p) => PUBLISHABLE_COMPUTED.has(p.type)).map((p) => ({ id: p.id, name: p.name, type: p.type })) : []
+  return { slug, ownSlug: pub.ownSlug === true, seoTitle: pub.seoTitle ?? null, seoDescription: pub.seoDescription ?? null, image: pub.image ?? null, computed: pub.computed ?? [], pictures: picturesIn(page.body), properties }
+}
+
+async function livePub(ctx: Ctx, page: PageState): Promise<{ pub: PubRow; row: { id: string; slug: string } }> {
+  const pub = await pubOf(ctx, page.id)
+  const row = pub ? await ctx.db.collection('published').get(pub.published) : null
+  if (!pub || !row || row.live !== true) throw notFound('Published page')
+  return { pub, row }
+}
+
+export async function publishOptions(ctx: Ctx, page: PageState): Promise<PublishOptions> {
+  const { pub, row } = await livePub(ctx, page)
+  return optionsOf(ctx, page, pub, row.slug)
+}
+
+export async function setPublishOptions(ctx: Ctx, page: PageState, input: { slug?: string | null; seoTitle?: string | null; seoDescription?: string | null; image?: string | null; computed?: string[] | null }): Promise<PublishOptions> {
+  await requireChange(ctx, page)
+  if (!(await mayPublish(ctx))) throw forbidden('Only workspace admins publish pages to the web here')
+  const { pub, row } = await livePub(ctx, page)
+  const patch: Partial<PubRow> = {}
+  const text = (v: string | null | undefined) => (v ?? '').replace(/\s+/g, ' ').trim().slice(0, SEO_MAX) || null
+  if (input.seoTitle !== undefined) patch.seoTitle = text(input.seoTitle)
+  if (input.seoDescription !== undefined) patch.seoDescription = text(input.seoDescription)
+  if (input.image !== undefined) {
+    if (input.image && !picturesIn(page.body).includes(input.image)) throw refused('not_a_picture', 'The preview picture is one of the pictures on the page')
+    patch.image = input.image || null
+  }
+  if (input.computed !== undefined) {
+    const allowed = page.kind === 'database' ? (await databaseById(ctx, page.id)).schema.properties.filter((p) => PUBLISHABLE_COMPUTED.has(p.type)).map((p) => p.id) : []
+    patch.computed = [...new Set(input.computed ?? [])].filter((id) => allowed.includes(id))
+  }
+  let slug = row.slug
+  if (input.slug != null && input.slug !== row.slug) {
+    const next = input.slug.trim().toLowerCase()
+    if (!SLUG.test(next)) throw refused('bad_address', 'An address is lowercase letters, digits and hyphens')
+    const [taken] = await ctx.db.collection('published').list({ where: { slug: next }, limit: 1 })
+    if (taken) throw refused('address_taken', 'This address is taken')
+    try {
+      await ctx.db.collection('published').update(row.id, { slug: next })
+    } catch (err) {
+      if (isConflict(err)) throw refused('address_taken', 'This address is taken')
+      throw err
+    }
+    for (const child of await ctx.db.collection('published').list({ where: { above: row.slug }, limit: PUBLISH_MAX })) await ctx.db.collection('published').update(child.id, { above: next })
+    const site = await siteRecord(ctx)
+    if (site?.home === row.slug) await ctx.db.collection('site').update(site.id, { home: next })
+    patch.ownSlug = true
+    slug = next
+  }
+  const saved = Object.keys(patch).length ? ((await ctx.db.collection('publications').update(pub.id, patch)) as unknown as PubRow) : pub
+  if (slug !== row.slug) await later(ctx, 'rewritePublished', pub.root, { root: pub.root })
+  else await refreshPublished(ctx, page.id)
+  return optionsOf(ctx, page, saved, slug)
 }

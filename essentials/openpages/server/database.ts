@@ -1,7 +1,8 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import { placeText } from '../shared/place'
-import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type CellLink, type PageSection, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN, ROW_COLORS, type ColorRule, type PageLayout } from '../openbase.app'
+import { DEPENDENCY_SHIFTS, ROLLUP_AGGREGATES, SLOTS, SUB_ITEM_DISPLAYS, type Dependencies, type SubItems, STATUS_GROUPS, TEXTLIKE_TYPES, UNSLOTTED_TYPES, type UnslottedType, type Rollup, type StatusGroup, type StoredType, type ViewLayout, type ButtonSpec, type CellLink, type PageSection, type AiFill, type Calculation, type ViewDisplay, CARD_PREVIEWS, CARD_SIZES, CALCULATIONS, TIMELINE_ZOOMS, type cells, type cellFiles, type relationCells, type Converting, type DatabaseProperty, type Reserved, type DatabaseSchema, type FilterOp, type PropertyType, type SelectChoice, type ViewFilter, type ViewSort, views, type VIEW_TYPES, type ChartSpec, type viewPrefs, FILTER_EACH, FILTER_MATCHES, FILTER_OPS, type FilterGroup, type FilterMatch, type ViewQuery, type OPEN_IN, ROW_COLORS, type ColorRule, type PageLayout, GROUP_DATES, GROUP_SORTS } from '../openbase.app'
+import { requireDesign } from './access'
 import { archivePage, canWrite, continueLater, forbidden, isConflict, notFound, pageById, pageState, refused, requireChange, requireUnlocked, spend, stepBudget, type Ctx, type PageState, type Step, editorOf } from './engine'
 import { insertNew, rowPosition, writableParent } from './tree'
 import { copyInto, isFavorite } from './look'
@@ -14,7 +15,8 @@ import { calcInput, calculate, type CalcValue } from './calculate'
 import { calculationsFor } from '../shared/calculations'
 import { chartOf, cleanChart, fitChart, type ChartData } from './chart'
 import { carryPolicy, dropPolicies, levelsOf, policiesOf, propertyAccessOf, requireEditable, type Levels } from './property-access'
-import { atLeast, type PropertyAccess } from '../shared/property-access'
+import { atLeast, dateSlots, type PropertyAccess } from '../shared/property-access'
+import { afterValues, defaultValues, limitedPeople, sortedOptions } from './property-settings'
 import type { FieldAccessLevel, FieldPolicies } from '@openbase/app-sdk'
 
 type CellRecord = RecordOf<typeof cells>
@@ -26,6 +28,7 @@ export type OpenIn = (typeof OPEN_IN)[number]
 type Where = Record<string, unknown>
 
 const ROWS_PAGE = 500
+const HELD_MAX = 20
 const VIEW_FIELDS = Object.keys(views.fields).filter((k) => k !== 'database')
 const ROWS_MAX = 2_000
 const PEOPLE_MAX = 20
@@ -33,6 +36,7 @@ const RELATIONS_MAX = 50
 const OPTIONS_MAX = 50
 const FILTERS_MAX = 17
 const GROUPS_MAX = 5
+const GROUP_DEPTH = 2
 const RULES_MAX = 30
 const SORTS_MAX = 5
 const CONDITIONS_MAX = 20
@@ -41,7 +45,8 @@ const SCHEMA_TRIES = 10
 const IN_MAX = 50
 const PROPERTIES_MAX = Object.values(SLOTS).reduce((a, b) => a + b, 0) + COMPUTED_MAX
 const COLORS = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] as const
-const GROUPABLE: PropertyType[] = ['select', 'status', 'checkbox', 'person']
+const GROUPABLE: PropertyType[] = ['select', 'status', 'checkbox', 'person', 'multi', 'relation', 'date', 'text', 'email', 'phone', 'url', 'number']
+const BOARD_FIRST: PropertyType[] = ['select', 'checkbox', 'person']
 const STATUS_DEFAULTS = [
   { label: 'Not started', color: 'gray', group: 'todo' },
   { label: 'In progress', color: 'blue', group: 'progress' },
@@ -94,13 +99,14 @@ export const verifiedState = (v: unknown): VerifiedState => (!isVerification(v) 
 const newId = (prefix: string) => `${prefix}${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`
 
 export function schemaOf(page: { schema?: unknown } | null | undefined): DatabaseSchema {
-  const raw = (page?.schema ?? null) as { properties?: unknown; clearing?: unknown; defaultTemplate?: unknown; converting?: unknown; reserved?: unknown; subItems?: unknown; dependencies?: unknown; pageLayout?: unknown } | null
+  const raw = (page?.schema ?? null) as { properties?: unknown; description?: unknown; clearing?: unknown; defaultTemplate?: unknown; converting?: unknown; reserved?: unknown; subItems?: unknown; dependencies?: unknown; pageLayout?: unknown } | null
   const list = Array.isArray(raw?.properties) ? raw.properties : []
   const subItems = raw?.subItems
   const dependencies = raw?.dependencies
   return {
     properties: list.filter((p): p is DatabaseProperty => !!p && typeof p === 'object' && typeof (p as DatabaseProperty).id === 'string' && typeof (p as DatabaseProperty).slot === 'string'),
     clearing: Array.isArray(raw?.clearing) ? raw.clearing.filter((s): s is string => typeof s === 'string') : [],
+    ...(typeof raw?.description === 'string' && raw.description ? { description: raw.description } : {}),
     ...(typeof raw?.defaultTemplate === 'string' ? { defaultTemplate: raw.defaultTemplate } : {}),
     ...(Array.isArray(raw?.converting) && raw.converting.length ? { converting: raw.converting.filter((c): c is Converting => !!c && typeof c === 'object' && typeof (c as Converting).property === 'string' && typeof (c as Converting).slot === 'string') } : {}),
     ...(Array.isArray(raw?.reserved) && raw.reserved.length ? { reserved: raw.reserved.filter((r): r is Reserved => !!r && typeof r === 'object' && typeof (r as Reserved).id === 'string' && typeof (r as Reserved).slot === 'string' && typeof (r as Reserved).touched === 'string') } : {}),
@@ -210,15 +216,16 @@ export async function databaseById(ctx: Ctx, id: string): Promise<{ page: PageSt
 /** Properties the caller reads on every row may be filtered and sorted in the query; the others only among the rows read. */
 const queryableBy = (levels: Levels) => (p: DatabaseProperty): boolean => p === TITLE || !p.slot || atLeast(levels(p), 'read')
 
-export async function changeableDatabase(ctx: Ctx, id: string): Promise<{ page: PageState; schema: DatabaseSchema; policies: FieldPolicies }> {
+export async function changeableDatabase(ctx: Ctx, id: string, rows = false): Promise<{ page: PageState; schema: DatabaseSchema; policies: FieldPolicies }> {
   const db = await databaseById(ctx, id)
   if (db.page.status !== 'active') throw refused('page_archived', 'The database is deleted')
   await requireChange(ctx, db.page)
   requireUnlocked(db.page)
+  if (!rows) await requireDesign(ctx, db.page)
   return db
 }
 
-async function withSchema<T>(ctx: Ctx, id: string, change: (db: { page: PageState; schema: DatabaseSchema }) => { schema: DatabaseSchema; result: T }): Promise<T> {
+export async function withSchema<T>(ctx: Ctx, id: string, change: (db: { page: PageState; schema: DatabaseSchema }) => { schema: DatabaseSchema; result: T }): Promise<T> {
   for (let i = 0; i < SCHEMA_TRIES; i++) {
     const db = await changeableDatabase(ctx, id)
     const { schema, result } = change(db)
@@ -239,7 +246,8 @@ const property = (schema: DatabaseSchema, id: string): DatabaseProperty => {
 }
 
 const endSlot = (slot: string) => slot.replace(/^date/, 'dateEnd')
-export const ownedSlots = (schema: DatabaseSchema): Set<string> => new Set(schema.properties.filter((p) => p.slot && !isComputed(p) && !unslotted(p)).flatMap((p) => (p.type === 'date' ? [p.slot, endSlot(p.slot)] : [p.slot])))
+const timeSlot = (slot: string) => slot.replace(/^date/, 'time')
+export const ownedSlots = (schema: DatabaseSchema): Set<string> => new Set(schema.properties.filter((p) => p.slot && !isComputed(p) && !unslotted(p)).flatMap((p) => (p.type === 'date' ? dateSlots(p.slot) : [p.slot])))
 const TEXTLIKE = new Set<PropertyType>(TEXTLIKE_TYPES)
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE = /^\+?[0-9 ()./-]{3,40}$/
@@ -317,8 +325,10 @@ async function clearField(ctx: Ctx, collection: RowCollection, database: string,
 }
 
 async function clearSlot(ctx: Ctx, database: string, slot: string, owns: Owns, step: Step): Promise<Cleared> {
-  const first = await clearField(ctx, collectionOf(slot), database, slot, owns, step)
-  return first === 'done' && slot.startsWith('date') ? clearField(ctx, 'cells', database, endSlot(slot), owns, step) : first
+  let result = await clearField(ctx, collectionOf(slot), database, slot, owns, step)
+  if (!slot.startsWith('date')) return result
+  for (const extra of dateSlots(slot).slice(1)) if (result === 'done') result = await clearField(ctx, 'cells', database, extra, owns, step)
+  return result
 }
 
 export type Clearing = { database: string; drop?: { key: string; property: string; options: string[] } }
@@ -570,7 +580,7 @@ export async function changeProperty(ctx: Ctx, input: { database: string; proper
       if (prefix) next.prefix = prefix
       else delete next.prefix
     }
-    if (input.options !== undefined && input.options !== null && choosing(before.type)) next.options = cleanOptions(input.options, before.options ?? [], before.type === 'status')
+    if (input.options !== undefined && input.options !== null && choosing(before.type)) next.options = sortedOptions(cleanOptions(input.options, before.options ?? [], before.type === 'status'), before.type === 'status' ? 'manual' : before.settings?.optionSort)
     if (input.type && input.type !== before.type && TEXTLIKE.has(before.type) && TEXTLIKE.has(input.type)) next.type = input.type
     if (!AI_TYPES.includes(next.type)) delete next.ai
     if (ai) next.ai = ai
@@ -782,7 +792,7 @@ function copiedValue(from: DatabaseProperty, to: DatabaseProperty, raw: Record<s
     const ids = String(v).split('|').map((id) => map[id]).filter((id): id is string => !!id)
     return ids.length ? { [to.slot]: `|${ids.join('|')}|` } : null
   }
-  if (from.type === 'date') return { [to.slot]: v, [endSlot(to.slot)]: raw[endSlot(from.slot)] ?? null }
+  if (from.type === 'date') return { [to.slot]: v, [endSlot(to.slot)]: raw[endSlot(from.slot)] ?? null, [timeSlot(to.slot)]: raw[timeSlot(from.slot)] ?? null }
   return { [to.slot]: v }
 }
 
@@ -881,7 +891,8 @@ export async function addRow(ctx: Ctx, input: { database: string; title: string;
   const levels = await levelsOf(ctx, policies)
   const locked = new Set(schema.properties.filter((p) => !atLeast(levels(p), 'write')).map((p) => p.id))
   const fromTemplate = Object.fromEntries(Object.entries(tpl ? await templateValues(ctx, schema, tpl) : {}).filter(([id]) => !locked.has(id.replace(/:end$/, ''))))
-  const values = { ...Object.fromEntries(Object.entries(fromTemplate).filter(([id]) => !isConverting(schema, id.replace(/:end$/, '')))), ...(input.values ?? {}) }
+  const given = { ...Object.fromEntries(Object.entries(fromTemplate).filter(([id]) => !isConverting(schema, id.replace(/:end$/, '')))), ...(input.values ?? {}) }
+  const values = { ...Object.fromEntries(Object.entries(defaultValues(schema, given)).filter(([id]) => !locked.has(id))), ...given }
   await requireSoundLinks(ctx, schema, page.id, null, values)
   const written = Object.keys(values).length ? await valuesPatch(ctx, schema, values) : emptyWrite()
   const position = await rowPosition(ctx, page.id, input.before ?? null)
@@ -896,7 +907,18 @@ export async function addRow(ctx: Ctx, input: { database: string; title: string;
   }
   await keepOwned(ctx, page.id, row.id, written.owners)
   if (tpl) await copyInto(ctx, tpl, row, vars ? { blocks: (blocks) => fillBlocks(blocks, vars), text: (text) => fillPlain(text, vars) } : undefined)
+  if (Object.keys(values).length) await afterValues(ctx, schema, { id: row.id, title }, null, valuesOf(schema, { ...written.cells } as CellRecord))
   return { id: row.id }
+}
+
+const DESCRIPTION_MAX = 2_000
+
+export async function describeDatabase(ctx: Ctx, input: { database: string; description: string }): Promise<{ description: string | null }> {
+  const description = input.description.trim().slice(0, DESCRIPTION_MAX)
+  return withSchema(ctx, input.database, ({ schema }) => {
+    const { description: _was, ...rest } = schema
+    return { schema: description ? { ...rest, description } : rest, result: { description: description || null } }
+  })
 }
 
 export async function setDefaultTemplate(ctx: Ctx, input: { database: string; template: string | null }): Promise<{ defaultTemplate: string | null }> {
@@ -950,7 +972,7 @@ async function keepOwned(ctx: Ctx, database: string, row: string, owners: Map<st
   const { schema } = await databaseById(ctx, database)
   const stray: Record<RowCollection, Record<string, null>> = { cells: {}, relationCells: {} }
   for (const [slot, owner] of owners) {
-    const base = slot.replace(/^dateEnd/, 'date')
+    const base = slot.replace(/^(dateEnd|time)/, 'date')
     const prop = schema.properties.find((p) => p.id === owner)
     if (!prop || prop.slot !== base || (schema.clearing ?? []).includes(base)) stray[collectionOf(slot)][slot] = null
   }
@@ -973,7 +995,7 @@ async function valueFor(ctx: Ctx, prop: DatabaseProperty, value: unknown, end: u
   if (prop.type === 'files') throw invalid(`${prop.name} takes files one at a time`, [prop.id])
   if (prop.type === 'button' || prop.type === 'verification') throw invalid(`${prop.name} is pressed or verified, not written`, [prop.id])
   const set = (v: unknown) => ({ [prop.slot]: v })
-  if (value === null || value === undefined || value === '') return prop.type === 'date' ? { [prop.slot]: null, [endSlot(prop.slot)]: null } : set(prop.type === 'checkbox' ? false : null)
+  if (value === null || value === undefined || value === '') return prop.type === 'date' ? Object.fromEntries(dateSlots(prop.slot).map((s) => [s, null])) : set(prop.type === 'checkbox' ? false : null)
   switch (prop.type) {
     case 'text': {
       if (typeof value !== 'string') throw invalid(`${prop.name} takes text`, [prop.id])
@@ -1006,9 +1028,12 @@ async function valueFor(ctx: Ctx, prop: DatabaseProperty, value: unknown, end: u
       return set(value)
     }
     case 'date': {
-      if (typeof value !== 'string' || !DATE.test(value)) throw invalid(`${prop.name} takes a date`, [prop.id])
-      if (end !== undefined && end !== null && end !== '' && (typeof end !== 'string' || !DATE.test(end) || end < value)) throw invalid(`${prop.name} ends on or after it starts`, [prop.id])
-      return { [prop.slot]: value, [endSlot(prop.slot)]: typeof end === 'string' && end ? end : null }
+      const start = dateTime(value)
+      if (!start) throw invalid(`${prop.name} takes a date`, [prop.id])
+      const until = end === undefined || end === null || end === '' ? null : dateTime(end)
+      if (until === undefined || (until && `${until.day}T${until.time ?? ''}` < `${start.day}T${start.time ?? ''}`)) throw invalid(`${prop.name} ends on or after it starts`, [prop.id])
+      const timed = prop.settings?.includeTime === true
+      return { [prop.slot]: start.day, [endSlot(prop.slot)]: until?.day ?? null, [timeSlot(prop.slot)]: timed && (start.time || until?.time) ? `${start.time ?? ''}|${until?.time ?? ''}` : null }
     }
     case 'select':
     case 'status': {
@@ -1023,6 +1048,7 @@ async function valueFor(ctx: Ctx, prop: DatabaseProperty, value: unknown, end: u
     case 'person': {
       const ids = Array.isArray(value) ? [...new Set(value.map((v) => (v === ME ? ctx.user.id : v)))] : null
       if (!ids || ids.length > PEOPLE_MAX || ids.some((v) => typeof v !== 'string')) throw invalid(`${prop.name} takes up to ${PEOPLE_MAX} people`, [prop.id])
+      limitedPeople(prop, ids)
       for (const id of ids as string[]) if (!(await ctx.people.get(id))) throw invalid(`${prop.name}: someone is not a member of the workspace`, [prop.id])
       return set(ids.length ? ids : null)
     }
@@ -1069,12 +1095,15 @@ export async function setCell(ctx: Ctx, input: { row: string; property: string; 
   const written = emptyWrite()
   sortWrite(written, prop, await valueFor(ctx, prop, input.value, input.end))
   const editor = editorOf(ctx)
-  if (Object.keys(written.cells).length || editor) await ctx.db.collection('cells').update((await cellOf(ctx, row)).id, { ...written.cells, ...(editor ? { editedBy: editor } : {}) } as never)
+  const was = await cellOf(ctx, row)
+  if (Object.keys(written.cells).length || editor) await ctx.db.collection('cells').update(was.id, { ...written.cells, ...(editor ? { editedBy: editor } : {}) } as never)
   if (Object.keys(written.relations).length) await ctx.db.collection('relationCells').update((await relationsOf(ctx, row)).id, written.relations as never)
   const now = await keepOwned(ctx, db.id, row.id, written.owners)
   const [cell] = await ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 })
   const [rel] = await ctx.db.collection('relationCells').list({ where: { page: row.id }, limit: 1 })
-  return (await withComputed(ctx, now, [{ id: row.id, title: row.title, values: valuesOf(now, cell ?? null, rel ?? null) }]))[0]!.values
+  const after = valuesOf(now, cell ?? null, rel ?? null)
+  await afterValues(ctx, now, row, valuesOf(now, was), after)
+  return (await withComputed(ctx, now, [{ id: row.id, title: row.title, values: after }]))[0]!.values
 }
 
 export async function setCells(ctx: Ctx, input: { row: string; values: Record<string, unknown> }): Promise<RowValues> {
@@ -1088,12 +1117,15 @@ export async function setCells(ctx: Ctx, input: { row: string; values: Record<st
   await requireSoundLinks(ctx, schema, db.id, row.id, input.values)
   const written = await valuesPatch(ctx, schema, input.values)
   const editor = editorOf(ctx)
-  if (Object.keys(written.cells).length || editor) await ctx.db.collection('cells').update((await cellOf(ctx, row)).id, { ...written.cells, ...(editor ? { editedBy: editor } : {}) } as never)
+  const was = await cellOf(ctx, row)
+  if (Object.keys(written.cells).length || editor) await ctx.db.collection('cells').update(was.id, { ...written.cells, ...(editor ? { editedBy: editor } : {}) } as never)
   if (Object.keys(written.relations).length) await ctx.db.collection('relationCells').update((await relationsOf(ctx, row)).id, written.relations as never)
   const now = await keepOwned(ctx, db.id, row.id, written.owners)
   const [cell] = await ctx.db.collection('cells').list({ where: { page: row.id }, limit: 1 })
   const [rel] = await ctx.db.collection('relationCells').list({ where: { page: row.id }, limit: 1 })
-  return (await withComputed(ctx, now, [{ id: row.id, title: row.title, values: valuesOf(now, cell ?? null, rel ?? null) }]))[0]!.values
+  const after = valuesOf(now, cell ?? null, rel ?? null)
+  await afterValues(ctx, now, row, valuesOf(now, was), after)
+  return (await withComputed(ctx, now, [{ id: row.id, title: row.title, values: after }]))[0]!.values
 }
 
 const LINK_SEEN_MAX = 500
@@ -1236,7 +1268,7 @@ export async function shiftDependents(ctx: Ctx, input: { row: string; view: stri
 }
 
 export type CellFile = { id: string; file: FileRef | null; link: CellLink | null }
-export type CellValue = string | number | boolean | string[] | CellFile[] | Verification | { start: string; end: string | null } | CellError | null
+export type CellValue = string | number | boolean | string[] | CellFile[] | Verification | { start: string; end: string | null; time?: string; endTime?: string } | CellError | null
 export type RowValues = Record<string, CellValue>
 
 function lastEdit(cell: CellRecord | null, relations: RelationRecord | null): string | null {
@@ -1270,7 +1302,7 @@ export function valuesOf(schema: DatabaseSchema, cell: CellRecord | null, relati
     else if (singleChoice(p.type)) out[p.id] = known(v) ? (v as string) : null
     else if (p.type === 'person' || p.type === 'relation') out[p.id] = Array.isArray(v) ? (v as string[]) : []
     else if (p.type === 'checkbox') out[p.id] = v === true
-    else if (p.type === 'date') out[p.id] = typeof v === 'string' ? { start: v, end: typeof raw[endSlot(p.slot)] === 'string' ? (raw[endSlot(p.slot)] as string) : null } : null
+    else if (p.type === 'date') out[p.id] = typeof v === 'string' ? dateValue(v, raw[endSlot(p.slot)], p.settings?.includeTime ? raw[timeSlot(p.slot)] : null) : null
     else out[p.id] = (v as CellValue) ?? null
   }
   return out
@@ -1504,6 +1536,20 @@ const LIMITED: ViewType[] = ['table', 'list', 'gallery']
 const IN_MEMORY: FilterOp[] = ['isNot', 'notContains', 'startsWith', 'endsWith', 'hasNot']
 
 const isDay = (v: unknown): v is string => typeof v === 'string' && DATE.test(v)
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+const DATE_TIME = /^(\d{4}-\d{2}-\d{2})(?:[T ]((?:[01]\d|2[0-3]):[0-5]\d))?$/
+
+function dateTime(raw: unknown): { day: string; time: string | null } | undefined {
+  const m = typeof raw === 'string' ? DATE_TIME.exec(raw.trim()) : null
+  return m && !Number.isNaN(Date.parse(`${m[1]}T00:00:00Z`)) ? { day: m[1]!, time: m[2] ?? null } : undefined
+}
+
+function dateValue(start: string, end: unknown, times: unknown): CellValue {
+  const [time, endTime] = typeof times === 'string' ? times.split('|') : []
+  const at = time && TIME.test(time) ? time : null
+  const endAt = endTime && TIME.test(endTime) ? endTime : null
+  return { start, end: typeof end === 'string' ? end : null, ...(at ? { time: at } : {}), ...(endAt && typeof end === 'string' ? { endTime: endAt } : {}) }
+}
 const isSpan = (v: unknown): v is [string, string] => Array.isArray(v) && v.length === 2 && isDay(v[0]) && isDay(v[1]) && v[0] <= v[1]
 
 function checkComputedFilter(prop: DatabaseProperty, f: ViewFilter): void {
@@ -1512,10 +1558,11 @@ function checkComputedFilter(prop: DatabaseProperty, f: ViewFilter): void {
   if (!fits) throw invalid(`The filter on ${prop.name} does not fit its type`, [prop.id])
 }
 
-export type Scope = { zone: string | null; me: string | null; today: string }
+export type Scope = { zone: string | null; me: string | null; today: string; page?: string | null }
+export const THIS_PAGE = '@thisPage'
 export const DATE_TOKENS = ['@today', '@tomorrow', '@yesterday', '@weekAgo', '@weekAhead', '@monthAgo', '@monthAhead'] as const
 const WITHIN = /^(?:(past|next):(\d{1,3}):(day|week|month|year)|this:(week|month|year))$/
-const CHECK: Scope = { zone: null, me: 'me', today: '2000-01-01' }
+const CHECK: Scope = { zone: null, me: 'me', today: '2000-01-01', page: 'page' }
 
 const addMonths = (date: string, months: number) => {
   const d = new Date(`${date}T00:00:00Z`)
@@ -1569,6 +1616,8 @@ function withinSpan(spec: string, today: string): [string, string] | null {
 
 function resolveValue(v: ViewFilter['value'], scope: Scope): ViewFilter['value'] {
   if (v === ME) return scope.me ?? ME
+  if (v === THIS_PAGE) return scope.page ?? THIS_PAGE
+  if (Array.isArray(v) && v.includes(THIS_PAGE)) return resolveValue(v.map((x) => (x === THIS_PAGE ? (scope.page ?? THIS_PAGE) : x)), { ...scope, page: null })
   if (typeof v === 'string') return v.startsWith('@') ? (tokenDay(v, scope.today) ?? v) : v
   if (Array.isArray(v)) return v.map((x) => (x === ME ? (scope.me ?? ME) : x.startsWith('@') ? (tokenDay(x, scope.today) ?? x) : x))
   return v ?? null
@@ -1579,7 +1628,7 @@ export function resolveFilter(f: ViewFilter, scope: Scope): ViewFilter {
     const span = typeof f.value === 'string' ? withinSpan(f.value, scope.today) : null
     return span ? { property: f.property, op: 'between', value: span } : f
   }
-  return { property: f.property, op: f.op, value: resolveValue(f.value ?? null, scope) }
+  return { property: f.property, op: f.op, value: resolveValue(f.value ?? null, scope), ...(f.each ? { each: f.each } : {}) }
 }
 
 export function scopeOf(zone: string | null, me: string | null, today?: string | null): Scope {
@@ -1707,11 +1756,20 @@ type Compiled = { where: Where; tests: Test[] }
 export type Filtering = { filters: ViewFilter[]; match: FilterMatch; groups: FilterGroup[] }
 
 const filteringOf = (q: Partial<ViewQuery> | null | undefined): Filtering => ({ filters: q?.filters ?? [], match: q?.match === 'or' ? 'or' : 'and', groups: q?.groups ?? [] })
-const ruleCount = (q: Partial<ViewQuery> | null | undefined) => (q?.filters ?? []).length + (q?.groups ?? []).reduce((n, g) => n + g.filters.length, 0)
+const groupRules = (groups: FilterGroup[] | undefined): number => (groups ?? []).reduce((n, g) => n + g.filters.length + groupRules(g.groups), 0)
+const ruleCount = (q: Partial<ViewQuery> | null | undefined) => (q?.filters ?? []).length + groupRules(q?.groups)
+export const groupFilters = (groups: FilterGroup[] | undefined): ViewFilter[] => (groups ?? []).flatMap((g) => [...g.filters, ...groupFilters(g.groups)])
+
+function keptGroups(groups: FilterGroup[] | undefined, fits: (f: ViewFilter) => boolean): FilterGroup[] {
+  return (groups ?? []).map((g) => {
+    const inner = keptGroups(g.groups, fits)
+    return { match: g.match, filters: g.filters.filter(fits), ...(inner.length ? { groups: inner } : {}) }
+  }).filter((g) => g.filters.length || g.groups?.length)
+}
 
 function withoutFilterOn(q: Partial<ViewQuery> | null | undefined, property: string): ViewQuery {
-  const kept = (fs: ViewFilter[]) => fs.filter((f) => f.property !== property)
-  return { filters: kept(q?.filters ?? []), sorts: q?.sorts ?? [], match: q?.match ?? 'and', groups: (q?.groups ?? []).map((g) => ({ match: g.match, filters: kept(g.filters) })).filter((g) => g.filters.length) }
+  const kept = (f: ViewFilter) => f.property !== property
+  return { filters: (q?.filters ?? []).filter(kept), sorts: q?.sorts ?? [], match: q?.match ?? 'and', groups: keptGroups(q?.groups, kept) }
 }
 
 function propertyFor(schema: DatabaseSchema, id: string): DatabaseProperty {
@@ -1736,7 +1794,7 @@ function compile(schema: DatabaseSchema, database: string, filtering: Filtering,
     return [(r) => matches(prop, resolved, r, scope.zone)]
   }
   const together = (g: FilterGroup): Test[] => {
-    const parts = g.filters.flatMap(single)
+    const parts = [...g.filters.flatMap(single), ...(g.groups ?? []).flatMap(together)]
     if (!parts.length) return []
     return [(r) => (g.match === 'or' ? parts.some((t) => t(r)) : parts.every((t) => t(r)))]
   }
@@ -1774,7 +1832,12 @@ export function cleanFilters(schema: DatabaseSchema, raw: unknown): ViewFilter[]
   for (const f of raw) {
     if (!f || typeof f !== 'object' || typeof f.property !== 'string' || !(FILTER_OPS as readonly string[]).includes(f.op)) throw invalid('A filter names a property and an operator')
     const filter: ViewFilter = { property: f.property, op: f.op, value: f.value ?? null }
-    conditionFor(propertyFor(schema, f.property), resolveFilter(filter, CHECK))
+    const prop = propertyFor(schema, f.property)
+    if (f.each !== undefined && f.each !== null) {
+      if (!(FILTER_EACH as readonly string[]).includes(f.each) || prop.type !== 'rollup' || prop.rollup?.aggregate !== 'original') throw invalid('Any, every and none filter the values a rollup shows as they are', [prop.id])
+      filter.each = f.each
+    }
+    conditionFor(prop, resolveFilter(filter, CHECK))
     out.push(filter)
   }
   const { where } = compile(schema, 'x', { filters: out, match: 'and', groups: [] }, '', CHECK)
@@ -1788,13 +1851,16 @@ const cleanMatch = (raw: unknown): FilterMatch => {
   return raw as FilterMatch
 }
 
-export function cleanGroups(schema: DatabaseSchema, raw: unknown): FilterGroup[] {
+export function cleanGroups(schema: DatabaseSchema, raw: unknown, depth = 1): FilterGroup[] {
   if (!Array.isArray(raw)) throw invalid('Filter groups are a list')
   if (raw.length > GROUPS_MAX) throw invalid(`A view has at most ${GROUPS_MAX} filter groups`)
   return raw.map((g) => {
     if (!g || typeof g !== 'object') throw invalid('A filter group has filters and how they match')
-    const group = g as { match?: unknown; filters?: unknown }
-    return { match: cleanMatch(group.match), filters: cleanFilters(schema, group.filters ?? []) }
+    const group = g as { match?: unknown; filters?: unknown; groups?: unknown }
+    const given = Array.isArray(group.groups) && group.groups.length ? group.groups : null
+    if (given && depth >= GROUP_DEPTH) throw invalid(`Filter groups nest at most ${GROUP_DEPTH} deep`)
+    const inner = given ? cleanGroups(schema, given, depth + 1) : []
+    return { match: cleanMatch(group.match), filters: cleanFilters(schema, group.filters ?? []), ...(inner.length ? { groups: inner } : {}) }
   })
 }
 
@@ -1834,7 +1900,7 @@ function keptQuery(schema: DatabaseSchema, q: Partial<ViewQuery> | null | undefi
       return false
     }
   })
-  return { filters: (q?.filters ?? []).filter(fits), sorts, match: q?.match === 'or' ? 'or' : 'and', groups: (q?.groups ?? []).map((g) => ({ match: g.match, filters: g.filters.filter(fits) })).filter((g) => g.filters.length) }
+  return { filters: (q?.filters ?? []).filter(fits), sorts, match: q?.match === 'or' ? 'or' : 'and', groups: keptGroups(q?.groups, fits) }
 }
 
 export type ViewState = {
@@ -1908,6 +1974,28 @@ function cleanDisplay(schema: DatabaseSchema, raw: unknown, before: ViewDisplay 
   if (zoom) next.zoom = zoom
   const calendarView = pick('calendarView', ['month', 'week'] as const)
   if (calendarView) next.calendarView = calendarView
+  const groupDate = pick('groupDate', GROUP_DATES)
+  if (groupDate) next.groupDate = groupDate
+  const groupSort = pick('groupSort', GROUP_SORTS)
+  if (groupSort) next.groupSort = groupSort
+  if ('groupOrder' in given) next.groupOrder = ids(given.groupOrder)
+  if ('icon' in given) {
+    const icon = typeof given.icon === 'string' ? given.icon.trim() : ''
+    if (icon.length > 16) throw invalid('A view icon is one emoji')
+    if (icon) next.icon = icon
+    else delete next.icon
+  }
+  if ('defaultTemplate' in given) {
+    const tpl = given.defaultTemplate
+    if (tpl !== null && (typeof tpl !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(tpl))) throw invalid('defaultTemplate is the id of a template row of the database')
+    if (tpl) next.defaultTemplate = tpl
+    else delete next.defaultTemplate
+  }
+  if ('groupStep' in given) {
+    const n = given.groupStep
+    if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0 || n > 1e12) throw invalid('groupStep is a number above 0')
+    next.groupStep = n
+  }
   if ('calculations' in given) {
     const patch = given.calculations
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw invalid('Calculations are an object of property and calculation')
@@ -1931,7 +2019,7 @@ const COLOR_RULES_MAX = 10
 
 export function colorsWithout(display: ViewDisplay | null | undefined, property: string): ColorRule[] | null {
   const rules = display?.colors ?? []
-  if (!rules.some((r) => [...r.filters, ...r.groups.flatMap((g) => g.filters)].some((f) => f.property === property))) return null
+  if (!rules.some((r) => [...r.filters, ...groupFilters(r.groups)].some((f) => f.property === property))) return null
   return rules.map((r) => {
     const kept = withoutFilterOn(r, property)
     return { color: r.color, match: r.match, filters: kept.filters, groups: kept.groups ?? [] }
@@ -1970,7 +2058,7 @@ function memoryTest(schema: DatabaseSchema, filtering: Filtering, scope: Scope):
     return [(r) => matches(prop, resolved, r, scope.zone)]
   }
   const together = (g: FilterGroup): Test[] => {
-    const parts = g.filters.flatMap(single)
+    const parts = [...g.filters.flatMap(single), ...(g.groups ?? []).flatMap(together)]
     return parts.length ? [(r) => (g.match === 'or' ? parts.some((t) => t(r)) : parts.every((t) => t(r)))] : []
   }
   const items = [...filtering.filters.flatMap(single), ...filtering.groups.flatMap(together)]
@@ -2001,6 +2089,19 @@ const viewState = (v: ViewRecord): ViewState => ({
   limit: v.limit ?? null,
   description: v.description ?? null,
 })
+
+export async function copyHeldViews(ctx: Ctx, from: string, to: string, blocks: string[]): Promise<number> {
+  let copied = 0
+  for (const block of blocks.slice(0, HELD_MAX)) {
+    const held = await ctx.db.collection('views').list({ where: { holder: `${from}:${block}` }, orderBy: { field: 'position', direction: 'asc' }, limit: 20 })
+    for (const v of held) {
+      const fields = Object.fromEntries(VIEW_FIELDS.filter((k) => k !== 'holder' && k in v).map((k) => [k, (v as Record<string, unknown>)[k]]))
+      await ctx.db.collection('views').insert({ ...fields, database: v.database, holder: `${to}:${block}` } as never)
+      copied++
+    }
+  }
+  return copied
+}
 
 export async function viewsOf(ctx: Ctx, database: string, holder: string | null = null): Promise<ViewState[]> {
   return (await ctx.db.collection('views').list({ where: { database, holder }, orderBy: { field: 'position', direction: 'asc' }, limit: 100 })).map(viewState)
@@ -2084,7 +2185,7 @@ function viewPatch(schema: DatabaseSchema, input: ViewInput, type: ViewType, bef
   if (input.groupBy !== undefined) {
     if (input.groupBy) {
       const prop = property(schema, input.groupBy)
-      if (!GROUPABLE.includes(prop.type)) throw invalid(`A view groups by a select, status, checkbox or people property`, [prop.id])
+      if (!GROUPABLE.includes(prop.type)) throw invalid(`A view groups by a select, multi-select, status, checkbox, person, relation, date, text or number property`, [prop.id])
     }
     patch.groupBy = input.groupBy ?? null
     if (!patch.groupBy) patch.subGroupBy = null
@@ -2093,7 +2194,7 @@ function viewPatch(schema: DatabaseSchema, input: ViewInput, type: ViewType, bef
     const group = patch.groupBy !== undefined ? patch.groupBy : (before?.groupBy ?? null)
     if (input.subGroupBy) {
       const prop = property(schema, input.subGroupBy)
-      if (!GROUPABLE.includes(prop.type)) throw invalid(`A view groups by a select, status, checkbox or people property`, [prop.id])
+      if (!GROUPABLE.includes(prop.type)) throw invalid(`A view groups by a select, multi-select, status, checkbox, person, relation, date, text or number property`, [prop.id])
       if (!group) throw invalid('Sub-groups need a group first', [prop.id])
       if (prop.id === group) throw invalid('Sub-groups go by another property than the groups', [prop.id])
     }
@@ -2101,7 +2202,7 @@ function viewPatch(schema: DatabaseSchema, input: ViewInput, type: ViewType, bef
   }
   if (input.display !== undefined && input.display !== null) patch.display = cleanDisplay(schema, input.display, before?.display)
   if (type === 'board' && input.groupBy === undefined && !patch.groupBy && !before?.groupBy) {
-    const first = schema.properties.find((p) => p.type === 'status') ?? schema.properties.find((p) => GROUPABLE.includes(p.type))
+    const first = schema.properties.find((p) => p.type === 'status') ?? schema.properties.find((p) => BOARD_FIRST.includes(p.type))
     if (first) patch.groupBy = first.id
   }
   if (input.dateBy !== undefined) patch.dateBy = input.dateBy ? dateProperty(schema, input.dateBy).id : null
@@ -2226,7 +2327,7 @@ export type ViewGroup = { id: string; label: string; color: string | null; rows:
 /** A group of a view as the client draws it: `value` is the group's value (`__none` for none), `rows` the ids, `calculations` over its rows. */
 export type ViewSection = { id: string; value: string; label: string; color: string | null; count: number; rows: string[]; calculations: Record<string, CalcValue>; sections?: ViewSection[] }
 export type QueriedView = {
-  database: { id: string; title: string; writable: boolean }
+  database: { id: string; title: string; description: string | null; writable: boolean }
   properties: DatabaseProperty[]
   /** Who may see or edit each property that has access of its own, as people set it. */
   propertyAccess: Record<string, PropertyAccess>
@@ -2308,8 +2409,8 @@ function calculator(schema: DatabaseSchema, display: ViewDisplay): (rows: ViewRo
 
 const GROUPED_VIEWS: ViewType[] = ['table', 'board', 'list', 'gallery', 'timeline']
 
-function sectionsOf(prop: DatabaseProperty, sub: DatabaseProperty | null, rows: ViewRow[], calc: (rows: ViewRow[]) => Record<string, CalcValue>, prefix = ''): ViewSection[] {
-  return groupsOf(prop, rows).map((g) => ({
+function sectionsOf(prop: DatabaseProperty, sub: DatabaseProperty | null, rows: ViewRow[], calc: (rows: ViewRow[]) => Record<string, CalcValue>, by: GroupBy, prefix = ''): ViewSection[] {
+  return groupsOf(prop, rows, by).map((g) => ({
     id: `${prefix}${g.id}`,
     value: g.id,
     label: g.label,
@@ -2317,7 +2418,7 @@ function sectionsOf(prop: DatabaseProperty, sub: DatabaseProperty | null, rows: 
     count: g.rows.length,
     rows: g.rows.map((r) => r.id),
     calculations: calc(g.rows),
-    ...(sub ? { sections: sectionsOf(sub, null, g.rows, calc, `${g.id}/`) } : {}),
+    ...(sub ? { sections: sectionsOf(sub, null, g.rows, calc, { ...by, display: { ...by.display, groupOrder: [], groupSort: undefined } }, `${g.id}/`) } : {}),
   }))
 }
 
@@ -2381,6 +2482,14 @@ export function zoneOf(raw: unknown): string | null {
 const dayIn = (iso: string, zone: string | null) => (zone && zoneOf(zone) && !Number.isNaN(Date.parse(iso)) ? DAYS.get(zone)!.format(new Date(iso)) : iso.slice(0, 10))
 
 function matches(prop: DatabaseProperty, f: ViewFilter, row: ViewRow, zone: string | null = null): boolean {
+  if (f.each && prop.type === 'rollup') {
+    const whole = row.values[prop.id]
+    const items = typeof whole === 'string' ? whole.split(', ').filter(Boolean) : []
+    const one = { ...f, each: undefined }
+    const hit = (item: string) => matches(prop, one, { ...row, values: { ...row.values, [prop.id]: item } }, zone)
+    if (f.each === 'every') return items.length > 0 && items.every(hit)
+    return f.each === 'any' ? items.some(hit) : !items.some(hit)
+  }
   const raw = prop === TITLE ? row.title : (row.values[prop.id] ?? null)
   const v = isCellError(raw) ? null : raw
   if (prop.type === 'verification') return f.op === 'is' && verifiedState(v) === f.value
@@ -2462,21 +2571,91 @@ export async function matchingRows(ctx: Ctx, database: string, filters: ViewFilt
   return rows.filter((r) => tests.every((t) => t(r))).slice(0, max)
 }
 
-function groupsOf(prop: DatabaseProperty, rows: ViewRow[]): ViewGroup[] {
+export type GroupBy = { display: ViewDisplay; today: string; linked: Record<string, { title: string }> }
+
+const RELATIVE = ['earlier', 'last30', 'last7', 'yesterday', 'today', 'tomorrow', 'next7', 'next30', 'later'] as const
+
+export function dateGroup(day: string, by: ViewDisplay['groupDate'], today: string): string {
+  switch (by) {
+    case 'day':
+      return day
+    case 'week': {
+      const at = Date.parse(`${day}T00:00:00Z`)
+      return new Date(at - ((new Date(at).getUTCDay() + 6) % 7) * DAY_MS).toISOString().slice(0, 10)
+    }
+    case 'month':
+      return day.slice(0, 7)
+    case 'year':
+      return day.slice(0, 4)
+    default: {
+      const days = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / DAY_MS)
+      if (days === 0) return 'today'
+      if (days === 1) return 'tomorrow'
+      if (days === -1) return 'yesterday'
+      if (days > 0) return days <= 7 ? 'next7' : days <= 30 ? 'next30' : 'later'
+      return days >= -7 ? 'last7' : days >= -30 ? 'last30' : 'earlier'
+    }
+  }
+}
+
+export function numberGroup(n: number, step: number): string {
+  return String(Number((Math.floor(n / step) * step).toPrecision(12)))
+}
+
+const textOfValue = (v: CellValue): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 200) : null)
+
+function groupsOf(prop: DatabaseProperty, rows: ViewRow[], by: GroupBy = { display: {}, today: new Date().toISOString().slice(0, 10), linked: {} }): ViewGroup[] {
   const groups: ViewGroup[] = []
   const add = (id: string, label: string, color: string | null, test: (v: CellValue) => boolean) => groups.push({ id, label, color, rows: rows.filter((r) => test(r.values[prop.id] ?? null)) })
-  if (singleChoice(prop.type)) {
-    add(NO_VALUE, '', null, (v) => !v)
-    for (const o of prop.options ?? []) add(o.id, o.label, o.color, (v) => v === o.id)
+  const keyed = (keyOf: (v: CellValue) => string[], labelOf: (key: string) => string, order: (a: string, b: string) => number) => {
+    add(NO_VALUE, '', null, (v) => !keyOf(v).length)
+    const keys = [...new Set(rows.flatMap((r) => keyOf(r.values[prop.id] ?? null)))].sort(order)
+    for (const k of keys) add(k, labelOf(k), null, (v) => keyOf(v).includes(k))
+  }
+  if (singleChoice(prop.type) || prop.type === 'multi') {
+    add(NO_VALUE, '', null, (v) => (Array.isArray(v) ? v.length === 0 : !v))
+    for (const o of prop.options ?? []) add(o.id, o.label, o.color, (v) => (Array.isArray(v) ? (v as string[]).includes(o.id) : v === o.id))
   } else if (prop.type === 'checkbox') {
     add('false', '', null, (v) => v !== true)
     add('true', '', null, (v) => v === true)
-  } else {
+  } else if (prop.type === 'date') {
+    const keyOf = (v: CellValue) => (v && typeof v === 'object' && !Array.isArray(v) && 'start' in v ? [dateGroup(v.start, by.display.groupDate, by.today)] : [])
+    const relative = !by.display.groupDate || by.display.groupDate === 'relative'
+    const rank = (k: string) => (RELATIVE as readonly string[]).indexOf(k)
+    keyed(keyOf, (k) => k, (a, b) => (relative ? rank(a) - rank(b) : a.localeCompare(b)))
+  } else if (prop.type === 'number') {
+    const step = by.display.groupStep ?? 10
+    keyed((v) => (typeof v === 'number' ? [numberGroup(v, step)] : []), (k) => k, (a, b) => Number(a) - Number(b))
+  } else if (prop.type === 'relation') {
+    const title = (k: string) => by.linked[k]?.title ?? k
+    keyed((v) => (Array.isArray(v) ? (v as string[]) : []), title, (a, b) => title(a).localeCompare(title(b)))
+  } else if (prop.type === 'person') {
     add(NO_VALUE, '', null, (v) => !Array.isArray(v) || v.length === 0)
     const people = [...new Set(rows.flatMap((r) => (Array.isArray(r.values[prop.id]) ? (r.values[prop.id] as string[]) : [])))]
     for (const p of people) add(p, p, null, (v) => Array.isArray(v) && (v as string[]).includes(p))
+  } else {
+    keyed((v) => {
+      const text = textOfValue(v)
+      return text ? [text] : []
+    }, (k) => k, (a, b) => a.localeCompare(b))
   }
-  return groups
+  return sortGroups(groups, by.display)
+}
+
+export function sortGroups<T extends { id: string; label: string }>(groups: T[], display: ViewDisplay): T[] {
+  const none = groups.filter((g) => g.id === NO_VALUE)
+  const rest = groups.filter((g) => g.id !== NO_VALUE)
+  if (display.groupSort === 'asc' || display.groupSort === 'desc') {
+    const sorted = [...rest].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }))
+    return [...none, ...(display.groupSort === 'desc' ? sorted.reverse() : sorted)]
+  }
+  const order = display.groupOrder ?? []
+  if (!order.length) return groups
+  const rank = (id: string) => {
+    const at = order.indexOf(id)
+    return at < 0 ? order.length : at
+  }
+  return groups.map((g, i) => ({ g, i })).sort((a, b) => rank(a.g.id) - rank(b.g.id) || a.i - b.i).map(({ g }) => g)
 }
 
 function ordering(schema: DatabaseSchema, sorts: ViewSort[], queryable: (p: DatabaseProperty) => boolean = () => true) {
@@ -2500,7 +2679,7 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
   const saved = picked ?? all[0] ?? { id: '', name: 'Table', type: 'table' as const, position: 0, filters: [], sorts: [], match: 'and' as const, groups: [], personal: false, groupBy: null, shown: [], layout: { order: [], sizes: {} }, dateBy: null, endBy: null, coverBy: 'page' as const, chart: null, subGroupBy: null, display: {}, openIn: 'side' as const, limit: null, description: null }
   const mine = saved.id && input.mine ? await prefOf(ctx, saved.id) : null
   const view = mine?.query ? { ...saved, ...keptQuery(schema, mine.query), personal: true } : saved
-  const { where, tests } = compile(schema, page.id, filteringOf(view), input.search?.trim().slice(0, 200) ?? '', scopeOf(zone, ctx.user.id, input.today), queryableBy(levels))
+  const { where, tests } = compile(schema, page.id, filteringOf(view), input.search?.trim().slice(0, 200) ?? '', { ...scopeOf(zone, ctx.user.id, input.today), page: holder ? holder.split(':')[0]! : null }, queryableBy(levels))
   const { sorted, inSql, orderBy } = ordering(schema, view.sorts, queryableBy(levels))
   const fetched: CellRecord[] = []
   const seen = new Set<string>()
@@ -2542,21 +2721,22 @@ export async function queryView(ctx: Ctx, input: { database: string; view?: stri
   const allRows = rows
   if (view.limit && LIMITED.includes(view.type) && !grouping) rows = rows.slice(0, Math.max(view.limit, Math.min(input.shown ?? 0, ROWS_MAX)))
   const linked = await linkedTitles(ctx, schema, rows)
+  const groupBy: GroupBy = { display: view.display, today: scopeOf(zone, ctx.user.id, input.today).today, linked }
   const preview = view.display.cardPreview ?? (view.type === 'gallery' ? (view.coverBy === 'none' ? 'none' : 'cover') : 'none')
   const cards = view.type === 'gallery' || view.type === 'board' ? await cardsOf(ctx, rows, { covers: preview === 'cover', excerpts: preview === 'content' }) : { covers: {}, excerpts: {} }
   const chart = view.type === 'chart' ? chartOf(schema, fitChart(schema, view.chart), allRows, (iso) => dayIn(iso, zone)) : null
   const posts = view.type === 'feed' ? await postsOf(ctx, rows, new Map(fetched.map((c) => [c.page, c])), Math.min(POSTS_MAX, Math.max(1, Math.floor(input.posts ?? 30)))) : {}
   const colors = colorsOf(schema, view.display.colors, rows, scopeOf(zone, ctx.user.id, input.today))
   return {
-    database: { id: page.id, title: page.title, writable: page.status === 'active' && !page.locked && (await canWrite(ctx, page.id)) },
+    database: { id: page.id, title: page.title, description: schema.description ?? null, writable: page.status === 'active' && !page.locked && (await canWrite(ctx, page.id)) },
     properties: schema.properties,
     propertyAccess: propertyAccessOf(schema, policies),
     myAccess: Object.fromEntries(schema.properties.map((p) => [p.id, levels(p)])),
     views: all,
     view,
     rows,
-    groups: groupProp ? groupsOf(groupProp, rows) : null,
-    sections: grouping ? sectionsOf(grouping, subProp, allRows, calc) : null,
+    groups: groupProp ? groupsOf(groupProp, rows, groupBy) : null,
+    sections: grouping ? sectionsOf(grouping, subProp, allRows, calc, groupBy) : null,
     calculations,
     linked,
     ...cards,

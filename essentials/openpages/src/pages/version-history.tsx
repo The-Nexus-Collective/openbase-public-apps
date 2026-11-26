@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FileRef, FileVersion } from '@openbase/app-sdk'
 import { useAction, useClient, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Badge, Button, Canvas, Dialog, EmptyState, List, ListItem, notify, Pane, Select, Split, Stack, Text, TextField } from '@openbase/app-sdk/ui'
+import { Badge, Button, Canvas, Dialog, EmptyState, List, ListItem, Menu, notify, Pane, Select, Split, Stack, Text, TextField, Toggle } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { PageVersion, VersionDiff } from '../../server/versions'
 import type { ReaderMessage, ReaderProps } from '../canvas/reader'
@@ -40,11 +40,14 @@ export function VersionHistory(props: { open: boolean; page: string; start: stri
   const [chosen, setChosen] = useState<string | null>(null)
   const [step, setStep] = useState(0)
   const [naming, setNaming] = useState<{ file: string; name: string } | null>(null)
+  const [against, setAgainst] = useState<string>('')
+  const [showDiff, setShowDiff] = useState(false)
   const [refs, setRefs] = useState<FileVersion[]>([])
   const versions = history.data?.versions ?? []
   const rows = useMemo(() => groupVersions(versions, group), [versions, group])
   const selected = chosen ?? props.start ?? rows[0]?.id ?? null
-  const diff = useReadAction<VersionDiff>(app, 'versionDiff', props.open && selected ? { page: props.page, file: selected } : null, { collections: ['pages'] })
+  const comparedTo = against && against !== selected ? against : null
+  const diff = useReadAction<VersionDiff>(app, 'versionDiff', props.open && selected ? { page: props.page, file: selected, ...(comparedTo ? { before: comparedTo } : {}) } : null, { collections: ['pages'] })
   const people = usePeople(app, { ids: [...new Set(versions.map((v) => v.by).filter((b): b is string => Boolean(b)))] })
 
   useEffect(() => {
@@ -56,7 +59,7 @@ export function VersionHistory(props: { open: boolean; page: string; start: stri
       live = false
     }
   }, [props.open, props.page, props.start])
-  useEffect(() => setStep(0), [selected])
+  useEffect(() => setStep(0), [selected, comparedTo])
 
   const version = versions.find((v) => v.id === selected) ?? null
   const file = refs.find((r) => r.id === selected) ?? null
@@ -121,12 +124,40 @@ export function VersionHistory(props: { open: boolean; page: string; start: stri
               <Button size="sm" variant="ghost" icon="chevron-down" disabled={at >= changed.length - 1} onPress={() => setStep(at + 1)}>
                 {t.nextChange}
               </Button>
+              {diff.data ? (
+                <Menu
+                  label={t.copyFromVersion}
+                  icon="copy"
+                  variant="ghost"
+                  size="sm"
+                  items={[
+                    { id: 'all', label: t.copyVersionAll, icon: 'copy', copy: diff.data.markdown },
+                    ...(diff.data.changedMarkdown ? [{ id: 'changed', label: t.copyVersionChanged, icon: 'copy' as const, copy: diff.data.changedMarkdown }] : []),
+                  ]}
+                  onSelect={() => {}}
+                />
+              ) : null}
+              <Toggle label={t.showChanges} icon="list" pressed={showDiff} onChange={setShowDiff} />
               {props.mayRestore && version && !version.current && file ? (
                 <Button size="sm" variant="primary" icon="restore" onPress={() => props.onRestore(file)}>
                   {t.beginRestore}
                 </Button>
               ) : null}
             </Stack>
+            <Select
+              label={t.compareWith}
+              value={comparedTo ?? ''}
+              options={[{ value: '', label: t.comparePrevious }, ...versions.filter((v) => v.id !== selected).map((v) => ({ value: v.id, label: v.name ? `${v.name} · ${date(v.at)}` : date(v.at) }))]}
+              onChange={setAgainst}
+            />
+            {showDiff && diff.data ? (
+              <Stack gap="xs">
+                {diff.data.diff.filter((p) => p.op !== 'same' && p.text.trim()).map((p, n) => (
+                  <Text key={n} size="sm" tone={p.op === 'added' ? 'success' : 'danger'}>{`${p.op === 'added' ? '+' : '−'} ${p.text.trim()}`}</Text>
+                ))}
+                {diff.data.removed ? <Text size="sm" tone="muted">{fill(t.blocksRemoved, { n: diff.data.removed })}</Text> : null}
+              </Stack>
+            ) : null}
             {file ? (
               <Canvas<ReaderProps, ReaderMessage>
                 key={file.id}

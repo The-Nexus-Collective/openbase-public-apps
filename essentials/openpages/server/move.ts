@@ -21,7 +21,7 @@ function idsIn(blocks: Block[], out: string[] = []): string[] {
 
 const holdsPage = (blocks: Block[]): boolean => blocks.some((b) => OWN_PAGE.has(b.type) || holdsPage(b.children))
 
-function filesIn(blocks: Block[], out = new Set<string>()): Set<string> {
+export function filesIn(blocks: Block[], out = new Set<string>()): Set<string> {
   for (const b of blocks) {
     if (typeof b.props.url === 'string' && b.props.url.startsWith('file:')) out.add(b.props.url.slice(5))
     filesIn(b.children, out)
@@ -49,7 +49,7 @@ async function usable(ctx: Ctx, id: string): Promise<PageState> {
   return page
 }
 
-async function copyFiles(ctx: Ctx, from: string, to: string, wanted: Set<string>): Promise<Map<string, string>> {
+export async function copyFiles(ctx: Ctx, from: string, to: string, wanted: Set<string>): Promise<Map<string, string>> {
   const files = new Map<string, string>()
   if (!wanted.size) return files
   const assets = ctx.db.collection('assets')

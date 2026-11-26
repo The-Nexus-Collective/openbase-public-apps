@@ -2,6 +2,7 @@ import type { FileRef } from '@openbase/app-sdk'
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import { PDF_SIZES } from '../openbase.app'
 import { notFound, type Ctx, type PageState } from './engine'
+import { requireExport } from './space-rules'
 
 export type PdfSize = (typeof PDF_SIZES)[number]
 export type PdfExport = { id: string; status: 'rendering' | 'done' | 'failed'; file: FileRef | null; error: string | null }
@@ -24,6 +25,7 @@ export function pdfFiles(files: unknown): string[] {
 }
 
 export async function startPdf(ctx: Ctx, page: PageState, input: { source: FileRef; files: string[]; size: PdfSize; scale: number }): Promise<PdfExport> {
+  await requireExport(ctx, [page.id])
   const record = (await exports(ctx).insert({ person: ctx.user.id, page: page.id, source: input.source, status: 'rendering' })) as unknown as ExportRecord
   try {
     const { text: html } = await ctx.files.readText(input.source.id)

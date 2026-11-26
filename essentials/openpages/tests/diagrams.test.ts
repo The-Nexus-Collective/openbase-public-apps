@@ -90,9 +90,9 @@ describe('Mermaid diagrams in code blocks', () => {
     window.document.body.innerHTML = ''
   })
 
-  it('keeps the code block as it was, so older editors and the text read it the same', () => {
+  it('keeps a diagram an ordinary code block, so the text reads it the same', () => {
     const blocks = fromMarkdown(PAGE).blocks
-    expect(Object.keys(schema.blockSchema.codeBlock.propSchema)).toEqual(['language'])
+    expect(Object.keys(schema.blockSchema.codeBlock.propSchema)).toEqual(['language', 'wrap', 'caption'])
     expect(blocks[1]).toMatchObject({ type: 'codeBlock', props: { language: 'mermaid' } })
     expect(newerInBlocks(blocks)).toBe(false)
     expect(toMarkdown(blocks)).toContain(`\`\`\`mermaid\n${FLOW}\n\`\`\``)

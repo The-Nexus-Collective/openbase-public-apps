@@ -1,9 +1,9 @@
 import { useReadAction } from '@openbase/app-sdk/react'
-import { Banner, Button, EmptyState, List, ListItem, Page, RichText, Section, useNavigate } from '@openbase/app-sdk/ui'
+import { Banner, Button, EmptyState, List, ListItem, Page, RichText, Section, Stack, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { useStrings } from '../i18n'
 
-type PublishedView = { slug: string; title: string; icon: string | null; body: string; inside: { slug: string; title: string; icon: string | null }[]; above: { slug: string; title: string } | null; banner: { text: string; link: string | null } | null }
+type PublishedView = { slug: string; title: string; icon: string | null; body: string; inside: { slug: string; title: string; icon: string | null }[]; above: { slug: string; title: string } | null; path: { slug: string; title: string }[]; nav: { label: string; url: string }[]; banner: { text: string; link: string | null } | null }
 
 export function PublishedPage({ params }: { params: Record<string, string> }) {
   const t = useStrings()
@@ -17,8 +17,23 @@ export function PublishedPage({ params }: { params: Record<string, string> }) {
     <Page
       title={`${data.icon ? `${data.icon} ` : ''}${data.title}`}
       onRefresh={view.refresh}
-      {...(data.above ? { breadcrumbs: [{ label: data.above.title, path: `/p/${data.above.slug}` }] } : {})}
+      {...(data.path.length ? { breadcrumbs: data.path.map((p) => ({ label: p.title, path: `/p/${p.slug}` })) } : {})}
     >
+      {data.nav.length ? (
+        <Stack direction="horizontal" gap="xs">
+          {data.nav.map((l) =>
+            l.url.startsWith('/p/') ? (
+              <Button key={`${l.label}:${l.url}`} variant="ghost" size="sm" onPress={() => navigate(l.url)}>
+                {l.label}
+              </Button>
+            ) : (
+              <Button key={`${l.label}:${l.url}`} variant="ghost" size="sm" icon="external" href={l.url}>
+                {l.label}
+              </Button>
+            ),
+          )}
+        </Stack>
+      ) : null}
       {data.banner ? (
         <Section>
           <Banner tone="info">{data.banner.text}</Banner>

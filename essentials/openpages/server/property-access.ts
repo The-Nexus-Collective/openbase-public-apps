@@ -1,7 +1,7 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { FieldAccessLevel, FieldPolicies } from '@openbase/app-sdk'
 import type { DatabaseProperty, DatabaseSchema } from '../openbase.app'
-import { ACCESS_LEVELS, accessOf, atLeast, EXCEPTIONS_MAX, policyOf, propertyLevel, slotsOfProperty, type AccessException, type Me, type PropertyAccess } from '../shared/property-access'
+import { ACCESS_LEVELS, accessOf, atLeast, dateSlots, EXCEPTIONS_MAX, policyOf, propertyLevel, slotsOfProperty, type AccessException, type Me, type PropertyAccess } from '../shared/property-access'
 import { forbidden, isConflict, notFound, pageState, refused, type Ctx } from './engine'
 import { isComputed } from './computed'
 import { requireShare } from './tree'
@@ -76,7 +76,7 @@ export async function carryPolicy(ctx: Ctx, database: string, prop: DatabaseProp
 
 /** Slots emptied for good give up their access, so a new property in them starts open. */
 export async function dropPolicies(ctx: Ctx, database: string, slots: string[]): Promise<void> {
-  const all = slots.flatMap((slot) => (slot.startsWith('date') ? [slot, slot.replace(/^date/, 'dateEnd')] : [slot]))
+  const all = slots.flatMap((slot) => (slot.startsWith('date') ? dateSlots(slot) : [slot]))
   await updatePolicies(ctx, database, (policies) => {
     if (!all.some((s) => s in policies)) return policies
     return Object.fromEntries(Object.entries(policies).filter(([k]) => !all.includes(k)))

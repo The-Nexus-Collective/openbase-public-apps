@@ -20,7 +20,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `spaceMembers` | The members of a shared space, each an `owner` or a `member`; they reach the space and everything in it at full access (`rel:spaceMembers.person`) | whoever reads the space; a person joins an open space and leaves on their own, owners and admins add and remove |
 | `spaceCards` | The name, icon and description of each open or closed space, and whether anyone may join it, so everyone in the workspace sees spaces they cannot read yet | everyone in the workspace; kept by the app from the space |
 | `revisions` | The state of a page before each change through the app, with who changed it, why, and the content file it held (append-only) | whoever reads the page |
-| `links` | The `[[slug]]` links of active pages, so a page finds who links to it | whoever reads the page |
+| `links` | The `[[slug]]` links of active pages, so a page finds who links to it, and the synced blocks they show (`#<page>:<block>`), so the original knows its copies | whoever reads the page |
 | `attachments` | Files in Files a page was brought in from | whoever reads the page |
 | `assets` | Pictures and files people placed on a page in the editor | whoever reads the page |
 | `favorites` | The pages a person keeps at hand, in their order | that person only |
@@ -33,7 +33,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `changes` | One per page: who changed it since its followers were last told, when they are told next (`due`) and when they were last told (`toldAt`) | the app only |
 | `mentions` | The people a page mentions who were told about it, so each is told once per page | the app only |
 | `edits` | Who changed a page within an hour, for the updates of the people following it; kept 90 days | whoever reads the page |
-| `cells` | One row of a database: its title, icon, status and position (kept in step with the row page) and its property values in typed slots | whoever reads the row, and share-link readers of a shared database (no people) |
+| `cells` | One row of a database: its title, icon, status and position (kept in step with the row page) and its property values in typed slots; a date property that includes the time keeps its times of day in the `time` slot of its date | whoever reads the row, and share-link readers of a shared database (no people) |
 | `relationCells` | The relations of one row of a database, kept apart so share links never reach them | whoever reads the row |
 | `automations` | What a database does by itself: when (a row added, a property edited, every day or week at a time), the filters a row passes, what it does, whether it is on, its next run and how its last run went | whoever reads the database |
 | `cellFiles` | The files of a row's Files & media properties, one record a file | whoever reads the row |
@@ -51,6 +51,7 @@ agents ([docs/brain-openpages-split.md](../../docs/brain-openpages-split.md)).
 | `threadStates` | A person's own state of a comment thread: marked unread, replies muted | that person only |
 | `commentFiles` | Files attached to comments and replies | whoever reads the page; added by whoever may comment on it |
 | `emoji` | The workspace's custom emoji (name, picture, who added it), shown under Custom in the icon picker | everyone in the workspace; added by members unless admins keep it to themselves (`settings.emojiAdminsOnly`) |
+| `aiSkills` | A person's saved AI prompts (Notion's Skills): a name and what the model does with a block | that person only |
 
 Pages change only through actions; nobody writes records directly. The one
 thing a client writes itself is a new file in `pages.content`, which the
@@ -166,6 +167,29 @@ platform allows whoever may change the page.
   person looking, not for the page: split while they may write, the diagram
   alone while they read. The block stays an ordinary code block, so older
   editors and the text keep the code as it is.
+- Blocks have Notion's own controls. A picture: Alt text (its name), Add
+  link (`link`, opened from the picture), Full screen (Space) and the three
+  alignments. A code block: Copy, Wrap code (`wrap`) and a caption
+  (`caption`). An embed: View original. The original of a synced block shows
+  ORIGINAL and how many other pages show it (`syncedCopies`) with Unsync all
+  (`unsyncAll`: each page the person may change gets its own copy with the
+  pictures); a copy has Unsync. Turn into adds Block equation, Synced block
+  (copies it to paste elsewhere), 2 to 5 columns and, for a simple table,
+  Database (`tableToDatabase`: the first column titles the rows, the others
+  become text properties).
+- Typing `:` and a name inserts an emoji, `+` a new subpage or a Link to
+  page block (`pageLink`: the page's icon and title as they are now), `[[` a
+  page mention. The @ menu lists teams as group mentions (`groupMention`,
+  not notified: the SDK names teams but not their members). Mentions and
+  links show a page's title as it is now. Escape selects the block, the
+  arrows and Shift extend it, Backspace deletes it; Shift+click extends it
+  too, and dragging with Option copies. Mod+F opens find and replace in the
+  page, Mod+D and Mod+R fill down and right in a table, Mod+N (or Mod+Alt+N)
+  makes a page beside this one and Mod+Shift+U opens the page above.
+- The AI dialog also makes text shorter or longer, simpler or in another
+  tone, finds action items, takeaways and themes, makes a table, and tries
+  again. Skills in the block menu runs a saved prompt on the block; Edit
+  skill keeps them (`aiSkills`, `saveAiSkill`, `deleteAiSkill`).
 - In markdown a callout is a quote starting with its emoji and a bookmark a
   link; video, audio and the table of contents have no markdown form and
   stay where they were when the page changes as text.

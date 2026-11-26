@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useReadAction } from '@openbase/app-sdk/react'
 import { Button, Card, Dialog, Filter, PeopleField, Select, Stack, Text, TextField, type FilterOperator, type FilterProps, type FilterValue, type SelectOption } from '@openbase/app-sdk/ui'
-import app, { STATUS_GROUPS, TEXTLIKE_TYPES, type DatabaseProperty, type FilterGroup, type FilterMatch, type ViewFilter, type ViewSort } from '../../openbase.app'
+import app, { FILTER_EACH, STATUS_GROUPS, TEXTLIKE_TYPES, type DatabaseProperty, type FilterGroup, type FilterMatch, type ViewFilter, type ViewSort } from '../../openbase.app'
 import { fill, useStrings, type Strings } from '../i18n'
 
 const WATCHED = ['pages', 'cells', 'views', 'cellFiles'] as const
 const ME = '@me'
+const THIS_PAGE = '@thisPage'
 const DATE_TOKENS = ['@today', '@tomorrow', '@yesterday', '@weekAgo', '@weekAhead', '@monthAgo', '@monthAhead'] as const
 const WITHIN_PRESETS = ['this:week', 'this:month', 'this:year', 'past:7:day', 'past:1:month', 'past:1:year', 'next:7:day', 'next:1:month', 'next:1:year'] as const
 const UNSORTABLE = ['multi', 'person', 'relation', 'files', 'button', 'verification']
@@ -225,8 +226,8 @@ const complete = (f: ViewFilter) => BARE.includes(f.op as Op) || f.value === ME 
 
 function RelationPick({ relation, value, onChange }: { relation: string; value: string; onChange: (id: string) => void }) {
   const t = useStrings()
-  const found = useReadAction<Choices>(app, 'relationChoices', { database: relation, browse: true, ...(value ? { ids: [value] } : {}) }, { collections: WATCHED })
-  return <Select searchable label={t.filterValueLabel} value={value || undefined} options={(found.data?.rows ?? []).map((r) => ({ value: r.id, label: `${r.icon ? `${r.icon} ` : ''}${r.title || t.untitled}` }))} onChange={onChange} />
+  const found = useReadAction<Choices>(app, 'relationChoices', { database: relation, browse: true, ...(value && value !== THIS_PAGE ? { ids: [value] } : {}) }, { collections: WATCHED })
+  return <Select searchable label={t.filterValueLabel} value={value || undefined} options={[{ value: THIS_PAGE, label: t.filterThisPage }, ...(found.data?.rows ?? []).map((r) => ({ value: r.id, label: `${r.icon ? `${r.icon} ` : ''}${r.title || t.untitled}` }))]} onChange={onChange} />
 }
 
 function RuleValue({ p, op, value, onChange }: { p: DatabaseProperty; op: Op; value: ViewFilter['value']; onChange: (v: ViewFilter['value']) => void }) {
@@ -281,9 +282,61 @@ function RuleRow({ properties, rule, onChange, onRemove }: { properties: Databas
         if (next) onChange(ruleFor(next, (ruleOperators(next, t)[0]?.value ?? 'is') as Op, null))
       }} />
       <Select label={t.filterOperator} value={op} options={ops} onChange={(next) => onChange(ruleFor(p, next as Op, valueShape(next as Op) === valueShape(op) && !BARE.includes(op) ? (rule.value ?? null) : null))} />
-      {BARE.includes(op) ? null : <RuleValue p={p} op={op} value={rule.value ?? null} onChange={(value) => onChange({ property: p.id, op: rule.op, value })} />}
+      {p.type === 'rollup' && p.rollup?.aggregate === 'original' ? (
+        <Select label={t.filterEach} value={rule.each ?? ''} options={[{ value: '', label: t.filterEach_whole }, ...FILTER_EACH.map((e) => ({ value: e, label: t[`filterEach_${e}`] }))]} onChange={(each) => onChange({ ...rule, ...(each ? { each: each as ViewFilter['each'] } : { each: undefined }) })} />
+      ) : null}
+      {BARE.includes(op) ? null : <RuleValue p={p} op={op} value={rule.value ?? null} onChange={(value) => onChange({ property: p.id, op: rule.op, value, ...(rule.each ? { each: rule.each } : {}) })} />}
       <Button variant="ghost" icon="trash" label={t.removeFilterRule} onPress={onRemove} />
     </Stack>
+  )
+}
+
+const GROUPS_MAX = 5
+const GROUP_DEPTH = 2
+
+function cleaned(groups: FilterGroup[]): FilterGroup[] {
+  return groups.map((g) => {
+    const inner = cleaned(g.groups ?? [])
+    return { match: g.match, filters: g.filters.filter(complete), ...(inner.length ? { groups: inner } : {}) }
+  }).filter((g) => g.filters.length || g.groups?.length)
+}
+
+function GroupEditor({ group, depth, properties, blank, onChange, onRemove }: { group: FilterGroup; depth: number; properties: DatabaseProperty[]; blank: () => ViewFilter | null; onChange: (g: FilterGroup) => void; onRemove: () => void }) {
+  const t = useStrings()
+  const matchOptions = [{ value: 'and', label: t.matchAll }, { value: 'or', label: t.matchAny }]
+  const inner = group.groups ?? []
+  const setInner = (i: number, g: FilterGroup) => onChange({ ...group, groups: inner.map((x, j) => (j === i ? g : x)) })
+  return (
+    <Card padding="sm">
+      <Stack gap="sm">
+        <Stack direction="horizontal" gap="xs" align="end">
+          <Select label={t.filterGroupMatch} value={group.match} options={matchOptions} onChange={(match) => onChange({ ...group, match: match as FilterMatch })} />
+          <Button variant="ghost" icon="trash" label={t.removeFilterGroup} onPress={onRemove} />
+        </Stack>
+        {group.filters.map((f, i) => (
+          <RuleRow key={`r${i}`} properties={properties} rule={f} onChange={(next) => onChange({ ...group, filters: group.filters.map((x, j) => (j === i ? next : x)) })} onRemove={() => onChange({ ...group, filters: group.filters.filter((_, j) => j !== i) })} />
+        ))}
+        {inner.map((g, i) => (
+          <GroupEditor key={`g${i}`} group={g} depth={depth + 1} properties={properties} blank={blank} onChange={(next) => setInner(i, next)} onRemove={() => onChange({ ...group, groups: inner.filter((_, j) => j !== i) })} />
+        ))}
+        <Stack direction="horizontal" gap="xs">
+          <Button variant="ghost" icon="add" onPress={() => {
+            const rule = blank()
+            if (rule) onChange({ ...group, filters: [...group.filters, rule] })
+          }}>
+            {t.addFilterRule}
+          </Button>
+          {depth < GROUP_DEPTH && inner.length < GROUPS_MAX ? (
+            <Button variant="ghost" icon="add" onPress={() => {
+              const rule = blank()
+              if (rule) onChange({ ...group, groups: [...inner, { match: 'and', filters: [rule] }] })
+            }}>
+              {t.addNestedFilterGroup}
+            </Button>
+          ) : null}
+        </Stack>
+      </Stack>
+    </Card>
   )
 }
 
@@ -296,10 +349,7 @@ export function AdvancedFilter({ open, properties, value, onClose, onSave }: { o
   const first = properties[0]
   const blank = (): ViewFilter | null => (first ? ruleFor(first, (ruleOperators(first, t)[0]?.value ?? 'is') as Op, null) : null)
   const matchOptions = [{ value: 'and', label: t.matchAll }, { value: 'or', label: t.matchAny }]
-  const save = () => {
-    const groups = draft.groups.map((g) => ({ match: g.match, filters: g.filters.filter(complete) })).filter((g) => g.filters.length)
-    onSave({ match: draft.match, filters: draft.filters.filter(complete), groups })
-  }
+  const save = () => onSave({ match: draft.match, filters: draft.filters.filter(complete), groups: cleaned(draft.groups) })
   const setGroup = (i: number, g: FilterGroup) => setDraft({ ...draft, groups: draft.groups.map((x, j) => (j === i ? g : x)) })
   return (
     <Dialog
@@ -322,23 +372,7 @@ export function AdvancedFilter({ open, properties, value, onClose, onSave }: { o
           <RuleRow key={`r${i}`} properties={properties} rule={f} onChange={(next) => setDraft({ ...draft, filters: draft.filters.map((x, j) => (j === i ? next : x)) })} onRemove={() => setDraft({ ...draft, filters: draft.filters.filter((_, j) => j !== i) })} />
         ))}
         {draft.groups.map((g, gi) => (
-          <Card key={`g${gi}`} padding="sm">
-            <Stack gap="sm">
-              <Stack direction="horizontal" gap="xs" align="end">
-                <Select label={t.filterGroupMatch} value={g.match} options={matchOptions} onChange={(match) => setGroup(gi, { ...g, match: match as FilterMatch })} />
-                <Button variant="ghost" icon="trash" label={t.removeFilterGroup} onPress={() => setDraft({ ...draft, groups: draft.groups.filter((_, j) => j !== gi) })} />
-              </Stack>
-              {g.filters.map((f, i) => (
-                <RuleRow key={`g${gi}r${i}`} properties={properties} rule={f} onChange={(next) => setGroup(gi, { ...g, filters: g.filters.map((x, j) => (j === i ? next : x)) })} onRemove={() => setGroup(gi, { ...g, filters: g.filters.filter((_, j) => j !== i) })} />
-              ))}
-              <Button variant="ghost" icon="add" onPress={() => {
-                const rule = blank()
-                if (rule) setGroup(gi, { ...g, filters: [...g.filters, rule] })
-              }}>
-                {t.addFilterRule}
-              </Button>
-            </Stack>
-          </Card>
+          <GroupEditor key={`g${gi}`} group={g} depth={1} properties={properties} blank={blank} onChange={(next) => setGroup(gi, next)} onRemove={() => setDraft({ ...draft, groups: draft.groups.filter((_, j) => j !== gi) })} />
         ))}
         {!draft.filters.length && !draft.groups.length ? <Text tone="muted">{t.noFilterRules}</Text> : null}
         <Stack direction="horizontal" gap="xs">
@@ -348,7 +382,7 @@ export function AdvancedFilter({ open, properties, value, onClose, onSave }: { o
           }}>
             {t.addFilterRule}
           </Button>
-          {draft.groups.length < 5 ? (
+          {draft.groups.length < GROUPS_MAX ? (
             <Button variant="ghost" icon="add" onPress={() => {
               const rule = blank()
               if (rule) setDraft({ ...draft, groups: [...draft.groups, { match: 'and', filters: [rule] }] })
@@ -396,5 +430,6 @@ export function SortsDialog({ open, properties, sorts, onClose, onChange }: { op
   )
 }
 
-export const rulesCount = (r: Rules) => r.filters.length + r.groups.reduce((n, g) => n + g.filters.length, 0)
+const nestedCount = (groups: FilterGroup[] | undefined): number => (groups ?? []).reduce((n, g) => n + g.filters.length + nestedCount(g.groups), 0)
+export const rulesCount = (r: Rules) => r.filters.length + nestedCount(r.groups)
 export const sortsLabel = (t: Strings, n: number) => (n ? fill(t.sortsCount, { n }) : t.sort)

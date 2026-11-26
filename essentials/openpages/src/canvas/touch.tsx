@@ -3,7 +3,9 @@ import type { PartialBlock } from '@blocknote/core'
 import { useEffect, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { openInlineEquation } from './equations'
 import type { PageEditor } from './schema'
+import { duplicateBlocks } from './keys'
 import type { Words } from './words'
+import { useEditorWords } from './words-editor'
 
 const COARSE = '(pointer: coarse)'
 const DRAG_SLOP = 8
@@ -184,6 +186,7 @@ export function TouchToolbar({
   frame: RefObject<HTMLDivElement | null>
 }) {
   const dict = editor.dictionary
+  const more = useEditorWords()
   const [focused, setFocused] = useState(() => editor.isFocused())
   const [kinds, setKinds] = useState(false)
   const [, refresh] = useReducer((n: number) => n + 1, 0)
@@ -296,6 +299,15 @@ export function TouchToolbar({
             </Key>
           </>
         ) : null}
+        <Key label={more.addImage} onPress={() => editor.insertBlocks([{ type: 'image' } as PartialBlock], block, 'after')}>
+          🖼
+        </Key>
+        <Key label={more.duplicateBlock} onPress={() => void duplicateBlocks(editor, [block as never])}>
+          ⧉
+        </Key>
+        <Key label={more.deleteBlock} onPress={() => editor.removeBlocks([block.id])}>
+          🗑
+        </Key>
         <Key label={words.comment} onPress={onComment}>
           💬
         </Key>

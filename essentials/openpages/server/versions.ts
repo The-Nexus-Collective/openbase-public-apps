@@ -1,13 +1,15 @@
 import type { DiffPart } from '../openbase.app'
 import { aroundChanges, changesIn, diffText } from '../shared/diff'
 import type { Block } from '../shared/blocks/types'
+import { toMarkdown } from '../shared/blocks/markdown'
 import { markdownOf, readEnvelope } from './content'
+import { stripComments } from './wiki'
 import { editorOf, forbidden, isConflict, notFound, refused, requireChange, type Ctx, type PageState } from './engine'
 
 const VERSIONS_MAX = 500
 
 export type PageVersion = { id: string; at: string; by: string | null; current: boolean; name: string | null }
-export type VersionDiff = { file: string; before: string | null; changed: string[]; removed: number; changes: number; diff: DiffPart[] }
+export type VersionDiff = { file: string; before: string | null; changed: string[]; removed: number; changes: number; diff: DiffPart[]; markdown: string; changedMarkdown: string }
 
 async function versionsOf(ctx: Ctx, page: PageState) {
   if (!page.content) return []
@@ -34,6 +36,15 @@ export function changedBlocks(before: Block[], after: Block[]): { changed: strin
   return { changed: [...now].filter(([id, shape]) => was.get(id) !== shape).map(([id]) => id), removed: [...was.keys()].filter((id) => !now.has(id)).length }
 }
 
+export function blocksAmong(blocks: Block[], ids: ReadonlySet<string>): Block[] {
+  const out: Block[] = []
+  for (const b of blocks) {
+    if (ids.has(b.id)) out.push(b)
+    else out.push(...blocksAmong(b.children, ids))
+  }
+  return out
+}
+
 export async function versionDiff(ctx: Ctx, page: PageState, file: string, before: string | null): Promise<VersionDiff> {
   const files = await versionsOf(ctx, page)
   const at = files.findIndex((v) => v.id === file)
@@ -44,7 +55,8 @@ export async function versionDiff(ctx: Ctx, page: PageState, file: string, befor
   if (!now) throw refused('version_unreadable', 'This version cannot be read')
   const blocks = changedBlocks(was?.blocks ?? [], now.blocks)
   const parts = diffText(was ? markdownOf(was) : '', markdownOf(now))
-  return { file, before: prior?.id ?? null, ...blocks, changes: changesIn(parts), diff: aroundChanges(parts, 80, 8_000) }
+  const changedMarkdown = stripComments(toMarkdown(blocksAmong(now.blocks, new Set(blocks.changed)), now.provenance))
+  return { file, before: prior?.id ?? null, ...blocks, changes: changesIn(parts), diff: aroundChanges(parts, 80, 8_000), markdown: stripComments(markdownOf(now)), changedMarkdown }
 }
 
 export async function nameVersion(ctx: Ctx, page: PageState, input: { file: string; name: string }): Promise<{ file: string; name: string | null }> {

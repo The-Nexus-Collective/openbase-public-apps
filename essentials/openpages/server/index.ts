@@ -40,14 +40,18 @@ import { addEmoji, emojiOf, removeEmoji, setEmojiSettings } from './emoji'
 import { autoFollow, changedBy, following, isPerson, NOTIFY_LEVELS, notifyLevel, setFollow, tellCommentFollowers, tellFollowers, tellMentioned, tellSuggested, updatesOf } from './follow'
 import { duplicatePage, favoritesOf, isFavorite, pageFromTemplate, recentOf, setFavorite, setLook, setOptions, visit } from './look'
 import { fillBlocks, fillPlain, fillTitle, rowTemplatesOf, setTemplate, templateById, templatesOf, variablesFor } from './templates'
-import { syncedOf } from './synced'
+import { syncedCopies, syncedOf, unsyncAll } from './synced'
+import { tableToDatabase } from './table'
+import { deleteSkill, saveSkill, skillsOf } from './skills'
 import { remind, remindersOf, setReminder, syncReminders } from './reminders'
 import { exportTree } from './exporting'
 import { pdfFiles, pdfRendered, pdfState, startPdf } from './pdf'
 import { budgetOf, createStep, discard, failureOf, fillStep, holdLease, planOf, prepare, requireImportable, type ImportRecord } from './notion'
 import { setPropertyAccess } from './property-access'
-import { relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, attachCellLink, continueClearing, continueConversion, continueCopying, continueDropping, duplicateProperty, type Conversion, type Copying, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, setPageLayout, type Clearing } from './database'
-import { searchPages } from './search'
+import { remindCell, setPropertySettings } from './property-settings'
+import { moveRows } from './move-rows'
+import { describeDatabase, relationChoices, setDependencies, setSubItems, shiftDependents, addProperty, addRow, attachCellFile, attachCellLink, continueClearing, continueConversion, continueCopying, continueDropping, duplicateProperty, type Conversion, type Copying, type Dropping, schemaOf, setDefaultTemplate, changeProperty, createDatabase, createView, deleteProperty, deleteView, previewsOf, queryView, removeCellFile, unverifyRow, verifyRow, expireVerification, rowOf, setCell, setCells, updateView, duplicateView, resetMyView, saveViewForEveryone, setMyView, setPageLayout, type Clearing } from './database'
+import { searchPages, SEARCH_SORTS } from './search'
 import { pressButton } from './buttons'
 import { cloudLink, readCloudFile } from './cloud'
 import { createWithSetup, importCsv, mergeCsv, proposeDatabase } from './setup'
@@ -58,13 +62,17 @@ import { stripComments } from './wiki'
 import { laidOutMarkdown, readEnvelope } from './content'
 import { moveBlocks } from './move'
 import { dropPublished, extendPublished, guardPublished, rewritePublished, waitingPublish, webPlaces, republishSoon, sealPublished, publicationOf, publishedListing, publishedView, publishPage, publishSettings, refreshPublished, setPublishSettings, unpublishPage } from './publish'
-import { AI_MODES, writeWithAi } from './ai'
+import { AI_MODES, AI_TONES, writeWithAi } from './ai'
 import { checkSiteDomain, setSite, setSiteDomain, siteOf } from './site'
 import { fillAuto, fillLater, fillWithAi } from './autofill'
 import { pages } from './pages'
 import { enter, importFile, movePage, newPage, requireShare, restoreInto, INVITE_LEVELS, inviteToPage, setInherit, sharePage, sharing, tree, writableParent } from './tree'
 import { createSpace, setSpaceAccess, syncCard } from './spaces'
 import { spaceActions } from './space-actions'
+import { accessActions } from './access'
+import { publishOptionActions } from './publish-options'
+import { starterActions } from './starters'
+import { requireSpaceAllows } from './space-rules'
 import { describeSpace, noteRevoked, noteShareLink, publicOverview, spacesOf } from './library'
 import { deleteForever, deletedPages, emptyTrash, erasing, setTrashDays } from './trash'
 
@@ -121,7 +129,7 @@ const search = defineAction(
   app,
   {
     description:
-      'Finds pages by what they say, as far as the person may read them, best first; deleted pages are left out. `within` keeps the search to one page and the pages inside it. `titleOnly` matches the words in titles only, last changed first; `by` keeps pages a person made; `since` keeps pages changed at or after that time. Each hit names the page with its title and icon, the passage that matched, the titles of the pages it sits in, outermost first, who made it and when it last changed.',
+      'Finds pages by what they say, as far as the person may read them, best first; deleted pages and pages hidden in search from the person are left out. Words in double quotes must appear exactly so. `within` keeps the search to one page or space and the pages inside it. `titleOnly` matches the words in titles only, last changed first; `by` keeps pages a person made; `since` and `until` keep pages last changed in that time. `sort` is best (best match), edited (last changed first) or created (newest first). Each hit names the page with its title and icon, the passage that matched, the titles of the pages it sits in, outermost first, who made it, when it was made and when it last changed.',
     effect: 'read',
     input: {
       query: f.string({ required: true, maxLength: 500 }),
@@ -130,12 +138,14 @@ const search = defineAction(
       titleOnly: f.boolean(),
       by: f.person(),
       since: f.datetime(),
+      until: f.datetime(),
+      sort: f.enum(SEARCH_SORTS),
     },
   },
   async (input, ctx) => {
     const query = str(input.query, 500)
     if (!query) throw invalid('Say what to look for', ['query'])
-    return searchPages(ctx, { query, limit: input.limit ?? null, within: input.within ?? null, titleOnly: input.titleOnly ?? null, by: input.by ?? null, since: input.since ?? null })
+    return searchPages(ctx, { query, limit: input.limit ?? null, within: input.within ?? null, titleOnly: input.titleOnly ?? null, by: input.by ?? null, since: input.since ?? null, until: input.until ?? null, sort: input.sort ?? null })
   },
 )
 
@@ -546,6 +556,7 @@ const createShareLinkAction = defineAction(
     const page = await requirePage(ctx, input.page)
     if (page.status !== 'active') throw new OpenBaseError(409, 'conflict', 'A deleted page is not shared', ['page_archived'])
     await requireShare(ctx, page)
+    await requireSpaceAllows(ctx, page.id, 'links')
     const made = await ctx.links.create({ collection: 'pages', id: page.id, ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}) })
     await noteShareLink(ctx, page.id, made.link)
     return made
@@ -798,12 +809,12 @@ const sharePageAction = defineAction(
   app,
   {
     description:
-      'Shares a page and everything inside it, as Notion does: sets the people and teams that may view it (`viewers`), view and comment (`commenters`), edit but not share (`contributors`), and edit and share it, full access (`editors`). Each list given replaces the earlier one; a list left out stays. Sharing adds to who may already read the place the page sits in, unless the page stops taking access from there (`setInherit`); then `everyone` also sets what everyone in the workspace may do with it: `none`, `view`, `comment`, `edit` or `full`. Only someone with full access shares.',
+      'Shares a page and everything inside it, as Notion does: sets the people and teams that may view it (`viewers`), view and comment (`commenters`), edit but not share (`contributors`), and edit and share it, full access (`editors`); on a database `rowEditors` edit content: its rows, not its properties, views or automations. Each list given replaces the earlier one; a list left out stays. Sharing adds to who may already read the place the page sits in, unless the page stops taking access from there (`setInherit`); then `everyone` also sets what everyone in the workspace may do with it: `none`, `view`, `comment`, `edit` or `full`. Only someone with full access shares.',
     effect: 'write',
-    input: { id: f.ref('pages', { required: true }), viewers: f.people(), viewerTeams: f.teams(), commenters: f.people(), commenterTeams: f.teams(), contributors: f.people(), contributorTeams: f.teams(), editors: f.people(), editorTeams: f.teams(), everyone: f.enum(SPACE_ACCESS) },
+    input: { id: f.ref('pages', { required: true }), viewers: f.people(), viewerTeams: f.teams(), commenters: f.people(), commenterTeams: f.teams(), contributors: f.people(), contributorTeams: f.teams(), editors: f.people(), editorTeams: f.teams(), rowEditors: f.people(), rowEditorTeams: f.teams(), everyone: f.enum(SPACE_ACCESS) },
   },
   async (input, ctx) =>
-    sharePage(ctx, await requirePage(ctx, input.id), { viewers: input.viewers, viewerTeams: input.viewerTeams, commenters: input.commenters, commenterTeams: input.commenterTeams, contributors: input.contributors, contributorTeams: input.contributorTeams, editors: input.editors, editorTeams: input.editorTeams }, input.everyone ?? undefined),
+    sharePage(ctx, await requirePage(ctx, input.id), { viewers: input.viewers, viewerTeams: input.viewerTeams, commenters: input.commenters, commenterTeams: input.commenterTeams, contributors: input.contributors, contributorTeams: input.contributorTeams, editors: input.editors, editorTeams: input.editorTeams, rowEditors: input.rowEditors, rowEditorTeams: input.rowEditorTeams }, input.everyone ?? undefined),
 )
 
 const inviteToPageAction = defineAction(
@@ -1121,6 +1132,41 @@ const changePropertyAction = defineAction(
   async (input, ctx) => changeProperty(ctx, { database: input.database, property: input.property, name: str(input.name, 100), options: input.options, format: input.format, formula: input.formula ?? null, rollup: input.rollup ?? null, type: input.type ?? null, prefix: input.prefix, button: input.button ?? null, ai: input.ai ?? null, clearAi: input.clearAi === true }),
 )
 
+const moveRowsAction = defineAction(
+  app,
+  {
+    description: 'Moves up to 50 rows out of their database, as Notion\'s Move to: into another database, keeping the values of properties with the same name and type there (options by their label), or into a page or space, where each becomes a page of its own. What each row says stays. The person needs to be allowed to change the rows, their database and the new place.',
+    effect: 'write',
+    input: { rows: f.json({ required: true, description: 'The row ids to move.' }), to: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => moveRows(ctx, { rows: input.rows, to: input.to }),
+)
+
+const describeDatabaseAction = defineAction(
+  app,
+  {
+    description: 'Sets the description of a database, shown under its title in every view; empty takes it away. Only someone who may change the database does.',
+    effect: 'write',
+    input: { database: f.ref('pages', { required: true }), description: f.string({ maxLength: 2_000 }) },
+  },
+  async (input, ctx) => describeDatabase(ctx, { database: input.database, description: input.description ?? '' }),
+)
+
+const setPropertySettingsAction = defineAction(
+  app,
+  {
+    description:
+      'Changes how a property of a database shows and behaves; `settings` names only the settings to change, null takes one away. Number, formula and rollup: decimals (0 to 8), commas (thousands separators), currency (EUR, USD, GBP, CHF, JPY, PLN, NOK and more), show (number, bar or ring), divideBy (the 100 % of a bar or ring), color. Select and multi: optionSort (manual, alphabetical, reverse), which keeps the options in that order. Status: checkbox (shown as a checkbox: done or not), defaultOption (the option of every new row). Date: includeTime (values take a time, YYYY-MM-DDTHH:MM), dateFormat (full, short, mdy, dmy, ymd, relative), hour12, timeZone, remind (on, before, before2, before7: a reminder to the people of the row, or to who set the date) and remindAt (HH:MM for dates without time). Person: limitOne, notify (tells people when they are added). Only someone who may change the database does.',
+    effect: 'write',
+    input: {
+      database: f.ref('pages', { required: true }),
+      property: f.string({ required: true, maxLength: 20 }),
+      settings: f.json({ required: true, description: 'The settings to change, e.g. { "decimals": 2, "currency": "EUR" }; null takes a setting away.' }),
+    },
+  },
+  async (input, ctx) => setPropertySettings(ctx, { database: input.database, property: input.property, settings: input.settings }),
+)
+
 const deletePropertyAction = defineAction(
   app,
   {
@@ -1280,6 +1326,66 @@ const syncedBlocksAction = defineAction(
   },
 )
 
+const syncedCopiesAction = defineAction(
+  app,
+  {
+    description: 'Which blocks of a page other pages show as synced blocks, each with how many pages show it, for the ORIGINAL label. Only pages the person may read count.',
+    effect: 'read',
+    input: { page: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => ({ copies: await syncedCopies(ctx, await requirePage(ctx, input.page)) }),
+)
+
+const unsyncAllAction = defineAction(
+  app,
+  {
+    description: 'Unsync all: every page that shows `block` of `page` as a synced block gets its own copy of the block in its place, with the pictures and files it holds, and stops following the original. Only someone who may change the page does; pages the person may not change, or that are locked, are left as they are and counted in `skipped`.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), block: f.string({ required: true, maxLength: 64 }) },
+  },
+  async (input, ctx) => unsyncAll(ctx, await requirePage(ctx, input.page), input.block),
+)
+
+const tableToDatabaseAction = defineAction(
+  app,
+  {
+    description: 'Turns a simple table into a database inside `parent`, as Notion\'s Turn into database: `columns` names its columns (the first becomes the title of each row, the others text properties; up to 20, each named once) and `rows` holds the text of each row in that order (up to 100). The person needs to be allowed to change the place.',
+    effect: 'write',
+    input: { parent: f.ref('pages', { required: true }), title: f.string({ required: true, maxLength: 300 }), columns: f.json<string[]>(), rows: f.json<string[][]>() },
+  },
+  async (input, ctx) => tableToDatabase(ctx, input),
+)
+
+const aiSkillsAction = defineAction(
+  app,
+  {
+    description: "The person's saved AI skills, Notion's Skills: a name and the prompt the model gets with the text of a block. Only the person sees them.",
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => ({ skills: await skillsOf(ctx) }),
+)
+
+const saveAiSkillAction = defineAction(
+  app,
+  {
+    description: 'Saves an AI skill of the person: a new one, or the one `id` names with a new `name` and `prompt`. Up to 50 skills each.',
+    effect: 'write',
+    input: { id: f.ref('aiSkills'), name: f.string({ required: true, maxLength: 80 }), prompt: f.text({ required: true, maxLength: 1_000 }) },
+  },
+  async (input, ctx) => saveSkill(ctx, input),
+)
+
+const deleteAiSkillAction = defineAction(
+  app,
+  {
+    description: 'Deletes one AI skill of the person.',
+    effect: 'write',
+    input: { id: f.ref('aiSkills', { required: true }) },
+  },
+  async (input, ctx) => deleteSkill(ctx, input.id),
+)
+
 const exportPagesAction = defineAction(
   app,
   {
@@ -1416,9 +1522,9 @@ const setCellAction = defineAction(
   app,
   {
     description:
-      'Sets one property of a row: text, a number, a date (YYYY-MM-DD, `end` for a range), an option id for select, option ids for multi, true or false for checkbox, an http(s) address for url, an address for place (text, or `{ address, lat, lng }` with coordinates typed by hand, kept as `Address (lat, lng)`), member ids for person, row ids of the linked database for relation; null clears it. Only someone who may change the row does, and not while the row or its database is locked.',
+      'Sets one property of a row: text, a number, a date (YYYY-MM-DD, with YYYY-MM-DDTHH:MM when the property includes the time; `end` for a range), an option id for select, option ids for multi, true or false for checkbox, an http(s) address for url, an address for place (text, or `{ address, lat, lng }` with coordinates typed by hand, kept as `Address (lat, lng)`), member ids for person, row ids of the linked database for relation; null clears it. Only someone who may change the row does, and not while the row or its database is locked.',
     effect: 'write',
-    input: { row: f.ref('pages', { required: true }), property: f.string({ required: true, maxLength: 20 }), value: f.json(), end: f.string({ maxLength: 10 }) },
+    input: { row: f.ref('pages', { required: true }), property: f.string({ required: true, maxLength: 20 }), value: f.json(), end: f.string({ maxLength: 16 }) },
   },
   async (input, ctx) => {
     const watched = await watchRow(ctx, input.row)
@@ -1789,9 +1895,9 @@ const saveAutomationAction = defineAction(
       id: f.ref('automations'),
       database: f.ref('pages'),
       name: f.string({ required: true, maxLength: 100 }),
-      trigger: f.json({ required: true, description: 'When it runs: { kind: "added" }, { kind: "edited", property?, value? }, { kind: "daily", at: "09:00" } or { kind: "weekly", at: "09:00", weekday: 1 }.' }),
+      trigger: f.json({ required: true, description: 'When it runs: { kind: "added" }, { kind: "edited", property?, value? }, { kind: "daily", at: "09:00" }, "weekly" (weekday 0-6), "monthly" (day 1-31) or "yearly" (month, day); a timed one takes every (N), from and until (YYYY-MM-DD).' }),
       conditions: f.json({ description: 'Filters as a view takes them: [{ property, op, value }].' }),
-      steps: f.json({ required: true, description: 'What it does, e.g. [{ kind: "edit", values: [{ property: "p1", mode: "now" }] }, { kind: "notify", people: ["<member id>"], message: "Done" }].' }),
+      steps: f.json({ required: true, description: 'What it does, e.g. [{ kind: "edit", values: [{ property: "p1", mode: "now" }] }, { kind: "notify", people: ["<member id>"], message: "Done" }]; addRow takes template, a template row of its database.' }),
       zone: f.string({ maxLength: 64, description: 'The time zone of its time of day and of today, e.g. Europe/Oslo.' }),
       on: f.boolean(),
     },
@@ -1920,7 +2026,7 @@ const setFormAction = defineAction(
   app,
   {
     description:
-      'Changes the form of a form view: its `title` and `description`, `questions` in order as [{ property, required, description }] (property "title" asks for the row\'s title; text, number, date, select, multi-select, status, checkbox, URL, email and phone properties can be asked), `audience` who may answer (`database`: people who may read the database, `workspace`: every member, `anyone`: also people outside the workspace with the link) and `open` whether it takes answers. Only someone who may change the database does.',
+      'Changes the form of a form view: its `title` and `description`, `questions` in order as [{ property, required, description, display?: list or dropdown, long?: a long text answer, max?: options a multi-select takes, when?: { property, value } shows it only after an earlier option or checkbox answer }] (property "title" asks for the row\'s title; text, number, date, select, multi-select, status, checkbox, URL, email, phone, person and relation properties; people outside see no person or relation questions), `audience` who may answer (`database`: people who may read the database, `workspace`: every member, `anyone`: also people outside the workspace with the link) and `open` whether it takes answers. Only someone who may change the database does.',
     effect: 'write',
     input: {
       form: f.ref('forms', { required: true }),
@@ -2123,7 +2229,7 @@ const mergeCsvAction = defineAction(
 const writeWithAiAction = defineAction(
   app,
   {
-    description: 'Writes text for a page with a model and returns it without changing the page: `continue` goes on from the page or the selection, `summarize` sums up, `improve` rewrites, `proofread` fixes spelling and grammar only, `explain` explains in plain words, `reformat` gives the text headings, lists or a table, `edit` changes it as `instruction` says, `translate` translates into `language`, `ask` answers `question` from the page. Only the page the person may read and the selection they send go to the model; the editor inserts the answer once the person accepts it.',
+    description: 'Writes text for a page with a model and returns it without changing the page: `continue` goes on from the page or the selection, `summarize` sums up, `improve` rewrites, `proofread` fixes spelling and grammar only, `explain` explains in plain words, `reformat` gives the text headings, lists or a table, `edit` changes it as `instruction` says, `shorter`, `longer` and `simplify` rewrite it so, `tone` in the `tone` named, `actionItems`, `takeaways` and `themes` list those, `table` makes a table of it, `translate` translates into `language`, `ask` answers `question` from the page. Only the page the person may read and the selection they send go to the model; the editor inserts the answer once the person accepts it.',
     effect: 'write',
     input: {
       page: f.ref('pages', { required: true }),
@@ -2132,6 +2238,7 @@ const writeWithAiAction = defineAction(
       language: f.string({ maxLength: 40 }),
       question: f.string({ maxLength: 1_000 }),
       instruction: f.string({ maxLength: 1_000 }),
+      tone: f.enum(AI_TONES),
     },
   },
   async (input, ctx) => writeWithAi(ctx, await requirePage(ctx, input.page), input),
@@ -2407,11 +2514,13 @@ const pageDeleted = defineTrigger(
 
 const remindTrigger = defineTrigger(
   app,
-  { on: { timer: true }, as: 'actor', description: 'Tells the person who set a reminder on a date mentioned on a page that it is due, while they may still read the page' },
+  { on: { timer: true }, as: 'actor', description: 'Tells the person who set a reminder on a date mentioned on a page that it is due, while they may still read the page; and tells the people of a row, or who set its date, that a date property with a reminder is due' },
   async (event, ctx) => {
     if (event.kind !== 'timer') return
-    const data = (event.data ?? {}) as { reminder?: unknown; timer?: unknown }
+    const data = (event.data ?? {}) as { reminder?: unknown; timer?: unknown; cell?: { row?: unknown; property?: unknown; start?: unknown; time?: unknown } }
     if (typeof data.reminder === 'string' && typeof data.timer === 'string') await remind(ctx, data.reminder, data.timer)
+    const cell = data.cell
+    if (cell && typeof cell.row === 'string' && typeof cell.property === 'string' && typeof cell.start === 'string') await remindCell(ctx, { row: cell.row, property: cell.property, start: cell.start, time: typeof cell.time === 'string' ? cell.time : '' })
   },
 )
 
@@ -2557,6 +2666,9 @@ export default createWorker(app, {
     createSpace: createSpaceAction,
     setSpaceAccess: setSpaceAccessAction,
     ...spaceActions,
+    ...accessActions,
+    ...publishOptionActions,
+    ...starterActions,
     spaces: spacesAction,
     describeSpace: describeSpaceAction,
     publicPages: publicPagesAction,
@@ -2583,6 +2695,9 @@ export default createWorker(app, {
     databaseProperties: databasePropertiesAction,
     addRow: addRowAction,
     setCell: setCellAction,
+    setPropertySettings: setPropertySettingsAction,
+    describeDatabase: describeDatabaseAction,
+    moveRows: moveRowsAction,
     attachCellFile: attachCellFileAction,
     attachCellLink: attachCellLinkAction,
     remoteFile: remoteFileAction,
@@ -2608,6 +2723,12 @@ export default createWorker(app, {
     rowTemplates: rowTemplatesAction,
     setDefaultTemplate: setDefaultTemplateAction,
     syncedBlocks: syncedBlocksAction,
+    syncedCopies: syncedCopiesAction,
+    unsyncAll: unsyncAllAction,
+    tableToDatabase: tableToDatabaseAction,
+    aiSkills: aiSkillsAction,
+    saveAiSkill: saveAiSkillAction,
+    deleteAiSkill: deleteAiSkillAction,
     exportPages: exportPagesAction,
     exportPdf: exportPdfAction,
     pdfExport: pdfExportAction,

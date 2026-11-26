@@ -1,0 +1,324 @@
+import { ARCHIVE_LIMITS, BadArchive, entriesOf, inflate, textOf, type Budget, type Limits } from './archive'
+
+const LIST_DEPTH = 8
+const QUOTE_DEPTH = 5
+const NOTES_MAX = ARCHIVE_LIMITS.pages
+const SHEETS_MAX = 20
+const CELL_CHARS = 2_000
+const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
+const BLOCKS = new Set(['p', 'div', 'section', 'article', 'header', 'footer', 'main', 'aside', 'nav', 'figure', 'figcaption', 'dl', 'dt', 'dd', 'address', 'en-note', 'center'])
+const SKIPPED = new Set(['script', 'style', 'head', 'noscript', 'template', 'iframe', 'object', 'svg', 'math', 'select', 'textarea', 'button'])
+const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', copy: '©', reg: '®', trade: '™', euro: '€', middot: '·', bull: '•' }
+
+export const PAGE_FILE = /\.(md|txt|html?|docx)$/i
+export const TABLE_FILE = /\.(csv|tsv|xlsx)$/i
+export const NOTES_FILE = /\.enex$/i
+
+export function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,8});/gi, (all, code: string) => {
+    if (code[0] === '#') {
+      const n = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10)
+      return Number.isFinite(n) && n > 0 && n <= 0x10ffff && (n < 0xd800 || n > 0xdfff) ? String.fromCodePoint(n) : ''
+    }
+    return NAMED[code.toLowerCase()] ?? all
+  })
+}
+
+type Tag = { name: string; close: boolean; self: boolean; attrs: string }
+
+function tagOf(raw: string): Tag | null {
+  const m = /^<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9:-]{0,40})([\s\S]*?)(\/?)\s*>$/.exec(raw)
+  return m ? { close: m[1] === '/', name: m[2]!.toLowerCase(), attrs: m[3] ?? '', self: m[4] === '/' } : null
+}
+
+export function attrOf(attrs: string, name: string): string | null {
+  const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(attrs)
+  return m ? decodeEntities(m[1] ?? m[2] ?? m[3] ?? '') : null
+}
+
+const safeHref = (href: string) => (/^(javascript|data|vbscript):/i.test(href.trim()) ? '' : href.trim().replace(/[()\s]/g, (c) => encodeURIComponent(c)))
+const escapeCell = (text: string) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ')
+
+export function htmlToMarkdown(html: string): { title: string | null; markdown: string } {
+  const out: string[] = []
+  let line = ''
+  let prefix = ''
+  const lists: { ordered: boolean; n: number }[] = []
+  let quotes = 0
+  let title: string | null = null
+  let heading: string | null = null
+  const links: { at: number; href: string }[] = []
+  let table: string[][] | null = null
+  let tableRows = 0
+  let cell: string | null = null
+  let titleText: string | null = null
+  const lower = html.replace(/[A-Z]+/g, (c) => c.toLowerCase())
+  const closeOf = (name: string, from: number) => {
+    const end = lower.indexOf(`</${name}`, from)
+    return { end, after: end < 0 ? html.length : html.indexOf('>', end) + 1 || html.length }
+  }
+  const flush = () => {
+    const text = line.replace(/[ \t]+/g, ' ').trim()
+    if (text) out.push(`${'> '.repeat(quotes)}${prefix}${text}`)
+    else if (out.length && out.at(-1) !== '' && !lists.length) out.push('')
+    line = ''
+    prefix = ''
+  }
+  const write = (text: string) => {
+    if (titleText !== null) titleText += text
+    else if (cell !== null) cell += text
+    else line += text
+  }
+  let i = 0
+  while (i < html.length) {
+    const lt = html.indexOf('<', i)
+    const text = html.slice(i, lt < 0 ? html.length : lt)
+    if (text) write(decodeEntities(text.replace(/\s+/g, ' ')))
+    if (lt < 0) break
+    if (html.startsWith('<!--', lt)) {
+      const end = html.indexOf('-->', lt + 4)
+      i = end < 0 ? html.length : end + 3
+      continue
+    }
+    if (html.startsWith('<![CDATA[', lt)) {
+      const end = html.indexOf(']]>', lt + 9)
+      write(html.slice(lt + 9, end < 0 ? html.length : end).replace(/\s+/g, ' '))
+      i = end < 0 ? html.length : end + 3
+      continue
+    }
+    const gt = html.indexOf('>', lt)
+    if (gt < 0) break
+    const tag = tagOf(html.slice(lt, gt + 1))
+    i = gt + 1
+    if (!tag) continue
+    const { name, close } = tag
+    if (!close && SKIPPED.has(name) && !tag.self) {
+      const { end, after } = closeOf(name, i)
+      if (name === 'head') {
+        const t = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html.slice(i, end < 0 ? i : end))
+        if (t) title = decodeEntities(t[1]!.replace(/\s+/g, ' ')).trim() || null
+      }
+      i = after
+      continue
+    }
+    if (name === 'title') {
+      if (!close) titleText = ''
+      else if (titleText !== null) {
+        title = titleText.trim() || title
+        titleText = null
+      }
+      continue
+    }
+    if (name === 'pre' && !close) {
+      flush()
+      const { end, after } = closeOf('pre', i)
+      const code = decodeEntities(html.slice(i, end < 0 ? html.length : end).replace(/<[^>]*>/g, ''))
+      out.push('```', ...code.replace(/\n+$/, '').split('\n'), '```', '')
+      i = after
+      continue
+    }
+    if (HEADINGS.has(name)) {
+      flush()
+      if (!close) prefix = `${'#'.repeat(Number(name[1]))} `
+      else if (!heading && name === 'h1') heading = out.at(-1)?.replace(/^#\s+/, '') ?? null
+      continue
+    }
+    if (name === 'br') {
+      if (cell !== null) cell += ' '
+      else flush()
+      continue
+    }
+    if (name === 'hr') {
+      flush()
+      out.push('---', '')
+      continue
+    }
+    if (name === 'ul' || name === 'ol') {
+      flush()
+      if (close) lists.pop()
+      else if (lists.length < LIST_DEPTH) lists.push({ ordered: name === 'ol', n: 0 })
+      continue
+    }
+    if (name === 'li') {
+      flush()
+      if (!close) {
+        const list = lists.at(-1) ?? { ordered: false, n: 0 }
+        list.n++
+        prefix = `${'  '.repeat(Math.max(0, lists.length - 1))}${list.ordered ? `${list.n}. ` : '- '}`
+      }
+      continue
+    }
+    if (name === 'blockquote') {
+      flush()
+      quotes = close ? Math.max(0, quotes - 1) : Math.min(QUOTE_DEPTH, quotes + 1)
+      continue
+    }
+    if (name === 'table') {
+      flush()
+      if (!close) {
+        table = []
+        tableRows = 0
+      } else if (table) {
+        const width = Math.max(1, ...table.map((r) => r.length))
+        table.forEach((r, n) => {
+          out.push(`| ${[...r, ...Array(width - r.length).fill('')].map(escapeCell).join(' | ')} |`)
+          if (n === 0) out.push(`|${Array(width).fill(' --- ').join('|')}|`)
+        })
+        out.push('')
+        table = null
+      }
+      continue
+    }
+    if (name === 'tr' && table) {
+      if (!close && tableRows < ARCHIVE_LIMITS.pages) {
+        table.push([])
+        tableRows++
+      }
+      continue
+    }
+    if ((name === 'td' || name === 'th') && table) {
+      if (!close) cell = ''
+      else if (cell !== null) {
+        const row = table.at(-1)
+        if (row && row.length < ARCHIVE_LIMITS.columns) row.push(cell.replace(/\s+/g, ' ').trim().slice(0, CELL_CHARS))
+        cell = null
+      }
+      continue
+    }
+    if (BLOCKS.has(name)) {
+      flush()
+      continue
+    }
+    if (name === 'a') {
+      if (!close) links.push({ at: line.length, href: safeHref(attrOf(tag.attrs, 'href') ?? '') })
+      else {
+        const link = links.pop()
+        if (link && link.href && cell === null && link.at <= line.length) {
+          const inner = line.slice(link.at).trim()
+          line = `${line.slice(0, link.at)}[${inner || link.href}](${link.href})`
+        }
+      }
+      continue
+    }
+    if (name === 'img') {
+      const src = safeHref(attrOf(tag.attrs, 'src') ?? '')
+      if (src) write(`![${(attrOf(tag.attrs, 'alt') ?? '').replace(/[[\]]/g, '')}](${src})`)
+      continue
+    }
+    if (name === 'en-todo') {
+      write(attrOf(tag.attrs, 'checked') === 'true' ? '[x] ' : '[ ] ')
+      if (!prefix) prefix = '- '
+      continue
+    }
+    if (name === 'strong' || name === 'b') write('**')
+    else if (name === 'em' || name === 'i') write('*')
+    else if (name === 'code') write('`')
+    else if (name === 's' || name === 'del' || name === 'strike') write('~~')
+  }
+  flush()
+  const markdown = out.join('\n').replace(/\*\*\s*\*\*/g, '').replace(/\n{3,}/g, '\n\n').trim()
+  return { title: title ?? heading, markdown }
+}
+
+export const confluenceTitle = (title: string) => {
+  const at = title.indexOf(' : ')
+  return at > 0 && at < 200 ? title.slice(at + 3).trim() || title : title
+}
+
+export type Note = { title: string; html: string }
+
+export function enexNotes(xml: string, max = NOTES_MAX): Note[] {
+  const notes: Note[] = []
+  let at = 0
+  while (notes.length < max) {
+    const open = xml.indexOf('<note>', at)
+    if (open < 0) break
+    const close = xml.indexOf('</note>', open)
+    if (close < 0) break
+    const note = xml.slice(open, close)
+    at = close + 7
+    const title = /<title>([\s\S]*?)<\/title>/.exec(note)?.[1] ?? ''
+    const content = /<content>\s*(?:<!\[CDATA\[([\s\S]*?)\]\]>|([\s\S]*?))\s*<\/content>/.exec(note)
+    notes.push({ title: decodeEntities(title).trim(), html: content ? (content[1] ?? decodeEntities(content[2] ?? '')) : '' })
+  }
+  return notes
+}
+
+export function csvOf(rows: string[][]): string {
+  return rows.map((r) => r.map((c) => (/[",\n\r]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',')).join('\n')
+}
+
+export function tsvToCsv(text: string, limits: Limits = ARCHIVE_LIMITS): string {
+  const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '')
+  if (lines.length > limits.pages + 1) throw new BadArchive('too_many_pages', `A table in the archive has more than ${limits.pages} rows`)
+  return csvOf(lines.map((l) => l.split('\t').slice(0, limits.columns).map((c) => c.slice(0, limits.cellChars))))
+}
+
+function zipText(bytes: Uint8Array, path: string, budget: Budget, limits: Limits): string | null {
+  const entry = entriesOf(bytes, limits).entries.find((e) => e.path === path)
+  return entry ? textOf(inflate(bytes, entry, budget, limits)) : null
+}
+
+const columnOf = (ref: string) => {
+  const letters = /^[A-Z]{1,3}/.exec(ref)?.[0] ?? ''
+  let n = 0
+  for (const c of letters) n = n * 26 + (c.charCodeAt(0) - 64)
+  return n - 1
+}
+
+const xmlText = (xml: string) => decodeEntities([...xml.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((m) => m[1]).join(''))
+
+export type Sheet = { name: string; rows: string[][] }
+
+export function xlsxSheets(bytes: Uint8Array, budget: Budget, limits: Limits = ARCHIVE_LIMITS): Sheet[] {
+  const workbook = zipText(bytes, 'xl/workbook.xml', budget, limits)
+  if (!workbook) throw new BadArchive('unreadable_workbook', 'The workbook cannot be read')
+  const rels = zipText(bytes, 'xl/_rels/workbook.xml.rels', budget, limits) ?? ''
+  const targets = new Map([...rels.matchAll(/<Relationship\b([^>]*)\/?>/g)].map((m) => [attrOf(m[1]!, 'Id') ?? '', attrOf(m[1]!, 'Target') ?? '']))
+  const shared = [...(zipText(bytes, 'xl/sharedStrings.xml', budget, limits) ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => xmlText(m[1]!))
+  const sheets: Sheet[] = []
+  for (const m of [...workbook.matchAll(/<sheet\b([^>]*)\/?>/g)].slice(0, SHEETS_MAX)) {
+    const name = (attrOf(m[1]!, 'name') ?? '').trim() || `Sheet ${sheets.length + 1}`
+    const target = targets.get(attrOf(m[1]!, 'r:id') ?? '') ?? ''
+    const path = target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`
+    const xml = target ? zipText(bytes, path, budget, limits) : null
+    if (!xml) continue
+    const rows: string[][] = []
+    for (const r of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+      if (rows.length > limits.pages) throw new BadArchive('too_many_pages', `A sheet in the workbook has more than ${limits.pages} rows`)
+      const row: string[] = []
+      for (const c of r[1]!.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const col = columnOf(attrOf(c[1]!, 'r') ?? '')
+        const at = col >= 0 ? col : row.length
+        if (at >= limits.columns) continue
+        const type = attrOf(c[1]!, 't')
+        const inner = c[2] ?? ''
+        const v = /<v>([\s\S]*?)<\/v>/.exec(inner)?.[1] ?? ''
+        const value = type === 's' ? (shared[Number(v)] ?? '') : type === 'inlineStr' ? xmlText(inner) : type === 'b' ? (v === '1' ? 'Yes' : 'No') : decodeEntities(v)
+        while (row.length < at) row.push('')
+        row[at] = value.slice(0, limits.cellChars)
+      }
+      if (row.some((x) => x.trim() !== '')) rows.push(row)
+    }
+    if (rows.length) sheets.push({ name, rows })
+  }
+  return sheets
+}
+
+export function docxMarkdown(bytes: Uint8Array, budget: Budget, limits: Limits = ARCHIVE_LIMITS): string {
+  const xml = zipText(bytes, 'word/document.xml', budget, limits)
+  if (xml === null) throw new BadArchive('unreadable_document', 'The document cannot be read')
+  const lines: string[] = []
+  for (const p of xml.matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g)) {
+    const style = /<w:pStyle w:val="([^"]+)"/.exec(p[1]!)?.[1] ?? ''
+    const text = decodeEntities([...p[1]!.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:(tab|br)\b[^>]*\/>/g)].map((m) => (m[2] === 'tab' ? ' ' : m[2] === 'br' ? ' ' : m[1])).join('')).replace(/\s+/g, ' ').trim()
+    const level = /^(?:Heading|berschrift|Overskrift|Nagwek)\s*([1-6])$/i.exec(style.replace(/[^A-Za-z0-9 ]/g, ''))?.[1]
+    if (!text) {
+      if (lines.at(-1) !== '') lines.push('')
+      continue
+    }
+    const listed = /<w:numPr>/.test(p[1]!)
+    lines.push(level ? `${'#'.repeat(Number(level))} ${text}` : listed ? `- ${text}` : text, '')
+  }
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}

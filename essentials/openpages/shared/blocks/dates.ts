@@ -4,7 +4,8 @@ const DAY = /^(\d{4})-(\d{2})-(\d{2})$/
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 const KEY = /^[A-Za-z0-9_-]{1,40}$/
 const WRITTEN = /(?<![\p{L}\p{N}_@/.:-])@(\d{4}-\d{2}-\d{2})(?: ((?:[01]\d|2[0-3]):[0-5]\d))?(?: → (\d{4}-\d{2}-\d{2}))?(?![\p{L}\p{N}_:-])/gu
-export const REMINDS = ['on', 'before', 'before2', 'before7'] as const
+export const REMINDS = ['on', 'm5', 'm10', 'm15', 'm30', 'h1', 'h2', 'before', 'before2', 'before7'] as const
+export const MINUTES_BEFORE: Record<string, number> = { m5: 5, m10: 10, m15: 15, m30: 30, h1: 60, h2: 120 }
 export const DATE_FORMATS = ['full', 'short', 'mdy', 'dmy', 'ymd', 'relative'] as const
 
 export function isDay(date: string): boolean {

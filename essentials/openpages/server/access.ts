@@ -1,0 +1,209 @@
+import { defineAction } from '@openbase/app-sdk/server'
+import { f, type RecordOf } from '@openbase/app-sdk'
+import app, { type pages } from '../openbase.app'
+import { forbidden, notFound, pageById, refused, requireSpaceAdmin, type Ctx, type PageState } from './engine'
+import { mayExport } from './space-rules'
+import { placesOf, requireShare, sharing } from './tree'
+
+type PageRecord = RecordOf<typeof pages>
+
+const ASKED_MAX = 20
+const PEOPLE_READ = 200
+const NOTE_MAX = 300
+
+const said = (en: string, de: string, nb: string, pl: string, body?: string) => ({
+  title: en.slice(0, 200),
+  ...(body ? { body } : {}),
+  translations: { de: { title: de.slice(0, 200), ...(body ? { body } : {}) }, nb: { title: nb.slice(0, 200), ...(body ? { body } : {}) }, pl: { title: pl.slice(0, 200), ...(body ? { body } : {}) } },
+})
+
+function grantsDesign(p: PageRecord, me: { userId: string | null; teams: string[]; isAdmin: boolean }, own: boolean): boolean {
+  const rows = own ? (p.rowEditors ?? []) : []
+  const rowTeams = own ? (p.rowEditorTeams ?? []) : []
+  const people = [...(p.contributors ?? []).filter((id) => !rows.includes(id)), ...(p.editors ?? []), ...(p.privateOf ?? [])]
+  const teams = [...(p.contributorTeams ?? []).filter((t) => !rowTeams.includes(t)), ...(p.editorTeams ?? [])]
+  return (me.userId !== null && people.includes(me.userId)) || teams.some((t) => me.teams.includes(t)) || p.membersContribute === true || p.membersEdit === true || (me.isAdmin && p.adminManaged === true)
+}
+
+export async function designsDatabase(ctx: Ctx, database: PageState): Promise<boolean> {
+  if (ctx.user.app || ctx.user.role === 'visitor') return true
+  const r = await ctx.db.collection('pages').get(database.id)
+  if (!r) return false
+  const places = await placesOf(ctx, r)
+  if (!(r.rowEditors ?? []).length && !(r.rowEditorTeams ?? []).length) return true
+  const me = await ctx.access.me()
+  if (places.some((p) => grantsDesign(p, me, p.id === r.id))) return true
+  const space = places.find((p) => p.kind === 'space')
+  if (!space || me.userId === null) return false
+  return (await ctx.db.collection('spaceMembers').list({ where: { space: space.id, person: me.userId }, limit: 1 })).length > 0
+}
+
+export async function requireDesign(ctx: Ctx, database: PageState): Promise<void> {
+  if (!(await designsDatabase(ctx, database))) throw forbidden('You may change the rows of this database, not its properties, views or automations')
+}
+
+async function fullAccessPeople(ctx: Ctx, r: PageRecord): Promise<string[]> {
+  const places = await placesOf(ctx, r)
+  const out = new Set<string>()
+  for (const p of places) for (const id of [...(p.editors ?? []), ...(p.privateOf ?? [])]) out.add(id)
+  const space = places.find((p) => p.kind === 'space')
+  if (space) for (const m of await ctx.db.collection('spaceMembers').list({ where: { space: space.id }, limit: PEOPLE_READ })) out.add(m.person)
+  if (!out.size && places.some((p) => p.adminManaged === true || p.membersEdit === true)) {
+    for (const person of await ctx.people.list({ limit: PEOPLE_READ })) if (person.role === 'admin' || person.role === 'owner') out.add(person.id)
+  }
+  if (!out.size && r.createdBy) out.add(r.createdBy)
+  return [...out]
+}
+
+export async function requestEditAccess(ctx: Ctx, page: PageState, note: string | null): Promise<{ asked: number }> {
+  if (page.status !== 'active') throw refused('page_archived', 'A deleted page cannot be shared')
+  const me = await ctx.access.me()
+  if (!me.userId || ctx.user.app) throw forbidden('Only a person asks for access')
+  const can = await ctx.db.collection('pages').can(page.id)
+  if (!can.read) throw notFound('Page')
+  if (can.write) throw refused('already_edits', 'You may already edit this page')
+  const r = await ctx.db.collection('pages').get(page.id)
+  if (!r) throw notFound('Page')
+  const to = (await fullAccessPeople(ctx, r)).filter((p) => p !== me.userId).slice(0, ASKED_MAX)
+  if (!to.length) throw refused('no_one_to_ask', 'No one with full access to this page can be asked')
+  const name = (await ctx.people.get(me.userId).catch(() => null))?.name ?? null
+  const body = note?.replace(/\s+/g, ' ').trim().slice(0, NOTE_MAX) || undefined
+  await ctx.notify({
+    to,
+    record: { collection: 'pages', id: page.id },
+    ...(name
+      ? said(`${name} asks to edit ${page.title}`, `${name} bittet darum, ${page.title} zu bearbeiten`, `${name} ber om å redigere ${page.title}`, `${name} prosi o możliwość edycji strony ${page.title}`, body)
+      : said(`Someone asks to edit ${page.title}`, `Jemand bittet darum, ${page.title} zu bearbeiten`, `Noen ber om å redigere ${page.title}`, `Ktoś prosi o możliwość edycji strony ${page.title}`, body)),
+    path: `/pages/${page.id}`,
+    key: `access:${page.id}:${me.userId}`,
+    group: `page:${page.id}`,
+  })
+  return { asked: to.length }
+}
+
+export async function setHideInSearch(ctx: Ctx, page: PageState, hidden: boolean) {
+  if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be shared')
+  await requireShare(ctx, page)
+  await ctx.db.collection('pages').update(page.id, { hideInSearch: hidden })
+  return sharing(ctx, page.id)
+}
+
+export type SpaceRules = { membersInvite: boolean; ownersArrange: boolean; noPublicLinks: boolean; noGuests: boolean; noExport: boolean }
+
+const rulesOf = (r: PageRecord): SpaceRules => ({ membersInvite: r.membersInvite === true, ownersArrange: r.ownersArrange === true, noPublicLinks: r.noPublicLinks === true, noGuests: r.noGuests === true, noExport: r.noExport === true })
+
+function sharedSpace(page: PageState): void {
+  if (page.kind !== 'space' || page.privateOf.length > 0) throw refused('not_a_space', 'Only a shared space has these settings')
+}
+
+export async function spaceRules(ctx: Ctx, page: PageState): Promise<SpaceRules & { manage: boolean }> {
+  sharedSpace(page)
+  const r = await ctx.db.collection('pages').get(page.id)
+  if (!r) throw notFound('Space')
+  return { ...rulesOf(r), manage: await requireSpaceAdmin(ctx, page).then(() => true, () => false) }
+}
+
+export async function setSpaceRules(ctx: Ctx, page: PageState, input: Partial<SpaceRules>): Promise<SpaceRules> {
+  sharedSpace(page)
+  await requireSpaceAdmin(ctx, page)
+  const patch: Partial<SpaceRules> = {}
+  for (const key of ['membersInvite', 'ownersArrange', 'noPublicLinks', 'noGuests', 'noExport'] as const) if (typeof input[key] === 'boolean') patch[key] = input[key]
+  return rulesOf(await ctx.db.collection('pages').update(page.id, patch))
+}
+
+export async function exportSettings(ctx: Ctx): Promise<{ membersExport: boolean; mayExport: boolean; admin: boolean }> {
+  const [s] = await ctx.db.collection('settings').list({ limit: 1 })
+  return { membersExport: s?.membersExport !== false, mayExport: await mayExport(ctx), admin: (await ctx.access.me()).isAdmin }
+}
+
+export async function setExportSettings(ctx: Ctx, membersExport: boolean): Promise<{ membersExport: boolean }> {
+  if (!(await ctx.access.me()).isAdmin) throw forbidden('Only workspace admins change this')
+  const col = ctx.db.collection('settings')
+  const [s] = await col.list({ limit: 1 })
+  if (s) await col.update(s.id, { membersExport })
+  else await col.insert({ membersExport })
+  return { membersExport }
+}
+
+async function requirePage(ctx: Ctx, id: unknown): Promise<PageState> {
+  const page = typeof id === 'string' ? await pageById(ctx, id) : null
+  if (!page) throw notFound('Page')
+  return page
+}
+
+const requestEditAccessAction = defineAction(
+  app,
+  {
+    description: 'Asks the people with full access to a page to let the person edit it, as Notion\'s Request to edit: they are told with the person\'s name and the optional `note`. For someone who may read or comment on the page but not change it.',
+    effect: 'write',
+    input: { page: f.ref('pages', { required: true }), note: f.string({ maxLength: NOTE_MAX }) },
+  },
+  async (input, ctx) => requestEditAccess(ctx, await requirePage(ctx, input.page), input.note ?? null),
+)
+
+const setHideInSearchAction = defineAction(
+  app,
+  {
+    description: 'Hides a page and the pages inside it from search for everyone not named on it, as Notion\'s "Hide in search" for a page everyone in the workspace may open (`hidden: true`); `hidden: false` shows it again. People named on the page still find it. Only someone with full access.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }), hidden: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => setHideInSearch(ctx, await requirePage(ctx, input.id), input.hidden),
+)
+
+const spaceRulesAction = defineAction(
+  app,
+  {
+    description: 'The permissions and security settings of a shared space: whether members add members, whether only owners change the pages at its top, and whether its pages may go on the web or get share links, be shared with guests or be exported; and whether the person may change them.',
+    effect: 'read',
+    input: { id: f.ref('pages', { required: true }) },
+  },
+  async (input, ctx) => spaceRules(ctx, await requirePage(ctx, input.id)),
+)
+
+const setSpaceRulesAction = defineAction(
+  app,
+  {
+    description:
+      'Changes the permissions and security settings of a shared space, as Notion\'s teamspace settings; each one left out stays. `membersInvite`: members add people as members, not only owners. `ownersArrange`: only owners and admins add, move or remove the pages at the top of the space. `noPublicLinks`: its pages are not published and get no share links. `noGuests`: its pages are not shared with guests. `noExport`: its pages are not exported. Workspace admins and owners of the space.',
+    effect: 'write',
+    input: { id: f.ref('pages', { required: true }), membersInvite: f.boolean(), ownersArrange: f.boolean(), noPublicLinks: f.boolean(), noGuests: f.boolean(), noExport: f.boolean() },
+  },
+  async (input, ctx) =>
+    setSpaceRules(ctx, await requirePage(ctx, input.id), {
+      ...(input.membersInvite != null ? { membersInvite: input.membersInvite } : {}),
+      ...(input.ownersArrange != null ? { ownersArrange: input.ownersArrange } : {}),
+      ...(input.noPublicLinks != null ? { noPublicLinks: input.noPublicLinks } : {}),
+      ...(input.noGuests != null ? { noGuests: input.noGuests } : {}),
+      ...(input.noExport != null ? { noExport: input.noExport } : {}),
+    }),
+)
+
+const exportSettingsAction = defineAction(
+  app,
+  {
+    description: 'Whether members of the workspace may export pages, whether the person may, and whether they are a workspace admin.',
+    effect: 'read',
+    input: {},
+  },
+  async (_input, ctx) => exportSettings(ctx),
+)
+
+const setExportSettingsAction = defineAction(
+  app,
+  {
+    description: 'Chooses whether members of the workspace may export pages as Markdown, HTML or PDF (`membersExport`), as Notion\'s admin setting "Disable export"; admins always may. Only workspace admins.',
+    effect: 'write',
+    input: { membersExport: f.boolean({ required: true }) },
+  },
+  async (input, ctx) => setExportSettings(ctx, input.membersExport),
+)
+
+export const accessActions = {
+  requestEditAccess: requestEditAccessAction,
+  setHideInSearch: setHideInSearchAction,
+  spaceRules: spaceRulesAction,
+  setSpaceRules: setSpaceRulesAction,
+  exportSettings: exportSettingsAction,
+  setExportSettings: setExportSettingsAction,
+}

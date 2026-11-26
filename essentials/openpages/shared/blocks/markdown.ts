@@ -338,7 +338,7 @@ function inlineOf(tokens: Token[] = [], base: Styles = {}): { content: Inline[];
         const link = t as Tokens.Link | Tokens.Image
         const inner = t.type === 'link' ? inlineOf((t as Tokens.Link).tokens, styles) : { content: [plain(unescaped(link.text) || link.href, { ...styles })], ids: [] }
         ids.push(...inner.ids)
-        const content = inner.content.flatMap((n): StyledText[] => (n.type === 'text' ? [n] : n.type === 'link' ? n.content : n.type === 'personMention' ? [plain(`@${n.props.label}`, { ...styles })] : n.type === 'inlineEquation' ? [plain(n.content, { ...styles })] : n.type === 'dateMention' ? [plain(dateText(n.props), { ...styles })] : n.type === 'linkMention' ? [plain(n.props.label || n.props.url, { ...styles })] : [plain(n.props.label || n.props.slug, { ...styles })]))
+        const content = inner.content.flatMap((n): StyledText[] => (n.type === 'text' ? [n] : n.type === 'link' ? n.content : n.type === 'personMention' || n.type === 'groupMention' ? [plain(`@${n.props.label}`, { ...styles })] : n.type === 'inlineEquation' ? [plain(n.content, { ...styles })] : n.type === 'dateMention' ? [plain(dateText(n.props), { ...styles })] : n.type === 'linkMention' ? [plain(n.props.label || n.props.url, { ...styles })] : [plain(n.props.label || n.props.slug, { ...styles })]))
         out.push({ type: 'link', href: link.href, content })
       } else if (t.type === 'html') {
         const found = markersIn(t.raw)
@@ -706,6 +706,9 @@ function inlineText(content: Block['content'], shape: 'lines' | 'line' | 'cell' 
       const label = cleanLabel(node.props.label)
       const id = PERSON_HREF.exec(`person:${node.props.id}`)?.[1]
       piece = id ? `@[${labelText(label || 'someone')}](person:${id.toLowerCase()})` : escapeText(label ? `@${label}` : '', table)
+    } else if (node.type === 'groupMention') {
+      const label = cleanLabel(node.props.label)
+      piece = escapeText(label ? `@${label}` : '', table)
     } else if (node.type === 'dateMention') {
       piece = dateText(node.props)
     } else if (node.type === 'pageMention') {
@@ -857,6 +860,10 @@ function blockText(b: Block, provenance: Provenance, number: number, columns: bo
   else if (b.type === 'linkedView') {
     const page = String(b.props.page ?? '')
     own = after(DATABASE_LINK.test(`/pages/${page}`) ? `[${label(b.props.title) || 'linked'}](/pages/${page} "linked")` : '')
+  }
+  else if (b.type === 'pageLink') {
+    const slug = String(b.props.slug ?? '')
+    own = after(SLUG.test(slug) ? (b.props.title ? `[[${slug}|${labelText(cleanLabel(String(b.props.title)))}]]` : `[[${slug}]]`) : '')
   }
   else if (b.type === 'subpage') {
     const page = String(b.props.page ?? '')

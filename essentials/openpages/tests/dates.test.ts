@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { dateMention } from '../shared/blocks/dates'
 import { fromMarkdown, toMarkdown } from '../shared/blocks/markdown'
 import type { Block } from '../shared/blocks/types'
-import { addDays, dateLabel, datesFor, dateShown, rangeShown } from '../src/canvas/dates'
+import { addDays, dateLabel, datesFor, dateShown, rangeShown, timeShown } from '../src/canvas/dates'
 import { dueAt } from '../server/reminders'
 
 const words = { today: 'Today', tomorrow: 'Tomorrow', yesterday: 'Yesterday' }
@@ -11,8 +11,9 @@ const today = '2026-11-24'
 describe('dates mentioned on a page', () => {
   it('names the days near today and writes the others as dates', () => {
     expect(dateLabel(today, '', today, 'en', words)).toBe('Today')
-    expect(dateLabel(addDays(today, 1), '09:00', today, 'en', words)).toBe('Tomorrow 09:00')
+    expect(dateLabel(addDays(today, 1), '09:00', today, 'en', words)).toBe('Tomorrow 9:00 AM')
     expect(dateLabel(addDays(today, -1), '', today, 'en', words)).toBe('Yesterday')
+    expect([timeShown('15:05', 'de'), timeShown('15:05', 'pl'), timeShown('15:05', 'en')]).toEqual(['15:05', '15:05', '3:05 PM'])
     expect(dateLabel('2026-12-24', '', today, 'en', words)).toBe('Dec 24')
     expect(dateLabel('2027-01-02', '', today, 'en', words)).toBe('Jan 2, 2027')
   })
@@ -43,13 +44,13 @@ describe('dates mentioned on a page', () => {
     expect(dateShown('2026-12-24', '', 'short', today, 'en', words)).toBe('Dec 24, 2026')
     expect(dateShown('2026-12-04', '', 'mdy', today, 'en', words)).toBe('12/04/2026')
     expect(dateShown('2026-12-04', '', 'dmy', today, 'en', words)).toBe('04/12/2026')
-    expect(dateShown('2026-12-04', '15:00', 'ymd', today, 'en', words)).toBe('2026/12/04 15:00')
+    expect(dateShown('2026-12-04', '15:00', 'ymd', today, 'en', words)).toBe('2026/12/04 3:00 PM')
     expect(dateShown(addDays(today, 3), '', 'relative', today, 'en', words)).toBe('in 3 days')
     expect(dateShown(addDays(today, -1), '', 'relative', today, 'en', words)).toBe('Yesterday')
     expect(dateShown('2026-12-24', '', '', today, 'en', words)).toBe('Dec 24')
     expect(dateShown('2026-12-24', '', 'full', today, 'de', words)).toBe('24. Dezember 2026')
     expect(rangeShown({ date: '2026-12-24', time: '', end: '2026-12-27', format: 'dmy' }, today, 'en', words)).toBe('24/12/2026 → 27/12/2026')
-    expect(rangeShown({ date: today, time: '09:00', end: '', format: '' }, today, 'en', words)).toBe('Today 09:00')
+    expect(rangeShown({ date: today, time: '09:00', end: '', format: '' }, today, 'en', words)).toBe('Today 9:00 AM')
   })
 
   it('keeps an end after the start and a known format, and writes a range as text that reads back', () => {

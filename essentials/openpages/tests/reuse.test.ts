@@ -229,7 +229,7 @@ describe('templates, synced blocks, export and import', () => {
     const wide = await runImport(colleague, colleagueOwn, { 'Wide.csv': strToU8(Array.from({ length: 78 }, (_, i) => `c${i}`).join(',') + '\nx\n') })
     expect(wide).toMatchObject({ phase: 'failed', resumable: false })
     expect(wide.error).toMatch(/columns/)
-    const empty = await runImport(colleague, colleagueOwn, { 'notes.txt': strToU8('hello') })
+    const empty = await runImport(colleague, colleagueOwn, { 'notes.rtf': strToU8('hello') })
     expect(empty).toMatchObject({ phase: 'failed' })
     await expect(colleague.action('startImport', { parent: own, archive: 'x' })).rejects.toMatchObject({ status: 404 })
     const others = await member.collection('imports').list({ limit: 10 })

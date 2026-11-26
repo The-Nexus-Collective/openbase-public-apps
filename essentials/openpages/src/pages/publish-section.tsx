@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Checkbox, Section, Stack, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
+import { Banner, Button, Checkbox, Section, Select, Stack, Text, TextField, useNavigate } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { fill, type Strings } from '../i18n'
 
 type Publication = { slug: string; live: boolean; indexed: boolean; pages: number; root: string; title: string }
+type Options = { slug: string; ownSlug: boolean; seoTitle: string | null; seoDescription: string | null; image: string | null; computed: string[]; pictures: string[]; properties: { id: string; name: string; type: string }[] }
+type Draft = { slug: string; seoTitle: string; seoDescription: string }
+
+export const embedSnippet = (address: string, title: string) => `<iframe src="${address.replace(/"/g, '&quot;')}" title="${title.replace(/["<>&]/g, '')}" width="100%" height="600" style="border:0" loading="lazy"></iframe>`
 
 const publicAddress = (slug: string): string | null => {
   const base = typeof document === 'undefined' ? null : document.baseURI
@@ -22,6 +26,10 @@ export function PublishSection({ t, page, canPublish }: { t: Strings; page: stri
   const [children, setChildren] = useState(false)
   const [indexed, setIndexed] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const loadOptions = useAction<Options>(app, 'publishOptions')
+  const saveOptions = useAction<Options>(app, 'setPublishOptions')
+  const [options, setOptions] = useState<Options | null>(null)
+  const [draft, setDraft] = useState<Draft | null>(null)
 
   useEffect(() => {
     let live = true
@@ -41,6 +49,25 @@ export function PublishSection({ t, page, canPublish }: { t: Strings; page: stri
       live = false
     }
   }, [page])
+
+  useEffect(() => {
+    let live = true
+    setOptions(null)
+    setDraft(null)
+    if (publication) void loadOptions.run({ page }).then((res) => live && setOptions(res), () => {})
+    return () => {
+      live = false
+    }
+  }, [page, publication?.slug])
+
+  const changeOptions = (input: Record<string, unknown>) =>
+    run(async () => {
+      const next = await saveOptions.run({ page, ...input })
+      setOptions(next)
+      setDraft(null)
+      if (publication && next.slug !== publication.slug) setPublication({ ...publication, slug: next.slug })
+    })
+  const shownDraft: Draft | null = options ? (draft ?? { slug: options.slug, seoTitle: options.seoTitle ?? '', seoDescription: options.seoDescription ?? '' }) : null
 
   const run = async (call: () => Promise<void>) => {
     setError(null)
@@ -78,6 +105,52 @@ export function PublishSection({ t, page, canPublish }: { t: Strings; page: stri
               {t.openPublished}
             </Button>
           </Stack>
+        </Stack>
+      ) : null}
+      {publication && address && !elsewhere ? (
+        <Stack gap="xs">
+          <TextField label={t.embedPage} description={t.embedPageHint} value={embedSnippet(address, publication.title)} onChange={() => {}} />
+          <Button icon="code" variant="ghost" copy={embedSnippet(address, publication.title)}>
+            {t.copyEmbed}
+          </Button>
+        </Stack>
+      ) : null}
+      {options && shownDraft && canPublish ? (
+        <Stack gap="sm">
+          <TextField label={t.publishSlug} description={t.publishSlugHint} value={shownDraft.slug} onChange={(slug) => setDraft({ ...shownDraft, slug })} />
+          <TextField label={t.seoTitle} description={t.seoTitleHint} value={shownDraft.seoTitle} onChange={(seoTitle) => setDraft({ ...shownDraft, seoTitle })} />
+          <TextField multiline label={t.seoDescription} value={shownDraft.seoDescription} onChange={(seoDescription) => setDraft({ ...shownDraft, seoDescription })} />
+          {draft ? (
+            <Stack direction="horizontal" gap="xs">
+              <Button variant="primary" loading={saveOptions.loading} onPress={() => void changeOptions({ ...(draft.slug !== options.slug ? { slug: draft.slug } : {}), seoTitle: draft.seoTitle, seoDescription: draft.seoDescription })}>
+                {t.save}
+              </Button>
+              <Button variant="ghost" onPress={() => setDraft(null)}>
+                {t.cancel}
+              </Button>
+            </Stack>
+          ) : null}
+          {options.pictures.length ? (
+            <Select
+              label={t.previewImage}
+              value={options.image ?? ''}
+              options={[{ value: '', label: t.previewImageNone }, ...options.pictures.map((id, i) => ({ value: id, label: fill(t.previewImagePick, { n: i + 1 }) }))]}
+              onChange={(image) => void changeOptions({ image })}
+            />
+          ) : null}
+          {options.properties.length ? (
+            <Stack gap="xs">
+              <Text weight="semibold">{t.publishComputed}</Text>
+              {options.properties.map((p) => (
+                <Checkbox
+                  key={p.id}
+                  label={p.name}
+                  checked={options.computed.includes(p.id)}
+                  onChange={(on) => void changeOptions({ computed: on ? [...options.computed, p.id] : options.computed.filter((id) => id !== p.id) })}
+                />
+              ))}
+            </Stack>
+          ) : null}
         </Stack>
       ) : null}
       {allowed && !allowed.membersPublish && !allowed.admin ? <Text tone="muted">{t.publishAdminsOnly}</Text> : null}

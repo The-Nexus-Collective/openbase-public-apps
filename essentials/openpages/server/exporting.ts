@@ -5,6 +5,7 @@ import { databaseCsv } from './database'
 import { pageState, refused, type Ctx, type PageState } from './engine'
 import { expandSynced } from './synced'
 import { stripComments } from './wiki'
+import { requireExport } from './space-rules'
 
 const EXPORT_MAX = 200
 const NAME = /[\\/:*?"<>|\u0000-\u001f\u007f]+/g
@@ -81,6 +82,7 @@ function layoutOf(blocks: Block[], provenance: Provenance): Layout {
 
 export async function exportTree(ctx: Ctx, root: PageState, children: boolean, fileIds = false): Promise<Exported> {
   if (root.status !== 'active') throw refused('page_archived', 'A deleted page is not exported')
+  await requireExport(ctx, [root.id])
   const folders = new Map<string, Folder>()
   const folderOf = (path: string) => {
     const f = folders.get(path) ?? new Folder()

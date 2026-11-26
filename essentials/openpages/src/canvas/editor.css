@@ -794,6 +794,10 @@
   color: #2563eb;
 }
 
+.date-mention.reminded.due {
+  color: #dc2626;
+}
+
 .date-editor {
   position: fixed;
   z-index: 50;
@@ -1617,4 +1621,223 @@
   color: var(--ob-foreground);
   font-size: 13px;
   cursor: pointer;
+}
+
+.image-linked img {
+  cursor: pointer;
+}
+
+.image-link {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ob-muted-foreground, inherit);
+  text-decoration: none;
+}
+
+.image-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 15, 15, 0.85);
+  cursor: zoom-out;
+}
+
+.image-viewer img {
+  max-width: 96vw;
+  max-height: 92vh;
+  object-fit: contain;
+}
+
+.image-viewer-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  font-size: 16px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.code-tools {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+[data-content-type='codeBlock']:hover .code-tools,
+.code-tools:focus-within {
+  opacity: 1;
+}
+
+.code-tools button {
+  border: 1px solid var(--ob-border);
+  border-radius: 4px;
+  background: var(--ob-background);
+  color: var(--ob-foreground);
+  font-size: 12px;
+  padding: 1px 6px;
+  cursor: pointer;
+}
+
+.code-tools button[aria-pressed='true'] {
+  background: var(--ob-muted, rgba(0, 0, 0, 0.06));
+}
+
+.code-wrap pre,
+.code-wrap code {
+  white-space: pre-wrap !important;
+  word-break: break-word;
+}
+
+.code-caption {
+  width: 100%;
+}
+
+.code-caption-input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--ob-muted-foreground, inherit);
+  font-size: 13px;
+  padding: 4px 2px;
+  outline: none;
+}
+
+.embed-original {
+  margin-left: auto;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.bn-block.synced-original {
+  outline: 2px solid rgba(235, 87, 87, 0.45);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.synced-original-label {
+  position: absolute;
+  right: 4px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transform: translateY(-100%);
+  font-size: 12px;
+  color: rgb(235, 87, 87);
+  background: var(--ob-background);
+  padding: 0 4px;
+}
+
+.synced-original-label strong {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.group-mention {
+  border-radius: 4px;
+  background: rgba(124, 58, 237, 0.1);
+  color: #7c3aed;
+  padding: 0 2px;
+}
+
+.page-link-block {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.page-link-block:hover {
+  background: var(--ob-muted);
+}
+
+.page-link-title {
+  text-decoration: underline;
+  text-decoration-color: var(--ob-border);
+  text-underline-offset: 3px;
+  font-weight: 500;
+}
+
+.bn-block.block-picked {
+  background: rgba(35, 131, 226, 0.14);
+  border-radius: 4px;
+}
+
+.bn-block.block-picked ::selection {
+  background: transparent;
+}
+
+.find-match {
+  background: rgba(250, 204, 21, 0.35);
+  border-radius: 2px;
+}
+
+.find-current {
+  background: rgba(249, 115, 22, 0.55);
+}
+
+.find-bar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px auto;
+  padding: 6px 8px;
+  max-width: 640px;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius, 8px);
+  background: var(--ob-background);
+  color: var(--ob-foreground);
+  font-size: 13px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.find-input {
+  flex: 1 1 140px;
+  min-width: 0;
+  border: 1px solid var(--ob-border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  padding: 3px 6px;
+}
+
+.find-count {
+  min-width: 56px;
+  color: var(--ob-muted-foreground, inherit);
+}
+
+.find-bar button {
+  border: 1px solid var(--ob-border);
+  border-radius: 4px;
+  background: var(--ob-background);
+  color: inherit;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.find-bar button[aria-pressed='true'] {
+  background: var(--ob-muted);
+}
+
+.page-link-arrow {
+  font-size: 11px;
+  color: var(--ob-muted-foreground, inherit);
 }

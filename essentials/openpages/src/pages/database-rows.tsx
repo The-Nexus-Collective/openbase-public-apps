@@ -28,7 +28,7 @@ function BulkValue({ p, value, onChange }: { p: DatabaseProperty; value: string 
   return <TextField label={t.filterValueLabel} type={p.type === 'number' ? 'number' : p.type === 'date' ? 'date' : p.type === 'url' ? 'url' : p.type === 'email' ? 'email' : 'text'} value={text} onChange={onChange} />
 }
 
-export function RowSelection({ selected, properties, writable, run, onClear }: { selected: string[]; properties: DatabaseProperty[]; writable: boolean; run: Run; onClear: () => void }) {
+export function RowSelection({ selected, properties, writable, run, onClear, onMove }: { selected: string[]; properties: DatabaseProperty[]; writable: boolean; run: Run; onClear: () => void; onMove?: (rows: string[]) => void }) {
   const t = useStrings()
   const editRows = useAction<{ edited: number }>(app, 'editRows')
   const archiveRows = useAction<{ deleted: number }>(app, 'archiveRows')
@@ -58,6 +58,11 @@ export function RowSelection({ selected, properties, writable, run, onClear }: {
         })}>
           {t.duplicate}
         </Button>
+        {onMove ? (
+          <Button icon="arrow-right" onPress={() => onMove(selected.slice(0, 50))}>
+            {t.moveRows}
+          </Button>
+        ) : null}
         <Button variant="danger" icon="trash" onPress={() => void run(async () => {
           const done = await archiveRows.run({ rows: selected })
           onClear()

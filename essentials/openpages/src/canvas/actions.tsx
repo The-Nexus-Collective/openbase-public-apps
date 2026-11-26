@@ -5,6 +5,7 @@ import type { ReactElement } from 'react'
 import { TextSelection } from 'prosemirror-state'
 import { duplicateBlocks, selectedBlocks, turnBlocksInto, type KeyHooks } from './keys'
 import { CALLOUT_EMOJI, type PageEditor } from './schema'
+import type { TurnMore } from './turn-more'
 import type { Words } from './words'
 
 export const ACTIONS = '⌘/'
@@ -41,7 +42,7 @@ export function openActions(editor: PageEditor): string[] {
   return ids
 }
 
-export function actionItems(editor: PageEditor, words: Words, hooks: ActionHooks, ids: string[]): DefaultReactSuggestionItem[] {
+export function actionItems(editor: PageEditor, words: Words, hooks: ActionHooks, ids: string[], more: TurnMore[] = []): DefaultReactSuggestionItem[] {
   const blocks = () => ids.flatMap((id) => (editor.getBlock(id) as AnyBlock | undefined) ?? [])
   const first = ids[0]
   if (!first) return []
@@ -62,6 +63,9 @@ export function actionItems(editor: PageEditor, words: Words, hooks: ActionHooks
       onItemClick: () => void turnBlocksInto(editor, shape, blocks(), hooks.toPage),
     })),
     { title: words.turnIntoPage, group: turn, aliases: ['turn', 'page'], icon: <span aria-hidden>📄</span>, onItemClick: () => void turnBlocksInto(editor, 'page', blocks(), hooks.toPage) },
+    ...more
+      .filter((item) => blocks().some((b) => item.applies(editor, b as never)))
+      .map((item) => ({ title: item.name, group: turn, aliases: ['turn', 'turn into'], icon: item.icon, onItemClick: () => item.run(editor, blocks() as never) })),
     { title: words.duplicate, group: words.actions, aliases: ['duplicate', 'copy'], icon: <span aria-hidden>⧉</span>, onItemClick: () => void duplicateBlocks(editor, blocks()) },
     { title: words.copyBlockLink, group: words.actions, aliases: ['link', 'copy link'], icon: <span aria-hidden>🔗</span>, onItemClick: () => hooks.blockLink(first) },
     { title: words.moveTo, group: words.actions, aliases: ['move', 'move to', 'moveto'], icon: <span aria-hidden>↪</span>, onItemClick: () => hooks.move(first) },

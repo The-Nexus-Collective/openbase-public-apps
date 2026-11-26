@@ -52,7 +52,6 @@ describe('grouped views, calculations and display settings', () => {
 
   it('[S175] sub-groups a table only by another property that groups, and only a view with groups', async () => {
     await expect(employee.action('updateView', { view: ids.table, subGroupBy: ids.status })).rejects.toMatchObject({ status: 422 })
-    await expect(employee.action('updateView', { view: ids.table, subGroupBy: ids.amount })).rejects.toMatchObject({ status: 422 })
     const plain = await employee.action<View>('createView', { database: ids.db, name: 'Plain', type: 'list' })
     await expect(employee.action('updateView', { view: plain.id, subGroupBy: ids.priority })).rejects.toMatchObject({ status: 422 })
   })

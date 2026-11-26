@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react'
 import { useAction } from '@openbase/app-sdk/react'
-import { Banner, Button, Dialog, Form, RichText, Section, Select, Text, TextField } from '@openbase/app-sdk/ui'
+import { Banner, Button, Dialog, Form, RichText, Section, Select, Text, TextField, useShellContext } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
+import { editorWordsFor } from '../canvas/words-editor'
 import type { Strings } from '../i18n'
 
 export type AiRange = { from: number; to: number; text: string }
-type Mode = 'continue' | 'summarize' | 'improve' | 'translate' | 'ask' | 'proofread' | 'explain' | 'reformat' | 'edit'
-export type AiAsk = { block: string; selection: string; anchor: AiRange | null; mode?: Mode }
-const AT_ONCE: readonly Mode[] = ['improve', 'proofread', 'explain', 'reformat']
+type Mode = 'continue' | 'summarize' | 'improve' | 'translate' | 'ask' | 'proofread' | 'explain' | 'reformat' | 'edit' | 'shorter' | 'longer' | 'simplify' | 'tone' | 'actionItems' | 'takeaways' | 'table' | 'themes'
+type Tone = 'professional' | 'casual' | 'straightforward' | 'confident' | 'friendly'
+export type AiAsk = { block: string; selection: string; anchor: AiRange | null; mode?: Mode; instruction?: string }
+const AT_ONCE: readonly Mode[] = ['improve', 'proofread', 'explain', 'reformat', 'shorter', 'longer', 'simplify', 'actionItems', 'takeaways', 'table', 'themes']
+const TONES: readonly Tone[] = ['professional', 'casual', 'straightforward', 'confident', 'friendly']
 
 export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page: string; ask: AiAsk | null; onClose: () => void; onInsert: (block: string, text: string, replace: AiRange | null) => void }) {
   const write = useAction<{ text: string }>(app, 'writeWithAi')
+  const ed = editorWordsFor(useShellContext().locale)
+  const [tone, setTone] = useState<Tone>('professional')
   const [mode, setMode] = useState<Mode>('continue')
   const [language, setLanguage] = useState('')
   const [question, setQuestion] = useState('')
@@ -18,11 +23,11 @@ export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page
   const [suggestion, setSuggestion] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const go = async (asked: AiAsk | null = ask, chosen: Mode = mode) => {
+  const go = async (asked: AiAsk | null = ask, chosen: Mode = mode, said: string = instruction) => {
     if (!asked) return
     setError(null)
     try {
-      const res = await write.run({ page, mode: chosen, selection: asked.selection || null, language: chosen === 'translate' ? language : null, question: chosen === 'ask' ? question : null, instruction: chosen === 'edit' ? instruction : null })
+      const res = await write.run({ page, mode: chosen, selection: asked.selection || null, language: chosen === 'translate' ? language : null, question: chosen === 'ask' ? question : null, instruction: chosen === 'edit' ? said : null, tone: chosen === 'tone' ? tone : null })
       setSuggestion(res.text)
     } catch (err) {
       setError(err instanceof Error ? err.message : t.actionFailed)
@@ -34,7 +39,10 @@ export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page
     setError(null)
     const chosen = ask?.mode ?? (ask?.selection ? 'improve' : 'continue')
     setMode(chosen)
-    if (ask?.mode && AT_ONCE.includes(ask.mode)) void go(ask, ask.mode)
+    if (ask?.instruction) {
+      setInstruction(ask.instruction)
+      void go(ask, 'edit', ask.instruction)
+    } else if (ask?.mode && AT_ONCE.includes(ask.mode)) void go(ask, ask.mode)
   }, [ask])
 
   return (
@@ -48,6 +56,9 @@ export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page
           <>
             <Button variant="ghost" onPress={onClose}>
               {t.aiDiscard}
+            </Button>
+            <Button variant="ghost" icon="refresh" loading={write.loading} onPress={() => void go()}>
+              {ed.aiTryAgain}
             </Button>
             <Button variant={ask?.anchor ? 'secondary' : 'primary'} icon="check" onPress={() => ask && onInsert(ask.block, suggestion, null)}>
               {t.aiInsert}
@@ -82,6 +93,14 @@ export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page
             { value: 'explain', label: t.aiExplain },
             { value: 'reformat', label: t.aiReformat },
             { value: 'edit', label: t.aiEdit },
+            { value: 'shorter', label: ed.aiShorter },
+            { value: 'longer', label: ed.aiLonger },
+            { value: 'simplify', label: ed.aiSimplify },
+            { value: 'tone', label: ed.aiTone },
+            { value: 'actionItems', label: ed.aiActionItems },
+            { value: 'takeaways', label: ed.aiTakeaways },
+            { value: 'table', label: ed.aiTable },
+            { value: 'themes', label: ed.aiThemes },
             { value: 'translate', label: t.aiTranslate },
             { value: 'ask', label: t.aiAsk },
           ]}
@@ -92,6 +111,7 @@ export function AiDialog({ t, page, ask, onClose, onInsert }: { t: Strings; page
         />
         {mode === 'translate' ? <TextField label={t.aiLanguage} value={language} onChange={setLanguage} required /> : null}
         {mode === 'ask' ? <TextField label={t.aiQuestion} value={question} onChange={setQuestion} required /> : null}
+        {mode === 'tone' ? <Select label={ed.aiToneChoice} value={tone} options={TONES.map((value) => ({ value, label: ed[`tone_${value}`] }))} onChange={(value) => setTone(value as Tone)} /> : null}
         {mode === 'edit' ? <TextField label={t.aiChange} value={instruction} onChange={setInstruction} required /> : null}
         {ask?.selection ? <Text tone="muted">{`${t.aiSelected}: ${ask.selection.slice(0, 200)}${ask.selection.length > 200 ? '…' : ''}`}</Text> : null}
       </Form>

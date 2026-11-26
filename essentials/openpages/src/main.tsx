@@ -10,6 +10,7 @@ import { PageView } from './pages/page-view'
 import { PublishedPage } from './pages/published'
 import { PublishedAdminPage } from './pages/published-admin'
 import { StartPage } from './pages/start'
+import { TemplatesPage } from './pages/templates'
 import { UpdatesPage } from './pages/updates'
 import { titles } from './i18n'
 import { onNavigation, useNavigation } from './navigation'
@@ -30,6 +31,7 @@ mountApp({
     '/deleted': { title: 'Deleted pages', titles: titles('deletedPages'), icon: 'trash', component: DeletedPage, visitors: false, nav: false },
     '/deleted/:in': { title: 'Deleted pages', titles: titles('deletedPages'), icon: 'trash', component: DeletedPage, visitors: false, nav: false },
     '/emoji': { title: 'Custom emoji', titles: titles('customEmoji'), icon: 'emoji', component: EmojiSettings, visitors: false, nav: false },
+    '/templates': { title: 'Templates', titles: titles('templateGallery'), icon: 'layers', component: TemplatesPage, visitors: false, nav: false },
     '/about': { title: 'About', titles: titles('about'), icon: 'text', component: AboutPage, visitors: false },
   },
   navigation: useNavigation,

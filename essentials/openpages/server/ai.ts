@@ -2,9 +2,11 @@ import { OpenBaseError } from '@openbase/app-sdk/server'
 import { AI_MODEL } from '../openbase.app'
 import { refused, type Ctx, type PageState } from './engine'
 
-export const AI_MODES = ['continue', 'summarize', 'improve', 'translate', 'ask', 'proofread', 'explain', 'reformat', 'edit'] as const
-const ON_TEXT: readonly AiMode[] = ['improve', 'translate', 'proofread', 'explain', 'reformat', 'edit']
+export const AI_MODES = ['continue', 'summarize', 'improve', 'translate', 'ask', 'proofread', 'explain', 'reformat', 'edit', 'shorter', 'longer', 'simplify', 'tone', 'actionItems', 'takeaways', 'table', 'themes'] as const
+export const AI_TONES = ['professional', 'casual', 'straightforward', 'confident', 'friendly'] as const
+const ON_TEXT: readonly AiMode[] = ['improve', 'translate', 'proofread', 'explain', 'reformat', 'edit', 'shorter', 'longer', 'simplify', 'tone', 'actionItems', 'takeaways', 'table', 'themes']
 export type AiMode = (typeof AI_MODES)[number]
+export type AiTone = (typeof AI_TONES)[number]
 
 const PAGE_MAX = 24_000
 const SELECTION_MAX = 8_000
@@ -22,6 +24,14 @@ const TASKS: Record<AiMode, string> = {
   explain: 'Explain the text in plain words to someone who does not know its subject, in the language of the text. Answer only with the explanation.',
   reformat: 'Give the text a clear structure with headings, lists or a table where they help, keeping every fact, its language and its wording where it works. Answer only with the restructured text.',
   edit: 'Change the text as the instruction below asks, keeping its language and Markdown format unless the instruction says otherwise. Answer only with the changed text.',
+  shorter: 'Rewrite the text about half as long, keeping every important fact, its language and its Markdown format. Answer only with the shorter text.',
+  longer: 'Rewrite the text longer, adding detail and explanation that follow from what it says without making up facts, in its language and Markdown format. Answer only with the longer text.',
+  simplify: 'Rewrite the text in simple, plain language with short sentences and everyday words, keeping its meaning, language and Markdown format. Answer only with the simpler text.',
+  tone: 'Rewrite the text in the tone named below, keeping its meaning, language and Markdown format. Answer only with the rewritten text.',
+  actionItems: 'List the action items in the text as a to-do list (- [ ] ...), each with who and when where the text says it, in the language of the text. Answer only with the list.',
+  takeaways: 'List the key takeaways of the text as a short bullet list, in the language of the text. Answer only with the list.',
+  table: 'Put the information of the text into a Markdown table with fitting columns, in the language of the text. Answer only with the table.',
+  themes: 'Find the main themes of the text and list each as a bullet with one sentence on it, in the language of the text. Answer only with the list.',
 }
 
 export const plain = (text: string) =>
@@ -44,7 +54,7 @@ export async function spendAiCall(ctx: Ctx, person: string = ctx.user.id): Promi
 export async function writeWithAi(
   ctx: Ctx,
   page: PageState,
-  input: { mode: AiMode; selection?: string | null; language?: string | null; question?: string | null; instruction?: string | null },
+  input: { mode: AiMode; selection?: string | null; language?: string | null; question?: string | null; instruction?: string | null; tone?: AiTone | null },
 ): Promise<{ text: string }> {
   const selection = plain(input.selection ?? '').trim().slice(0, SELECTION_MAX)
   const whole = plain(page.body).slice(0, PAGE_MAX)
@@ -53,6 +63,7 @@ export async function writeWithAi(
   const instruction = (input.instruction ?? '').trim().slice(0, 1_000)
   if (input.mode === 'translate' && !language) throw new OpenBaseError(422, 'invalid', 'Name the language to translate into', ['language'])
   if (input.mode === 'ask' && !question) throw new OpenBaseError(422, 'invalid', 'Ask a question', ['question'])
+  if (input.mode === 'tone' && !input.tone) throw new OpenBaseError(422, 'invalid', 'Choose a tone', ['tone'])
   if (input.mode === 'edit' && !instruction) throw new OpenBaseError(422, 'invalid', 'Say what to change', ['instruction'])
   if (ON_TEXT.includes(input.mode) && !selection && !whole) throw new OpenBaseError(422, 'invalid', 'There is no text to work on', ['selection'])
   await spendAiCall(ctx)
@@ -63,6 +74,7 @@ export async function writeWithAi(
     input.mode === 'translate' ? `Language: ${language}` : '',
     input.mode === 'ask' ? `Question: ${question}` : '',
     input.mode === 'edit' ? `Instruction: ${instruction}` : '',
+    input.mode === 'tone' ? `Tone: ${input.tone}` : '',
     `Text:\n${text}`,
   ]
     .filter(Boolean)

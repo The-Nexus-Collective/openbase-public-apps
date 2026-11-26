@@ -31,11 +31,31 @@ export function calculationOf(key: string, type: PropertyType | 'title', display
   }
 }
 
-export function groupLabel(p: DatabaseProperty | null | undefined, value: string, label: string, t: Strings): string {
+export type GroupContext = { display?: ViewDisplay; linked?: Record<string, { title: string; icon?: string | null }>; locale?: string }
+
+export function groupLabel(p: DatabaseProperty | null | undefined, value: string, label: string, t: Strings, at: GroupContext = {}): string {
   if (!p) return label
   if (value === NO_VALUE) return fill(t.noValue, { name: p.name })
   if (p.type === 'checkbox') return value === 'true' ? t.yes : t.no
+  if (p.type === 'relation') return at.linked?.[value]?.title || t.untitled
+  if (p.type === 'date') return dateGroupLabel(value, at.display?.groupDate, t, at.locale)
+  if (p.type === 'number') {
+    const from = Number(value)
+    const step = at.display?.groupStep ?? 10
+    const n = new Intl.NumberFormat(at.locale)
+    return `${n.format(from)} – ${n.format(Number((from + step).toPrecision(12)))}`
+  }
   return label
+}
+
+const RELATIVE_KEYS = ['earlier', 'last30', 'last7', 'yesterday', 'today', 'tomorrow', 'next7', 'next30', 'later']
+
+export function dateGroupLabel(key: string, by: ViewDisplay['groupDate'], t: Strings, locale?: string): string {
+  if (!by || by === 'relative') return RELATIVE_KEYS.includes(key) ? (t as unknown as Record<string, string>)[`groupWhen_${key}`] ?? key : key
+  if (by === 'year') return key
+  if (by === 'month') return new Date(`${key}-01T00:00:00Z`).toLocaleDateString(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  const day = new Date(`${key}T00:00:00Z`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  return by === 'week' ? fill(t.groupWeekOf, { day }) : day
 }
 
 export const toggled = (list: string[] | undefined, id: string, on: boolean) => (on ? [...new Set([...(list ?? []), id])] : (list ?? []).filter((x) => x !== id))
@@ -97,7 +117,8 @@ export function GroupSections({ groups, draw, onChange, t }: { groups: ViewGroup
   )
 }
 
-const GROUPABLE: PropertyType[] = ['select', 'status', 'checkbox', 'person']
+export const GROUPABLE: PropertyType[] = ['select', 'status', 'checkbox', 'person', 'multi', 'relation', 'date', 'text', 'email', 'phone', 'url', 'number']
+const STEPS = [1, 5, 10, 100, 1000]
 const GROUPED = ['table', 'list', 'gallery', 'timeline']
 const ICONED = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline']
 export const tintOf = (color: string | undefined): Tint | undefined => TINTS.find((c) => c === color)
@@ -113,7 +134,13 @@ export function displayMenu(kind: string, properties: DatabaseProperty[], view: 
       out.push({ id: 'sub', label: t.subGroupBy, icon: 'layers', items: [{ id: 'sub:', label: t.groupNone, checked: !view.subGroupBy }, ...groupable.filter((p) => p.id !== view.groupBy).map((p) => ({ id: `sub:${p.id}`, label: p.name, checked: view.subGroupBy === p.id }))] })
     }
   }
-  if (view.groupBy && (GROUPED.includes(kind) || kind === 'board')) out.push({ id: 'hideEmpty', label: t.hideEmptyGroups, checked: d.hideEmpty === true })
+  if (view.groupBy && (GROUPED.includes(kind) || kind === 'board')) {
+    const by = properties.find((p) => p.id === view.groupBy)
+    out.push({ id: 'gsort', label: t.sortGroups, icon: 'arrow-up', items: (['manual', 'asc', 'desc'] as const).map((s) => ({ id: `gsort:${s}`, label: t[`sortGroups_${s}`], checked: (d.groupSort ?? 'manual') === s })) })
+    if (by?.type === 'date') out.push({ id: 'gdate', label: t.groupDatesBy, icon: 'calendar', items: (['relative', 'day', 'week', 'month', 'year'] as const).map((s) => ({ id: `gdate:${s}`, label: t[`groupDates_${s}`], checked: (d.groupDate ?? 'relative') === s })) })
+    if (by?.type === 'number') out.push({ id: 'gstep', label: t.groupNumberStep, items: STEPS.map((n) => ({ id: `gstep:${n}`, label: String(n), checked: (d.groupStep ?? 10) === n })) })
+    out.push({ id: 'hideEmpty', label: t.hideEmptyGroups, checked: d.hideEmpty === true })
+  }
   if (out.length) out.push({ type: 'separator' })
   out.push({ id: 'showTitle', label: t.showDataSourceTitle, checked: d.showTitle !== false })
   if (ICONED.includes(kind)) out.push({ id: 'showIcons', label: t.showPageIcon, checked: d.showIcons !== false })
@@ -141,6 +168,9 @@ export function displayChoice(id: string, view: { display: ViewDisplay }): Recor
   if (id.startsWith('group:')) return id.length > 6 ? { groupBy: id.slice(6) } : { clearGroup: true }
   if (id.startsWith('sub:')) return id.length > 4 ? { subGroupBy: id.slice(4) } : { clearSubGroup: true }
   if (id === 'hideEmpty') return { display: { hideEmpty: !d.hideEmpty } }
+  if (id.startsWith('gsort:')) return { display: { groupSort: id.slice(6), ...(id === 'gsort:manual' ? {} : { groupOrder: [] }) } }
+  if (id.startsWith('gdate:')) return { display: { groupDate: id.slice(6) } }
+  if (id.startsWith('gstep:')) return { display: { groupStep: Number(id.slice(6)) } }
   if (id === 'wrap') return { display: { wrap: !d.wrap } }
   if (id === 'verticalLines') return { display: { verticalLines: !d.verticalLines } }
   if (id === 'showTitle') return { display: { showTitle: d.showTitle === false } }

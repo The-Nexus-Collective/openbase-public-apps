@@ -150,7 +150,7 @@ export function useNavigation(): AppNavigation | null {
       items: v.rows.map((r) => ({ title: label(r), path: `/pages/${r.id}`, icon: r.icon ? undefined : 'document' })),
     })),
   ]
-  return { sections, items: [{ title: t.updates, path: '/updates', icon: 'bell' }, ...(tree.admin ? [{ title: t.publicPages, path: '/published', icon: 'globe' }] : []), { title: t.deletedPages, path: '/deleted', icon: 'trash', dropTarget: true }], page: '/' }
+  return { sections, items: [{ title: t.updates, path: '/updates', icon: 'bell' }, ...(tree.admin ? [{ title: t.publicPages, path: '/published', icon: 'globe' }] : []), { title: t.templateGallery, path: '/templates', icon: 'layers' }, { title: t.deletedPages, path: '/deleted', icon: 'trash', dropTarget: true }], page: '/' }
 }
 
 async function attempt(call: () => Promise<unknown>, done?: string): Promise<void> {

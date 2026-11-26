@@ -31,6 +31,7 @@ import {
   Section,
   Select,
   Stack,
+  Switch,
   TeamField,
   Text,
   TextField,
@@ -49,6 +50,7 @@ import type { CommentsResult, PageViewResult, RevisionResult, TreeResult } from 
 import { countMarkdown } from '../../shared/blocks/count'
 import type { EditorMessage, EditorProps, MentionAnswer } from '../canvas/editor'
 import { useSuggesting } from './suggesting'
+import { useEditorExtras } from './editor-extras'
 import type { LinkCard } from '../canvas/link-cards'
 import type { CloudCard } from '../canvas/cloud-file'
 import type { ReaderMessage, ReaderProps } from '../canvas/reader'
@@ -63,6 +65,8 @@ import { AiDialog, type AiAsk, type AiRange } from './ai-dialog'
 import { CommentsPanel, threadCounts, type Anchor } from './comments-panel'
 import { useCommentMentions } from './comment-mentions'
 import { UpdatesPanel } from './updates-panel'
+import { AccessLabel, EditedAgo, localDay } from './page-header'
+import { STARTERS, starterLanguage } from '../../shared/starter-templates'
 import { VersionHistory } from './version-history'
 import type { WikiState } from '../../server/wikis'
 import type { CustomEmoji } from '../../server/emoji'
@@ -70,7 +74,7 @@ import { DatabaseView, InlineDatabase as LiveDatabase, PAGE_TAB, RowProperties, 
 import { holderOf, LinkViewDialog, placedLinked } from './linked-view'
 import { NewDatabaseDialog } from './new-database'
 import { PageReader } from './page-reader'
-import { fileName, pack, printable, type ExportFormat } from '../exporting'
+import { fileName, pack, printable, withComments, withoutFiles, type ExportComment, type ExportFormat } from '../exporting'
 import { renderDiagram } from '../canvas/mermaid'
 import { useNotionImport } from '../import-notion'
 import type { Exported } from '../../server/exporting'
@@ -88,13 +92,14 @@ const BLOCK_ID = /^[A-Za-z0-9_-]{1,64}$/
 const RESTORE_WAIT_MS = 20_000
 
 type Everyone = 'none' | 'view' | 'comment' | 'edit' | 'full'
-type ShareDraft = { viewers: string[]; viewerTeams: string[]; commenters: string[]; commenterTeams: string[]; contributors: string[]; contributorTeams: string[]; editors: string[]; editorTeams: string[]; everyone: Everyone }
+type ShareDraft = { viewers: string[]; viewerTeams: string[]; commenters: string[]; commenterTeams: string[]; contributors: string[]; contributorTeams: string[]; editors: string[]; editorTeams: string[]; rowEditors: string[]; rowEditorTeams: string[]; hideInSearch: boolean; everyone: Everyone }
 type Panel = 'comments' | 'history' | 'details'
 const NOTIFY_CHOICES = ['updates', 'all', 'replies', 'off'] as const
 const NOTIFY_WORDS = { updates: 'notifyUpdates', all: 'notifyAll', replies: 'notifyReplies', off: 'notifyOff' } as const
 type Copying = { title: string; children: boolean }
 type BlockMove = { block: string; blocks: unknown[]; to: string | null; query: string }
-type Exporting = { format: ExportFormat; children: boolean; size: PdfSize; scale: number }
+type Exporting = { format: ExportFormat; children: boolean; size: PdfSize; scale: number; files: boolean; comments: boolean }
+const COMMENTED_PAGES = 50
 type InviteLevel = 'full' | 'edit' | 'comment' | 'view'
 type InviteMention = { key: string; emails: string; level: InviteLevel; message: string; place: 'page' | 'workspace' }
 
@@ -163,12 +168,14 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const revert = useAction(app, 'revertPage')
   const loadRevision = useAction<RevisionResult>(app, 'revision')
   const share = useAction(app, 'sharePage')
+  const hideInSearch = useAction(app, 'setHideInSearch')
+  const requestEdit = useAction(app, 'requestEditAccess')
   const setAccess = useAction(app, 'setSpaceAccess')
   const turnIntoSpace = useAction<{ id: string }>(app, 'turnIntoSpace')
   const [spaceSettings, setSpaceSettings] = useState<string | null>(null)
   const setInherit = useAction<PageViewResult['sharing']>(app, 'setInherit')
   const invite = useAction<PageViewResult['sharing'] & { invited: { id: string; name: string; guest: boolean } }>(app, 'inviteToPage')
-  const [inviting, setInviting] = useState<{ email: string; level: 'full' | 'edit' | 'comment' | 'view' }>({ email: '', level: 'view' })
+  const [inviting, setInviting] = useState<{ email: string; level: 'full' | 'edit' | 'content' | 'comment' | 'view' }>({ email: '', level: 'view' })
   const rename = useAction(app, 'renamePage')
   const restore = useAction(app, 'restorePage')
   const createDatabase = useAction<{ id: string }>(app, 'createDatabase')
@@ -186,16 +193,18 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const move = useAction(app, 'movePage')
   const moveBlocks = useAction<{ page: string }>(app, 'moveBlocks')
   const comments = useReadAction<CommentsResult>(app, 'comments', id ? { page: id } : null, { collections: ['comments'] })
-  const reminders = useReadAction<{ reminders: { mention: string; remind: string }[] }>(app, 'reminders', id ? { page: id } : null, { collections: ['reminders'] })
+  const reminders = useReadAction<{ reminders: { mention: string; remind: string; due: boolean }[] }>(app, 'reminders', id ? { page: id } : null, { collections: ['reminders'] })
   const setReminder = useAction(app, 'setReminder')
   const previews = useReadAction<{ databases: InlineDatabase[] }>(app, 'databasePreviews', id ? { page: id } : null, { collections: ['pages', 'cells', 'views'] })
   const [needed, setNeeded] = useState<{ page: string; block: string }[]>([])
   const synced = useReadAction<{ synced: SyncedView[] }>(app, 'syncedBlocks', id ? { page: id, extra: needed } : null, { collections: ['pages'] })
   const templates = useReadAction<{ templates: (TemplateChoice & { space: string | null })[] }>(app, 'templates', {}, { collections: ['pages'] })
   const fromTemplate = useAction<{ id: string }>(app, 'fromTemplate')
+  const fromStarter = useAction<{ id: string }>(app, 'fromStarter')
   const setTemplate = useAction(app, 'setTemplate')
   const exportPages = useAction<Exported>(app, 'exportPages')
   const exportPdf = useAction<PdfExport>(app, 'exportPdf')
+  const pageComments = useAction<{ comments: ExportComment[] }>(app, 'comments')
   const [printing, setPrinting] = useState<{ id: string; name: string } | null>(null)
   const printed = useReadAction<PdfExport>(app, 'pdfExport', printing ? { id: printing.id } : null, { collections: ['pdfExports'] })
   const notion = useNotionImport()
@@ -244,7 +253,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const [jump, setJump] = useState<{ person: string; at: number } | null>(null)
   const [unlockedFor, setUnlockedFor] = useState<string | null>(null)
   const client = useClient(app)
-  const phone = useShellContext().formFactor === 'phone'
+  const shell = useShellContext()
+  const phone = shell.formFactor === 'phone'
   const open = useAction(app, 'openPage')
   const addToBrain = useAction<{ status: 'added' | 'none' }>(app, 'addToBrain')
   const attach = useAction<{ id: string }>(app, 'attachAsset')
@@ -270,6 +280,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
   const writes = data?.access.write === true
   const visitors = useReadAction<{ people: { person: string; at: string }[] }>(app, 'pageVisitors', id && writes ? { page: id } : null, { collections: ['pageViews'] })
   const suggesting = useSuggesting(data?.page ?? null, data?.access ?? null, myId)
+  const extras = useEditorExtras(data?.page ?? null)
   const assets = data?.assets
   const assetIds = (assets ?? []).map((a) => a.id).join()
   const nodes = tree?.nodes ?? []
@@ -405,9 +416,10 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
       mayShare: data?.sharing.mayShare === true && data.page.status === 'active',
       mentioned,
       ...suggesting.props,
+      ...extras.props,
       trail: data ? [...data.path, { id: data.page.id, title: data.page.title }].map((p) => ({ id: p.id, title: p.title, icon: nodes.find((n) => n.id === p.id)?.icon ?? null })) : [],
     }),
-    [data?.path, data?.page.id, data?.page.title, synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.floatingToc, page?.inlineComments, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards, cloudFiles, mentioned, look?.coverY, customEmoji.data, undo, presentAsk, jump, unlockedFor],
+    [data?.path, data?.page.id, data?.page.title, synced.data, templates.data, nodes, id, asked, page?.title, look?.icon, look?.iconImage?.id, look?.cover?.id, writes, justMade, page?.fullWidth, page?.smallText, page?.font, page?.floatingToc, page?.inlineComments, page?.locked, previews.data, made, turned, data?.children, failed, aiInsert, members.people, comments.data, focus, reminders.data, movedBlocks, cards, cloudFiles, mentioned, look?.coverY, customEmoji.data, undo, presentAsk, jump, unlockedFor, extras.props],
   )
   const emojiFiles = (customEmoji.data?.emoji ?? []).map((e) => e.file)
   const editorFiles = useMemo(() => [...(assets ?? []), ...emojiFiles, ...(asked ? [asked.file] : [])], [assetIds, asked, emojiFiles.map((f) => f.id).join()])
@@ -488,6 +500,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const onEditor = (message: EditorMessage) => {
     if (suggesting.message(message)) return
+    if (extras.message(message)) return
     if (message.type === 'open') {
       const to = nodes.find((n) => n.slug === message.slug)?.id ?? data.links[message.slug]?.id
       if (to) navigate(`/pages/${to}`)
@@ -549,7 +562,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         await reminders.refresh()
       })
     }
-    else if (message.type === 'ai') setAiAsk({ block: message.block, selection: message.selection, anchor: message.anchor, ...(message.mode ? { mode: message.mode } : {}) })
+    else if (message.type === 'ai') setAiAsk({ block: message.block, selection: message.selection, anchor: message.anchor, ...(message.mode ? { mode: message.mode } : {}), ...(message.instruction ? { instruction: message.instruction } : {}) })
     else if (message.type === 'import') void (message.kind === 'notion' ? importNotion() : bringIn())
     else if (message.type === 'aiDropped') void notify(t.aiNotInserted)
     else if (message.type === 'aiPlaced') {
@@ -668,8 +681,9 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
 
   const saveSharing = async () => {
     if (!sharing) return
-    const { everyone, ...lists } = sharing
-    await run(() => share.run({ id: page.id, ...lists, ...(narrowed && everyone !== data.sharing.everyone ? { everyone } : {}) }), t.shared)
+    const { everyone, hideInSearch: hidden, rowEditors, rowEditorTeams, ...lists } = sharing
+    await run(() => share.run({ id: page.id, ...lists, ...(page.kind === 'database' ? { rowEditors, rowEditorTeams } : {}), ...(narrowed && everyone !== data.sharing.everyone ? { everyone } : {}) }), t.shared)
+    if (hidden !== data.sharing.hideInSearch) await run(() => hideInSearch.run({ id: page.id, hidden }))
     if (ownEveryone && everyone !== data.sharing.everyone) await run(() => setAccess.run({ id: page.id, access: everyone }))
     setSharing(null)
   }
@@ -686,8 +700,16 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     }
   }
 
+  const shaped = async (exported: Exported, choice: Exporting): Promise<Exported> => {
+    const bare = choice.files ? exported : withoutFiles(exported)
+    if (!choice.comments) return bare
+    const found = new Map<string, ExportComment[]>()
+    for (const p of bare.pages.slice(0, COMMENTED_PAGES)) found.set(p.id, (await pageComments.run({ page: p.id }).catch(() => ({ comments: [] }))).comments)
+    return withComments(bare, found, { heading: t.comments, someone: t.someone, name: (id) => members.name(id), date })
+  }
+
   const startPdf = async (choice: Exporting) => {
-    const exported = await exportPages.run({ page: page.id, children: choice.children, fileIds: true })
+    const exported = await shaped(await exportPages.run({ page: page.id, children: choice.children, fileIds: true }), choice)
     const doc = await printable(exported, (source) => renderDiagram(source, false))
     const name = fileName(page.title)
     const source = await client.files.upload(new Blob([doc.html], { type: 'text/html' }), { collection: 'pdfExports', field: 'source', name: `${name}.html` })
@@ -704,7 +726,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         await startPdf(exporting)
         return
       }
-      const exported = await exportPages.run({ page: page.id, children: exporting.children })
+      const exported = await shaped(await exportPages.run({ page: page.id, children: exporting.children }), exporting)
       const packed = await pack(exported, exporting.format, async (file) => new Uint8Array(await (await client.files.download(file)).arrayBuffer()), (source) => renderDiagram(source, false))
       const target = await saveFileDialog({ name: packed.name, title: t.exportTitle })
       if (!target) return
@@ -806,7 +828,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     setRenaming(null)
   }
 
-  const draftOf = (s: PageViewResult['sharing']): ShareDraft => ({ viewers: s.viewers, viewerTeams: s.viewerTeams, commenters: s.commenters, commenterTeams: s.commenterTeams, contributors: s.contributors, contributorTeams: s.contributorTeams, editors: s.editors, editorTeams: s.editorTeams, everyone: s.everyone })
+  const draftOf = (s: PageViewResult['sharing']): ShareDraft => ({ viewers: s.viewers, viewerTeams: s.viewerTeams, commenters: s.commenters, commenterTeams: s.commenterTeams, contributors: s.contributors.filter((p) => !s.rowEditors.includes(p)), contributorTeams: s.contributorTeams.filter((p) => !s.rowEditorTeams.includes(p)), editors: s.editors, editorTeams: s.editorTeams, rowEditors: s.rowEditors, rowEditorTeams: s.rowEditorTeams, hideInSearch: s.hideInSearch, everyone: s.everyone })
 
   const changeInherit = (inherit: boolean) =>
     confirm({
@@ -837,8 +859,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     }
   }
 
-  const openSharing = () =>
-    setSharing({ viewers: data.sharing.viewers, viewerTeams: data.sharing.viewerTeams, commenters: data.sharing.commenters, commenterTeams: data.sharing.commenterTeams, contributors: data.sharing.contributors, contributorTeams: data.sharing.contributorTeams, editors: data.sharing.editors, editorTeams: data.sharing.editorTeams, everyone: data.sharing.everyone })
+  const openSharing = () => setSharing(draftOf(data.sharing))
 
   const newDatabase = () => setNewDb({ block: null })
   const inlineDatabase = (block: string) =>
@@ -858,7 +879,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
     if (choice === 'inside') void addInside(page.id)
     if (choice === 'database') newDatabase()
     if (choice === 'import') void bringIn()
-    if (choice === 'export') setExporting({ format: 'markdown', children: false, size: 'A4', scale: 100 })
+    if (choice === 'export') setExporting({ format: 'markdown', children: false, size: 'A4', scale: 100, files: true, comments: false })
     if (choice === 'brain') {
       void (async () => {
         try {
@@ -1208,11 +1229,19 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
           </Button>
         )
       ) : null}
+      {space ? null : <AccessLabel t={t} reach={data.sharing.reach} onPress={data.sharing.mayShare ? openSharing : undefined} />}
+      {data.edited && !space ? <EditedAgo t={t} at={data.edited.at} /> : null}
       {data.sharing.mayShare ? (
         <Button icon="share" onPress={openSharing}>
           {t.share}
         </Button>
       ) : null}
+      {!mayChange && !space ? (
+        <Button variant="ghost" size="sm" icon="edit" loading={requestEdit.loading} onPress={() => void run(() => requestEdit.run({ page: page.id }), t.editRequested)}>
+          {t.requestEdit}
+        </Button>
+      ) : null}
+      <Button variant="ghost" size="sm" icon="link" label={t.copyLink} share={{ path: `/pages/${page.id}`, title: page.title }} />
       {panels}
       {others.length || lately.length ? (
         <Stack direction="horizontal" gap="xs">
@@ -1307,6 +1336,7 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         </Section>
       )}
 
+      {extras.dialog}
       <AiDialog
         t={t}
         page={page.id}
@@ -1489,10 +1519,15 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
                 onChange={(everyone) => setSharing({ ...sharing, everyone: everyone === 'full' || everyone === 'edit' || everyone === 'comment' || everyone === 'view' ? everyone : 'none' })}
               />
             ) : null}
+            {sharing.everyone !== 'none' || (inherited && inherited.everyone !== 'none') ? (
+              <Switch label={t.hideInSearch} description={t.hideInSearchHint} checked={sharing.hideInSearch} onChange={(on) => setSharing({ ...sharing, hideInSearch: on })} />
+            ) : null}
             <PeopleField label={t.editors} value={sharing.editors} onChange={(editors) => setSharing({ ...sharing, editors })} />
             <TeamField label={t.editorTeams} value={sharing.editorTeams} onChange={(editorTeams) => setSharing({ ...sharing, editorTeams })} />
             <PeopleField label={t.contributors} value={sharing.contributors} onChange={(contributors) => setSharing({ ...sharing, contributors })} />
             <TeamField label={t.contributorTeams} value={sharing.contributorTeams} onChange={(contributorTeams) => setSharing({ ...sharing, contributorTeams })} />
+            {page.kind === 'database' ? <PeopleField label={t.rowEditors} description={t.level_content_hint} value={sharing.rowEditors} onChange={(rowEditors) => setSharing({ ...sharing, rowEditors })} /> : null}
+            {page.kind === 'database' ? <TeamField label={t.rowEditorTeams} value={sharing.rowEditorTeams} onChange={(rowEditorTeams) => setSharing({ ...sharing, rowEditorTeams })} /> : null}
             <PeopleField label={t.commenters} value={sharing.commenters} onChange={(commenters) => setSharing({ ...sharing, commenters })} />
             <TeamField label={t.commenterTeams} value={sharing.commenterTeams} onChange={(commenterTeams) => setSharing({ ...sharing, commenterTeams })} />
             <PeopleField label={t.viewers} value={sharing.viewers} onChange={(viewers) => setSharing({ ...sharing, viewers })} />
@@ -1506,10 +1541,11 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
                   options={[
                     { value: 'full', label: t.everyone_full, description: t.level_full_hint },
                     { value: 'edit', label: t.everyone_edit, description: t.level_edit_hint },
+                    ...(page.kind === 'database' ? [{ value: 'content', label: t.level_content, description: t.level_content_hint }] : []),
                     { value: 'comment', label: t.everyone_comment, description: t.level_comment_hint },
                     { value: 'view', label: t.everyone_view, description: t.level_view_hint },
                   ]}
-                  onChange={(level) => setInviting({ ...inviting, level: level === 'full' || level === 'edit' || level === 'comment' ? level : 'view' })}
+                  onChange={(level) => setInviting({ ...inviting, level: level === 'full' || level === 'edit' || level === 'content' || level === 'comment' ? level : 'view' })}
                 />
                 <Button icon="add" loading={invite.loading} onPress={() => void sendInvite()}>
                   {t.invite}
@@ -1624,6 +1660,8 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
               </>
             ) : null}
             {data.children.length ? <Checkbox label={t.withChildren} checked={exporting.children} onChange={(on) => setExporting({ ...exporting, children: on })} /> : null}
+            <Checkbox label={t.exportWithFiles} checked={exporting.files} onChange={(on) => setExporting({ ...exporting, files: on })} />
+            <Checkbox label={t.exportWithComments} checked={exporting.comments} onChange={(on) => setExporting({ ...exporting, comments: on })} />
           </Form>
         ) : null}
       </Dialog>
@@ -1679,6 +1717,24 @@ function MemberPageView({ params }: { params: Record<string, string> }) {
         ) : (
           <EmptyState title={t.noTemplates} description={t.noTemplatesHint} />
         )}
+        <Section title={t.templateGallery}>
+          <List>
+            {STARTERS.map((s) => (
+              <ListItem
+                key={s.id}
+                title={`${s.icon} ${s.title[starterLanguage(shell.locale)].replace(/\s*@today\s*/g, ' ').trim()}`}
+                subtitle={s.description[starterLanguage(shell.locale)]}
+                onPress={() => {
+                  setPicking(false)
+                  void run(async () => navigate(`/pages/${(await fromStarter.run({ starter: s.id, parent: page.id, language: shell.locale, today: localDay(new Date()) })).id}`), t.fromTemplateMade)
+                }}
+              />
+            ))}
+          </List>
+          <Button variant="ghost" icon="layers" onPress={() => navigate('/templates')}>
+            {t.templateGallery}
+          </Button>
+        </Section>
       </Dialog>
 
       <Dialog open={notion.progress !== null && notion.progress.phase !== 'done' && notion.progress.phase !== 'failed'} title={t.importNotion} onClose={() => {}}>

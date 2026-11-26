@@ -115,7 +115,7 @@ describe('databases', () => {
     expect(board.groupBy).toBe(ids.status)
     const grouped = await colleague.action<Queried>('queryView', { database: ids.db, view: board.id })
     expect(grouped.groups!.map((g) => [g.label, g.rows.map((r) => r.title)])).toEqual([['', ['Pricing']], ['Todo', ['App store listing']], ['Doing', ['Landing page']], ['Done', ['Press kit']]])
-    await expect(employee.action('updateView', { view: board.id, groupBy: ids.estimate })).rejects.toMatchObject({ status: 422 })
+    expect((await employee.action<{ groupBy: string }>('updateView', { view: board.id, groupBy: ids.estimate })).groupBy).toBe(ids.estimate)
     await expect(employee.action('createView', { database: ids.db, name: 'Bad', type: 'table', filters: [{ property: ids.estimate, op: 'gt', value: 'five' }] })).rejects.toMatchObject({ status: 422 })
   })
 

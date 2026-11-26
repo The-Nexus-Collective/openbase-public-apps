@@ -1,8 +1,9 @@
 import { definePages, type PageResult } from '@openbase/app-sdk/server'
 import { Marked } from 'marked'
-import app from '../openbase.app'
+import app, { type SiteLink } from '../openbase.app'
+import type { Ctx } from './engine'
 import { COLUMNS_HTML, MATH_HTML } from '../shared/blocks/html'
-import { bannerOf, homeRedirect, siteRecord, type SiteBanner } from './site'
+import { bannerOf, homeRedirect, siteNav, siteRecord, type SiteBanner } from './site'
 
 const SLUG = /^\/p\/([a-z0-9-]{1,80})\/?$/
 const SITEMAP_MAX = 1_000
@@ -80,6 +81,27 @@ export function htmlOfMarkdown(markdown: string, url: (path: string) => string, 
   return marked.parse(markdown, { async: false }) as string
 }
 
+const TRAIL_MAX = 40
+
+type Crumb = { slug: string; title: string }
+
+async function trailOf(ctx: Pick<Ctx, 'db'>, above: string | null): Promise<Crumb[]> {
+  const out: Crumb[] = []
+  for (let at = above; at && out.length < TRAIL_MAX && !out.some((p) => p.slug === at); ) {
+    const [up] = await ctx.db.collection('published').list({ where: { slug: at, listed: true }, limit: 1 })
+    if (!up) break
+    out.unshift({ slug: up.slug, title: up.title })
+    at = up.above ?? null
+  }
+  return out
+}
+
+export const navHtml = (links: SiteLink[], url: (path: string) => string) =>
+  links.length ? `<nav class="site-nav">${links.map((l) => `<a href="${esc(l.url.startsWith('/p/') ? url(l.url) : l.url)}">${esc(l.label)}</a>`).join(' ')}</nav>` : ''
+
+export const trailHtml = (trail: Crumb[], url: (path: string) => string) =>
+  trail.length ? `<nav class="breadcrumbs">${trail.map((p) => `<a href="${esc(url(`/p/${p.slug}`))}">${esc(p.title)}</a>`).join(' / ')}</nav>` : ''
+
 export const bannerHtml = (banner: SiteBanner | null) =>
   banner ? `<p class="site-banner">${banner.link ? `<a href="${esc(banner.link)}">${esc(banner.text)}</a>` : esc(banner.text)}</p>` : ''
 
@@ -97,8 +119,12 @@ export const pages = definePages(app, async (req, ctx): Promise<PageResult> => {
   const [page] = await ctx.db.collection('published').list({ where: { slug, listed: true }, limit: 1 })
   if (!page) return { head: '<meta name="robots" content="noindex,nofollow">' }
   const title = `${page.icon ? `${page.icon} ` : ''}${page.title}`
+  const shown = new Set((page.copies ?? '').split('\n').filter(Boolean))
+  const image = page.image && shown.has(page.image) ? `<meta property="og:image" content="${esc(ctx.url(`/api/_files/${page.image}`))}">` : ''
+  const trail = await trailOf(ctx, page.above ?? null)
+  const url = (path: string) => ctx.url(path)
   return {
-    head: `<title>${esc(title)}</title><meta name="description" content="${esc(page.description ?? '')}"><meta property="og:title" content="${esc(page.title)}"><meta property="og:description" content="${esc(page.description ?? '')}"><link rel="canonical" href="${esc(ctx.url(req.path))}">`,
-    body: `${bannerHtml(bannerOf(site))}<article><h1>${esc(title)}</h1>${htmlOfMarkdown(page.body ?? '', (path) => ctx.url(path), new Set((page.copies ?? '').split('\n').filter(Boolean)))}</article>`,
+    head: `<title>${esc(page.seoTitle || title)}</title><meta name="description" content="${esc(page.description ?? '')}"><meta property="og:title" content="${esc(page.seoTitle || page.title)}"><meta property="og:description" content="${esc(page.description ?? '')}">${image}<link rel="canonical" href="${esc(ctx.url(req.path))}">`,
+    body: `${bannerHtml(bannerOf(site))}${navHtml(await siteNav(ctx), url)}${trailHtml(trail, url)}<article><h1>${esc(title)}</h1>${htmlOfMarkdown(page.body ?? '', url, shown)}</article>`,
   }
 })

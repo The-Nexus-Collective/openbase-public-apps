@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { zipSync } from 'fflate'
 import { useAction, useClient } from '@openbase/app-sdk/react'
 import { readLocalFile } from '@openbase/app-sdk/ui'
 import app from '../openbase.app'
@@ -8,6 +9,11 @@ type ImportState = ImportProgress & { id: string }
 
 const ARCHIVE_BYTES = 25 * 1024 * 1024
 const STEPS_MAX = 400
+const ACCEPTED = ['.zip', '.md', '.txt', '.html', '.htm', '.docx', '.csv', '.tsv', '.xlsx', '.enex']
+
+export function asArchive(name: string, bytes: Uint8Array): Uint8Array {
+  return /\.zip$/i.test(name) ? bytes : zipSync({ [name.replace(/[\\/]/g, '_')]: bytes })
+}
 
 export function useNotionImport() {
   const client = useClient(app)
@@ -18,13 +24,14 @@ export function useNotionImport() {
   const [progress, setProgress] = useState<ImportProgress | null>(null)
 
   const start = async (parent: string): Promise<ImportProgress | null> => {
-    const local = await readLocalFile({ accept: ['.zip'], maxBytes: ARCHIVE_BYTES })
+    const local = await readLocalFile({ accept: ACCEPTED, maxBytes: ARCHIVE_BYTES })
     if (!local) return null
     setProgress({ id: null, phase: 'uploading', total: 0, made: 0, filled: 0, error: null, resumable: false })
     return steps(async () => {
-      const copy = new Uint8Array(local.bytes.byteLength)
-      copy.set(local.bytes)
-      const archive = await client.files.upload(new Blob([copy.buffer], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: local.name })
+      const packed = asArchive(local.name, local.bytes)
+      const copy = new Uint8Array(packed.byteLength)
+      copy.set(packed)
+      const archive = await client.files.upload(new Blob([copy.buffer], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: /\.zip$/i.test(local.name) ? local.name : `${local.name}.zip` })
       return startImport.run({ parent, archive: archive.id })
     })
   }

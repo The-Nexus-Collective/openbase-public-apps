@@ -4,6 +4,9 @@ import { readEnvelope } from './content'
 import type { Block } from '../shared/blocks/types'
 import { newPage, placeBefore, siblingsIn } from './tree'
 import { noteUpdate } from './updates'
+import { copyHeldViews } from './database'
+
+const linkedViewBlocks = (blocks: Block[]): string[] => blocks.flatMap((b) => [...(b.type === 'linkedView' ? [b.id] : []), ...linkedViewBlocks(b.children ?? [])])
 
 export const PICTURE_ICON = '🖼️'
 
@@ -92,6 +95,8 @@ export async function copyInto(ctx: Ctx, from: PageState, to: PageState, filled?
   if (envelope) {
     const copied = { ...envelope, blocks: filled ? filled.blocks(relinked(envelope.blocks, files)) : relinked(envelope.blocks, files) }
     page = (await commit(ctx, page, { envelope: copied, summary: filled ? filled.text(from.summary) : from.summary }, { kind: 'manual_edit', actorKind: 'user', actor: ctx.user.id, changeSummary: `Copied from "${from.title}"` })).page
+    const held = linkedViewBlocks(envelope.blocks)
+    if (held.length) await copyHeldViews(ctx, from.id, to.id, held).catch((err: unknown) => console.error('openpages: linked views not copied', err))
   }
   const look = {
     icon: from.icon,

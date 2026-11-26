@@ -63,7 +63,7 @@ describe('reminders on dates mentioned on a page', () => {
     const due = day(3)
     await save(page, envelope(dated('m1', due, '09:00')))
     await remind(page, 'm1', due, 'on', { time: '09:00' })
-    expect((await employee.action<{ reminders: unknown[] }>('reminders', { page })).reminders).toEqual([{ mention: 'm1', remind: 'on', at: `${due}T09:00:00.000Z` }])
+    expect((await employee.action<{ reminders: unknown[] }>('reminders', { page })).reminders).toEqual([{ mention: 'm1', remind: 'on', at: `${due}T09:00:00.000Z`, due: false, by: null }])
   })
 
   it('never makes a reminder from saved content, and keeps one set by someone else whoever saves next', async () => {
@@ -122,7 +122,7 @@ describe('reminders on dates mentioned on a page', () => {
     await fire(page, 'm8', 'colleague')
     expect(await told('colleague', page)).toEqual(['Påminnelse: Hiring Plan'])
 
-    const timer = (await rowsOf(page, 'colleague'))[0]!.timer
+    const timer = (await rowsOf(page, 'colleague')).find((r) => r.mention === 'm7')!.timer
     await employee.action('sharePage', { id: page, editors: [] })
     await settle()
     await client.triggers.fire('remind', timer)

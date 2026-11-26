@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { SideMenuExtension } from '@blocknote/core/extensions'
 import {
   BlockColorsItem,
@@ -16,9 +17,14 @@ import type { PartialBlock } from '@blocknote/core'
 import { countText } from '../../shared/blocks/count'
 import { turnShapes } from './actions'
 import type { PageEditor } from './schema'
+import type { TurnMore } from './turn-more'
 import type { Words } from './words'
+import { InlineContext } from './blocks'
+import { useDatabaseBlockWords } from './words-databases'
 
-type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void; onLink: (block: string) => void; onMove: (block: AnyBlock) => void; onSearch: (block: string) => void; suggest?: { label: string; run: () => void } }
+type Hooks = { words: Words; onComment: (block: string) => void; onAi: (block: string) => void; onPage: (block: string, title: string, body: string) => void; onLink: (block: string) => void; onMove: (block: AnyBlock) => void; onSearch: (block: string) => void; suggest?: { label: string; run: () => void }; more?: TurnMore[]; skills?: SkillHooks }
+export type SavedSkill = { id: string; name: string; prompt: string }
+type SkillHooks = { label: string; edit: string; none: string; list: () => SavedSkill[]; run: (block: AnyBlock, skill: SavedSkill) => void; manage: () => void }
 export type AnyBlock = { id: string; type: string; props: Record<string, unknown>; content: unknown; children: AnyBlock[] }
 
 const OWN_PAGE = new Set(['database', 'subpage'])
@@ -91,13 +97,15 @@ function Foot({ words }: { words: Words }) {
   )
 }
 
-function TurnInto({ label, words }: { label: string; words: Words }) {
+function TurnInto({ label, words, more }: { label: string; words: Words; more: TurnMore[] }) {
   const Components = useComponentsContext()!
   const editor = useBlockNoteEditor()
   const portal = usePortalElement()
   const block = useBlock()
-  if (!block || !Array.isArray(block.content)) return null
-  const items = turnShapes(editor as unknown as PageEditor, words)
+  if (!block) return null
+  const items = Array.isArray(block.content) ? turnShapes(editor as unknown as PageEditor, words) : []
+  const extra = editor.isEditable ? more.filter((m) => m.applies(editor as unknown as PageEditor, block as never)) : []
+  if (!items.length && !extra.length) return null
   return (
     <Components.Generic.Menu.Root position="right" sub portalElement={portal}>
       <Components.Generic.Menu.Trigger sub>
@@ -117,6 +125,41 @@ function TurnInto({ label, words }: { label: string; words: Words }) {
             {item.name}
           </Components.Generic.Menu.Item>
         ))}
+        {extra.map((item) => (
+          <Components.Generic.Menu.Item key={item.key} className="bn-menu-item" icon={item.icon} onClick={() => item.run(editor as unknown as PageEditor, [block as never])}>
+            {item.name}
+          </Components.Generic.Menu.Item>
+        ))}
+      </Components.Generic.Menu.Dropdown>
+    </Components.Generic.Menu.Root>
+  )
+}
+
+function Skills({ hooks }: { hooks: SkillHooks }) {
+  const Components = useComponentsContext()!
+  const editor = useBlockNoteEditor()
+  const portal = usePortalElement()
+  const block = useBlock()
+  if (!block || !editor.isEditable) return null
+  const list = hooks.list()
+  return (
+    <Components.Generic.Menu.Root position="right" sub portalElement={portal}>
+      <Components.Generic.Menu.Trigger sub>
+        <Components.Generic.Menu.Item className="bn-menu-item" subTrigger>
+          {hooks.label}
+        </Components.Generic.Menu.Item>
+      </Components.Generic.Menu.Trigger>
+      <Components.Generic.Menu.Dropdown sub className="bn-menu-dropdown">
+        {list.length ? null : <Components.Generic.Menu.Label>{hooks.none}</Components.Generic.Menu.Label>}
+        {list.map((skill) => (
+          <Components.Generic.Menu.Item key={skill.id} className="bn-menu-item" icon={<span aria-hidden>✨</span>} onClick={() => hooks.run(block, skill)}>
+            {skill.name}
+          </Components.Generic.Menu.Item>
+        ))}
+        <Components.Generic.Menu.Divider />
+        <Components.Generic.Menu.Item className="bn-menu-item" icon={<span aria-hidden>✎</span>} onClick={hooks.manage}>
+          {hooks.edit}
+        </Components.Generic.Menu.Item>
       </Components.Generic.Menu.Dropdown>
     </Components.Generic.Menu.Root>
   )
@@ -142,13 +185,30 @@ export function textOf(content: unknown): string {
     .join('')
 }
 
-function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove, onSearch, suggest }: Hooks) {
+function DatabaseTurns() {
+  const editor = useBlockNoteEditor()
+  const { databases } = useContext(InlineContext)
+  const words = useDatabaseBlockWords()
+  const isDatabase = (block: AnyBlock) => databases.some((d) => d.id === block.props.page)
+  return (
+    <>
+      <Action hidden={(block) => block.type !== 'database' || !block.props.page} run={(block) => editor.updateBlock(block.id, { type: 'subpage' } as never)}>
+        {words.turnIntoFullPageDatabase}
+      </Action>
+      <Action hidden={(block) => block.type !== 'subpage' || !isDatabase(block)} run={(block) => editor.updateBlock(block.id, { type: 'database' } as never)}>
+        {words.turnIntoInlineDatabase}
+      </Action>
+    </>
+  )
+}
+
+function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove, onSearch, suggest, more, skills }: Hooks) {
   const editor = useBlockNoteEditor()
   const dictionary = useDictionary()
   return (
     <DragHandleMenu>
       <Head words={words} onSearch={onSearch} />
-      <TurnInto label={words.turnInto} words={words} />
+      <TurnInto label={words.turnInto} words={words} more={more ?? []} />
       <Action hidden={(block) => OWN_PAGE.has(block.type)} run={(block) => editor.insertBlocks([copyOf(block)], block.id, 'after')}>
         {words.duplicate}
       </Action>
@@ -158,12 +218,14 @@ function BlockMenu({ words, onComment, onAi, onPage, onLink, onMove, onSearch, s
       >
         {words.turnIntoPage}
       </Action>
+      <DatabaseTurns />
       <Action run={(block) => onLink(block.id)}>{words.copyBlockLink}</Action>
       <Action hidden={holdsPage} run={onMove}>
         {words.moveTo}
       </Action>
       <Action run={(block) => onComment(block.id)}>{words.comment}</Action>
       <Action run={(block) => onAi(block.id)}>{words.ai}</Action>
+      {skills ? <Skills hooks={skills} /> : null}
       {suggest ? <Action run={() => suggest.run()}>{suggest.label}</Action> : null}
       <BlockColorsItem>{dictionary.drag_handle.colors_menuitem}</BlockColorsItem>
       <TableRowHeaderItem>{dictionary.drag_handle.header_row_menuitem}</TableRowHeaderItem>

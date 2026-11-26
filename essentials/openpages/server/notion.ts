@@ -1,5 +1,6 @@
 import type { FileRef } from '@openbase/app-sdk'
 import { ARCHIVE_LIMITS, BadArchive, entriesOf, inflate, INVISIBLE, parseCsv, textOf, type Budget, type Entry, type Limits } from './archive'
+import { confluenceTitle, csvOf, docxMarkdown, enexNotes, htmlToMarkdown, NOTES_FILE, PAGE_FILE, TABLE_FILE, tsvToCsv, xlsxSheets } from './convert-import'
 import { addProperty, addRow, createDatabase, databaseById } from './database'
 import { archivePage, editPage, isConflict, pageById, refused, sized, type Ctx, type PageState } from './engine'
 import type { DatabaseProperty, PropertyType } from '../openbase.app'
@@ -75,7 +76,7 @@ export async function planArchive(texts: Map<string, string>, limits: Limits = A
     }
   }
   for (const [path, text] of texts) {
-    if (!path.toLowerCase().endsWith('.md')) continue
+    if (!PAGE_FILE.test(path)) continue
     const base = stem(path)
     if (tables.has(base)) continue
     const { title, id } = titled(nameOf(base))
@@ -90,7 +91,7 @@ export async function planArchive(texts: Map<string, string>, limits: Limits = A
     owners.set(base, { key, kind: 'page' })
     add({ key, kind: 'page', title: headingOf(text) ?? title, parent: null, md: path, dir: dirOf(path) })
   }
-  if (!items.length) throw new BadArchive('nothing_to_import', 'The archive holds no Markdown or CSV files')
+  if (!items.length) throw new BadArchive('nothing_to_import', 'The archive holds no pages or tables to bring in')
   for (const item of items) {
     if (item.kind === 'row') continue
     const own = owners.get(item.dir)
@@ -133,7 +134,37 @@ export type ImportRecord = {
 type Opened = { bytes: Uint8Array; entries: Map<string, Entry> }
 
 const asBytes = (b: unknown) => (b instanceof Uint8Array ? b : new Uint8Array(b as ArrayBuffer))
-const isText = (path: string) => /\.(md|csv)$/i.test(path)
+const isText = (path: string) => PAGE_FILE.test(path) || TABLE_FILE.test(path) || NOTES_FILE.test(path)
+const VIRTUAL_NOTE = /^(.*)::(\d{1,4})\.md$/
+
+const headed = (title: string | null, markdown: string) => (title ? `# ${title.replace(/\s+/g, ' ').trim()}\n\n${markdown}` : markdown)
+
+export function markdownOfFile(path: string, bytes: Uint8Array, budget: Budget, note: number | null = null): string {
+  if (/\.html?$/i.test(path)) {
+    const { title, markdown } = htmlToMarkdown(textOf(bytes))
+    return headed(title ? confluenceTitle(title) : null, markdown)
+  }
+  if (/\.docx$/i.test(path)) return docxMarkdown(bytes, budget)
+  if (NOTES_FILE.test(path)) {
+    const found = enexNotes(textOf(bytes), (note ?? 0) + 1)[note ?? 0]
+    return found ? headed(titleText(found.title), htmlToMarkdown(found.html).markdown) : ''
+  }
+  return textOf(bytes)
+}
+
+export function textsOfFile(path: string, bytes: Uint8Array, budget: Budget): [string, string][] {
+  if (/\.csv$/i.test(path)) return [[path, textOf(bytes)]]
+  if (/\.tsv$/i.test(path)) return [[path.replace(/\.tsv$/i, '.csv'), tsvToCsv(textOf(bytes))]]
+  if (/\.xlsx$/i.test(path)) {
+    const sheets = xlsxSheets(bytes, budget)
+    return sheets.map((sheet) => [sheets.length === 1 ? `${stem(path)}.csv` : `${stem(path)}/${sheet.name.replace(/[\/\\:]/g, ' ')}.csv`, csvOf(sheet.rows)])
+  }
+  if (NOTES_FILE.test(path)) {
+    const xml = textOf(bytes)
+    return enexNotes(xml).map((n, i) => [`${path}::${i}.md`, headed(titleText(n.title), '')])
+  }
+  return [[path, markdownOfFile(path, bytes, budget)]]
+}
 
 const opened = (bytes: Uint8Array) => {
   const listed = entriesOf(bytes)
@@ -164,7 +195,7 @@ export async function prepare(ctx: Ctx, record: ImportRecord): Promise<{ total: 
   for (const entry of open.entries.values()) {
     const keep = isText(entry.path)
     const bytes = inflate(open.bytes, entry, budget, ARCHIVE_LIMITS, keep)
-    if (keep) texts.set(entry.path, textOf(bytes))
+    if (keep) for (const [path, text] of textsOfFile(entry.path, bytes, budget)) texts.set(path, text)
   }
   const plan = await planArchive(texts)
   const json = JSON.stringify(plan)
@@ -360,9 +391,10 @@ function resolve(from: string, href: string): string | null {
 const LINK = /(!?)\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g
 
 async function filledBody(ctx: Ctx, page: PageState, item: Planned, plan: Plan, archive: Opened, budget: Budget, claims: Map<string, Claim>): Promise<string> {
-  const entry = archive.entries.get(item.md!)
+  const virtual = VIRTUAL_NOTE.exec(item.md!)
+  const entry = archive.entries.get(virtual ? virtual[1]! : item.md!)
   if (!entry) return ''
-  const body = withoutHead(textOf(inflate(archive.bytes, entry, budget, FILL_LIMITS)), item.kind === 'row')
+  const body = withoutHead(markdownOfFile(entry.path, inflate(archive.bytes, entry, budget, FILL_LIMITS), budget, virtual ? Number(virtual[2]) : null), item.kind === 'row')
   const uploads = new Map<string, string>()
   const swaps = new Map<string, string>()
   for (const m of body.matchAll(LINK)) {

@@ -98,7 +98,7 @@ describe('number chart', () => {
   it('measures every row of the view in one figure, whatever the chart groups by', () => {
     const rows = [{ values: { n: 4, s: 'todo' } }, { values: { n: 6, s: 'done' } }]
     const spec = { kind: 'number' as const, groupBy: 's', step: 'month' as const, measure: 'sum' as const, of: 'n', order: 'property' as const, labels: false, legend: true, hideEmpty: false }
-    expect(chartOf(schema, spec, rows, (iso) => iso)).toEqual({ by: null, groups: [{ id: 'all', label: '', color: null, value: 10, rows: 2 }], total: 10, more: false })
+    expect(chartOf(schema, spec, rows, (iso) => iso)).toEqual({ by: null, groups: [{ id: 'all', label: '', color: null, value: 10, rows: 2, ids: [] }], total: 10, more: false })
   })
 })
 

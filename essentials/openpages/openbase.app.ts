@@ -21,7 +21,8 @@ export const PROPERTY_TYPES = [...STORED_TYPES, ...UNSLOTTED_TYPES, ...COMPUTED_
 export const ROLLUP_AGGREGATES = ['count', 'countValues', 'sum', 'average', 'min', 'max', 'earliest', 'latest', 'original'] as const
 export const VIEW_TYPES = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline', 'chart', 'form', 'feed'] as const
 export const CHART_KINDS = ['column', 'bar', 'line', 'donut', 'number'] as const
-export const CHART_MEASURES = ['count', 'sum', 'average', 'min', 'max'] as const
+export const CHART_MEASURES = ['count', 'sum', 'average', 'median', 'min', 'max', 'range'] as const
+export const CHART_HEIGHTS = ['small', 'medium', 'large'] as const
 export const CHART_STEPS = ['day', 'week', 'month', 'year'] as const
 export const CHART_ORDERS = ['property', 'asc', 'desc'] as const
 export const FORM_AUDIENCES = ['database', 'workspace', 'anyone'] as const
@@ -38,7 +39,31 @@ export type RollupAggregate = (typeof ROLLUP_AGGREGATES)[number]
 export type Rollup = { relation: string; property: string; aggregate: RollupAggregate }
 export type StatusGroup = (typeof STATUS_GROUPS)[number]
 export type SelectChoice = { id: string; label: string; color: string | null; group?: StatusGroup }
-export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; formula?: string; rollup?: Rollup; prefix?: string; button?: ButtonSpec; ai?: AiFill }
+export const NUMBER_SHOWS = ['number', 'bar', 'ring'] as const
+export const DATE_FORMATS = ['full', 'short', 'mdy', 'dmy', 'ymd', 'relative'] as const
+export const OPTION_SORTS = ['manual', 'alphabetical', 'reverse'] as const
+export const DATE_REMINDS = ['on', 'before', 'before2', 'before7'] as const
+export const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CNY', 'INR', 'PLN', 'NOK', 'SEK', 'DKK', 'CZK', 'HUF', 'CAD', 'AUD', 'NZD', 'BRL', 'MXN', 'ZAR', 'KRW', 'SGD', 'HKD', 'TRY', 'UAH'] as const
+export type PropertySettings = {
+  decimals?: number
+  commas?: boolean
+  currency?: (typeof CURRENCIES)[number]
+  show?: (typeof NUMBER_SHOWS)[number]
+  divideBy?: number
+  color?: RowColor
+  optionSort?: (typeof OPTION_SORTS)[number]
+  checkbox?: boolean
+  defaultOption?: string
+  includeTime?: boolean
+  dateFormat?: (typeof DATE_FORMATS)[number]
+  hour12?: boolean
+  timeZone?: string
+  remind?: (typeof DATE_REMINDS)[number]
+  remindAt?: string
+  limitOne?: boolean
+  notify?: boolean
+}
+export type DatabaseProperty = { id: string; name: string; type: PropertyType; slot: string; options?: SelectChoice[]; format?: 'number' | 'percent' | 'euro' | 'dollar'; relation?: string | null; formula?: string; rollup?: Rollup; prefix?: string; button?: ButtonSpec; ai?: AiFill; settings?: PropertySettings }
 export type AiFill = { instruction: string; auto: boolean }
 export type Converting = { property: string; type: PropertyType; slot: string; options: SelectChoice[]; after: string | null; seen: string[]; touched?: string; ready?: boolean }
 export type Reserved = { id: string; slot: string; touched: string }
@@ -49,13 +74,14 @@ export type Dependencies = { on: boolean; property: string; shift: (typeof DEPEN
 export const PAGE_STRUCTURES = ['simple', 'tabbed'] as const
 export type PageSection = { id: string; name: string; properties: string[] }
 export type PageLayout = { top: string[]; hidden: string[]; hideEmpty: boolean; collapsed: boolean; whenEmpty: string[]; icons: boolean; sections?: PageSection[]; details?: string[]; structure?: (typeof PAGE_STRUCTURES)[number]; tabs?: string[] }
-export type DatabaseSchema = { properties: DatabaseProperty[]; clearing?: string[]; defaultTemplate?: string | null; converting?: Converting[]; reserved?: Reserved[]; subItems?: SubItems; dependencies?: Dependencies; pageLayout?: PageLayout }
+export type DatabaseSchema = { properties: DatabaseProperty[]; description?: string; clearing?: string[]; defaultTemplate?: string | null; converting?: Converting[]; reserved?: Reserved[]; subItems?: SubItems; dependencies?: Dependencies; pageLayout?: PageLayout }
 export const FILTER_OPS = ['is', 'contains', 'empty', 'filled', 'gt', 'gte', 'lt', 'lte', 'before', 'after', 'has', 'isNot', 'group', 'notContains', 'startsWith', 'endsWith', 'hasNot', 'between', 'within'] as const
 export type FilterOp = (typeof FILTER_OPS)[number]
 export const FILTER_MATCHES = ['and', 'or'] as const
 export type FilterMatch = (typeof FILTER_MATCHES)[number]
-export type ViewFilter = { property: string; op: FilterOp; value?: string | number | boolean | string[] | null }
-export type FilterGroup = { match: FilterMatch; filters: ViewFilter[] }
+export const FILTER_EACH = ['any', 'every', 'none'] as const
+export type ViewFilter = { property: string; op: FilterOp; value?: string | number | boolean | string[] | null; each?: (typeof FILTER_EACH)[number] }
+export type FilterGroup = { match: FilterMatch; filters: ViewFilter[]; groups?: FilterGroup[] }
 export type ViewSort = { property: string; direction: 'asc' | 'desc' }
 export type ViewQuery = { filters: ViewFilter[]; sorts: ViewSort[]; match?: FilterMatch; groups?: FilterGroup[] }
 export type ViewLayout = { order: string[]; sizes: Record<string, number> }
@@ -85,20 +111,32 @@ export type ViewDisplay = {
   showTitle?: boolean
   showIcons?: boolean
   verticalLines?: boolean
+  groupDate?: (typeof GROUP_DATES)[number]
+  groupSort?: (typeof GROUP_SORTS)[number]
+  groupStep?: number
+  groupOrder?: string[]
+  defaultTemplate?: string | null
+  icon?: string
 }
-export const AUTOMATION_MODES = ['set', 'clear', 'now', 'me'] as const
+export const GROUP_DATES = ['relative', 'day', 'week', 'month', 'year'] as const
+export const GROUP_SORTS = ['manual', 'asc', 'desc'] as const
+export const AUTOMATION_MODES = ['set', 'clear', 'now', 'me', 'add', 'remove'] as const
 export type AutomationValue = { property: string; mode: (typeof AUTOMATION_MODES)[number]; value?: ViewFilter['value']; end?: string | null }
+export type Repeat = { every?: number; from?: string; until?: string }
 export type AutomationTrigger =
   | { kind: 'added' }
   | { kind: 'edited'; property: string | null; value?: ViewFilter['value'] }
-  | { kind: 'daily'; at: string }
-  | { kind: 'weekly'; at: string; weekday: number }
+  | ({ kind: 'daily'; at: string } & Repeat)
+  | ({ kind: 'weekly'; at: string; weekday: number } & Repeat)
+  | ({ kind: 'monthly'; at: string; day: number } & Repeat)
+  | ({ kind: 'yearly'; at: string; month: number; day: number } & Repeat)
   | { kind: 'pressed' }
 export type AutomationStep =
   | { kind: 'edit'; values: AutomationValue[] }
-  | { kind: 'addRow'; database: string; title: string; values: AutomationValue[] }
+  | { kind: 'addRow'; database: string; title: string; values: AutomationValue[]; template?: string }
   | { kind: 'notify'; people: string[]; property: string | null; message: string }
   | { kind: 'editRelated'; relation: string; values: AutomationValue[] }
+  | { kind: 'editRows'; database: string; filters: ViewFilter[]; values: AutomationValue[] }
   | { kind: 'webhook'; url: string }
   | { kind: 'slack'; url: string; message: string }
   | MailStep
@@ -118,9 +156,9 @@ export type ChartKind = (typeof CHART_KINDS)[number]
 export type ChartMeasure = (typeof CHART_MEASURES)[number]
 export type ChartStep = (typeof CHART_STEPS)[number]
 export type ChartOrder = (typeof CHART_ORDERS)[number]
-export type ChartSpec = { kind: ChartKind; groupBy: string | null; step: ChartStep; measure: ChartMeasure; of: string | null; order: ChartOrder; labels: boolean; legend: boolean; hideEmpty: boolean }
+export type ChartSpec = { kind: ChartKind; groupBy: string | null; step: ChartStep; measure: ChartMeasure; of: string | null; order: ChartOrder; labels: boolean; legend: boolean; hideEmpty: boolean; omitZero?: boolean; cumulative?: boolean; height?: (typeof CHART_HEIGHTS)[number]; grid?: boolean; smooth?: boolean; gradient?: boolean; xName?: string; yName?: string }
 export type FormAudience = (typeof FORM_AUDIENCES)[number]
-export type FormQuestion = { property: string; name: string; type: PropertyType; options?: SelectChoice[]; required: boolean; description: string }
+export type FormQuestion = { property: string; name: string; type: PropertyType; options?: SelectChoice[]; required: boolean; description: string; display?: 'list' | 'dropdown'; long?: boolean; max?: number; when?: { property: string; value: string }; relation?: string | null }
 export type FormQuestions = { list: FormQuestion[] }
 
 /** One page per subject. The slug is the canonical topic key: two titles with the same slug are the same page. */
@@ -193,6 +231,14 @@ export const pages = defineCollection({
     wiki: f.boolean({ label: 'Wiki', description: 'True on a page turned into a wiki: the pages inside it have an owner and can be verified.' }),
     owner: f.person({ label: 'Owner', description: 'On a page inside a wiki: the person who keeps it right.' }),
     spaceType: f.enum(SPACE_TYPES, { label: 'Space type', description: 'On a shared space: open (everyone sees and joins it), closed (everyone sees it, members join by invitation) or private (only members see it). Open when everyone may do something in it, else private, when not set.' }),
+    rowEditors: f.people({ label: 'People who can edit content', description: 'On a database: of the people who can edit, those who add, change and delete its rows but not its properties, views or automations.' }),
+    rowEditorTeams: f.teams({ label: 'Teams that can edit content', description: 'On a database: of the teams that can edit, those that add, change and delete its rows but not its properties, views or automations.' }),
+    hideInSearch: f.boolean({ label: 'Hidden in search', description: 'People not named on the page do not find it or the pages inside it in search; they still open it when they may read it.' }),
+    membersInvite: f.boolean({ label: 'Members add members', description: 'On a shared space: members may add people as members; only owners when not set.' }),
+    ownersArrange: f.boolean({ label: 'Only owners edit the sidebar', description: 'On a shared space: only its owners and admins add, move or remove pages at its top level.' }),
+    noPublicLinks: f.boolean({ label: 'No public pages', description: 'On a shared space: its pages are not published to the web and get no share links.' }),
+    noGuests: f.boolean({ label: 'No guests', description: 'On a shared space: its pages are not shared with guests.' }),
+    noExport: f.boolean({ label: 'No export', description: 'On a shared space: its pages are not exported.' }),
   },
 })
 
@@ -417,7 +463,7 @@ export const reminders = defineCollection({
     page: f.ref('pages', { required: true, label: 'Page' }),
     mention: f.string({ required: true, maxLength: 40, label: 'Date mention' }),
     person: f.person({ required: true, label: 'Reminded' }),
-    remind: f.string({ required: true, maxLength: 10, label: 'When', description: 'on: at the time, or at 9:00 on the day without one; before: a day earlier.' }),
+    remind: f.string({ required: true, maxLength: 10, label: 'When', description: 'on: at the time, or at 9:00 on the day without one; before, before2, before7: that many days earlier; m5, m10, m15, m30, h1, h2: that many minutes or hours earlier.' }),
     zone: f.string({ maxLength: 64, label: 'Time zone' }),
     at: f.datetime({ required: true, label: 'Due' }),
     block: f.string({ maxLength: 64, label: 'Block' }),
@@ -425,6 +471,8 @@ export const reminders = defineCollection({
     time: f.string({ maxLength: 5, label: 'Time' }),
     seen: f.boolean({ label: 'Seen in the page', description: 'Once the date was in the saved page, it is dropped when the date is removed.' }),
     timer: f.string({ maxLength: 200, label: 'Timer', description: 'Empty while the page is in the trash.' }),
+    done: f.boolean({ label: 'Reminded', description: 'The person was told; the date shows as due until the reminder is taken off or the date moves.' }),
+    by: f.person({ label: 'Set by', description: 'On the reminder of someone mentioned in the block of the date: the person who set the reminder there.' }),
   },
 })
 
@@ -505,6 +553,14 @@ export const cells = defineCollection({
     dateEnd7: f.date({ access: SLOT, label: 'Date 7 end' }),
     date8: f.date({ access: SLOT, label: 'Date 8' }),
     dateEnd8: f.date({ access: SLOT, label: 'Date 8 end' }),
+    time1: f.string({ access: SLOT, maxLength: 11, label: 'Date 1 time', description: 'The times of day of the date and its end as HH:MM|HH:MM, when its property includes the time.' }),
+    time2: f.string({ access: SLOT, maxLength: 11, label: 'Date 2 time', description: 'The times of day of the date and its end as HH:MM|HH:MM, when its property includes the time.' }),
+    time3: f.string({ access: SLOT, maxLength: 11, label: 'Date 3 time', description: 'The times of day of the date and its end as HH:MM|HH:MM, when its property includes the time.' }),
+    time4: f.string({ access: SLOT, maxLength: 11, label: 'Date 4 time', description: 'The times of day of the date and its end as HH:MM|HH:MM, when its property includes the time.' }),
+    time5: f.string({ access: SLOT, maxLength: 11, label: 'Date 5 time', description: 'The times of day of the date and its end as HH:MM|HH:MM, when its property includes the time.' }),
+    time6: f.string({ access: SLOT, maxLength: 11, label: 'Date 6 time', description: 'The times of day of the date and its end as HH:MM|HH:MM, when its property includes the time.' }),
+    time7: f.string({ access: SLOT, maxLength: 11, label: 'Date 7 time', description: 'The times of day of the date and its end as HH:MM|HH:MM, when its property includes the time.' }),
+    time8: f.string({ access: SLOT, maxLength: 11, label: 'Date 8 time', description: 'The times of day of the date and its end as HH:MM|HH:MM, when its property includes the time.' }),
     select1: f.string({ access: SLOT, maxLength: 40, label: 'Select 1' }),
     select2: f.string({ access: SLOT, maxLength: 40, label: 'Select 2' }),
     select3: f.string({ access: SLOT, maxLength: 40, label: 'Select 3' }),
@@ -711,7 +767,7 @@ export const automations = defineCollection({
     database: f.ref('pages', { required: true, label: 'Database' }),
     name: f.string({ required: true, maxLength: 100, label: 'Name' }),
     on: f.boolean({ label: 'On' }),
-    rule: f.json<AutomationRule>({ label: 'Rule', description: 'When it runs (a row added, a property edited, every day or week at a time), the filters a row passes, and what it does in order.' }),
+    rule: f.json<AutomationRule>({ label: 'Rule', description: 'When it runs (a row added, a property edited, every day, week, month or year at a time), the filters a row passes, and what it does in order.' }),
     zone: f.string({ maxLength: 64, label: 'Time zone', description: 'Where its time of day and today are taken.' }),
     timer: f.string({ maxLength: 200, label: 'Next run', description: 'The waiting timer of an automation that runs at a time; empty otherwise.' }),
     lastRun: f.datetime({ label: 'Last ran' }),
@@ -780,6 +836,8 @@ export const published = defineCollection({
     listed: f.boolean({ label: 'Listed', description: 'On the web and found by search engines: visitors may list it.' }),
     picture: f.file({ accept: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'], maxSizeMb: 10, label: 'Picture', description: 'Where copies of the pictures of the page are uploaded; the text holds them, so visitors who read the page see them.' }),
     copies: f.text({ maxLength: 2_000, label: 'Pictures shown', description: 'The ids of the copies of pictures the text shows, one a line; the page drawn for search engines shows only these.' }),
+    seoTitle: f.string({ maxLength: 300, label: 'Title for search engines', description: 'Shown by search engines and link previews in place of the title; the title when not set.' }),
+    image: f.string({ maxLength: 64, label: 'Preview picture', description: 'The copy of the picture link previews show, one of the pictures shown.' }),
   },
 })
 
@@ -801,6 +859,11 @@ export const publications = defineCollection({
     inside: f.boolean({ label: 'With the pages inside', description: 'The page was published with the pages inside it, so pages made or moved into it later go on the web too.' }),
     pictures: f.text({ maxLength: 4_000, label: 'Pictures', description: 'Which picture of the page each copy on the web was made from, one pair of file ids a line.' }),
     size: f.number({ integer: true, min: 0, label: 'Pages published together', description: 'On the page published first: how many pages went on the web with it, kept to add pages one at a time.' }),
+    ownSlug: f.boolean({ label: 'Address chosen', description: 'The publisher chose the address; publishing again keeps it.' }),
+    seoTitle: f.string({ maxLength: 300, label: 'Title for search engines' }),
+    seoDescription: f.string({ maxLength: 300, label: 'Description for search engines', description: 'In place of the first words of the page.' }),
+    image: f.string({ maxLength: 64, label: 'Preview picture', description: 'The picture of the page, by its file id, that link previews show.' }),
+    computed: f.json<string[]>({ label: 'Formulas and rollups shown', description: 'On a database: the formula and rollup properties the publisher put on the web.' }),
   },
 })
 
@@ -862,6 +925,7 @@ export const settings = defineCollection({
     emojiAdminsOnly: f.boolean({ label: 'Only admins add emoji', description: 'Whether only workspace admins add and remove custom emoji; everyone may when not set.' }),
     trashDays: f.number({ integer: true, min: 1, max: 3650, label: 'Days in the trash', description: 'How long a deleted page stays in the trash before it is deleted for good; 30 when not set. Pages deleted before a change keep their date.' }),
     membersCreateSpaces: f.boolean({ label: 'Members create spaces', description: 'Whether everyone in the workspace may create spaces; only admins when not set.' }),
+    membersExport: f.boolean({ label: 'Members export pages', description: 'Whether members may export pages as Markdown, HTML or PDF; on when not set. Admins always may.' }),
   },
 })
 
@@ -877,6 +941,22 @@ export const site = defineCollection({
     home: f.string({ maxLength: 80, label: 'Home page', description: 'The address slug of the published page the domain opens with.' }),
     banner: f.string({ maxLength: 200, label: 'Banner', description: 'A line shown above every published page.' }),
     bannerLink: f.string({ maxLength: 2_000, label: 'Banner link', description: 'Where the banner leads, an https address.' }),
+  },
+})
+
+export type SiteLink = { label: string; url: string }
+
+/** The navigation links at the top of every published page, in order; visitors read them, workspace admins change them. */
+export const siteLinks = defineCollection({
+  label: 'Site navigation links',
+  classification: 'internal',
+  writes: 'actions',
+  access: { read: ['visitors:shown', 'members', 'app'], write: ['admin', 'app'] },
+  fields: {
+    shown: f.boolean({ label: 'Shown', description: 'Always true, so visitors read the link.' }),
+    label: f.string({ required: true, maxLength: 60, label: 'Label' }),
+    url: f.string({ required: true, maxLength: 2_000, label: 'Address', description: 'An https address or a published page as /p/<slug>.' }),
+    position: f.number({ label: 'Position', description: 'Order among the links, lowest first.' }),
   },
 })
 
@@ -999,6 +1079,19 @@ export const aiCalls = defineCollection({
   },
 })
 
+/** A person's saved AI prompts, Notion's Skills: run on a block from its menu. Only that person sees them. */
+export const aiSkills = defineCollection({
+  label: 'AI skills',
+  classification: 'internal',
+  writes: 'actions',
+  access: { owner: 'person', read: ['owner', 'app'], write: ['owner', 'app'] },
+  fields: {
+    person: f.person({ required: true, label: 'Person' }),
+    name: f.string({ required: true, maxLength: 80, label: 'Name' }),
+    prompt: f.text({ required: true, maxLength: 1_000, label: 'Prompt', description: 'What the model is asked to do with the text of the block.' }),
+  },
+})
+
 export const AI_MODEL = 'anthropic/claude-sonnet-5.5'
 
 export default defineApp({
@@ -1008,7 +1101,7 @@ export default defineApp({
   icon: 'document',
   color: 'blue',
   category: 'knowledge',
-  collections: { pages, spaceMembers, spaceCards, revisions, links, attachments, assets, comments, reactions, suggestions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, linkShares, settings, site, pageViews, aiCalls, pdfExports, updates, versionNames, viewerSettings, threadStates, commentFiles, emoji },
+  collections: { pages, spaceMembers, spaceCards, revisions, links, attachments, assets, comments, reactions, suggestions, favorites, visits, follows, changes, mentions, reminders, edits, cells, relationCells, cellFiles, verifications, aiFills, views, viewPrefs, rowCopies, forms, responses, automations, imports, importItems, published, publications, webHolds, linkShares, settings, site, pageViews, aiCalls, aiSkills, pdfExports, updates, versionNames, viewerSettings, threadStates, commentFiles, emoji, siteLinks },
   services: ['ai', 'web', 'http', 'remoteFiles', 'mail'],
   formats: { asks: ['knowledge@1'] },
   models: [AI_MODEL],

@@ -15,10 +15,14 @@ export function PublishedAdminPage() {
   const rules = useReadAction<{ membersPublish: boolean; admin: boolean }>(app, 'publishSettings', {}, { collections: ['settings'] })
   const unpublish = useAction(app, 'unpublishPage')
   const save = useAction(app, 'setPublishSettings')
+  const exporting = useReadAction<{ membersExport: boolean; admin: boolean }>(app, 'exportSettings', {}, { collections: ['settings'] })
+  const saveExport = useAction(app, 'setExportSettings')
   const site = useReadAction<SiteState>(app, 'site', {}, { collections: ['site'] })
   const setDomain = useAction(app, 'setSiteDomain')
   const checkDomain = useAction(app, 'checkSiteDomain')
   const saveSite = useAction(app, 'setSite')
+  const saveNav = useAction(app, 'setSiteNav')
+  const [link, setLink] = useState({ label: '', url: '' })
   const [domain, setDomainText] = useState('')
   const [banner, setBanner] = useState<{ text: string; link: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -26,7 +30,7 @@ export function PublishedAdminPage() {
     setError(null)
     try {
       await call()
-      await Promise.all([overview.refresh(), rules.refresh(), site.refresh()])
+      await Promise.all([overview.refresh(), rules.refresh(), site.refresh(), exporting.refresh()])
     } catch (err) {
       setError(err instanceof Error ? err.message : t.actionFailed)
     }
@@ -38,6 +42,7 @@ export function PublishedAdminPage() {
       {rules.data?.admin ? (
         <Section>
           <Switch label={t.membersPublish} description={t.membersPublishHint} checked={rules.data.membersPublish} onChange={(on) => void run(() => save.run({ membersPublish: on }))} />
+          {exporting.data?.admin ? <Switch label={t.membersExport} description={t.membersExportHint} checked={exporting.data.membersExport} onChange={(on) => void run(() => saveExport.run({ membersExport: on }))} /> : null}
         </Section>
       ) : null}
       {site.data?.admin ? (
@@ -83,6 +88,45 @@ export function PublishedAdminPage() {
             />
             <TextField label={t.siteBanner} description={t.siteBannerHint} value={banner?.text ?? site.data.banner?.text ?? ''} onChange={(text) => setBanner({ text, link: banner?.link ?? site.data?.banner?.link ?? '' })} />
             <TextField label={t.siteBannerLink} type="url" placeholder="https://" value={banner?.link ?? site.data.banner?.link ?? ''} onChange={(link) => setBanner({ text: banner?.text ?? site.data?.banner?.text ?? '', link })} />
+            <Text weight="semibold">{t.siteNav}</Text>
+            <Text tone="muted">{t.siteNavHint}</Text>
+            {site.data.nav.length ? (
+              <List>
+                {site.data.nav.map((l, i) => (
+                  <ListItem
+                    key={`${i}:${l.url}`}
+                    icon="link"
+                    title={l.label}
+                    subtitle={l.url}
+                    menu={[{ id: 'remove', label: t.siteNavRemove, icon: 'trash', tone: 'danger' }]}
+                    onMenuSelect={() => void run(() => saveNav.run({ nav: site.data!.nav.filter((_, j) => j !== i) }))}
+                  />
+                ))}
+              </List>
+            ) : null}
+            <Stack direction="horizontal" gap="xs" align="end">
+              <TextField label={t.siteNavLabel} value={link.label} onChange={(label) => setLink({ ...link, label })} />
+              <Select
+                label={t.siteNavTo}
+                value={link.url.startsWith('/p/') ? link.url : ''}
+                options={[{ value: '', label: t.siteNavOther }, ...(overview.data?.published ?? []).map((p) => ({ value: `/p/${p.slug}`, label: p.title }))]}
+                onChange={(url) => setLink({ ...link, url })}
+              />
+              {link.url.startsWith('/p/') ? null : <TextField label={t.siteNavUrl} type="url" placeholder="https://" value={link.url} onChange={(url) => setLink({ ...link, url })} />}
+              <Button
+                icon="add"
+                disabled={!link.label.trim() || !link.url.trim()}
+                loading={saveNav.loading}
+                onPress={() =>
+                  void run(async () => {
+                    await saveNav.run({ nav: [...(site.data?.nav ?? []), { label: link.label.trim(), url: link.url.trim() }] })
+                    setLink({ label: '', url: '' })
+                  })
+                }
+              >
+                {t.siteNavAdd}
+              </Button>
+            </Stack>
             {banner ? (
               <Stack direction="horizontal" gap="xs">
                 <Button variant="primary" loading={saveSite.loading} onPress={() => void run(async () => {

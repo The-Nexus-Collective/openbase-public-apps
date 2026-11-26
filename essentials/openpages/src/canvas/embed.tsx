@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { EMBED_PROVIDERS, embedOf } from '../../shared/blocks/embeds'
 import { useWords } from './words'
+import { useEditorWords } from './words-editor'
 
 const WEB = /^https?:\/\/[^\s]+$/i
 const LOWEST = 120
@@ -31,6 +32,7 @@ function hostOf(url: string): string {
 
 export function EmbedBlock({ block, editor }: Props) {
   const words = useWords()
+  const more = useEditorWords()
   const [draft, setDraft] = useState('')
   const [wrong, setWrong] = useState(false)
   const [blocked, setBlocked] = useState(false)
@@ -127,6 +129,11 @@ export function EmbedBlock({ block, editor }: Props) {
         <a className="bookmark-url" href={link} target="_blank" rel="noopener noreferrer">
           {url}
         </a>
+        {link ? (
+          <a className="embed-original" href={link} target="_blank" rel="noopener noreferrer">
+            {more.viewOriginal} ↗
+          </a>
+        ) : null}
       </div>
       {editor.isEditable ? <div className="embed-resize" role="separator" aria-orientation="horizontal" aria-label={words.embedResize} onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} /> : null}
     </div>

@@ -113,8 +113,8 @@ async function variablesOf(ctx: Ctx, spec: ButtonSpec, schema: DatabaseSchema, r
 
 const TEXTLIKE = new Set<string>(TEXTLIKE_TYPES)
 
-function valuesFor(ctx: Ctx, schema: DatabaseSchema, values: AutomationValue[], today: string, vars: Vars): Record<string, unknown> {
-  const out = resolved(ctx, values, 'UTC')
+function valuesFor(ctx: Ctx, schema: DatabaseSchema, values: AutomationValue[], today: string, vars: Vars, current: Record<string, unknown> = {}): Record<string, unknown> {
+  const out = resolved(ctx, values, 'UTC', current)
   for (const v of values) {
     if (v.mode === 'now') out[v.property] = today
     const prop = schema.properties.find((p) => p.id === v.property)
@@ -160,11 +160,10 @@ export async function pressButton(ctx: Ctx, input: { row: string; property: stri
       done.touched.push(step.database)
     } else if (step.kind === 'editRows') {
       const { schema: into } = await databaseById(ctx, step.database)
-      const values = valuesFor(ctx, into, step.values, today, vars)
       for (const target of await matchingRows(ctx, step.database, step.filters, null, EDIT_MAX)) {
         const page = await pageById(ctx, target.id)
         if (!page || page.locked || !(await canWrite(ctx, page.id))) continue
-        await editRow(ctx, page.id, values, [])
+        await editRow(ctx, page.id, valuesFor(ctx, into, step.values, today, vars, target.values), [])
         done.edited++
         if (!done.touched.includes(step.database)) done.touched.push(step.database)
       }

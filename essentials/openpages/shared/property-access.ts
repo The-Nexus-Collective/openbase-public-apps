@@ -11,7 +11,8 @@ type Slotted = { id: string; type: string; slot: string }
 
 const RANK: Record<FieldAccessLevel, number> = { none: 0, read: 1, write: 2 }
 
-export const slotsOfProperty = (p: Slotted): string[] => (p.type === 'date' ? [p.slot, p.slot.replace(/^date/, 'dateEnd')] : [p.slot])
+export const dateSlots = (slot: string): string[] => [slot, slot.replace(/^date/, 'dateEnd'), slot.replace(/^date/, 'time')]
+export const slotsOfProperty = (p: Slotted): string[] => (p.type === 'date' ? dateSlots(p.slot) : [p.slot])
 
 /** The platform policy for a property's slots: a person property becomes the slot it keeps its people in. */
 export function policyOf(access: PropertyAccess, properties: readonly Slotted[]): FieldPolicy {

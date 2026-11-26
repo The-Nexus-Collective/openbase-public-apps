@@ -1,6 +1,7 @@
 import { useEditorChange } from '@blocknote/react'
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { EMOJI, useWords } from './words'
+import { useEditorWords } from './words-editor'
 import { hostOf, useAskedCard, useFileSource, WEB } from './link-cards'
 
 type Editor = {
@@ -167,7 +168,8 @@ export type InlineDatabase = { id: string; title: string; icon: string | null; c
 
 export const InlineContext = createContext<{
   databases: InlineDatabase[]
-  pages: { id: string; title: string; icon: string | null }[]
+  pages: { id: string; title: string; icon: string | null; slug?: string }[]
+  groups?: { id: string; name: string }[]
   trail?: { id: string; title: string; icon: string | null }[]
   failed: string[]
   open: (id: string) => void
@@ -368,6 +370,7 @@ function InlineView({ nodes }: { nodes: ViewInline[] }) {
         if (n.type === 'link') return <InlineView key={i} nodes={n.content ?? []} />
         if (n.type === 'linkMention') return <span key={i} className="link-mention">{n.props?.label || n.props?.url || ''}</span>
         if (n.type === 'dateMention') return <span key={i} className="date-mention">@{n.props?.date}{n.props?.time ? ` ${n.props.time}` : ''}</span>
+        if (n.type === 'groupMention') return <span key={i} className="group-mention">@{n.props?.label ?? ''}</span>
         if (n.type === 'pageMention' || n.type === 'personMention') return <span key={i} className={n.type === 'pageMention' ? 'page-mention' : 'person-mention'}>{n.type === 'personMention' ? '@' : ''}{n.props?.label ?? ''}</span>
         const s = n.styles ?? {}
         let node: ReactNode = n.text ?? ''
@@ -431,6 +434,7 @@ export function rememberSynced(ref: { page: string; block: string }): void {
 
 export function SyncedBlock({ block, editor }: RenderProps) {
   const words = useWords()
+  const more = useEditorWords()
   const { synced, need, open } = useContext(ReuseContext)
   const [draft, setDraft] = useState('')
   const page = block.props.page ?? ''
@@ -468,6 +472,11 @@ export function SyncedBlock({ block, editor }: RenderProps) {
         <button type="button" className="head-button" onClick={() => open(shown.page)}>
           {words.openSource}
         </button>
+        {editor.isEditable ? (
+          <button type="button" className="head-button" onClick={() => (editor as unknown as UnsyncEditor).replaceBlocks([block], withoutIds(shown.blocks))}>
+            {more.unsync}
+          </button>
+        ) : null}
       </div>
       <div className="synced-body">
         {(shown.blocks as ViewBlock[]).map((b) => (
@@ -477,6 +486,8 @@ export function SyncedBlock({ block, editor }: RenderProps) {
     </div>
   )
 }
+
+type UnsyncEditor = { replaceBlocks(remove: { id: string }[], insert: unknown[]): unknown }
 
 type ButtonEditor = Editor & {
   getBlock(id: string): { id: string; children: unknown[] } | undefined

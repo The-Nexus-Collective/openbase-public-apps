@@ -1,16 +1,46 @@
 import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { Domain } from '@openbase/app-sdk'
+import type { SiteLink } from '../openbase.app'
 import { forbidden, type Ctx } from './engine'
 
 export type SiteBanner = { text: string; link: string | null }
-export type SiteState = { admin: boolean; domain: Domain | null; home: string | null; banner: SiteBanner | null }
+export type SiteState = { admin: boolean; domain: Domain | null; home: string | null; banner: SiteBanner | null; nav: SiteLink[] }
 type SiteRecord = { id: string; domain?: string | null; home?: string | null; banner?: string | null; bannerLink?: string | null }
 
 const HOST = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 const SLUG = /^[a-z0-9-]{1,80}$/
 const BANNER_MAX = 200
+const NAV_MAX = 8
+const NAV_LABEL_MAX = 60
+const NAV_URL = /^(https:\/\/\S{1,1990}|\/p\/[a-z0-9-]{1,80})$/
 
 const invalid = (message: string, issues: string[] = []) => new OpenBaseError(422, 'invalid', message, issues)
+
+export async function siteNav(ctx: Pick<Ctx, 'db'>): Promise<SiteLink[]> {
+  const rows = await ctx.db.collection('siteLinks').list({ orderBy: { field: 'position', direction: 'asc' }, limit: NAV_MAX })
+  return rows.map((r) => ({ label: r.label, url: r.url }))
+}
+
+export async function setSiteNav(ctx: Ctx, raw: unknown): Promise<SiteState> {
+  await requireAdmin(ctx)
+  const links = cleanNav(raw)
+  const col = ctx.db.collection('siteLinks')
+  for (const old of await col.list({ limit: NAV_MAX * 2 })) await col.delete(old.id)
+  for (const [i, l] of links.entries()) await col.insert({ ...l, position: i + 1, shown: true })
+  return siteOf(ctx)
+}
+
+export function cleanNav(raw: unknown): SiteLink[] {
+  if (!Array.isArray(raw)) throw invalid('Navigation links are a list of a label and an address', ['nav'])
+  if (raw.length > NAV_MAX) throw invalid(`At most ${NAV_MAX} navigation links`, ['nav'])
+  return raw.map((l: unknown, i) => {
+    const o = (l && typeof l === 'object' ? l : {}) as Record<string, unknown>
+    const label = typeof o.label === 'string' ? o.label.replace(/\s+/g, ' ').trim().slice(0, NAV_LABEL_MAX) : ''
+    const url = typeof o.url === 'string' ? o.url.trim() : ''
+    if (!label || !NAV_URL.test(url)) throw invalid('Each navigation link has a label and an address starting with https:// or /p/', [`nav.${i}`])
+    return { label, url }
+  })
+}
 
 export const bannerOf = (s: Pick<SiteRecord, 'banner' | 'bannerLink'> | null | undefined): SiteBanner | null => (s?.banner ? { text: s.banner, link: s.bannerLink ?? null } : null)
 
@@ -46,7 +76,7 @@ async function domainOf(ctx: Ctx, name: string | null | undefined): Promise<Doma
 export async function siteOf(ctx: Ctx): Promise<SiteState> {
   const s = await siteRecord(ctx)
   const admin = (await ctx.access.me()).isAdmin
-  return { admin, domain: admin ? await domainOf(ctx, s?.domain) : null, home: s?.home ?? null, banner: bannerOf(s) }
+  return { admin, domain: admin ? await domainOf(ctx, s?.domain) : null, home: s?.home ?? null, banner: bannerOf(s), nav: await siteNav(ctx) }
 }
 
 export async function setSiteDomain(ctx: Ctx, raw: string | null): Promise<SiteState> {

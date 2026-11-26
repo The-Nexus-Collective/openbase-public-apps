@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAction, usePeople, useReadAction } from '@openbase/app-sdk/react'
-import { Button, Dialog, EmptyState, List, ListItem, notify, PeopleField, Select, Stack, Text } from '@openbase/app-sdk/ui'
+import { Button, Dialog, EmptyState, List, ListItem, notify, PeopleField, Select, Stack, Switch, Text } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import type { Strings } from '../i18n'
 import { errorText } from '../shared'
@@ -8,7 +8,9 @@ import { errorText } from '../shared'
 type SpaceType = 'open' | 'closed' | 'private'
 type Access = 'none' | 'view' | 'comment' | 'edit' | 'full'
 type Role = 'owner' | 'member'
-type Members = { members: { person: string; role: Role }[]; type: SpaceType; access: Access; manage: boolean; role: Role | null }
+type Members = { members: { person: string; role: Role }[]; type: SpaceType; access: Access; manage: boolean; invite: boolean; role: Role | null }
+type Rules = { membersInvite: boolean; ownersArrange: boolean; noPublicLinks: boolean; noGuests: boolean; noExport: boolean; manage: boolean }
+const RULES = ['membersInvite', 'ownersArrange', 'noPublicLinks', 'noGuests', 'noExport'] as const
 
 const TYPES: SpaceType[] = ['open', 'closed', 'private']
 const ACCESS: Access[] = ['full', 'edit', 'comment', 'view', 'none']
@@ -21,6 +23,8 @@ export function SpaceSettings({ t, space, onClose }: { t: Strings; space: string
   const setMember = useAction(app, 'setSpaceMember')
   const leave = useAction(app, 'leaveSpace')
   const join = useAction(app, 'joinSpace')
+  const rules = useReadAction<Rules>(app, 'spaceRules', space ? { id: space } : null, { collections: ['pages'] })
+  const setRules = useAction(app, 'setSpaceRules')
   const [adding, setAdding] = useState<string[]>([])
   const [role, setRole] = useState<Role>('member')
 
@@ -28,6 +32,7 @@ export function SpaceSettings({ t, space, onClose }: { t: Strings; space: string
     try {
       await call()
       data.refresh()
+      rules.refresh()
       if (done) void notify(done)
     } catch (err) {
       void notify(errorText(err, t))
@@ -92,17 +97,17 @@ export function SpaceSettings({ t, space, onClose }: { t: Strings; space: string
               ))}
             </List>
           )}
-          {manage ? (
+          {info.invite ? (
             <Stack direction="horizontal" gap="sm" align="end">
               <PeopleField label={t.addMembers} value={adding} onChange={setAdding} />
-              <Select label={t.spaceRole_member} value={role} options={(['member', 'owner'] as const).map((r) => ({ value: r, label: t[`spaceRole_${r}`] }))} onChange={(r) => setRole(r === 'owner' ? 'owner' : 'member')} />
+              {manage ? <Select label={t.spaceRole_member} value={role} options={(['member', 'owner'] as const).map((r) => ({ value: r, label: t[`spaceRole_${r}`] }))} onChange={(r) => setRole(r === 'owner' ? 'owner' : 'member')} /> : null}
               <Button
                 disabled={adding.length === 0}
                 loading={setMember.loading}
                 label={t.addToSpace}
                 onPress={() =>
                   void run(async () => {
-                    for (const person of adding) await setMember.run({ id: space, person, role })
+                    for (const person of adding) await setMember.run({ id: space, person, role: manage ? role : 'member' })
                     setAdding([])
                   }, t.spaceSaved)
                 }
@@ -111,6 +116,21 @@ export function SpaceSettings({ t, space, onClose }: { t: Strings; space: string
           ) : (
             <Text tone="muted">{t[`spaceTypeHint_${info.type}`]}</Text>
           )}
+          {rules.data ? (
+            <Stack gap="sm">
+              <Text weight="semibold">{t.spacePermissions}</Text>
+              {RULES.map((rule) => (
+                <Switch
+                  key={rule}
+                  label={t[`spaceRule_${rule}`]}
+                  description={t[`spaceRuleHint_${rule}`]}
+                  checked={rules.data?.[rule] === true}
+                  disabled={!rules.data?.manage}
+                  onChange={(on) => void run(() => setRules.run({ id: space, [rule]: on }), t.spaceSaved)}
+                />
+              ))}
+            </Stack>
+          ) : null}
         </Stack>
       ) : null}
     </Dialog>

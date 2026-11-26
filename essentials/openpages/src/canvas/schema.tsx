@@ -1,10 +1,13 @@
 import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs, defaultStyleSpecs } from '@blocknote/core'
 import { createReactBlockSpec, createReactInlineContentSpec } from '@blocknote/react'
+import { useContext } from 'react'
 import { codeBlock } from './code-block'
-import { Bookmark, Breadcrumb, Callout, Contents, DatabaseBlock, LinkedViewBlock, SubpageBlock, SyncedBlock, TemplateButton } from './blocks'
+import { Bookmark, Breadcrumb, Callout, Contents, DatabaseBlock, InlineContext, LinkedViewBlock, SubpageBlock, SyncedBlock, TemplateButton } from './blocks'
+import { PageLinkBlock } from './page-link'
 import { startResize } from './columns'
 import { CloudFileBlock } from './cloud-file'
 import { EmbedBlock } from './embed'
+import { imageBlock } from './image'
 import { EquationBlock, InlineEquation as InlineEquationView, typedEquation } from './equations'
 import { DateMention } from './date-mention'
 import { LinkMentionView } from './link-mention'
@@ -14,13 +17,33 @@ import { tabsBlocks } from './tabs'
 export const PageMention = createReactInlineContentSpec(
   { type: 'pageMention', propSchema: { slug: { default: '' }, label: { default: '' } }, content: 'none' },
   {
-    render: ({ inlineContent }) => (
-      <span className="page-mention" data-page={inlineContent.props.slug}>
-        {inlineContent.props.label || inlineContent.props.slug}
-      </span>
-    ),
+    render: ({ inlineContent }) => <PageMentionView {...inlineContent.props} />,
   },
 )
+
+function PageMentionView({ slug, label }: { slug: string; label: string }) {
+  const { pages } = useContext(InlineContext)
+  const page = pages.find((p) => p.slug === slug)
+  return (
+    <span className="page-mention" data-page={slug}>
+      {page?.title || label || slug}
+    </span>
+  )
+}
+
+export const GroupMention = createReactInlineContentSpec(
+  { type: 'groupMention', propSchema: { id: { default: '' }, label: { default: '' } }, content: 'none' },
+  { render: ({ inlineContent }) => <GroupMentionView {...inlineContent.props} /> },
+)
+
+function GroupMentionView({ id, label }: { id: string; label: string }) {
+  const { groups } = useContext(InlineContext)
+  return (
+    <span className="group-mention" data-group={id}>
+      @{groups?.find((g) => g.id === id)?.name || label}
+    </span>
+  )
+}
 
 export const PersonMention = createReactInlineContentSpec(
   { type: 'personMention', propSchema: { id: { default: '' }, label: { default: '' } }, content: 'none' },
@@ -87,6 +110,11 @@ const subpage = createReactBlockSpec(
   { render: (props) => <SubpageBlock {...(props as unknown as Parameters<typeof SubpageBlock>[0])} /> },
 )
 
+const pageLink = createReactBlockSpec(
+  { type: 'pageLink', propSchema: { slug: { default: '' }, title: { default: '' } }, content: 'none' },
+  { render: (props) => <PageLinkBlock {...(props as unknown as Parameters<typeof PageLinkBlock>[0])} /> },
+)
+
 const synced = createReactBlockSpec(
   { type: 'synced', propSchema: { page: { default: '' }, block: { default: '' }, title: { default: '' } }, content: 'none' },
   { render: (props) => <SyncedBlock {...(props as unknown as Parameters<typeof SyncedBlock>[0])} /> },
@@ -127,6 +155,7 @@ const embed = createReactBlockSpec(
 export const schema = BlockNoteSchema.create({
   blockSpecs: {
     ...defaultBlockSpecs,
+    image: imageBlock,
     codeBlock,
     callout: callout(),
     tableOfContents: contents(),
@@ -136,6 +165,7 @@ export const schema = BlockNoteSchema.create({
     database: database(),
     linkedView: linkedView(),
     subpage: subpage(),
+    pageLink: pageLink(),
     synced: synced(),
     button: button(),
     columnList: columnList(),
@@ -144,7 +174,7 @@ export const schema = BlockNoteSchema.create({
     embed: embed(),
     ...tabsBlocks,
   },
-  inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, personMention: PersonMention, inlineEquation: InlineEquation, dateMention: DateMention, linkMention: LinkMention },
+  inlineContentSpecs: { ...defaultInlineContentSpecs, pageMention: PageMention, personMention: PersonMention, groupMention: GroupMention, inlineEquation: InlineEquation, dateMention: DateMention, linkMention: LinkMention },
   styleSpecs: { ...defaultStyleSpecs, ...suggestStyles },
 })
 

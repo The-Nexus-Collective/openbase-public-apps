@@ -11,6 +11,11 @@ export type ChartCanvasProps = {
   total: string
   totalLabel: string
   empty: string
+  grid?: boolean
+  smooth?: boolean
+  gradient?: boolean
+  xName?: string
+  yName?: string
 }
 export type ChartMessage = { open: number }
 
@@ -50,7 +55,39 @@ function useSize(): [RefObject<HTMLDivElement | null>, { width: number; height: 
 
 const tick = (v: number) => (Math.abs(v) >= 1000 ? new Intl.NumberFormat(undefined, { notation: 'compact' }).format(v) : String(Math.round(v * 100) / 100))
 
-function Axes({ x, y, width, height, lo, hi, vertical }: { x: number; y: number; width: number; height: number; lo: number; hi: number; vertical: boolean }) {
+function Names({ p, width, height }: { p: ChartCanvasProps; width: number; height: number }) {
+  return (
+    <g fontSize={FONT} fill="var(--ob-muted-foreground)">
+      {p.xName ? (
+        <text x={width / 2} y={height - 4} textAnchor="middle">
+          {p.xName}
+        </text>
+      ) : null}
+      {p.yName ? (
+        <text x={12} y={height / 2} textAnchor="middle" transform={`rotate(-90 12 ${height / 2})`}>
+          {p.yName}
+        </text>
+      ) : null}
+    </g>
+  )
+}
+
+function smoothPath(pts: { x: number; y: number }[]): string {
+  if (pts.length < 3) return pts.map((pt, i) => `${i ? 'L' : 'M'}${pt.x},${pt.y}`).join(' ')
+  return pts
+    .map((pt, i) => {
+      if (!i) return `M${pt.x},${pt.y}`
+      const a = pts[i - 2] ?? pts[i - 1]!
+      const b = pts[i - 1]!
+      const d = pts[i + 1] ?? pt
+      const c1 = { x: b.x + (pt.x - a.x) / 6, y: b.y + (pt.y - a.y) / 6 }
+      const c2 = { x: pt.x - (d.x - b.x) / 6, y: pt.y - (d.y - b.y) / 6 }
+      return `C${c1.x},${c1.y} ${c2.x},${c2.y} ${pt.x},${pt.y}`
+    })
+    .join(' ')
+}
+
+function Axes({ x, y, width, height, lo, hi, vertical, grid = true }: { x: number; y: number; width: number; height: number; lo: number; hi: number; vertical: boolean; grid?: boolean }) {
   const steps = [0, 0.25, 0.5, 0.75, 1]
   return (
     <g fontSize={FONT} fill="var(--ob-muted-foreground)">
@@ -60,7 +97,7 @@ function Axes({ x, y, width, height, lo, hi, vertical }: { x: number; y: number;
           const at = y + height - height * s
           return (
             <g key={s}>
-              <line x1={x} x2={x + width} y1={at} y2={at} stroke="var(--ob-border)" strokeDasharray={s === 0 ? undefined : '3 3'} />
+              {grid || s === 0 ? <line x1={x} x2={x + width} y1={at} y2={at} stroke="var(--ob-border)" strokeDasharray={s === 0 ? undefined : '3 3'} /> : null}
               <text x={x - 6} y={at + 4} textAnchor="end">
                 {tick(v)}
               </text>
@@ -70,7 +107,7 @@ function Axes({ x, y, width, height, lo, hi, vertical }: { x: number; y: number;
         const at = x + width * s
         return (
           <g key={s}>
-            <line x1={at} x2={at} y1={y} y2={y + height} stroke="var(--ob-border)" strokeDasharray={s === 0 ? undefined : '3 3'} />
+            {grid || s === 0 ? <line x1={at} x2={at} y1={y} y2={y + height} stroke="var(--ob-border)" strokeDasharray={s === 0 ? undefined : '3 3'} /> : null}
             <text x={at} y={y + height + 16} textAnchor="middle">
               {tick(v)}
             </text>
@@ -97,7 +134,8 @@ function Columns({ p, width, height, emit }: { p: ChartCanvasProps; width: numbe
   const every = Math.ceil((p.groups.length * 48) / Math.max(1, w))
   return (
     <svg width={width} height={height} role="img" aria-label={p.series}>
-      <Axes x={left} y={top} width={w} height={h} lo={lo} hi={hi} vertical />
+      <Axes x={left} y={top} width={w} height={h} lo={lo} hi={hi} vertical grid={p.grid !== false} />
+      <Names p={p} width={width} height={height} />
       {p.groups.map((g, i) => {
         const cx = left + slot * i + slot / 2
         const y0 = y(Math.max(0, lo))
@@ -137,7 +175,7 @@ function Bars({ p, width, emit }: { p: ChartCanvasProps; width: number; emit: (m
   const single = p.groups.every((g) => !g.color)
   return (
     <svg width={width} height={h + top + 28} role="img" aria-label={p.series}>
-      <Axes x={left} y={top} width={w} height={h} lo={lo} hi={hi} vertical={false} />
+      <Axes x={left} y={top} width={w} height={h} lo={lo} hi={hi} vertical={false} grid={p.grid !== false} />
       {p.groups.map((g, i) => {
         const cy = top + row * i + row / 2
         const x0 = x(Math.max(0, lo))
@@ -172,14 +210,21 @@ function Line({ p, width, height, emit }: { p: ChartCanvasProps; width: number; 
   const h = height - bottom - top
   const step = p.groups.length > 1 ? w / (p.groups.length - 1) : 0
   const pts = p.groups.map((g, i) => ({ x: left + PAD + (p.groups.length > 1 ? step * i : w / 2), y: top + h - ((g.value - lo) / (hi - lo)) * h }))
-  const path = pts.map((pt, i) => `${i ? 'L' : 'M'}${pt.x},${pt.y}`).join(' ')
+  const path = p.smooth ? smoothPath(pts) : pts.map((pt, i) => `${i ? 'L' : 'M'}${pt.x},${pt.y}`).join(' ')
   const base = top + h - ((Math.max(0, lo) - lo) / (hi - lo)) * h
   const every = Math.ceil((p.groups.length * 56) / Math.max(1, w))
   const stroke = 'var(--ob-primary, #2563eb)'
   return (
     <svg width={width} height={height} role="img" aria-label={p.series}>
-      <Axes x={left} y={top} width={w + PAD * 2} height={h} lo={lo} hi={hi} vertical />
-      {pts.length > 1 ? <path d={`${path} L${pts.at(-1)!.x},${base} L${pts[0]!.x},${base} Z`} fill={stroke} opacity={0.08} /> : null}
+      <defs>
+        <linearGradient id="chart-area" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor={stroke} stopOpacity={0.35} />
+          <stop offset="100%" stopColor={stroke} stopOpacity={0} />
+        </linearGradient>
+      </defs>
+      <Axes x={left} y={top} width={w + PAD * 2} height={h} lo={lo} hi={hi} vertical grid={p.grid !== false} />
+      <Names p={p} width={width} height={height} />
+      {pts.length > 1 ? <path d={`${path} L${pts.at(-1)!.x},${base} L${pts[0]!.x},${base} Z`} fill={p.gradient ? 'url(#chart-area)' : stroke} opacity={p.gradient ? 1 : 0.08} /> : null}
       <path d={path} fill="none" stroke={stroke} strokeWidth={2} />
       {p.groups.map((g, i) => (
         <g key={i} onClick={() => emit({ open: i })} style={{ cursor: 'pointer' }}>

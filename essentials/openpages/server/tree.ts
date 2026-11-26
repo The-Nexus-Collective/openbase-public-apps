@@ -24,6 +24,7 @@ import {
   type Ctx,
   type PageState,
 } from './engine'
+import { requireArrange, requireSpaceAllows, spaceForbids } from './space-rules'
 import { bodyFits, slugify } from './wiki'
 
 export type SpaceAccess = (typeof SPACE_ACCESS)[number]
@@ -33,7 +34,7 @@ type PageRecord = RecordOf<typeof pages>
 const MAX_DEPTH = 20
 const TREE_PAGE = 500
 const TREE_MAX = 2000
-const SHARE_FIELDS = ['viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams'] as const
+const SHARE_FIELDS = ['viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams', 'rowEditors', 'rowEditorTeams'] as const
 
 export const memberFlags = (access: SpaceAccess) => ({ membersView: access === 'view', membersComment: access === 'comment', membersContribute: access === 'edit', membersEdit: access === 'full' })
 
@@ -60,6 +61,10 @@ export type Sharing = {
   contributorTeams: string[]
   editors: string[]
   editorTeams: string[]
+  rowEditors: string[]
+  rowEditorTeams: string[]
+  hideInSearch: boolean
+  reach: Reach
   everyone: SpaceAccess
   private: boolean
   own: boolean
@@ -74,7 +79,7 @@ const higher = (a: SpaceAccess, b: SpaceAccess): SpaceAccess => (LEVELS.indexOf(
 const union = (a: string[], b: string[]) => [...new Set([...a, ...b])]
 
 /** The page, then the places above it it takes access from, nearest first, up to the first that stops inheriting. */
-async function placesOf(ctx: Ctx, r: PageRecord): Promise<PageRecord[]> {
+export async function placesOf(ctx: Ctx, r: PageRecord): Promise<PageRecord[]> {
   const chain = [r]
   if (r.restricted === true) return chain
   for (const p of (await ctx.db.collection('pages').path(r.id)).reverse()) {
@@ -132,7 +137,20 @@ export async function requireShare(ctx: Ctx, page: PageState): Promise<void> {
   if (!r || !(await fullAccess(ctx, r))) throw forbidden('Only people with full access share this page')
 }
 
-function sharingOf(r: PageRecord, me: string, mayShare = false, inherited: Inherited | null = null): Sharing {
+export type Reach = 'private' | 'shared' | 'workspace'
+
+const LISTS = ['viewers', 'viewerTeams', 'commenters', 'commenterTeams', 'contributors', 'contributorTeams', 'editors', 'editorTeams'] as const
+
+async function reachLabel(ctx: Ctx, r: PageRecord): Promise<Reach> {
+  const places = await placesOf(ctx, r)
+  if (places.some((p) => p.membersView === true || p.membersComment === true || p.membersContribute === true || p.membersEdit === true)) return 'workspace'
+  if (places.some((p) => LISTS.some((k) => (p[k] ?? []).length > 0) || (p.privateOf ?? []).length > 1)) return 'shared'
+  const space = places.find((p) => p.kind === 'space' && (p.privateOf ?? []).length === 0)
+  if (!space) return 'private'
+  return (await ctx.db.collection('spaceMembers').list({ where: { space: space.id }, limit: 2 })).length > 1 ? 'shared' : 'private'
+}
+
+function sharingOf(r: PageRecord, me: string, mayShare = false, inherited: Inherited | null = null, reach: Reach = 'private'): Sharing {
   return {
     viewers: r.viewers ?? [],
     viewerTeams: r.viewerTeams ?? [],
@@ -142,6 +160,10 @@ function sharingOf(r: PageRecord, me: string, mayShare = false, inherited: Inher
     contributorTeams: r.contributorTeams ?? [],
     editors: r.editors ?? [],
     editorTeams: r.editorTeams ?? [],
+    rowEditors: r.rowEditors ?? [],
+    rowEditorTeams: r.rowEditorTeams ?? [],
+    hideInSearch: r.hideInSearch === true,
+    reach,
     everyone: r.membersEdit === true ? 'full' : r.membersContribute === true ? 'edit' : r.membersComment === true ? 'comment' : r.membersView === true ? 'view' : 'none',
     private: (r.privateOf ?? []).length > 0,
     own: (r.privateOf ?? []).includes(me),
@@ -155,7 +177,7 @@ function sharingOf(r: PageRecord, me: string, mayShare = false, inherited: Inher
 export async function sharing(ctx: Ctx, id: string): Promise<Sharing> {
   const r = await ctx.db.collection('pages').get(id)
   if (!r) throw notFound('Page')
-  return sharingOf(r, ctx.user.id, await fullAccess(ctx, r), await inheritedOf(ctx, r))
+  return sharingOf(r, ctx.user.id, await fullAccess(ctx, r), await inheritedOf(ctx, r), await reachLabel(ctx, r))
 }
 
 /** Stops or restores what a page takes from the place it sits in. Stopping keeps everyone who reaches it now, at their level, as the page's own access, to remove one by one. */
@@ -191,6 +213,8 @@ export async function reachOf(ctx: Ctx, r: PageRecord) {
     contributorTeams: union(own.contributorTeams, from.contributorTeams),
     editors: union(own.editors, from.editors),
     editorTeams: union(own.editorTeams, from.editorTeams),
+    rowEditors: own.rowEditors,
+    rowEditorTeams: own.rowEditorTeams,
     ...memberFlags(higher(own.everyone, from.everyone)),
     adminManaged: own.adminManaged || from.admins,
   }
@@ -202,6 +226,8 @@ export async function writableParent(ctx: Ctx, id: string, levels = 0): Promise<
   if (parent.status !== 'active') throw refused('parent_archived', 'The page it should sit in is archived')
   if (parent.kind === 'row') throw refused('row_holds_none', 'A row of a database holds no pages')
   if (!(await canWrite(ctx, parent.id))) throw forbidden('You may not add pages here')
+  const place = await ctx.db.collection('pages').get(parent.id)
+  if (place) await requireArrange(ctx, place)
   if ((await ctx.db.collection('pages').path(parent.id)).length + 2 + levels > MAX_DEPTH) throw refused('too_deep', `Pages nest at most ${MAX_DEPTH} levels deep`)
   return parent
 }
@@ -301,6 +327,8 @@ export async function movePage(ctx: Ctx, page: PageState, parentId: string, befo
   if (page.kind === 'row' && parentId !== page.parent) throw refused('row_stays', 'A row stays in its database')
   await requireChange(ctx, page)
   if (page.parent && !(await canWrite(ctx, page.parent))) throw forbidden('You may not take pages out of the place this one sits in')
+  const from = page.parent && page.parent !== parentId ? await ctx.db.collection('pages').get(page.parent) : null
+  if (from) await requireArrange(ctx, from)
   const parent = await writableParent(ctx, parentId, await levelsBelow(ctx, page.id))
   if (parent.kind === 'database' && page.kind !== 'row') throw refused('database_rows', 'A database holds rows; add a row instead')
   const to = await rootOf(ctx, parent)
@@ -357,14 +385,37 @@ export async function rowPosition(ctx: Ctx, database: string, before: string | n
   return rowPosition(ctx, database, before, true)
 }
 
-export const INVITE_LEVELS = ['full', 'edit', 'comment', 'view'] as const
+export const INVITE_LEVELS = ['full', 'edit', 'content', 'comment', 'view'] as const
 export type InviteLevel = (typeof INVITE_LEVELS)[number]
-const LEVEL_FIELD = { full: 'editors', edit: 'contributors', comment: 'commenters', view: 'viewers' } as const
+const LEVEL_FIELD = { full: 'editors', edit: 'contributors', content: 'rowEditors', comment: 'commenters', view: 'viewers' } as const
+
+const onlyDatabases = (page: PageState, input: ShareInput) => {
+  if (page.kind !== 'database' && ((input.rowEditors ?? []).length || (input.rowEditorTeams ?? []).length)) throw refused('content_on_databases', 'Can edit content is a level of databases')
+}
+
+function keepContentEditors(r: PageRecord, patch: ShareInput): void {
+  for (const [rows, writers] of [['rowEditors', 'contributors'], ['rowEditorTeams', 'contributorTeams']] as const) {
+    if (patch[rows] == null && patch[writers] == null) continue
+    const was = r[rows] ?? []
+    const now = patch[rows] ?? was
+    const dropped = was.filter((id) => !now.includes(id))
+    patch[rows] = now
+    patch[writers] = union(patch[writers] ?? (r[writers] ?? []).filter((id) => !dropped.includes(id)), now)
+  }
+}
+
+async function requireMembers(ctx: Ctx, page: PageState, people: string[]): Promise<void> {
+  if (!people.length || !(await spaceForbids(ctx, page.id, 'guests'))) return
+  const found = await ctx.people.list({ ids: [...new Set(people)].slice(0, 200), limit: 200 })
+  if (found.some((p) => p.role === 'guest')) throw refused('space_no_guests', 'The space this page is in is not shared with guests')
+}
 
 /** Shares a page by e-mail, as Notion does: a member who signs in with the address, or a guest from outside the workspace, at the level chosen. Only someone with full access. */
 export async function inviteToPage(ctx: Ctx, page: PageState, email: string, level: InviteLevel): Promise<Sharing & { invited: { id: string; name: string; guest: boolean } }> {
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be shared')
   await requireShare(ctx, page)
+  if (level === 'content') onlyDatabases(page, { rowEditors: ['-'] })
+  await requireSpaceAllows(ctx, page.id, 'guests')
   const { person, guest } = await ctx.people.inviteGuest({ email, collection: 'pages', id: page.id })
   const col = ctx.db.collection('pages')
   const r = await col.get(page.id)
@@ -375,6 +426,7 @@ export async function inviteToPage(ctx: Ctx, page: PageState, email: string, lev
     const now = (r[field] ?? []).filter((id) => id !== person.id)
     patch[field] = field === LEVEL_FIELD[level] ? [...now, person.id] : now
   }
+  if (level === 'content') patch.contributors = [...(patch.contributors ?? []), person.id]
   await col.update(page.id, patch)
   return { ...(await sharing(ctx, page.id)), invited: { id: person.id, name: person.name, guest } }
 }
@@ -384,8 +436,12 @@ export type ShareInput = { [K in (typeof SHARE_FIELDS)[number]]?: string[] | nul
 export async function sharePage(ctx: Ctx, page: PageState, input: ShareInput, everyone?: SpaceAccess): Promise<Sharing> {
   if (page.status !== 'active') throw refused('page_archived', 'An archived page cannot be shared')
   await requireShare(ctx, page)
+  onlyDatabases(page, input)
   const patch: ShareInput & Partial<ReturnType<typeof memberFlags>> = {}
   for (const field of SHARE_FIELDS) if (Array.isArray(input[field])) patch[field] = input[field]
+  const before = await ctx.db.collection('pages').get(page.id)
+  if (before) keepContentEditors(before, patch)
+  await requireMembers(ctx, page, SHARE_FIELDS.filter((f) => !f.endsWith('Teams')).flatMap((f) => patch[f] ?? []))
   if (everyone !== undefined) {
     if (page.kind === 'space' || (await ctx.db.collection('pages').get(page.id))?.restricted !== true) throw refused('everyone_from_place', 'Everyone in the workspace reaches a page through its place, unless it stops taking access from there')
     Object.assign(patch, memberFlags(everyone))

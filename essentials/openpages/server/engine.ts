@@ -1,6 +1,7 @@
 import { OpenBaseError, type ActionContext } from '@openbase/app-sdk/server'
 import type { FileRef, RecordOf } from '@openbase/app-sdk'
 import app, { type attachments, type PageFont, type PageShow, type pages, type revisions } from '../openbase.app'
+import { syncedTargets } from './synced'
 import { bodyFits, fitBody, normalizeAlias, parseWikiLinks, REVERT_PREFIX, sha256, slugify, snippetSummary, stripComments } from './wiki'
 
 import type { Envelope } from '../shared/blocks/types'
@@ -194,7 +195,7 @@ export async function snapshot(ctx: Ctx, page: PageState, number: number, args: 
 /** The links collection mirrors the [[slug]] links of active pages. */
 async function syncLinks(ctx: Ctx, pageId: string, body: string, active: boolean): Promise<void> {
   const col = ctx.db.collection('links')
-  const want = new Set(active ? parseWikiLinks(body).map((l) => l.slug) : [])
+  const want = new Set(active ? [...parseWikiLinks(body).map((l) => l.slug), ...syncedTargets(body)] : [])
   const have = await col.list({ where: { page: pageId }, limit: 500 })
   for (const link of have) {
     if (want.has(link.target)) want.delete(link.target)

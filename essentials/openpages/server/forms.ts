@@ -2,14 +2,18 @@ import { OpenBaseError } from '@openbase/app-sdk/server'
 import type { RecordOf } from '@openbase/app-sdk'
 import { FORM_AUDIENCES, type DatabaseSchema, type FormAudience, type FormQuestion, type forms, type PropertyType } from '../openbase.app'
 import { canWrite, notFound, refused, type Ctx } from './engine'
+import { requireDesign } from './access'
 import { addRow, databaseById } from './database'
 import { republishSoon } from './publish'
+import { shownQuestions } from '../shared/forms'
 
 type FormRecord = RecordOf<typeof forms>
 export type FormState = { id: string; title: string; description: string; questions: FormQuestion[]; audience: FormAudience; open: boolean }
 export type FilledForm = FormState & { writable: boolean }
 
-export const FORM_TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'place']
+export const FORM_TYPES: PropertyType[] = ['text', 'number', 'date', 'select', 'multi', 'status', 'checkbox', 'url', 'email', 'phone', 'place', 'person', 'relation']
+const MEMBERS_ONLY: PropertyType[] = ['person', 'relation']
+const CHOOSING: PropertyType[] = ['select', 'multi', 'status']
 const QUESTIONS_MAX = 30
 const TITLE_QUESTION: FormQuestion = { property: 'title', name: '', type: 'text', required: true, description: '' }
 
@@ -43,7 +47,7 @@ function liveQuestions(schema: DatabaseSchema, questions: FormQuestion[]): FormQ
   return questions.flatMap((q) => {
     if (q.property === 'title') return [{ ...q, name: '', type: 'text' as const }]
     const p = schema.properties.find((x) => x.id === q.property)
-    return p && FORM_TYPES.includes(p.type) ? [{ ...q, name: p.name, type: p.type, ...(p.options ? { options: p.options } : {}) }] : []
+    return p && FORM_TYPES.includes(p.type) ? [{ ...q, name: p.name, type: p.type, ...(p.options ? { options: p.options } : {}), ...(p.type === 'relation' ? { relation: p.relation ?? null } : {}) }] : []
   })
 }
 
@@ -52,21 +56,38 @@ function cleanQuestions(schema: DatabaseSchema, raw: unknown): FormQuestion[] {
   const seen = new Set<string>()
   const out: FormQuestion[] = []
   for (const item of raw) {
-    const q = (item && typeof item === 'object' ? item : {}) as { property?: unknown; required?: unknown; description?: unknown }
+    const q = (item && typeof item === 'object' ? item : {}) as { property?: unknown; required?: unknown; description?: unknown; display?: unknown; long?: unknown; max?: unknown; when?: unknown }
     if (typeof q.property !== 'string' || seen.has(q.property)) throw invalid('Each question asks for a property once', ['questions'])
     seen.add(q.property)
     const description = typeof q.description === 'string' ? q.description.trim().slice(0, 500) : ''
     const required = q.required === true
+    const when = conditionOf(out, q.when)
     if (q.property === 'title') {
-      out.push({ ...TITLE_QUESTION, required, description })
+      out.push({ ...TITLE_QUESTION, required, description, ...(when ? { when } : {}) })
       continue
     }
     const p = schema.properties.find((x) => x.id === q.property)
     if (!p) throw notFound('Property')
     if (!FORM_TYPES.includes(p.type)) throw invalid(`${p.name} cannot be asked in a form`, [p.id])
-    out.push({ property: p.id, name: p.name, type: p.type, ...(p.options ? { options: p.options } : {}), required, description })
+    const extra = {
+      ...(CHOOSING.includes(p.type) && (q.display === 'list' || q.display === 'dropdown') ? { display: q.display as 'list' | 'dropdown' } : {}),
+      ...(p.type === 'text' && q.long === true ? { long: true } : {}),
+      ...(p.type === 'multi' && typeof q.max === 'number' && Number.isInteger(q.max) && q.max >= 1 && q.max <= 50 ? { max: q.max } : {}),
+      ...(p.type === 'relation' ? { relation: p.relation ?? null } : {}),
+      ...(when ? { when } : {}),
+    }
+    out.push({ property: p.id, name: p.name, type: p.type, ...(p.options ? { options: p.options } : {}), required, description, ...extra })
   }
   return out
+}
+
+function conditionOf(before: FormQuestion[], raw: unknown): FormQuestion['when'] | null {
+  if (raw === undefined || raw === null) return null
+  const w = (typeof raw === 'object' ? raw : {}) as { property?: unknown; value?: unknown }
+  const asked = before.find((b) => b.property === w.property)
+  if (!asked || typeof w.value !== 'string' || !w.value) throw invalid('A question shows after an earlier question is answered with a value', ['questions'])
+  if (asked.type === 'checkbox' ? w.value !== 'true' && w.value !== 'false' : CHOOSING.includes(asked.type) ? !(asked.options ?? []).some((o) => o.id === w.value) : true) throw invalid('A question shows after an option or a checkbox of an earlier question', ['questions'])
+  return { property: asked.property, value: w.value }
 }
 
 type FormInput = { form: string; title?: string | null; description?: string | null; questions?: unknown; audience?: string | null; open?: boolean | null }
@@ -77,6 +98,7 @@ export async function setForm(ctx: Ctx, input: FormInput): Promise<FormState> {
   const { page, schema } = await databaseById(ctx, r.database)
   if (page.status !== 'active') throw refused('page_archived', 'The database is deleted')
   if (!(await canWrite(ctx, page.id))) throw new OpenBaseError(403, 'forbidden', 'You may not change this form')
+  await requireDesign(ctx, page)
   if (page.locked) throw refused('locked', 'The database is locked')
   const patch: Partial<FormRecord> = {}
   if (input.title !== undefined && input.title !== null) {
@@ -105,15 +127,21 @@ export async function filledForm(ctx: Ctx, id: string): Promise<FilledForm> {
   const db = await databaseById(ctx, r.database).catch(() => null)
   if (db && db.page.status !== 'active') throw notFound('Form')
   const state = formState(r)
-  return { ...state, questions: db ? liveQuestions(db.schema, state.questions) : state.questions, writable: !isVisitor(ctx) && !!db && (await canWrite(ctx, r.database)) }
+  const live = db ? liveQuestions(db.schema, state.questions) : state.questions
+  return { ...state, questions: isVisitor(ctx) ? live.filter((q) => !MEMBERS_ONLY.includes(q.type)) : live, writable: !isVisitor(ctx) && !!db && (await canWrite(ctx, r.database)) }
 }
 
 const empty = (v: unknown) => v === null || v === undefined || v === '' || v === false || (Array.isArray(v) && v.length === 0)
 
-export function checkAnswers(questions: FormQuestion[], raw: unknown): { title: string; values: Record<string, unknown> } {
-  const answers = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>
+export function checkAnswers(all: FormQuestion[], raw: unknown): { title: string; values: Record<string, unknown> } {
+  const given = (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>
+  const known = new Set(all.map((q) => q.property))
+  for (const key of Object.keys(given)) if (!known.has(key.replace(/:end$/, ''))) throw invalid('An answer is to a question the form does not ask', [key])
+  const questions = shownQuestions(all, given)
   const asked = new Map(questions.map((q) => [q.property, q]))
-  for (const key of Object.keys(answers)) if (!asked.has(key.replace(/:end$/, ''))) throw invalid('An answer is to a question the form does not ask', [key])
+  const answers = Object.fromEntries(Object.entries(given).filter(([key]) => asked.has(key.replace(/:end$/, ''))))
+  const over = questions.filter((q) => q.max && Array.isArray(answers[q.property]) && (answers[q.property] as unknown[]).length > q.max).map((q) => q.property)
+  if (over.length) throw invalid('An answer picks more options than its question allows', over)
   const missing = questions.filter((q) => q.required && empty(answers[q.property])).map((q) => q.property)
   if (missing.length) throw invalid('Answer every required question', missing)
   const title = typeof answers.title === 'string' ? answers.title.trim().slice(0, 300) : ''

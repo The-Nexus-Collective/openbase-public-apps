@@ -16,6 +16,12 @@ export function addDays(day: string, n: number): string {
 
 const between = (from: string, to: string) => Math.round((utc(to).getTime() - utc(from).getTime()) / 86_400_000)
 
+export function timeShown(time: string, locale: string): string {
+  const [h, m] = time.split(':').map(Number)
+  if (h === undefined || m === undefined || Number.isNaN(h) || Number.isNaN(m)) return time
+  return new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, 0, 1, h, m))).replace(/[\u202f\u00a0]/g, ' ')
+}
+
 export function dateLabel(date: string, time: string, today: string, locale: string, words: { today: string; tomorrow: string; yesterday: string }): string {
   const apart = between(today, date)
   const day =
@@ -26,7 +32,7 @@ export function dateLabel(date: string, time: string, today: string, locale: str
         : apart === -1
           ? words.yesterday
           : new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', ...(date.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }), timeZone: 'UTC' }).format(utc(date))
-  return time ? `${day} ${time}` : day
+  return time ? `${day} ${timeShown(time, locale)}` : day
 }
 
 const NUMERIC: Record<string, [string, string, string]> = { mdy: ['m', 'd', 'y'], dmy: ['d', 'm', 'y'], ymd: ['y', 'm', 'd'] }
@@ -45,7 +51,7 @@ export function dateShown(date: string, time: string, format: string, today: str
           ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(apart, 'day')
           : null
   if (day === null) return dateLabel(date, time, today, locale, words)
-  return time ? `${day} ${time}` : day
+  return time ? `${day} ${timeShown(time, locale)}` : day
 }
 
 export function rangeShown(props: { date: string; time: string; end: string; format: string }, today: string, locale: string, words: { today: string; tomorrow: string; yesterday: string }): string {
