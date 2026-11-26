@@ -102,8 +102,8 @@ describe('properties the AI fills by itself', () => {
 
   const printer = async (title: string) => (await writer.action<Made>('addRow', { database: facilities.db, title })).id
 
-  const fillDue = async (row: string) => {
-    await settle()
+  const fillDue = async (row: string, change: () => Promise<unknown> = async () => undefined) => {
+    await Promise.all([settle(), change()])
     await client.triggers.fire('aiFill', `aiFill:${row}`)
     await settle()
   }
@@ -116,9 +116,10 @@ describe('properties the AI fills by itself', () => {
 
   it('does not fill again by itself when only its own value changed', async () => {
     const [row] = await Promise.all([printer('Printer stuck'), writer.ai.script([{ match: 'AIFILL-AUTO', text: 'The printer is jammed.' }])])
-    await writer.action('fillWithAi', { database: facilities.db, property: facilities.note, row })
-    await writer.action('setCell', { row, property: facilities.note, value: 'Paper jam in printer 2' })
-    await fillDue(row)
+    await fillDue(row, async () => {
+      await writer.action('fillWithAi', { database: facilities.db, property: facilities.note, row })
+      await writer.action('setCell', { row, property: facilities.note, value: 'Paper jam in printer 2' })
+    })
     expect((await valuesOf(row))[facilities.note]).toBe('Paper jam in printer 2')
   })
 
@@ -130,9 +131,10 @@ describe('properties the AI fills by itself', () => {
         { match: 'AIFILL-AUTO', text: 'Printer 2 jams each morning.' },
       ]),
     ])
-    await writer.action('fillWithAi', { database: facilities.db, property: facilities.note, row })
-    await writer.action('renamePage', { id: row, title: 'Printer 2 jams every morning' })
-    await fillDue(row)
+    await fillDue(row, async () => {
+      await writer.action('fillWithAi', { database: facilities.db, property: facilities.note, row })
+      await writer.action('renamePage', { id: row, title: 'Printer 2 jams every morning' })
+    })
     expect((await valuesOf(row))[facilities.note]).toBe('Printer 2 jams each morning.')
   })
 })

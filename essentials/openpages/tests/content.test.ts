@@ -7,7 +7,7 @@ import { as, client, people, revisionsOf, settle } from './helpers'
 type Entered = { own: string; company: string }
 type Made = { id: string; slug: string }
 type Read = { markdown: string }
-type Edited = { body: string; content: { id: string } | null; extractedFrom: string | null }
+type Edited = { version: number; body: string; content: { id: string } | null; extractedFrom: string | null }
 
 const employee = as('employee')
 const colleague = as('colleague')
@@ -147,12 +147,12 @@ describe('what a page says, as blocks', () => {
   })
 
   it('[S71] restores a revision with the very blocks the page held then', async () => {
-    const { page, held: last } = await serverRoom()
-    const [held] = await Promise.all([download(last.content!.id), edit(page, '## Access\n\nNo entry during the audit.')])
-    const revision = (await revisionsOf(page)).at(-1)
-    expect(revision?.contentBefore).toBe(held.file)
+    const page = await create(ids.company, 'Server Room')
+    const last = await edit(page, TWENTY_ONE)
+    await edit(page, '## Access\n\nNo entry during the audit.')
+    const [held, revisions] = await Promise.all([download(last.content!.id), revisionsOf(page), employee.action('revertPage', { page, number: last.version })])
+    expect(revisions.find((r) => r.number === last.version)?.contentBefore).toBe(held.file)
 
-    await employee.action('revertPage', { page, number: revision!.number })
     const reverted = await employee.collection('pages').get(page)
     const restored = await download(reverted!.content!.id)
     expect(restored.file).not.toBe(held.file)

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { as, client, people, settle } from './helpers'
+import { as, client, people, prepared, settle } from './helpers'
 
 type Entered = { own: string; company: string | null }
 type Made = { id: string }
@@ -34,25 +34,32 @@ describe('deleting pages forever', () => {
     expect(trash.days).toBe(30)
   })
 
-  it('deletes a page in the trash for good with the pages inside it, their versions and comments', async () => {
-    const plan = await create(company, 'Retreat Plan')
-    const budget = await create(plan, 'Retreat Budget')
-    const [revisions] = await Promise.all([client.collection('revisions').list({ where: { page: budget } }), member.action('addComment', { page: budget, text: 'Too expensive?' })])
-    expect(revisions.length).toBeGreaterThan(0)
-    await employee.action('archivePage', { id: plan })
+  describe('with the pages inside it', () => {
+    const made = prepared(async () => {
+      const plan = await create(company, 'Retreat Plan')
+      const budget = await create(plan, 'Retreat Budget')
+      const [revisions] = await Promise.all([client.collection('revisions').list({ where: { page: budget } }), member.action('addComment', { page: budget, text: 'Too expensive?' })])
+      return { plan, budget, revisions: revisions.length }
+    })
 
-    expect(await employee.action('deleteForever', { ids: [plan] })).toEqual({ deleted: [plan] })
-    await settle()
-    const [, , revisionsAfter, comments, trashAfter] = await Promise.all([
-      gone(plan),
-      gone(budget),
-      client.collection('revisions').list({ where: { page: budget } }),
-      client.collection('comments').list({ where: { page: budget } }),
-      employee.action<Deleted>('deletedPages', {}),
-    ])
-    expect(revisionsAfter).toEqual([])
-    expect(comments).toEqual([])
-    expect(trashAfter.pages.some((p) => p.id === plan)).toBe(false)
+    it('deletes a page in the trash for good with the pages inside it, their versions and comments', async () => {
+      const { plan, budget } = made
+      expect(made.revisions).toBeGreaterThan(0)
+      await employee.action('archivePage', { id: plan })
+
+      expect(await employee.action('deleteForever', { ids: [plan] })).toEqual({ deleted: [plan] })
+      await settle()
+      const [, , revisionsAfter, comments, trashAfter] = await Promise.all([
+        gone(plan),
+        gone(budget),
+        client.collection('revisions').list({ where: { page: budget } }),
+        client.collection('comments').list({ where: { page: budget } }),
+        employee.action<Deleted>('deletedPages', {}),
+      ])
+      expect(revisionsAfter).toEqual([])
+      expect(comments).toEqual([])
+      expect(trashAfter.pages.some((p) => p.id === plan)).toBe(false)
+    })
   })
 
   it('lets the favourites, visits and follows of others go with a page deleted for good', async () => {

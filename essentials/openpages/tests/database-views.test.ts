@@ -220,8 +220,3 @@ describe('database views', () => {
     expect(ours.databases.map((d) => d.title)).toEqual(['Mine'])
   })
 })
-
-import { afterEach as zzAfter, beforeEach as zzBefore } from 'vitest'
-const zzT = { t: 0 }
-zzBefore(() => { zzT.t = Date.now() })
-zzAfter((ctx) => { console.log(`ZZTIME ${Date.now() - zzT.t} ${ctx.task.name}`) })

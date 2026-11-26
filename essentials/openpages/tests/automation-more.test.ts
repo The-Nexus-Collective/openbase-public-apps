@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { as, settle } from './helpers'
 import { resolved } from '../server/automations'
 import { carriedValues } from '../server/move-rows'
@@ -11,8 +11,11 @@ type Values = Record<string, unknown>
 const employee = as('employee')
 const ctx = { user: { id: 'u1' } } as Parameters<typeof resolved>[0]
 
+let own = ''
+beforeAll(async () => {
+  own = (await employee.action<{ own: string }>('enter', {})).own
+})
 async function database(title: string) {
-  const { own } = await employee.action<{ own: string }>('enter', {})
   return (await employee.action<Made>('createDatabase', { parent: own, title })).id
 }
 const valuesOf = async (row: string) => (await employee.action<{ row: { values: Values } }>('row', { page: row })).row.values
@@ -30,25 +33,42 @@ describe('more of what automations and rows do', () => {
     expect(carriedValues(from, into, { f1: 'x', f2: 3, f3: 'hi' })).toEqual({ t1: 'y' })
   })
 
-  it('edits the pages of another database a filter keeps, adding a tag to each', async () => {
-    const db = await database('Sprints')
-    const tasks = await database('Backlog')
-    const tags = await employee.action<Property>('addProperty', { database: tasks, name: 'Tags', type: 'multi', options: [{ label: 'old' }, { label: 'next' }] })
-    const [old, next] = tags.options!.map((o) => o.id)
-    const task = await employee.action<Made>('addRow', { database: tasks, title: 'Fix', values: { [tags.id]: [old] } })
-    await employee.action('saveAutomation', { database: db, name: 'Plan', trigger: { kind: 'added' }, steps: [{ kind: 'editRows', database: tasks, filters: [], values: [{ property: tags.id, mode: 'add', value: [next] }] }] })
-    await employee.action('addRow', { database: db, title: 'Sprint 1' })
-    await settle()
-    expect(await valuesOf(task.id)).toMatchObject({ [tags.id]: [old, next] })
+  describe('with a backlog of tagged tasks', () => {
+    const at = { db: '', tags: '', old: '', next: '', task: '' }
+    beforeAll(async () => {
+      const [db, tasks] = await Promise.all([database('Sprints'), database('Backlog')])
+      const tags = await employee.action<Property>('addProperty', { database: tasks, name: 'Tags', type: 'multi', options: [{ label: 'old' }, { label: 'next' }] })
+      const [old, next] = tags.options!.map((o) => o.id) as [string, string]
+      const [task] = await Promise.all([
+        employee.action<Made>('addRow', { database: tasks, title: 'Fix', values: { [tags.id]: [old] } }),
+        employee.action('saveAutomation', { database: db, name: 'Plan', trigger: { kind: 'added' }, steps: [{ kind: 'editRows', database: tasks, filters: [], values: [{ property: tags.id, mode: 'add', value: [next] }] }] }),
+      ])
+      Object.assign(at, { db, tags: tags.id, old, next, task: task.id })
+      await settle()
+    })
+
+    it('edits the pages of another database a filter keeps, adding a tag to each', async () => {
+      await employee.action('addRow', { database: at.db, title: 'Sprint 1' })
+      await settle()
+      expect(await valuesOf(at.task)).toMatchObject({ [at.tags]: [at.old, at.next] })
+    })
   })
 
-  it('moves a row into another database, keeping a value of the same property', async () => {
-    const from = await database('Inbox')
-    const to = await database('Archive')
-    const size = (await employee.action<Made>('addProperty', { database: from, name: 'Size', type: 'number' })).id
-    const kept = (await employee.action<Made>('addProperty', { database: to, name: 'Size', type: 'number' })).id
-    const row = await employee.action<Made>('addRow', { database: from, title: 'Old', values: { [size]: 7 } })
-    expect((await employee.action<{ moved: string[] }>('moveRows', { rows: [row.id], to })).moved).toEqual([row.id])
-    expect(await valuesOf(row.id)).toMatchObject({ [kept]: 7 })
+  describe('with two databases that both have a Size', () => {
+    const at = { from: '', to: '', size: '', kept: '' }
+    beforeAll(async () => {
+      const [from, to] = await Promise.all([database('Inbox'), database('Archive')])
+      const [{ id: size }, { id: kept }] = await Promise.all([
+        employee.action<Made>('addProperty', { database: from, name: 'Size', type: 'number' }),
+        employee.action<Made>('addProperty', { database: to, name: 'Size', type: 'number' }),
+      ])
+      Object.assign(at, { from, to, size, kept })
+    })
+
+    it('moves a row into another database, keeping a value of the same property', async () => {
+      const row = await employee.action<Made>('addRow', { database: at.from, title: 'Old', values: { [at.size]: 7 } })
+      expect((await employee.action<{ moved: string[] }>('moveRows', { rows: [row.id], to: at.to })).moved).toEqual([row.id])
+      expect(await valuesOf(row.id)).toMatchObject({ [at.kept]: 7 })
+    })
   })
 })

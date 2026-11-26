@@ -239,8 +239,3 @@ describe('chart, feed and form views', () => {
     await Promise.all([turned(), deleted()])
   })
 })
-
-import { afterEach as zzAfter, beforeEach as zzBefore } from 'vitest'
-const zzT = { t: 0 }
-zzBefore(() => { zzT.t = Date.now() })
-zzAfter((ctx) => { console.log(`ZZTIME ${Date.now() - zzT.t} ${ctx.task.name}`) })

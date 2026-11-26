@@ -4,12 +4,17 @@ import { runDays } from '../server/automations'
 
 type Made = { id: string }
 type Property = { id: string; options?: { id: string; label: string }[] }
+type Automation = { id: string; next: string | null }
 type Queried = { rows: { id: string; title: string }[] }
 
 const employee = as('employee')
 
+let own = ''
+beforeAll(async () => {
+  own = (await employee.action<{ own: string }>('enter', {})).own
+})
+
 async function database(title: string) {
-  const { own } = await employee.action<{ own: string }>('enter', {})
   return (await employee.action<Made>('createDatabase', { parent: own, title })).id
 }
 
@@ -26,11 +31,13 @@ describe('more filters and templates', () => {
   it('keeps rows that match filter groups nested three deep, and refuses a fourth level', async () => {
     const db = await database('Nested')
     const size = (await employee.action<Property>('addProperty', { database: db, name: 'Size', type: 'number' })).id
-    for (const [title, n] of [['One', 1], ['Five', 5], ['Nine', 9]] as const) await employee.action('addRow', { database: db, title, values: { [size]: n } })
     const inner = { match: 'or', filters: [{ property: size, op: 'is', value: 1 }], groups: [{ match: 'and', filters: [{ property: size, op: 'gt', value: 8 }] }] }
-    const view = await employee.action<Made>('createView', { database: db, name: 'Ends', type: 'table', groups: [inner] })
+    const [view] = await Promise.all([
+      employee.action<Made>('createView', { database: db, name: 'Ends', type: 'table', groups: [inner] }),
+      expect(employee.action('createView', { database: db, name: 'Deep', type: 'table', groups: [{ match: 'and', filters: [], groups: [{ ...inner, groups: [inner] }] }] })).rejects.toMatchObject({ status: 422 }),
+      ...([['One', 1], ['Five', 5], ['Nine', 9]] as const).map(([title, n]) => employee.action('addRow', { database: db, title, values: { [size]: n } })),
+    ])
     expect(await titles(db, { view: view.id })).toEqual(['Nine', 'One'])
-    await expect(employee.action('createView', { database: db, name: 'Deep', type: 'table', groups: [{ match: 'and', filters: [], groups: [{ ...inner, groups: [inner] }] }] })).rejects.toMatchObject({ status: 422 })
   })
 
   describe('a rollup of the original values', () => {
@@ -57,20 +64,23 @@ describe('more filters and templates', () => {
     it('reads a linked title with a comma as one value', async () => {
       const db = await database('Pairs')
       const rel = (await employee.action<Property>('addProperty', { database: db, name: 'Pair', type: 'relation', relation: db })).id
-      const roll = (await employee.action<Property>('addProperty', { database: db, name: 'Names', type: 'rollup', rollup: { relation: rel, property: 'title', aggregate: 'original' } })).id
-      const pair = await employee.action<Made>('addRow', { database: db, title: 'red, blue' })
-      await employee.action('addRow', { database: db, title: 'Linked', values: { [rel]: [pair.id] } })
-      const view = await employee.action<Made>('createView', { database: db, name: 'Any red', type: 'table', filters: [{ property: roll, op: 'is', value: 'red', each: 'any' }] })
+      const [roll, pair] = await Promise.all([
+        employee.action<Property>('addProperty', { database: db, name: 'Names', type: 'rollup', rollup: { relation: rel, property: 'title', aggregate: 'original' } }).then((p) => p.id),
+        employee.action<Made>('addRow', { database: db, title: 'red, blue' }),
+      ])
+      const [view] = await Promise.all([
+        employee.action<Made>('createView', { database: db, name: 'Any red', type: 'table', filters: [{ property: roll, op: 'is', value: 'red', each: 'any' }] }),
+        employee.action('addRow', { database: db, title: 'Linked', values: { [rel]: [pair.id] } }),
+      ])
       expect(await titles(db, { view: view.id })).toEqual([])
     })
   })
 
   it('makes a page from a template on its schedule', async () => {
-    const db = await database('Standups')
-    const tpl = await employee.action<Made>('addRow', { database: db, title: 'Standup notes' })
-    await employee.action('setTemplate', { page: tpl.id, on: true })
-    const saved = await employee.action<Made>('saveAutomation', { database: db, name: 'Repeat', trigger: { kind: 'monthly', at: '09:00', day: 1 }, steps: [{ kind: 'addRow', title: '', template: tpl.id, values: [] }], zone: 'UTC' })
-    await client.triggers.fire('automationDue', (await employee.collection('automations').get(saved.id))!.timer!)
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Standups', setup: { properties: [], views: [], template: { title: 'Standup notes' } } })).id
+    const [tpl] = await employee.collection('pages').list({ where: { parent: db, template: true }, limit: 1 })
+    const saved = await employee.action<Automation>('saveAutomation', { database: db, name: 'Repeat', trigger: { kind: 'monthly', at: '09:00', day: 1 }, steps: [{ kind: 'addRow', title: '', template: tpl!.id, values: [] }], zone: 'UTC' })
+    await client.triggers.fire('automationDue', `due:${saved.id}:${saved.next}`)
     await settle()
     expect(await titles(db, {})).toEqual(['Standup notes'])
   })

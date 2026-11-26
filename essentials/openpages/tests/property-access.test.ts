@@ -66,8 +66,3 @@ describe('property access in a database', () => {
     expect((await member.action<Queried>('queryView', { database: ids.db })).rows[0]?.values[ids.amount]).toBe(90000)
   })
 })
-
-import { afterEach as zzAfter, beforeEach as zzBefore } from 'vitest'
-const zzT = { t: 0 }
-zzBefore(() => { zzT.t = Date.now() })
-zzAfter((ctx) => { console.log(`ZZTIME ${Date.now() - zzT.t} ${ctx.task.name}`) })

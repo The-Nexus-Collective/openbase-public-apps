@@ -67,14 +67,20 @@ describe('automations that send webhooks and Slack notifications', () => {
     expect(failed!.lastError).toContain('trying again')
   })
 
-  it('[S192] gives up on a webhook after the third try', async () => {
-    const { db, saved, row } = await flaky()
-    await client.triggers.fire('automationDue', `hook:automate:${row.id}:added:0:2`)
-    await settle()
-    await client.triggers.fire('automationDue', `hook:automate:${row.id}:added:0:3`)
-    await settle()
-    const given = (await listed(db)).find((a) => a.id === saved.id)
-    expect(given).toMatchObject({ lastStatus: 'failed', lastError: `${HOOK} answered 500` })
+  describe('after a second try failed', () => {
+    const at = {} as Awaited<ReturnType<typeof flaky>>
+    beforeAll(async () => {
+      Object.assign(at, await flaky())
+      await client.triggers.fire('automationDue', `hook:automate:${at.row.id}:added:0:2`)
+      await settle()
+    })
+
+    it('[S192] gives up on a webhook after the third try', async () => {
+      await client.triggers.fire('automationDue', `hook:automate:${at.row.id}:added:0:3`)
+      await settle()
+      const given = (await listed(at.db)).find((a) => a.id === at.saved.id)
+      expect(given).toMatchObject({ lastStatus: 'failed', lastError: `${HOOK} answered 500` })
+    })
   })
 
   async function deals() {

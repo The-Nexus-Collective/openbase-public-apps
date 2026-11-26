@@ -75,20 +75,19 @@ describe('moving blocks to another page', () => {
   })
 
   it('refuses the same page, blocks holding a page, a locked page, and a page the person may only read', async () => {
-    const { from, to, list } = await twoPages()
+    const [{ from, to, list }, locked] = await Promise.all([twoPages(), page('Gate log', 'Opened at six')])
     const inner = { id: 'holds-page', type: 'subpage', props: { page: to, title: 'Gate rules' }, content: [], children: [] }
     await Promise.all([
       expect(employee.action('moveBlocks', { from, to: from, blocks: [list] })).rejects.toMatchObject({ status: 409 }),
       expect(employee.action('moveBlocks', { from, to, blocks: [] })).rejects.toMatchObject({ status: 409 }),
       expect(employee.action('moveBlocks', { from, to, blocks: [{ ...list, id: 'outer', children: [inner] }] })).rejects.toMatchObject({ status: 409 }),
       employee.action('sharePage', { id: from, editors: [people.colleague.id] }),
+      employee.action('sharePage', { id: to, viewers: [people.colleague.id] }),
+      employee.action('setPageOptions', { id: locked.id, locked: true }),
     ])
-
-    await employee.action('setPageOptions', { id: to, locked: true })
-    await expect(employee.action('moveBlocks', { from, to, blocks: [list] })).rejects.toMatchObject({ status: 409 })
-    await employee.action('setPageOptions', { id: to, locked: false })
-
-    await employee.action('sharePage', { id: to, viewers: [people.colleague.id] })
-    await expect(colleague.action('moveBlocks', { from, to, blocks: [list] })).rejects.toMatchObject({ status: 403 })
+    await Promise.all([
+      expect(employee.action('moveBlocks', { from, to: locked.id, blocks: [list] })).rejects.toMatchObject({ status: 409 }),
+      expect(colleague.action('moveBlocks', { from, to, blocks: [list] })).rejects.toMatchObject({ status: 403 }),
+    ])
   })
 })

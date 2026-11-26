@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import { confluenceParent, confluenceTitle, docxMarkdown, enexNotes, epubMarkdown, htmlToMarkdown, odsSheets, opmlMarkdown, tsvToCsv, xlsxSheets } from '../server/convert-import'
 import { planArchive } from '../server/notion'
@@ -6,7 +6,6 @@ import { as } from './helpers'
 
 type Entered = { own: string }
 type ImportState = { id: string; phase: string; total: number; error: string | null }
-type Read = { markdown: string; children: { id: string; title: string }[] }
 
 const employee = as('employee')
 
@@ -20,15 +19,22 @@ const workbook = (sheets: Record<string, string>, shared: string[]) =>
 
 const ENEX = `<?xml version="1.0"?><en-export><note><title>Shopping &amp; more</title><content><![CDATA[<en-note><div>Milk</div><div><en-todo checked="true"/>Bread</div></en-note>]]></content></note><note><title>Ideas</title><content><![CDATA[<en-note><b>Big</b> one</en-note>]]></content></note></en-export>`
 
+let own = ''
+beforeAll(async () => {
+  own = (await employee.action<Entered>('enter', {})).own
+})
+
 async function imported(title: string, files: Record<string, Uint8Array>) {
-  const { own } = await employee.action<Entered>('enter', {})
-  const parent = (await employee.action<{ id: string }>('createPage', { parent: own, title })).id
   const zip = zipSync(files)
-  const archive = await employee.files.upload(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: 'export.zip' })
+  const [{ id: parent }, archive] = await Promise.all([
+    employee.action<{ id: string }>('createPage', { parent: own, title }),
+    employee.files.upload(new Blob([zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' }), { collection: 'imports', field: 'archive', name: 'export.zip' }),
+  ])
   let state = await employee.action<ImportState>('startImport', { parent, archive: archive.id })
   for (let i = 0; i < 30 && state.phase !== 'done' && state.phase !== 'failed'; i++) state = await employee.action<ImportState>('runImport', { import: state.id })
   expect(state).toMatchObject({ phase: 'done', error: null })
-  return (await employee.action<Read>('readPage', { page: parent })).children
+  const children = await employee.collection('pages').list({ where: { parent, status: 'active' } })
+  return children.map((c) => ({ title: String(c.title), kind: c.kind, body: String(c.body ?? '') }))
 }
 
 describe('bringing in other formats', () => {
@@ -63,17 +69,20 @@ describe('bringing in other formats', () => {
       'Space/Guide_2.html': strToU8('<html><head><title>Team : Guide</title></head><body><h2>Steps</h2><p>Do it.</p></body></html>'),
     })
     expect(inside.map((c) => c.title).sort()).toEqual(['Guide', 'Home'])
-    const home = await employee.action<Read>('readPage', { page: inside.find((c) => c.title === 'Home')!.id })
-    expect(home.markdown).toMatch(/See \[\[[a-z0-9-]+\|the guide\]\]\./)
+    expect(inside.find((c) => c.title === 'Home')!.body).toMatch(/See \[\[[a-z0-9-]+\|the guide\]\]\./)
   })
 
-  it('[S271] brings in Evernote notes as pages and an Excel workbook as a database', async () => {
-    const inside = await imported('Evernote', {
-      'notes.enex': strToU8(ENEX),
+  it('[S271] brings in Evernote notes as pages', async () => {
+    const inside = await imported('Evernote', { 'notes.enex': strToU8(ENEX) })
+    expect(inside.map((c) => c.title).sort()).toEqual(['Ideas', 'Shopping & more'])
+    expect(inside.find((c) => c.title === 'Ideas')!.body).toContain('**Big** one')
+  })
+
+  it('[S271] brings in an Excel workbook as a database', async () => {
+    const inside = await imported('Excel', {
       'Prices.xlsx': workbook({ Prices: '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>4</v></c></row>' }, ['Name', 'Price', 'Tea']),
     })
-    expect(inside.map((c) => c.title).sort()).toEqual(['Ideas', 'Prices', 'Shopping & more'])
-    expect((await employee.action<Read>('readPage', { page: inside.find((c) => c.title === 'Ideas')!.id })).markdown).toContain('**Big** one')
+    expect(inside).toEqual([expect.objectContaining({ title: 'Prices', kind: 'database' })])
   })
 
   it('reads an OpenDocument sheet with repeated cells and rows, without counting the empty rows at the end', () => {
@@ -115,9 +124,15 @@ describe('bringing in other formats', () => {
     expect(byTitle.get('Team')!.parent).toBeNull()
   })
 
-  it('[S271] brings in an OpenDocument sheet as a database, an EPUB book and an OPML outline as pages', async () => {
-    const inside = await imported('More formats', {
+  it('[S271] brings in an OpenDocument sheet as a database', async () => {
+    const inside = await imported('OpenDocument', {
       'Stock.ods': zipSync({ 'content.xml': strToU8('<table:table table:name="Stock"><table:table-row><table:table-cell><text:p>Item</text:p></table:table-cell></table:table-row><table:table-row><table:table-cell><text:p>Bolt</text:p></table:table-cell></table:table-row></table:table>') }),
+    })
+    expect(inside).toEqual([expect.objectContaining({ title: 'Stock', kind: 'database' })])
+  })
+
+  it('[S271] brings in an EPUB book and an OPML outline as pages', async () => {
+    const inside = await imported('More formats', {
       'book.epub': zipSync({
         'META-INF/container.xml': strToU8('<container><rootfile full-path="book.opf"/></container>'),
         'book.opf': strToU8('<package><dc:title>Tram Lines</dc:title><manifest><item id="a" href="one.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>'),
@@ -125,7 +140,7 @@ describe('bringing in other formats', () => {
       }),
       'plans.opml': strToU8('<opml><head><title>Plans</title></head><body><outline text="Trip"/></body></opml>'),
     })
-    expect(inside.map((c) => c.title).sort()).toEqual(['Plans', 'Stock', 'Tram Lines'])
-    expect((await employee.action<Read>('readPage', { page: inside.find((c) => c.title === 'Tram Lines')!.id })).markdown).toContain('First text.')
+    expect(inside.map((c) => c.title).sort()).toEqual(['Plans', 'Tram Lines'])
+    expect(inside.find((c) => c.title === 'Tram Lines')!.body).toContain('First text.')
   })
 })

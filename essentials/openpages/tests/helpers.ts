@@ -1,4 +1,4 @@
-import { afterEach } from 'vitest'
+import { afterEach, beforeAll } from 'vitest'
 import { createTestClient, TEST_PEOPLE, type TestPersona } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 
@@ -26,6 +26,16 @@ export async function settle(): Promise<void> {
 }
 
 afterEach(settle)
+
+/** Records one test sets up for itself, made before it runs with their triggers settled. */
+export function prepared<T extends object>(make: () => Promise<T>): T {
+  const at = {} as T
+  beforeAll(async () => {
+    Object.assign(at, await make())
+    await settle()
+  })
+  return at
+}
 
 export async function pageBySlug(slug: string) {
   const [page] = await client.collection('pages').list({ where: { slug }, limit: 1 })

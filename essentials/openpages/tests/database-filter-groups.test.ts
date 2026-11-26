@@ -20,7 +20,7 @@ async function titles(by: ReturnType<typeof as>, db: string, view: string): Prom
   return (await by.action<Queried>('queryView', { database: db, view, today: TODAY })).rows.map((r) => r.title).sort()
 }
 
-async function setup<T = null>(viewers: string[] = [], alongside?: (t: Tasks) => Promise<T>): Promise<Tasks & { meanwhile: T | null }> {
+async function setup(viewers: string[]): Promise<Tasks> {
   const made = await employee.action<{ id: string; view: string }>('createDatabase', {
     parent: await own(),
     title: 'Tasks',
@@ -45,8 +45,7 @@ async function setup<T = null>(viewers: string[] = [], alongside?: (t: Tasks) =>
   const [note, kind, tags, owner, due, size] = [named('Note').id, named('Kind'), named('Tags'), named('Owner').id, named('Due').id, named('Size').id]
   const tasks = { db, view: made.view, note, kind, tags, owner, due, size }
   const add = (title: string, values: Record<string, unknown>) => employee.action<Made>('addRow', { database: db, title, values })
-  const [meanwhile] = await Promise.all([
-    alongside ? alongside(tasks) : null,
+  await Promise.all([
     add('Alpha', { [note]: 'Fix the login page', [kind.id]: option(kind, 'Bug'), [tags.id]: [option(tags, 'web')], [owner]: [people.employee.id], [due]: '2026-03-16', [size]: 3 }),
     add('Beta', { [note]: 'Login on phones', [kind.id]: option(kind, 'Idea'), [tags.id]: [option(tags, 'app')], [owner]: [people.colleague.id], [due]: '2026-03-18', [size]: 1 }),
     add('Gamma', { [note]: 'Write the guide', [kind.id]: option(kind, 'Bug'), [tags.id]: [option(tags, 'web'), option(tags, 'app')], [due]: '2026-03-19', [size]: 3 }),
@@ -54,12 +53,12 @@ async function setup<T = null>(viewers: string[] = [], alongside?: (t: Tasks) =>
     add('Epsilon', { [note]: 'Old guide', [due]: '2026-02-20', [size]: 2 }),
     add('Zeta', { [kind.id]: option(kind, 'Idea'), [due]: '2026-04-10', [size]: 1 }),
   ])
-  return { ...tasks, meanwhile }
+  return tasks
 }
 
 let shared: Tasks
 beforeAll(async () => {
-  shared = await setup()
+  shared = await setup([people.colleague.id])
 })
 
 const viewOf = (db: string, fields: Record<string, unknown>) => employee.action<View>('createView', { database: db, name: 'Check', type: 'table', ...fields })
@@ -134,9 +133,10 @@ describe('advanced filters: and, or, and groups', () => {
   })
 
   it('drops the rules on a deleted property, and refuses too many groups or an unknown match', async () => {
-    const tasks = await setup([], (t) => employee.action('updateView', { view: t.view, ...eitherOfGroup(t) }))
-    const { db, view, kind, size } = tasks
-    await employee.action('deleteProperty', { database: db, property: size })
+    const { db, kind } = shared
+    const points = await employee.action<Property>('addProperty', { database: db, name: 'Points', type: 'number' })
+    const { id: view } = await viewOf(db, eitherOfGroup({ ...shared, size: points.id }))
+    await employee.action('deleteProperty', { database: db, property: points.id })
     const [{ view: after }] = await Promise.all([
       employee.action<Queried>('queryView', { database: db, view }),
       expect(employee.action('updateView', { view, groups: Array.from({ length: 6 }, () => ({ match: 'and', filters: [] })) })).rejects.toMatchObject({ status: 422 }),
@@ -165,10 +165,12 @@ describe('several sorts', () => {
 describe('filters and sorts for only me', () => {
   const read = (by: ReturnType<typeof as>, t: Tasks) => by.action<Queried>('queryView', { database: t.db, view: t.view, today: TODAY })
   const sortedTitles = (q: Queried) => q.rows.map((r) => r.title).sort()
+  const ownView = async () => ({ ...shared, view: (await viewOf(shared.db, {})).id })
 
   it('lets a reader filter and sort a view for themselves, and only for them', async () => {
-    const tasks = await setup([people.colleague.id], (t) => colleague.action<View>('setMyView', { view: t.view, filters: [{ property: t.owner, op: 'has', value: '@me' }], sorts: [{ property: t.size, direction: 'asc' }] }))
-    expect(tasks.meanwhile?.personal).toBe(true)
+    const tasks = await ownView()
+    const mine = await colleague.action<View>('setMyView', { view: tasks.view, filters: [{ property: tasks.owner, op: 'has', value: '@me' }], sorts: [{ property: tasks.size, direction: 'asc' }] })
+    expect(mine.personal).toBe(true)
     const [theirs, ours] = await Promise.all([read(colleague, tasks), read(employee, tasks)])
     expect(sortedTitles(theirs)).toEqual(['Beta'])
     expect(theirs.view.personal).toBe(true)
@@ -177,10 +179,9 @@ describe('filters and sorts for only me', () => {
   })
 
   it('lets a reader match any rule for themselves and reset it, but not save it for everyone', async () => {
-    const tasks = await setup([people.colleague.id], (t) =>
-      colleague.action('setMyView', { view: t.view, filters: [{ property: t.owner, op: 'has', value: '@me' }], match: 'or', groups: [{ match: 'and', filters: [{ property: t.size, op: 'is', value: 2 }] }] }),
-    )
+    const tasks = await ownView()
     const { view } = tasks
+    await colleague.action('setMyView', { view, filters: [{ property: tasks.owner, op: 'has', value: '@me' }], match: 'or', groups: [{ match: 'and', filters: [{ property: tasks.size, op: 'is', value: 2 }] }] })
     await Promise.all([
       (async () => expect(sortedTitles(await read(colleague, tasks))).toEqual(['Beta', 'Delta', 'Epsilon']))(),
       expect(colleague.action('saveViewForEveryone', { view })).rejects.toMatchObject({ status: 403 }),
@@ -192,8 +193,9 @@ describe('filters and sorts for only me', () => {
   })
 
   it('saves a view of their own for everyone only for people who may change it', async () => {
-    const tasks = await setup([people.colleague.id], (t) => employee.action('setMyView', { view: t.view, filters: [{ property: t.size, op: 'gt', value: 2 }] }))
+    const tasks = await ownView()
     const { view } = tasks
+    await employee.action('setMyView', { view, filters: [{ property: tasks.size, op: 'gt', value: 2 }] })
     expect((await read(colleague, tasks)).rows).toHaveLength(6)
     const saved = await employee.action<View>('saveViewForEveryone', { view })
     expect(saved.personal).toBe(false)
@@ -203,15 +205,10 @@ describe('filters and sorts for only me', () => {
   })
 
   it('drops a filter of its own on a property deleted since', async () => {
-    const tasks = await setup([], (t) => employee.action('setMyView', { view: t.view, filters: [{ property: t.size, op: 'gt', value: 2 }] }))
-    const { db, view, size } = tasks
-    expect(await titles(employee, db, view)).toEqual(['Alpha', 'Gamma'])
-    await employee.action('deleteProperty', { database: db, property: size })
+    const [{ db, view }, points] = await Promise.all([ownView(), employee.action<Property>('addProperty', { database: shared.db, name: 'Points', type: 'number' })])
+    await employee.action('setMyView', { view, filters: [{ property: points.id, op: 'gt', value: 2 }] })
+    expect(await titles(employee, db, view)).toEqual([])
+    await employee.action('deleteProperty', { database: db, property: points.id })
     expect(await titles(employee, db, view)).toHaveLength(6)
   })
 })
-
-import { afterEach as zzAfter, beforeEach as zzBefore } from 'vitest'
-const zzT = { t: 0 }
-zzBefore(() => { zzT.t = Date.now() })
-zzAfter((ctx) => { console.log(`ZZTIME ${Date.now() - zzT.t} ${ctx.task.name}`) })

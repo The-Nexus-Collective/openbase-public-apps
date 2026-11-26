@@ -65,8 +65,3 @@ describe('the line between private and shared places', () => {
     expect((await client.action<Made>('restorePage', { id: space.id })).status).toBe('active')
   })
 })
-
-import { afterEach as zzAfter, beforeEach as zzBefore } from 'vitest'
-const zzT = { t: 0 }
-zzBefore(() => { zzT.t = Date.now() })
-zzAfter((ctx) => { console.log(`ZZTIME ${Date.now() - zzT.t} ${ctx.task.name}`) })

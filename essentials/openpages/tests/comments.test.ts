@@ -159,14 +159,17 @@ describe('reactions on comments', () => {
     ])
   })
 
-  it('[S161] refuses reactions from people who may only view, words that are no emoji, and reactions written past the actions; removing the comment takes its reactions along', async () => {
+  async function carpetNotes() {
     const page = await employee.action<Made>('createPage', { parent: entered.own, title: 'Stand Carpet Notes' })
-    await employee.action('sharePage', { id: page.id, commenters: [people.colleague.id], viewers: [people.manager.id] })
-    const [said, kept] = await Promise.all([
-      colleague.action<{ id: string }>('addComment', { page: page.id, text: 'Grey carpet, please.' }).then((c) => c.id),
-      employee.action<{ id: string }>('addComment', { page: page.id, text: 'Blue then.' }).then((c) => c.id),
+    const [said] = await Promise.all([
+      employee.action<{ id: string }>('addComment', { page: page.id, text: 'Blue carpet, please.' }).then((c) => c.id),
+      employee.action('sharePage', { id: page.id, commenters: [people.colleague.id], viewers: [people.manager.id] }),
     ])
+    return { page, said }
+  }
 
+  it('[S161] refuses reactions from people who may only view, words that are no emoji, and reactions written past the actions', async () => {
+    const { page, said } = await carpetNotes()
     await Promise.all([
       expect(manager.action('reactToComment', { id: said, emoji: '👍' })).rejects.toMatchObject({ status: 403 }),
       expect(member.action('reactToComment', { id: said, emoji: '👍' })).rejects.toMatchObject({ status: 404 }),
@@ -174,14 +177,20 @@ describe('reactions on comments', () => {
       expect(colleague.action('reactToComment', { id: said, emoji: '123' })).rejects.toMatchObject({ status: 409 }),
       expect(colleague.collection('reactions').insert({ page: page.id, comment: said, person: people.colleague.id, emoji: '👍' })).rejects.toMatchObject({ status: expect.any(Number) }),
     ])
+  })
 
+  it('[S161] removing a comment takes its reactions along', async () => {
+    const { said } = await carpetNotes()
     await Promise.all([colleague.action('reactToComment', { id: said, emoji: '❤️' }), employee.action('reactToComment', { id: said, emoji: '🇳🇴' })])
     expect(await employee.collection('reactions').list({ where: { comment: said } })).toHaveLength(2)
-    await colleague.action('removeComment', { id: said })
+    await employee.action('removeComment', { id: said })
     expect(await employee.collection('reactions').list({ where: { comment: said } })).toHaveLength(0)
+  })
 
+  it('[S161] refuses reactions on an archived page', async () => {
+    const { page, said } = await carpetNotes()
     await employee.action('archivePage', { id: page.id })
-    await expect(colleague.action('reactToComment', { id: kept, emoji: '👍' })).rejects.toMatchObject({ status: 409 })
+    await expect(colleague.action('reactToComment', { id: said, emoji: '👍' })).rejects.toMatchObject({ status: 409 })
   })
 })
 

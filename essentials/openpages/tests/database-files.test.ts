@@ -128,12 +128,12 @@ describe('unique ID', () => {
   })
 
   it('never gives a number twice', async () => {
-    const { db, first, id } = await numbered()
-    await nine(db)
+    const db = await database('Tasks')
+    const id = await employee.action<Property>('addProperty', { database: db, name: 'ID', type: 'uniqueId', prefix: 'TASK' })
+    const first = (await employee.action<Made>('addRow', { database: db, title: 'Task 1' })).id
     await employee.action('archivePage', { id: first })
-    await settle()
-    const next = (await employee.action<Made>('addRow', { database: db, title: 'Task 11' })).id
-    expect((await employee.action<{ row: { values: Record<string, number> } }>('row', { page: next })).row.values[id.id]).toBe(11)
+    const next = (await employee.action<Made>('addRow', { database: db, title: 'Task 2' })).id
+    expect((await employee.action<{ row: { values: Record<string, number> } }>('row', { page: next })).row.values[id.id]).toBe(2)
   })
 
   it('filters, sorts and finds rows by their number, with or without the prefix', async () => {

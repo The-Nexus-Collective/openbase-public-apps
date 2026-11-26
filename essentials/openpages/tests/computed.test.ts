@@ -83,15 +83,15 @@ describe('formulas and rollups', () => {
 
   it('[S147] rolls up linked rows the reader may read, and nothing from a database they may not read', async () => {
     const { costs, trips, amount, hotel, train, link } = await costsAndTrips()
-    const [total, , listed] = await Promise.all([
+    const [total, , listed, items] = await Promise.all([
       employee.action<Property>('addProperty', { database: trips.id, name: 'Total', type: 'rollup', rollup: { relation: link.id, property: amount.id, aggregate: 'sum' } }),
       employee.action('addRow', { database: trips.id, title: 'Berlin', values: { [link.id]: [hotel.id, train.id] } }),
       employee.action<{ properties: Property[] }>('databaseProperties', { database: costs.id }),
+      employee.action<Property>('addProperty', { database: trips.id, name: 'Items', type: 'rollup', rollup: { relation: link.id, property: 'title', aggregate: 'original' } }),
       expect(colleague.action('databaseProperties', { database: costs.id })).rejects.toMatchObject({ status: 404 }),
+      expect(employee.action('addProperty', { database: trips.id, name: 'Wrong', type: 'rollup', rollup: { relation: link.id, property: 'title', aggregate: 'sum' } })).rejects.toMatchObject({ status: 422 }),
     ])
     expect(listed.properties.map((p) => p.name)).toEqual(['Amount'])
-    const items = await employee.action<Property>('addProperty', { database: trips.id, name: 'Items', type: 'rollup', rollup: { relation: link.id, property: 'title', aggregate: 'original' } })
-    await expect(employee.action('addProperty', { database: trips.id, name: 'Wrong', type: 'rollup', rollup: { relation: link.id, property: 'title', aggregate: 'sum' } })).rejects.toMatchObject({ status: 422 })
     const [mine, theirs] = await Promise.all([employee.action<Queried>('queryView', { database: trips.id }), colleague.action<Queried>('queryView', { database: trips.id })])
     expect(mine.rows[0]!.values[total.id]).toBe(155)
     expect(mine.rows[0]!.values[items.id]).toBe('Hotel, Train')
@@ -109,8 +109,3 @@ describe('formulas and rollups', () => {
     expect((await employee.action<Queried>('queryView', { database: trips.id })).rows[0]!.values[total.id]).toBe(120)
   })
 })
-
-import { afterEach as zzAfter, beforeEach as zzBefore } from 'vitest'
-const zzT = { t: 0 }
-zzBefore(() => { zzT.t = Date.now() })
-zzAfter((ctx) => { console.log(`ZZTIME ${Date.now() - zzT.t} ${ctx.task.name}`) })

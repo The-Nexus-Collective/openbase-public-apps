@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { as, people } from './helpers'
 import { checkAnswers } from '../server/forms'
 import type { FormQuestion } from '../openbase.app'
@@ -7,6 +7,11 @@ type Made = { id: string }
 type FormState = { id: string; questions: FormQuestion[] }
 
 const employee = as('employee')
+
+let own = ''
+beforeAll(async () => {
+  own = (await employee.action<{ own: string }>('enter', {})).own
+})
 
 const kind: FormQuestion = { property: 'k', name: 'Kind', type: 'select', options: [{ id: 'bug', label: 'Bug', color: null }, { id: 'idea', label: 'Idea', color: null }], required: true, description: '' }
 const steps: FormQuestion = { property: 's', name: 'Steps', type: 'text', required: true, description: '', long: true, when: { property: 'k', value: 'bug' } }
@@ -25,15 +30,19 @@ describe('more of what a form asks', () => {
   })
 
   it('asks for people, keeps how options show, and refuses a condition on a later question', async () => {
-    const { own } = await employee.action<{ own: string }>('enter', {})
-    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Requests' })).id
-    const owner = (await employee.action<Made>('addProperty', { database: db, name: 'Owner', type: 'person' })).id
-    const done = (await employee.action<Made>('addProperty', { database: db, name: 'Urgent', type: 'checkbox' })).id
+    const properties = [{ name: 'Owner', type: 'person' }, { name: 'Urgent', type: 'checkbox' }]
+    const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Requests', setup: { properties, views: [] } })).id
     const view = await employee.action<Made>('createView', { database: db, name: 'Ask', type: 'form' })
-    const form = (await employee.action<{ form: FormState }>('queryView', { database: db, view: view.id })).form
-    const saved = await employee.action<FormState>('setForm', { form: form.id, questions: [{ property: 'title', required: true }, { property: done }, { property: owner, when: { property: done, value: 'true' } }] })
+    const queried = await employee.action<{ form: FormState; properties: { id: string; name: string }[] }>('queryView', { database: db, view: view.id })
+    const form = queried.form
+    const idOf = (name: string) => queried.properties.find((p) => p.name === name)!.id
+    const owner = idOf('Owner')
+    const done = idOf('Urgent')
+    const [saved] = await Promise.all([
+      employee.action<FormState>('setForm', { form: form.id, questions: [{ property: 'title', required: true }, { property: done }, { property: owner, when: { property: done, value: 'true' } }] }),
+      expect(employee.action('setForm', { form: form.id, questions: [{ property: owner, when: { property: done, value: 'true' } }, { property: done }] })).rejects.toMatchObject({ status: 422 }),
+    ])
     expect(saved.questions.map((q) => [q.type, q.when?.property ?? null])).toEqual([['text', null], ['checkbox', null], ['person', done]])
-    await expect(employee.action('setForm', { form: form.id, questions: [{ property: owner, when: { property: done, value: 'true' } }, { property: done }] })).rejects.toMatchObject({ status: 422 })
     const made = await employee.action<{ id: string }>('submitForm', { form: form.id, answers: { title: 'Help', [done]: true, [owner]: [people.colleague.id] } })
     expect((await employee.action<{ row: { values: Record<string, unknown> } }>('row', { page: made.id })).row.values[owner]).toEqual([people.colleague.id])
   })

@@ -89,11 +89,17 @@ describe('a page that stops taking access from its place', () => {
   })
 
   it('inherits again on request once moved back', async () => {
-    const ids = await narrowedElsewhere()
-    await employee.action('movePage', { id: ids.hr, parent: ids.team })
-    const again = await employee.action<Sharing>('setInherit', { id: ids.hr, inherit: true })
+    const [team, elsewhere] = await Promise.all(['Team Handbook', 'Archive Shelf'].map((title) => employee.action<Made>('createPage', { parent: own, title }).then((m) => m.id)))
+    const hr = (await employee.action<Made>('createPage', { parent: team, title: 'Salary Bands' })).id
+    const [inside] = await Promise.all([
+      employee.action<Made>('createPage', { parent: hr, title: 'Band Review' }).then((m) => m.id),
+      employee.action('setInherit', { id: hr, inherit: false }),
+    ])
+    await Promise.all([employee.action('sharePage', { id: team, viewers: [people.colleague.id] }), employee.action('movePage', { id: hr, parent: elsewhere })])
+    await employee.action('movePage', { id: hr, parent: team })
+    const again = await employee.action<Sharing>('setInherit', { id: hr, inherit: true })
     expect(again.restricted).toBe(false)
-    expect((await colleague.collection('pages').get(ids.inside))?.title).toBe('Band Review')
+    expect((await colleague.collection('pages').get(inside))?.title).toBe('Band Review')
   })
 
   it('lets everyone at the workspace read a page that still takes access from its place', async () => {

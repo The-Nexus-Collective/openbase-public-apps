@@ -7,8 +7,11 @@ type Automation = { id: string; lastRun: string | null; lastStatus: string | nul
 
 const employee = as('employee')
 
+let own = ''
+beforeAll(async () => {
+  own = (await employee.action<{ own: string }>('enter', {})).own
+})
 const database = async (title: string) => {
-  const { own } = await employee.action<{ own: string }>('enter', {})
   return (await employee.action<Made>('createDatabase', { parent: own, title })).id
 }
 const property = (db: string, name: string, type: string, extra: Record<string, unknown> = {}) => employee.action<Property>('addProperty', { database: db, name, type, ...extra })
@@ -93,18 +96,31 @@ describe('automations: combined triggers, variables, formulas and locked databas
     })
   })
 
-  it('does not fire while its database is locked, for a row trigger or a timed one', async () => {
-    const db = await database('Frozen')
-    const note = await property(db, 'Note', 'text')
-    const added = await employee.action<Automation>('saveAutomation', { database: db, name: 'Added', trigger: { kind: 'added' }, steps: [{ kind: 'edit', values: [{ property: note.id, mode: 'set', value: 'ran' }] }] })
-    const daily = await employee.action<Automation>('saveAutomation', { database: db, name: 'Daily', trigger: { kind: 'daily', at: '08:00' }, steps: [{ kind: 'addRow', title: 'Daily row' }], zone: 'UTC' })
-    const row = (await employee.action<Made>('addRow', { database: db, title: 'Before the lock' })).id
+  it('does not fire a row trigger while its database is locked', async () => {
+    const db = await database('Frozen rows')
+    const added = await employee.action<Automation>('saveAutomation', { database: db, name: 'Added', trigger: { kind: 'added' }, steps: [{ kind: 'addRow', title: 'Added row' }] })
+    await employee.action<Made>('addRow', { database: db, title: 'Before the lock' })
     await employee.action('setPageOptions', { id: db, locked: true })
     await settle()
-    await client.triggers.fire('automationDue', (await employee.collection('automations').get(daily.id))!.timer!)
+    const [made, { automations }] = await Promise.all([
+      employee.collection('cells').list({ where: { database: db, title: 'Added row' } }),
+      employee.action<{ automations: Automation[] }>('automations', { database: db }),
+    ])
+    expect(made).toEqual([])
+    expect(automations.find((a) => a.id === added.id)!.lastRun).toBeNull()
+  })
+
+  it('does not fire a timed trigger while its database is locked', async () => {
+    const db = await database('Frozen days')
+    const daily = await employee.action<Automation>('saveAutomation', { database: db, name: 'Daily', trigger: { kind: 'daily', at: '08:00' }, steps: [{ kind: 'addRow', title: 'Daily row' }], zone: 'UTC' })
+    const [armed] = await Promise.all([employee.collection('automations').get(daily.id), employee.action('setPageOptions', { id: db, locked: true })])
+    await client.triggers.fire('automationDue', armed!.timer!)
     await settle()
-    expect((await valuesOf(row))[note.id]).toBeNull()
-    expect(await employee.collection('cells').list({ where: { database: db, title: 'Daily row' } })).toEqual([])
-    expect([(await automation(added.id)).lastRun, (await automation(daily.id)).lastRun]).toEqual([null, null])
+    const [made, { automations }] = await Promise.all([
+      employee.collection('cells').list({ where: { database: db, title: 'Daily row' } }),
+      employee.action<{ automations: Automation[] }>('automations', { database: db }),
+    ])
+    expect(made).toEqual([])
+    expect(automations.find((a) => a.id === daily.id)!.lastRun).toBeNull()
   })
 })

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
 import type { FileRef } from '@openbase/app-sdk'
-import { as, client, people } from './helpers'
+import { as, client, people, prepared } from './helpers'
 import { lyingZip } from './zips'
 
 type Entered = { own: string; company: string }
@@ -95,8 +95,10 @@ describe('templates', () => {
     return { db, status: status.id, fresh, tplRow }
   }
 
+  const reported = prepared(() => bugs('## Steps to reproduce\n\nFound @today.'))
+
   it('[S133] starts new rows from a template row and leaves template rows out of views', async () => {
-    const { db, status, fresh, tplRow } = await bugs('## Steps to reproduce\n\nFound @today.')
+    const { db, status, fresh, tplRow } = reported
     expect((await employee.action<Queried>('queryView', { database: db })).rows).toEqual([])
     const fromTpl = await employee.action<{ id: string }>('addRow', { database: db, template: tplRow, today: '2026-11-24' })
     const [queried, read] = await Promise.all([employee.action<Queried>('queryView', { database: db }), employee.action<Read>('readPage', { page: fromTpl.id })])
@@ -105,8 +107,10 @@ describe('templates', () => {
     expect(read.markdown).toContain('Found 2026-11-24.')
   })
 
+  const defaulted = prepared(() => bugs())
+
   it('[S133] starts new rows from the default template row unless asked for a blank one', async () => {
-    const { db, status, fresh, tplRow } = await bugs()
+    const { db, status, fresh, tplRow } = defaulted
     await employee.action('setDefaultTemplate', { database: db, template: tplRow })
     const [templates, byDefault, blank] = await Promise.all([
       employee.action('rowTemplates', { database: db }),
@@ -138,8 +142,10 @@ describe('synced blocks and export', () => {
     return { source, block, host, content: content! }
   }
 
+  const shown = prepared(synced)
+
   it('[S134] shows a block of another page where it is synced, and nothing of it to someone who may not read the source', async () => {
-    const { source, block, host, content } = await synced()
+    const { source, block, host, content } = shown
     const [blocks, seen, hidden, asked] = await Promise.all([
       employee.files.download(content.id).then(async (file) => JSON.parse(await file.text()).blocks as { type: string; props?: Record<string, string> }[]),
       employee.action<Synced>('syncedBlocks', { page: host }),
@@ -153,7 +159,7 @@ describe('synced blocks and export', () => {
     expect(asked.synced.every((s) => 'missing' in s)).toBe(true)
   })
 
-  it('[S135] exports a page with the pages inside it, its pictures and its databases', async () => {
+  const handbook = prepared(async () => {
     const root = await page(ids.company, 'Handbook')
     const childOf = async () => {
       const child = await page(root, 'Holidays')
@@ -185,7 +191,11 @@ describe('synced blocks and export', () => {
       await edited(root, `Welcome. See [[${childSlug}]].\n\n![Logo](file:${file.id})`)
     }
     await Promise.all([filled(), written(), employee.action('movePage', { id: synced_.host, parent: root })])
+    return { root, synced_ }
+  })
 
+  it('[S135] exports a page with the pages inside it, its pictures and its databases', async () => {
+    const { root, synced_ } = handbook
     const [out, hidden] = await Promise.all([
       employee.action<Exported>('exportPages', { page: root, children: true }),
       colleague.action<Exported>('exportPages', { page: synced_.host }),
@@ -316,8 +326,10 @@ describe('steps of an import', () => {
     return { place, state: await colleague.action<ImportState>('startImport', { parent: place, archive: archive.id }) }
   }
 
+  const atOnce = prepared(() => startNotes('Imports at once', 2))
+
   it('[S138] makes each page once when steps run at the same time', async () => {
-    const started = await startNotes('Imports at once', 2)
+    const started = atOnce
     const place = started.place
     let state = started.state
     expect(state).toMatchObject({ phase: 'planning' })
@@ -332,8 +344,10 @@ describe('steps of an import', () => {
     expect((await colleague.action<Read>('readPage', { page: made.find((p) => p.title === 'Note 1')!.id })).markdown).toContain('Text 1.')
   })
 
+  const deletedOnTheWay = prepared(() => startNotes('Imports stopped', 3))
+
   it('[S138] stops where it was when its place is deleted on the way', async () => {
-    const started = await startNotes('Imports stopped', 3)
+    const started = deletedOnTheWay
     let state = await colleague.action<ImportState>('runImport', { import: started.state.id })
     expect(state).toMatchObject({ phase: 'creating', total: 3 })
     state = await colleague.action<ImportState>('runImport', { import: state.id })
@@ -343,12 +357,17 @@ describe('steps of an import', () => {
     expect(state).toMatchObject({ phase: 'failed', resumable: true, made: 2 })
   })
 
-  it('[S138] goes on after a stop where it was', async () => {
+  const stopped = prepared(async () => {
     const { place, state: started } = await startNotes('Imports after a stop', 1)
-    let state = await colleague.action<ImportState>('runImport', { import: started.id })
-    expect(state).toMatchObject({ phase: 'creating', total: 1 })
+    const running = await colleague.action<ImportState>('runImport', { import: started.id })
     await colleague.action('archivePage', { id: place })
-    state = await colleague.action<ImportState>('runImport', { import: state.id })
+    return { place, running, stopped: await colleague.action<ImportState>('runImport', { import: running.id }) }
+  })
+
+  it('[S138] goes on after a stop where it was', async () => {
+    const { place, running } = stopped
+    let state = stopped.stopped
+    expect(running).toMatchObject({ phase: 'creating', total: 1 })
     expect(state).toMatchObject({ phase: 'failed', resumable: true })
     await colleague.action('restorePage', { id: place })
     state = await colleague.action<ImportState>('resumeImport', { import: state.id })
@@ -358,16 +377,23 @@ describe('steps of an import', () => {
     expect((await colleague.collection('pages').list({ where: { parent: place, status: 'active' }, limit: 100 })).map((p) => p.title)).toEqual(['Note 0'])
   })
 
-  it('[S138] deletes what an import made, and only for the person who brought it in', async () => {
+  const brought = prepared(async () => {
     const started = await startNotes('Imports to discard', 1)
-    const place = started.place
     let state = started.state
     for (let i = 0; i < 10 && state.phase !== 'done' && state.phase !== 'failed'; i++) state = await colleague.action<ImportState>('runImport', { import: state.id })
+    return { place: started.place, state }
+  })
+
+  it('[S138] deletes what an import made, and only for the person who brought it in', async () => {
+    const { place, state } = brought
     expect(state.phase).toBe('done')
     await expect(member.action('discardImport', { import: state.id })).rejects.toMatchObject({ status: 404 })
     const gone = await colleague.action<ImportState & { deleted: number }>('discardImport', { import: state.id })
     expect(gone).toMatchObject({ phase: 'discarded', deleted: 1 })
-    expect(await colleague.collection('pages').list({ where: { parent: place, status: 'active' }, limit: 100 })).toEqual([])
-    await expect(colleague.action('resumeImport', { import: state.id })).rejects.toMatchObject({ status: 409 })
+    const [left] = await Promise.all([
+      colleague.collection('pages').list({ where: { parent: place, status: 'active' }, limit: 100 }),
+      expect(colleague.action('resumeImport', { import: state.id })).rejects.toMatchObject({ status: 409 }),
+    ])
+    expect(left).toEqual([])
   })
 })

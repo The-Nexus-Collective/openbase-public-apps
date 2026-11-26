@@ -31,13 +31,19 @@ async function payments() {
 }
 
 describe('button actions as in Notion', () => {
-  it('adds a page to a database, edits the pages a filter keeps, changes the icon and notifies, with variables', async () => {
+  const launch = {} as Record<'launches' | 'logged' | 'tracked', Awaited<ReturnType<typeof databaseWith>>>
+  beforeAll(async () => {
     const parent = (await places()).company
     const [launches, logged, tracked] = await Promise.all([
       databaseWith(parent, 'Launches', [{ name: 'Owner', type: 'person' }]),
       databaseWith(parent, 'Launch log', [{ name: 'Note', type: 'text' }, { name: 'When', type: 'date' }]),
       databaseWith(parent, 'Launch tasks', [{ name: 'State', type: 'select', options: ['Open', 'Done'] }]),
     ])
+    Object.assign(launch, { launches, logged, tracked })
+  })
+
+  it('adds a page to a database, edits the pages a filter keeps, changes the icon and notifies, with variables', async () => {
+    const { launches, logged, tracked } = launch
     const [db, log, tasks] = [launches.db, logged.db, tracked.db]
     const [owner, note, when, state] = [launches.prop('Owner'), logged.prop('Note'), logged.prop('When'), tracked.prop('State')]
     const open = state.options!.find((o) => o.label === 'Open')!.id
@@ -123,7 +129,3 @@ describe('button actions as in Notion', () => {
   })
 })
 
-import { afterEach as zzAfter, beforeEach as zzBefore } from 'vitest'
-const zzT = { t: 0 }
-zzBefore(() => { zzT.t = Date.now() })
-zzAfter((ctx) => { console.log(`ZZTIME ${Date.now() - zzT.t} ${ctx.task.name}`) })

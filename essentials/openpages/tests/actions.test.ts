@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { as, client, newPage, pageBySlug, people } from './helpers'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { as, client, home, newPage, pageBySlug, people } from './helpers'
 
 type PageView = {
   page: { id: string; slug: string; title: string; status: string }
@@ -10,7 +10,13 @@ type PageView = {
 }
 type Revision = { number: number; kind: string; title: string; summary: string; body: string }
 
+let place: string
+
 describe('the actions behind the screens', () => {
+  beforeAll(async () => {
+    place = await home()
+  })
+
   it('[S27] refuses to edit an archived page', async () => {
     const page = await newPage('Old Kiosk', '## Overview\n\nThe kiosk sold newspapers.')
     await client.action('archivePage', { id: page.id })
@@ -27,9 +33,14 @@ describe('the actions behind the screens', () => {
   })
 
   it('[S34] [S35] shows the full view of a page and any earlier revision', async () => {
+    const write = async (title: string, body: string) => {
+      const made = await client.action<{ id: string }>('createPage', { parent: place, title })
+      await client.action('editPage', { id: made.id, body })
+      return made
+    }
     const [boiler, page] = await Promise.all([
-      newPage('Boiler Room', '## Overview\n\nThe boiler is serviced every October.'),
-      newPage('Print Room', '## Overview\n\nThe printer is next to the [[boiler-room]].'),
+      write('Boiler Room', '## Overview\n\nThe boiler is serviced every October.'),
+      write('Print Room', '## Overview\n\nThe printer is next to the [[boiler-room]].'),
     ])
     await client.action('editPage', { id: page.id, body: '## Overview\n\nThe printer moved to the second floor.' })
 

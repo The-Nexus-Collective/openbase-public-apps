@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { as, people, settle } from './helpers'
 
 type Made = { id: string }
@@ -8,29 +8,51 @@ type Post = { comments?: { by: string | null; text: string }[]; commentCount?: n
 const employee = as('employee')
 const colleague = as('colleague')
 
-const database = async (title: string) => {
-  const { own } = await employee.action<{ own: string }>('enter', {})
-  return (await employee.action<Made>('createDatabase', { parent: own, title })).id
+let own: string
+
+const database = async (title: string) => (await employee.action<Made>('createDatabase', { parent: own, title })).id
+
+const reviews = async () => {
+  const db = await database('Reviews')
+  const who = (await employee.action<Property>('addProperty', { database: db, name: 'Reviewer', type: 'person' })).id
+  return { db, who }
 }
 
 describe('page access rules, feed comments and option order', () => {
-  it('shares each row with the people of a person property, and takes them off when they leave it', async () => {
-    const db = await database('Reviews')
-    const who = (await employee.action<Property>('addProperty', { database: db, name: 'Reviewer', type: 'person' })).id
+  beforeAll(async () => {
+    own = (await employee.action<{ own: string }>('enter', {})).own
+  })
+
+  it('shares each row with the people of a person property', async () => {
+    const { db, who } = await reviews()
     const early = (await employee.action<Made>('addRow', { database: db, title: 'Early', values: { [who]: [people.colleague.id] } })).id
     await settle()
-    expect(await colleague.collection('pages').get(early)).toBeNull()
-    await expect(colleague.action('setRowAccess', { database: db, rules: [{ property: who, level: 'edit' }] })).rejects.toBeTruthy()
-    await expect(employee.action('setRowAccess', { database: db, rules: [{ property: who, level: 'owner' }] })).rejects.toMatchObject({ status: 422 })
+    await Promise.all([
+      expect(colleague.collection('pages').get(early)).resolves.toBeNull(),
+      expect(colleague.action('setRowAccess', { database: db, rules: [{ property: who, level: 'edit' }] })).rejects.toBeTruthy(),
+      expect(employee.action('setRowAccess', { database: db, rules: [{ property: who, level: 'owner' }] })).rejects.toMatchObject({ status: 422 }),
+    ])
     expect(await employee.action('setRowAccess', { database: db, rules: [{ property: who, level: 'edit' }] })).toMatchObject({ changed: 1 })
-    expect((await colleague.collection('pages').get(early))?.title).toBe('Early')
-    expect(await colleague.collection('pages').get(db)).toBeNull()
+    const [row, database] = await Promise.all([colleague.collection('pages').get(early), colleague.collection('pages').get(db)])
+    expect(row?.title).toBe('Early')
+    expect(database).toBeNull()
+  })
+
+  it('shares a row added later with the people of a person property', async () => {
+    const { db, who } = await reviews()
+    await employee.action('setRowAccess', { database: db, rules: [{ property: who, level: 'edit' }] })
     const late = (await employee.action<Made>('addRow', { database: db, title: 'Late', values: { [who]: [people.colleague.id] } })).id
     await settle()
     expect((await colleague.collection('pages').get(late))?.contributors).toEqual([people.colleague.id])
-    await employee.action('setCell', { row: late, property: who, value: [] })
+  })
+
+  it('takes a row off the people who leave its person property', async () => {
+    const { db, who } = await reviews()
+    const row = (await employee.action<Made>('addRow', { database: db, title: 'Leaving', values: { [who]: [people.colleague.id] } })).id
+    expect(await employee.action('setRowAccess', { database: db, rules: [{ property: who, level: 'edit' }] })).toMatchObject({ changed: 1 })
+    await employee.action('setCell', { row, property: who, value: [] })
     await settle()
-    expect(await colleague.collection('pages').get(late)).toBeNull()
+    expect(await colleague.collection('pages').get(row)).toBeNull()
   })
 
   it('shows the latest comments on a feed card and takes a comment there', async () => {

@@ -1,20 +1,29 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { as, client, people, settle } from './helpers'
 
 type Option = { id: string; label: string; group?: string }
-type Property = { id: string; options?: Option[]; settings?: Record<string, unknown> }
+type Property = { id: string; name?: string; options?: Option[]; settings?: Record<string, unknown> }
 type Values = Record<string, unknown>
 
 const employee = as('employee')
 const day = (from: number) => new Date(Date.now() + from * 86_400_000).toISOString().slice(0, 10)
 
-async function database(title: string, shared = false) {
-  const { own } = await employee.action<{ own: string }>('enter', {})
-  const db = (await employee.action<{ id: string }>('createDatabase', { parent: own, title })).id
-  if (shared) await employee.action('sharePage', { id: db, editors: [people.colleague.id] })
-  return db
+let own = ''
+beforeAll(async () => {
+  own = (await employee.action<{ own: string }>('enter', {})).own
+})
+
+const database = async (title: string) => (await employee.action<{ id: string }>('createDatabase', { parent: own, title })).id
+
+async function sharedDatabase<N extends string>(title: string, properties: { name: N; type: string }[]) {
+  const db = (await employee.action<{ id: string }>('createDatabase', { parent: own, title, setup: { properties } })).id
+  const [read] = await Promise.all([
+    employee.action<{ properties: Property[] }>('queryView', { database: db }),
+    employee.action('sharePage', { id: db, editors: [people.colleague.id] }),
+  ])
+  return { db, ids: Object.fromEntries(properties.map((p) => [p.name, read.properties.find((q) => q.name === p.name)!.id])) as Record<N, string> }
 }
 
 const settle_ = (db: string, property: string, settings: Record<string, unknown>) => employee.action<Property>('setPropertySettings', { database: db, property, settings })
@@ -25,8 +34,10 @@ describe('property settings', () => {
     const cost = (await employee.action<Property>('addProperty', { database: db, name: 'Cost', type: 'number' })).id
     expect((await settle_(db, cost, { currency: 'PLN', decimals: 2, show: 'bar', divideBy: 500 })).settings).toEqual({ currency: 'PLN', decimals: 2, show: 'bar', divideBy: 500 })
     expect((await settle_(db, cost, { show: null })).settings).toEqual({ currency: 'PLN', decimals: 2, divideBy: 500 })
-    await expect(settle_(db, cost, { includeTime: true })).rejects.toMatchObject({ status: 422 })
-    await expect(settle_(db, cost, { decimals: 12 })).rejects.toMatchObject({ status: 422 })
+    await Promise.all([
+      expect(settle_(db, cost, { includeTime: true })).rejects.toMatchObject({ status: 422 }),
+      expect(settle_(db, cost, { decimals: 12 })).rejects.toMatchObject({ status: 422 }),
+    ])
   })
 
   it('keeps the options of a select in alphabetical order, also when one is added', async () => {
@@ -52,8 +63,11 @@ describe('property settings', () => {
     const row = await employee.action<{ id: string }>('addRow', { database: db, title: 'Standup', values: { [when]: '2026-12-01T09:30' } })
     expect((await employee.action<Values>('setCell', { row: row.id, property: when, value: '2026-12-01T09:30' }))[when]).toEqual({ start: '2026-12-01', end: null })
     await settle_(db, when, { includeTime: true, hour12: true, timeZone: 'Europe/Warsaw' })
-    expect((await employee.action<Values>('setCell', { row: row.id, property: when, value: '2026-12-01T09:30', end: '2026-12-01T10:15' }))[when]).toEqual({ start: '2026-12-01', end: '2026-12-01', time: '09:30', endTime: '10:15' })
-    await expect(employee.action('setCell', { row: row.id, property: when, value: '2026-12-01T10:00', end: '2026-12-01T09:00' })).rejects.toMatchObject({ status: 422 })
+    const [timed] = await Promise.all([
+      employee.action<Values>('setCell', { row: row.id, property: when, value: '2026-12-01T09:30', end: '2026-12-01T10:15' }),
+      expect(employee.action('setCell', { row: row.id, property: when, value: '2026-12-01T10:00', end: '2026-12-01T09:00' })).rejects.toMatchObject({ status: 422 }),
+    ])
+    expect(timed[when]).toEqual({ start: '2026-12-01', end: '2026-12-01', time: '09:30', endTime: '10:15' })
   })
 
   it('takes one person when limited to one', async () => {
@@ -65,8 +79,7 @@ describe('property settings', () => {
   })
 
   it('tells someone added to a person property that notifies', async () => {
-    const db = await database('Assignments', true)
-    const owner = (await employee.action<Property>('addProperty', { database: db, name: 'Owner', type: 'person' })).id
+    const { db, ids: { Owner: owner } } = await sharedDatabase('Assignments', [{ name: 'Owner', type: 'person' }])
     await settle_(db, owner, { notify: true })
     const row = await employee.action<{ id: string }>('addRow', { database: db, title: 'Review' })
     await employee.action('setCell', { row: row.id, property: owner, value: [people.colleague.id] })
@@ -76,9 +89,7 @@ describe('property settings', () => {
   })
 
   it('reminds the people of a row when a date property with a reminder is due', async () => {
-    const db = await database('Renewals', true)
-    const due = (await employee.action<Property>('addProperty', { database: db, name: 'Due', type: 'date' })).id
-    const owner = (await employee.action<Property>('addProperty', { database: db, name: 'Owner', type: 'person' })).id
+    const { db, ids: { Due: due, Owner: owner } } = await sharedDatabase('Renewals', [{ name: 'Due', type: 'date' }, { name: 'Owner', type: 'person' }])
     await settle_(db, due, { remind: 'before', remindAt: '08:00' })
     const row = await employee.action<{ id: string }>('addRow', { database: db, title: 'Licence', values: { [owner]: [people.colleague.id], [due]: day(5) } })
     await settle()
@@ -89,9 +100,7 @@ describe('property settings', () => {
   })
 
   it('reminds about rows dated before the reminder was turned on', async () => {
-    const db = await database('Contracts', true)
-    const due = (await employee.action<Property>('addProperty', { database: db, name: 'Ends', type: 'date' })).id
-    const owner = (await employee.action<Property>('addProperty', { database: db, name: 'Owner', type: 'person' })).id
+    const { db, ids: { Ends: due, Owner: owner } } = await sharedDatabase('Contracts', [{ name: 'Ends', type: 'date' }, { name: 'Owner', type: 'person' }])
     const row = await employee.action<{ id: string }>('addRow', { database: db, title: 'Lease', values: { [owner]: [people.colleague.id], [due]: day(6) } })
     await settle_(db, due, { remind: 'on' })
     await settle()

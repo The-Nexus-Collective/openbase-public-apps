@@ -262,20 +262,16 @@ describe('pictures and pages that come later', () => {
 
   it('[S149] keeps a page made in a page published with the pages inside it off the web until it has a title', async () => {
     const root = (await newPage('Field Guide')).id
-    const [made] = await Promise.all([
-      employee.action<Publication>('publishPage', { page: root, children: true, indexed: false }),
-      employee.action('createPage', { parent: root, title: 'Untitled' }),
-    ])
+    const made = await employee.action<Publication>('publishPage', { page: root, children: true, indexed: false })
+    await employee.action('createPage', { parent: root, title: 'Untitled' })
     await settle()
     expect((await visitor.action<Published>('publishedPage', { slug: made.slug })).inside).toEqual([])
   })
 
   it('[S149] puts a page made in a page published with the pages inside it on the web once it has a title', async () => {
     const root = (await newPage('Field Guide')).id
-    const [made, blank] = await Promise.all([
-      employee.action<Publication>('publishPage', { page: root, children: true, indexed: false }),
-      employee.action<Made>('createPage', { parent: root, title: 'Untitled' }),
-    ])
+    const made = await employee.action<Publication>('publishPage', { page: root, children: true, indexed: false })
+    const blank = await employee.action<Made>('createPage', { parent: root, title: 'Untitled' })
     await settle()
     await employee.action('renamePage', { id: blank.id, title: 'Birds' })
     await settle()
@@ -416,8 +412,3 @@ describe('editing on the phone', () => {
     expect(read.markdown).toContain('2. Shoes')
   })
 })
-
-import { afterEach as zzAfter, beforeEach as zzBefore } from 'vitest'
-const zzT = { t: 0 }
-zzBefore(() => { zzT.t = Date.now() })
-zzAfter((ctx) => { console.log(`ZZTIME ${Date.now() - zzT.t} ${ctx.task.name}`) })

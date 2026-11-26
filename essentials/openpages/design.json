@@ -2238,6 +2238,78 @@
     "duplicateRows": {
       "effect": "write",
       "description": "Copies rows of a database with their title, values, files and what their pages say. Only someone who may add rows."
+    },
+    "requestEditAccess": {
+      "effect": "write",
+      "description": "Asks the people with full access to a page to let the person edit it, as Notion's Request to edit: they are told with the person's name and the optional `note`. For someone who may read or comment on the page but not change it."
+    },
+    "setHideInSearch": {
+      "effect": "write",
+      "description": "Hides a page and the pages inside it from search for everyone not named on it, as Notion's \"Hide in search\" for a page everyone in the workspace may open (`hidden: true`); `hidden: false` shows it again. People named on the page still find it. Only someone with full access."
+    },
+    "setSpaceRules": {
+      "effect": "write",
+      "description": "Changes the permissions and security settings of a shared space, as Notion's teamspace settings; each one left out stays. `membersInvite`: members add people as members, not only owners. `ownersArrange`: only owners and admins add, move or remove the pages at the top of the space. `noPublicLinks`: its pages are not published and get no share links. `noGuests`: its pages are not shared with guests. `noExport`: its pages are not exported. Workspace admins and owners of the space."
+    },
+    "spaceRules": {
+      "effect": "read",
+      "description": "The permissions and security settings of a shared space: whether members add members, whether only owners change the pages at its top, and whether its pages may go on the web or get share links, be shared with guests or be exported; and whether the person may change them."
+    },
+    "inviteToPage": {
+      "effect": "write",
+      "description": "Shares a page by e-mail, as Notion does: whoever signs in with that address, a member of the workspace or a guest from outside it, gets `level` on the page and what is inside it: `full` (change and share), `edit`, `comment` or `view`. A guest is sent an invitation and sees only what is shared with them. Only someone with full access; the workspace may let only admins invite guests or turn guests off."
+    },
+    "setSpaceMember": {
+      "effect": "write",
+      "description": "Adds a person to a shared space as `owner` or `member`, changes their role, or removes them when `role` is left out. A space keeps at least one owner. Workspace admins and owners of the space."
+    },
+    "spaceMembers": {
+      "effect": "read",
+      "description": "The members of a shared space with their role, owners first: owners manage the space and its members, members change and share everything in it. Also its type, what everyone else may do in it, whether the person may manage it and their own role."
+    },
+    "setExportSettings": {
+      "effect": "write",
+      "description": "Chooses whether members of the workspace may export pages as Markdown, HTML or PDF (`membersExport`), as Notion's admin setting \"Disable export\"; admins always may. Only workspace admins."
+    },
+    "exportSettings": {
+      "effect": "read",
+      "description": "Whether members of the workspace may export pages, whether the person may, and whether they are a workspace admin."
+    },
+    "setPublishOptions": {
+      "effect": "write",
+      "description": "Changes how a page on the web is shown, as Notion's site settings; each value left out stays. `slug` a new address (lowercase letters, digits and hyphens) kept when the page is published again; links to the old address stop working. `seoTitle` and `seoDescription` what search engines and link previews show in place of the title and the first words (empty: those). `image` the file id of a picture on the page link previews show (empty: none)."
+    },
+    "publishOptions": {
+      "effect": "read",
+      "description": "How a page on the web is shown: its address slug and whether the publisher chose it, its title and description for search engines and link previews, the picture link previews show (by its file id, one of `pictures`, the pictures on the page) and, on a database, which of its formula and rollup properties (`properties`) are on the web (`computed`)."
+    },
+    "setSiteNav": {
+      "effect": "write",
+      "description": "Sets the navigation links at the top of every published page: up to eight, each a `label` and a `url`, an https address or a published page as /p/<slug>; an empty list takes them away. Only workspace admins."
+    },
+    "versionHistory": {
+      "effect": "read",
+      "description": "The versions of what a page says, newest first, with who saved each and when, which one is current and the names people gave versions."
+    },
+    "versionDiff": {
+      "effect": "read",
+      "description": "What a version of a page changed against the version before it, or against `before`: the blocks added or changed (to outline them), how many were removed, how many changes there are, and the words added and removed with the text around them."
+    },
+    "fromStarter": {
+      "effect": "write",
+      "description": "Makes a new page inside `parent` from one of the starter templates OpenPages ships (meeting notes, a 1:1, a project brief, a team home, a retrospective, a weekly plan), written in `language` (en, de, nb or pl; the person's language). @today becomes `today` (YYYY-MM-DD) and @me the person. The person needs to be allowed to change the place."
+    },
+    "addStarters": {
+      "effect": "write",
+      "description": "Puts the starter pages for a new workspace inside `parent`: a team home, meeting notes and a project brief, written in `language` (the person's language), to change or delete. The person needs to be allowed to change the place."
+    },
+    "setReminder": {
+      "effect": "write",
+      "description": "Sets or removes the person's own reminder on a date mentioned on a page they may read: `remind` is `on` (at the time, or at 9:00 on the day without one), `before`, `before2` or `before7` (one, two or seven days earlier, at the same time) or empty to remove it; `zone` is the person's time zone. Later changes of the date on the page move it."
+    },
+    "reminders": {
+      "effect": "read",
+      "description": "The reminders the person set on dates mentioned on a page."
     }
   },
   "rules": [
@@ -2951,6 +3023,79 @@
         "attachCellLink",
         "removeCellFile",
         "duplicateRows"
+      ]
+    },
+    {
+      "id": "R87",
+      "text": "Sharing has levels: full access, can edit, can edit content, can comment and can view. Someone who can edit content adds and changes rows and what pages say, but not the properties, views, name or look of a database. Someone who may only read asks to edit, and the people with full access are told. A page everyone may open can be kept out of the search of people not named on it.",
+      "enforcedBy": [
+        "sharePage",
+        "addRow",
+        "addProperty",
+        "createView",
+        "renamePage",
+        "setPageLook",
+        "requestEditAccess",
+        "setHideInSearch",
+        "search"
+      ]
+    },
+    {
+      "id": "R88",
+      "text": "The owners of a space decide whether its pages may go on the web, reach guests or be exported, whether only owners add pages at its top, and whether members add members. The rules hold for every page in the space, including pages shared on their own and pages moved in with the page above them; renaming the space does not change them. Workspace admins decide whether members may export at all.",
+      "enforcedBy": [
+        "setSpaceRules",
+        "spaceRules",
+        "setSpaceMember",
+        "spaceMembers",
+        "publishPage",
+        "inviteToPage",
+        "exportPages",
+        "movePage",
+        "setExportSettings"
+      ]
+    },
+    {
+      "id": "R89",
+      "text": "Search can ask for an exact phrase, order hits by newest or last edited, and keep to a time span; it still finds only pages the person may read.",
+      "enforcedBy": [
+        "search"
+      ]
+    },
+    {
+      "id": "R90",
+      "text": "Whoever publishes a page chooses its web address, the title and description search engines show, and whether the formulas of a published database are on the web; the choices stay when the page is published again. Published pages show their breadcrumbs and the navigation links of the site.",
+      "enforcedBy": [
+        "setPublishOptions",
+        "publishOptions",
+        "publishedPage",
+        "setSiteNav"
+      ]
+    },
+    {
+      "id": "R91",
+      "text": "Whoever may read a page compares any of its versions with any older one and gets the text and the changed blocks to copy.",
+      "enforcedBy": [
+        "versionHistory",
+        "versionDiff"
+      ]
+    },
+    {
+      "id": "R92",
+      "text": "An import also brings in HTML pages (as a Confluence export) with their links to each other, Evernote notes, EPUB books and OPML outlines as pages, and Excel and OpenDocument sheets as databases, under the same limits as a Notion export. Starter pages are made in the person's language with the day and the person filled in; a new workspace gets them in its space on its first entry.",
+      "enforcedBy": [
+        "startImport",
+        "runImport",
+        "fromStarter",
+        "addStarters"
+      ]
+    },
+    {
+      "id": "R93",
+      "text": "A reminder on a date in a page stays listed as due after it went off, until the date is taken out of the page. The people mentioned in the block of the date are reminded too, until they are taken out of that block.",
+      "enforcedBy": [
+        "setReminder",
+        "reminders"
       ]
     }
   ],
@@ -4842,6 +4987,199 @@
       "given": "a row holding a Drive file",
       "when": "the row is duplicated",
       "then": "the copy holds the same Drive file"
+    },
+    {
+      "id": "S260",
+      "rule": "R87",
+      "covers": [
+        "sharePage",
+        "addRow",
+        "renamePage",
+        "addProperty",
+        "createView",
+        "setPageLook"
+      ],
+      "expect": "allowed",
+      "given": "a database shared with someone who can edit content",
+      "when": "they add and rename rows, then try to change properties, views, the database name or its look",
+      "then": "the rows change and the rest is refused until they can edit"
+    },
+    {
+      "id": "S261",
+      "rule": "R87",
+      "covers": [
+        "requestEditAccess",
+        "sharePage"
+      ],
+      "expect": "allowed",
+      "given": "a page someone may only read",
+      "when": "they ask to edit it",
+      "then": "the people with full access on the page are told"
+    },
+    {
+      "id": "S262",
+      "rule": "R87",
+      "covers": [
+        "setHideInSearch",
+        "search"
+      ],
+      "expect": "allowed",
+      "given": "a page everyone may open, hidden from search",
+      "when": "someone not named on the page searches for its words",
+      "then": "it is not found, while the people named on it still find it"
+    },
+    {
+      "id": "S263",
+      "rule": "R88",
+      "covers": [
+        "setSpaceRules",
+        "spaceRules",
+        "publishPage",
+        "inviteToPage",
+        "exportPages",
+        "sharePage",
+        "movePage"
+      ],
+      "expect": "refused",
+      "given": "a space whose owners turned off the web, guests and export",
+      "when": "someone publishes, invites a guest to or exports one of its pages, also one shared on its own or moved in",
+      "then": "it is refused, and renaming the space changes none of it"
+    },
+    {
+      "id": "S264",
+      "rule": "R88",
+      "covers": [
+        "setSpaceRules",
+        "setSpaceMember",
+        "spaceMembers",
+        "createPage"
+      ],
+      "expect": "allowed",
+      "given": "a space where only owners arrange the top and members may invite",
+      "when": "a member adds a page at the top, a page inside another, and another member",
+      "then": "the top page is refused, the inner page and the new member are allowed, and making an owner is refused"
+    },
+    {
+      "id": "S265",
+      "rule": "R88",
+      "covers": [
+        "setExportSettings",
+        "exportSettings",
+        "exportPages"
+      ],
+      "expect": "refused",
+      "given": "an admin kept export to admins",
+      "when": "a member exports a page of their own",
+      "then": "it is refused, and a member cannot change the setting"
+    },
+    {
+      "id": "S266",
+      "rule": "R89",
+      "covers": [
+        "search"
+      ],
+      "expect": "allowed",
+      "given": "pages edited at different times, some with the exact phrase",
+      "when": "someone searches for the phrase in quotes, ordered and within a time span",
+      "then": "only pages with the exact phrase come back, in the asked order and span"
+    },
+    {
+      "id": "S267",
+      "rule": "R90",
+      "covers": [
+        "setPublishOptions",
+        "publishOptions",
+        "publishPage",
+        "publishedPage"
+      ],
+      "expect": "allowed",
+      "given": "a published page",
+      "when": "its publisher chooses an address, a search title and a description, and publishes it again",
+      "then": "the page is at that address with those, and keeps them"
+    },
+    {
+      "id": "S268",
+      "rule": "R90",
+      "covers": [
+        "setSiteNav",
+        "publishedPage"
+      ],
+      "expect": "allowed",
+      "given": "a site with navigation links and a page published with pages inside it",
+      "when": "a visitor opens an inner page",
+      "then": "it shows its breadcrumbs and the links of the site"
+    },
+    {
+      "id": "S269",
+      "rule": "R90",
+      "covers": [
+        "setPublishOptions",
+        "publishedPage"
+      ],
+      "expect": "allowed",
+      "given": "a published database with a formula",
+      "when": "a visitor opens it before and after the publisher chooses to show formulas",
+      "then": "the formula is on the web only after"
+    },
+    {
+      "id": "S270",
+      "rule": "R91",
+      "covers": [
+        "versionHistory",
+        "versionDiff"
+      ],
+      "expect": "allowed",
+      "given": "a page edited several times",
+      "when": "someone compares the newest version with an older one",
+      "then": "they get the text of that version and the blocks that changed"
+    },
+    {
+      "id": "S271",
+      "rule": "R92",
+      "covers": [
+        "startImport",
+        "runImport"
+      ],
+      "expect": "allowed",
+      "given": "an archive of HTML pages, Evernote notes, an Excel or OpenDocument sheet, an EPUB book or an OPML outline",
+      "when": "someone imports it",
+      "then": "pages and databases come in with their links to each other"
+    },
+    {
+      "id": "S272",
+      "rule": "R92",
+      "covers": [
+        "fromStarter",
+        "addStarters"
+      ],
+      "expect": "allowed",
+      "given": "a person with a language set",
+      "when": "they make a page from a starter, or enter a new workspace for the first time",
+      "then": "the starter pages are in their language with the day and the person filled in"
+    },
+    {
+      "id": "S273",
+      "rule": "R93",
+      "covers": [
+        "setReminder",
+        "reminders"
+      ],
+      "expect": "allowed",
+      "given": "a reminder on a date that went off",
+      "when": "the date is taken out of the page",
+      "then": "the reminder is listed as due until then, and gone after"
+    },
+    {
+      "id": "S274",
+      "rule": "R93",
+      "covers": [
+        "setReminder",
+        "reminders"
+      ],
+      "expect": "allowed",
+      "given": "a reminder on a date in a block that mentions a colleague",
+      "when": "the colleague is taken out of the block",
+      "then": "the colleague is reminded until then, and not after"
     }
   ],
   "answers": {},

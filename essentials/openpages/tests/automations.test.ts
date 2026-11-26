@@ -39,23 +39,18 @@ const listed = (database: string) => employee.action<Listed>('automations', { da
 const today = () => new Date().toISOString().slice(0, 10)
 
 async function related() {
-  const [{ projects, health, project }, { tasks, done }] = await Promise.all([
-    (async () => {
-      const projects = await database('Projects', own)
-      const [health, project] = await Promise.all([property(projects, 'Health', 'text'), employee.action<Made>('addRow', { database: projects, title: 'Apollo' })])
-      return { projects, health: health.id, project: project.id }
-    })(),
-    (async () => {
-      const tasks = await database('Tasks', company)
-      return { tasks, done: (await property(tasks, 'Done', 'checkbox')).id }
-    })(),
+  const [projects, tasks] = await Promise.all([database('Projects', own), database('Tasks', company)])
+  const [health, project, done, link] = await Promise.all([
+    property(projects, 'Health', 'text'),
+    employee.action<Made>('addRow', { database: projects, title: 'Apollo' }),
+    property(tasks, 'Done', 'checkbox'),
+    property(tasks, 'Project', 'relation', { relation: projects }),
   ])
-  const link = (await property(tasks, 'Project', 'relation', { relation: projects })).id
   const [task, automation] = await Promise.all([
-    employee.action<Made>('addRow', { database: tasks, title: 'Launch', values: { [link]: [project] } }).then((m) => m.id),
-    employee.action<Automation>('saveAutomation', { database: tasks, name: 'Roll up', trigger: { kind: 'edited', property: done, value: true }, steps: [{ kind: 'editRelated', relation: link, values: [{ property: health, mode: 'set', value: 'moving' }] }] }).then((a) => a.id),
+    employee.action<Made>('addRow', { database: tasks, title: 'Launch', values: { [link.id]: [project.id] } }).then((m) => m.id),
+    employee.action<Automation>('saveAutomation', { database: tasks, name: 'Roll up', trigger: { kind: 'edited', property: done.id, value: true }, steps: [{ kind: 'editRelated', relation: link.id, values: [{ property: health.id, mode: 'set', value: 'moving' }] }] }).then((a) => a.id),
   ])
-  return { projects, tasks, health, done, project, task, automation }
+  return { projects, tasks, health: health.id, done: done.id, project: project.id, task, automation }
 }
 
 async function triage() {
@@ -132,11 +127,18 @@ describe('database automations', () => {
     expect(toSmall).toEqual([])
   })
 
-  it('[S153] edits the related rows as the person', async () => {
-    const { project, task, health, done } = await related()
-    await employee.action('setCell', { row: task, property: done, value: true })
-    await settle()
-    expect((await valuesOf(project))[health]).toBe('moving')
+  describe('with a task linked to a project', () => {
+    const at = {} as Awaited<ReturnType<typeof related>>
+    beforeAll(async () => {
+      Object.assign(at, await related())
+      await settle()
+    })
+
+    it('[S153] edits the related rows as the person', async () => {
+      await employee.action('setCell', { row: at.task, property: at.done, value: true })
+      await settle()
+      expect((await valuesOf(at.project))[at.health]).toBe('moving')
+    })
   })
 
   it('[S153] fails the run where the person may not change the related rows', async () => {
@@ -161,26 +163,34 @@ describe('database automations', () => {
     expect((await listed(tasks)).automations).toEqual([])
   })
 
-  it('[S154] never sets itself off again, and stops a chain of automations three deep', async () => {
-    const { db, named } = await made('Switches', own, [{ name: 'Flag', type: 'checkbox' }, { name: 'Count', type: 'number' }])
-    const flag = named('Flag')
-    const count = named('Count')
-    const [ids] = await Promise.all([
-      Promise.all(
-        ([['Off again', true, false], ['On again', false, true]] as const).map(async ([name, to, set]) => (await employee.action<Automation>('saveAutomation', { database: db, name, trigger: { kind: 'edited', property: flag.id, value: to }, steps: [{ kind: 'edit', values: [{ property: flag.id, mode: 'set', value: set }] }] })).id),
-      ),
-      employee.action('saveAutomation', { database: db, name: 'Count', trigger: { kind: 'edited', property: flag.id }, steps: [{ kind: 'edit', values: [{ property: count.id, mode: 'set', value: 1 }] }] }),
-    ])
-    const row = await employee.action<Made>('addRow', { database: db, title: 'Lamp' })
-    await employee.action('setCell', { row: row.id, property: flag.id, value: true })
-    await settle()
-    const [allRuns, values, { automations }] = await Promise.all([client.triggers.runs({ trigger: 'automate', limit: 200 }), valuesOf(row.id), listed(db)])
-    const runs = allRuns.filter((r) => r.event.kind === 'timer' && r.event.key.startsWith(`automate:${row.id}:`) && !r.event.key.endsWith(':added'))
-    expect(runs.length).toBeLessThanOrEqual(4)
-    expect(runs.every((r) => r.status === 'done')).toBe(true)
-    expect(values).toMatchObject({ [flag.id]: true, [count.id]: 1 })
-    const ran = automations.filter((a) => ids.includes(a.id))
-    expect(ran.map((a) => a.lastStatus)).toEqual(['done', 'done'])
+  describe('with automations that switch a flag back and forth', () => {
+    const at = { db: '', row: '', flag: '', count: '', ids: [] as string[] }
+    beforeAll(async () => {
+      const db = (await employee.action<Made>('createDatabase', { parent: own, title: 'Switches', setup: { properties: [{ name: 'Flag', type: 'checkbox' }, { name: 'Count', type: 'number' }], views: [] } })).id
+      const [{ properties }, row] = await Promise.all([employee.action<{ properties: Property[] }>('queryView', { database: db }), employee.action<Made>('addRow', { database: db, title: 'Lamp' })])
+      const flag = properties.find((p) => p.name === 'Flag')!.id
+      const count = properties.find((p) => p.name === 'Count')!.id
+      const [ids] = await Promise.all([
+        Promise.all(
+          ([['Off again', true, false], ['On again', false, true]] as const).map(async ([name, to, set]) => (await employee.action<Automation>('saveAutomation', { database: db, name, trigger: { kind: 'edited', property: flag, value: to }, steps: [{ kind: 'edit', values: [{ property: flag, mode: 'set', value: set }] }] })).id),
+        ),
+        employee.action('saveAutomation', { database: db, name: 'Count', trigger: { kind: 'edited', property: flag }, steps: [{ kind: 'edit', values: [{ property: count, mode: 'set', value: 1 }] }] }),
+      ])
+      Object.assign(at, { db, row: row.id, flag, count, ids })
+      await settle()
+    })
+
+    it('[S154] never sets itself off again, and stops a chain of automations three deep', async () => {
+      await employee.action('setCell', { row: at.row, property: at.flag, value: true })
+      await settle()
+      const [allRuns, values, { automations }] = await Promise.all([client.triggers.runs({ trigger: 'automate', limit: 200 }), valuesOf(at.row), listed(at.db)])
+      const runs = allRuns.filter((r) => r.event.kind === 'timer' && r.event.key.startsWith(`automate:${at.row}:`) && !r.event.key.endsWith(':added'))
+      expect(runs.length).toBeLessThanOrEqual(4)
+      expect(runs.every((r) => r.status === 'done')).toBe(true)
+      expect(values).toMatchObject({ [at.flag]: true, [at.count]: 1 })
+      const ran = automations.filter((a) => at.ids.includes(a.id))
+      expect(ran.map((a) => a.lastStatus)).toEqual(['done', 'done'])
+    })
   })
 
   async function chores() {

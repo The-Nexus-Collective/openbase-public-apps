@@ -323,21 +323,26 @@ describe('pages change only through the actions', () => {
 })
 
 describe('copies and order, at the edges', () => {
-  it('[S96] puts a copy right after its page, in the order of the pages inside', async () => {
+  const order = async (id: string) => (await employee.action<{ children: { title: string }[] }>('pageView', { id })).children.map((c) => c.title)
+
+  it('[S96] puts a copy right after its page', async () => {
     const place = await create(ids.company, 'Bakery')
     const a = await create(place, 'Bread')
-    const [b] = await Promise.all([create(place, 'Cakes'), create(a, 'Rye')])
-    await create(a, 'Wheat')
-    await create(a, 'Spelt')
-    const order = async (id: string) => (await employee.action<{ children: { title: string }[] }>('pageView', { id })).children.map((c) => c.title)
-
-    const copy = await employee.action<Made>('duplicatePage', { id: a, title: 'Bread (copy)', children: true })
+    await create(place, 'Cakes')
+    await employee.action<Made>('duplicatePage', { id: a, title: 'Bread (copy)' })
     await Promise.all([
       expect(order(place)).resolves.toEqual(['Bread', 'Bread (copy)', 'Cakes']),
-      expect(order(copy.id)).resolves.toEqual(['Rye', 'Wheat', 'Spelt']),
       expect(employee.action('duplicatePage', { id: a, title: 'x'.repeat(301) })).rejects.toMatchObject({ status: 400 }),
     ])
-    expect(b).toBeTruthy()
+  })
+
+  it('[S96] copies the pages inside in their order', async () => {
+    const a = await create(ids.company, 'Bread')
+    await create(a, 'Rye')
+    await create(a, 'Wheat')
+    await create(a, 'Spelt')
+    const copy = await employee.action<Made>('duplicatePage', { id: a, title: 'Bread (copy)', children: true })
+    expect(await order(copy.id)).toEqual(['Rye', 'Wheat', 'Spelt'])
   })
 
   it('[S96] copies nothing when there are too many pages inside', async () => {
@@ -356,8 +361,7 @@ describe('copies and order, at the edges', () => {
   it('[S97] keeps the order of pages dragged one before the other between the same two pages', async () => {
     const place = await create(ids.company, 'Shelf')
     const first = await create(place, 'First')
-    const last = await create(place, 'Last')
-    const items = await Promise.all(Array.from({ length: 3 }, (_, i) => create(place, `Item ${i}`)))
+    const [last, ...items] = await Promise.all([create(place, 'Last'), ...Array.from({ length: 3 }, (_, i) => create(place, `Item ${i}`))])
     let before = last
     for (const made of items) {
       await employee.action('movePage', { id: made, parent: place, before })

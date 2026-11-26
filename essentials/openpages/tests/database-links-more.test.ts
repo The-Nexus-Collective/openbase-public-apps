@@ -14,18 +14,33 @@ const database = async (title: string) => {
 const titles = async (database: string, view: string) => (await employee.action<Queried>('queryView', { database, view })).rows.map((r) => r.title).sort()
 
 describe('sub-items and dependencies, more', () => {
-  it('shows parents only, parents and sub-items, or sub-items only in a view', async () => {
-    const db = await database('Epics')
-    const { subItems } = await employee.action<{ subItems: { property: string } }>('setSubItems', { database: db, on: true, name: 'Parent item' })
-    const epic = (await employee.action<Made>('addRow', { database: db, title: 'Epic' })).id
-    await employee.action('addRow', { database: db, title: 'Task', values: { [subItems.property]: [epic] } })
-    const view = (await employee.action<Made>('createView', { database: db, name: 'Parents', type: 'table', display: { subItemFilter: 'parents' } })).id
-    expect(await titles(db, view)).toEqual(['Epic'])
-    await employee.action('updateView', { view, display: { subItemFilter: 'subs' } })
-    expect(await titles(db, view)).toEqual(['Task'])
-    await employee.action('updateView', { view, display: { subItemFilter: 'both' } })
-    expect(await titles(db, view)).toEqual(['Epic', 'Task'])
-    await expect(employee.action('updateView', { view, display: { subItemFilter: 'some' } })).rejects.toMatchObject({ status: 422 })
+  describe('a parent row with a sub-item', () => {
+    const at = {} as { db: string }
+    beforeAll(async () => {
+      const db = await database('Epics')
+      const [{ subItems }, epic] = await Promise.all([
+        employee.action<{ subItems: { property: string } }>('setSubItems', { database: db, on: true, name: 'Parent item' }),
+        employee.action<Made>('addRow', { database: db, title: 'Epic' }).then((r) => r.id),
+      ])
+      await employee.action('addRow', { database: db, title: 'Task', values: { [subItems.property]: [epic] } })
+      at.db = db
+      await settle()
+    })
+
+    it('shows parents only, parents and sub-items, or sub-items only in a view', async () => {
+      const { db } = at
+      const view = (name: string) => employee.action<Made>('createView', { database: db, name, type: 'table', display: { subItemFilter: 'parents' } }).then((r) => r.id)
+      const changed = (name: string, subItemFilter: string) => view(name).then((id) => employee.action('updateView', { view: id, display: { subItemFilter } }).then(() => titles(db, id)))
+      const [onlyParents, onlySubs, all] = await Promise.all([
+        view('Parents').then((id) => titles(db, id)),
+        changed('Sub-items', 'subs'),
+        changed('Both', 'both'),
+        view('Wrong').then((id) => expect(employee.action('updateView', { view: id, display: { subItemFilter: 'some' } })).rejects.toMatchObject({ status: 422 })),
+      ])
+      expect(onlyParents).toEqual(['Epic'])
+      expect(onlySubs).toEqual(['Task'])
+      expect(all).toEqual(['Epic', 'Task'])
+    })
   })
 
   const release = async (title: string) => {
