@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { as, client, people, settle } from './helpers'
@@ -17,22 +17,16 @@ const text = (value: string) => ({ type: 'text', text: value, styles: {} })
 const dated = (id: string, date: string, time = '') => ({ type: 'dateMention', props: { date, time, id } })
 const envelope = (...inline: unknown[]) => ({ v: 1, blocks: [{ id: 'b1', type: 'paragraph', props: {}, content: [text('Due '), ...inline], children: [] }], provenance: {} })
 
-async function save(page: string, content: unknown, by: Persona = 'employee') {
-  const file = await clients[by].files.upload(new Blob([JSON.stringify(content)], { type: 'application/json' }), { collection: 'pages', field: 'content', name: 'page.json' })
-  await clients[by].collection('pages').update(page, { content: file })
-  await settle()
-  await client.triggers.fire('extract', `extract:${page}`)
-  await settle()
-}
+let own = ''
+beforeAll(async () => {
+  own = (await employee.action<Entered>('enter', {})).own
+})
 
-async function pageOf(title: string, opts: { editors?: string[]; parent?: string; by?: Persona } = {}) {
-  const by = clients[opts.by ?? 'employee']
-  const parent = opts.parent ?? (await by.action<Entered>('enter', {})).own
-  const made = await by.action<{ id: string }>('createPage', { parent, title })
-  if (opts.editors) await by.action('sharePage', { id: made.id, editors: opts.editors })
-  await settle()
-  return made.id
-}
+const upload = (content: unknown, by: Persona = 'employee') =>
+  clients[by].files.upload(new Blob([JSON.stringify(content)], { type: 'application/json' }), { collection: 'pages', field: 'content', name: 'page.json' })
+
+const create = async (parent: string, title: string) => (await employee.action<{ id: string }>('createPage', { parent, title })).id
+const shareWithColleague = (page: string) => employee.action('sharePage', { id: page, editors: [people.colleague.id] })
 
 const remind = (page: string, mention: string, date: string, remind: string, opts: { time?: string; zone?: string; by?: Persona } = {}) =>
   clients[opts.by ?? 'employee'].action('setReminder', { page, mention, date, time: opts.time ?? '', remind, zone: opts.zone ?? 'UTC' })
@@ -44,93 +38,156 @@ async function pending(page: string) {
   return runs.filter((r) => r.status === 'pending' && r.event.kind === 'timer' && r.event.key.startsWith(`remind:${page}:`)).map((r) => ({ key: r.event.kind === 'timer' ? r.event.key : '', at: r.runAt, actor: r.actor }))
 }
 
-async function fire(page: string, mention: string, by: Persona = 'employee') {
-  const row = (await rowsOf(page, by)).find((r) => r.mention === mention)
-  if (!row?.timer) throw new Error(`no timer for ${mention}`)
-  await client.triggers.fire('remind', row.timer)
-  await settle()
-}
-
 async function told(persona: Persona, page: string) {
   const { items } = await inbox(persona).notifications.list({ limit: 100 })
   return items.filter((n) => n.path === `/pages/${page}`).map((n) => n.title)
 }
 
+type Plan = { title: string; content: unknown; by?: Persona; shared?: boolean; inside?: boolean; reminder?: { mention: string; date: string; time?: string; by?: Persona } }
+type Saved = { page: string; parent: string }
+
+async function prepare(plan: Plan): Promise<Saved> {
+  const by = plan.by ?? 'employee'
+  const parent = plan.inside ? await create(own, 'Q3 Plans') : own
+  const [page, file] = await Promise.all([create(parent, plan.title), upload(plan.content, by)])
+  if (plan.shared) await shareWithColleague(page)
+  await Promise.all([
+    plan.reminder && remind(page, plan.reminder.mention, plan.reminder.date, 'on', { time: plan.reminder.time, by: plan.reminder.by }),
+    clients[by].collection('pages').update(page, { content: file }),
+  ])
+  return { page, parent }
+}
+
+async function extract(pages: string[]) {
+  await settle()
+  await Promise.all(pages.map((page) => client.triggers.fire('extract', `extract:${page}`)))
+  await settle()
+}
+
+function saving<K extends string>(plans: Record<K, Plan>): Record<K, Saved> {
+  const saved = {} as Record<K, Saved>
+  beforeAll(async () => {
+    const keys = Object.keys(plans) as K[]
+    const made = await Promise.all(keys.map((k) => prepare(plans[k])))
+    keys.forEach((k, i) => (saved[k] = made[i]!))
+    await extract(made.map((m) => m.page))
+  })
+  return saved
+}
+
 describe('reminders on dates mentioned on a page', () => {
+  const due = day(3)
 
-  it('lists the reminders a person set on a page, with when each is due', async () => {
-    const page = await pageOf('Launch Plan')
-    const due = day(3)
-    await save(page, envelope(dated('m1', due, '09:00')))
-    await remind(page, 'm1', due, 'on', { time: '09:00' })
-    expect((await employee.action<{ reminders: unknown[] }>('reminders', { page })).reminders).toEqual([{ mention: 'm1', remind: 'on', at: `${due}T09:00:00.000Z`, due: false, by: null }])
+  describe('set on a page whose content was saved', () => {
+    const saved = saving({
+      listed: { title: 'Launch Plan', content: envelope(dated('m1', due, '09:00')) },
+      colleagueSaved: { title: 'Offsite', content: envelope(dated('m2', day(30))), by: 'colleague', shared: true },
+      othersKept: { title: 'Offsite', content: envelope(dated('m2', day(30)), text(' and even more')), shared: true, reminder: { mention: 'm2', date: day(30), by: 'colleague' } },
+      beforeDate: { title: 'Launch Plan', content: envelope(text('nothing yet')), reminder: { mention: 'm4', date: day(20) } },
+      turnedOff: { title: 'Launch Plan', content: envelope(dated('m5', day(20))) },
+    })
+
+    it('lists the reminders a person set on a page, with when each is due', async () => {
+      const { page } = saved.listed
+      await remind(page, 'm1', due, 'on', { time: '09:00' })
+      expect((await employee.action<{ reminders: unknown[] }>('reminders', { page })).reminders).toEqual([{ mention: 'm1', remind: 'on', at: `${due}T09:00:00.000Z`, due: false, by: null }])
+    })
+
+    it('never makes a reminder from saved content', async () => {
+      const { page } = saved.colleagueSaved
+      await Promise.all([expect(rowsOf(page)).resolves.toEqual([]), expect(pending(page)).resolves.toEqual([])])
+    })
+
+    it('keeps a reminder set by someone else whoever saves next', async () => {
+      const { page } = saved.othersKept
+      const [rows, waiting] = await Promise.all([rowsOf(page, 'colleague'), pending(page), expect(remind(page, 'm3', day(-2), 'on')).rejects.toMatchObject({ status: 409 })])
+      expect(rows.map((r) => r.person)).toEqual([people.colleague.id])
+      expect(waiting).toHaveLength(1)
+    })
+
+    it('keeps a reminder set before its date was saved', async () => {
+      expect(await rowsOf(saved.beforeDate.page)).toHaveLength(1)
+    })
+
+    it('cancels a reminder turned off', async () => {
+      const { page } = saved.turnedOff
+      await remind(page, 'm5', day(20), 'on')
+      await remind(page, 'm5', day(20), '')
+      await Promise.all([expect(rowsOf(page)).resolves.toEqual([]), expect(pending(page)).resolves.toEqual([])])
+    })
   })
 
-  it('never makes a reminder from saved content, and keeps one set by someone else whoever saves next', async () => {
-    const page = await pageOf('Offsite', { editors: [people.colleague.id] })
-    await save(page, envelope(dated('m2', day(30))), 'colleague')
-    await save(page, envelope(dated('m2', day(30)), text(' and more')))
-    expect(await rowsOf(page)).toEqual([])
-    expect(await pending(page)).toEqual([])
+  describe('on a date removed or a page in the trash', () => {
+    const saved = saving({
+      removed: { title: 'Launch Plan', content: envelope(dated('m4', day(20))), reminder: { mention: 'm4', date: day(20) } },
+      held: { title: 'Q3 Hiring', content: envelope(dated('m6', day(25))), inside: true, reminder: { mention: 'm6', date: day(25) } },
+    })
 
-    await remind(page, 'm2', day(30), 'on', { by: 'colleague' })
-    await save(page, envelope(dated('m2', day(30)), text(' and even more')))
-    expect((await rowsOf(page, 'colleague')).map((r) => r.person)).toEqual([people.colleague.id])
-    expect(await pending(page)).toHaveLength(1)
-    await expect(remind(page, 'm3', day(-2), 'on')).rejects.toMatchObject({ status: 409 })
+    it('cancels a reminder whose date is removed', async () => {
+      const { page } = saved.removed
+      await employee.action('editPage', { id: page, body: 'gone' })
+      await settle()
+      await Promise.all([expect(rowsOf(page)).resolves.toEqual([]), expect(pending(page)).resolves.toEqual([])])
+    })
+
+    it('holds the reminders of pages in the trash, with the pages inside', async () => {
+      const { page, parent } = saved.held
+      await employee.action('archivePage', { id: parent })
+      await settle()
+      const [rows, waiting] = await Promise.all([rowsOf(page), pending(page)])
+      expect(rows.map((r) => r.timer)).toEqual([''])
+      expect(waiting).toEqual([])
+    })
   })
 
-  it('cancels a reminder turned off or whose date is removed, but not one set before its date was saved', async () => {
-    const page = await pageOf('Launch Plan')
-    await remind(page, 'm4', day(20), 'on')
-    await save(page, envelope(text('nothing yet')))
-    expect(await rowsOf(page)).toHaveLength(1)
+  describe('when a reminder is due', () => {
+    const saved = saving({
+      tells: { title: 'Hiring Plan', content: envelope(dated('m8', day(10), '10:00')), by: 'colleague', shared: true, reminder: { mention: 'm8', date: day(10), time: '10:00', by: 'colleague' } },
+      noLonger: { title: 'Hiring Plan', content: envelope(dated('m7', day(10), '10:00')), by: 'colleague', shared: true, reminder: { mention: 'm7', date: day(10), time: '10:00', by: 'colleague' } },
+    })
 
-    await save(page, envelope(dated('m4', day(20))))
-    await save(page, envelope(text('gone')))
-    expect(await rowsOf(page)).toEqual([])
-    expect(await pending(page)).toEqual([])
+    it('tells the person who set a reminder when it is due', async () => {
+      const { page } = saved.tells
+      const [row] = await rowsOf(page, 'colleague')
+      await client.triggers.fire('remind', row!.timer)
+      await settle()
+      expect(await told('colleague', page)).toEqual(['Påminnelse: Hiring Plan'])
+    })
 
-    await save(page, envelope(dated('m5', day(20))))
-    await remind(page, 'm5', day(20), 'on')
-    await remind(page, 'm5', day(20), '')
-    expect(await rowsOf(page)).toEqual([])
-    expect(await pending(page)).toEqual([])
+    it('does not tell a person who may no longer read the page, and drops their reminder', async () => {
+      const { page } = saved.noLonger
+      const timer = (await rowsOf(page, 'colleague')).find((r) => r.mention === 'm7')!.timer
+      await employee.action('sharePage', { id: page, editors: [] })
+      await settle()
+      await client.triggers.fire('remind', timer)
+      await settle()
+      const [heard, rows, runs] = await Promise.all([
+        told('colleague', page),
+        rowsOf(page, 'colleague'),
+        client.triggers.runs({ trigger: 'remind', limit: 200 }),
+        expect(colleague.action('setReminder', { page, mention: 'm9', date: day(10), remind: 'on' })).rejects.toMatchObject({ status: 404 }),
+      ])
+      expect(heard).toEqual([])
+      expect(rows).toEqual([])
+      expect(runs.filter((r) => r.event.kind === 'timer' && r.event.key === timer)).toContainEqual(expect.objectContaining({ status: 'done', actor: people.colleague.id }))
+    })
   })
 
-  it('holds the reminders of pages in the trash, with the pages inside, and brings them back on restore', async () => {
-    const parent = await pageOf('Q3 Plans')
-    const page = await pageOf('Q3 Hiring', { parent })
-    await save(page, envelope(dated('m6', day(25))))
-    await remind(page, 'm6', day(25), 'on')
+  describe('a page restored from the trash', () => {
+    let restored: Saved = { page: '', parent: '' }
 
-    await employee.action('archivePage', { id: parent })
-    await settle()
-    expect((await rowsOf(page)).map((r) => r.timer)).toEqual([''])
-    expect(await pending(page)).toEqual([])
+    beforeAll(async () => {
+      restored = await prepare({ title: 'Q3 Hiring', content: envelope(dated('m6', day(25))), inside: true, reminder: { mention: 'm6', date: day(25) } })
+      await extract([restored.page])
+      await employee.action('archivePage', { id: restored.parent })
+      await settle()
+    })
 
-    await employee.action('restorePage', { id: parent })
-    await settle()
-    expect(await pending(page)).toEqual([expect.objectContaining({ at: `${day(25)}T09:00:00.000Z` })])
+    it('brings the reminders of pages in the trash back on restore', async () => {
+      const { page, parent } = restored
+      await employee.action('restorePage', { id: parent })
+      await settle()
+      expect(await pending(page)).toEqual([expect.objectContaining({ at: `${day(25)}T09:00:00.000Z` })])
+    })
   })
-
-  it('does not tell a person who may no longer read the page, and drops their reminder', async () => {
-    const page = await pageOf('Hiring Plan', { editors: [people.colleague.id] })
-    await save(page, envelope(dated('m7', day(10), '10:00'), dated('m8', day(10), '10:00')), 'colleague')
-    await remind(page, 'm7', day(10), 'on', { time: '10:00', by: 'colleague' })
-    await remind(page, 'm8', day(10), 'on', { time: '10:00', by: 'colleague' })
-    await fire(page, 'm8', 'colleague')
-    expect(await told('colleague', page)).toEqual(['Påminnelse: Hiring Plan'])
-
-    const timer = (await rowsOf(page, 'colleague')).find((r) => r.mention === 'm7')!.timer
-    await employee.action('sharePage', { id: page, editors: [] })
-    await settle()
-    await client.triggers.fire('remind', timer)
-    await settle()
-    expect(await told('colleague', page)).toEqual([])
-    expect(await rowsOf(page, 'colleague')).toEqual([])
-    expect((await client.triggers.runs({ trigger: 'remind', limit: 200 })).filter((r) => r.event.kind === 'timer' && r.event.key === timer)).toContainEqual(expect.objectContaining({ status: 'done', actor: people.colleague.id }))
-    await expect(colleague.action('setReminder', { page, mention: 'm9', date: day(10), remind: 'on' })).rejects.toMatchObject({ status: 404 })
-  })
-
 })

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { as, client, people, settle } from './helpers'
 
 type Entered = { own: string; company: string | null }
@@ -10,88 +10,116 @@ const colleague = as('colleague')
 const member = as('member')
 
 async function gone(id: string): Promise<void> {
-  expect(await client.collection('pages').get(id)).toBeNull()
-  expect((await client.collection('pages').list({ deleted: true, limit: 500 })).some((p) => p.id === id)).toBe(false)
+  const [page, deleted] = await Promise.all([client.collection('pages').get(id), client.collection('pages').list({ deleted: true, limit: 500 })])
+  expect(page).toBeNull()
+  expect(deleted.some((p) => p.id === id)).toBe(false)
 }
 
+const create = async (parent: string, title: string) => (await employee.action<Made>('createPage', { parent, title })).id
+
 describe('deleting pages forever', () => {
-  const company = async () => (await client.action<Entered>('enter', {})).company ?? ''
+  let company = ''
+  let own = ''
+  beforeAll(async () => {
+    const [admin, mine] = await Promise.all([client.action<Entered>('enter', {}), employee.action<Entered>('enter', {})])
+    company = admin.company ?? ''
+    own = mine.own
+  })
+
+  it('lists a page in the trash as one its owner may restore or delete for good, for the days the workspace keeps it', async () => {
+    const plan = await create(company, 'Retreat Plan')
+    await employee.action('archivePage', { id: plan })
+    const trash = await employee.action<Deleted>('deletedPages', {})
+    expect(trash.pages.find((p) => p.id === plan)).toMatchObject({ restorable: true, erasable: true })
+    expect(trash.days).toBe(30)
+  })
 
   it('deletes a page in the trash for good with the pages inside it, their versions and comments', async () => {
-    const ids = { company: await company(), plan: '', budget: '' }
-    ids.plan = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Retreat Plan' })).id
-    ids.budget = (await employee.action<Made>('createPage', { parent: ids.plan, title: 'Retreat Budget' })).id
-    await member.action('addComment', { page: ids.budget, text: 'Too expensive?' })
-    await settle()
-    expect((await client.collection('revisions').list({ where: { page: ids.budget } })).length).toBeGreaterThan(0)
+    const plan = await create(company, 'Retreat Plan')
+    const budget = await create(plan, 'Retreat Budget')
+    const [revisions] = await Promise.all([client.collection('revisions').list({ where: { page: budget } }), member.action('addComment', { page: budget, text: 'Too expensive?' })])
+    expect(revisions.length).toBeGreaterThan(0)
+    await employee.action('archivePage', { id: plan })
 
-    await employee.action('archivePage', { id: ids.plan })
-    const trash = await employee.action<Deleted>('deletedPages', {})
-    expect(trash.pages.find((p) => p.id === ids.plan)).toMatchObject({ restorable: true, erasable: true })
-    expect(trash.days).toBe(30)
-
-    expect(await employee.action('deleteForever', { ids: [ids.plan] })).toEqual({ deleted: [ids.plan] })
+    expect(await employee.action('deleteForever', { ids: [plan] })).toEqual({ deleted: [plan] })
     await settle()
-    for (const id of [ids.plan, ids.budget]) await gone(id)
-    expect(await client.collection('revisions').list({ where: { page: ids.budget } })).toEqual([])
-    expect(await client.collection('comments').list({ where: { page: ids.budget } })).toEqual([])
-    expect((await employee.action<Deleted>('deletedPages', {})).pages.some((p) => p.id === ids.plan)).toBe(false)
+    const [, , revisionsAfter, comments, trashAfter] = await Promise.all([
+      gone(plan),
+      gone(budget),
+      client.collection('revisions').list({ where: { page: budget } }),
+      client.collection('comments').list({ where: { page: budget } }),
+      employee.action<Deleted>('deletedPages', {}),
+    ])
+    expect(revisionsAfter).toEqual([])
+    expect(comments).toEqual([])
+    expect(trashAfter.pages.some((p) => p.id === plan)).toBe(false)
   })
 
   it('lets the favourites, visits and follows of others go with a page deleted for good', async () => {
-    const page = (await employee.action<Made>('createPage', { parent: await company(), title: 'Retreat Menu' })).id
-    await member.action('favorite', { page, on: true })
-    await member.action('visit', { page })
-    await colleague.action('follow', { page, on: true })
+    const page = await create(company, 'Retreat Menu')
+    await Promise.all([member.action('favorite', { page, on: true }), member.action('visit', { page }), colleague.action('follow', { page, on: true })])
     await employee.action('archivePage', { id: page })
     await employee.action('deleteForever', { ids: [page] })
     await settle()
-    expect(await member.action('favorites', {})).toEqual({ pages: [] })
-    expect(await member.collection('visits').list({ where: { page } })).toEqual([])
-    expect(await colleague.collection('follows').list({ where: { page } })).toEqual([])
+    const [favorites, visits, follows] = await Promise.all([member.action('favorites', {}), member.collection('visits').list({ where: { page } }), colleague.collection('follows').list({ where: { page } })])
+    expect(favorites).toEqual({ pages: [] })
+    expect(visits).toEqual([])
+    expect(follows).toEqual([])
   })
 
-  it('deletes forever only pages in the trash, deleted on their own, by people with full access or admins', async () => {
-    const own = (await employee.action<Entered>('enter', {})).own
-    const draft = (await employee.action<Made>('createPage', { parent: own, title: 'Draft Memo' })).id
-    const inner = (await employee.action<Made>('createPage', { parent: draft, title: 'Draft Annex' })).id
-    await employee.action('sharePage', { id: draft, contributors: [people.colleague.id] })
+  it('deletes forever only pages in the trash, deleted on their own, by people with full access', async () => {
+    const draft = await create(own, 'Draft Memo')
+    const [inner] = await Promise.all([create(draft, 'Draft Annex'), employee.action('sharePage', { id: draft, contributors: [people.colleague.id] })])
     await expect(employee.action('deleteForever', { ids: [draft] })).rejects.toMatchObject({ status: 409 })
     await employee.action('archivePage', { id: draft })
-    await expect(employee.action('deleteForever', { ids: [inner] })).rejects.toMatchObject({ status: 409 })
-    expect((await colleague.action<Deleted>('deletedPages', {})).pages.find((p) => p.id === draft)).toMatchObject({ restorable: true, erasable: false })
-    await expect(colleague.action('deleteForever', { ids: [draft] })).rejects.toMatchObject({ status: 403 })
-    await expect(member.action('deleteForever', { ids: [draft] })).rejects.toMatchObject({ status: 404 })
+    const [trash] = await Promise.all([
+      colleague.action<Deleted>('deletedPages', {}),
+      expect(employee.action('deleteForever', { ids: [inner] })).rejects.toMatchObject({ status: 409 }),
+      expect(colleague.action('deleteForever', { ids: [draft] })).rejects.toMatchObject({ status: 403 }),
+      expect(member.action('deleteForever', { ids: [draft] })).rejects.toMatchObject({ status: 404 }),
+    ])
+    expect(trash.pages.find((p) => p.id === draft)).toMatchObject({ restorable: true, erasable: false })
+  })
 
-    const shared = (await employee.action<Made>('createPage', { parent: await company(), title: 'Shared Notes' })).id
-    await employee.action('archivePage', { id: shared })
-    expect(await client.action('deleteForever', { ids: [shared] })).toEqual({ deleted: [shared] })
-    expect(await employee.action('deleteForever', { ids: [draft] })).toEqual({ deleted: [draft] })
+  it('lets admins and people with full access delete a page in the trash for good, with the pages inside it', async () => {
+    const [[draft, inner], shared] = await Promise.all([
+      (async () => {
+        const draft = await create(own, 'Draft Memo')
+        const inner = await create(draft, 'Draft Annex')
+        await employee.action('archivePage', { id: draft })
+        return [draft, inner] as const
+      })(),
+      (async () => {
+        const shared = await create(company, 'Shared Notes')
+        await employee.action('archivePage', { id: shared })
+        return shared
+      })(),
+    ])
+    const [byAdmin, byOwner] = await Promise.all([client.action('deleteForever', { ids: [shared] }), employee.action('deleteForever', { ids: [draft] })])
+    expect(byAdmin).toEqual({ deleted: [shared] })
+    expect(byOwner).toEqual({ deleted: [draft] })
     await settle()
-    for (const id of [shared, draft, inner]) await gone(id)
+    await Promise.all([shared, draft, inner].map(gone))
   })
 
   it('empties the trash after the days the workspace keeps pages, and leaves a restored page alone', async () => {
-    const parent = await company()
-    const old = (await employee.action<Made>('createPage', { parent, title: 'Old Agenda' })).id
-    const kept = (await employee.action<Made>('createPage', { parent, title: 'Kept Agenda' })).id
-    await employee.action('archivePage', { id: old })
-    await employee.action('archivePage', { id: kept })
+    const [old, kept] = await Promise.all([create(company, 'Old Agenda'), create(company, 'Kept Agenda')])
+    await Promise.all([employee.action('archivePage', { id: old }), employee.action('archivePage', { id: kept })])
     await employee.action('restorePage', { id: kept })
 
-    await client.triggers.fire('dropPublished', `emptyTrash:${old}`)
-    await client.triggers.fire('dropPublished', `emptyTrash:${kept}`)
+    await Promise.all([client.triggers.fire('dropPublished', `emptyTrash:${old}`), client.triggers.fire('dropPublished', `emptyTrash:${kept}`)])
     await settle()
-    await gone(old)
-    expect((await employee.collection('pages').get(kept))?.status).toBe('active')
+    const [, page] = await Promise.all([gone(old), employee.collection('pages').get(kept)])
+    expect(page?.status).toBe('active')
   })
 
   it('[S178] lets workspace admins choose how long pages stay in the trash', async () => {
     await expect(employee.action('setTrashDays', { days: 7 })).rejects.toMatchObject({ status: 403 })
     try {
       expect(await client.action('setTrashDays', { days: 90 })).toEqual({ days: 90 })
-      expect(await employee.action<Deleted>('deletedPages', {})).toMatchObject({ days: 90, admin: false })
-      expect(await client.action<Deleted>('deletedPages', {})).toMatchObject({ days: 90, admin: true })
+      const [mine, admins] = await Promise.all([employee.action<Deleted>('deletedPages', {}), client.action<Deleted>('deletedPages', {})])
+      expect(mine).toMatchObject({ days: 90, admin: false })
+      expect(admins).toMatchObject({ days: 90, admin: true })
     } finally {
       await client.action('setTrashDays', { days: 30 })
     }

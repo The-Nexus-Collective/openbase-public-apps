@@ -21,29 +21,34 @@ async function published(title: string) {
 
 describe('the published site', () => {
   it('[S188] lets admins set a banner and a home page that visitors read with every published page', async () => {
-    const slug = await published('Handbook')
-    await expect(employee.action('setSite', { banner: 'Hi' })).rejects.toMatchObject({ status: 403 })
-    await expect(admin.action('setSite', { home: 'not-on-the-web' })).rejects.toMatchObject({ status: 422 })
-    await expect(admin.action('setSite', { bannerLink: 'http://example.com' })).rejects.toMatchObject({ status: 422 })
+    const [slug] = await Promise.all([
+      published('Handbook'),
+      expect(employee.action('setSite', { banner: 'Hi' })).rejects.toMatchObject({ status: 403 }),
+      expect(admin.action('setSite', { home: 'not-on-the-web' })).rejects.toMatchObject({ status: 422 }),
+      expect(admin.action('setSite', { bannerLink: 'http://example.com' })).rejects.toMatchObject({ status: 422 }),
+    ])
 
     const set = await admin.action<Site>('setSite', { home: slug, banner: '  We are hiring  ', bannerLink: 'https://example.com/jobs' })
     expect(set).toMatchObject({ admin: true, home: slug, banner: { text: 'We are hiring', link: 'https://example.com/jobs' } })
-    expect(await visitor.action<Published>('publishedPage', { slug })).toMatchObject({ banner: { text: 'We are hiring', link: 'https://example.com/jobs' } })
-    expect(await employee.action<Site>('site', {})).toMatchObject({ admin: false, domain: null, home: slug })
+    const [read, site] = await Promise.all([visitor.action<Published>('publishedPage', { slug }), employee.action<Site>('site', {})])
+    expect(read).toMatchObject({ banner: { text: 'We are hiring', link: 'https://example.com/jobs' } })
+    expect(site).toMatchObject({ admin: false, domain: null, home: slug })
 
     await admin.action('setSite', { banner: null })
     expect((await visitor.action<Published>('publishedPage', { slug })).banner).toBeNull()
   })
 
   it('[S189] adds a workspace domain for the published pages with the DNS records to set, and lets it go', async () => {
-    await expect(employee.action('setSiteDomain', { domain: 'pages.example.com' })).rejects.toMatchObject({ status: 403 })
-    await expect(admin.action('setSiteDomain', { domain: 'https://pages.example.com/x' })).rejects.toMatchObject({ status: 422 })
+    await Promise.all([
+      expect(employee.action('setSiteDomain', { domain: 'pages.example.com' })).rejects.toMatchObject({ status: 403 }),
+      expect(admin.action('setSiteDomain', { domain: 'https://pages.example.com/x' })).rejects.toMatchObject({ status: 422 }),
+    ])
     const name = `pages-${Date.now().toString(36)}.example.com`
     const added = await admin.action<Site>('setSiteDomain', { domain: name.toUpperCase() })
     expect(added.domain).toMatchObject({ domain: name, status: 'pending', serving: false })
     expect(added.domain!.records.some((r) => r.type === 'TXT' && r.name.endsWith(`.${name}`) && r.value.length > 0)).toBe(true)
-    await expect(employee.action('checkSiteDomain', {})).rejects.toMatchObject({ status: 403 })
-    expect((await admin.action<Site>('checkSiteDomain', {})).domain).toMatchObject({ domain: name, status: 'pending', serving: false })
+    const [checked] = await Promise.all([admin.action<Site>('checkSiteDomain', {}), expect(employee.action('checkSiteDomain', {})).rejects.toMatchObject({ status: 403 })])
+    expect(checked.domain).toMatchObject({ domain: name, status: 'pending', serving: false })
 
     const gone = await admin.action<Site>('setSiteDomain', { domain: null })
     expect(gone.domain).toBeNull()

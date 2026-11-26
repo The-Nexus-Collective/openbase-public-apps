@@ -27,11 +27,17 @@ describe('the actions behind the screens', () => {
   })
 
   it('[S34] [S35] shows the full view of a page and any earlier revision', async () => {
-    await newPage('Boiler Room', '## Overview\n\nThe boiler is serviced every October.')
-    const page = await newPage('Print Room', '## Overview\n\nThe printer is next to the [[boiler-room]].')
+    const [boiler, page] = await Promise.all([
+      newPage('Boiler Room', '## Overview\n\nThe boiler is serviced every October.'),
+      newPage('Print Room', '## Overview\n\nThe printer is next to the [[boiler-room]].'),
+    ])
     await client.action('editPage', { id: page.id, body: '## Overview\n\nThe printer moved to the second floor.' })
 
-    const view = await as('member').action<PageView>('pageView', { id: page.id })
+    const [view, first] = await Promise.all([
+      as('member').action<PageView>('pageView', { id: page.id }),
+      client.action<Revision>('revision', { page: page.id, number: 2 }),
+      expect(client.action('revision', { page: page.id, number: 99 })).rejects.toMatchObject({ status: expect.any(Number) }),
+    ])
     expect(view.page).toMatchObject({ id: page.id, slug: 'print-room', status: 'active' })
     expect(view.links).toEqual({})
     expect(view.revisions.map((r) => [r.number, r.kind])).toEqual([
@@ -41,14 +47,12 @@ describe('the actions behind the screens', () => {
     ])
     expect(view.revisions[0]).toMatchObject({ actorKind: 'user', actor: people.admin.id })
 
-    const first = await client.action<Revision>('revision', { page: page.id, number: 2 })
     expect(first).toMatchObject({ number: 2, kind: 'manual_edit', title: 'Print Room' })
     expect(first.body).toContain('[[boiler-room]]')
-    await expect(client.action('revision', { page: page.id, number: 99 })).rejects.toMatchObject({ status: expect.any(Number) })
 
     await client.action('revertPage', { page: page.id, number: 2 })
-    const restored = await client.action<PageView>('pageView', { id: page.id })
+    const [restored, linked] = await Promise.all([client.action<PageView>('pageView', { id: page.id }), client.action<PageView>('pageView', { id: boiler.id })])
     expect(restored.links['boiler-room']).toMatchObject({ title: 'Boiler Room', status: 'active' })
-    expect((await client.action<PageView>('pageView', { id: (await pageBySlug('boiler-room')).id })).backlinks.map((b) => b.slug)).toContain('print-room')
+    expect(linked.backlinks.map((b) => b.slug)).toContain('print-room')
   })
 })

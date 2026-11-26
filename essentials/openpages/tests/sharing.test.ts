@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { TEST_TEAMS } from '@openbase/app-sdk/testing'
 import { as, client, people } from './helpers'
 
@@ -11,11 +11,19 @@ const colleague = as('colleague')
 const member = as('member')
 
 describe('sharing a page', () => {
+  let entered: Promise<string> | undefined
+  const ownSpace = () => (entered ??= employee.action<Entered>('enter', {}).then((e) => e.own))
+  beforeAll(async () => {
+    await ownSpace()
+  })
+
   async function offsite() {
-    const own = (await employee.action<Entered>('enter', {})).own
+    const own = await ownSpace()
     const plan = await employee.action<Made>('createPage', { parent: own, title: 'Offsite Plan' })
-    const budget = (await employee.action<Made>('createPage', { parent: plan.id, title: 'Offsite Budget' })).id
-    await employee.action('editPage', { id: plan.id, body: '## Where\n\nThe offsite is in Lisbon.' })
+    const [budget] = await Promise.all([
+      employee.action<Made>('createPage', { parent: plan.id, title: 'Offsite Budget' }).then((m) => m.id),
+      employee.action('editPage', { id: plan.id, body: '## Where\n\nThe offsite is in Lisbon.' }),
+    ])
     return { own, plan: plan.id, slug: plan.slug, budget }
   }
 
@@ -31,22 +39,34 @@ describe('sharing a page', () => {
 
     const shared = await employee.action<Sharing>('sharePage', { id: ids.plan, viewers: [people.colleague.id] })
     expect(shared.viewers).toEqual([people.colleague.id])
-    expect((await colleague.collection('pages').get(ids.plan))?.body).toContain('Lisbon')
-    expect((await colleague.collection('pages').get(ids.budget))?.title).toBe('Offsite Budget')
-    expect(await colleague.collection('pages').get(ids.own)).toBeNull()
-    expect((await colleague.action<{ path: unknown[] }>('pageView', { id: ids.budget })).path).toHaveLength(1)
-    expect((await colleague.collection('revisions').list({ where: { page: ids.plan } })).length).toBeGreaterThan(0)
+    const [plan, budget, own, view, revisions, memberPlan] = await Promise.all([
+      colleague.collection('pages').get(ids.plan),
+      colleague.collection('pages').get(ids.budget),
+      colleague.collection('pages').get(ids.own),
+      colleague.action<{ path: unknown[] }>('pageView', { id: ids.budget }),
+      colleague.collection('revisions').list({ where: { page: ids.plan } }),
+      member.collection('pages').get(ids.plan),
+    ])
+    expect(plan?.body).toContain('Lisbon')
+    expect(budget?.title).toBe('Offsite Budget')
+    expect(own).toBeNull()
+    expect(view.path).toHaveLength(1)
+    expect(revisions.length).toBeGreaterThan(0)
 
-    await expect(colleague.action('editPage', { id: ids.plan, body: '## Where\n\nSomewhere else.' })).rejects.toMatchObject({ status: 403 })
-    await expect(colleague.action('createPage', { parent: ids.plan, title: 'Sneaked In' })).rejects.toMatchObject({ status: 403 })
-    expect(await member.collection('pages').get(ids.plan)).toBeNull()
+    await Promise.all([
+      expect(colleague.action('editPage', { id: ids.plan, body: '## Where\n\nSomewhere else.' })).rejects.toMatchObject({ status: 403 }),
+      expect(colleague.action('createPage', { parent: ids.plan, title: 'Sneaked In' })).rejects.toMatchObject({ status: 403 }),
+    ])
+    expect(memberPlan).toBeNull()
   })
 
   it('[S49] refuses sharing by someone who may only view the page', async () => {
     const ids = await sharedOffsite()
-    await expect(colleague.action('sharePage', { id: ids.plan, editors: [people.colleague.id] })).rejects.toMatchObject({ status: 403 })
-    await expect(colleague.action('archivePage', { id: ids.plan })).rejects.toMatchObject({ status: 403 })
-    await expect(member.action('sharePage', { id: ids.plan, viewers: [people.member.id] })).rejects.toMatchObject({ status: 404 })
+    await Promise.all([
+      expect(colleague.action('sharePage', { id: ids.plan, editors: [people.colleague.id] })).rejects.toMatchObject({ status: 403 }),
+      expect(colleague.action('archivePage', { id: ids.plan })).rejects.toMatchObject({ status: 403 }),
+      expect(member.action('sharePage', { id: ids.plan, viewers: [people.member.id] })).rejects.toMatchObject({ status: 404 }),
+    ])
   })
 
   it('[S48] lets a team edit a page shared with it', async () => {
@@ -54,22 +74,27 @@ describe('sharing a page', () => {
     const shared = await employee.action<Sharing>('sharePage', { id: ids.plan, editorTeams: [TEST_TEAMS.team.id] })
     expect(shared).toMatchObject({ viewers: [people.colleague.id], editorTeams: [TEST_TEAMS.team.id] })
     await member.action('editPage', { id: ids.budget, body: '## Total\n\nThe budget is 12,000 euros.' })
-    expect((await employee.collection('pages').get(ids.budget))?.body).toContain('12,000')
-    expect(await client.collection('pages').get(ids.plan)).toBeNull()
+    const [budget, adminPlan] = await Promise.all([employee.collection('pages').get(ids.budget), client.collection('pages').get(ids.plan)])
+    expect(budget?.body).toContain('12,000')
+    expect(adminPlan).toBeNull()
   })
 
   it('[S50] closes the page at once to people taken off it', async () => {
-    const ids = await sharedOffsite()
-    await employee.action('sharePage', { id: ids.plan, editorTeams: [TEST_TEAMS.team.id] })
+    const ids = await offsite()
+    await employee.action('sharePage', { id: ids.plan, viewers: [people.colleague.id], editorTeams: [TEST_TEAMS.team.id] })
     expect((await member.collection('pages').get(ids.budget))?.title).toBe('Offsite Budget')
     const shared = await employee.action<Sharing>('sharePage', { id: ids.plan, viewers: [], editorTeams: [] })
     expect(shared).toMatchObject({ viewers: [], editorTeams: [] })
-    for (const other of [colleague, member]) {
-      expect(await other.collection('pages').get(ids.plan)).toBeNull()
-      expect(await other.collection('pages').get(ids.budget)).toBeNull()
-      expect((await other.collection('pages').list({ where: { slug: ids.slug } })).length).toBe(0)
+    const [budget, ...seen] = await Promise.all([
+      employee.collection('pages').get(ids.budget),
+      ...[colleague, member].map(async (other) => Promise.all([other.collection('pages').get(ids.plan), other.collection('pages').get(ids.budget), other.collection('pages').list({ where: { slug: ids.slug } })])),
+    ])
+    for (const [plan, inside, bySlug] of seen) {
+      expect(plan).toBeNull()
+      expect(inside).toBeNull()
+      expect(bySlug.length).toBe(0)
     }
-    expect((await employee.collection('pages').get(ids.budget))?.title).toBe('Offsite Budget')
+    expect(budget?.title).toBe('Offsite Budget')
   })
 
   it('lets people who can edit change a page but not share it, as Notion\'s "Can edit" next to "Full access"', async () => {
@@ -77,15 +102,20 @@ describe('sharing a page', () => {
     const shared = await employee.action<Sharing & { contributors: string[]; mayShare: boolean }>('sharePage', { id: ids.plan, contributors: [people.colleague.id] })
     expect([shared.contributors, shared.mayShare]).toEqual([[people.colleague.id], true])
     await colleague.action('editPage', { id: ids.budget, body: '## Total\n\nThe budget is 13,000 euros.' })
-    expect((await colleague.action<{ sharing: { mayShare: boolean } }>('pageView', { id: ids.plan })).sharing.mayShare).toBe(false)
-    await expect(colleague.action('sharePage', { id: ids.plan, viewers: [people.member.id] })).rejects.toMatchObject({ status: 403 })
-    await expect(colleague.action('sharePage', { id: ids.budget, viewers: [people.member.id] })).rejects.toMatchObject({ status: 403 })
-    await expect(colleague.action('createShareLink', { page: ids.plan })).rejects.toMatchObject({ status: 403 })
+    const [view] = await Promise.all([
+      colleague.action<{ sharing: { mayShare: boolean } }>('pageView', { id: ids.plan }),
+      expect(colleague.action('sharePage', { id: ids.plan, viewers: [people.member.id] })).rejects.toMatchObject({ status: 403 }),
+      expect(colleague.action('sharePage', { id: ids.budget, viewers: [people.member.id] })).rejects.toMatchObject({ status: 403 }),
+      expect(colleague.action('createShareLink', { page: ids.plan })).rejects.toMatchObject({ status: 403 }),
+    ])
+    expect(view.sharing.mayShare).toBe(false)
+  })
+
+  it('lets people with full access share a page inside it, as Notion\'s "Full access" next to "Can edit"', async () => {
+    const ids = await offsite()
     await employee.action('sharePage', { id: ids.plan, contributors: [], editors: [people.colleague.id] })
     await colleague.action('sharePage', { id: ids.budget, viewers: [people.member.id] })
     expect((await member.collection('pages').get(ids.budget))?.title).toBe('Offsite Budget')
-    await employee.action('sharePage', { id: ids.plan, editors: [] })
-    await employee.action('sharePage', { id: ids.budget, viewers: [] })
   })
 
   it('labels the page header with who reaches the page: only me, the people it is shared with, or everyone in the workspace', async () => {
@@ -97,3 +127,8 @@ describe('sharing a page', () => {
     expect(await reach(note.id)).toBe('shared')
   })
 })
+
+import { afterEach as zzAfter, beforeEach as zzBefore } from 'vitest'
+const zzT = { t: 0 }
+zzBefore(() => { zzT.t = Date.now() })
+zzAfter((ctx) => { console.log(`ZZTIME ${Date.now() - zzT.t} ${ctx.task.name}`) })

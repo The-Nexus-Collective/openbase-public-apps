@@ -24,21 +24,24 @@ describe('chart, feed and form views', () => {
     const option = { todo: '', doing: '', done: '', red: '', blue: '' }
     const entered = await employee.action<{ own: string; company: string }>('enter', {})
     ids.own = entered.own
-    ids.db = (await employee.action<Made>('createDatabase', { parent: entered.own, title: 'Sprint Board' })).id
-    const stage = await employee.action<Property>('addProperty', { database: ids.db, name: 'Stage', type: 'select', options: [{ label: 'Todo', color: 'gray' }, { label: 'Doing', color: 'blue' }, { label: 'Done', color: 'green' }] })
+    ids.db = (await employee.action<Made>('createDatabase', {
+      parent: entered.own,
+      title: 'Sprint Board',
+      setup: { properties: [{ name: 'Points', type: 'number' }, { name: 'Due', type: 'date' }, { name: 'Tags', type: 'multi', options: ['Red', 'Blue'] }, { name: 'Shipped', type: 'checkbox' }], views: [] },
+    })).id
+    const [stage, listed] = await Promise.all([
+      employee.action<Property>('addProperty', { database: ids.db, name: 'Stage', type: 'select', options: [{ label: 'Todo', color: 'gray' }, { label: 'Doing', color: 'blue' }, { label: 'Done', color: 'green' }] }),
+      employee.action<{ properties: Property[] }>('queryView', { database: ids.db }),
+    ])
+    const named = (name: string) => listed.properties.find((p) => p.name === name)!
     ids.stage = stage.id
     ;[option.todo, option.doing, option.done] = stage.options!.map((o) => o.id) as [string, string, string]
-    const [points, due, tags, done] = await Promise.all([
-      employee.action<Property>('addProperty', { database: ids.db, name: 'Points', type: 'number' }),
-      employee.action<Property>('addProperty', { database: ids.db, name: 'Due', type: 'date' }),
-      employee.action<Property>('addProperty', { database: ids.db, name: 'Tags', type: 'multi', options: [{ label: 'Red', color: 'red' }, { label: 'Blue', color: 'blue' }] }),
-      employee.action<Property>('addProperty', { database: ids.db, name: 'Shipped', type: 'checkbox' }),
-    ])
-    ids.points = points.id
-    ids.due = due.id
+    ids.points = named('Points').id
+    ids.due = named('Due').id
+    const tags = named('Tags')
     ids.tags = tags.id
     ;[option.red, option.blue] = tags.options!.map((o) => o.id) as [string, string]
-    ids.done = done.id
+    ids.done = named('Shipped').id
     await Promise.all([
       employee.action('addRow', { database: ids.db, title: 'Login', values: { [ids.stage]: option.todo, [ids.points]: 3, [ids.due]: '2026-01-10', [ids.tags]: [option.red, option.blue] } }),
       employee.action('addRow', { database: ids.db, title: 'Signup', values: { [ids.stage]: option.todo, [ids.points]: 5, [ids.due]: '2026-03-02', [ids.tags]: [option.red] } }),
@@ -128,66 +131,116 @@ describe('chart, feed and form views', () => {
     expect(q.chart).toBeNull()
   })
 
-  it('[S173] a form view asks for chosen properties, and its answers become rows made by whoever may add rows', async () => {
-    const db = (await employee.action<Made>('createDatabase', { parent: board.ids.own, title: 'Sprint Board' })).id
-    const stage = await employee.action<Property>('addProperty', { database: db, name: 'Stage', type: 'select', options: [{ label: 'Todo', color: 'gray' }, { label: 'Doing', color: 'blue' }] })
-    const ids = { db, stage: stage.id, points: (await employee.action<Property>('addProperty', { database: db, name: 'Points', type: 'number' })).id, due: (await employee.action<Property>('addProperty', { database: db, name: 'Due', type: 'date' })).id }
+  async function formDatabase(title: string, properties: { name: string; type: string; options?: string[] }[]) {
+    const db = (await employee.action<Made>('createDatabase', { parent: board.ids.own, title, setup: { properties, views: [] } })).id
+    const [listed, view] = await Promise.all([
+      employee.action<{ properties: Property[] }>('queryView', { database: db }),
+      employee.action<View>('createView', { database: db, name: 'Requests', type: 'form' }),
+    ])
+    const prop = (name: string) => listed.properties.find((p) => p.name === name)!
+    const { form } = await employee.action<Queried>('queryView', { database: db, view: view.id })
+    return { db, view, form: form!, prop }
+  }
+
+  async function requestForm() {
+    const made = await formDatabase('Sprint Board', [{ name: 'Stage', type: 'select', options: ['Todo', 'Doing'] }, { name: 'Points', type: 'number' }, { name: 'Due', type: 'date' }])
+    const stage = made.prop('Stage')
+    const ids = { db: made.db, stage: stage.id, points: made.prop('Points').id, due: made.prop('Due').id }
     const option = { todo: stage.options![0]!.id, doing: stage.options![1]!.id }
-    const view = await employee.action<View>('createView', { database: ids.db, name: 'Requests', type: 'form' })
-    const { form } = await employee.action<Queried>('queryView', { database: ids.db, view: view.id })
-    expect(form).toMatchObject({ title: 'Sprint Board', audience: 'database', open: true, questions: [{ property: 'title', required: true }] })
     const saved = await employee.action<FormState>('setForm', {
-      form: form!.id,
+      form: made.form.id,
       title: 'New request',
       description: 'Tell us what you need.',
       questions: [{ property: 'title', required: true }, { property: ids.stage, required: true, description: 'Where it stands' }, { property: ids.points }],
     })
+    return { ids, option, form: made.form, saved }
+  }
+
+  it('[S173] a form view asks for chosen properties', async () => {
+    const { ids, option, form, saved } = await requestForm()
+    expect(form).toMatchObject({ title: 'Sprint Board', audience: 'database', open: true, questions: [{ property: 'title', required: true }] })
     expect(saved.questions.map((q) => [q.property, q.name, q.required])).toEqual([['title', '', true], [ids.stage, 'Stage', true], [ids.points, 'Points', false]])
-    await expect(employee.action('setForm', { form: form!.id, questions: [{ property: 'nope' }] })).rejects.toMatchObject({ status: 404 })
-    const filled = await employee.action<FormState & { writable: boolean }>('form', { form: form!.id })
+    const [, filled] = await Promise.all([
+      expect(employee.action('setForm', { form: form.id, questions: [{ property: 'nope' }] })).rejects.toMatchObject({ status: 404 }),
+      employee.action<FormState & { writable: boolean }>('form', { form: form.id }),
+      expect(employee.action('submitForm', { form: form.id, answers: { title: 'Dark mode' } })).rejects.toMatchObject({ status: 422 }),
+      expect(employee.action('submitForm', { form: form.id, answers: { title: 'Dark mode', [ids.stage]: option.todo, [ids.due]: '2026-01-01' } })).rejects.toMatchObject({ status: 422 }),
+      expect(colleague.action('form', { form: form.id })).rejects.toMatchObject({ status: 404 }),
+      expect(visitor.action('form', { form: form.id })).rejects.toMatchObject({ status: 404 }),
+    ])
     expect(filled).toMatchObject({ title: 'New request', writable: true })
-    await expect(employee.action('submitForm', { form: form!.id, answers: { title: 'Dark mode' } })).rejects.toMatchObject({ status: 422 })
-    await expect(employee.action('submitForm', { form: form!.id, answers: { title: 'Dark mode', [ids.stage]: option.todo, [ids.due]: '2026-01-01' } })).rejects.toMatchObject({ status: 422 })
-    const made = await employee.action<{ id: string | null }>('submitForm', { form: form!.id, answers: { title: 'Dark mode', [ids.stage]: option.doing, [ids.points]: 2 } })
+  })
+
+  it('[S173] the answers of a form become rows made by whoever may add rows', async () => {
+    const { ids, option, form } = await requestForm()
+    const made = await employee.action<{ id: string | null }>('submitForm', { form: form.id, answers: { title: 'Dark mode', [ids.stage]: option.doing, [ids.points]: 2 } })
     const row = await employee.action<{ row: { values: Record<string, unknown> } }>('row', { page: made.id })
     expect(row.row.values).toMatchObject({ [ids.stage]: option.doing, [ids.points]: 2 })
-    await expect(colleague.action('form', { form: form!.id })).rejects.toMatchObject({ status: 404 })
-    await expect(visitor.action('form', { form: form!.id })).rejects.toMatchObject({ status: 404 })
   })
 
-  it('[S174] a form open to the workspace takes answers from members who may not add rows, and one for anyone takes answers from people outside', async () => {
-    const db = (await employee.action<Made>('createDatabase', { parent: board.ids.own, title: 'Ideas Board' })).id
-    const tags = await employee.action<Property>('addProperty', { database: db, name: 'Tags', type: 'multi', options: [{ label: 'Red', color: 'red' }, { label: 'Blue', color: 'blue' }] })
-    const ids = { db, tags: tags.id }
+  async function ideasForm(settings: Record<string, unknown> = {}) {
+    const made = await formDatabase('Ideas Board', [{ name: 'Tags', type: 'multi', options: ['Red', 'Blue'] }])
+    const tags = made.prop('Tags')
+    const ids = { db: made.db, tags: tags.id }
     const option = { blue: tags.options![1]!.id }
-    const view = await employee.action<View>('createView', { database: ids.db, name: 'Open form', type: 'form' })
-    const id = (await employee.action<Queried>('queryView', { database: ids.db, view: view.id })).form!.id
-    await employee.action('setForm', { form: id, title: 'Ideas', questions: [{ property: 'title', required: true }, { property: ids.tags }], audience: 'workspace' })
-    expect(await colleague.action<FormState & { writable: boolean }>('form', { form: id })).toMatchObject({ title: 'Ideas', writable: false, questions: [{ property: 'title' }, { property: ids.tags, name: 'Tags' }] })
-    await expect(visitor.action('submitForm', { form: id, answers: { title: 'From outside' } })).rejects.toMatchObject({ status: 404 })
-    expect(await colleague.action('submitForm', { form: id, answers: { title: 'Colleague idea', [ids.tags]: [option.blue] } })).toEqual({ id: null, sent: true })
+    await employee.action('setForm', { form: made.form.id, title: 'Ideas', questions: [{ property: 'title', required: true }, { property: ids.tags }], audience: 'workspace', ...settings })
+    return { ids, option, id: made.form.id, view: made.view }
+  }
+
+  it('[S174] a form open to the workspace takes answers from members who may not add rows', async () => {
+    const { ids, option, id } = await ideasForm()
+    const [read, , sent] = await Promise.all([
+      colleague.action<FormState & { writable: boolean }>('form', { form: id }),
+      expect(visitor.action('submitForm', { form: id, answers: { title: 'From outside' } })).rejects.toMatchObject({ status: 404 }),
+      colleague.action('submitForm', { form: id, answers: { title: 'Colleague idea', [ids.tags]: [option.blue] } }),
+    ])
+    expect(read).toMatchObject({ title: 'Ideas', writable: false, questions: [{ property: 'title' }, { property: ids.tags, name: 'Tags' }] })
+    expect(sent).toEqual({ id: null, sent: true })
     await settle()
-    let rows = (await employee.action<Queried>('queryView', { database: ids.db })).rows
+    const [{ rows }, cells, responses] = await Promise.all([
+      employee.action<Queried>('queryView', { database: ids.db }),
+      employee.collection('cells').list({ where: { database: ids.db } }),
+      colleague.collection('responses').list({ limit: 10 }),
+    ])
     const idea = rows.find((r) => r.title === 'Colleague idea')
     expect(idea?.values[ids.tags]).toEqual([option.blue])
-    const [cell] = await employee.collection('cells').list({ where: { page: idea!.id }, limit: 1 })
-    expect(cell?.editedBy).toBe(people.colleague.id)
-    expect(await colleague.collection('responses').list({ limit: 10 })).toEqual([])
+    expect(cells.find((c) => c.page === idea!.id)?.editedBy).toBe(people.colleague.id)
+    expect(responses).toEqual([])
+  })
 
-    await employee.action('setForm', { form: id, audience: 'anyone' })
+  it('[S174] a form for anyone takes answers from people outside', async () => {
+    const { ids, id } = await ideasForm({ audience: 'anyone' })
     expect(await visitor.action('submitForm', { form: id, answers: { title: 'From outside' } })).toEqual({ id: null, sent: true })
-    rows = (await employee.action<Queried>('queryView', { database: ids.db })).rows
+    const [{ rows }, read] = await Promise.all([employee.action<Queried>('queryView', { database: ids.db }), visitor.action<FormState>('form', { form: id })])
     expect(rows.some((r) => r.title === 'From outside')).toBe(true)
-    expect(await visitor.action<FormState>('form', { form: id })).toMatchObject({ title: 'Ideas' })
+    expect(read).toMatchObject({ title: 'Ideas' })
+  })
 
+  it('[S174] a closed form takes no answers, and only who may change it opens it again', async () => {
+    const { id } = await ideasForm()
     await employee.action('setForm', { form: id, open: false })
-    await expect(member.action('submitForm', { form: id, answers: { title: 'Too late' } })).rejects.toMatchObject({ status: 409 })
-    await expect(colleague.action('setForm', { form: id, open: true })).rejects.toMatchObject({ status: 404 })
-    await employee.action('updateView', { view: view.id, type: 'table' })
-    await expect(employee.action('form', { form: id })).rejects.toMatchObject({ status: 404 })
-    await employee.action('updateView', { view: view.id, type: 'form' })
-    const again = (await employee.action<Queried>('queryView', { database: ids.db, view: view.id })).form!.id
-    await employee.action('deleteView', { view: view.id })
-    await expect(employee.action('form', { form: again })).rejects.toMatchObject({ status: 404 })
+    await Promise.all([
+      expect(member.action('submitForm', { form: id, answers: { title: 'Too late' } })).rejects.toMatchObject({ status: 409 }),
+      expect(colleague.action('setForm', { form: id, open: true })).rejects.toMatchObject({ status: 404 }),
+    ])
+  })
+
+  it('[S174] a form view turned into another view, or deleted, has no form any more', async () => {
+    const turned = async () => {
+      const { form, view } = await formDatabase('Ideas Board', [])
+      await employee.action('updateView', { view: view.id, type: 'table' })
+      await expect(employee.action('form', { form: form.id })).rejects.toMatchObject({ status: 404 })
+    }
+    const deleted = async () => {
+      const { form, view } = await formDatabase('Ideas Board', [])
+      await employee.action('deleteView', { view: view.id })
+      await expect(employee.action('form', { form: form.id })).rejects.toMatchObject({ status: 404 })
+    }
+    await Promise.all([turned(), deleted()])
   })
 })
+
+import { afterEach as zzAfter, beforeEach as zzBefore } from 'vitest'
+const zzT = { t: 0 }
+zzBefore(() => { zzT.t = Date.now() })
+zzAfter((ctx) => { console.log(`ZZTIME ${Date.now() - zzT.t} ${ctx.task.name}`) })

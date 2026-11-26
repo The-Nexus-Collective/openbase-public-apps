@@ -1,12 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { as, people } from './helpers'
 
 type Made = { id: string }
 type Property = { id: string; name: string; type: string; slot: string }
 type View = { id: string; type: string; dateBy: string | null; endBy: string | null; coverBy: 'page' | 'none' }
 type Row = { id: string; title: string; values: Record<string, unknown> }
-type Queried = { view: View; views: View[]; rows: Row[]; linked: Record<string, { title: string }>; covers: Record<string, { id: string }> }
+type Queried = { view: View; views: View[]; rows: Row[]; linked: Record<string, { title: string }>; covers: Record<string, { id: string }>; properties: Property[] }
 type Preview = { id: string; title: string; columns: string[]; rows: { id: string; title: string; cells: string[] }[]; total: number }
+type Entered = { own: string; company: string }
 
 const employee = as('employee')
 const colleague = as('colleague')
@@ -15,44 +16,67 @@ const member = as('member')
 const PIXEL = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))
 const picture = () => new Blob([PIXEL], { type: 'image/png' })
 
-async function plan() {
-  const { company } = await employee.action<{ company: string }>('enter', {})
-  const db = (await employee.action<Made>('createDatabase', { parent: company, title: 'Timeline Plan', setup: { properties: [{ name: 'Starts', type: 'date' }, { name: 'Finishes', type: 'date' }, { name: 'Review', type: 'date' }], views: [] } })).id
-  const listed = await employee.action<{ properties: Property[] }>('queryView', { database: db })
-  return { db, prop: Object.fromEntries(listed.properties.map((p) => [p.name, p.id])) as Record<'Starts' | 'Finishes' | 'Review', string> }
+let entered: Promise<Entered> | undefined
+const places = () => (entered ??= employee.action<Entered>('enter', {}))
+beforeAll(async () => {
+  await places()
+})
+
+async function databaseWith(parent: string, title: string, properties: { name: string; type: string }[]) {
+  const db = (await employee.action<Made>('createDatabase', { parent, title, setup: { properties, views: [] } })).id
+  const listed = await employee.action<Queried>('queryView', { database: db })
+  return { db, prop: Object.fromEntries(listed.properties.map((p) => [p.name, p.id])) as Record<string, string> }
 }
+
+const plan = async (names = ['Starts', 'Finishes', 'Review']) => databaseWith((await places()).company, 'Timeline Plan', names.map((name) => ({ name, type: 'date' })))
 
 describe('database views', () => {
   async function releasePlan() {
-    const ids = { company: '', own: '', db: '', start: '', finish: '', size: '', row: '', other: '' }
-    const entered = await employee.action<{ own: string; company: string }>('enter', {})
-    ids.company = entered.company
-    ids.own = entered.own
-    ids.db = (await employee.action<Made>('createDatabase', { parent: ids.company, title: 'Release Plan' })).id
-    ids.size = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Size', type: 'number' })).id
-    ids.start = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Starts', type: 'date' })).id
-    ids.finish = (await employee.action<Property>('addProperty', { database: ids.db, name: 'Finishes', type: 'date' })).id
-    ids.row = (await employee.action<Made>('addRow', { database: ids.db, title: 'Beta', values: { [ids.start]: '2026-12-01', [`${ids.start}:end`]: '2026-12-03', [ids.size]: 2 } })).id
-    return ids
+    const { company, own } = await places()
+    const db = (await employee.action<Made>('createDatabase', { parent: company, title: 'Release Plan', setup: { properties: [{ name: 'Size', type: 'number' }, { name: 'Starts', type: 'date' }, { name: 'Finishes', type: 'date' }], views: [] } })).id
+    const prop = Object.fromEntries((await employee.action<Queried>('queryView', { database: db })).properties.map((p) => [p.name, p.id])) as Record<string, string>
+    const ids = { company, own, db, size: prop.Size!, start: prop.Starts!, finish: prop.Finishes!, row: '' }
+    const [row, calendar] = await Promise.all([
+      employee.action<Made>('addRow', { database: db, title: 'Beta', values: { [ids.start]: '2026-12-01', [`${ids.start}:end`]: '2026-12-03', [ids.size]: 2 } }),
+      employee.action<View>('createView', { database: db, name: 'Calendar', type: 'calendar' }),
+    ])
+    ids.row = row.id
+    return { ids, calendar }
   }
 
-  it('[S118] places a calendar by a date property, and moving an entry sets its dates', async () => {
-    const ids = await releasePlan()
-    const calendar = await employee.action<View>('createView', { database: ids.db, name: 'Calendar', type: 'calendar' })
+  async function ownRow() {
+    const { db, prop } = await databaseWith((await places()).own, 'Own Plan', [{ name: 'When', type: 'date' }])
+    const own = (await employee.action<Made>('addRow', { database: db, title: 'Own row' })).id
+    return { own, when: prop.When! }
+  }
+
+  it('[S118] places a calendar by a date property', async () => {
+    const { ids, calendar } = await releasePlan()
     expect(calendar.dateBy).toBe(ids.start)
-    await expect(employee.action('createView', { database: ids.db, name: 'Wrong', type: 'calendar', dateBy: ids.size })).rejects.toMatchObject({ status: 422 })
-    await expect(colleague.action('updateView', { view: calendar.id, dateBy: ids.finish })).resolves.toMatchObject({ dateBy: ids.finish })
-    await colleague.action('updateView', { view: calendar.id, dateBy: ids.start })
-    const moved = await colleague.action<Record<string, unknown>>('setCells', { row: ids.row, values: { [ids.start]: '2026-12-08', [`${ids.start}:end`]: '2026-12-10' } })
-    expect(moved[ids.start]).toEqual({ start: '2026-12-08', end: '2026-12-10' })
-    await expect(colleague.action('setCells', { row: ids.row, values: { [ids.start]: '2026-12-01', [ids.size]: 'many' } })).rejects.toMatchObject({ status: 422 })
-    const mine = (await employee.action<Made>('createDatabase', { parent: ids.own, title: 'Own Plan' })).id
-    const when = (await employee.action<Property>('addProperty', { database: mine, name: 'When', type: 'date' })).id
-    const own = (await employee.action<Made>('addRow', { database: mine, title: 'Own row' })).id
-    await expect(member.action('setCells', { row: own, values: { [when]: '2026-12-01' } })).rejects.toMatchObject({ status: 404 })
-    const q = await colleague.action<Queried>('queryView', { database: ids.db, view: calendar.id })
-    expect(q.view).toMatchObject({ type: 'calendar', dateBy: ids.start })
-    expect(q.rows.map((r) => r.values[ids.start])).toEqual([{ start: '2026-12-08', end: '2026-12-10' }])
+    const changeBack = async () => {
+      await expect(colleague.action('updateView', { view: calendar.id, dateBy: ids.finish })).resolves.toMatchObject({ dateBy: ids.finish })
+      await colleague.action('updateView', { view: calendar.id, dateBy: ids.start })
+    }
+    await Promise.all([expect(employee.action('createView', { database: ids.db, name: 'Wrong', type: 'calendar', dateBy: ids.size })).rejects.toMatchObject({ status: 422 }), changeBack()])
+  })
+
+  it('[S118] moving a calendar entry sets its dates', async () => {
+    const memberRefused = async () => {
+      const { own, when } = await ownRow()
+      await expect(member.action('setCells', { row: own, values: { [when]: '2026-12-01' } })).rejects.toMatchObject({ status: 404 })
+    }
+    const moveEntry = async () => {
+      const { ids, calendar } = await releasePlan()
+      const moved = await colleague.action<Record<string, unknown>>('setCells', { row: ids.row, values: { [ids.start]: '2026-12-08', [`${ids.start}:end`]: '2026-12-10' } })
+      expect(moved[ids.start]).toEqual({ start: '2026-12-08', end: '2026-12-10' })
+      const [q] = await Promise.all([
+        colleague.action<Queried>('queryView', { database: ids.db, view: calendar.id }),
+        expect(colleague.action('setCells', { row: ids.row, values: { [ids.start]: '2026-12-01', [ids.size]: 'many' } })).rejects.toMatchObject({ status: 422 }),
+      ])
+      expect(q.view).toMatchObject({ type: 'calendar', dateBy: ids.start })
+      expect(q.rows.map((r) => r.values[ids.start])).toEqual([{ start: '2026-12-08', end: '2026-12-10' }])
+    }
+    await Promise.all([memberRefused(), moveEntry()])
   })
 
   it('[S119] ends a timeline by a second date property, never by the one it starts by', async () => {
@@ -65,81 +89,139 @@ describe('database views', () => {
 
   it('[S119] moves the start and the end of a timeline entry at once', async () => {
     const { db, prop } = await plan()
-    const row = (await employee.action<Made>('addRow', { database: db, title: 'Beta', values: { [prop.Starts]: '2026-12-01', [`${prop.Starts}:end`]: '2026-12-03' } })).id
-    const timeline = await employee.action<View>('createView', { database: db, name: 'Timeline', type: 'timeline', endBy: prop.Finishes })
-    await employee.action('setCells', { row, values: { [prop.Starts]: '2026-12-14', [prop.Finishes]: '2026-12-20', [`${prop.Finishes}:end`]: '2026-12-22' } })
+    const [row, timeline] = await Promise.all([
+      employee.action<Made>('addRow', { database: db, title: 'Beta', values: { [prop.Starts!]: '2026-12-01', [`${prop.Starts}:end`]: '2026-12-03' } }).then((r) => r.id),
+      employee.action<View>('createView', { database: db, name: 'Timeline', type: 'timeline', endBy: prop.Finishes }),
+    ])
+    await employee.action('setCells', { row, values: { [prop.Starts!]: '2026-12-14', [prop.Finishes!]: '2026-12-20', [`${prop.Finishes}:end`]: '2026-12-22' } })
     const [seen] = (await colleague.action<Queried>('queryView', { database: db, view: timeline.id })).rows
-    expect([seen!.values[prop.Starts], seen!.values[prop.Finishes]]).toEqual([{ start: '2026-12-14', end: null }, { start: '2026-12-20', end: '2026-12-22' }])
+    expect([seen!.values[prop.Starts!], seen!.values[prop.Finishes!]]).toEqual([{ start: '2026-12-14', end: null }, { start: '2026-12-20', end: '2026-12-22' }])
   })
 
-  it('[S119] keeps the dates of a timeline sound as its type changes', async () => {
+  it('[S119] keeps the dates of a timeline sound as it becomes a calendar and a table', async () => {
     const { db, prop } = await plan()
     const timeline = await employee.action<View>('createView', { database: db, name: 'Timeline', type: 'timeline', endBy: prop.Finishes })
     expect(await employee.action<View>('updateView', { view: timeline.id, type: 'calendar' })).toMatchObject({ dateBy: prop.Starts, endBy: null })
     expect(await employee.action<View>('updateView', { view: timeline.id, type: 'table' })).toMatchObject({ dateBy: null, endBy: null })
-    expect(await employee.action<View>('updateView', { view: timeline.id, type: 'timeline', endBy: prop.Finishes })).toMatchObject({ dateBy: prop.Starts, endBy: prop.Finishes })
-    expect(await employee.action<View>('updateView', { view: timeline.id, clearEnd: true })).toMatchObject({ endBy: null })
   })
 
-  it('[S119] keeps the dates of a timeline sound as its date properties are deleted', async () => {
+  it('[S119] keeps the dates of a table sound as it becomes a timeline and its end is cleared', async () => {
     const { db, prop } = await plan()
-    const timeline = await employee.action<View>('createView', { database: db, name: 'Timeline', type: 'timeline', endBy: prop.Finishes })
-    const viewNow = async () => (await employee.action<Queried>('queryView', { database: db, view: timeline.id })).view
-    await employee.action('deleteProperty', { database: db, property: prop.Finishes })
-    expect(await viewNow()).toMatchObject({ dateBy: prop.Starts, endBy: null })
-    await employee.action('deleteProperty', { database: db, property: prop.Starts })
-    expect(await viewNow()).toMatchObject({ dateBy: prop.Review, endBy: null })
-    await employee.action('deleteProperty', { database: db, property: prop.Review })
-    expect(await viewNow()).toMatchObject({ dateBy: null, endBy: null })
+    const table = await employee.action<View>('createView', { database: db, name: 'Timeline', type: 'table' })
+    expect(await employee.action<View>('updateView', { view: table.id, type: 'timeline', endBy: prop.Finishes })).toMatchObject({ dateBy: prop.Starts, endBy: prop.Finishes })
+    expect(await employee.action<View>('updateView', { view: table.id, clearEnd: true })).toMatchObject({ endBy: null })
   })
+
+  async function timelineAfterDeleting(names: string[], endBy: string | null, deleted: string) {
+    const { db, prop } = await plan(names)
+    const timeline = await employee.action<View>('createView', { database: db, name: 'Timeline', type: 'timeline', ...(endBy ? { endBy: prop[endBy] } : {}) })
+    await employee.action('deleteProperty', { database: db, property: prop[deleted] })
+    return { prop, view: (await employee.action<Queried>('queryView', { database: db, view: timeline.id })).view }
+  }
+
+  it('[S119] keeps the dates of a timeline sound as the date property it ends by is deleted', async () => {
+    const { prop, view } = await timelineAfterDeleting(['Starts', 'Finishes', 'Review'], 'Finishes', 'Finishes')
+    expect(view).toMatchObject({ dateBy: prop.Starts, endBy: null })
+  })
+
+  it('[S119] keeps the dates of a timeline sound as the date property it starts by is deleted', async () => {
+    const { prop, view } = await timelineAfterDeleting(['Starts', 'Review'], null, 'Starts')
+    expect(view).toMatchObject({ dateBy: prop.Review, endBy: null })
+  })
+
+  it('[S119] keeps the dates of a timeline sound as its last date property is deleted', async () => {
+    const { view } = await timelineAfterDeleting(['Review'], null, 'Review')
+    expect(view).toMatchObject({ dateBy: null, endBy: null })
+  })
+
+  async function galleryWithCover() {
+    const { company } = await places()
+    const [db, file] = await Promise.all([
+      employee.action<Made>('createDatabase', { parent: company, title: 'Release Plan' }).then((d) => d.id),
+      employee.files.upload(picture(), { collection: 'assets', field: 'file', name: 'beta.png' }),
+    ])
+    const coveredRow = async () => {
+      const row = (await employee.action<Made>('addRow', { database: db, title: 'Beta' })).id
+      const asset = await employee.action<Made>('attachAsset', { page: row, file })
+      await employee.action('setPageLook', { id: row, cover: asset.id })
+      return row
+    }
+    const [row, gallery] = await Promise.all([coveredRow(), employee.action<View>('createView', { database: db, name: 'Gallery', type: 'gallery' })])
+    return { db, file, row, gallery }
+  }
 
   it('[S120] shows the cover of each row on a gallery card to everyone who may read the row', async () => {
-    const ids = await releasePlan()
-    const file = await employee.files.upload(picture(), { collection: 'assets', field: 'file', name: 'beta.png' })
-    const asset = await employee.action<Made>('attachAsset', { page: ids.row, file })
-    await employee.action('setPageLook', { id: ids.row, cover: asset.id })
-    const gallery = await employee.action<View>('createView', { database: ids.db, name: 'Gallery', type: 'gallery' })
+    const { db, file, row, gallery } = await galleryWithCover()
     expect(gallery.coverBy).toBe('page')
-    const seen = await colleague.action<Queried>('queryView', { database: ids.db, view: gallery.id })
-    expect(seen.covers[ids.row]?.id).toBe(file.id)
-    await employee.action('updateView', { view: gallery.id, coverBy: 'none' })
-    expect((await colleague.action<Queried>('queryView', { database: ids.db, view: gallery.id })).covers).toEqual({})
+    const seen = await colleague.action<Queried>('queryView', { database: db, view: gallery.id })
+    expect(seen.covers[row]?.id).toBe(file.id)
   })
 
+  it('[S120] shows no covers on a gallery set to show none', async () => {
+    const { db, gallery } = await galleryWithCover()
+    await employee.action('updateView', { view: gallery.id, coverBy: 'none' })
+    expect((await colleague.action<Queried>('queryView', { database: db, view: gallery.id })).covers).toEqual({})
+  })
+
+  async function linkedRows() {
+    const { company, own } = await places()
+    const madeIn = async (parent: string, title: string, row: string) => {
+      const db = (await employee.action<Made>('createDatabase', { parent, title })).id
+      return { db, row: (await employee.action<Made>('addRow', { database: db, title: row })).id }
+    }
+    const [main, customers, leads] = await Promise.all([madeIn(company, 'Release Plan', 'Beta'), madeIn(company, 'Customers', 'Acme'), madeIn(own, 'Private Leads', 'Quiet lead')])
+    const customer = await employee.action<Property>('addProperty', { database: main.db, name: 'Customer', type: 'relation', relation: customers.db })
+    return { db: main.db, row: main.row, acme: customers.row, lead: leads.row, leads: leads.db, customer }
+  }
+
   it('[S121] names linked rows only when the reader may read them', async () => {
-    const ids = await releasePlan()
-    const shared = (await employee.action<Made>('createDatabase', { parent: ids.company, title: 'Customers' })).id
-    const acme = (await employee.action<Made>('addRow', { database: shared, title: 'Acme' })).id
-    const secret = (await employee.action<Made>('createDatabase', { parent: ids.own, title: 'Private Leads' })).id
-    const lead = (await employee.action<Made>('addRow', { database: secret, title: 'Quiet lead' })).id
-    const customer = await employee.action<Property>('addProperty', { database: ids.db, name: 'Customer', type: 'relation', relation: shared })
-    const leadOf = await employee.action<Property>('addProperty', { database: ids.db, name: 'Lead', type: 'relation', relation: secret })
-    await employee.action('setCell', { row: ids.row, property: customer.id, value: [acme] })
-    await employee.action('setCell', { row: ids.row, property: leadOf.id, value: [lead] })
-    expect((await employee.action<Queried>('queryView', { database: ids.db })).linked).toMatchObject({ [acme]: { title: 'Acme' }, [lead]: { title: 'Quiet lead' } })
-    const theirs = await colleague.action<Queried>('queryView', { database: ids.db })
+    const { db, row, acme, lead, leads, customer } = await linkedRows()
+    const leadOf = await employee.action<Property>('addProperty', { database: db, name: 'Lead', type: 'relation', relation: leads })
+    await employee.action('setCells', { row, values: { [customer.id]: [acme], [leadOf.id]: [lead] } })
+    const [mine, theirs] = await Promise.all([employee.action<Queried>('queryView', { database: db }), colleague.action<Queried>('queryView', { database: db })])
+    expect(mine.linked).toMatchObject({ [acme]: { title: 'Acme' }, [lead]: { title: 'Quiet lead' } })
     expect(theirs.linked[acme]?.title).toBe('Acme')
     expect(theirs.linked[lead]).toBeUndefined()
+  })
+
+  it('[S121] stops naming a linked row once it is deleted', async () => {
+    const { db, row, acme, customer } = await linkedRows()
+    await employee.action('setCell', { row, property: customer.id, value: [acme] })
     await employee.action('archivePage', { id: acme })
-    expect((await colleague.action<Queried>('queryView', { database: ids.db })).linked[acme]).toBeUndefined()
+    expect((await colleague.action<Queried>('queryView', { database: db })).linked[acme]).toBeUndefined()
   })
 
   it('[S122] shows the databases inside a page as its editor shows them inline, only those the reader may read', async () => {
-    const ids = await employee.action<{ own: string; company: string }>('enter', {})
-    const page = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Launch Notes' })).id
-    const inline = (await employee.action<Made>('createDatabase', { parent: page, title: 'Checklist' })).id
-    const owner = await employee.action<Property>('addProperty', { database: inline, name: 'Owner', type: 'person' })
-    const done = await employee.action<Property>('addProperty', { database: inline, name: 'Done', type: 'checkbox' })
-    await employee.action('addRow', { database: inline, title: 'Write notes', values: { [owner.id]: [people.colleague.id], [done.id]: true } })
+    const ids = await places()
+    const checklist = async () => {
+      const page = (await employee.action<Made>('createPage', { parent: ids.company, title: 'Launch Notes' })).id
+      const { db: inline, prop } = await databaseWith(page, 'Checklist', [{ name: 'Owner', type: 'person' }, { name: 'Done', type: 'checkbox' }])
+      return { page, inline, owner: prop.Owner!, done: prop.Done! }
+    }
+    const [{ page, inline, owner, done }, mine] = await Promise.all([
+      checklist(),
+      (async () => {
+        const made = (await employee.action<Made>('createPage', { parent: ids.own, title: 'My Notes' })).id
+        await employee.action('createDatabase', { parent: made, title: 'Mine' })
+        return made
+      })(),
+    ])
+    await employee.action('addRow', { database: inline, title: 'Write notes', values: { [owner]: [people.colleague.id], [done]: true } })
     await employee.action('addRow', { database: inline, title: 'Send notes' })
-    const read = await colleague.action<{ databases: Preview[] }>('databasePreviews', { page })
+    const [read, , ours] = await Promise.all([
+      colleague.action<{ databases: Preview[] }>('databasePreviews', { page }),
+      expect(member.action('databasePreviews', { page: mine })).rejects.toMatchObject({ status: 404 }),
+      employee.action<{ databases: Preview[] }>('databasePreviews', { page: mine }),
+    ])
     expect(read.databases).toHaveLength(1)
     expect(read.databases[0]).toMatchObject({ id: inline, title: 'Checklist', columns: ['Owner', 'Done'], total: 2 })
     expect(read.databases[0]!.rows.map((r) => [r.title, r.cells[1]])).toEqual([['Write notes', '✓'], ['Send notes', '']])
     expect(read.databases[0]!.rows[0]!.cells[0]).not.toBe('')
-    const mine = (await employee.action<Made>('createPage', { parent: ids.own, title: 'My Notes' })).id
-    await employee.action('createDatabase', { parent: mine, title: 'Mine' })
-    await expect(member.action('databasePreviews', { page: mine })).rejects.toMatchObject({ status: 404 })
-    expect((await employee.action<{ databases: Preview[] }>('databasePreviews', { page: mine })).databases.map((d) => d.title)).toEqual(['Mine'])
+    expect(ours.databases.map((d) => d.title)).toEqual(['Mine'])
   })
 })
+
+import { afterEach as zzAfter, beforeEach as zzBefore } from 'vitest'
+const zzT = { t: 0 }
+zzBefore(() => { zzT.t = Date.now() })
+zzAfter((ctx) => { console.log(`ZZTIME ${Date.now() - zzT.t} ${ctx.task.name}`) })

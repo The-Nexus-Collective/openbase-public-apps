@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { spendAiCall } from '../server/ai'
@@ -8,6 +8,7 @@ import { as, client, people, settle } from './helpers'
 type Entered = { own: string; company: string | null }
 type Publication = { slug: string; live: boolean; indexed: boolean; pages: number; root: string }
 type Published = { slug: string; title: string; body: string; inside: { slug: string; title: string }[]; above: { slug: string } | null }
+type Made = { id: string; slug: string }
 
 const admin = client
 const employee = as('employee')
@@ -15,9 +16,18 @@ const colleague = as('colleague')
 const member = as('member')
 const visitor = createTestClient(app, { as: 'visitor' })
 
+let entered: Promise<Entered> | undefined
+const places = () => (entered ??= employee.action<Entered>('enter', {}))
+beforeAll(async () => {
+  await places()
+})
+
+async function newPage(title: string, parent?: string) {
+  return employee.action<Made>('createPage', { parent: parent ?? (await places()).own, title })
+}
+
 async function ownPage(title: string, body: string, parent?: string) {
-  const entered = await employee.action<Entered>('enter', {})
-  const made = await employee.action<{ id: string }>('createPage', { parent: parent ?? entered.own, title })
+  const made = await newPage(title, parent)
   await employee.action('editPage', { id: made.id, body })
   return made.id
 }
@@ -27,79 +37,140 @@ async function told(page: string) {
   return items.filter((n) => n.path === `/pages/${page}`).map((n) => n.title)
 }
 
-describe('pages on the web', () => {
-  it('[S140] publishes a page with the pages inside it, without people, ids or unpublished pages, the same for members, and takes it off at once', async () => {
-    const secret = await ownPage('Salary Bands Draft', 'Not for the web.')
-    const secretSlug = (await employee.collection('pages').get(secret))!.slug
-    const root = await ownPage('Press Kit', `Written by @[${people.colleague.name}](person:${people.colleague.id}). See [[${secretSlug}]] and [[${secretSlug}|the bands]].`)
-    const child = await ownPage('Logos', 'Use the dark logo on light ground.', root)
-    await employee.action('sharePage', { id: root, viewers: [people.colleague.id] })
-    await expect(colleague.action('publishPage', { page: root })).rejects.toMatchObject({ status: 403 })
+const kit = async () => (await visitor.collection('published').list()).filter((r) => r.title === 'Press Kit' || r.title === 'Logos')
 
-    const made = await employee.action<Publication>('publishPage', { page: root, children: true, indexed: false })
+async function pressKit() {
+  const root = (await newPage('Press Kit')).id
+  const child = (await newPage('Logos', root)).id
+  return { root, child }
+}
+
+describe('pages on the web', () => {
+  it('[S140] publishes a page with the pages inside it, without people, ids or unpublished pages, the same for members', async () => {
+    const [secret, root] = await Promise.all([newPage('Salary Bands Draft'), newPage('Press Kit')])
+    const [, , child] = await Promise.all([
+      employee.action('editPage', { id: secret.id, body: 'Not for the web.' }),
+      employee.action('editPage', { id: root.id, body: `Written by @[${people.colleague.name}](person:${people.colleague.id}). See [[${secret.slug}]] and [[${secret.slug}|the bands]].` }),
+      newPage('Logos', root.id),
+    ])
+    const [, , made] = await Promise.all([
+      employee.action('editPage', { id: child.id, body: 'Use the dark logo on light ground.' }),
+      employee.action('sharePage', { id: root.id, viewers: [people.colleague.id] }),
+      employee.action<Publication>('publishPage', { page: root.id, children: true, indexed: false }),
+    ])
     expect(made.pages).toBe(2)
     expect(made.slug).toMatch(/^press-kit-[0-9a-f]{10}$/)
-    const page = await visitor.action<Published>('publishedPage', { slug: made.slug })
+    const [, page, theirs, listed] = await Promise.all([
+      expect(colleague.action('publishPage', { page: root.id })).rejects.toMatchObject({ status: 403 }),
+      visitor.action<Published>('publishedPage', { slug: made.slug }),
+      member.action<Published>('publishedPage', { slug: made.slug }),
+      kit(),
+    ])
     expect(page.body).toBe('Written by. See and the bands.')
     expect(page.inside.map((p) => p.title)).toEqual(['Logos'])
-    expect(await member.action<Published>('publishedPage', { slug: made.slug })).toEqual(page)
-    const kit = async () => (await visitor.collection('published').list()).filter((r) => r.title === 'Press Kit' || r.title === 'Logos')
-    expect(await kit()).toEqual([])
-
-    await employee.action('publishPage', { page: root, children: true, indexed: true })
-    const listed = await kit()
-    expect(listed.map((r) => r.title).sort()).toEqual(['Logos', 'Press Kit'])
-    expect(JSON.stringify(listed)).not.toContain(root)
-    expect(await visitor.collection('publications').list().catch(() => [])).toEqual([])
-    expect(await member.collection('publications').list()).toEqual([])
-
-    await employee.action('editPage', { id: child, body: 'Use the light logo on dark ground.' })
-    await settle()
-    expect((await visitor.action<Published>('publishedPage', { slug: page.inside[0]!.slug })).body).toBe('Use the light logo on dark ground.')
-
-    await employee.action('unpublishPage', { page: child })
-    await expect(visitor.action('publishedPage', { slug: made.slug })).rejects.toMatchObject({ status: 404 })
-    expect(await kit()).toEqual([])
-    await settle()
-    expect(await employee.collection('publications').list({ where: { root } })).toEqual([])
-    await employee.action('archivePage', { id: root })
+    expect(theirs).toEqual(page)
+    expect(listed).toEqual([])
   })
 
-  it('[S141] takes a page off the web when it moves, when who may read it changes or when it is deleted, and tells who published it', async () => {
-    const entered = await employee.action<Entered>('enter', {})
-    const root = await ownPage('Event Recap', 'It went well.')
-    const child = await ownPage('Photos', 'Many photos.', root)
+  it('[S140] lists a page published to be found, without ids, and shows who published what to nobody else', async () => {
+    const { root } = await pressKit()
+    await employee.action('publishPage', { page: root, children: true, indexed: false })
+    await employee.action('publishPage', { page: root, children: true, indexed: true })
+    const [listed, visitorPubs, memberPubs] = await Promise.all([kit(), visitor.collection('publications').list().catch(() => []), member.collection('publications').list()])
+    expect(listed.map((r) => r.title).sort()).toEqual(['Logos', 'Press Kit'])
+    expect(JSON.stringify(listed)).not.toContain(root)
+    expect(visitorPubs).toEqual([])
+    expect(memberPubs).toEqual([])
+    await employee.action('unpublishPage', { page: root })
+  })
+
+  it('[S140] writes a published page inside again when it changes', async () => {
+    const root = (await newPage('Media Kit')).id
+    const child = (await newPage('Icons', root)).id
+    const made = await employee.action<Publication>('publishPage', { page: root, children: true, indexed: false })
+    const [, page] = await Promise.all([
+      employee.action('editPage', { id: child, body: 'Use the light logo on dark ground.' }),
+      visitor.action<Published>('publishedPage', { slug: made.slug }),
+    ])
+    await settle()
+    expect((await visitor.action<Published>('publishedPage', { slug: page.inside[0]!.slug })).body).toBe('Use the light logo on dark ground.')
+  })
+
+  it('[S140] takes a page with the pages inside it off the web at once', async () => {
+    const { root, child } = await pressKit()
+    const made = await employee.action<Publication>('publishPage', { page: root, children: true, indexed: true })
+    await employee.action('unpublishPage', { page: child })
+    const [, listed] = await Promise.all([expect(visitor.action('publishedPage', { slug: made.slug })).rejects.toMatchObject({ status: 404 }), kit()])
+    expect(listed).toEqual([])
+    await settle()
+    expect(await employee.collection('publications').list({ where: { root } })).toEqual([])
+  })
+
+  it('[S141] takes a page off the web when it moves, and tells who published it', async () => {
+    const { own } = await places()
+    const root = (await newPage('Event Recap')).id
+    const child = (await newPage('Photos', root)).id
     const made = await employee.action<Publication>('publishPage', { page: root, children: true })
-    await expect(employee.action('publishPage', { page: child })).rejects.toMatchObject({ status: 409 })
-    expect((await employee.action<{ publication: Publication | null }>('publication', { page: child })).publication).toMatchObject({ root, pages: 2 })
-    const childSlug = (await visitor.action<Published>('publishedPage', { slug: made.slug })).inside[0]!.slug
-    await employee.action('movePage', { id: child, parent: entered.own })
+    const [, publication] = await Promise.all([
+      expect(employee.action('publishPage', { page: child })).rejects.toMatchObject({ status: 409 }),
+      employee.action<{ publication: Publication | null }>('publication', { page: child }),
+      employee.action('movePage', { id: child, parent: own }),
+    ])
+    expect(publication.publication).toMatchObject({ root, pages: 2 })
+    const childSlug = publication.publication!.slug
     await settle()
-    await expect(visitor.action('publishedPage', { slug: childSlug })).rejects.toMatchObject({ status: 404 })
-    await expect(visitor.action('publishedPage', { slug: made.slug })).resolves.toMatchObject({ inside: [] })
-    expect((await told(child)).length).toBe(1)
+    const [, , notes] = await Promise.all([
+      expect(visitor.action('publishedPage', { slug: childSlug })).rejects.toMatchObject({ status: 404 }),
+      expect(visitor.action('publishedPage', { slug: made.slug })).resolves.toMatchObject({ inside: [] }),
+      told(child),
+    ])
+    expect(notes.length).toBe(1)
+  })
 
-    await employee.action('sharePage', { id: root, viewers: [people.member.id] })
-    await settle()
-    await expect(visitor.action('publishedPage', { slug: made.slug })).rejects.toMatchObject({ status: 404 })
+  describe('a published page whose readers change', () => {
+    const published = { root: '', slug: '' }
+    beforeAll(async () => {
+      published.root = (await newPage('Event Recap')).id
+      published.slug = (await employee.action<Publication>('publishPage', { page: published.root })).slug
+      await settle()
+    })
 
-    const again = await employee.action<Publication>('publishPage', { page: root })
+    it('[S141] takes a page off the web when who may read it changes', async () => {
+      await employee.action('sharePage', { id: published.root, viewers: [people.member.id] })
+      await settle()
+      await expect(visitor.action('publishedPage', { slug: published.slug })).rejects.toMatchObject({ status: 404 })
+    })
+  })
+
+  it('[S141] takes a page off the web when it is deleted', async () => {
+    const root = (await newPage('Event Recap')).id
+    const made = await employee.action<Publication>('publishPage', { page: root })
     await employee.action('archivePage', { id: root })
     await settle()
-    await expect(visitor.action('publishedPage', { slug: again.slug })).rejects.toMatchObject({ status: 404 })
+    await expect(visitor.action('publishedPage', { slug: made.slug })).rejects.toMatchObject({ status: 404 })
+  })
+
+  async function priceList() {
+    const db = await employee.action<{ id: string; view: string }>('createDatabase', { parent: (await places()).own, title: 'Price List', setup: { properties: [{ name: 'Price', type: 'text' }, { name: 'Our cost', type: 'text' }], views: [] } })
+    const { properties } = await employee.action<{ properties: { id: string; name: string }[] }>('queryView', { database: db.id })
+    const [price, cost] = ['Price', 'Our cost'].map((name) => properties.find((p) => p.name === name)!.id) as [string, string]
+    return { db, price, cost, tea: () => employee.action('addRow', { database: db.id, title: 'Tea', values: { [price]: '4 EUR', [cost]: '1 EUR' } }) }
+  }
+
+  it('[S144] shows a database on the web as its first view shows it', async () => {
+    const { db, tea } = await priceList()
+    await tea()
+    const made = await employee.action<Publication>('publishPage', { page: db.id })
+    expect((await visitor.action<Published>('publishedPage', { slug: made.slug })).body).toContain('| Tea | 4 EUR | 1 EUR |')
   })
 
   it('[S144] shows of a database only what its first view shows, and writes it again when its rows change', async () => {
-    const entered = await employee.action<Entered>('enter', {})
-    const db = await employee.action<{ id: string; view: string }>('createDatabase', { parent: entered.own, title: 'Price List' })
-    const price = await employee.action<{ id: string }>('addProperty', { database: db.id, name: 'Price', type: 'text' })
-    const cost = await employee.action<{ id: string }>('addProperty', { database: db.id, name: 'Our cost', type: 'text' })
-    await employee.action('addRow', { database: db.id, title: 'Tea', values: { [price.id]: '4 EUR', [cost.id]: '1 EUR' } })
-    const made = await employee.action<Publication>('publishPage', { page: db.id })
-    expect((await visitor.action<Published>('publishedPage', { slug: made.slug })).body).toContain('| Tea | 4 EUR | 1 EUR |')
-    await employee.action('updateView', { view: db.view, shown: [price.id] })
-    await employee.action('addRow', { database: db.id, title: 'Coffee', values: { [price.id]: '5 EUR' } })
-    await settle()
+    const { db, price, tea } = await priceList()
+    const [, made] = await Promise.all([tea(), employee.action<Publication>('publishPage', { page: db.id })])
+    await Promise.all([
+      employee.action('updateView', { view: db.view, shown: [price] }),
+      employee.action('addRow', { database: db.id, title: 'Coffee', values: { [price]: '5 EUR' } }),
+    ])
     await client.triggers.fire('republish', `republish:${db.id}`)
     await settle()
     const body = (await visitor.action<Published>('publishedPage', { slug: made.slug })).body
@@ -108,21 +179,29 @@ describe('pages on the web', () => {
     expect(body).not.toContain('1 EUR')
   })
 
-  it('[S145] lets admins keep publishing to themselves and take any page off the web', async () => {
-    const page = await ownPage('Team Handbook', 'Be kind.')
-    await expect(employee.action('setPublishSettings', { membersPublish: false })).rejects.toMatchObject({ status: 403 })
-    await admin.action('setPublishSettings', { membersPublish: false })
-    expect(await employee.action('publishSettings', {})).toEqual({ membersPublish: false, admin: false })
+  it('[S145] lets admins keep publishing to themselves', async () => {
+    const page = (await newPage('Team Handbook')).id
+    await Promise.all([
+      expect(employee.action('setPublishSettings', { membersPublish: false })).rejects.toMatchObject({ status: 403 }),
+      admin.action('setPublishSettings', { membersPublish: false }),
+    ])
     try {
-      await expect(employee.action('publishPage', { page })).rejects.toMatchObject({ status: 403 })
+      const [settings] = await Promise.all([employee.action('publishSettings', {}), expect(employee.action('publishPage', { page })).rejects.toMatchObject({ status: 403 })])
+      expect(settings).toEqual({ membersPublish: false, admin: false })
     } finally {
       await admin.action('setPublishSettings', { membersPublish: true })
     }
+  })
+
+  it('[S145] lets admins take any page off the web', async () => {
+    const page = (await newPage('Team Handbook')).id
     const made = await employee.action<Publication>('publishPage', { page })
-    await expect(employee.action('publishedPages', {})).rejects.toMatchObject({ status: 403 })
-    const all = await admin.action<{ pages: { page: string; publisher: string }[] }>('publishedPages', {})
+    const [, all] = await Promise.all([
+      expect(employee.action('publishedPages', {})).rejects.toMatchObject({ status: 403 }),
+      admin.action<{ pages: { page: string; publisher: string }[] }>('publishedPages', {}),
+      expect(colleague.action('unpublishPage', { page })).rejects.toMatchObject({ status: 404 }),
+    ])
     expect(all.pages.find((p) => p.page === page)?.publisher).toBe(people.employee.id)
-    await expect(colleague.action('unpublishPage', { page })).rejects.toMatchObject({ status: 404 })
     await admin.action('unpublishPage', { page })
     await expect(visitor.action('publishedPage', { slug: made.slug })).rejects.toMatchObject({ status: 404 })
   })
@@ -132,115 +211,178 @@ const PIXEL = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ
 const fileIn = (body: string) => /\(file:([0-9A-Za-z-]+)\)/.exec(body)?.[1] ?? null
 
 describe('pictures and pages that come later', () => {
-  it('[S148] shows visitors copies of the pictures a published page shows, follows the pictures of the page and lets the copies go with the page', async () => {
-    const page = await ownPage('Booth Layout', 'Plan below.')
-    const file = await employee.files.upload(new Blob([PIXEL], { type: 'image/png' }), { collection: 'assets', field: 'file', name: 'booth.png' })
-    await employee.action('attachAsset', { page, file })
-    await employee.action('editPage', { id: page, body: `Plan below.\n\n![booth](file:${file.id})` })
+  async function boothLayout() {
+    const [page, file] = await Promise.all([
+      newPage('Booth Layout').then((m) => m.id),
+      employee.files.upload(new Blob([PIXEL], { type: 'image/png' }), { collection: 'assets', field: 'file', name: 'booth.png' }),
+    ])
+    await Promise.all([employee.action('attachAsset', { page, file }), employee.action('editPage', { id: page, body: `Plan below.\n\n![booth](file:${file.id})` })])
     const made = await employee.action<Publication>('publishPage', { page, indexed: true })
-    const shown = await visitor.action<Published>('publishedPage', { slug: made.slug })
-    const copy = fileIn(shown.body)
-    expect(copy).toBeTruthy()
-    expect(copy).not.toBe(file.id)
-    expect((await member.files.download(copy!)).size).toBe(PIXEL.length)
-    await expect(member.files.download(file.id)).rejects.toBeTruthy()
-
-    await employee.action('editPage', { id: page, body: `Plan below, again.\n\n![booth](file:${file.id})` })
-    await settle()
-    expect(fileIn((await visitor.action<Published>('publishedPage', { slug: made.slug })).body)).toBe(copy)
-
-    await employee.action('editPage', { id: page, body: 'No plan any more.' })
-    await settle()
-    expect(fileIn((await visitor.action<Published>('publishedPage', { slug: made.slug })).body)).toBeNull()
-    await employee.action('unpublishPage', { page })
-    await settle()
-    await expect(member.files.download(copy!)).rejects.toBeTruthy()
-  })
-
-  async function publishedGuide(title: string) {
-    const root = await ownPage(title, 'Start here.')
-    await employee.action('sharePage', { id: root, editors: [people.colleague.id] })
-    const made = await employee.action<Publication>('publishPage', { page: root, children: true, indexed: false })
-    const shown = async () => (await visitor.action<Published>('publishedPage', { slug: made.slug })).inside.map((p) => p.title).sort()
-    await settle()
-    return { root, shown }
+    const copy = async () => fileIn((await visitor.action<Published>('publishedPage', { slug: made.slug })).body)
+    return { page, file, made, copy }
   }
 
-  it('[S149] puts pages made in a page published with the pages inside it on the web once they have a title, credits who added them, and keeps pages taken off the web off', async () => {
-    const { root, shown } = await publishedGuide('Field Guide')
-    const blank = await employee.action<{ id: string }>('createPage', { parent: root, title: 'Untitled' })
+  it('[S148] shows visitors copies of the pictures a published page shows', async () => {
+    const { file, copy } = await boothLayout()
+    const shown = await copy()
+    expect(shown).toBeTruthy()
+    expect(shown).not.toBe(file.id)
+    const [download] = await Promise.all([member.files.download(shown!), expect(member.files.download(file.id)).rejects.toBeTruthy()])
+    expect(download.size).toBe(PIXEL.length)
+  })
+
+  it('[S148] follows the pictures of the page', async () => {
+    const { page, file, copy } = await boothLayout()
+    const [before] = await Promise.all([copy(), employee.action('editPage', { id: page, body: `Plan below, again.\n\n![booth](file:${file.id})` })])
     await settle()
-    expect(await shown()).toEqual([])
+    expect(await copy()).toBe(before)
+  })
+
+  it('[S148] drops a picture the page no longer shows', async () => {
+    const { page, copy } = await boothLayout()
+    await employee.action('editPage', { id: page, body: 'No plan any more.' })
+    await settle()
+    expect(await copy()).toBeNull()
+  })
+
+  it('[S148] lets the copies go with the page', async () => {
+    const { page, copy } = await boothLayout()
+    const shown = await copy()
+    await employee.action('unpublishPage', { page })
+    await settle()
+    await expect(member.files.download(shown!)).rejects.toBeTruthy()
+  })
+
+  async function publishedGuide(title: string, parent?: string) {
+    const root = (await newPage(title, parent)).id
+    const made = await employee.action<Publication>('publishPage', { page: root, children: true, indexed: false })
+    const shown = async () => (await visitor.action<Published>('publishedPage', { slug: made.slug })).inside.map((p) => p.title).sort()
+    return { root, made, shown }
+  }
+
+  it('[S149] keeps a page made in a page published with the pages inside it off the web until it has a title', async () => {
+    const root = (await newPage('Field Guide')).id
+    const [made] = await Promise.all([
+      employee.action<Publication>('publishPage', { page: root, children: true, indexed: false }),
+      employee.action('createPage', { parent: root, title: 'Untitled' }),
+    ])
+    await settle()
+    expect((await visitor.action<Published>('publishedPage', { slug: made.slug })).inside).toEqual([])
+  })
+
+  it('[S149] puts a page made in a page published with the pages inside it on the web once it has a title', async () => {
+    const root = (await newPage('Field Guide')).id
+    const [made, blank] = await Promise.all([
+      employee.action<Publication>('publishPage', { page: root, children: true, indexed: false }),
+      employee.action<Made>('createPage', { parent: root, title: 'Untitled' }),
+    ])
+    await settle()
     await employee.action('renamePage', { id: blank.id, title: 'Birds' })
     await settle()
-    expect(await shown()).toEqual(['Birds'])
-
-    const owls = await colleague.action<{ id: string }>('createPage', { parent: root, title: 'Owls' })
-    await settle()
-    expect(await shown()).toEqual(['Birds', 'Owls'])
-    expect((await colleague.collection('publications').list({ where: { page: owls.id } }))[0]?.publisher).toBe(people.colleague.id)
-    const colleagueTold = (await createTestClient(app, { as: 'colleague' }).notifications.list({ limit: 100 })).items.filter((n) => n.path === `/pages/${owls.id}`)
-    expect(colleagueTold.length).toBe(1)
-    expect((await told(owls.id)).length).toBe(1)
-    await colleague.action('unpublishPage', { page: owls.id })
-    await settle()
-    expect(await shown()).toEqual(['Birds'])
-    await employee.action('unpublishPage', { page: root })
+    expect((await visitor.action<Published>('publishedPage', { slug: made.slug })).inside.map((p) => p.title)).toEqual(['Birds'])
   })
 
-  it('puts a page moved into a page published with the pages inside it on the web, and keeps one moved out and back off', async () => {
-    const entered = await employee.action<Entered>('enter', {})
-    const { root, shown } = await publishedGuide('Bird Guide')
-    const nest = (await employee.action<{ id: string }>('createPage', { parent: root, title: 'Nests' })).id
+  async function guideWithOwls() {
+    const { root, shown } = await publishedGuide('Field Guide', (await places()).company!)
+    const [owls] = await Promise.all([colleague.action<Made>('createPage', { parent: root, title: 'Owls' }), newPage('Birds', root)])
     await settle()
-    const loose = await ownPage('Trees', 'Oak and ash.', entered.own)
+    return { root, owls: owls.id, shown }
+  }
+
+  it('[S149] credits who added a page made in a page published with the pages inside it', async () => {
+    const { owls, shown } = await guideWithOwls()
+    const [titles, pubs, colleagueNotes, employeeNotes] = await Promise.all([
+      shown(),
+      colleague.collection('publications').list({ where: { page: owls } }),
+      createTestClient(app, { as: 'colleague' }).notifications.list({ limit: 100 }),
+      told(owls),
+    ])
+    expect(titles).toEqual(['Birds', 'Owls'])
+    expect(pubs[0]?.publisher).toBe(people.colleague.id)
+    expect(colleagueNotes.items.filter((n) => n.path === `/pages/${owls}`).length).toBe(1)
+    expect(employeeNotes.length).toBe(1)
+  })
+
+  describe('a page taken off the web', () => {
+    let guide: Awaited<ReturnType<typeof guideWithOwls>>
+    beforeAll(async () => {
+      guide = await guideWithOwls()
+    })
+
+    it('[S149] keeps a page taken off the web off', async () => {
+      await colleague.action('unpublishPage', { page: guide.owls })
+      await settle()
+      expect(await guide.shown()).toEqual(['Birds'])
+    })
+  })
+
+  it('puts a page moved into a page published with the pages inside it on the web', async () => {
+    const [root, loose] = await Promise.all([newPage('Bird Guide').then((m) => m.id), ownPage('Trees', 'Oak and ash.')])
+    const [made] = await Promise.all([employee.action<Publication>('publishPage', { page: root, children: true, indexed: false }), newPage('Nests', root)])
     await employee.action('movePage', { id: loose, parent: root })
     await settle()
-    expect(await shown()).toEqual(['Nests', 'Trees'])
-    await employee.action('movePage', { id: nest, parent: entered.own })
-    await settle()
-    await employee.action('movePage', { id: nest, parent: root })
-    await settle()
-    expect(await shown()).toEqual(['Trees'])
-    await employee.action('unpublishPage', { page: root })
+    expect((await visitor.action<Published>('publishedPage', { slug: made.slug })).inside.map((p) => p.title).sort()).toEqual(['Nests', 'Trees'])
   })
 
-  it('puts no new page on the web inside a page published alone, nor while members may not publish', async () => {
-    const { root, shown } = await publishedGuide('Plant Guide')
-    const alone = await ownPage('Single Sheet', 'Only this.')
+  describe('a page moved out and back', () => {
+    const guide = { root: '', nest: '', slug: '' }
+    beforeAll(async () => {
+      guide.root = (await newPage('Bird Guide')).id
+      guide.nest = (await newPage('Nests', guide.root)).id
+      guide.slug = (await employee.action<Publication>('publishPage', { page: guide.root, children: true, indexed: false })).slug
+    })
+
+    it('keeps a page moved out of a page published with the pages inside it and back off the web', async () => {
+      await employee.action('movePage', { id: guide.nest, parent: (await places()).own })
+      await settle()
+      await employee.action('movePage', { id: guide.nest, parent: guide.root })
+      await settle()
+      expect((await visitor.action<Published>('publishedPage', { slug: guide.slug })).inside).toEqual([])
+    })
+  })
+
+  it('puts no new page on the web inside a page published alone', async () => {
+    const alone = (await newPage('Single Sheet')).id
     const single = await employee.action<Publication>('publishPage', { page: alone, indexed: false })
     await employee.action('createPage', { parent: alone, title: 'Not on the web' })
-    await admin.action('setPublishSettings', { membersPublish: false })
+    await settle()
+    expect((await visitor.action<Published>('publishedPage', { slug: single.slug })).inside).toEqual([])
+  })
+
+  it('puts no new page on the web while members may not publish', async () => {
+    const { root, shown } = await publishedGuide('Plant Guide')
+    await Promise.all([admin.action('setPublishSettings', { membersPublish: false }), employee.action('createPage', { parent: root, title: 'Mushrooms' })])
     try {
-      await employee.action('createPage', { parent: root, title: 'Mushrooms' })
       await settle()
     } finally {
       await admin.action('setPublishSettings', { membersPublish: true })
     }
-    expect((await visitor.action<Published>('publishedPage', { slug: single.slug })).inside).toEqual([])
     expect(await shown()).toEqual([])
-    await employee.action('unpublishPage', { page: root })
-    await employee.action('unpublishPage', { page: alone })
   })
 })
 
 describe('writing with AI', () => {
   it('[S142] answers from the page the person may read and changes nothing', async () => {
-    const page = await ownPage('Launch Notes', 'We launch on Monday.')
+    const [page] = await Promise.all([ownPage('Launch Notes', 'We launch on Monday.'), employee.ai.script([{ match: 'Summarize', text: 'Launch is Monday.' }])])
     const before = (await employee.collection('pages').get(page))!.version
-    await employee.ai.script([{ match: 'Summarize', text: 'Launch is Monday.' }])
     expect(await employee.action('writeWithAi', { page, mode: 'summarize' })).toEqual({ text: 'Launch is Monday.' })
-    expect((await employee.collection('pages').get(page))!.version).toBe(before)
-    await expect(colleague.action('writeWithAi', { page, mode: 'continue' })).rejects.toMatchObject({ status: 404 })
+    const [after] = await Promise.all([employee.collection('pages').get(page), expect(colleague.action('writeWithAi', { page, mode: 'continue' })).rejects.toMatchObject({ status: 404 })])
+    expect(after!.version).toBe(before)
   })
 
   it('[S142] proofreads and edits a selection, and refuses a mode or an edit it cannot do', async () => {
-    const page = await ownPage('Launch Plan', 'We launch on Monday.')
-    await employee.ai.script([{ match: 'spelling, grammar and punctuation', text: 'We launch on Monday.' }, { match: 'as the instruction below asks', text: 'We launch on Monday!' }], { reset: true })
-    await expect(employee.action('writeWithAi', { page, mode: 'translate' })).rejects.toMatchObject({ status: 422 })
-    expect(await employee.action('writeWithAi', { page, mode: 'proofread', selection: 'We lanch on monday' })).toEqual({ text: 'We launch on Monday.' })
-    expect(await employee.action('writeWithAi', { page, mode: 'edit', selection: 'We launch on Monday.', instruction: 'Make it sound excited' })).toEqual({ text: 'We launch on Monday!' })
-    await expect(employee.action('writeWithAi', { page, mode: 'edit', selection: 'We launch on Monday.' })).rejects.toMatchObject({ status: 422 })
+    const [page] = await Promise.all([
+      ownPage('Launch Plan', 'We launch on Monday.'),
+      employee.ai.script([{ match: 'spelling, grammar and punctuation', text: 'We launch on Monday.' }, { match: 'as the instruction below asks', text: 'We launch on Monday!' }], { reset: true }),
+    ])
+    const [, proofread, edited] = await Promise.all([
+      expect(employee.action('writeWithAi', { page, mode: 'translate' })).rejects.toMatchObject({ status: 422 }),
+      employee.action('writeWithAi', { page, mode: 'proofread', selection: 'We lanch on monday' }),
+      employee.action('writeWithAi', { page, mode: 'edit', selection: 'We launch on Monday.', instruction: 'Make it sound excited' }),
+      expect(employee.action('writeWithAi', { page, mode: 'edit', selection: 'We launch on Monday.' })).rejects.toMatchObject({ status: 422 }),
+    ])
+    expect(proofread).toEqual({ text: 'We launch on Monday.' })
+    expect(edited).toEqual({ text: 'We launch on Monday!' })
   })
 
   it('[S142] stops a person at the hourly limit of model calls and leaves others theirs', async () => {
@@ -274,3 +416,8 @@ describe('editing on the phone', () => {
     expect(read.markdown).toContain('2. Shoes')
   })
 })
+
+import { afterEach as zzAfter, beforeEach as zzBefore } from 'vitest'
+const zzT = { t: 0 }
+zzBefore(() => { zzT.t = Date.now() })
+zzAfter((ctx) => { console.log(`ZZTIME ${Date.now() - zzT.t} ${ctx.task.name}`) })

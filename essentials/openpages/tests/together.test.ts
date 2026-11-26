@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { createTestClient } from '@openbase/app-sdk/testing'
 import app from '../openbase.app'
 import { as, client, people, settle } from './helpers'
@@ -7,6 +7,7 @@ type Entered = { own: string; company: string | null }
 type Thread = { id: string; text: string; block: string | null; quote: string | null; thread: string | null; resolved: boolean; resolvedBy: string | null; resolvable: boolean; removable: boolean }
 type Listed = { comments: Thread[] }
 type Updates = { updates: { kind: 'change' | 'comment'; page: { id: string; title: string }; by: string | null; text?: string }[]; following: number }
+type Reacted = { comments: { id: string }[]; onWords: { id: string; block: string; quote: string | null; offset: number | null; reactions: { emoji: string; count: number; mine: boolean }[] }[] }
 
 const employee = as('employee')
 const colleague = as('colleague')
@@ -22,6 +23,20 @@ const said = {
   changed: { employee: (name: string, page: string) => `${name} zmienił(a) stronę ${page}`, colleague: (name: string, page: string) => `${name} endret ${page}` },
 }
 
+let own = ''
+let places = { edit: '', comment: '' }
+
+beforeAll(async () => {
+  own = (await employee.action<Entered>('enter', {})).own
+  const place = async (title: string, share: Record<string, string[]>) => {
+    const made = await employee.action<{ id: string }>('createPage', { parent: own, title })
+    await employee.action('sharePage', { id: made.id, ...share })
+    return made.id
+  }
+  const [edit, comment] = await Promise.all([place('Together Edit', { editors: [people.colleague.id] }), place('Together Comment', { commenters: [people.colleague.id] })])
+  places = { edit, comment }
+})
+
 async function noticesFor(persona: 'employee' | 'colleague' | 'member', page: string) {
   const { items } = await inbox(persona).notifications.list({ limit: 100 })
   return items.filter((n) => n.path.startsWith(`/pages/${page}`)).map((n) => n.title)
@@ -34,15 +49,11 @@ async function tellFollowersNow(page: string): Promise<void> {
 }
 
 async function sharedPage(title: string, edit = false) {
-  const entered = await employee.action<Entered>('enter', {})
-  const made = await employee.action<{ id: string }>('createPage', { parent: entered.own, title })
-  await employee.action('sharePage', { id: made.id, ...(edit ? { editors: [people.colleague.id] } : { commenters: [people.colleague.id] }) })
-  await settle()
-  return made.id
+  return (await employee.action<{ id: string }>('createPage', { parent: edit ? places.edit : places.comment, title })).id
 }
 
-async function blocksOf(page: string): Promise<{ id: string }[]> {
-  const content = (await employee.collection('pages').get(page))?.content
+async function written(page: string, body: string): Promise<{ id: string }[]> {
+  const { content } = await employee.action<{ content: { id: string } | null }>('editPage', { id: page, body })
   if (!content) throw new Error('no content')
   return JSON.parse(await (await employee.files.download(content.id)).text()).blocks
 }
@@ -50,11 +61,12 @@ async function blocksOf(page: string): Promise<{ id: string }[]> {
 describe('threads on words', () => {
   it('[S150] keeps the words a thread is about and where they start, and falls back to the whole block when they are not there', async () => {
     const page = await sharedPage('Quick Words')
-    await employee.action('editPage', { id: page, body: 'The quick fox and the quick dog.' })
-    const [block] = await blocksOf(page)
+    const [block] = await written(page, 'The quick fox and the quick dog.')
     const second = 'The quick fox and the '.length
-    await colleague.action('addComment', { page, text: 'Which one?', block: block!.id, quote: 'quick', offset: second + 2 })
-    await colleague.action('addComment', { page, text: 'This?', block: block!.id, quote: 'slow cat' })
+    await Promise.all([
+      colleague.action('addComment', { page, text: 'Which one?', block: block!.id, quote: 'quick', offset: second + 2 }),
+      colleague.action('addComment', { page, text: 'This?', block: block!.id, quote: 'slow cat' }),
+    ])
     const listed = (await colleague.action<{ comments: { text: string; quote: string | null; offset: number | null }[] }>('comments', { page })).comments
     expect(listed.find((c) => c.text === 'Which one?')).toMatchObject({ quote: 'quick', offset: second })
     expect(listed.find((c) => c.text === 'This?')).toMatchObject({ quote: 'The quick fox and the quick dog.', offset: null })
@@ -62,12 +74,13 @@ describe('threads on words', () => {
 
   it('keeps a thread on words across blocks: where they start, the block they end in and its words, and where the editor placed them', async () => {
     const page = await sharedPage('Words Across Blocks')
-    await employee.action('editPage', { id: page, body: 'The quick fox jumps.\n\nOver the lazy dog.\n\nAnd the slow cat sleeps.' })
-    const [first, second, third] = await blocksOf(page)
+    const [first, second, third] = await written(page, 'The quick fox jumps.\n\nOver the lazy dog.\n\nAnd the slow cat sleeps.')
     const span = 'AQLBl4mFAgA=.AQLBl4mFAhQ='
-    await colleague.action('addComment', { page, text: 'All of this?', block: first!.id, quote: 'fox jumps.', offset: 10, endBlock: third!.id, endQuote: 'And  the slow', span })
-    await colleague.action('addComment', { page, text: 'Backwards?', block: third!.id, quote: 'slow cat', endBlock: first!.id, endQuote: 'The quick', span: '<script>' })
-    await colleague.action('addComment', { page, text: 'Changed since?', block: first!.id, quote: 'quick fox', endBlock: second!.id, endQuote: 'Under the sleepy dog' })
+    await Promise.all([
+      colleague.action('addComment', { page, text: 'All of this?', block: first!.id, quote: 'fox jumps.', offset: 10, endBlock: third!.id, endQuote: 'And  the slow', span }),
+      colleague.action('addComment', { page, text: 'Backwards?', block: third!.id, quote: 'slow cat', endBlock: first!.id, endQuote: 'The quick', span: '<script>' }),
+      colleague.action('addComment', { page, text: 'Changed since?', block: first!.id, quote: 'quick fox', endBlock: second!.id, endQuote: 'Under the sleepy dog' }),
+    ])
     type Spanned = { text: string; quote: string | null; offset: number | null; endBlock: string | null; endQuote: string | null; span: string | null }
     const listed = (await colleague.action<{ comments: Spanned[] }>('comments', { page })).comments
     expect(listed.find((c) => c.text === 'All of this?')).toMatchObject({ quote: 'fox jumps.', offset: 10, endBlock: third!.id, endQuote: 'And the slow', span })
@@ -75,81 +88,109 @@ describe('threads on words', () => {
     expect(listed.find((c) => c.text === 'Changed since?')).toMatchObject({ quote: 'quick fox', endBlock: second!.id, endQuote: null })
   })
 
-  it('gathers emoji reactions on the same words in one place, out of the threads, the updates and the notices, until the last one is taken off', async () => {
-    type Reacted = { comments: { id: string }[]; onWords: { id: string; block: string; quote: string | null; offset: number | null; reactions: { emoji: string; count: number; mine: boolean }[] }[] }
-    const page = await sharedPage('Reaction Words')
-    await employee.action('follow', { page, on: true })
-    await employee.action('editPage', { id: page, body: 'The quick fox and the quick dog.' })
-    const [block] = await blocksOf(page)
+  async function reactedWords(title: string) {
+    const page = await sharedPage(title)
+    const [block] = await written(page, 'The quick fox and the quick dog.')
     const second = 'The quick fox and the '.length
-    await tellFollowersNow(page)
-    const before = await noticesFor('employee', page)
-
     expect(await colleague.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: second, emoji: '👍' })).toMatchObject({ emoji: '👍', on: true })
-    await employee.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: second + 1, emoji: '👍' })
-    await employee.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: second, emoji: '🎉' })
+    await Promise.all([
+      employee.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: second + 1, emoji: '👍' }),
+      employee.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: second, emoji: '🎉' }),
+    ])
     await employee.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: 4, emoji: '👀' })
+    return { page, block: block!.id, second }
+  }
+
+  it('gathers emoji reactions on the same words in one place, out of the threads', async () => {
+    const { page, block, second } = await reactedWords('Reaction Words')
     const seen = await colleague.action<Reacted>('comments', { page })
     expect(seen.comments).toEqual([])
     expect(seen.onWords.map((w) => [w.block, w.quote, w.offset, w.reactions.map((r) => [r.emoji, r.count, r.mine])])).toEqual([
-      [block!.id, 'quick', second, [['👍', 2, true], ['🎉', 1, false]]],
-      [block!.id, 'quick', 4, [['👀', 1, false]]],
+      [block, 'quick', second, [['👍', 2, true], ['🎉', 1, false]]],
+      [block, 'quick', 4, [['👀', 1, false]]],
     ])
     await expect(colleague.action('addComment', { page, text: 'Why?', thread: seen.onWords[0]!.id })).rejects.toMatchObject({ status: 409 })
-    await tellFollowersNow(page)
-    expect(await noticesFor('employee', page)).toEqual(before)
-    expect((await employee.action<Updates>('updates', {})).updates.filter((u) => u.page.id === page && u.kind === 'comment')).toEqual([])
+  })
 
-    await colleague.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: second, emoji: '👍' })
-    await employee.action('reactToWords', { page, block: block!.id, quote: 'quick', offset: second, emoji: '👍' })
-    expect((await colleague.action<Reacted>('comments', { page })).onWords.map((w) => w.reactions.map((r) => r.emoji))).toEqual([['🎉'], ['👀']])
+  it('keeps emoji reactions on words out of the updates and the notices', async () => {
+    const page = await sharedPage('Reaction Notices')
+    const [[block]] = await Promise.all([written(page, 'The quick fox and the quick dog.'), employee.action('follow', { page, on: true })])
+    await colleague.action('reactToWords', { page, block: block!.id, quote: 'quick', emoji: '👍' })
+    await tellFollowersNow(page)
+    const [after, updates] = await Promise.all([noticesFor('employee', page), employee.action<Updates>('updates', {})])
+    expect(after.filter((title) => title.startsWith(people.colleague.name!))).toEqual([])
+    expect(updates.updates.filter((u) => u.page.id === page && u.kind === 'comment')).toEqual([])
+  })
+
+  it('takes reactions on words off until the last one is gone, and refuses what is no emoji or a page the person may not read', async () => {
+    const { page, block, second } = await reactedWords('Reaction Words Off')
+    await Promise.all([
+      colleague.action('reactToWords', { page, block, quote: 'quick', offset: second, emoji: '👍' }),
+      employee.action('reactToWords', { page, block, quote: 'quick', offset: second, emoji: '👍' }),
+    ])
+    const [seen] = await Promise.all([
+      colleague.action<Reacted>('comments', { page }),
+      expect(colleague.action('reactToWords', { page, block, quote: 'quick', emoji: 'yes' })).rejects.toMatchObject({ status: 409 }),
+      expect(member.action('reactToWords', { page, block, quote: 'quick', emoji: '👍' })).rejects.toMatchObject({ status: 404 }),
+    ])
+    expect(seen.onWords.map((w) => w.reactions.map((r) => r.emoji))).toEqual([['🎉'], ['👀']])
     await employee.action('reactToComment', { id: seen.onWords[0]!.id, emoji: '🎉' })
     expect((await colleague.action<Reacted>('comments', { page })).onWords.map((w) => w.offset)).toEqual([4])
-
-    await expect(colleague.action('reactToWords', { page, block: block!.id, quote: 'quick', emoji: 'yes' })).rejects.toMatchObject({ status: 409 })
-    await expect(member.action('reactToWords', { page, block: block!.id, quote: 'quick', emoji: '👍' })).rejects.toMatchObject({ status: 404 })
   })
 })
 
 describe('threads on blocks', () => {
-  it('[S123] starts a thread on a block with words of that block, answers it, and lets its author or someone who may change the page resolve it', async () => {
+  it('[S123] starts a thread on a block with words of that block and answers it', async () => {
     const page = await sharedPage('Stage Plan Threads')
-    await employee.action('editPage', { id: page, body: 'The stage is six metres wide.\n\nThe lights hang above it.' })
-    const [first, second] = await blocksOf(page)
+    const [first, second] = await written(page, 'The stage is six metres wide.\n\nThe lights hang above it.')
     const root = (await colleague.action<{ id: string }>('addComment', { page, text: 'Is the stage wide enough?', block: first!.id, quote: '  six metres\n wide ' })).id
     const reply = (await employee.action<{ id: string }>('addComment', { page, text: 'Yes, we measured it.', thread: root, block: 'ignored', quote: 'ignored' })).id
     const made = (await colleague.action<{ id: string }>('addComment', { page, text: 'Which lights?', block: second!.id, quote: 'Something the page never said' })).id
     const lost = (await colleague.action<{ id: string }>('addComment', { page, text: 'And this?', block: 'not-on-the-page', quote: 'Anything at all' })).id
 
-    const listed = (await colleague.action<Listed>('comments', { page })).comments
-    expect(listed.map((c) => [c.id, c.block, c.quote, c.thread])).toEqual([
+    const [listed] = await Promise.all([
+      colleague.action<Listed>('comments', { page }),
+      expect(employee.action('addComment', { page, text: 'Nested?', thread: reply })).rejects.toMatchObject({ status: 409 }),
+      expect(employee.action('addComment', { page, text: 'Bad anchor', block: 'no spaces allowed' })).rejects.toMatchObject({ status: 409 }),
+      expect(employee.action('resolveThread', { id: reply, resolved: true })).rejects.toMatchObject({ status: 409 }),
+    ])
+    expect(listed.comments.map((c) => [c.id, c.block, c.quote, c.thread])).toEqual([
       [root, first!.id, 'six metres wide', null],
       [reply, first!.id, null, root],
       [made, second!.id, 'The lights hang above it.', null],
       [lost, 'not-on-the-page', null, null],
     ])
+  })
 
-    await expect(employee.action('addComment', { page, text: 'Nested?', thread: reply })).rejects.toMatchObject({ status: 409 })
-    await expect(employee.action('addComment', { page, text: 'Bad anchor', block: 'no spaces allowed' })).rejects.toMatchObject({ status: 409 })
-    await expect(employee.action('resolveThread', { id: reply, resolved: true })).rejects.toMatchObject({ status: 409 })
-
+  it('[S123] lets the author of a thread or someone who may change the page resolve it and open it again', async () => {
+    const page = await sharedPage('Stage Plan Resolving')
+    const root = (await colleague.action<{ id: string }>('addComment', { page, text: 'Is the stage wide enough?', block: 'stage' })).id
     await colleague.action('resolveThread', { id: root, resolved: true })
     expect((await employee.action<Listed>('comments', { page })).comments[0]).toMatchObject({ resolved: true, resolvedBy: people.colleague.id })
     await employee.action('resolveThread', { id: root, resolved: false })
     expect((await employee.action<Listed>('comments', { page })).comments[0]).toMatchObject({ resolved: false, resolvedBy: null })
+  })
 
+  it('[S123] opens a resolved thread again when someone answers it', async () => {
+    const page = await sharedPage('Stage Plan Answers')
+    const root = (await colleague.action<{ id: string }>('addComment', { page, text: 'Is the stage wide enough?', block: 'stage' })).id
     await colleague.action('resolveThread', { id: root, resolved: true })
     await employee.action('addComment', { page, text: 'One more thing.', thread: root })
     await settle()
     expect((await employee.action<Listed>('comments', { page })).comments[0]).toMatchObject({ resolved: false, resolvedBy: null })
+  })
 
-    const own = (await employee.action<{ id: string }>('addComment', { page, text: 'Check the lights too.', block: second!.id })).id
-    await expect(colleague.action('resolveThread', { id: own, resolved: true })).rejects.toMatchObject({ status: 403 })
-    await expect(member.action('resolveThread', { id: own, resolved: true })).rejects.toMatchObject({ status: 404 })
-    await employee.action('resolveThread', { id: own, resolved: true })
-    await colleague.action('addComment', { page, text: 'Not yet, two are broken.', thread: own })
+  it('[S123] refuses resolving to others than the author and people who may change the page', async () => {
+    const page = await sharedPage('Stage Plan Lights')
+    const lights = (await employee.action<{ id: string }>('addComment', { page, text: 'Check the lights too.', block: 'lights' })).id
+    await Promise.all([
+      expect(colleague.action('resolveThread', { id: lights, resolved: true })).rejects.toMatchObject({ status: 403 }),
+      expect(member.action('resolveThread', { id: lights, resolved: true })).rejects.toMatchObject({ status: 404 }),
+    ])
+    await employee.action('resolveThread', { id: lights, resolved: true })
+    await colleague.action('addComment', { page, text: 'Not yet, two are broken.', thread: lights })
     await settle()
-    expect((await colleague.action<Listed>('comments', { page })).comments.find((c) => c.id === own)).toMatchObject({ resolved: false })
+    expect((await colleague.action<Listed>('comments', { page })).comments.find((c) => c.id === lights)).toMatchObject({ resolved: false })
   })
 
   it('[S124] removes a thread with its answers only for someone who may change the page once others answered it', async () => {
@@ -159,7 +200,10 @@ describe('threads on blocks', () => {
     await expect(colleague.action('removeComment', { id: root })).rejects.toMatchObject({ status: 403 })
     await employee.action('removeComment', { id: root })
     expect((await employee.action<Listed>('comments', { page })).comments).toEqual([])
+  })
 
+  it('[S124] lets the author remove a thread only they answered', async () => {
+    const page = await sharedPage('Catering Drinks')
     const alone = (await colleague.action<{ id: string }>('addComment', { page, text: 'Water?', block: 'drinks' })).id
     await colleague.action('addComment', { page, text: 'Still and sparkling.', thread: alone })
     await colleague.action('removeComment', { id: alone })
@@ -169,79 +213,106 @@ describe('threads on blocks', () => {
   it('[S130] changes comments, follows and the waiting notices only through actions', async () => {
     const page = await sharedPage('Direct Writes', true)
     const mine = (await colleague.action<{ id: string }>('addComment', { page, text: 'Mine.', block: 'b1' })).id
-    await expect(member.collection('comments').insert({ page, author: people.member.id, text: 'Sneaking in.' })).rejects.toMatchObject({ status: expect.any(Number) })
-    await expect(colleague.collection('comments').insert({ page, author: people.employee.id, text: 'Signed as someone else.' })).rejects.toMatchObject({ status: expect.any(Number) })
-    await expect(employee.collection('comments').update(mine, { author: people.employee.id })).rejects.toMatchObject({ status: expect.any(Number) })
-    await expect(colleague.collection('comments').update(mine, { resolved: true, resolvedBy: people.employee.id })).rejects.toMatchObject({ status: expect.any(Number) })
-    await expect(colleague.collection('follows').insert({ page, person: people.colleague.id, on: true })).rejects.toMatchObject({ status: expect.any(Number) })
-    await expect(colleague.collection('changes').insert({ page, editors: [people.colleague.id] })).rejects.toMatchObject({ status: expect.any(Number) })
-    await expect(colleague.collection('mentions').insert({ page, person: people.colleague.id })).rejects.toMatchObject({ status: expect.any(Number) })
+    await Promise.all([
+      expect(member.collection('comments').insert({ page, author: people.member.id, text: 'Sneaking in.' })).rejects.toMatchObject({ status: expect.any(Number) }),
+      expect(colleague.collection('comments').insert({ page, author: people.employee.id, text: 'Signed as someone else.' })).rejects.toMatchObject({ status: expect.any(Number) }),
+      expect(employee.collection('comments').update(mine, { author: people.employee.id })).rejects.toMatchObject({ status: expect.any(Number) }),
+      expect(colleague.collection('comments').update(mine, { resolved: true, resolvedBy: people.employee.id })).rejects.toMatchObject({ status: expect.any(Number) }),
+      expect(colleague.collection('follows').insert({ page, person: people.colleague.id, on: true })).rejects.toMatchObject({ status: expect.any(Number) }),
+      expect(colleague.collection('changes').insert({ page, editors: [people.colleague.id] })).rejects.toMatchObject({ status: expect.any(Number) }),
+      expect(colleague.collection('mentions').insert({ page, person: people.colleague.id })).rejects.toMatchObject({ status: expect.any(Number) }),
+    ])
     const kept = await employee.collection('comments').get(mine)
     expect([kept?.author, kept?.resolved ?? null]).toEqual([people.colleague.id, null])
   })
 })
 
 describe('mentions on a page', () => {
-  it('[S125] tells members newly mentioned in the text of a page once per page, without rewriting the page and never for a mention in code', async () => {
+  it('[S125] tells members newly mentioned in the text of a page, without rewriting the page', async () => {
     const page = await sharedPage('Speaker Briefing', true)
-    await colleague.action('editPage', { id: page, body: `Thanks ${mention('employee')} for the venue.\n\nAsk @[Gone](person:00000000-0000-4000-8000-000000000999) too.` })
-    const written = (await employee.collection('pages').get(page))!.version
+    const edited = await colleague.action<{ version: number }>('editPage', { id: page, body: `Thanks ${mention('employee')} for the venue.\n\nAsk @[Gone](person:00000000-0000-4000-8000-000000000999) too.` })
     await settle()
-    expect((await employee.collection('pages').get(page))!.version).toBe(written)
-    expect(await noticesFor('employee', page)).toContain(said.mentioned.employee(people.colleague.name!, 'Speaker Briefing'))
-    const before = (await noticesFor('employee', page)).length
+    const [now, notices] = await Promise.all([employee.collection('pages').get(page), noticesFor('employee', page)])
+    expect(now!.version).toBe(edited.version)
+    expect(notices).toContain(said.mentioned.employee(people.colleague.name!, 'Speaker Briefing'))
+  })
 
+  it('[S125] tells a member mentioned again on the same page nothing more', async () => {
+    const page = await sharedPage('Speaker Notes', true)
+    const mentioned = said.mentioned.employee(people.colleague.name!, 'Speaker Notes')
+    await colleague.action('editPage', { id: page, body: `Thanks ${mention('employee')} for the venue.` })
+    await settle()
     await colleague.action('editPage', { id: page, body: `Thanks again ${mention('employee')}.` })
     await colleague.action('editPage', { id: page, body: 'Nobody named here.' })
     await colleague.action('editPage', { id: page, body: `Back again ${mention('employee')}.` })
     await settle()
-    expect((await noticesFor('employee', page)).length).toBe(before)
+    expect((await noticesFor('employee', page)).filter((t) => t === mentioned)).toHaveLength(1)
+  })
 
+  it('[S125] tells nobody about a mention in code or of themselves', async () => {
+    const page = await sharedPage('Speaker Code', true)
     await employee.action('editPage', { id: page, body: `Note to self ${mention('employee')}, and \`${mention('colleague')}\` in code.` })
     await settle()
-    expect(await noticesFor('colleague', page)).not.toContain(said.mentioned.colleague(people.employee.name!, 'Speaker Briefing'))
+    const [theirs, mine] = await Promise.all([noticesFor('colleague', page), noticesFor('employee', page)])
+    expect(theirs).not.toContain(said.mentioned.colleague(people.employee.name!, 'Speaker Code'))
+    expect(mine).not.toContain(said.mentioned.employee(people.employee.name!, 'Speaker Code'))
+  })
+
+  it('[S125] tells nobody again when a page goes back to a version that named them', async () => {
+    const page = await sharedPage('Speaker Revert', true)
     await employee.action('editPage', { id: page, body: `Now for real, ${mention('colleague')}.` })
     await settle()
-    expect(await noticesFor('colleague', page)).toContain(said.mentioned.colleague(people.employee.name!, 'Speaker Briefing'))
-    expect((await noticesFor('employee', page)).length).toBe(before)
-
-    const told = (await noticesFor('colleague', page)).length
-    const named = Math.max(...(await employee.action<{ revisions: { number: number }[] }>('pageView', { id: page })).revisions.map((r) => r.number))
+    const [notices, view] = await Promise.all([noticesFor('colleague', page), employee.action<{ revisions: { number: number }[] }>('pageView', { id: page })])
+    expect(notices).toContain(said.mentioned.colleague(people.employee.name!, 'Speaker Revert'))
+    const named = Math.max(...view.revisions.map((r) => r.number))
     await employee.action('editPage', { id: page, body: 'Nobody named here.' })
     await employee.action('revertPage', { page, number: named })
     await settle()
-    expect((await noticesFor('colleague', page)).length).toBe(told)
+    expect((await noticesFor('colleague', page)).length).toBe(notices.length)
   })
 })
 
 describe('following pages', () => {
-  it('[S126] makes the maker, writers and commenters follow a page, keeps a choice to stop, and follows nothing for moving, restoring or the page look', async () => {
+  const follows = async (persona: 'employee' | 'colleague', page: string) => (await inbox(persona).collection('follows').list({ where: { page } })).map((f) => f.on)
+
+  it('[S126] makes the maker follow a page and the pages made inside it', async () => {
     const page = await sharedPage('Volunteer Rota', true)
     const child = (await employee.action<{ id: string }>('createPage', { parent: page, title: 'Saturday Shifts' })).id
-    const follows = async (persona: 'employee' | 'colleague', on = page) => (await inbox(persona).collection('follows').list({ where: { page: on } })).map((f) => f.on)
-    expect(await follows('employee')).toEqual([true])
-    expect(await follows('employee', child)).toEqual([true])
+    expect(await Promise.all([follows('employee', page), follows('employee', child)])).toEqual([[true], [true]])
+  })
 
+  it('[S126] follows nothing for moving, restoring or the page look', async () => {
+    const page = await sharedPage('Volunteer Rota Look', true)
+    const child = (await employee.action<{ id: string }>('createPage', { parent: page, title: 'Saturday Shifts' })).id
     await colleague.action('archivePage', { id: page })
     await colleague.action('restorePage', { id: page })
     await colleague.action('setPageLook', { id: page, icon: '🗓️' })
     await settle()
-    expect(await follows('colleague')).toEqual([])
-    expect(await follows('colleague', child)).toEqual([])
+    expect(await Promise.all([follows('colleague', page), follows('colleague', child)])).toEqual([[], []])
+  })
 
+  it('[S126] makes commenters follow a page', async () => {
+    const page = await sharedPage('Volunteer Rota Comments', true)
     await colleague.action('addComment', { page, text: 'I can take Saturday.' })
     await settle()
-    expect(await follows('colleague')).toEqual([true])
+    expect(await follows('colleague', page)).toEqual([true])
+  })
 
+  it('[S126] keeps a choice to stop following through comments and changes', async () => {
+    const page = await sharedPage('Volunteer Rota Stop', true)
     await colleague.action('follow', { page, on: false })
     await colleague.action('addComment', { page, text: 'And Sunday morning.' })
     await colleague.action('renamePage', { id: page, title: 'Volunteer Rota 2026' })
     await settle()
-    expect(await follows('colleague')).toEqual([false])
-    expect((await colleague.action<{ following: boolean }>('pageView', { id: page })).following).toBe(false)
-
-    await expect(member.action('follow', { page, on: true })).rejects.toMatchObject({ status: 404 })
-    expect(await member.collection('follows').list({ where: { page } })).toEqual([])
+    const [mine, view, theirs] = await Promise.all([
+      follows('colleague', page),
+      colleague.action<{ following: boolean }>('pageView', { id: page }),
+      member.collection('follows').list({ where: { page } }),
+      expect(member.action('follow', { page, on: true })).rejects.toMatchObject({ status: 404 }),
+    ])
+    expect(mine).toEqual([false])
+    expect(view.following).toBe(false)
+    expect(theirs).toEqual([])
   })
 
   it('[S127] tells followers quietly about a comment, but not its author or the people it already mentions', async () => {
@@ -249,36 +320,40 @@ describe('following pages', () => {
     await colleague.action('follow', { page, on: true })
     await employee.action('addComment', { page, text: 'Printer is booked.' })
     await settle()
-    expect(await noticesFor('colleague', page)).toContain(said.commented.colleague(people.employee.name!, 'Badge Printing'))
-    expect(await noticesFor('employee', page)).not.toContain(said.commented.employee(people.employee.name!, 'Badge Printing'))
+    const [theirs, mine] = await Promise.all([noticesFor('colleague', page), noticesFor('employee', page)])
+    expect(theirs).toContain(said.commented.colleague(people.employee.name!, 'Badge Printing'))
+    expect(mine).not.toContain(said.commented.employee(people.employee.name!, 'Badge Printing'))
 
-    const before = (await noticesFor('colleague', page)).length
     await employee.action('addComment', { page, text: `Can you check the paper, ${mention('colleague')}?` })
     await settle()
     const after = await noticesFor('colleague', page)
-    expect(after.length).toBe(before + 1)
+    expect(after.length).toBe(theirs.length + 1)
     expect(after).toContain(said.mentioned.colleague(people.employee.name!, 'Badge Printing'))
   })
 
-  it('[S127] tells someone who follows only replies about replies in threads they wrote in, and shows what they chose', async () => {
+  it('[S127] tells someone who follows only replies about replies in threads they wrote in', async () => {
     const page = await sharedPage('Cloakroom Tickets')
     await colleague.action('follow', { page, on: true, comments: 'replies' })
-    expect((await colleague.action<{ notify: string }>('pageView', { id: page })).notify).toBe('replies')
-    const before = (await noticesFor('colleague', page)).length
-    const root = await employee.action<{ id: string }>('addComment', { page, text: 'Tickets are printed.' })
-    await settle()
-    expect((await noticesFor('colleague', page)).length).toBe(before)
-
-    const asked = await colleague.action<{ id: string }>('addComment', { page, text: 'How many?' })
-    await employee.action('addComment', { page, thread: asked.id, text: 'Four hundred.' })
-    await employee.action('addComment', { page, thread: root.id, text: 'In two colours.' })
+    const [root, asked] = await Promise.all([
+      employee.action<{ id: string }>('addComment', { page, text: 'Tickets are printed.' }),
+      colleague.action<{ id: string }>('addComment', { page, text: 'How many?' }),
+    ])
+    await Promise.all([
+      employee.action('addComment', { page, thread: asked.id, text: 'Four hundred.' }),
+      employee.action('addComment', { page, thread: root.id, text: 'In two colours.' }),
+    ])
     await settle()
     const after = await noticesFor('colleague', page)
-    expect(after.length).toBe(before + 1)
-    expect(after).toContain(said.replied.colleague(people.employee.name!, 'Cloakroom Tickets'))
+    expect(after.filter((t) => t.startsWith(people.employee.name!))).toEqual([said.replied.colleague(people.employee.name!, 'Cloakroom Tickets')])
+  })
 
-    await employee.action('editPage', { id: page, body: 'Tickets at the door.' })
-    await settle()
+  it('[S127] shows what someone chose to follow', async () => {
+    const page = await sharedPage('Cloakroom Choices')
+    const [replies] = await Promise.all([
+      colleague.action('follow', { page, on: true, comments: 'replies' }).then(() => colleague.action<{ notify: string }>('pageView', { id: page })),
+      employee.action('editPage', { id: page, body: 'Tickets at the door.' }),
+    ])
+    expect(replies.notify).toBe('replies')
     await colleague.action('follow', { page, on: true, comments: 'all' })
     const seen = await colleague.action<{ notify: string; edited: { at: string; by: string | null } | null }>('pageView', { id: page })
     expect(seen.notify).toBe('all')
@@ -287,46 +362,57 @@ describe('following pages', () => {
     expect((await colleague.action<{ notify: string }>('pageView', { id: page })).notify).toBe('off')
   })
 
-  it('[S128] tells followers who changed a page at most once per notice, and people who changed it together about each other', async () => {
-    const page = await sharedPage('Floor Plan Changes', true)
-    await employee.action('follow', { page, on: true, level: 'updates' })
-    await colleague.action('follow', { page, on: true, level: 'updates' })
-    await tellFollowersNow(page)
-    const changed = async (persona: 'employee' | 'colleague', by: 'employee' | 'colleague') => (await noticesFor(persona, page)).filter((t) => t === said.changed[persona](people[by].name!, 'Floor Plan Changes')).length
-    const start = await changed('employee', 'colleague')
+  const changedCount = async (page: string, title: string, persona: 'employee' | 'colleague', by: 'employee' | 'colleague') => (await noticesFor(persona, page)).filter((t) => t === said.changed[persona](people[by].name!, title)).length
 
+  it('[S128] tells followers who changed a page at most once per notice', async () => {
+    const page = await sharedPage('Floor Plan Changes', true)
+    const [start] = await Promise.all([
+      changedCount(page, 'Floor Plan Changes', 'employee', 'colleague'),
+      employee.action('follow', { page, on: true, level: 'updates' }),
+      colleague.action('follow', { page, on: true, level: 'updates' }),
+    ])
     await colleague.action('editPage', { id: page, body: 'The bar moves to the north wall.' })
     await colleague.action('editPage', { id: page, body: 'The bar moves to the north wall, the cloakroom to the south.' })
-    await tellFollowersNow(page)
-    expect(await changed('employee', 'colleague')).toBe(start + 1)
-    expect(await changed('colleague', 'colleague')).toBe(0)
+    await settle()
+    await client.triggers.fire('tellFollowers', `changes:${page}`)
+    await client.triggers.fire('tellFollowers', `changes:${page}`)
+    await settle()
+    expect(await Promise.all([changedCount(page, 'Floor Plan Changes', 'employee', 'colleague'), changedCount(page, 'Floor Plan Changes', 'colleague', 'colleague')])).toEqual([start + 1, 0])
+  })
 
-    await tellFollowersNow(page)
-    expect(await changed('employee', 'colleague')).toBe(start + 1)
-
-    const fromEmployee = await changed('colleague', 'employee')
+  it('[S128] tells people who changed a page together about each other', async () => {
+    const page = await sharedPage('Floor Plan Together', true)
+    const [start, fromEmployee] = await Promise.all([
+      changedCount(page, 'Floor Plan Together', 'employee', 'colleague'),
+      changedCount(page, 'Floor Plan Together', 'colleague', 'employee'),
+      employee.action('follow', { page, on: true, level: 'updates' }),
+      colleague.action('follow', { page, on: true, level: 'updates' }),
+    ])
     await colleague.action('editPage', { id: page, body: 'The bar stays where it is.' })
     await employee.action('editPage', { id: page, body: 'The bar stays where it is, by the door.' })
     await tellFollowersNow(page)
-    expect(await changed('employee', 'colleague')).toBe(start + 2)
-    expect(await changed('colleague', 'employee')).toBe(fromEmployee + 1)
+    expect(await Promise.all([changedCount(page, 'Floor Plan Together', 'employee', 'colleague'), changedCount(page, 'Floor Plan Together', 'colleague', 'employee')])).toEqual([start + 1, fromEmployee + 1])
   })
 })
 
 describe('notify levels', () => {
-  it('[S128] tells about changes only the followers who chose All updates, while All comments still hears comments', async () => {
+  const changes = async (page: string, title: string) => (await noticesFor('colleague', page)).filter((t) => t === said.changed.colleague(people.employee.name!, title)).length
+
+  it('[S128] tells nothing about changes to a follower who chose All comments', async () => {
     const page = await sharedPage('Catering Order', true)
-    const changes = async () => (await noticesFor('colleague', page)).filter((t) => t === said.changed.colleague(people.employee.name!, 'Catering Order')).length
     await colleague.action('follow', { page, on: true, level: 'comments' })
     await employee.action('editPage', { id: page, body: 'Soup for sixty.' })
     await tellFollowersNow(page)
-    expect(await changes()).toBe(0)
+    expect(await changes(page, 'Catering Order')).toBe(0)
+  })
 
+  it('[S128] tells about changes the followers who chose All updates', async () => {
+    const page = await sharedPage('Catering Order Updates', true)
     await colleague.action('follow', { page, on: true, level: 'updates' })
-    expect((await colleague.action<{ notify: string }>('pageView', { id: page })).notify).toBe('updates')
-    await employee.action('editPage', { id: page, body: 'Soup for seventy.' })
+    const [view] = await Promise.all([colleague.action<{ notify: string }>('pageView', { id: page }), employee.action('editPage', { id: page, body: 'Soup for seventy.' })])
+    expect(view.notify).toBe('updates')
     await tellFollowersNow(page)
-    expect(await changes()).toBe(1)
+    expect(await changes(page, 'Catering Order Updates')).toBe(1)
   })
 
   it('keeps a follow made before the levels as All comments, without change notices', async () => {
@@ -341,11 +427,13 @@ describe('notify levels', () => {
 
 describe('updates', () => {
   it('[S129] lists changes and comments by others on the followed pages the person may still read, newest first', async () => {
-    const page = await sharedPage('Sponsor Wall', true)
-    await colleague.action('follow', { page, on: true })
-    await employee.action('editPage', { id: page, body: 'Gold sponsors on top.' })
-    await employee.action('addComment', { page, text: 'Logos arrive Monday.' })
-    await colleague.action('addComment', { page, text: 'I will hang them.' })
+    const page = (await employee.action<{ id: string }>('createPage', { parent: own, title: 'Sponsor Wall' })).id
+    await employee.action('sharePage', { id: page, editors: [people.colleague.id] })
+    await Promise.all([
+      employee.action('editPage', { id: page, body: 'Gold sponsors on top.' }),
+      employee.action('addComment', { page, text: 'Logos arrive Monday.' }),
+      colleague.action('addComment', { page, text: 'I will hang them.' }),
+    ])
     await settle()
 
     const seen = await colleague.action<Updates>('updates', {})
