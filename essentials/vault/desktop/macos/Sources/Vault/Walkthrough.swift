@@ -199,6 +199,8 @@ enum Walkthrough {
         await step(model, "settings", until: { !opened().isEmpty }) { openSettings() }
         await step(model, "close settings", until: { opened().isEmpty }) { opened().forEach { $0.close() } }
 
+        await bulk(model)
+
         await step(model, "Lock hot key", until: { model.screen.state == .locked }) { model.hotKeyPressed(.lock) }
         await step(model, "unlock", until: { model.screen.state == .unlocked && !model.screen.syncing && model.screen.vaults.count == 3 }) {
             model.engine.unlock(password: password)
@@ -421,6 +423,40 @@ enum Walkthrough {
         await passkeys(model)
         await categories(model)
         await unsynced(model)
+    }
+
+    private static func bulk(_ model: AppModel) async {
+        guard let personal = model.screen.vaults.first(where: { $0.name == "Personal" }) else { fail(model, "no Personal vault") }
+        await step(model, "vault Personal for multi-select", until: { model.screen.selected == personal.id && model.screen.items.count >= 2 }) {
+            model.selectSidebar(personal.id)
+        }
+        let rows = Array(model.screen.items.filter { !$0.hasPasskey && $0.editable }.prefix(2))
+        guard rows.count == 2 else { fail(model, "Personal lacks two plain items") }
+        let ids = Set(rows.map(\.id))
+        let current = { model.screen.items.filter { ids.contains($0.id) } }
+        let finished = { model.screen.bulk == nil && !model.bulkRunning }
+        await step(model, "Command-click a second item", until: { model.pickedRows.count == 2 }) { model.picked = Set(rows.map(\.ref)) }
+        await step(model, "bulk: add a tag", until: { finished() && current().allSatisfy { $0.tags.contains("walkthrough") } && model.notice?.hasPrefix("Tag") == true }) {
+            model.runBulk(model.pickedRows, .addTag(tag: "walkthrough"))
+        }
+        await step(model, "bulk: the tag lists both items", until: { model.screen.tags.first { $0.name == "walkthrough" }?.count == 2 }) {}
+        await step(model, "bulk: remove the tag", until: { finished() && current().allSatisfy { !$0.tags.contains("walkthrough") } && model.pickedRows.count == 2 }) {
+            model.runBulk(model.pickedRows, .removeTag(tag: "walkthrough"))
+        }
+        let copies = Set(rows.map { "\($0.title) copy" })
+        let copied = { model.screen.items.filter { copies.contains($0.title) } }
+        await step(model, "bulk: Copy to Personal duplicates", until: { finished() && copied().count == 2 }) {
+            model.runBulk(model.pickedRows, .copy(to: personal.id))
+        }
+        await step(model, "select the copies", until: { Set(model.pickedRows.map(\.title)) == copies }) { model.picked = Set(copied().map(\.ref)) }
+        await step(model, "drag the copies onto Recently Deleted", until: { model.pendingBulk?.rows.count == 2 }) {
+            guard let first = copied().first else { return }
+            _ = model.dropped([model.dragPayload(first)], on: .deleted)
+        }
+        await step(model, "confirm deleting the copies", until: { finished() && copied().isEmpty && model.notice?.contains("Recently Deleted") == true }) {
+            model.confirmBulk()
+        }
+        await step(model, "clear the selection", until: { model.pickedRows.isEmpty }) { model.picked = [] }
     }
 
     private static func unsynced(_ model: AppModel) async {

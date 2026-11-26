@@ -65,6 +65,7 @@
     "watch.title"
   ],
   "pl": [
+    "bulk.tagName",
     "editor.login",
     "fieldAlias",
     "fieldIban",

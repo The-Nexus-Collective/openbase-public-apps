@@ -16,6 +16,7 @@ use crate::bridge::{
     ItemKind, ItemScope, ItemSort, ItemView, LinkView, Listener, LockState, ManageView, OneTimeCode, PasskeyView, Phase, QuickItem, QuickRow,
     QuickView, ScreenView, SectionDraft, SectionView, TrashView, UnsyncedPasskey, VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
+use crate::bulk::{Bulk, BulkAct};
 use crate::crypto::{Error, Identity, LockedProfile};
 use crate::device::{Access, Device, Scope};
 use crate::field_kinds;
@@ -76,6 +77,7 @@ pub enum Command {
     Delete(String, String),
     Duplicate(String, String),
     Transfer(String, String, String, bool),
+    Bulk(BulkAct),
     Quick(Option<String>),
     QuickSelect(String, String, String),
     BreachCheck(bool),
@@ -166,6 +168,7 @@ fn screen(state: LockState) -> ScreenView {
         item: None,
         editor: None,
         unsynced: Vec::new(),
+        bulk: None,
     }
 }
 
@@ -527,6 +530,7 @@ struct Space {
     editor: Option<EditorView>,
     admin: Admin,
     importer: Importer,
+    bulk: Bulk,
     trash: Option<Trash>,
     history: Option<ItemHistory>,
     outbox: Option<Outbox>,
@@ -1090,6 +1094,16 @@ impl Space {
         again
     }
 
+    fn bulk(&mut self, act: BulkAct) -> bool {
+        let Some(session) = self.session.as_mut() else {
+            self.bulk.stop();
+            return false;
+        };
+        let again = self.bulk.run(act, &mut self.vaults, session);
+        self.reopen();
+        again
+    }
+
     fn import_view(&mut self) -> Option<ImportView> {
         let session = self.session.as_mut()?;
         self.importer.with_targets(&mut self.vaults, session)
@@ -1098,6 +1112,7 @@ impl Space {
     fn lock(&mut self) {
         self.admin.stop();
         self.importer.stop();
+        self.bulk.stop();
         self.trash = None;
         self.history = None;
         if let Some(mut session) = self.session.take() {
@@ -1206,6 +1221,7 @@ impl Space {
             item
         });
         view.editor = self.editor.clone();
+        view.bulk = self.bulk.view();
         view.unsynced = self
             .unsynced
             .iter()
@@ -1421,6 +1437,7 @@ impl Core {
             editor: None,
             admin: Admin::default(),
             importer: Importer::default(),
+            bulk: Bulk::default(),
             trash: None,
             history: None,
             outbox: self.store.as_deref().map(Outbox::beside),
@@ -1604,6 +1621,7 @@ impl Core {
             },
             Command::Duplicate(vault, item) => self.duplicate(&vault, &item),
             Command::Transfer(from, item, to, keep) => self.transfer(&from, &item, &to, keep),
+            Command::Bulk(act) => self.bulk(act),
             Command::Manage(act) => self.manage(act),
             Command::Import(act) => self.import(act),
             Command::Recover(act) => self.recover(act),
@@ -1701,6 +1719,23 @@ impl Core {
         if let Some(text) = self.space().map(|space| space.transfer(from, item, to, keep).unwrap_or_else(|e| e)) {
             self.say(text);
             self.offer_current();
+        }
+    }
+
+    fn bulk(&mut self, act: BulkAct) {
+        let step = matches!(act, BulkAct::Step);
+        if step && !self.space().is_some_and(|space| space.bulk.running()) {
+            return;
+        }
+        match self.space().map(|space| space.bulk(act)) {
+            Some(true) => {
+                let _ = self.inbox.send(Input::Cmd(Command::Bulk(BulkAct::Step)));
+            }
+            Some(false) if step => {
+                self.offer_current();
+                self.recheck(true);
+            }
+            _ => {}
         }
     }
 

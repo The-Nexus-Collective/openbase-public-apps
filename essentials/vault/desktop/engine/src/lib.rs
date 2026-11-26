@@ -5,6 +5,9 @@ mod admin;
 mod autofill;
 mod backend;
 mod bridge;
+mod bulk;
+#[cfg(test)]
+mod bulk_tests;
 mod core;
 mod crypto;
 mod device;

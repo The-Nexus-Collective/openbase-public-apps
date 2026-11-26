@@ -17,8 +17,11 @@ func stamp(_ text: String) -> String {
 }
 
 struct RecentlyDeletedSidebar: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         Label(tr("recover.recentlyDeleted"), systemImage: "trash").tag(RecentlyDeleted.tag)
+            .dropDestination(for: String.self) { payload, _ in model.dropped(payload, on: .deleted) }
     }
 }
 

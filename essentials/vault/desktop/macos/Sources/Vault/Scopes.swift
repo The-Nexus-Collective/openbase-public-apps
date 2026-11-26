@@ -115,6 +115,7 @@ struct ScopeSidebar: View {
         Section {
             Label(tr("scopes.allItems"), systemImage: "square.grid.2x2").badge(Int(model.screen.allCount)).tag(ItemScope.all.sidebarTag)
             Label(tr("scopes.favorites"), systemImage: "star").badge(Int(model.screen.favoriteCount)).tag(ItemScope.favorites.sidebarTag)
+                .dropDestination(for: String.self) { payload, _ in model.dropped(payload, on: .favorites) }
             if model.screen.passkeyCount > 0 || model.screen.scope == .passkeys {
                 Label(tr("scopes.passkeys"), systemImage: "person.badge.key").badge(Int(model.screen.passkeyCount)).tag(ItemScope.passkeys.sidebarTag)
             }
@@ -133,6 +134,7 @@ struct TagSidebar: View {
                         .lineLimit(1)
                         .badge(Int(tag.count))
                         .tag(ItemScope.tag(name: tag.name).sidebarTag)
+                        .dropDestination(for: String.self) { payload, _ in model.dropped(payload, on: .tag(tag.name)) }
                 }
             }
         }

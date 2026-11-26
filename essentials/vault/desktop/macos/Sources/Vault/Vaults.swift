@@ -22,6 +22,7 @@ struct VaultsPane: View {
                     ForEach(model.screen.vaults, id: \.id) { row in
                         VaultLabel(row: row).tag(row.id)
                             .contextMenu { VaultMenu(row: row) }
+                            .dropDestination(for: String.self) { payload, _ in model.dropped(payload, on: .vault(row.id)) }
                     }
                 }
                 TagSidebar()
@@ -35,9 +36,13 @@ struct VaultsPane: View {
         } content: {
             VaultContent(searching: !query.trimmingCharacters(in: .whitespaces).isEmpty)
                 .safeAreaInset(edge: .top, spacing: 0) { UnsyncedBanner() }
+                .safeAreaInset(edge: .bottom, spacing: 0) { BulkProgressBar() }
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
         } detail: {
-            if let item = model.screen.item {
+            let picked = model.pickedRows
+            if picked.count > 1 {
+                SelectionSummary(rows: picked)
+            } else if let item = model.screen.item {
                 ItemDetail(item: item)
             } else {
                 ContentUnavailableView(tr("vaults.noItemSelected"), systemImage: "key")
@@ -62,6 +67,7 @@ struct VaultsPane: View {
         .vaultManagement()
         .vaultImport()
         .moveConfirmation(model)
+        .bulkActions(model)
         .searchable(text: $query, placement: .toolbar, prompt: tr("vaults.searchAll"))
         .onChange(of: query) { _, text in model.engine.search(query: text) }
         .onAppear { query = model.screen.query }
@@ -88,6 +94,7 @@ struct VaultsPane: View {
 
 extension AppModel {
     func selectSidebar(_ id: String) {
+        picked = []
         if id == RecentlyDeleted.tag {
             watch = nil
             engine.showDeleted()
@@ -165,9 +172,21 @@ struct ItemList: View {
     }
 
     var body: some View {
-        let selection = Binding<ItemRow?>(
-            get: { model.screen.items.first { $0.vault == model.screen.item?.vault && $0.id == model.screen.item?.id } },
-            set: { row in if let row { model.engine.openItem(vault: row.vault, item: row.id) } }
+        let open = model.screen.item.map { ItemRef(vault: $0.vault, id: $0.id) }
+        let selection = Binding<Set<ItemRef>>(
+            get: {
+                let picked = model.pickedRows
+                if picked.count > 1 { return Set(picked.map(\.ref)) }
+                return open.map { [$0] } ?? []
+            },
+            set: { refs in
+                if refs.count > 1 {
+                    model.picked = refs
+                    return
+                }
+                model.picked = []
+                if let ref = refs.first, ref != open { model.engine.openItem(vault: ref.vault, item: ref.id) }
+            }
         )
         if model.screen.items.isEmpty {
             if searching {
@@ -178,7 +197,7 @@ struct ItemList: View {
                 ContentUnavailableView(tr("vaults.noItems"), systemImage: "key", description: Text(tr("vaults.noItemsHint")))
             }
         } else {
-            List(model.screen.items, id: \.self, selection: selection) { row in
+            List(model.screen.items, id: \.ref, selection: selection) { row in
                 HStack(spacing: 10) {
                     ItemIcon(title: row.title, website: row.website, symbol: typeSymbol(category: row.category, symbol: row.symbol))
                     VStack(alignment: .leading, spacing: 2) {
@@ -199,7 +218,15 @@ struct ItemList: View {
                     }
                 }
                 .padding(.vertical, 2)
-                .contextMenu { ItemMenu(row: row) { deleting = row } }
+                .draggable(model.dragPayload(row))
+            }
+            .contextMenu(forSelectionType: ItemRef.self) { refs in
+                let rows = model.screen.items.filter { refs.contains($0.ref) }
+                if rows.count == 1, let row = rows.first {
+                    ItemMenu(row: row) { deleting = row }
+                } else if rows.count > 1 {
+                    BulkMenu(rows: rows) { model.tagging = rows.filter(\.editable) }
+                }
             }
             .deleteConfirmation(isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                 if let row = deleting { model.engine.deleteItem(vault: row.vault, item: row.id) }

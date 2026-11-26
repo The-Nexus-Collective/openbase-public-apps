@@ -29,6 +29,11 @@ final class AppModel {
     var trash: TrashView?
     var history: HistoryView?
     var moving: PendingMove?
+    var picked: Set<ItemRef> = []
+    var pendingBulk: PendingBulk?
+    var tagging: [ItemRow]?
+    @ObservationIgnored var dragged: (token: String, rows: [ItemRow])?
+    @ObservationIgnored var reportedBulk: UInt32?
     var deletingPasskey: ItemView?
     var unsyncedShown = false
     var shortcutsShown = false
@@ -272,6 +277,7 @@ final class AppModel {
         let screen = engine.screen()
         if self.screen != screen { self.screen = screen }
         if screen.state != .unlocked { largeTypePanel.close() }
+        finishBulk()
         showWantedLargeType()
         let quick = engine.quick()
         if self.quick != quick { self.quick = quick }

@@ -7,6 +7,7 @@ use std::time::Duration;
 use zeroize::Zeroizing;
 
 use crate::admin::{self, Act};
+use crate::bulk::BulkAct;
 use crate::core::{self, Command, Input, Recover, Shared};
 use crate::generator::{self, Recipe};
 use crate::importer::ImportAct;
@@ -87,6 +88,40 @@ pub struct ItemRow {
     pub website: String,
     pub category: String,
     pub symbol: String,
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
+pub struct ItemRef {
+    pub vault: String,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum BulkAction {
+    Move { to: String },
+    Copy { to: String },
+    Delete,
+    Favorite { favorite: bool },
+    AddTag { tag: String },
+    RemoveTag { tag: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BulkFailure {
+    pub title: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BulkView {
+    pub id: u32,
+    pub action: BulkAction,
+    pub total: u32,
+    pub done: u32,
+    pub changed: u32,
+    pub failures: Vec<BulkFailure>,
+    pub running: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -310,6 +345,7 @@ pub struct ScreenView {
     pub item: Option<ItemView>,
     pub editor: Option<EditorView>,
     pub unsynced: Vec<UnsyncedPasskey>,
+    pub bulk: Option<BulkView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -703,6 +739,14 @@ impl Engine {
 
     pub fn copy_item(&self, vault: String, item: String, to: String) {
         self.send(Command::Transfer(vault, item, to, true));
+    }
+
+    pub fn bulk(&self, items: Vec<ItemRef>, action: BulkAction) {
+        self.send(Command::Bulk(BulkAct::Start(items, action)));
+    }
+
+    pub fn close_bulk(&self) {
+        self.send(Command::Bulk(BulkAct::Close));
     }
 
     pub fn quick_search(&self, query: Option<String>) {

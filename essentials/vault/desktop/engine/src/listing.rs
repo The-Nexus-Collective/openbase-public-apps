@@ -105,6 +105,7 @@ pub(crate) fn list(entries: Vec<(Listed, Option<&Contents>)>, names: &BTreeMap<S
             website: contents.map(website).unwrap_or_default(),
             symbol: item_types::symbol(&listed.category),
             category: listed.category,
+            tags: contents.map(|c| c.tags.iter().map(|tag| tag.trim().to_string()).filter(|tag| !tag.is_empty()).collect()).unwrap_or_default(),
         })
         .collect()
 }

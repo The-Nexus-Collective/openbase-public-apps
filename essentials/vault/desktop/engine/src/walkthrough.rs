@@ -12,6 +12,7 @@ use super::{Core, Input, Shared, Space, blank, crypto_message, message, now};
 use crate::admin::Admin;
 use crate::backend::{SLUG, VaultBackend};
 use crate::bridge::{Config, LockState, Phase};
+use crate::bulk::Bulk;
 use crate::crypto::{Identity, random};
 use crate::device::{Device, Scope};
 use crate::fake::Fake;
@@ -115,6 +116,7 @@ fn space(core: &Core) -> Result<(Space, Session), String> {
         editor: None,
         admin: Admin::default(),
         importer: Importer::default(),
+        bulk: Bulk::default(),
         trash: None,
         history: None,
         outbox: core.store.as_deref().map(Outbox::beside),
@@ -280,7 +282,8 @@ mod tests {
     use std::time::Duration;
 
     use super::start;
-    use crate::bridge::{ItemScope, ItemSort, LockState, SortBy};
+    use crate::bridge::{BulkAction, ItemRef, ItemScope, ItemSort, LockState, SortBy};
+    use crate::bulk::BulkAct;
     use crate::core::{Command, Input, Recover, Shared};
 
     #[test]
@@ -518,5 +521,38 @@ mod tests {
         assert_eq!((item.title.as_str(), item.vault.as_str(), moved.selected.as_deref()), ("GitHub copy", work.as_str(), Some(work.as_str())));
         assert_eq!(shared.views().notice, Some(crate::text::msg_with("movedTo", &[("vault", "Work")])));
         assert!(!titles(&send(Command::SelectVault(personal))).contains(&"GitHub copy".to_string()));
+    }
+
+    #[test]
+    fn a_bulk_change_runs_through_the_engine_one_item_per_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        core.publish();
+        let vaults = shared.views().screen.vaults.clone();
+        let personal = vaults.iter().find(|v| v.name == "Personal").unwrap().id.clone();
+        core.handle(Input::Cmd(Command::SelectVault(personal)));
+        core.publish();
+        let picked: Vec<ItemRef> = shared.views().screen.items.iter().take(2).map(|r| ItemRef { vault: r.vault.clone(), id: r.id.clone() }).collect();
+        assert_eq!(picked.len(), 2);
+
+        core.handle(Input::Cmd(Command::Bulk(BulkAct::Start(picked.clone(), BulkAction::AddTag { tag: "walked".into() }))));
+        core.publish();
+        let started = shared.views().screen.bulk.clone().unwrap();
+        assert_eq!((started.total, started.done, started.running), (2, 0, true));
+        while shared.views().screen.bulk.as_ref().is_some_and(|b| b.running) {
+            core.handle(rx.recv_timeout(Duration::from_secs(10)).unwrap());
+            core.publish();
+        }
+        let screen = shared.views().screen.clone();
+        let done = screen.bulk.clone().unwrap();
+        assert_eq!((done.done, done.changed, done.failures.len()), (2, 2, 0));
+        let tagged = screen.items.iter().filter(|r| picked.iter().any(|p| p.id == r.id) && r.tags.contains(&"walked".to_string())).count();
+        assert_eq!(tagged, 2);
+
+        core.handle(Input::Cmd(Command::Bulk(BulkAct::Close)));
+        core.publish();
+        assert_eq!(shared.views().screen.bulk, None);
     }
 }
