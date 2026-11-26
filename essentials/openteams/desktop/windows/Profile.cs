@@ -2,8 +2,10 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using uniffi.openteams_engine;
+using Windows.Foundation;
 
 namespace OpenTeams;
 
@@ -32,7 +34,22 @@ internal static class Profile
         };
     }
 
-    private static void Show(FrameworkElement anchor, string person)
+    /// A mention of someone in a message's text: a link that opens their profile where it is
+    /// written. A mention left in the link's own colour is shaded by the system while the pointer
+    /// is on it, as Slack does.
+    public static Hyperlink Mention(RichTextBlock text, string person, Run name)
+    {
+        var link = new Hyperlink { UnderlineStyle = UnderlineStyle.None };
+        link.Inlines.Add(name);
+        link.Click += (_, _) =>
+        {
+            var at = link.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+            Show(text, person, new FlyoutShowOptions { Position = new Point(at.Left, at.Bottom) });
+        };
+        return link;
+    }
+
+    private static void Show(FrameworkElement anchor, string person, FlyoutShowOptions? at = null)
     {
         var model = Model.Current;
         if (model.Engine.Profile(person) is not { } shown) return;
@@ -73,7 +90,8 @@ internal static class Profile
         model.PeopleChanged += Again;
         flyout.Closed += (_, _) => model.PeopleChanged -= Again;
         model.Engine.ShowProfile(person);
-        flyout.ShowAt(anchor);
+        if (at != null) flyout.ShowAt(anchor, at);
+        else flyout.ShowAt(anchor);
     }
 
     /// Their picture, name, how they are reachable and the status they wrote; the whole profile

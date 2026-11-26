@@ -1320,7 +1320,7 @@ private struct Paragraph: View {
                 .overlay(alignment: .topLeading) {
                     ForEach(places) { place in
                         ProfileLink(person: place.person, tour: "mention:\(place.person)") {
-                            Color.clear.frame(width: place.rect.width, height: place.rect.height)
+                            MentionHover(size: place.rect.size)
                         }
                         .accessibilityLabel(place.name)
                         .offset(x: place.rect.minX, y: place.rect.minY)
@@ -1339,6 +1339,22 @@ private struct Paragraph: View {
             guard let person = piece.person else { return all + text }
             return all + text.customAttribute(MentionTag(person: person, name: String(piece.text.characters)))
         }
+    }
+}
+
+/// What lies over a mention: nothing until the pointer is on it, then a shade that deepens
+/// the mention's own highlight, whatever its colour, as Slack does.
+@available(macOS 15, *)
+private struct MentionHover: View {
+    let size: CGSize
+    @State private var hovered = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(Color.primary.opacity(hovered ? 0.1 : 0))
+            .frame(width: size.width, height: size.height)
+            .onHover { hovered = $0 }
+            .pointerStyle(.link)
     }
 }
 

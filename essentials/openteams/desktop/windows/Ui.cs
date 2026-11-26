@@ -284,11 +284,18 @@ internal static class Ui
                     p.Inlines.Add(new Run { Text = "  \u2022  ", Foreground = Secondary });
                     break;
                 case SpanKind.Mention:
-                    p.Inlines.Add(new Run { Text = span.Text, FontWeight = FontWeights.SemiBold, Foreground = AccentText });
+                    var named = new Run { Text = span.Text, FontWeight = FontWeights.SemiBold };
+                    if (span.Target.Length > 0) p.Inlines.Add(Profile.Mention(block, span.Target, named));
+                    else
+                    {
+                        named.Foreground = AccentText;
+                        p.Inlines.Add(named);
+                    }
                     break;
                 case SpanKind.MentionMe:
                 case SpanKind.Everyone:
-                    p.Inlines.Add(new Run { Text = span.Text, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromArgb(255, 0xD9, 0x77, 0x06)) });
+                    var loud = new Run { Text = span.Text, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromArgb(255, 0xD9, 0x77, 0x06)) };
+                    p.Inlines.Add(span.Kind == SpanKind.MentionMe && span.Target.Length > 0 ? Profile.Mention(block, span.Target, loud) : loud);
                     break;
                 case SpanKind.Link:
                     var link = new Hyperlink();
