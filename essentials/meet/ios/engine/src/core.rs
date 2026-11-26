@@ -1,0 +1,1112 @@
+//! The engine's thread: the account, every workspace's meetings in one list, the open meeting,
+//! getting in by a code, and the call the person is in. Commands come from the app, answers
+//! from the threads that call the server and from the call's room; after each the views that
+//! changed are computed again and the app is told which.
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use openbase_desktop::meet::MeetTarget;
+use openbase_desktop::signin::{self, Handed};
+use openbase_desktop::{ApiError, Desktop, Workspace};
+use serde_json::{Value, json};
+
+use crate::backend::{Backend, SLUG, Server};
+use crate::demo::Demo;
+use crate::meet::{Act, JoinChoice, LiveRoom, MeetInput, Meeting, MeetingView, Start};
+use crate::meet_room::Connector;
+use crate::model::{Created, Entered, Home, RoomDetail};
+use crate::store::Store;
+use crate::view::{
+    AccountView, DialInView, EnterState, EnterView, HomeView, InCallView, MeetingRowView, Phase, RequestView, Role, RoomChange, RoomView, SpaceState,
+    UpcomingView, WorkspaceView,
+};
+use crate::{Config, Listener, Topic, lang, time};
+
+const ACCOUNT: u32 = 1;
+const HOME: u32 = 2;
+const ROOM: u32 = 4;
+const MEETING: u32 = 8;
+const NOTICE: u32 = 16;
+const ENTERING: u32 = 32;
+
+const HOME_EVERY: f64 = 60.0;
+const ROOM_EVERY: f64 = 10.0;
+/// Asking again while the app lets the person in or the hosts decide.
+const ENTER_SOON: f64 = 2.0;
+const ENTER_LATER: f64 = 5.0;
+
+pub type Inbox = Sender<Input>;
+
+pub enum Command {
+    Listen(Box<dyn Listener>),
+    SigningIn,
+    FinishSignIn(Result<Handed, String>, String),
+    CancelSignIn,
+    SignOut,
+    Wake,
+    RegisterPush(Value),
+    Refresh,
+    Open(String),
+    Close,
+    Create { workspace: String, title: String, join: bool },
+    Enter { workspace: String, code: String, ask: bool },
+    CancelEnter,
+    Answer { key: String, request: String, admit: bool },
+    GuestLink(String),
+    Update(String, RoomChange),
+    Remove(String),
+    End(String),
+    Meet(Meet),
+    OpenPush(String, String),
+}
+
+pub enum Meet {
+    /// Opens the call of a meeting (its row key) before the person goes in.
+    Start(String),
+    Begin(JoinChoice),
+    Act(Act),
+    AskAgain,
+    Leave,
+}
+
+/// What follows a change once the server took it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum After {
+    Reload,
+    Close,
+}
+
+pub enum Done {
+    SignedIn(Result<(), String>),
+    Workspaces(Result<Vec<Workspace>, ApiError>),
+    Home { tenant: String, result: Result<(Home, Option<String>), ApiError> },
+    Room { key: String, result: Box<Result<RoomDetail, ApiError>> },
+    Changed { tenant: String, key: String, result: Result<Value, ApiError>, ok: &'static str, failed: &'static str, after: After },
+    Created { tenant: String, join: bool, result: Result<Created, ApiError> },
+    Entered { workspace: String, code: String, result: Result<Entered, ApiError> },
+}
+
+pub enum Input {
+    Cmd(Command),
+    Done(Done),
+    Meet(MeetInput),
+    Quit,
+}
+
+#[derive(Default)]
+pub struct Views {
+    pub account: Option<AccountView>,
+    pub home: Option<HomeView>,
+    pub room: Option<RoomView>,
+    pub meeting: Option<MeetingView>,
+    pub notice: Option<String>,
+    pub entering: Option<EnterView>,
+}
+
+pub struct Shared {
+    views: Mutex<Views>,
+    pub sign_in: Mutex<Option<(String, String)>>,
+    /// The call's room, for the app's video frames and camera.
+    pub room: LiveRoom,
+    /// How calls join their rooms here; none where they open in the browser.
+    pub connector: Option<Arc<dyn Connector>>,
+}
+
+impl Shared {
+    pub fn new(connector: Option<Arc<dyn Connector>>) -> Shared {
+        Shared { views: Mutex::new(Views::default()), sign_in: Mutex::new(None), room: Arc::default(), connector }
+    }
+
+    pub fn views(&self) -> MutexGuard<'_, Views> {
+        self.views.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+enum Acct {
+    Server(Arc<Desktop>),
+    Demo,
+}
+
+struct Space {
+    id: String,
+    name: String,
+    backend: Arc<dyn Backend>,
+    state: SpaceState,
+    home: Home,
+    me: Option<String>,
+    loading: bool,
+    error: Option<String>,
+}
+
+struct Opening {
+    key: String,
+    workspace: String,
+    id: String,
+    detail: Option<RoomDetail>,
+    loading: bool,
+    error: Option<String>,
+    due: f64,
+}
+
+struct Entering {
+    workspace: String,
+    code: String,
+    state: EnterState,
+    asked: bool,
+    busy: bool,
+    due: Option<f64>,
+}
+
+pub struct Core {
+    shared: Arc<Shared>,
+    inbox: Inbox,
+    listener: Option<Box<dyn Listener>>,
+    account: Acct,
+    phase: Phase,
+    problem: Option<String>,
+    spaces: Vec<Space>,
+    store: Store,
+    open: Option<Opening>,
+    entering: Option<Entering>,
+    meeting: Option<Meeting>,
+    meetings: u64,
+    notice: Option<String>,
+    push: Option<Value>,
+    dirty: u32,
+    home_due: f64,
+}
+
+pub fn spawn(config: Config, inbox: Inbox, rx: Receiver<Input>, shared: Arc<Shared>) {
+    let _ = std::thread::Builder::new().name("openmeet-engine".into()).spawn(move || {
+        let mut core = Core::start(&config, inbox, shared);
+        core.run(&rx);
+    });
+}
+
+/// The row key of a meeting: its workspace and its id there.
+pub fn row_key(workspace: &str, id: &str) -> String {
+    format!("{workspace}#{id}")
+}
+
+fn split_key(key: &str) -> Option<(&str, &str)> {
+    key.split_once('#')
+}
+
+fn seconds(at: &Option<String>) -> Option<i64> {
+    at.as_deref().map(time::seconds).filter(|s| *s > 0)
+}
+
+impl Core {
+    fn start(config: &Config, inbox: Inbox, shared: Arc<Shared>) -> Core {
+        let store = if config.demo {
+            Store::memory()
+        } else {
+            Store::open(&std::path::Path::new(&config.data_dir).join("openmeet.sqlite")).unwrap_or_else(|e| {
+                log::warn!("no local store ({e}), keeping nothing");
+                Store::memory()
+            })
+        };
+        let account =
+            if config.demo { Acct::Demo } else { Acct::Server(Desktop::for_origin(&config.origin.clone().unwrap_or_else(openbase_desktop::origin))) };
+        let mut core = Core {
+            shared,
+            inbox,
+            listener: None,
+            account,
+            phase: Phase::Starting,
+            problem: None,
+            spaces: Vec::new(),
+            store,
+            open: None,
+            entering: None,
+            meeting: None,
+            meetings: 0,
+            notice: None,
+            push: None,
+            dirty: ACCOUNT | HOME | ROOM | MEETING | ENTERING,
+            home_due: time::now() + HOME_EVERY,
+        };
+        let signed_in = match &core.account {
+            Acct::Demo => true,
+            Acct::Server(desktop) => desktop.signed_in(),
+        };
+        if signed_in {
+            core.signed_in();
+        } else {
+            core.phase = Phase::SignedOut;
+        }
+        core.publish();
+        core
+    }
+
+    fn run(&mut self, rx: &Receiver<Input>) {
+        loop {
+            let wait = if self.meeting.is_some() { Duration::from_millis(200) } else { Duration::from_secs(1) };
+            match rx.recv_timeout(wait) {
+                Ok(Input::Quit) | Err(RecvTimeoutError::Disconnected) => {
+                    if let Some(m) = &mut self.meeting {
+                        m.leave();
+                    }
+                    return;
+                }
+                Ok(Input::Cmd(command)) => self.command(command),
+                Ok(Input::Done(done)) => self.done(done),
+                Ok(Input::Meet(input)) => {
+                    if let Some(m) = &mut self.meeting {
+                        m.receive(input, time::now());
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+            }
+            self.tick();
+            self.publish();
+        }
+    }
+
+    fn job(&self, name: &str, work: impl FnOnce() -> Done + Send + 'static) {
+        let inbox = self.inbox.clone();
+        let _ = std::thread::Builder::new().name(format!("openmeet-{name}")).spawn(move || {
+            let _ = inbox.send(Input::Done(work()));
+        });
+    }
+
+    fn space(&self, id: &str) -> Option<&Space> {
+        self.spaces.iter().find(|s| s.id == id)
+    }
+
+    fn say(&mut self, text: impl Into<String>) {
+        self.notice = Some(text.into());
+        self.dirty |= NOTICE;
+    }
+
+    // MARK: Account
+
+    fn workspaces(&self) -> Vec<Workspace> {
+        match &self.account {
+            Acct::Demo => vec![
+                Workspace { tenant_id: "acme".into(), slug: "acme".into(), name: "Acme".into() },
+                Workspace { tenant_id: "nordlicht".into(), slug: "nordlicht".into(), name: "Nordlicht".into() },
+            ],
+            Acct::Server(desktop) => desktop.workspaces(),
+        }
+    }
+
+    fn signed_in(&mut self) {
+        self.phase = Phase::Ready;
+        self.problem = None;
+        self.dirty |= ACCOUNT | HOME;
+        let workspaces = self.workspaces();
+        self.adopt(workspaces);
+        if let Acct::Server(desktop) = &self.account {
+            let desktop = Arc::clone(desktop);
+            self.job("workspaces", move || Done::Workspaces(desktop.refresh_workspaces()));
+        }
+    }
+
+    fn signed_out(&mut self) {
+        if let Some(m) = &mut self.meeting {
+            m.leave();
+        }
+        self.meeting = None;
+        self.phase = Phase::SignedOut;
+        self.spaces.clear();
+        self.open = None;
+        self.entering = None;
+        self.store.forget_all();
+        self.dirty |= ACCOUNT | HOME | ROOM | MEETING | ENTERING;
+    }
+
+    /// The workspaces of the account now: new ones load, gone ones go, the order follows.
+    fn adopt(&mut self, workspaces: Vec<Workspace>) {
+        let mut old: BTreeMap<String, Space> = self.spaces.drain(..).map(|s| (s.id.clone(), s)).collect();
+        let mut fresh = Vec::new();
+        for w in workspaces {
+            match old.remove(&w.tenant_id) {
+                Some(mut s) => {
+                    s.name = w.name;
+                    self.spaces.push(s);
+                }
+                None => {
+                    let backend: Arc<dyn Backend> = match &self.account {
+                        Acct::Demo => Arc::new(Demo::new(&w.tenant_id)),
+                        Acct::Server(desktop) => Arc::new(Server::new(Arc::clone(desktop), &w.tenant_id)),
+                    };
+                    let home: Home = self.store.get(&w.tenant_id, "home").and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+                    fresh.push(w.tenant_id.clone());
+                    self.spaces.push(Space {
+                        id: w.tenant_id,
+                        name: w.name,
+                        backend,
+                        state: SpaceState::Loading,
+                        home,
+                        me: None,
+                        loading: false,
+                        error: None,
+                    });
+                }
+            }
+        }
+        for id in &fresh {
+            self.load(id);
+            if let Some(device) = self.push.clone() {
+                self.register(id, device);
+            }
+        }
+        self.dirty |= ACCOUNT | HOME;
+    }
+
+    fn load(&mut self, tenant: &str) {
+        let Some(space) = self.spaces.iter_mut().find(|s| s.id == tenant) else { return };
+        if space.state == SpaceState::Unavailable || space.loading {
+            return;
+        }
+        space.loading = true;
+        let (backend, tenant, known) = (Arc::clone(&space.backend), tenant.to_string(), space.me.clone());
+        self.dirty |= HOME;
+        self.job("home", move || {
+            let result = backend
+                .read("home", &json!({}))
+                .and_then(|v| serde_json::from_value::<Home>(v).map_err(|e| ApiError::Invalid(e.to_string())))
+                .map(|home| (home, known.or_else(|| backend.me().ok())));
+            Done::Home { tenant, result }
+        });
+    }
+
+    fn register(&self, tenant: &str, device: Value) {
+        let Some(space) = self.space(tenant) else { return };
+        let backend = Arc::clone(&space.backend);
+        let _ = std::thread::Builder::new().name("openmeet-push".into()).spawn(move || {
+            if let Err(e) = backend.register_device(&device) {
+                log::info!("push not registered: {e}");
+            }
+        });
+    }
+
+    // MARK: Commands
+
+    fn command(&mut self, command: Command) {
+        match command {
+            Command::Listen(listener) => {
+                self.listener = Some(listener);
+                self.dirty |= ACCOUNT | HOME | ROOM | MEETING | ENTERING;
+            }
+            Command::SigningIn => {
+                if self.phase == Phase::SignedOut {
+                    self.phase = Phase::SigningIn;
+                    self.dirty |= ACCOUNT;
+                }
+            }
+            Command::FinishSignIn(handed, verifier) => self.finish_sign_in(handed, verifier),
+            Command::CancelSignIn => {
+                if self.phase == Phase::SigningIn {
+                    self.phase = Phase::SignedOut;
+                    self.dirty |= ACCOUNT;
+                }
+            }
+            Command::SignOut => {
+                if let Acct::Server(desktop) = &self.account {
+                    desktop.sign_out();
+                }
+                self.signed_out();
+            }
+            Command::Wake => self.wake(),
+            Command::RegisterPush(device) => {
+                self.push = Some(device.clone());
+                for id in self.ids() {
+                    self.register(&id, device.clone());
+                }
+            }
+            Command::Refresh => self.refresh(),
+            Command::Open(key) => self.open(&key),
+            Command::Close => {
+                self.open = None;
+                self.dirty |= ROOM;
+            }
+            Command::Create { workspace, title, join } => self.create(workspace, title, join),
+            Command::Enter { workspace, code, ask } => self.enter(workspace, code, ask),
+            Command::CancelEnter => {
+                self.entering = None;
+                self.dirty |= ENTERING;
+            }
+            Command::Answer { key, request, admit } => self.answer(&key, request, admit),
+            Command::GuestLink(key) => {
+                let t = lang::t();
+                self.change(&key, "guestLink", json!({}), t.new_link, t.not_new_link, After::Reload);
+            }
+            Command::Update(key, change) => self.update(&key, change),
+            Command::Remove(key) => {
+                let t = lang::t();
+                self.change(&key, "remove", json!({}), t.removed, t.not_removed, After::Close);
+            }
+            Command::End(key) => {
+                let t = lang::t();
+                self.change(&key, "end", json!({}), t.ended, t.not_ended, After::Reload);
+            }
+            Command::Meet(meet) => self.meet(meet),
+            Command::OpenPush(workspace, path) => self.open_push(&workspace, &path),
+        }
+    }
+
+    fn ids(&self) -> Vec<String> {
+        self.spaces.iter().map(|s| s.id.clone()).collect()
+    }
+
+    fn finish_sign_in(&mut self, handed: Result<Handed, String>, verifier: String) {
+        let Acct::Server(desktop) = &self.account else { return };
+        let (desktop, inbox) = (Arc::clone(desktop), self.inbox.clone());
+        self.phase = Phase::SigningIn;
+        self.dirty |= ACCOUNT;
+        let _ = std::thread::Builder::new().name("openmeet-sign-in".into()).spawn(move || {
+            let token = handed.and_then(|h| match h {
+                Handed::Code(code) => signin::exchange(desktop.api().origin(), &code, &verifier).map_err(|e| e.to_string()),
+                Handed::Token(token) => Ok(token),
+            });
+            let done = token.and_then(|t| desktop.accept_token(&t).map_err(|e| lang::error(&e)));
+            let _ = inbox.send(Input::Done(Done::SignedIn(done)));
+        });
+    }
+
+    /// The app came back: the account may have changed in another OpenBase.one app, and
+    /// meetings may have started while it was away.
+    fn wake(&mut self) {
+        if let Acct::Server(desktop) = &self.account {
+            let desktop = Arc::clone(desktop);
+            desktop.reload();
+            match (self.phase, desktop.signed_in()) {
+                (Phase::SignedOut | Phase::Starting, true) => {
+                    self.signed_in();
+                    return;
+                }
+                (Phase::Ready, false) => {
+                    self.signed_out();
+                    return;
+                }
+                _ => {}
+            }
+        }
+        if let Some(m) = &mut self.meeting {
+            m.wake(time::now());
+        }
+        if self.phase == Phase::Ready {
+            self.refresh();
+        }
+    }
+
+    fn tick(&mut self) {
+        let now = time::now();
+        if self.phase == Phase::Ready && now >= self.home_due {
+            self.refresh();
+        }
+        if let Some(open) = &self.open
+            && now >= open.due
+        {
+            let key = open.key.clone();
+            self.room(&key);
+        }
+        if let Some(e) = &self.entering
+            && !e.busy
+            && e.due.is_some_and(|due| now >= due)
+        {
+            let (workspace, code) = (e.workspace.clone(), e.code.clone());
+            self.ask(workspace, code, false);
+        }
+        self.meeting_tick(now);
+    }
+
+    fn refresh(&mut self) {
+        self.home_due = time::now() + HOME_EVERY;
+        if let Acct::Server(desktop) = &self.account {
+            let desktop = Arc::clone(desktop);
+            self.job("workspaces", move || Done::Workspaces(desktop.refresh_workspaces()));
+        }
+        for id in self.ids() {
+            self.load(&id);
+        }
+        if let Some(open) = &self.open {
+            let key = open.key.clone();
+            self.room(&key);
+        }
+    }
+
+    // MARK: The open meeting
+
+    fn open(&mut self, key: &str) {
+        let Some((workspace, id)) = split_key(key) else { return };
+        if self.space(workspace).is_none() {
+            return;
+        }
+        if self.open.as_ref().is_none_or(|o| o.key != key) {
+            self.open =
+                Some(Opening { key: key.into(), workspace: workspace.into(), id: id.into(), detail: None, loading: true, error: None, due: 0.0 });
+        }
+        self.dirty |= ROOM;
+        self.room(key);
+    }
+
+    fn room(&mut self, key: &str) {
+        let Some(open) = self.open.as_mut().filter(|o| o.key == key) else { return };
+        open.loading = true;
+        open.due = time::now() + ROOM_EVERY;
+        let (workspace, id) = (open.workspace.clone(), open.id.clone());
+        let Some(backend) = self.space(&workspace).map(|s| Arc::clone(&s.backend)) else { return };
+        let key = key.to_string();
+        self.job("room", move || {
+            let result = backend
+                .read("room", &json!({ "id": id }))
+                .and_then(|v| serde_json::from_value::<RoomDetail>(v).map_err(|e| ApiError::Invalid(e.to_string())));
+            Done::Room { key, result: Box::new(result) }
+        });
+    }
+
+    fn open_push(&mut self, workspace: &str, path: &str) {
+        let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+        if let ["r" | "recordings", id] = parts.as_slice() {
+            let key = row_key(workspace, &percent_decode(id));
+            self.open(&key);
+        }
+    }
+
+    // MARK: Changes
+
+    fn change(&mut self, key: &str, name: &'static str, mut input: Value, ok: &'static str, failed: &'static str, after: After) {
+        let Some((tenant, id)) = split_key(key) else { return };
+        let Some(backend) = self.space(tenant).map(|s| Arc::clone(&s.backend)) else { return };
+        input["id"] = json!(id);
+        let (tenant, key) = (tenant.to_string(), key.to_string());
+        let once = format!("ios-{}-{}", name, openbase_desktop::signin::random_hex(8));
+        self.job(name, move || {
+            let result = backend.action(name, &input, Some(&once));
+            Done::Changed { tenant, key, result, ok, failed, after }
+        });
+    }
+
+    fn update(&mut self, key: &str, change: RoomChange) {
+        let t = lang::t();
+        let mut input = json!({});
+        if let Some(title) = change.title.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) {
+            input["title"] = json!(title);
+        }
+        if let Some(open) = change.open_to_workspace {
+            input["access"] = json!(if open { "workspace" } else { "invited" });
+        }
+        for (field, value) in [("lobby", change.lobby), ("guests", change.guests), ("recordable", change.recordable)] {
+            if let Some(v) = value {
+                input[field] = json!(v);
+            }
+        }
+        if let Some(detail) = self.open.as_mut().filter(|o| o.key == key).and_then(|o| o.detail.as_mut()) {
+            if let Some(title) = input["title"].as_str() {
+                detail.title = title.into();
+            }
+            if let Some(access) = input["access"].as_str() {
+                detail.access = access.into();
+            }
+            detail.lobby = input["lobby"].as_bool().unwrap_or(detail.lobby);
+            detail.guests = input["guests"].as_bool().unwrap_or(detail.guests);
+            detail.recordable = input["recordable"].as_bool().unwrap_or(detail.recordable);
+            self.dirty |= ROOM;
+        }
+        self.change(key, "update", input, t.changed, t.not_changed, After::Reload);
+    }
+
+    fn answer(&mut self, key: &str, request: String, admit: bool) {
+        let t = lang::t();
+        if let Some(detail) = self.open.as_mut().filter(|o| o.key == key).and_then(|o| o.detail.as_mut()) {
+            if admit {
+                detail.requests.retain(|r| r.id != request);
+            } else if let Some(r) = detail.requests.iter_mut().find(|r| r.id == request) {
+                r.status = "declined".into();
+            }
+            self.dirty |= ROOM;
+        }
+        self.change(key, "answer", json!({ "request": request, "admit": admit }), t.answered, t.not_answered, After::Reload);
+    }
+
+    fn create(&mut self, workspace: String, title: String, join: bool) {
+        let Some(backend) = self.space(&workspace).map(|s| Arc::clone(&s.backend)) else { return };
+        let once = format!("ios-create-{}", openbase_desktop::signin::random_hex(8));
+        self.job("create", move || {
+            let result = backend
+                .action("create", &json!({ "title": title.trim() }), Some(&once))
+                .and_then(|v| serde_json::from_value::<Created>(v).map_err(|e| ApiError::Invalid(e.to_string())));
+            Done::Created { tenant: workspace, join, result }
+        });
+    }
+
+    /// Gets into a meeting by its code or link: the app lets the person in at once, or asks the
+    /// hosts; the engine asks again until it knows.
+    fn enter(&mut self, workspace: String, code: String, ask: bool) {
+        let Some(code) = code_from(&code) else {
+            self.say(lang::t().bad_code);
+            return;
+        };
+        self.entering =
+            Some(Entering { workspace: workspace.clone(), code: code.clone(), state: EnterState::Asking, asked: ask, busy: false, due: None });
+        self.dirty |= ENTERING;
+        self.ask(workspace, code, ask);
+    }
+
+    fn ask(&mut self, workspace: String, code: String, ask: bool) {
+        let Some(backend) = self.space(&workspace).map(|s| Arc::clone(&s.backend)) else { return };
+        if let Some(e) = &mut self.entering {
+            e.busy = true;
+            e.due = None;
+        }
+        self.job("enter", move || {
+            let result = backend
+                .action("enter", &json!({ "code": code, "ask": ask }), None)
+                .and_then(|v| serde_json::from_value::<Entered>(v).map_err(|e| ApiError::Invalid(e.to_string())));
+            Done::Entered { workspace, code, result }
+        });
+    }
+
+    fn entered(&mut self, workspace: String, code: String, result: Result<Entered, ApiError>) {
+        let Some(e) = self.entering.as_mut().filter(|e| e.workspace == workspace && e.code == code) else { return };
+        e.busy = false;
+        self.dirty |= ENTERING;
+        let now = time::now();
+        match result {
+            Ok(Entered { state, id: Some(id) }) if state == "ready" => {
+                self.entering = None;
+                self.load(&workspace);
+                let key = row_key(&workspace, &id);
+                self.open(&key);
+                self.start_meeting(&key, now);
+            }
+            Ok(Entered { state, .. }) => match state.as_str() {
+                "waiting" => {
+                    e.state = EnterState::Waiting;
+                    e.due = Some(now + ENTER_LATER);
+                }
+                "declined" => {
+                    e.state = EnterState::Declined;
+                    self.say(lang::t().declined);
+                }
+                _ if !e.asked => {
+                    e.asked = true;
+                    self.ask(workspace, code, true);
+                }
+                _ => {
+                    e.state = EnterState::Asking;
+                    e.due = Some(now + ENTER_SOON);
+                }
+            },
+            Err(ApiError::Unauthorized) => {
+                self.entering = None;
+                self.check_signed_in();
+            }
+            Err(err) => {
+                self.entering = None;
+                self.say(lang::error(&err));
+            }
+        }
+    }
+
+    // MARK: The call
+
+    fn meet(&mut self, meet: Meet) {
+        let now = time::now();
+        if let Meet::Start(key) = meet {
+            self.start_meeting(&key, now);
+            return;
+        }
+        let Some(m) = &mut self.meeting else { return };
+        match meet {
+            Meet::Begin(choice) => m.begin(choice, now),
+            Meet::Act(act) => m.act(act, now),
+            Meet::AskAgain => m.ask_again(now),
+            Meet::Leave => m.leave(),
+            Meet::Start(_) => {}
+        }
+        self.dirty |= MEETING;
+    }
+
+    fn start_meeting(&mut self, key: &str, now: f64) {
+        let Some((tenant, id)) = split_key(key) else { return };
+        if self.meeting.as_ref().is_some_and(|m| m.same(tenant, id)) {
+            self.dirty |= MEETING;
+            return;
+        }
+        let Some(space) = self.space(tenant) else { return };
+        let detail = self.open.as_ref().filter(|o| o.key == key).and_then(|o| o.detail.as_ref());
+        let title =
+            detail.map(|d| d.title.clone()).or_else(|| space.home.rooms.iter().find(|r| r.id == id).map(|r| r.title.clone())).unwrap_or_default();
+        let link = detail.map(|d| d.link.clone()).filter(|l| !l.is_empty());
+        let Some(connector) = self.shared.connector.clone() else {
+            match (link, &self.listener) {
+                (Some(link), Some(listener)) => listener.open_url(link),
+                _ => self.say(lang::t().meeting_cannot_open),
+            }
+            return;
+        };
+        let start = Start {
+            tenant: tenant.into(),
+            workspace: space.name.clone(),
+            reference: id.into(),
+            link,
+            room: Some(MeetTarget { app: SLUG.into(), env: "live".into(), collection: "rooms".into(), record: id.into() }),
+            title,
+            me: space.me.clone(),
+        };
+        let backend = Arc::clone(&space.backend);
+        if let Some(old) = &mut self.meeting {
+            old.leave();
+        }
+        self.meetings += 1;
+        self.meeting = Some(Meeting::new(start, self.meetings, backend, self.inbox.clone(), connector, Arc::clone(&self.shared.room), now));
+        self.dirty |= MEETING;
+    }
+
+    fn meeting_tick(&mut self, now: f64) {
+        let Some(m) = self.meeting.as_mut() else { return };
+        m.tick(now);
+        let url = m.open_url.take();
+        let notice = m.notice.take();
+        if std::mem::take(&mut m.dirty) {
+            self.dirty |= MEETING;
+        }
+        if m.closed {
+            let tenant = m.tenant.clone();
+            self.meeting = None;
+            self.dirty |= MEETING;
+            self.load(&tenant);
+        }
+        if let Some(text) = notice {
+            self.say(text);
+        }
+        if let (Some(url), Some(listener)) = (url, &self.listener) {
+            listener.open_url(url);
+        }
+    }
+
+    // MARK: Answers
+
+    fn done(&mut self, done: Done) {
+        match done {
+            Done::SignedIn(result) => match result {
+                Ok(()) => self.signed_in(),
+                Err(e) => {
+                    self.phase = Phase::SignedOut;
+                    self.problem = Some(lang::fill(lang::t().sign_in_failed, &e));
+                    self.dirty |= ACCOUNT;
+                }
+            },
+            Done::Workspaces(result) => match result {
+                Ok(list) => self.adopt(list),
+                Err(ApiError::Unauthorized) => self.check_signed_in(),
+                Err(e) => log::info!("workspaces not refreshed: {e}"),
+            },
+            Done::Home { tenant, result } => self.home_done(&tenant, result),
+            Done::Room { key, result } => {
+                let Some(open) = self.open.as_mut().filter(|o| o.key == key) else { return };
+                open.loading = false;
+                match *result {
+                    Ok(detail) => {
+                        open.detail = Some(detail);
+                        open.error = None;
+                    }
+                    Err(ApiError::NotFound | ApiError::Forbidden) if open.detail.is_some() => {
+                        self.open = None;
+                    }
+                    Err(e) => open.error = Some(lang::error(&e)),
+                }
+                self.dirty |= ROOM;
+            }
+            Done::Changed { tenant, key, result, ok, failed, after } => {
+                match result {
+                    Ok(_) => {
+                        self.say(ok);
+                        if after == After::Close && self.open.as_ref().is_some_and(|o| o.key == key) {
+                            self.open = None;
+                            self.dirty |= ROOM;
+                        }
+                    }
+                    Err(ApiError::Unauthorized) => self.check_signed_in(),
+                    Err(e) => self.say(lang::fill(failed, &lang::error(&e))),
+                }
+                self.load(&tenant);
+                if self.open.as_ref().is_some_and(|o| o.key == key) {
+                    self.room(&key);
+                }
+            }
+            Done::Created { tenant, join, result } => match result {
+                Ok(created) => {
+                    self.say(lang::t().created);
+                    self.load(&tenant);
+                    let key = row_key(&tenant, &created.id);
+                    self.open(&key);
+                    if join {
+                        self.start_meeting(&key, time::now());
+                    }
+                }
+                Err(ApiError::Unauthorized) => self.check_signed_in(),
+                Err(e) => self.say(lang::fill(lang::t().not_created, &lang::error(&e))),
+            },
+            Done::Entered { workspace, code, result } => self.entered(workspace, code, result),
+        }
+    }
+
+    fn check_signed_in(&mut self) {
+        if let Acct::Server(desktop) = &self.account
+            && !desktop.signed_in()
+        {
+            self.signed_out();
+        }
+    }
+
+    fn home_done(&mut self, tenant: &str, result: Result<(Home, Option<String>), ApiError>) {
+        let Some(at) = self.spaces.iter().position(|s| s.id == tenant) else { return };
+        let space = &mut self.spaces[at];
+        space.loading = false;
+        match result {
+            Ok((home, me)) => {
+                space.state = SpaceState::Ready;
+                space.error = None;
+                space.home = home;
+                space.me = me.or(space.me.take());
+                let kept = serde_json::to_string(&space.home).unwrap_or_default();
+                self.store.put(tenant, "home", &kept);
+            }
+            Err(ApiError::NotFound | ApiError::Forbidden) => {
+                space.state = SpaceState::Unavailable;
+                space.home = Home::default();
+            }
+            Err(ApiError::Unauthorized) => {
+                space.state = SpaceState::Failed;
+                self.check_signed_in();
+            }
+            Err(e) => {
+                space.state = SpaceState::Failed;
+                space.error = Some(lang::error(&e));
+            }
+        }
+        self.dirty |= ACCOUNT | HOME;
+    }
+
+    // MARK: Views
+
+    fn publish(&mut self) {
+        if self.dirty == 0 {
+            return;
+        }
+        let dirty = std::mem::take(&mut self.dirty);
+        let mut topics = Vec::new();
+        {
+            let shared = Arc::clone(&self.shared);
+            let mut views = shared.views();
+            if dirty & ACCOUNT != 0 {
+                views.account = Some(self.account_view());
+                topics.push(Topic::Account);
+            }
+            if dirty & HOME != 0 {
+                views.home = Some(self.home_view());
+                topics.push(Topic::Home);
+            }
+            if dirty & ROOM != 0 {
+                views.room = self.room_view();
+                topics.push(Topic::Room);
+            }
+            if dirty & MEETING != 0 {
+                views.meeting = self.meeting.as_ref().map(|m| m.view(&HashMap::new()));
+                topics.push(Topic::Meeting);
+            }
+            if dirty & NOTICE != 0 {
+                views.notice = self.notice.take();
+                topics.push(Topic::Notice);
+            }
+            if dirty & ENTERING != 0 {
+                views.entering = self.entering.as_ref().map(|e| EnterView { workspace: e.workspace.clone(), code: e.code.clone(), state: e.state });
+                topics.push(Topic::Entering);
+            }
+        }
+        if let Some(listener) = &self.listener {
+            listener.changed(topics);
+        }
+    }
+
+    fn account_view(&self) -> AccountView {
+        let (name, email) = match &self.account {
+            Acct::Demo => ("Anna Berg".to_string(), "anna@acme.example".to_string()),
+            Acct::Server(desktop) => {
+                let p = desktop.person();
+                (p.display().to_string(), p.email)
+            }
+        };
+        AccountView {
+            phase: self.phase,
+            name,
+            email,
+            workspaces: self.spaces.iter().map(|s| WorkspaceView { id: s.id.clone(), name: s.name.clone(), state: s.state }).collect(),
+            problem: self.problem.clone(),
+        }
+    }
+
+    fn several(&self) -> bool {
+        self.spaces.iter().filter(|s| s.state != SpaceState::Unavailable).count() > 1
+    }
+
+    fn home_view(&self) -> HomeView {
+        let several = self.several();
+        let mut meetings = Vec::new();
+        let mut upcoming = Vec::new();
+        let mut error = None;
+        for space in self.spaces.iter().filter(|s| s.state != SpaceState::Unavailable) {
+            let origin = if several { space.name.clone() } else { String::new() };
+            for r in &space.home.rooms {
+                let start = seconds(&r.start);
+                let recent = [seconds(&r.last_used), start, Some(time::seconds(&r.created_at))].into_iter().flatten().max().unwrap_or_default();
+                meetings.push(MeetingRowView {
+                    key: row_key(&space.id, &r.id),
+                    workspace: space.id.clone(),
+                    title: r.title.clone(),
+                    code: r.code.clone(),
+                    role: Role::of(&r.role),
+                    live: r.live,
+                    in_call: r.in_call,
+                    start,
+                    end: seconds(&r.end),
+                    recent,
+                    has_recording: r.has_recording,
+                    origin: origin.clone(),
+                });
+            }
+            for u in &space.home.upcoming {
+                upcoming.push(UpcomingView {
+                    key: format!("{}#{}", space.id, u.key),
+                    workspace: space.id.clone(),
+                    title: u.title.clone(),
+                    start: time::seconds(&u.start),
+                    end: time::seconds(&u.end),
+                    all_day: u.all_day,
+                    meeting: u.room.as_ref().map(|id| row_key(&space.id, id)),
+                    code: u.code.clone(),
+                    url: u.url.clone(),
+                    label: u.label.clone(),
+                    attendees: u.attendees,
+                    origin: origin.clone(),
+                });
+            }
+            if space.home.rooms.is_empty() && error.is_none() {
+                error = space.error.clone();
+            }
+        }
+        meetings.sort_by(|a, b| b.live.cmp(&a.live).then(b.recent.cmp(&a.recent)).then(a.title.cmp(&b.title)));
+        upcoming.sort_by(|a, b| a.start.cmp(&b.start).then(a.title.cmp(&b.title)));
+        let loading = self.spaces.iter().any(|s| s.loading || s.state == SpaceState::Loading);
+        HomeView { meetings, upcoming, loading, error }
+    }
+
+    fn room_view(&self) -> Option<RoomView> {
+        let open = self.open.as_ref()?;
+        let space = self.space(&open.workspace)?;
+        let row = space.home.rooms.iter().find(|r| r.id == open.id);
+        let names = |people: &[crate::model::Person]| people.iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+        let base = RoomView {
+            key: open.key.clone(),
+            workspace: space.id.clone(),
+            workspace_name: space.name.clone(),
+            title: row.map(|r| r.title.clone()).unwrap_or_default(),
+            code: row.map(|r| r.code.clone()).unwrap_or_default(),
+            role: row.map_or(Role::Member, |r| Role::of(&r.role)),
+            can_edit: false,
+            host: String::new(),
+            cohosts: Vec::new(),
+            members: Vec::new(),
+            requests: Vec::new(),
+            open_to_workspace: true,
+            lobby: false,
+            guests: false,
+            recordable: false,
+            start: row.and_then(|r| seconds(&r.start)),
+            end: row.and_then(|r| seconds(&r.end)),
+            notes: String::new(),
+            link: String::new(),
+            guest_link: None,
+            dial_in: None,
+            live: row.is_some_and(|r| r.live),
+            in_call: Vec::new(),
+            recording_now: false,
+            has_recording: row.is_some_and(|r| r.has_recording),
+            loading: open.loading && open.detail.is_none(),
+            error: open.error.clone(),
+        };
+        let Some(d) = &open.detail else { return Some(base) };
+        Some(RoomView {
+            title: d.title.clone(),
+            code: d.code.clone(),
+            role: Role::of(&d.role),
+            can_edit: d.can_edit,
+            host: d.host.name.clone(),
+            cohosts: names(&d.cohosts),
+            members: names(&d.members),
+            requests: d
+                .requests
+                .iter()
+                .map(|r| RequestView { id: r.id.clone(), name: r.person.name.clone(), declined: r.status == "declined" })
+                .collect(),
+            open_to_workspace: d.access != "invited",
+            lobby: d.lobby,
+            guests: d.guests,
+            recordable: d.recordable,
+            start: seconds(&d.start),
+            end: seconds(&d.end),
+            notes: d.notes.clone(),
+            link: d.link.clone(),
+            guest_link: d.guest_url.clone().filter(|u| !u.is_empty()),
+            dial_in: d.dial_in.as_ref().filter(|x| !x.numbers.is_empty()).map(|x| DialInView { numbers: x.numbers.clone(), pin: x.pin.clone() }),
+            live: d.live,
+            in_call: d
+                .in_call
+                .iter()
+                .map(|p| InCallView {
+                    identity: p.identity.clone(),
+                    name: if p.name.is_empty() { lang::t().guest.into() } else { p.name.clone() },
+                    guest: p.kind == "guest",
+                    phone: p.kind == "phone",
+                    microphone: p.microphone,
+                    camera: p.camera,
+                })
+                .collect(),
+            recording_now: d.recording_now,
+            has_recording: d.recording.is_some(),
+            ..base
+        })
+    }
+}
+
+/// The meeting code in what the person typed or pasted: the code itself, without dashes, or a
+/// link to the meeting (as the app's `codeFrom`).
+pub fn code_from(text: &str) -> Option<String> {
+    let text = text.trim().to_lowercase();
+    let raw = match text.find("/j/") {
+        Some(at) => text[at + 3..].split(['/', '?', '#']).next().unwrap_or_default().to_string(),
+        None => text,
+    };
+    let letters: String = raw.chars().filter(|c| !c.is_whitespace() && *c != '-').collect();
+    if letters.chars().count() != 10 || !letters.chars().all(|c| c.is_ascii_lowercase()) {
+        return None;
+    }
+    Some(format!("{}-{}-{}", &letters[..3], &letters[3..7], &letters[7..]))
+}
+
+/// `%2F` and the like in a notification's path.
+pub fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && let Some(b) = bytes.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).and_then(|h| u8::from_str_radix(h, 16).ok())
+        {
+            out.push(b);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}

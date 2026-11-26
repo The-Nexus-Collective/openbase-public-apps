@@ -1,0 +1,196 @@
+//! The engine's own words (list titles, notices, errors) in every language OpenBase.one speaks.
+//! The app sets the language it shows before it starts the engine; dates are drawn by the app.
+
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use openbase_desktop::ApiError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lang {
+    En,
+    De,
+    Pl,
+    Nb,
+}
+
+impl Lang {
+    pub const ALL: [Lang; 4] = [Lang::En, Lang::De, Lang::Pl, Lang::Nb];
+
+    pub fn of(tag: &str) -> Lang {
+        let primary = tag.trim().split(['-', '_', '.']).next().unwrap_or_default().to_ascii_lowercase();
+        match primary.as_str() {
+            "de" => Lang::De,
+            "pl" => Lang::Pl,
+            "nb" | "no" | "nn" => Lang::Nb,
+            _ => Lang::En,
+        }
+    }
+}
+
+static CURRENT: AtomicU8 = AtomicU8::new(0);
+
+pub fn set(tag: &str) {
+    let lang = Lang::of(tag);
+    let at = Lang::ALL.iter().position(|l| *l == lang).unwrap_or_default();
+    CURRENT.store(at as u8, Ordering::Relaxed);
+}
+
+pub fn current() -> Lang {
+    Lang::ALL.get(CURRENT.load(Ordering::Relaxed) as usize).copied().unwrap_or(Lang::En)
+}
+
+pub struct Texts {
+    pub all_inboxes: &'static str,
+    pub flagged: &'static str,
+    pub unread: &'static str,
+    pub sign_in_again: &'static str,
+    pub forbidden: &'static str,
+    pub not_found: &'static str,
+    pub too_large: &'static str,
+    pub offline: &'static str,
+    pub unexpected: &'static str,
+    pub server_says: &'static str,
+    pub sign_in_failed: &'static str,
+    pub sent: &'static str,
+    pub queued: &'static str,
+    pub not_sent: &'static str,
+    pub no_archive: &'static str,
+    pub archived: &'static str,
+    pub trashed: &'static str,
+    pub answered: &'static str,
+}
+
+const EN: Texts = Texts {
+    all_inboxes: "All inboxes",
+    flagged: "Flagged",
+    unread: "Unread",
+    sign_in_again: "Please sign in again.",
+    forbidden: "You do not have permission for this.",
+    not_found: "Not found.",
+    too_large: "The file is too large.",
+    offline: "No connection to the server.",
+    unexpected: "Unexpected answer from the server.",
+    server_says: "The server answers with {}.",
+    sign_in_failed: "The sign-in failed: {}",
+    sent: "Sent.",
+    queued: "The mail will be sent as soon as you are online.",
+    not_sent: "The mail could not be sent: {}",
+    no_archive: "This account has no archive folder.",
+    archived: "Archived.",
+    trashed: "Moved to the trash.",
+    answered: "Your answer was sent.",
+};
+
+const DE: Texts = Texts {
+    all_inboxes: "Alle Posteingänge",
+    flagged: "Markiert",
+    unread: "Ungelesen",
+    sign_in_again: "Bitte melde dich erneut an.",
+    forbidden: "Dafür fehlen dir die Rechte.",
+    not_found: "Nicht gefunden.",
+    too_large: "Die Datei ist zu groß.",
+    offline: "Keine Verbindung zum Server.",
+    unexpected: "Unerwartete Antwort vom Server.",
+    server_says: "Der Server antwortet mit {}.",
+    sign_in_failed: "Die Anmeldung ist fehlgeschlagen: {}",
+    sent: "Gesendet.",
+    queued: "Die Mail wird gesendet, sobald du online bist.",
+    not_sent: "Die Mail konnte nicht gesendet werden: {}",
+    no_archive: "Dieses Konto hat keinen Archivordner.",
+    archived: "Archiviert.",
+    trashed: "In den Papierkorb verschoben.",
+    answered: "Deine Antwort wurde gesendet.",
+};
+
+const PL: Texts = Texts {
+    all_inboxes: "Wszystkie skrzynki odbiorcze",
+    flagged: "Oznaczone",
+    unread: "Nieprzeczytane",
+    sign_in_again: "Zaloguj się ponownie.",
+    forbidden: "Nie masz do tego uprawnień.",
+    not_found: "Nie znaleziono.",
+    too_large: "Plik jest za duży.",
+    offline: "Brak połączenia z serwerem.",
+    unexpected: "Nieoczekiwana odpowiedź serwera.",
+    server_says: "Serwer odpowiada kodem {}.",
+    sign_in_failed: "Logowanie nie powiodło się: {}",
+    sent: "Wysłano.",
+    queued: "Wiadomość zostanie wysłana, gdy będziesz online.",
+    not_sent: "Nie udało się wysłać wiadomości: {}",
+    no_archive: "To konto nie ma folderu archiwum.",
+    archived: "Zarchiwizowano.",
+    trashed: "Przeniesiono do kosza.",
+    answered: "Twoja odpowiedź została wysłana.",
+};
+
+const NB: Texts = Texts {
+    all_inboxes: "Alle innbokser",
+    flagged: "Flagget",
+    unread: "Uleste",
+    sign_in_again: "Logg inn på nytt.",
+    forbidden: "Du har ikke tillatelse til dette.",
+    not_found: "Ikke funnet.",
+    too_large: "Filen er for stor.",
+    offline: "Ingen forbindelse til serveren.",
+    unexpected: "Uventet svar fra serveren.",
+    server_says: "Serveren svarer med {}.",
+    sign_in_failed: "Innloggingen mislyktes: {}",
+    sent: "Sendt.",
+    queued: "E-posten sendes så snart du er på nett.",
+    not_sent: "E-posten kunne ikke sendes: {}",
+    no_archive: "Denne kontoen har ingen arkivmappe.",
+    archived: "Arkivert.",
+    trashed: "Flyttet til papirkurven.",
+    answered: "Svaret ditt ble sendt.",
+};
+
+pub fn t() -> &'static Texts {
+    match current() {
+        Lang::En => &EN,
+        Lang::De => &DE,
+        Lang::Pl => &PL,
+        Lang::Nb => &NB,
+    }
+}
+
+pub fn fill(text: &str, value: &str) -> String {
+    text.replacen("{}", value, 1)
+}
+
+/// What the person reads when a call failed; an app's refusal keeps the sentence its action wrote.
+pub fn error(e: &ApiError) -> String {
+    let t = t();
+    match e {
+        ApiError::Unauthorized => t.sign_in_again.into(),
+        ApiError::Forbidden => t.forbidden.into(),
+        ApiError::NotFound => t.not_found.into(),
+        ApiError::TooLarge => t.too_large.into(),
+        ApiError::Network(_) => t.offline.into(),
+        ApiError::Status(_, message) if !message.is_empty() => message.clone(),
+        ApiError::Status(code, _) => fill(t.server_says, &code.to_string()),
+        ApiError::Locked | ApiError::Invalid(_) => t.unexpected.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_language_is_reached_by_its_tags() {
+        assert_eq!(Lang::of("de-DE"), Lang::De);
+        assert_eq!(Lang::of("nb_NO"), Lang::Nb);
+        assert_eq!(Lang::of("no"), Lang::Nb);
+        assert_eq!(Lang::of("pl"), Lang::Pl);
+        assert_eq!(Lang::of("fr"), Lang::En);
+    }
+
+    #[test]
+    fn every_text_keeps_its_place() {
+        for texts in [&EN, &DE, &PL, &NB] {
+            for text in [texts.server_says, texts.sign_in_failed, texts.not_sent] {
+                assert_eq!(text.matches("{}").count(), 1, "{text}");
+            }
+        }
+    }
+}

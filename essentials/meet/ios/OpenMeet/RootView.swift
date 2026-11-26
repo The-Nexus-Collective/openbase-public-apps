@@ -1,0 +1,120 @@
+import SwiftUI
+
+struct RootView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        ZStack {
+            switch model.account.phase {
+            case .starting:
+                Color(uiColor: .systemBackground).ignoresSafeArea()
+            case .signedOut, .signingIn:
+                SignInView().transition(.opacity)
+            case .ready:
+                MainView().transition(.opacity)
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let notice = model.notice {
+                Text(notice)
+                    .font(.callout)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 72)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: model.account.phase)
+        .sheet(isPresented: $model.showsNew) { NewMeetingSheet().environment(model) }
+        .sheet(isPresented: $model.showsJoin) { JoinSheet().environment(model) }
+        .sheet(isPresented: entering) {
+            if let entering = model.entering { EnteringSheet(entering: entering).environment(model) }
+        }
+        .fullScreenCover(isPresented: $model.showsCall) { CallCover().environment(model) }
+    }
+
+    private var entering: Binding<Bool> {
+        Binding(get: { model.entering != nil }, set: { if !$0 { model.engine.cancelEnter() } })
+    }
+}
+
+/// The meetings of every workspace, and the open one: side by side on the iPad, a stack on the
+/// iPhone. A running call the person closed stays reachable in a bar.
+struct MainView: View {
+    @Environment(AppModel.self) private var model
+    @State private var column: NavigationSplitViewColumn = .sidebar
+
+    var body: some View {
+        NavigationSplitView(preferredCompactColumn: $column) {
+            HomeScreen()
+        } detail: {
+            if model.selected != nil {
+                RoomScreen()
+            } else {
+                ContentUnavailableView(L("No meeting selected"), systemImage: "video")
+            }
+        }
+        .safeAreaInset(edge: .top) {
+            if let meeting = model.meeting, !model.showsCall {
+                CallBar(meeting: meeting).padding(.horizontal, 12).padding(.top, 4)
+            }
+        }
+        .onChange(of: model.selected) { _, key in
+            model.open(key)
+            column = key == nil ? .sidebar : .detail
+        }
+    }
+}
+
+struct SignInView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            Image("Logo")
+                .resizable()
+                .frame(width: 96, height: 96)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+            Text(L("Welcome to OpenMeet"))
+                .font(.title.weight(.semibold))
+                .multilineTextAlignment(.center)
+            Text(L("The meetings of all your workspaces in one place."))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            if let problem = model.account.problem {
+                Text(problem).foregroundStyle(.red).multilineTextAlignment(.center)
+            }
+            Spacer()
+            if model.account.phase == .signingIn {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text(L("Signing in …")).foregroundStyle(.secondary)
+                }
+                .frame(height: 50)
+            } else {
+                Button {
+                    model.signIn()
+                } label: {
+                    Text(L("Sign in with OpenBase.one"))
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.roundedRectangle(radius: 14))
+            }
+        }
+        .padding(.horizontal, 28)
+        .padding(.bottom, 24)
+        .frame(maxWidth: 480)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemBackground))
+    }
+}

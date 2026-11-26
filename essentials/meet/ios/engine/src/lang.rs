@@ -1,0 +1,294 @@
+//! The engine's own words (notices, errors) in every language OpenBase.one speaks. The app sets
+//! the language it shows before it starts the engine; dates are drawn by the app.
+
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use openbase_desktop::ApiError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lang {
+    En,
+    De,
+    Pl,
+    Nb,
+}
+
+impl Lang {
+    pub const ALL: [Lang; 4] = [Lang::En, Lang::De, Lang::Pl, Lang::Nb];
+
+    pub fn of(tag: &str) -> Lang {
+        let primary = tag.trim().split(['-', '_', '.']).next().unwrap_or_default().to_ascii_lowercase();
+        match primary.as_str() {
+            "de" => Lang::De,
+            "pl" => Lang::Pl,
+            "nb" | "no" | "nn" => Lang::Nb,
+            _ => Lang::En,
+        }
+    }
+}
+
+static CURRENT: AtomicU8 = AtomicU8::new(0);
+
+pub fn set(tag: &str) {
+    let lang = Lang::of(tag);
+    let at = Lang::ALL.iter().position(|l| *l == lang).unwrap_or_default();
+    CURRENT.store(at as u8, Ordering::Relaxed);
+}
+
+pub fn current() -> Lang {
+    Lang::ALL.get(CURRENT.load(Ordering::Relaxed) as usize).copied().unwrap_or(Lang::En)
+}
+
+pub struct Texts {
+    pub sign_in_again: &'static str,
+    pub forbidden: &'static str,
+    pub not_found: &'static str,
+    pub too_large: &'static str,
+    pub offline: &'static str,
+    pub unexpected: &'static str,
+    pub server_says: &'static str,
+    pub sign_in_failed: &'static str,
+    pub created: &'static str,
+    pub not_created: &'static str,
+    pub changed: &'static str,
+    pub not_changed: &'static str,
+    pub removed: &'static str,
+    pub not_removed: &'static str,
+    pub ended: &'static str,
+    pub not_ended: &'static str,
+    pub new_link: &'static str,
+    pub not_new_link: &'static str,
+    pub answered: &'static str,
+    pub not_answered: &'static str,
+    pub declined: &'static str,
+    pub bad_code: &'static str,
+    pub error_network: &'static str,
+    pub phone: &'static str,
+    pub guest: &'static str,
+    pub meeting_ended_for_all: &'static str,
+    pub meeting_removed: &'static str,
+    pub meeting_elsewhere: &'static str,
+    pub meeting_lost: &'static str,
+    pub meeting_forbidden: &'static str,
+    pub meeting_gone: &'static str,
+    pub meeting_cannot_open: &'static str,
+    pub meeting_browser_unsupported: &'static str,
+    pub meeting_browser_not_found: &'static str,
+    pub meeting_not_joined: &'static str,
+    pub meeting_no_guest_link: &'static str,
+}
+
+const EN: Texts = Texts {
+    sign_in_again: "Please sign in again.",
+    forbidden: "You do not have permission for this.",
+    not_found: "Not found.",
+    too_large: "Too large.",
+    offline: "No connection to the server.",
+    unexpected: "Unexpected answer from the server.",
+    server_says: "The server answers with {}.",
+    sign_in_failed: "The sign-in failed: {}",
+    created: "Meeting created.",
+    not_created: "The meeting was not created: {}",
+    changed: "Saved.",
+    not_changed: "Not saved: {}",
+    removed: "Meeting deleted.",
+    not_removed: "The meeting was not deleted: {}",
+    ended: "The meeting was ended for everyone.",
+    not_ended: "The meeting was not ended: {}",
+    new_link: "New guest link made; the old one no longer works.",
+    not_new_link: "No new guest link: {}",
+    answered: "Done.",
+    not_answered: "Not done: {}",
+    declined: "A host declined your request to join.",
+    bad_code: "This is not a meeting code. It looks like abc-defg-hij.",
+    error_network: "No connection to the server.",
+    phone: "Phone",
+    guest: "Guest",
+    meeting_ended_for_all: "The meeting was ended for everyone.",
+    meeting_removed: "You were removed from the meeting.",
+    meeting_elsewhere: "You are in this meeting on another device.",
+    meeting_lost: "The connection was lost.",
+    meeting_forbidden: "You may not join this meeting.",
+    meeting_gone: "You are no longer in this meeting.",
+    meeting_cannot_open: "This meeting cannot be opened here.",
+    meeting_browser_unsupported: "The workspace's meeting app does not let OpenMeet join the call (409 unsupported), so the meeting opens in the browser.",
+    meeting_browser_not_found: "The server found no meeting service for this meeting (404), so the meeting opens in the browser.",
+    meeting_not_joined: "Could not join the meeting.",
+    meeting_no_guest_link: "No guest link.",
+};
+
+const DE: Texts = Texts {
+    sign_in_again: "Bitte melde dich erneut an.",
+    forbidden: "Dafür fehlen dir die Rechte.",
+    not_found: "Nicht gefunden.",
+    too_large: "Zu groß.",
+    offline: "Keine Verbindung zum Server.",
+    unexpected: "Unerwartete Antwort vom Server.",
+    server_says: "Der Server antwortet mit {}.",
+    sign_in_failed: "Die Anmeldung ist fehlgeschlagen: {}",
+    created: "Besprechung erstellt.",
+    not_created: "Die Besprechung wurde nicht erstellt: {}",
+    changed: "Gespeichert.",
+    not_changed: "Nicht gespeichert: {}",
+    removed: "Besprechung gelöscht.",
+    not_removed: "Die Besprechung wurde nicht gelöscht: {}",
+    ended: "Die Besprechung wurde für alle beendet.",
+    not_ended: "Die Besprechung wurde nicht beendet: {}",
+    new_link: "Neuer Gastlink erstellt; der alte gilt nicht mehr.",
+    not_new_link: "Kein neuer Gastlink: {}",
+    answered: "Erledigt.",
+    not_answered: "Nicht erledigt: {}",
+    declined: "Ein Host hat deine Anfrage abgelehnt.",
+    bad_code: "Das ist kein Besprechungscode. Er sieht so aus: abc-defg-hij.",
+    error_network: "Keine Verbindung zum Server.",
+    phone: "Telefon",
+    guest: "Gast",
+    meeting_ended_for_all: "Die Besprechung wurde für alle beendet.",
+    meeting_removed: "Du wurdest aus der Besprechung entfernt.",
+    meeting_elsewhere: "Du bist auf einem anderen Gerät in dieser Besprechung.",
+    meeting_lost: "Die Verbindung ist abgebrochen.",
+    meeting_forbidden: "Du darfst an dieser Besprechung nicht teilnehmen.",
+    meeting_gone: "Du bist nicht mehr in dieser Besprechung.",
+    meeting_cannot_open: "Diese Besprechung lässt sich hier nicht öffnen.",
+    meeting_browser_unsupported: "Die Besprechungs-App des Workspaces lässt OpenMeet nicht beitreten (409 unsupported), daher öffnet sich die Besprechung im Browser.",
+    meeting_browser_not_found: "Der Server hat für diese Besprechung keinen Besprechungsdienst gefunden (404), daher öffnet sich die Besprechung im Browser.",
+    meeting_not_joined: "Der Besprechung konnte nicht beigetreten werden.",
+    meeting_no_guest_link: "Kein Gastlink.",
+};
+
+const PL: Texts = Texts {
+    sign_in_again: "Zaloguj się ponownie.",
+    forbidden: "Nie masz do tego uprawnień.",
+    not_found: "Nie znaleziono.",
+    too_large: "Za duże.",
+    offline: "Brak połączenia z serwerem.",
+    unexpected: "Nieoczekiwana odpowiedź serwera.",
+    server_says: "Serwer odpowiada kodem {}.",
+    sign_in_failed: "Logowanie nie powiodło się: {}",
+    created: "Utworzono spotkanie.",
+    not_created: "Nie utworzono spotkania: {}",
+    changed: "Zapisano.",
+    not_changed: "Nie zapisano: {}",
+    removed: "Usunięto spotkanie.",
+    not_removed: "Nie usunięto spotkania: {}",
+    ended: "Spotkanie zostało zakończone dla wszystkich.",
+    not_ended: "Nie zakończono spotkania: {}",
+    new_link: "Utworzono nowy link dla gości; stary już nie działa.",
+    not_new_link: "Brak nowego linku dla gości: {}",
+    answered: "Gotowe.",
+    not_answered: "Nie wykonano: {}",
+    declined: "Gospodarz odrzucił twoją prośbę o dołączenie.",
+    bad_code: "To nie jest kod spotkania. Wygląda tak: abc-defg-hij.",
+    error_network: "Brak połączenia z serwerem.",
+    phone: "Telefon",
+    guest: "Gość",
+    meeting_ended_for_all: "Spotkanie zostało zakończone dla wszystkich.",
+    meeting_removed: "Usunięto cię ze spotkania.",
+    meeting_elsewhere: "Jesteś w tym spotkaniu na innym urządzeniu.",
+    meeting_lost: "Połączenie zostało przerwane.",
+    meeting_forbidden: "Nie możesz dołączyć do tego spotkania.",
+    meeting_gone: "Nie jesteś już w tym spotkaniu.",
+    meeting_cannot_open: "Tego spotkania nie można tu otworzyć.",
+    meeting_browser_unsupported: "Aplikacja spotkań w tym obszarze roboczym nie pozwala OpenMeet dołączyć do rozmowy (409 unsupported), więc spotkanie otwiera się w przeglądarce.",
+    meeting_browser_not_found: "Serwer nie znalazł usługi spotkań dla tego spotkania (404), więc spotkanie otwiera się w przeglądarce.",
+    meeting_not_joined: "Nie udało się dołączyć do spotkania.",
+    meeting_no_guest_link: "Brak linku dla gości.",
+};
+
+const NB: Texts = Texts {
+    sign_in_again: "Logg inn på nytt.",
+    forbidden: "Du har ikke tillatelse til dette.",
+    not_found: "Ikke funnet.",
+    too_large: "For stort.",
+    offline: "Ingen forbindelse til serveren.",
+    unexpected: "Uventet svar fra serveren.",
+    server_says: "Serveren svarer med {}.",
+    sign_in_failed: "Innloggingen mislyktes: {}",
+    created: "Møtet er opprettet.",
+    not_created: "Møtet ble ikke opprettet: {}",
+    changed: "Lagret.",
+    not_changed: "Ikke lagret: {}",
+    removed: "Møtet er slettet.",
+    not_removed: "Møtet ble ikke slettet: {}",
+    ended: "Møtet ble avsluttet for alle.",
+    not_ended: "Møtet ble ikke avsluttet: {}",
+    new_link: "Ny gjestelenke laget; den gamle virker ikke lenger.",
+    not_new_link: "Ingen ny gjestelenke: {}",
+    answered: "Ferdig.",
+    not_answered: "Ikke utført: {}",
+    declined: "En vert avslo forespørselen din om å bli med.",
+    bad_code: "Dette er ikke en møtekode. Den ser slik ut: abc-defg-hij.",
+    error_network: "Ingen forbindelse med serveren.",
+    phone: "Telefon",
+    guest: "Gjest",
+    meeting_ended_for_all: "Møtet ble avsluttet for alle.",
+    meeting_removed: "Du ble fjernet fra møtet.",
+    meeting_elsewhere: "Du er med i dette møtet på en annen enhet.",
+    meeting_lost: "Forbindelsen ble brutt.",
+    meeting_forbidden: "Du har ikke tilgang til dette møtet.",
+    meeting_gone: "Du er ikke lenger med i dette møtet.",
+    meeting_cannot_open: "Dette møtet kan ikke åpnes her.",
+    meeting_browser_unsupported: "Møteappen i arbeidsområdet lar ikke OpenMeet bli med i samtalen (409 unsupported), så møtet åpnes i nettleseren.",
+    meeting_browser_not_found: "Serveren fant ingen møtetjeneste for dette møtet (404), så møtet åpnes i nettleseren.",
+    meeting_not_joined: "Kunne ikke bli med i møtet.",
+    meeting_no_guest_link: "Ingen gjestelenke.",
+};
+
+pub fn t() -> &'static Texts {
+    match current() {
+        Lang::En => &EN,
+        Lang::De => &DE,
+        Lang::Pl => &PL,
+        Lang::Nb => &NB,
+    }
+}
+
+pub fn fill(text: &str, value: &str) -> String {
+    text.replacen("{}", value, 1)
+}
+
+/// What the person reads when a call failed; an app's refusal keeps the sentence its action wrote.
+pub fn error(e: &ApiError) -> String {
+    let t = t();
+    match e {
+        ApiError::Unauthorized => t.sign_in_again.into(),
+        ApiError::Forbidden => t.forbidden.into(),
+        ApiError::NotFound => t.not_found.into(),
+        ApiError::TooLarge => t.too_large.into(),
+        ApiError::Network(_) => t.offline.into(),
+        ApiError::Status(_, message) if !message.is_empty() => message.clone(),
+        ApiError::Status(code, _) => fill(t.server_says, &code.to_string()),
+        ApiError::Locked | ApiError::Invalid(_) => t.unexpected.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_language_is_reached_by_its_tags() {
+        assert_eq!(Lang::of("de-DE"), Lang::De);
+        assert_eq!(Lang::of("nb_NO"), Lang::Nb);
+        assert_eq!(Lang::of("pl"), Lang::Pl);
+        assert_eq!(Lang::of("fr"), Lang::En);
+    }
+
+    #[test]
+    fn every_text_keeps_its_place() {
+        for texts in [&EN, &DE, &PL, &NB] {
+            for text in [
+                texts.server_says,
+                texts.sign_in_failed,
+                texts.not_created,
+                texts.not_changed,
+                texts.not_removed,
+                texts.not_ended,
+                texts.not_new_link,
+                texts.not_answered,
+            ] {
+                assert_eq!(text.matches("{}").count(), 1, "{text}");
+            }
+        }
+    }
+}

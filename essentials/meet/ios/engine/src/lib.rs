@@ -1,0 +1,392 @@
+//! OpenMeet's engine for the iPhone and iPad app: the account shared by every OpenBase.one app on
+//! the phone, the meetings of every workspace the person belongs to in one list, getting in by a
+//! code, and the call itself, which runs in the app with the same room protocol as the browser
+//! and OpenTeams. The app (SwiftUI) calls the same [`Engine`] through UniFFI and only draws what
+//! it computed.
+//!
+//! The engine talks to OpenMeet in each workspace exactly as its screens in the browser do (its
+//! actions), as the person: what they may not see never reaches the phone. Only the phone joins
+//! the meetings of the workspaces into one list. With [`Config::demo`] it runs on sample
+//! meetings and a sample call instead, for previews and screenshots.
+//!
+//! Every command returns at once; the work runs on the engine's thread. When views changed, the
+//! engine calls [`Listener::changed`] on that thread with what changed, and the app reads the
+//! new views on its main thread with the getters.
+
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+mod backend;
+mod core;
+mod demo;
+mod demo_meet;
+mod lang;
+pub mod meet;
+pub mod meet_room;
+mod model;
+mod store;
+mod time;
+pub mod view;
+
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use openbase_desktop::signin;
+use serde_json::{Value, json};
+
+use crate::core::{Command, Input, Meet, Shared};
+use crate::meet::{Act, JoinChoice, MeetingView, REACTIONS};
+use crate::meet_room::VideoFrame;
+use crate::view::{AccountView, EnterView, HomeView, Phase, RoomChange, RoomView};
+
+uniffi::setup_scaffolding!();
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Config {
+    /// Where the local store lives (the app's container).
+    pub data_dir: String,
+    /// The sample meetings instead of a server.
+    pub demo: bool,
+    /// Another server than the one of the OpenBase.one apps on this phone.
+    pub origin: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Topic {
+    Account,
+    Home,
+    Room,
+    Meeting,
+    /// A notice waits in `take_notice`.
+    Notice,
+    Entering,
+}
+
+/// What the app hears from the engine, on the engine's thread: it hops to its main thread.
+#[uniffi::export(callback_interface)]
+pub trait Listener: Send + Sync {
+    fn changed(&self, topics: Vec<Topic>);
+    /// A meeting that cannot run here opens at its link in the browser.
+    fn open_url(&self, url: String);
+}
+
+/// The device's address for push, as the app got it from the system.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PushDevice {
+    /// Stays the same for this installation of the app.
+    pub installation: String,
+    /// The system's token, or none when the person did not allow notifications.
+    pub token: Option<String>,
+    /// The app's bundle identifier.
+    pub topic: String,
+    /// A development build, whose tokens only the sandbox accepts.
+    pub sandbox: bool,
+    /// The device's name, shown in the person's settings.
+    pub label: String,
+}
+
+#[derive(uniffi::Object)]
+pub struct Engine {
+    tx: Mutex<Sender<Input>>,
+    shared: Arc<Shared>,
+    origin: Option<String>,
+}
+
+impl Engine {
+    fn send(&self, command: Command) {
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Cmd(command));
+    }
+
+    fn act(&self, act: Act) {
+        self.send(Command::Meet(Meet::Act(act)));
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Quit);
+    }
+}
+
+#[uniffi::export]
+impl Engine {
+    #[uniffi::constructor]
+    pub fn new(config: Config) -> Arc<Engine> {
+        let (tx, rx) = channel();
+        let connector = if config.demo { Some(demo_meet::connector()) } else { meet_room::connector() };
+        let shared = Arc::new(Shared::new(connector));
+        let origin = (!config.demo).then(|| config.origin.clone().unwrap_or_else(openbase_desktop::origin));
+        core::spawn(config, tx.clone(), rx, Arc::clone(&shared));
+        Arc::new(Engine { tx: Mutex::new(tx), shared, origin })
+    }
+
+    /// The sign-in page for the system's sign-in sheet, coming back to `redirect` (the app's own
+    /// scheme, e.g. `openbase://openmeet/signed-in`). None for the sample meetings.
+    pub fn sign_in_url(&self, redirect: String) -> Option<String> {
+        let origin = self.origin.as_ref()?;
+        let back = format!("{}/{}", redirect.trim_end_matches('/'), signin::random_hex(16));
+        let verifier = signin::verifier();
+        let url = signin::start_url(origin, &back, &signin::challenge(&verifier));
+        *self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner) = Some((back, verifier));
+        self.send(Command::SigningIn);
+        Some(url)
+    }
+
+    /// The address the sign-in sheet came back with. False when it is not this sign-in's.
+    pub fn finish_sign_in(&self, callback: String) -> bool {
+        let mut pending = self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some((back, verifier)) = pending.clone() else {
+            return false;
+        };
+        let Some(handed) = signin::parse_app_callback(&callback, &back) else {
+            return false;
+        };
+        *pending = None;
+        self.send(Command::FinishSignIn(handed.map_err(|e| e.to_string()), verifier));
+        true
+    }
+
+    pub fn cancel_sign_in(&self) {
+        self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner).take();
+        self.send(Command::CancelSignIn);
+    }
+
+    /// Signs out of OpenBase.one on this phone, in every OpenBase.one app.
+    pub fn sign_out(&self) {
+        self.send(Command::SignOut);
+    }
+
+    /// The app came back to the front: the engine reads the account and the meetings again.
+    pub fn wake(&self) {
+        self.send(Command::Wake);
+    }
+
+    pub fn listen(&self, listener: Box<dyn Listener>) {
+        self.send(Command::Listen(listener));
+    }
+
+    /// Registers the device for push in every workspace of the account, now and as they come.
+    pub fn register_push(&self, device: PushDevice) {
+        let mut body: Value = json!({
+            "installation": device.installation,
+            "kind": "apns",
+            "platform": "ios",
+            "permission": if device.token.is_some() { "granted" } else { "denied" },
+            "topic": device.topic,
+            "sandbox": device.sandbox,
+            "app": backend::SLUG,
+            "label": device.label,
+        });
+        if let Some(token) = device.token {
+            body["token"] = json!(token);
+        }
+        self.send(Command::RegisterPush(body));
+    }
+
+    pub fn account(&self) -> AccountView {
+        self.shared.views().account.clone().unwrap_or(AccountView {
+            phase: Phase::Starting,
+            name: String::new(),
+            email: String::new(),
+            workspaces: Vec::new(),
+            problem: None,
+        })
+    }
+
+    /// The meetings of every workspace and the video meetings in the person's calendars.
+    pub fn home(&self) -> HomeView {
+        self.shared.views().home.clone().unwrap_or(HomeView { meetings: Vec::new(), upcoming: Vec::new(), loading: true, error: None })
+    }
+
+    /// The open meeting with its people, settings and links.
+    pub fn room(&self) -> Option<RoomView> {
+        self.shared.views().room.clone()
+    }
+
+    /// Getting into a meeting by its code, while the app or its hosts decide.
+    pub fn entering(&self) -> Option<EnterView> {
+        self.shared.views().entering.clone()
+    }
+
+    /// The notice to show once (created, deleted, a failed change); taken by reading it.
+    pub fn take_notice(&self) -> Option<String> {
+        self.shared.views().notice.take()
+    }
+
+    /// Pull to refresh.
+    pub fn refresh(&self) {
+        self.send(Command::Refresh);
+    }
+
+    /// Opens a meeting by its row key.
+    pub fn open(&self, key: String) {
+        self.send(Command::Open(key));
+    }
+
+    pub fn close(&self) {
+        self.send(Command::Close);
+    }
+
+    /// Creates a meeting the person hosts in a workspace; `join` goes into its call at once.
+    pub fn create(&self, workspace: String, title: String, join: bool) {
+        self.send(Command::Create { workspace, title, join });
+    }
+
+    /// Gets into a meeting by its code or link (abc-defg-hij); `ask` asks its hosts again after
+    /// they said no.
+    pub fn enter(&self, workspace: String, code: String, ask: bool) {
+        self.send(Command::Enter { workspace, code, ask });
+    }
+
+    pub fn cancel_enter(&self) {
+        self.send(Command::CancelEnter);
+    }
+
+    /// Hosts: lets a colleague who asked in, or says no.
+    pub fn answer(&self, key: String, request: String, admit: bool) {
+        self.send(Command::Answer { key, request, admit });
+    }
+
+    /// Hosts: replaces the guest link; the old one stops working.
+    pub fn new_guest_link(&self, key: String) {
+        self.send(Command::GuestLink(key));
+    }
+
+    /// Hosts: changes the title or settings.
+    pub fn update(&self, key: String, change: RoomChange) {
+        self.send(Command::Update(key, change));
+    }
+
+    /// Hosts: deletes the meeting; its links stop working.
+    pub fn remove(&self, key: String) {
+        self.send(Command::Remove(key));
+    }
+
+    /// Ends a running meeting for everyone in it.
+    pub fn end(&self, key: String) {
+        self.send(Command::End(key));
+    }
+
+    /// Opens what a notification points to, by the workspace and path it carries.
+    pub fn open_push(&self, workspace: String, path: String) {
+        self.send(Command::OpenPush(workspace, path));
+    }
+
+    // MARK: The call
+
+    /// The call the person is in or about to go into.
+    pub fn meeting(&self) -> Option<MeetingView> {
+        self.shared.views().meeting.clone()
+    }
+
+    /// Whether calls run in the app; otherwise they open in the browser.
+    pub fn meetings_here(&self) -> bool {
+        self.shared.connector.is_some()
+    }
+
+    /// Opens the call of a meeting (its row key) before the person goes in.
+    pub fn start_meeting(&self, key: String) {
+        self.send(Command::Meet(Meet::Start(key)));
+    }
+
+    /// Goes into the call with what the person chose.
+    pub fn join_meeting(&self, choice: JoinChoice) {
+        self.send(Command::Meet(Meet::Begin(choice)));
+    }
+
+    /// Asks the hosts again after they said no.
+    pub fn ask_meeting_again(&self) {
+        self.send(Command::Meet(Meet::AskAgain));
+    }
+
+    /// Leaves the call, or closes it once it ended.
+    pub fn leave_meeting(&self) {
+        self.send(Command::Meet(Meet::Leave));
+    }
+
+    pub fn meeting_microphone(&self, on: bool) {
+        self.act(Act::Microphone(on));
+    }
+
+    /// The camera goes on for the others; the app then hands its frames to
+    /// [`Engine::meeting_push_camera`].
+    pub fn meeting_camera(&self, on: bool) {
+        self.act(Act::Camera(on));
+    }
+
+    pub fn meeting_hand(&self, raised: bool) {
+        self.act(Act::Hand(raised));
+    }
+
+    /// One of [`meeting_reactions`] for everyone to see for a moment.
+    pub fn meeting_react(&self, emoji: String) {
+        self.act(Act::React(emoji));
+    }
+
+    pub fn meeting_chat(&self, text: String) {
+        self.act(Act::Chat(text));
+    }
+
+    /// The chat shows: what comes in counts as read.
+    pub fn meeting_chat_open(&self, open: bool) {
+        self.act(Act::ChatOpen(open));
+    }
+
+    /// Moderators: mutes someone's `microphone`, `camera` or `screen`.
+    pub fn meeting_mute(&self, identity: String, source: String) {
+        self.act(Act::Mute(identity, source));
+    }
+
+    pub fn meeting_remove(&self, identity: String) {
+        self.act(Act::Remove(identity));
+    }
+
+    /// Moderators: ends the call for everyone.
+    pub fn meeting_end_for_all(&self) {
+        self.act(Act::EndForAll);
+    }
+
+    /// Moderators: lets a guest of the lobby in, or turns them away.
+    pub fn meeting_admit(&self, guest: String, admit: bool) {
+        self.act(Act::Admit(guest, admit));
+    }
+
+    /// Moderators: a link for guests, in [`MeetingView::guest_link`].
+    pub fn meeting_invite(&self) {
+        self.act(Act::Invite);
+    }
+
+    pub fn meeting_record(&self, on: bool) {
+        self.act(Act::Record(on));
+    }
+
+    /// The newest frame of a video newer than `after`, scaled to fit the box. Call it from the
+    /// app's drawing, at its own pace; videos nobody draws pause after a few seconds.
+    pub fn meeting_frame(&self, key: String, max_width: u32, max_height: u32, after: u64) -> Option<VideoFrame> {
+        let room = self.shared.room.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
+        room.frame(&key, max_width, max_height, after)
+    }
+
+    /// One frame of the person's camera, as rows of `stride` bytes, blue green red alpha.
+    pub fn meeting_push_camera(&self, width: u32, height: u32, stride: u32, bgra: Vec<u8>) {
+        if let Some(room) = self.shared.room.lock().unwrap_or_else(PoisonError::into_inner).clone() {
+            room.push_camera(width, height, stride, &bgra);
+        }
+    }
+}
+
+/// The reactions everyone in a call can send.
+#[uniffi::export]
+pub fn meeting_reactions() -> Vec<String> {
+    REACTIONS.iter().map(|r| r.to_string()).collect()
+}
+
+/// The language of the engine's own words, as the app's screens resolved it. Set it before
+/// creating the engine; English when it is not one OpenBase.one speaks.
+#[uniffi::export]
+pub fn set_language(tag: String) {
+    lang::set(&tag);
+}
+
+#[cfg(test)]
+mod tests;

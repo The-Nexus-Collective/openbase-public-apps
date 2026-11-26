@@ -1,0 +1,210 @@
+import AuthenticationServices
+import Observation
+import SwiftUI
+import UIKit
+import UserNotifications
+
+/// The engine's views on the main thread. The engine tells which views changed; only those are
+/// read again, and only what differs is assigned, so SwiftUI redraws no more than changed.
+@Observable
+@MainActor
+final class AppModel {
+    let engine: Engine
+    let demo: Bool
+    @ObservationIgnored private let bridge = Bridge()
+    @ObservationIgnored private var signInSession: ASWebAuthenticationSession?
+    @ObservationIgnored private let anchor = Anchor()
+
+    var account: AccountView
+    var mailboxes: MailboxesView
+    var list: ListView
+    var message: MessageView?
+    var suggestions: [SuggestionView] = []
+    var notice: String?
+    @ObservationIgnored private var noticeSerial = 0
+
+    /// The list in the sidebar's selection; it follows what the engine shows.
+    var place: Place? = .allInboxes
+    /// The mail open in the reader.
+    var selected: MessageRef?
+    var composing: ComposeDraft?
+    var preview: URL?
+    var active = true
+
+    init() {
+        demo = Host.demo
+        engine = Host.engine(demo: demo)
+        account = engine.account()
+        mailboxes = engine.mailboxes()
+        list = engine.list()
+        message = engine.message()
+        bridge.model = self
+        engine.listen(listener: bridge)
+    }
+
+    func refresh(_ topics: [Topic]) {
+        for topic in topics {
+            switch topic {
+            case .account:
+                let wasReady = account.phase == .ready
+                assign(\.account, engine.account())
+                if account.phase == .ready && !wasReady && !demo {
+                    Host.relaxKeychain()
+                    Push.shared.start(self)
+                }
+            case .mailboxes:
+                assign(\.mailboxes, engine.mailboxes())
+                updateBadge()
+            case .list:
+                let now = engine.list()
+                assign(\.list, now)
+                if place != now.place { place = now.place }
+            case .message:
+                let now = engine.message()
+                assign(\.message, now)
+                if selected != now?.reference { selected = now?.reference }
+            case .notice:
+                if let text = engine.takeNotice() { say(text) }
+            case .suggestions:
+                assign(\.suggestions, engine.suggestions())
+            }
+        }
+    }
+
+    private func assign<T: Equatable>(_ key: ReferenceWritableKeyPath<AppModel, T>, _ value: T) {
+        if self[keyPath: key] != value { self[keyPath: key] = value }
+    }
+
+    private func updateBadge() {
+        guard !demo else { return }
+        UNUserNotificationCenter.current().setBadgeCount(Int(mailboxes.inboxUnread))
+    }
+
+    func say(_ text: String) {
+        noticeSerial += 1
+        let serial = noticeSerial
+        withAnimation(.snappy) { notice = text }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4))
+            if self.noticeSerial == serial { withAnimation(.snappy) { self.notice = nil } }
+        }
+    }
+
+    // MARK: Lists and mail
+
+    func show(_ place: Place) {
+        guard place != list.place else { return }
+        selected = nil
+        engine.show(place: place)
+    }
+
+    func open(_ reference: MessageRef?) {
+        if let reference {
+            if reference != message?.reference { engine.open(reference: reference) }
+        } else if message != nil {
+            engine.close()
+        }
+    }
+
+    func compose(_ mode: ComposeMode) {
+        composing = engine.compose(mode: mode)
+    }
+
+    /// The sender the composer may choose from, with the one of the draft first.
+    var senders: [SenderView] { engine.senders() }
+
+    /// The folders of the mail's account the person can move it to.
+    func folders(of reference: MessageRef) -> [FolderView] {
+        let account = reference.mailbox.split(separator: ":").first.map(String.init)
+        let accounts = mailboxes.sections.first { $0.workspace == reference.workspace }?.accounts ?? []
+        let owner = accounts.first { a in a.folders.contains { $0.id == reference.mailbox } }
+            ?? accounts.first { $0.id == account }
+        return (owner?.folders ?? []).filter { $0.id != reference.mailbox }
+    }
+
+    // MARK: Lifecycle
+
+    func cameToFront() {
+        active = true
+        engine.wake()
+        if !demo { Host.relaxKeychain() }
+    }
+
+    func wentToBack() {
+        active = false
+    }
+
+    // MARK: Sign-in
+
+    func signIn() {
+        guard !demo, let address = engine.signInUrl(redirect: "openbase://openmail/signed-in"), let url = URL(string: address) else { return }
+        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "openbase") { [weak self] callback, _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.signInSession = nil
+                if let callback, self.engine.finishSignIn(callback: callback.absoluteString) { return }
+                self.engine.cancelSignIn()
+            }
+        }
+        session.presentationContextProvider = anchor
+        session.prefersEphemeralWebBrowserSession = false
+        signInSession = session
+        if !session.start() {
+            signInSession = nil
+            engine.cancelSignIn()
+        }
+    }
+
+    func openFile(_ path: String) {
+        preview = URL(fileURLWithPath: path)
+    }
+}
+
+/// Hears the engine on its thread and hands over to the main thread.
+final class Bridge: Listener, @unchecked Sendable {
+    weak var model: AppModel?
+
+    func changed(topics: [Topic]) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.model?.refresh(topics) }
+        }
+    }
+
+    func openFile(path: String) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated { self?.model?.openFile(path) }
+        }
+    }
+}
+
+/// The window the sign-in sheet shows over.
+final class Anchor: NSObject, ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            return scenes.flatMap(\.windows).first { $0.isKeyWindow } ?? scenes.first.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        }
+    }
+}
+
+extension ComposeDraft: Identifiable {
+    public var id: String { "\(mode)-\(reply.map { "\($0.workspace)/\($0.mailbox)/\($0.uid)" } ?? "new")" }
+}
+
+extension MessageRef: Identifiable {
+    public var id: String { "\(workspace)/\(mailbox)/\(uid)" }
+}
+
+extension Date {
+    init(seconds: Int64) { self.init(timeIntervalSince1970: TimeInterval(seconds)) }
+}
+
+/// Today the time, this week the weekday, otherwise the date, as Mail shows it.
+func shortDate(_ seconds: Int64) -> String {
+    let date = Date(seconds: seconds)
+    let calendar = Calendar.current
+    if calendar.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
+    if calendar.isDateInYesterday(date) { return L("Yesterday") }
+    if let days = calendar.dateComponents([.day], from: date, to: .now).day, days < 7 { return date.formatted(.dateTime.weekday(.wide)) }
+    return date.formatted(date: .numeric, time: .omitted)
+}

@@ -1,0 +1,180 @@
+//! The engine's own words (notices, errors) in every language OpenBase.one speaks. The app sets
+//! the language it shows before it starts the engine; dates are drawn by the app.
+
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use openbase_desktop::ApiError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lang {
+    En,
+    De,
+    Pl,
+    Nb,
+}
+
+impl Lang {
+    pub const ALL: [Lang; 4] = [Lang::En, Lang::De, Lang::Pl, Lang::Nb];
+
+    pub fn of(tag: &str) -> Lang {
+        let primary = tag.trim().split(['-', '_', '.']).next().unwrap_or_default().to_ascii_lowercase();
+        match primary.as_str() {
+            "de" => Lang::De,
+            "pl" => Lang::Pl,
+            "nb" | "no" | "nn" => Lang::Nb,
+            _ => Lang::En,
+        }
+    }
+}
+
+static CURRENT: AtomicU8 = AtomicU8::new(0);
+
+pub fn set(tag: &str) {
+    let lang = Lang::of(tag);
+    let at = Lang::ALL.iter().position(|l| *l == lang).unwrap_or_default();
+    CURRENT.store(at as u8, Ordering::Relaxed);
+}
+
+pub fn current() -> Lang {
+    Lang::ALL.get(CURRENT.load(Ordering::Relaxed) as usize).copied().unwrap_or(Lang::En)
+}
+
+pub struct Texts {
+    pub sign_in_again: &'static str,
+    pub forbidden: &'static str,
+    pub not_found: &'static str,
+    pub too_large: &'static str,
+    pub offline: &'static str,
+    pub unexpected: &'static str,
+    pub server_says: &'static str,
+    pub sign_in_failed: &'static str,
+    pub saved: &'static str,
+    pub not_saved: &'static str,
+    pub removed: &'static str,
+    pub not_removed: &'static str,
+    pub answered: &'static str,
+    pub not_answered: &'static str,
+    pub untitled: &'static str,
+}
+
+const EN: Texts = Texts {
+    sign_in_again: "Please sign in again.",
+    forbidden: "You do not have permission for this.",
+    not_found: "Not found.",
+    too_large: "Too large.",
+    offline: "No connection to the server.",
+    unexpected: "Unexpected answer from the server.",
+    server_says: "The server answers with {}.",
+    sign_in_failed: "The sign-in failed: {}",
+    saved: "Saved.",
+    not_saved: "Not saved: {}",
+    removed: "Deleted.",
+    not_removed: "Not deleted: {}",
+    answered: "Your answer was sent.",
+    not_answered: "Your answer was not sent: {}",
+    untitled: "(no title)",
+};
+
+const DE: Texts = Texts {
+    sign_in_again: "Bitte melde dich erneut an.",
+    forbidden: "Dafür fehlen dir die Rechte.",
+    not_found: "Nicht gefunden.",
+    too_large: "Zu groß.",
+    offline: "Keine Verbindung zum Server.",
+    unexpected: "Unerwartete Antwort vom Server.",
+    server_says: "Der Server antwortet mit {}.",
+    sign_in_failed: "Die Anmeldung ist fehlgeschlagen: {}",
+    saved: "Gespeichert.",
+    not_saved: "Nicht gespeichert: {}",
+    removed: "Gelöscht.",
+    not_removed: "Nicht gelöscht: {}",
+    answered: "Deine Antwort wurde gesendet.",
+    not_answered: "Deine Antwort wurde nicht gesendet: {}",
+    untitled: "(ohne Titel)",
+};
+
+const PL: Texts = Texts {
+    sign_in_again: "Zaloguj się ponownie.",
+    forbidden: "Nie masz do tego uprawnień.",
+    not_found: "Nie znaleziono.",
+    too_large: "Za duże.",
+    offline: "Brak połączenia z serwerem.",
+    unexpected: "Nieoczekiwana odpowiedź serwera.",
+    server_says: "Serwer odpowiada kodem {}.",
+    sign_in_failed: "Logowanie nie powiodło się: {}",
+    saved: "Zapisano.",
+    not_saved: "Nie zapisano: {}",
+    removed: "Usunięto.",
+    not_removed: "Nie usunięto: {}",
+    answered: "Twoja odpowiedź została wysłana.",
+    not_answered: "Twoja odpowiedź nie została wysłana: {}",
+    untitled: "(bez tytułu)",
+};
+
+const NB: Texts = Texts {
+    sign_in_again: "Logg inn på nytt.",
+    forbidden: "Du har ikke tillatelse til dette.",
+    not_found: "Ikke funnet.",
+    too_large: "For stort.",
+    offline: "Ingen forbindelse til serveren.",
+    unexpected: "Uventet svar fra serveren.",
+    server_says: "Serveren svarer med {}.",
+    sign_in_failed: "Innloggingen mislyktes: {}",
+    saved: "Lagret.",
+    not_saved: "Ikke lagret: {}",
+    removed: "Slettet.",
+    not_removed: "Ikke slettet: {}",
+    answered: "Svaret ditt ble sendt.",
+    not_answered: "Svaret ditt ble ikke sendt: {}",
+    untitled: "(uten tittel)",
+};
+
+pub fn t() -> &'static Texts {
+    match current() {
+        Lang::En => &EN,
+        Lang::De => &DE,
+        Lang::Pl => &PL,
+        Lang::Nb => &NB,
+    }
+}
+
+pub fn fill(text: &str, value: &str) -> String {
+    text.replacen("{}", value, 1)
+}
+
+/// What the person reads when a call failed; an app's refusal keeps the sentence its action wrote.
+pub fn error(e: &ApiError) -> String {
+    let t = t();
+    match e {
+        ApiError::Unauthorized => t.sign_in_again.into(),
+        ApiError::Forbidden => t.forbidden.into(),
+        ApiError::NotFound => t.not_found.into(),
+        ApiError::TooLarge => t.too_large.into(),
+        ApiError::Network(_) => t.offline.into(),
+        ApiError::Status(_, message) if !message.is_empty() => message.clone(),
+        ApiError::Status(code, _) => fill(t.server_says, &code.to_string()),
+        ApiError::Locked | ApiError::Invalid(_) => t.unexpected.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_language_is_reached_by_its_tags() {
+        assert_eq!(Lang::of("de-DE"), Lang::De);
+        assert_eq!(Lang::of("nb_NO"), Lang::Nb);
+        assert_eq!(Lang::of("pl"), Lang::Pl);
+        assert_eq!(Lang::of("fr"), Lang::En);
+    }
+
+    #[test]
+    fn every_text_keeps_its_place() {
+        for texts in [&EN, &DE, &PL, &NB] {
+            for text in [texts.server_says, texts.sign_in_failed, texts.not_saved, texts.not_removed, texts.not_answered] {
+                assert_eq!(text.matches("{}").count(), 1, "{text}");
+            }
+        }
+    }
+}

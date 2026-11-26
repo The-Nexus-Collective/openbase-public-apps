@@ -1,0 +1,4 @@
+/* The texts iOS shows when OpenMeet asks for the camera and the microphone. */
+
+"NSCameraUsageDescription" = "OpenMeet uses the camera so others in a meeting see you.";
+"NSMicrophoneUsageDescription" = "OpenMeet uses the microphone so others in a meeting hear you.";

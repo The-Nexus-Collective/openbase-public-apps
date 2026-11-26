@@ -1,0 +1,101 @@
+# OpenMail for iPhone and iPad: SwiftUI on a Rust engine (engine/) on the OpenBase.one desktop
+# SDK. `build.sh ios` and `build.sh ios-simulator` build the engine, generate its Swift bindings
+# into Engine/, set the variables below and generate the Xcode project with XcodeGen.
+#
+#   OPENBASE_IOS_BUNDLE          bundle identifier
+#   OPENBASE_IOS_TEAM            Apple developer team
+#   OPENBASE_IOS_KEYCHAIN        keychain group the account is shared in with the other apps
+#   OPENBASE_IOS_BUILD           build number; the version (MARKETING_VERSION) stays as it is
+#   OPENBASE_IOS_APS             development or production push environment
+#   OPENBASE_IOS_PUSH_SANDBOX    YES for builds whose push tokens only Apple's sandbox takes
+#   OPENBASE_ORIGIN              another server than openbase.one (empty: the default)
+name: OpenMail
+options:
+  developmentLanguage: en
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: ${OPENBASE_IOS_BUILD}
+    DEVELOPMENT_TEAM: ${OPENBASE_IOS_TEAM}
+    OPENBASE_KEYCHAIN_GROUP: ${OPENBASE_IOS_KEYCHAIN}
+    OPENBASE_APS: ${OPENBASE_IOS_APS}
+    OPENBASE_PUSH_SANDBOX: ${OPENBASE_IOS_PUSH_SANDBOX}
+    OPENBASE_SERVER: ${OPENBASE_ORIGIN}
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    DEAD_CODE_STRIPPING: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: NO
+    DEVELOPMENT_LANGUAGE: en
+    OTHER_LDFLAGS: "$(inherited) -lc++"
+targets:
+  OpenMail:
+    type: application
+    platform: iOS
+    sources:
+      - path: OpenMail
+      - path: Engine/openmail_engine.swift
+      - path: Engine/Licenses
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - framework: Engine/OpenMailEngine.xcframework
+        embed: false
+      - sdk: Security.framework
+      - sdk: SystemConfiguration.framework
+      - sdk: AuthenticationServices.framework
+      - sdk: WebKit.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ${OPENBASE_IOS_BUNDLE}
+        PRODUCT_NAME: OpenMail
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: OpenMail/Info.plist
+      properties:
+        CFBundleDisplayName: OpenMail
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, de, pl, nb]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.productivity
+        ITSAppUsesNonExemptEncryption: false
+        NSPhotoLibraryUsageDescription: OpenMail attaches the photos you choose to your mail.
+        UIBackgroundModes:
+          - remote-notification
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        OpenbasePushSandbox: $(OPENBASE_PUSH_SANDBOX)
+        OpenbaseOrigin: $(OPENBASE_SERVER)
+    entitlements:
+      path: OpenMail/OpenMail.entitlements
+      properties:
+        aps-environment: $(OPENBASE_APS)
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(OPENBASE_KEYCHAIN_GROUP)
+schemes:
+  OpenMail:
+    build:
+      targets:
+        OpenMail: all
+    run:
+      config: Release
+      commandLineArguments:
+        "--demo": false
+    archive:
+      config: Release

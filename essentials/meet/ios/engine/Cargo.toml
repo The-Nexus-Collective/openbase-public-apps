@@ -1,0 +1,57 @@
+[package]
+name = "openmeet-engine"
+description = "OpenMeet's engine for the iPhone and iPad app: the account, the meetings of every workspace in one view, the call"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The SDK's crate and OpenTeams' call come in through ../sdk.sh and build in this workspace.
+[workspace]
+members = [".", "call", "sdk/openbase-desktop"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+
+[lib]
+crate-type = ["lib", "staticlib", "cdylib"]
+name = "openmeet_engine"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+# The call runs in the app (LiveKit's WebRTC); without it (the tests) meetings open in the browser.
+media = ["dep:openteams-call"]
+
+[dependencies]
+openbase-desktop = { path = "sdk/openbase-desktop" }
+openteams-call = { path = "call", optional = true }
+uniffi = "0.32"
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+log = "0.4"
+jiff = "0.2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.clippy]
+cognitive_complexity = "deny"
+too_many_arguments = "deny"
+wildcard_imports = "deny"
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

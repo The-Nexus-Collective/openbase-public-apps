@@ -1,0 +1,283 @@
+//! OpenCal's engine for the iPhone and iPad app: the account shared by every OpenBase.one app on
+//! the phone, the calendars of every workspace the person belongs to, their events in one view,
+//! and the local cache. The app (SwiftUI) calls the same [`Engine`] through UniFFI and only draws
+//! what it computed.
+//!
+//! The engine talks to OpenCal in each workspace exactly as its screens in the browser do (its
+//! actions and its collections), as the person: what they may not read never reaches the phone.
+//! Only the phone joins the calendars of the workspaces into one view. With [`Config::demo`] it
+//! runs on sample calendars instead, for previews and screenshots.
+//!
+//! Every command returns at once; the work runs on the engine's thread. When views changed, the
+//! engine calls [`Listener::changed`] on that thread with what changed, and the app reads the
+//! new views on its main thread with the getters.
+
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+mod backend;
+mod core;
+mod demo;
+mod lang;
+mod model;
+mod store;
+mod time;
+pub mod view;
+
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use openbase_desktop::signin;
+use serde_json::{Value, json};
+
+use crate::core::{Command, Input, Shared};
+use crate::view::{AccountView, CalendarView, CalendarsView, EventDraft, EventView, EventsView, Phase, Scope, SuggestionView};
+
+uniffi::setup_scaffolding!();
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Config {
+    /// Where the local store lives (the app's container).
+    pub data_dir: String,
+    /// The sample calendars instead of a server.
+    pub demo: bool,
+    /// Another server than the one of the OpenBase.one apps on this phone.
+    pub origin: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Topic {
+    Account,
+    Calendars,
+    Events,
+    Event,
+    /// A notice waits in `take_notice`.
+    Notice,
+    Suggestions,
+    /// A day to show waits in `take_jump`.
+    Jump,
+}
+
+/// What the app hears from the engine, on the engine's thread: it hops to its main thread.
+#[uniffi::export(callback_interface)]
+pub trait Listener: Send + Sync {
+    fn changed(&self, topics: Vec<Topic>);
+}
+
+/// The device's address for push, as the app got it from the system.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PushDevice {
+    /// Stays the same for this installation of the app.
+    pub installation: String,
+    /// The system's token, or none when the person did not allow notifications.
+    pub token: Option<String>,
+    /// The app's bundle identifier.
+    pub topic: String,
+    /// A development build, whose tokens only the sandbox accepts.
+    pub sandbox: bool,
+    /// The device's name, shown in the person's settings.
+    pub label: String,
+}
+
+#[derive(uniffi::Object)]
+pub struct Engine {
+    tx: Mutex<Sender<Input>>,
+    shared: Arc<Shared>,
+    origin: Option<String>,
+}
+
+impl Engine {
+    fn send(&self, command: Command) {
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Cmd(command));
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        let _ = self.tx.lock().unwrap_or_else(PoisonError::into_inner).send(Input::Quit);
+    }
+}
+
+#[uniffi::export]
+impl Engine {
+    #[uniffi::constructor]
+    pub fn new(config: Config) -> Arc<Engine> {
+        let (tx, rx) = channel();
+        let shared = Arc::new(Shared::new());
+        let origin = (!config.demo).then(|| config.origin.clone().unwrap_or_else(openbase_desktop::origin));
+        core::spawn(config, tx.clone(), rx, Arc::clone(&shared));
+        Arc::new(Engine { tx: Mutex::new(tx), shared, origin })
+    }
+
+    /// The sign-in page for the system's sign-in sheet, coming back to `redirect` (the app's own
+    /// scheme, e.g. `openbase://opencal/signed-in`). None for the sample calendars.
+    pub fn sign_in_url(&self, redirect: String) -> Option<String> {
+        let origin = self.origin.as_ref()?;
+        let back = format!("{}/{}", redirect.trim_end_matches('/'), signin::random_hex(16));
+        let verifier = signin::verifier();
+        let url = signin::start_url(origin, &back, &signin::challenge(&verifier));
+        *self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner) = Some((back, verifier));
+        self.send(Command::SigningIn);
+        Some(url)
+    }
+
+    /// The address the sign-in sheet came back with. False when it is not this sign-in's.
+    pub fn finish_sign_in(&self, callback: String) -> bool {
+        let mut pending = self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some((back, verifier)) = pending.clone() else {
+            return false;
+        };
+        let Some(handed) = signin::parse_app_callback(&callback, &back) else {
+            return false;
+        };
+        *pending = None;
+        self.send(Command::FinishSignIn(handed.map_err(|e| e.to_string()), verifier));
+        true
+    }
+
+    pub fn cancel_sign_in(&self) {
+        self.shared.sign_in.lock().unwrap_or_else(PoisonError::into_inner).take();
+        self.send(Command::CancelSignIn);
+    }
+
+    /// Signs out of OpenBase.one on this phone, in every OpenBase.one app.
+    pub fn sign_out(&self) {
+        self.send(Command::SignOut);
+    }
+
+    /// The app came back to the front: the engine reads the account and the events again.
+    pub fn wake(&self) {
+        self.send(Command::Wake);
+    }
+
+    pub fn listen(&self, listener: Box<dyn Listener>) {
+        self.send(Command::Listen(listener));
+    }
+
+    /// Registers the device for push in every workspace of the account, now and as they come.
+    pub fn register_push(&self, device: PushDevice) {
+        let mut body: Value = json!({
+            "installation": device.installation,
+            "kind": "apns",
+            "platform": "ios",
+            "permission": if device.token.is_some() { "granted" } else { "denied" },
+            "topic": device.topic,
+            "sandbox": device.sandbox,
+            "app": backend::SLUG,
+            "label": device.label,
+        });
+        if let Some(token) = device.token {
+            body["token"] = json!(token);
+        }
+        self.send(Command::RegisterPush(body));
+    }
+
+    pub fn account(&self) -> AccountView {
+        self.shared.views().account.clone().unwrap_or(AccountView {
+            phase: Phase::Starting,
+            name: String::new(),
+            email: String::new(),
+            workspaces: Vec::new(),
+            problem: None,
+        })
+    }
+
+    /// The calendars of every workspace, with the ones the person hid.
+    pub fn calendars(&self) -> CalendarsView {
+        self.shared.views().calendars.clone().unwrap_or(CalendarsView { sections: Vec::new() })
+    }
+
+    /// The calendars a new event can go into: the visible ones first.
+    pub fn writable(&self) -> Vec<CalendarView> {
+        let mut all: Vec<CalendarView> = self.calendars().sections.into_iter().flat_map(|s| s.calendars).collect();
+        all.sort_by_key(|c| (c.hidden, !c.is_default, !c.own));
+        all
+    }
+
+    pub fn events(&self) -> EventsView {
+        self.shared.views().events.clone().unwrap_or(EventsView {
+            from: 0,
+            to: 0,
+            items: Vec::new(),
+            holidays: Vec::new(),
+            loading: true,
+            error: None,
+        })
+    }
+
+    pub fn event(&self) -> Option<EventView> {
+        self.shared.views().event.clone()
+    }
+
+    /// The notice to show once (saved, deleted, a failed change); taken by reading it.
+    pub fn take_notice(&self) -> Option<String> {
+        self.shared.views().notice.take()
+    }
+
+    /// The day a notification pointed to, to scroll to; taken by reading it.
+    pub fn take_jump(&self) -> Option<i64> {
+        self.shared.views().jump.take()
+    }
+
+    /// The range on screen, seconds since 1970: the events of every workspace in it load.
+    pub fn set_range(&self, from: i64, to: i64) {
+        self.send(Command::Range(from, to));
+    }
+
+    /// Pull to refresh.
+    pub fn refresh(&self) {
+        self.send(Command::Refresh);
+    }
+
+    /// Hides a calendar's events, or shows them again; the browser follows.
+    pub fn set_hidden(&self, workspace: String, calendar: String, hidden: bool) {
+        self.send(Command::Hide(workspace, calendar, hidden));
+    }
+
+    pub fn open(&self, key: String) {
+        self.send(Command::Open(key));
+    }
+
+    pub fn close(&self) {
+        self.send(Command::Close);
+    }
+
+    /// Creates an event or changes one; guests are invited and told about changes.
+    pub fn save(&self, draft: EventDraft) {
+        self.send(Command::Save(Box::new(draft)));
+    }
+
+    /// Deletes an event, or of a series this occurrence or the following ones.
+    pub fn remove(&self, key: String, scope: Scope) {
+        self.send(Command::Remove(key, scope));
+    }
+
+    /// Answers an invitation: `ACCEPTED`, `TENTATIVE` or `DECLINED`.
+    pub fn respond(&self, key: String, answer: String) {
+        self.send(Command::Respond(key, answer));
+    }
+
+    /// People of the workspace to invite, for what is being typed.
+    pub fn suggest(&self, workspace: String, query: String) {
+        self.send(Command::Suggest(workspace, query));
+    }
+
+    pub fn suggestions(&self) -> Vec<SuggestionView> {
+        self.shared.views().suggestions.clone()
+    }
+
+    /// Opens what a notification points to, by the workspace and path it carries.
+    pub fn open_push(&self, workspace: String, path: String) {
+        self.send(Command::OpenPush(workspace, path));
+    }
+}
+
+/// The language of the engine's own words, as the app's screens resolved it. Set it before
+/// creating the engine; English when it is not one OpenBase.one speaks.
+#[uniffi::export]
+pub fn set_language(tag: String) {
+    lang::set(&tag);
+}
+
+#[cfg(test)]
+mod tests;
