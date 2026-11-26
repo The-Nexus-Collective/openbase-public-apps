@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { createClient } from '@openbase/app-sdk/client'
 import { usePeople, useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, EmptyState, List, ListItem, Page, Progress, Section, useNavigate, useShellContext } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
@@ -6,7 +7,7 @@ import type { LockedProfile } from '../crypto/vault'
 import { sessionGeneration, subscribeSession, vaultLabels } from '../session-state'
 import { vaultTitle } from '../navigation'
 import { NO_FILTER, facets, monogram, shownRows, within, type Filter } from '../listing'
-import { keepSort, savedSort } from '../preferences'
+import { keepSort, savedPreferences, savedSort } from '../preferences'
 import { ItemFilters } from '../item-filters'
 import { itemSubtitle } from '../screen'
 import { categoryOf, typeIcon } from '../item-types'
@@ -15,6 +16,7 @@ import { Locked } from './locked'
 import { useT } from '../i18n'
 
 const PAGE = 200
+const api = createClient(app)
 
 export function AllItemsPage() {
   const [generation, setGeneration] = useState(sessionGeneration())
@@ -44,7 +46,7 @@ function AllItemsScreen({ generation }: { generation: number }) {
     {(error || vaults.error) && <Banner tone="danger">{error || vaults.error?.message}</Banner>}
     {unchecked.map((v) => <Banner key={v.id} tone="info">{t('checkOwnerForAll', { vault: name(v) })}</Banner>)}
     {!rows ? <Progress label={t('loadingItems')} /> : <Section>
-      <ItemFilters filter={shownFilter} onFilter={(next) => { touch(); setFilter(next); setShown(PAGE) }} categories={present.categories} tags={present.tags} sort={sort} onSort={(next) => { touch(); keepSort(next); setSort(next) }} placeholder={t('searchAllVaults')} t={t} />
+      <ItemFilters filter={shownFilter} onFilter={(next) => { touch(); setFilter(next); setShown(PAGE) }} categories={present.categories} tags={present.tags} sort={sort} onSort={(next) => { touch(); keepSort(next); setSort(next); void api.action('savePreferences', savedPreferences()).catch(() => {}) }} placeholder={t('searchAllVaults')} t={t} />
       <List>{filtered.slice(0, shown).map(({ vault, record, content, damaged }) => damaged
         ? <ListItem key={record.id} icon="x" title={t('damagedItem')} subtitle={t('undecryptable')} meta={name(vault)} onPress={() => { touch(); navigate(`/vaults/${vault.id}`) }} />
         : <ListItem key={record.id} {...(categoryOf(content) === 'Login' ? { avatar: { name: monogram(content.title, locale) } } : { icon: typeIcon(categoryOf(content)) })}

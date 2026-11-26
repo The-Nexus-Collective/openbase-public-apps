@@ -3,6 +3,7 @@ import { f } from '@openbase/app-sdk'
 import app from '../openbase.app'
 import { encrypted, invalid, publicKey, uuid } from './envelopes'
 import { MAX_BATCH, MAX_BATCH_CHARS } from '../src/batches'
+import { IDLE_OPTIONS } from '../src/preferences'
 
 type Context = ActionContext<typeof app.collections>
 type Operation = AtomicRecordOperation<typeof app.collections>
@@ -74,6 +75,21 @@ const getProfile = defineAction(app, { description: 'Read your encrypted profile
   if (!profile) return null
   const key = await enrolled(ctx, ctx.user.id)
   return { format: PROFILE_FORMAT, personId: ctx.user.id, publicKey: key.publicKey, salt: profile.salt, encryptedPrivateKey: JSON.parse(profile.encryptedPrivateKey) }
+})
+const getPreferences = defineAction(app, { description: 'Read your own Vault list sort and the time after which Vault locks itself.', effect: 'read', input: {} }, async (_input, ctx) => {
+  const saved = (await ctx.db.collection('preferences').list({ where: { person: ctx.user.id }, limit: 1 }))[0]
+  return saved ? { sortBy: saved.sortBy, ascending: saved.ascending, idleMinutes: saved.idleMinutes } : null
+})
+const savePreferences = defineAction(app, {
+  description: 'Keep your own Vault list sort and the time after which Vault locks itself, for your next visit.', effect: 'write',
+  input: { sortBy: f.enum(['title', 'modified', 'created'] as const, { required: true }), ascending: f.boolean({ required: true }), idleMinutes: f.number({ required: true, integer: true, min: 1, max: 240 }) },
+}, async (input, ctx) => {
+  if (!IDLE_OPTIONS.includes(input.idleMinutes)) invalid('Choose one of the offered lock times')
+  const data = { sortBy: input.sortBy, ascending: input.ascending, idleMinutes: input.idleMinutes }
+  const saved = (await ctx.db.collection('preferences').list({ where: { person: ctx.user.id }, limit: 1 }))[0]
+  if (saved) await ctx.db.collection('preferences').update(saved.id, data, { expectedVersion: saved.version })
+  else await ctx.db.collection('preferences').insert({ person: ctx.user.id, ...data })
+  return data
 })
 const getPublicKey = defineAction(app, { description: 'Read a workspace member public key for fingerprint verification before sharing.', effect: 'read', input: { person: required() } }, (input, ctx) => enrolled(ctx, input.person))
 const listVaults = defineAction(app, { description: 'List your accessible vaults. Names require local unlocking in the Vault app. The assistant cannot encrypt, decrypt, create vaults from names, or handle passwords or keys. Guide users to the Vault screen for setup, unlock, creation, item edits, sharing and rotation. There is NO master-password reset or recovery, including by administrators or support.', effect: 'read', input: {} }, async (_input, ctx) => ctx.db.collection('vaults').list({ limit: 500 }))
@@ -335,5 +351,5 @@ const rotationStatus = defineAction(app, { description: 'Progress of a running k
   return { keyVersion: vault.keyVersion, pendingKeyVersion: pending, total, remaining: pending ? total - await ctx.db.collection('items').count({ vault: vault.id, keyVersion: pending }) : 0 }
 })
 
-export const actions = { setupProfile, getProfile, getPublicKey, createVault, listVaults, listItems, saveItem, importItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus }
+export const actions = { setupProfile, getProfile, getPreferences, savePreferences, getPublicKey, createVault, listVaults, listItems, saveItem, importItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus }
 export default createWorker(app, { actions })

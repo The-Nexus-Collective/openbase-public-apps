@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { EMPTY, type Contents } from '../../src/item'
-import { DEFAULT_SORT, NO_FILTER, facets, found, monogram, shownRows, sortRows, tagList, within, type Listable } from '../../src/listing'
-import { DEFAULT_IDLE, idleMinutes, idleText, keepIdle, keepSort, savedSort } from '../../src/preferences'
+import { DEFAULT_SORT, NO_FILTER, facets, found, monogram, shownRows, sortRows, tagList, within, type Listable, type SortBy } from '../../src/listing'
+import { applyPreferences, DEFAULT_IDLE, idleMinutes, idleText, keepIdle, keepSort, savedPreferences, savedSort } from '../../src/preferences'
 import { sorted, sortMenu } from '../../src/item-filters'
 import { textFor } from '../../src/i18n'
 
@@ -63,6 +63,15 @@ it('keeps the sort and an idle limit Vault for Mac offers while the page is open
   keepIdle(240)
   keepIdle(7)
   expect([savedSort(), idleMinutes()]).toEqual([{ by: 'modified', ascending: false }, 240])
+})
+
+it('takes the saved sort and idle limit back after a reload, and ignores ones Vault does not offer', () => {
+  applyPreferences(null)
+  expect(savedPreferences()).toEqual({ sortBy: 'modified', ascending: false, idleMinutes: 240 })
+  applyPreferences({ sortBy: 'created', ascending: true, idleMinutes: 30 })
+  expect([savedSort(), idleMinutes()]).toEqual([{ by: 'created', ascending: true }, 30])
+  applyPreferences({ sortBy: 'size' as SortBy, ascending: false, idleMinutes: 7 })
+  expect(savedPreferences()).toEqual({ sortBy: 'created', ascending: true, idleMinutes: 30 })
 })
 
 it.each([

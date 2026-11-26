@@ -1,6 +1,6 @@
 # Domain
 
-Design version 15, status: confirmed.
+Design version 16, status: confirmed.
 
 Client-encrypted personal and shared team vaults for logins, secure notes and other typed items such as cards, servers and Wi-Fi. Each person unlocks locally with their own master password. Shared vaults have an owner, editors and viewers, explicit invitations and recipient-specific encrypted key grants. The server stores encrypted names, item contents and private keys; membership, public keys, timestamps and identifiers remain visible metadata. No plaintext secret actions for the assistant. Implementation depends on the local OpenBase.one extension for secure native entry, foreground lifecycle signals and atomic record writes. Hosted validation and real-device verification remain release requirements.
 
@@ -24,6 +24,8 @@ Client-encrypted personal and shared team vaults for logins, secure notes and ot
   - Enforced by: createVault, grantAccess, relabelVault, vaults.unique(personalOwner)
 - **R9** A deleted item stays restorable by the vault's owner and editors: restoring encrypts it again locally for its next revision, checks revisions like any write and is refused while a revocation has frozen the vault. Items deleted, and versions saved, before a key rotation stay under the retired key, whose grants the rotation deleted; they are not offered and cannot be restored. Every member of a vault reads its items' earlier encrypted versions with time and author; restoring a version saves it as a new revision. Deleted items are kept; there is no permanent deletion.
   - Enforced by: listDeletedItems, restoreItem, itemHistory, saveItem
+- **R10** Each person keeps one Vault preferences record: the list sort and the idle lock time, so both survive a reload and follow them to other browsers. Only that person reads or changes it; it holds no secret and is not encrypted. Only the offered lock times are accepted.
+  - Enforced by: preferences.access, preferences.unique, getPreferences, savePreferences
 
 ## Further decisions
 
@@ -190,3 +192,10 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When The owner restores it while the vault is frozen, or after the key rotation finished
 - Then Both are refused and the item is no longer offered; items deleted after the rotation are offered, and versions keep their key version
 - Covers: listDeletedItems, restoreItem, itemHistory
+
+### S22 (R10) - refused
+
+- Given Alice saved her sort and idle lock time
+- When Bob or a workspace admin reads her preferences record, or Alice saves a lock time Vault does not offer
+- Then The record is inaccessible to them and the unoffered time is refused; Alice reads back what she saved, a second save updates her one record, and Bob reads his own
+- Covers: getPreferences, savePreferences

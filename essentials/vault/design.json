@@ -244,6 +244,51 @@
         ]
       ],
       "writes": "actions"
+    },
+    "preferences": {
+      "label": "Vault preferences",
+      "classification": "personal",
+      "fields": {
+        "person": {
+          "type": "person",
+          "required": true
+        },
+        "sortBy": {
+          "type": "enum",
+          "values": [
+            "title",
+            "modified",
+            "created"
+          ],
+          "required": true
+        },
+        "ascending": {
+          "type": "boolean",
+          "required": true
+        },
+        "idleMinutes": {
+          "type": "number",
+          "required": true,
+          "integer": true,
+          "min": 1,
+          "max": 240
+        }
+      },
+      "access": {
+        "owner": "person",
+        "read": [
+          "owner"
+        ],
+        "write": [
+          "owner"
+        ]
+      },
+      "unique": [
+        [
+          "person"
+        ]
+      ],
+      "writes": "actions"
     }
   },
   "actions": {
@@ -302,6 +347,14 @@
     "getProfile": {
       "effect": "read",
       "description": "Read only the caller’s encrypted profile and public key for local unlocking; never decrypt server-side."
+    },
+    "getPreferences": {
+      "effect": "read",
+      "description": "Read only the caller’s own list sort and idle lock time."
+    },
+    "savePreferences": {
+      "effect": "write",
+      "description": "Keep the caller’s own list sort and an offered idle lock time (1, 5, 10 or 30 minutes, 1 or 4 hours) in their one preferences record."
     },
     "importItems": {
       "effect": "write",
@@ -443,6 +496,16 @@
         "restoreItem",
         "itemHistory",
         "saveItem"
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Each person keeps one Vault preferences record: the list sort and the idle lock time, so both survive a reload and follow them to other browsers. Only that person reads or changes it; it holds no secret and is not encrypted. Only the offered lock times are accepted.",
+      "enforcedBy": [
+        "preferences.access",
+        "preferences.unique",
+        "getPreferences",
+        "savePreferences"
       ]
     }
   ],
@@ -728,6 +791,18 @@
       "given": "An item was deleted before a revocation",
       "when": "The owner restores it while the vault is frozen, or after the key rotation finished",
       "then": "Both are refused and the item is no longer offered; items deleted after the rotation are offered, and versions keep their key version"
+    },
+    {
+      "id": "S22",
+      "rule": "R10",
+      "expect": "refused",
+      "covers": [
+        "getPreferences",
+        "savePreferences"
+      ],
+      "given": "Alice saved her sort and idle lock time",
+      "when": "Bob or a workspace admin reads her preferences record, or Alice saves a lock time Vault does not offer",
+      "then": "The record is inaccessible to them and the unoffered time is refused; Alice reads back what she saved, a second save updates her one record, and Bob reads his own"
     }
   ],
   "answers": {

@@ -76,4 +76,18 @@ export const items = defineCollection({
   },
 })
 
-export default defineApp({ name: 'Vault', description: 'Personal and shared encrypted vaults', icon: 'lock', color: 'blue', collections: { profiles, publicKeys, vaults, keyGrants, items }, desktop: { name: 'Vault', program: true, targets: ['macos-universal'] }, clients: [{ id: 'chrome', name: 'Vault for Chrome', redirectUris: ['https://ckphgbcdlfdeknoepoemikedjbnffpfn.chromiumapp.org/'] }] })
+export const preferences = defineCollection({
+  label: "Vault preferences",
+  classification: "personal",
+  access: {"owner": "person", "read": ["owner"], "write": ["owner"]},
+  unique: [["person"]],
+  writes: 'actions',
+  fields: {
+    person: f.person({"required": true}),
+    sortBy: f.enum(["title", "modified", "created"] as const, {"required": true}),
+    ascending: f.boolean({"required": true}),
+    idleMinutes: f.number({"required": true, "integer": true, "min": 1, "max": 240}),
+  },
+})
+
+export default defineApp({ name: 'Vault', description: 'Personal and shared encrypted vaults', icon: 'lock', color: 'blue', collections: { profiles, publicKeys, vaults, keyGrants, items, preferences }, desktop: { name: 'Vault', program: true, targets: ['macos-universal'] }, clients: [{ id: 'chrome', name: 'Vault for Chrome', redirectUris: ['https://ckphgbcdlfdeknoepoemikedjbnffpfn.chromiumapp.org/'] }] })

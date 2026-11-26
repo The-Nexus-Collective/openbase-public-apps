@@ -8,7 +8,7 @@ import { VaultKey, publicKeyFingerprint, type LockedProfile, type ItemContext, t
 import { currentSession, lockSession, sessionGeneration, rememberVaultName, rememberVaultNames, subscribeSession, trustedKeys, vaultLabels } from '../session-state'
 import { PERSONAL_NAME, shownName, vaultTitle } from '../navigation'
 import { NO_FILTER, facets, monogram, shownRows, within, type Filter } from '../listing'
-import { idleMinutes, idleText, keepIdle, keepSort, savedSort } from '../preferences'
+import { idleMinutes, idleText, keepIdle, keepSort, savedPreferences, savedSort } from '../preferences'
 import { duplicated, transfer, transferMenu, type TargetPage, type TransferKind, type Transferred } from '../transfer'
 import { ItemFilters } from '../item-filters'
 import { nameVaults } from '../naming'
@@ -423,7 +423,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
     touch()
     if (id === 'vault') setNewVault(true)
     if (id === 'picture' && v && labels[v.id]) { setPicture(labels[v.id]!.avatar); setRepicturing(true) }
-    if (id.startsWith('idle:')) { const minutes = Number(id.slice(5)); keepIdle(minutes); setIdle(minutes); session!.setIdle(minutes * 60_000) }
+    if (id.startsWith('idle:')) { const minutes = Number(id.slice(5)); keepIdle(minutes); setIdle(minutes); session!.setIdle(minutes * 60_000); void api.action('savePreferences', savedPreferences()).catch(() => {}) }
     if (id === 'fingerprint') void run(async () => { const value = await publicKeyFingerprint(session!.identity().publicKey); if (alive()) setMyFingerprint(value) })
   }
   const openItem = (record: Item, content: Contents) => { touch(); setDraft(typed({ ...content })); setEditing(record); setEditMode(false); setRevealed(new Set()) }
@@ -473,7 +473,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
           {isOwner && v.pendingKeyVersion && !rotationStarted && !progress && <Button variant="danger" onPress={() => void run(async () => { await api.action('abortRotation', { vault: v.id, expectedVersion: v.version }); session.retain(v.keyId, [v.keyVersion]); if (alive()) await openVault(v) })} disabled={busy}>{t('cancelRotation')}</Button>}
         </Stack>
       </Stack></Banner>}
-      <ItemFilters filter={shownFilter} onFilter={(next) => { touch(); setFilter(next) }} categories={present.categories} tags={present.tags} sort={sort} onSort={(next) => { touch(); keepSort(next); setSort(next) }} placeholder={t('searchVault')} t={t} />
+      <ItemFilters filter={shownFilter} onFilter={(next) => { touch(); setFilter(next) }} categories={present.categories} tags={present.tags} sort={sort} onSort={(next) => { touch(); keepSort(next); setSort(next); void api.action('savePreferences', savedPreferences()).catch(() => {}) }} placeholder={t('searchVault')} t={t} />
       <List>{filtered.slice(0, shown).map(({ record, content, damaged }) => damaged
         ? <ListItem key={record.id} icon="x" title={t('damagedItem')} subtitle={canDelete ? t('undecryptableDelete') : t('undecryptable')} onPress={() => { touch(); if (canDelete) setDeleteTarget(record) }} />
         : <ListItem key={record.id} {...(categoryOf(content) === 'Login' ? { avatar: { name: monogram(content.title, locale) } } : { icon: typeIcon(categoryOf(content)) })} marker={content.favorite ? 'star-filled' : undefined} markerLabel={content.favorite ? t('favorite') : undefined} title={content.title} subtitle={itemSubtitle(content, t)} selected={editing !== null && editing !== 'new' && editing.id === record.id}

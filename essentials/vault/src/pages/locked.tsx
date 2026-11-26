@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createClient } from '@openbase/app-sdk/client'
+import { useReadAction } from '@openbase/app-sdk/react'
 import { Banner, Button, Card, Checkbox, Form, Heading, Page, Progress, Stack, Text, TextField, useShellContext } from '@openbase/app-sdk/ui'
 import app from '../../openbase.app'
 import { Identity, type LockedProfile } from '../crypto/vault'
@@ -8,7 +9,7 @@ import { installSession, lockReason, lockSession, sessionGeneration } from '../s
 import { MIN_MASTER_PASSWORD, STRENGTH_TEXT, masterStrength } from '../strength'
 import { canCreate, unlockFailure } from '../screen'
 import { useT, type Key } from '../i18n'
-import { idleMinutes, idleText } from '../preferences'
+import { applyPreferences, idleMinutes, idleText, type SavedPreferences } from '../preferences'
 
 const api = createClient(app)
 const LOCKED_ITSELF = { idle: 'lockedIdle', away: 'lockedAway' } as const
@@ -23,6 +24,8 @@ type Profile = { data: LockedProfile | null | undefined; loading: boolean; error
 export function Locked({ profile, generation }: { profile: Profile; generation: number }) {
   const shell = useShellContext()
   const { t, locale } = useT()
+  const saved = useReadAction<SavedPreferences | null>(app, 'getPreferences', {}, { collections: ['preferences'] })
+  useEffect(() => applyPreferences(saved.data), [saved.data])
   const idle = idleText(idleMinutes(), locale)
   const [step, setStep] = useState(1)
   const [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState(''), [understood, setUnderstood] = useState(false)
