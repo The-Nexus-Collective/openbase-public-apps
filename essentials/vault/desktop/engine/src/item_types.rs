@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::bridge::{CategoryRow, ItemTypeView, TemplateFieldView};
+use crate::bridge::{CategoryRow, Field as Shown, ItemTypeView, TemplateFieldView, WifiView};
 use crate::core::blank;
 use crate::field_kinds::{card_brand, card_digits};
 use crate::item::{Contents, Field, Kind, Section};
@@ -241,6 +241,41 @@ pub(crate) fn primary(contents: &Contents, metas: &[Vec<Meta>]) -> Option<(usize
         return None;
     }
     find_field(contents, metas, id).map(|(s, f, _)| (s, f))
+}
+
+pub(crate) fn wifi(contents: &Contents, metas: &[Vec<Meta>]) -> Option<WifiView> {
+    if contents.item_type != "Wireless Router" {
+        return None;
+    }
+    let network = find_field(contents, metas, "network_name")?.2.value.clone();
+    let security = find_field(contents, metas, "wireless_security").map(|(_, _, f)| f.value.clone()).unwrap_or_default();
+    if security.to_lowercase().contains("enterprise") {
+        return None;
+    }
+    let password = find_field(contents, metas, "wireless_password").map(|(s, f, _)| Shown::Concealed { section: s as u32, field: f as u32 });
+    Some(WifiView { network, security, password })
+}
+
+pub(crate) fn wifi_qr(network: &str, security: &str, password: &str) -> String {
+    let escape = |text: &str| {
+        text.chars().fold(String::new(), |mut out, c| {
+            if matches!(c, '\\' | ';' | ',' | ':' | '"') {
+                out.push('\\');
+            }
+            out.push(c);
+            out
+        })
+    };
+    let security = security.trim().to_lowercase();
+    let kind = if password.is_empty() || security == "none" {
+        "nopass"
+    } else if security == "wep" {
+        "WEP"
+    } else {
+        "WPA"
+    };
+    let secret = if kind == "nopass" { String::new() } else { format!("P:{};", escape(password)) };
+    format!("WIFI:T:{kind};S:{};{secret};", escape(network))
 }
 
 pub(crate) fn summary(contents: &Contents) -> Option<String> {

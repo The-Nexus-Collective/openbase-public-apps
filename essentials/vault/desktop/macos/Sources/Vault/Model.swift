@@ -28,6 +28,7 @@ final class AppModel {
     var importShown = false
     var trash: TrashView?
     var history: HistoryView?
+    var windows: [QuickItem] = []
     var moving: PendingMove?
     var picked: Set<ItemRef> = []
     var pendingBulk: PendingBulk?
@@ -47,8 +48,12 @@ final class AppModel {
     @ObservationIgnored private var keys: HotKeys?
     @ObservationIgnored var openMain: OpenWindowAction?
     @ObservationIgnored private var generator: GeneratorPanel?
-    @ObservationIgnored private let largeTypePanel = LargeType()
-    @ObservationIgnored private var largeTypeWanted: String?
+    @ObservationIgnored let largeTypePanel = LargeType()
+    @ObservationIgnored var secretWanted: SecretRequest?
+    @ObservationIgnored var held: HeldReveal?
+    @ObservationIgnored var autoShown: Set<String> = []
+    @ObservationIgnored var pendingItemLink: ItemLink?
+    @ObservationIgnored var focusedWindow: ItemWindowKey?
     private var noticeSerial = 0
     @ObservationIgnored private var traced = ""
     @ObservationIgnored private var tracedProblem: String?
@@ -80,6 +85,10 @@ final class AppModel {
         for key in HotKey.allCases { applyHotKey(key) }
         Self.shared = self
         AppLanguage.apply(account)
+        NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            self?.modifiersChanged(event.modifierFlags)
+            return event
+        }
     }
 
     private static func makeEngine() -> Engine {
@@ -168,6 +177,12 @@ final class AppModel {
     }
 
     func open(_ url: URL) {
+        if let link = ItemLink(url: url) {
+            pendingItemLink = link
+            showMain()
+            openPendingItemLink()
+            return
+        }
         guard url.scheme?.lowercased() == "otpauth" else { return }
         showMain()
         do {
@@ -198,7 +213,7 @@ final class AppModel {
     func showMain() {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        if let window = NSApp.windows.first(where: { !($0 is NSPanel) && $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }) {
+        if let window = mainWindow.flatMap({ $0.isVisible || $0.isMiniaturized ? $0 : nil }) {
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
         } else {
@@ -219,28 +234,7 @@ final class AppModel {
 
     func largeType() {
         guard screen.state == .unlocked, let item = screen.item, item.hasPassword else { return }
-        if let password = item.password {
-            largeTypePanel.show(password)
-        } else {
-            largeTypeWanted = item.id
-            engine.reveal(field: .password, shown: true)
-        }
-    }
-
-    func largeType(text: String) {
-        largeTypePanel.show(text)
-    }
-
-    private func showWantedLargeType() {
-        guard let wanted = largeTypeWanted else { return }
-        guard screen.state == .unlocked, let item = screen.item, item.id == wanted else {
-            largeTypeWanted = nil
-            return
-        }
-        guard let password = item.password else { return }
-        largeTypeWanted = nil
-        largeTypePanel.show(password)
-        engine.reveal(field: .password, shown: false)
+        largeType(.password, label: tr("item.password"), of: item, in: .main)
     }
 
     var workspaceName: String {
@@ -278,7 +272,10 @@ final class AppModel {
         if self.screen != screen { self.screen = screen }
         if screen.state != .unlocked { largeTypePanel.close() }
         finishBulk()
-        showWantedLargeType()
+        let windows = engine.windows()
+        if self.windows != windows { self.windows = windows }
+        deliverSecret()
+        showAlways()
         let quick = engine.quick()
         if self.quick != quick { self.quick = quick }
         let watchtower = engine.watchtower()
@@ -296,6 +293,7 @@ final class AppModel {
         let sets = engine.takeIdentities()
         if !sets.isEmpty { identities.received(sets) }
         prefillPending()
+        openPendingItemLink()
     }
 
     func copied(_ text: String) {
@@ -334,6 +332,9 @@ final class AppModel {
                 self?.engine.wake()
                 self?.identities.resume()
             }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.modifiersChanged([]) }
         }
         PasskeyOutbox.listen()
     }

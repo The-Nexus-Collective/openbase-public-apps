@@ -3,6 +3,7 @@ import AppKit
 import Carbon.HIToolbox
 import CoreImage.CIFilterBuiltins
 import SwiftUI
+import VaultText
 
 @MainActor
 enum Walkthrough {
@@ -109,6 +110,144 @@ enum Walkthrough {
 
     private static func panels() -> [NSWindow] {
         NSApp.windows.filter { $0 is QuickPanel && $0.isVisible }
+    }
+
+    private static func itemWindows() -> [NSWindow] {
+        NSApp.windows.filter { $0.identifier?.rawValue.hasPrefix(ItemWindowKey.scene) == true && $0.isVisible }
+    }
+
+    private static func setPreference(_ key: String, _ on: Bool) {
+        UserDefaults.standard.set(on, forKey: key)
+    }
+
+    private static func detailPolish(_ model: AppModel) async -> ItemView {
+        let notes = NoteMarkdown.blocks("# Wi-Fi\nThe **router** is in the _hall_.\nSecond line\n\n- one\n  - two\n3. three\n> quoted\n\n---\n\n```\nlet x = 1\n```\n    indented")
+        let expected: [NoteBlock] = [
+            .heading(1, "Wi-Fi"), .paragraph("The **router** is in the _hall_.\nSecond line"), .bullet(0, "one"), .bullet(1, "two"),
+            .numbered(0, "3", "three"), .quote("quoted"), .rule, .code("let x = 1"), .code("indented"),
+        ]
+        await step(model, "Markdown notes: blocks", until: { notes == expected }) { log("notes: \(notes)") }
+        await step(model, "Markdown notes: bold and a bare link", until: {
+            let styled = NoteMarkdown.inline("**Router** at https://192.168.1.1/admin")
+            return String(styled.characters) == "Router at https://192.168.1.1/admin" && styled.runs.contains { $0.link?.absoluteString == "https://192.168.1.1/admin" }
+                && styled.runs.contains { $0.inlinePresentationIntent == .stronglyEmphasized }
+        }) {}
+
+        let vault = { (name: String) in model.screen.vaults.first { $0.name == name } }
+        guard let personal = vault("Personal"), let work = vault("Work") else { fail(model, "the seeded vaults are missing") }
+        await step(model, "vault Personal for detail polish", until: { model.screen.selected == personal.id && model.watch == nil }) { model.selectSidebar(personal.id) }
+        guard let github = model.screen.items.first(where: { $0.title == "GitHub" }) else { fail(model, "Personal lacks GitHub") }
+        await step(model, "open GitHub", until: { model.screen.item?.id == github.id && model.screen.item?.oneTime != nil }) {
+            model.engine.openItem(vault: github.vault, item: github.id)
+        }
+        guard let item = model.screen.item, let username = item.username else { fail(model, "GitHub has no username") }
+        await step(model, "Large Type for the username keeps the screen awake", until: { !panels().isEmpty && model.largeTypePanel.keepsAwake }) {
+            model.largeType(text: username, label: tr("item.username"))
+        }
+        await step(model, "close Large Type and let the screen sleep", until: { panels().isEmpty && !model.largeTypePanel.keepsAwake }) { panels().forEach { $0.close() } }
+        await step(model, "Large Type for the one-time code", until: { !panels().isEmpty }) {
+            model.largeType(.totp, label: tr("item.oneTimeCode"), of: item, in: .main)
+        }
+        await step(model, "close the one-time code", until: { panels().isEmpty }) { panels().forEach { $0.close() } }
+        await step(model, "Large Type for the password conceals it again", until: { !panels().isEmpty && model.screen.item?.password == nil && model.secretWanted == nil }) {
+            model.largeType(.password, label: tr("item.password"), of: item, in: .main)
+        }
+        await step(model, "close the password", until: { panels().isEmpty }) { panels().forEach { $0.close() } }
+
+        guard let main = model.mainWindow else { fail(model, "no main window") }
+        main.makeKeyAndOrderFront(nil)
+        await step(model, "Option does nothing while the setting is off", until: { model.held == nil && model.screen.item?.password == nil }) {
+            model.modifiersChanged(.option)
+        }
+        model.modifiersChanged([])
+        setPreference(Preferences.holdOption, true)
+        await step(model, "hold Option reveals the password", until: { model.screen.item?.password != nil && model.held != nil }) { model.modifiersChanged(.option) }
+        await step(model, "release Option conceals it", until: { model.screen.item?.password == nil && model.held == nil }) { model.modifiersChanged([]) }
+        await step(model, "Option with Command does not reveal", until: { model.held == nil && model.screen.item?.password == nil }) {
+            model.modifiersChanged([.option, .command])
+        }
+        await step(model, "keyboard shortcuts list hold Option", until: { model.shortcutsShown }) { model.showShortcuts() }
+        await step(model, "close keyboard shortcuts after hold Option", until: { !model.shortcutsShown }) { model.shortcutsShown = false }
+        setPreference(Preferences.holdOption, false)
+
+        setPreference(Preferences.alwaysShow, true)
+        await step(model, "Always show passwords reveals the open item", until: { model.screen.item?.password != nil }) { model.alwaysShowChanged(true) }
+        await step(model, "hold Option conceals while always shown", until: { model.screen.item?.password == nil }) {
+            setPreference(Preferences.holdOption, true)
+            model.modifiersChanged(.option)
+        }
+        await step(model, "release Option shows again", until: { model.screen.item?.password != nil }) { model.modifiersChanged([]) }
+        setPreference(Preferences.holdOption, false)
+        await step(model, "vault Work while always shown", until: { model.screen.selected == work.id }) { model.selectSidebar(work.id) }
+        guard let console = model.screen.items.first(where: { $0.title == "Cloud Console" }) else { fail(model, "Work lacks Cloud Console") }
+        await step(model, "another item opens with its secrets shown", until: {
+            model.screen.item?.id == console.id && model.screen.item.map { item in !item.secretFields.isEmpty && item.secretFields.allSatisfy { item.value(of: $0) != nil } } == true
+        }) {
+            model.engine.openItem(vault: console.vault, item: console.id)
+        }
+        setPreference(Preferences.alwaysShow, false)
+        await step(model, "Always show passwords off conceals them", until: { model.screen.item?.anySecretShown == false }) { model.alwaysShowChanged(false) }
+
+        let wifis = ItemScope.category(name: "Wireless Router")
+        await step(model, "category Wi-Fi for the QR code", until: { model.screen.scope == wifis && model.screen.items.contains { $0.title == "Office Wi-Fi" } }) {
+            model.selectSidebar(wifis.sidebarTag)
+        }
+        guard let office = model.screen.items.first(where: { $0.title == "Office Wi-Fi" }) else { fail(model, "Office Wi-Fi is not listed") }
+        await step(model, "open Office Wi-Fi", until: { model.screen.item?.id == office.id && model.screen.item?.wifi?.network == "Walker Office" }) {
+            model.engine.openItem(vault: office.vault, item: office.id)
+        }
+        guard let wifiItem = model.screen.item, let wifi = wifiItem.wifi, let secret = wifi.password else { fail(model, "Office Wi-Fi has no QR code fields") }
+        var payload = ""
+        await step(model, "Wi-Fi QR code with the network password, concealed again", until: {
+            payload == "WIFI:T:WPA;S:Walker Office;P:Office-WiFi-2026;;" && model.screen.item?.value(of: secret) == nil && model.secretWanted == nil
+        }) {
+            model.withSecret(secret, of: wifiItem, in: .main) { password in payload = wifiQr(network: wifi.network, security: wifi.security, password: password) }
+        }
+        guard WifiCode(network: wifi.network, payload: payload).png != nil else { fail(model, "the Wi-Fi QR code did not render") }
+
+        let board = { NSPasteboard.general.string(forType: .string) ?? "" }
+        await step(model, "Copy Private Link", until: { board().hasPrefix("vault://open?") && model.notice?.hasPrefix("Private link copied") == true }) {
+            model.copyLink(vault: office.vault, item: office.id)
+        }
+        guard let copied = URL(string: board()), let parsed = ItemLink(url: copied), parsed.vault == office.vault, parsed.item == office.id,
+              parsed.workspace == model.account.current, !board().contains("Office"), !board().contains("Walker")
+        else { fail(model, "the private link is not opaque IDs only") }
+        await step(model, "vault Personal before the link", until: { model.screen.selected == personal.id && model.screen.item == nil }) { model.selectSidebar(personal.id) }
+        await step(model, "the private link opens the item", until: { model.screen.item?.id == office.id && model.screen.selected == office.vault && model.screen.scope == nil }) {
+            model.open(copied)
+        }
+        guard let missing = ItemLink(workspace: parsed.workspace, vault: office.vault, item: "missing-item").url else { fail(model, "no link") }
+        await step(model, "a link to a missing item says so", until: { model.notice?.hasPrefix("Vault can't find the linked item") == true }) {
+            model.notice = nil
+            model.open(missing)
+        }
+        await step(model, "a link to another workspace says so", until: { model.notice?.hasPrefix("Vault can't find the linked item") == true && model.pendingItemLink == nil }) {
+            model.notice = nil
+            if let other = ItemLink(workspace: "no-such-workspace", vault: office.vault, item: office.id).url { model.open(other) }
+        }
+
+        await step(model, "Open in New Window", until: { model.windows.map(\.item.id) == [office.id] && itemWindows().count == 1 }) {
+            model.openItemWindow(vault: office.vault, item: office.id)
+        }
+        guard let window = model.windows.first else { fail(model, "no item window") }
+        let host = ItemHost.window(window.workspace)
+        let shownInWindow = { model.windows.first?.item.value(of: secret) }
+        await step(model, "reveal in the window leaves the main item concealed", until: { shownInWindow() == "Office-WiFi-2026" && model.screen.item?.value(of: secret) == nil }) {
+            model.reveal(secret, true, of: window.item, in: host)
+        }
+        await step(model, "copy from the window", until: { model.notice?.hasPrefix("Copied") == true }) {
+            model.notice = nil
+            model.copyField(secret, of: window.item, in: host)
+        }
+        await step(model, "the same item opens the same window", until: { model.windows.count == 1 && itemWindows().count == 1 }) {
+            model.openItemWindow(vault: office.vault, item: office.id)
+        }
+        await step(model, "close the item window", until: { model.windows.isEmpty && itemWindows().isEmpty }) { itemWindows().forEach { $0.close() } }
+        await step(model, "Command-O on the open item", until: { model.windows.map(\.item.id) == [office.id] && itemWindows().count == 1 }) {
+            model.openItemWindow(vault: office.vault, item: office.id)
+        }
+        await step(model, "close it again", until: { model.windows.isEmpty && itemWindows().isEmpty }) { itemWindows().forEach { $0.close() } }
+        return wifiItem
     }
 
     private static func run(_ model: AppModel, _ openSettings: OpenSettingsAction) async {
@@ -260,9 +399,19 @@ enum Walkthrough {
         await step(model, "close settings", until: { opened().isEmpty }) { opened().forEach { $0.close() } }
 
         await bulk(model)
+        let linked = await detailPolish(model)
 
-        await step(model, "Lock hot key", until: { model.screen.state == .locked }) { model.hotKeyPressed(.lock) }
-        await step(model, "unlock", until: { model.screen.state == .unlocked && !model.screen.syncing && model.screen.vaults.count == 3 }) {
+        await step(model, "item window for the lock", until: { model.windows.count == 1 && !itemWindows().isEmpty }) {
+            model.openItemWindow(vault: linked.vault, item: linked.id)
+        }
+        await step(model, "Lock hot key", until: { model.screen.state == .locked && model.windows.isEmpty && itemWindows().isEmpty }) { model.hotKeyPressed(.lock) }
+        guard let link = ItemLink(workspace: model.account.current ?? "", vault: linked.vault, item: linked.id).url else { fail(model, "no private link") }
+        await step(model, "private link while locked asks to unlock", until: { model.pendingItemLink != nil && model.notice?.hasPrefix("Unlock Vault to open the linked item") == true }) {
+            model.open(link)
+        }
+        await step(model, "unlock opens the linked item", until: {
+            model.screen.state == .unlocked && !model.screen.syncing && model.screen.vaults.count == 3 && model.screen.item?.id == linked.id && model.pendingItemLink == nil
+        }) {
             model.engine.unlock(password: password)
         }
         await step(model, "watchtower All issues after unlock", until: { model.watch == .all }) { model.selectSidebar(WatchFilter.all.tag) }
@@ -360,8 +509,12 @@ enum Walkthrough {
 
         await step(model, "Quick Access to open an item", until: { !panels().isEmpty && !model.quick.items.isEmpty }) { model.toggleQuickAccess() }
         await step(model, "Quick Access: search bank", until: { titles().first == "Bank" }) { quick.query = "bank" }
-        await step(model, "Quick Access: Command-O opens Bank", until: { panels().isEmpty && model.screen.item?.title == "Bank" }) {
+        await step(model, "Quick Access: Command-O opens Bank in a new window", until: { panels().isEmpty && model.windows.map(\.item.title) == ["Bank"] && !itemWindows().isEmpty }) {
             press(kVK_ANSI_O, "o", [.command])
+        }
+        await step(model, "close the Bank window", until: { model.windows.isEmpty && itemWindows().isEmpty }) { itemWindows().forEach { $0.close() } }
+        await step(model, "open Bank in the main window", until: { model.screen.item?.title == "Bank" }) {
+            if let bank = model.screen.items.first(where: { $0.title == "Bank" }) { model.engine.openItem(vault: bank.vault, item: bank.id) }
         }
 
         await step(model, "Quick Access for a card", until: { !panels().isEmpty && !model.quick.items.isEmpty }) { model.toggleQuickAccess() }

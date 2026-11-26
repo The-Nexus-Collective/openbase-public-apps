@@ -4,13 +4,23 @@ import SwiftUI
 import VaultText
 
 struct LargeTypeView: View {
-    let text: String
+    let label: String
+    let text: @MainActor () -> String
     let columns: Int
+    let height: CGFloat?
     let close: () -> Void
 
     var body: some View {
-        let characters = Array(text)
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(58), spacing: 0), count: columns), spacing: 0) {
+        if let height {
+            ScrollView { grid }.frame(width: CGFloat(columns) * 58 + 56, height: height)
+        } else {
+            grid
+        }
+    }
+
+    private var grid: some View {
+        let characters = Array(text())
+        return LazyVGrid(columns: Array(repeating: GridItem(.fixed(58), spacing: 0), count: columns), spacing: 0) {
             ForEach(characters.indices, id: \.self) { index in
                 VStack(spacing: 4) {
                     Text(String(characters[index]))
@@ -30,19 +40,25 @@ struct LargeTypeView: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: close)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tr("largeType.label"))
+        .accessibilityLabel(tr("largeType.fieldLabel", ["label": label]))
     }
 }
 
 @MainActor
 final class LargeType: NSObject, NSWindowDelegate {
     private var panel: QuickPanel?
+    private var awake: NSObjectProtocol?
 
-    func show(_ text: String) {
+    var keepsAwake: Bool { awake != nil }
+
+    func show(label: String, first: String, text: @escaping @MainActor () -> String) {
         close()
         let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
         let fits = max(Int((screen.width * 0.9 - 56) / 58), 1)
-        let columns = min(max(text.count, 1), min(fits, 20))
+        let columns = min(max(first.count, 1), min(fits, 20))
+        let rows = (max(first.count, 1) + columns - 1) / columns
+        let room = screen.height * 0.9 - 56
+        let height: CGFloat? = CGFloat(rows) * 84 > room ? room : nil
         let panel = QuickPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -57,16 +73,21 @@ final class LargeType: NSObject, NSWindowDelegate {
             self?.close()
             return true
         }
-        let host = NSHostingView(rootView: LargeTypeView(text: text, columns: columns) { [weak self] in self?.close() })
+        let host = NSHostingView(rootView: LargeTypeView(label: label, text: text, columns: columns, height: height) { [weak self] in self?.close() })
         panel.contentView = host
         panel.setContentSize(host.fittingSize)
         panel.setFrameOrigin(NSPoint(x: screen.midX - panel.frame.width / 2, y: screen.midY - panel.frame.height / 2))
         self.panel = panel
+        awake = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .userInitiated], reason: "Large Type")
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
     }
 
     func close() {
+        if let awake {
+            ProcessInfo.processInfo.endActivity(awake)
+            self.awake = nil
+        }
         guard let panel else { return }
         self.panel = nil
         panel.delegate = nil

@@ -359,7 +359,8 @@
 "keychainNotSigned" = "Denne kopien av Vault er ikke signert for nøkkelringen";
 "keychainRefused" = "Nøkkelringen avviste forespørselen";
 "keychainRefusedStatus" = "Nøkkelringen avviste forespørselen ({status})";
-"largeType.label" = "Passord i stor tekst. Trykk på Esc for å lukke.";
+"largeType.fieldLabel" = "{label} i stor tekst. Trykk på Esc for å lukke.";
+"linkNotFound" = "Vault finner ikke det lenkede elementet. Det kan være slettet, eller du har kanskje ikke tilgang til hvelvet.";
 "lock" = "Lås";
 "lock.masterPassword" = "Hovedpassord";
 "lock.prompt" = "Skriv inn hovedpassordet ditt for å låse opp hvelvene dine.";
@@ -441,6 +442,7 @@
 "membersChanged" = "Medlemmene er endret. Sjekk fingeravtrykkene deres på nytt.";
 "menu.allItems" = "Alle elementer";
 "menu.copyCode" = "Kopier engangskode";
+"menu.copyLink" = "Kopier privat lenke";
 "menu.copyPassword" = "Kopier passord";
 "menu.copyUsername" = "Kopier brukernavn";
 "menu.cut" = "Klipp ut";
@@ -453,6 +455,7 @@
 "menu.newItem" = "Nytt element";
 "menu.newVault" = "Nytt hvelv …";
 "menu.openVault" = "Åpne Vault";
+"menu.openWindow" = "Åpne i nytt vindu";
 "menu.paste" = "Lim inn";
 "menu.quickAccess" = "Hurtigtilgang";
 "menu.quit" = "Avslutt Vault";
@@ -490,9 +493,11 @@
 "notice.copiedClears" = "Kopiert. Vault tømmer utklippstavlen om {time}.";
 "notice.hotKeyRefused" = "macOS avviste {shortcut}. En annen app kan bruke den; velg en annen.";
 "notice.iconsCleared" = "Vault fjernet nettstedsymbolene den hadde lagret.";
+"notice.linkCopied" = "Privat lenke kopiert. Den åpner elementet bare for personer som kan se det i Vault.";
 "notice.noWritableVault" = "Ingen av hvelvene dine i {workspace} lar deg legge til elementer.";
 "notice.thisAccount" = "denne kontoen";
 "notice.unlockForCode" = "Lås opp Vault for å legge til engangskoden for {account}.";
+"notice.unlockToOpenLink" = "Lås opp Vault for å åpne det lenkede elementet.";
 "offline" = "Ingen forbindelse til serveren.";
 "oneOwner" = "Et hvelv har én eier";
 "otpAlgorithm" = "Algoritmen {algorithm} støttes ikke. Vault støtter SHA1, SHA256 og SHA512.";
@@ -645,6 +650,7 @@
 "serverKeysMismatch" = "Serveren sendte hvelvnøkler som ikke stemmer med det denne Macen har sett før, så Vault avviste dem";
 "serverStatus" = "Serveren svarte med feil {status}.";
 "setUpInBrowser" = "Sett opp Vault i nettleseren først";
+"settings.alwaysShow" = "Vis alltid passord og fullstendige kortnumre";
 "settings.autoFill" = "Autoutfyll";
 "settings.clear" = "Fjern";
 "settings.clearClipboard" = "Tøm utklippstavlen etter kopiering";
@@ -652,6 +658,7 @@
 "settings.fillPasswords" = "Fyll ut passord i Safari og apper";
 "settings.fillPasswordsDetail" = "macOS får vite nettstedene og brukernavnene til påloggingene dine, aldri passordene eller kodene.";
 "settings.general" = "Generelt";
+"settings.holdOption" = "Hold inne Tilvalg for å vise eller skjule sikre felt";
 "settings.hours.one" = "{n} time";
 "settings.hours.other" = "{n} timer";
 "settings.lockAfterIdle" = "Lås når Macen har vært inaktiv i";
@@ -660,6 +667,7 @@
 "settings.loginAddFailed" = "macOS lot ikke Vault åpnes ved pålogging: {reason}";
 "settings.loginNeedsApproval" = "Tillat Vault i Systeminnstillinger › Generelt › Påloggingsobjekter for å fullføre.";
 "settings.loginRemoveFailed" = "macOS fjernet ikke Vault fra påloggingsobjekter: {reason}";
+"settings.markdownNotes" = "Formater notater med Markdown";
 "settings.minutes.one" = "{n} minutt";
 "settings.minutes.other" = "{n} minutter";
 "settings.never" = "Aldri";
@@ -696,13 +704,14 @@
 "shortcuts.duplicate" = "Dupliser elementet";
 "shortcuts.edit" = "Rediger elementet";
 "shortcuts.generator" = "Passordgenerator";
+"shortcuts.holdOption" = "Hold inne for å vise eller skjule sikre felt";
 "shortcuts.items" = "Elementer";
 "shortcuts.keyboard" = "Tastatursnarveier";
 "shortcuts.lockAnywhere" = "Lås Vault fra hvilken som helst app";
 "shortcuts.navigation" = "Navigering";
 "shortcuts.newLogin" = "Ny pålogging";
 "shortcuts.newVault" = "Nytt hvelv";
-"shortcuts.openItem" = "Åpne elementet i Vault";
+"shortcuts.openWindow" = "Åpne i nytt vindu";
 "shortcuts.quickAccess" = "Vis eller skjul Hurtigtilgang fra hvilken som helst app";
 "shortcuts.quickAccessGroup" = "Hurtigtilgang";
 "shortcuts.reveal" = "Vis eller skjul sikre felt";
@@ -848,6 +857,12 @@
 "watch.unsecured" = "Usikre nettsteder";
 "watch.weak" = "Svake passord";
 "watch.weakBesidePasskey" = "Svake passord ved siden av tilgangsnøkler";
+"wifi.codeLabel" = "QR-kode for å koble til {network}";
+"wifi.print" = "Skriv ut …";
+"wifi.save" = "Arkiver bilde …";
+"wifi.scan" = "Skann koden med kameraet på en telefon eller et nettbrett for å koble til nettverket.";
+"wifi.showCode" = "Vis QR-kode for Wi-Fi";
+"wifi.title" = "QR-kode for Wi-Fi";
 "workspace.notNow" = "Ikke nå";
 "workspace.offerAutoFill" = "Fylle ut passord med Vault?";
 "workspace.offerAutoFillDetail" = "Slå på Vault i Systeminnstillinger › Generelt › Autoutfyll og passord for å fylle ut påloggingene og engangskodene dine i Safari og apper. Du finner dette senere i innstillingene for Vault.";

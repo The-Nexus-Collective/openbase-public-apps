@@ -6,7 +6,9 @@ use crate::bridge::Field as Shown;
 use crate::bridge::{ItemKind, ItemScope, ItemSort};
 use crate::core::{apply, blank, codes, draft, item_view};
 use crate::item::{Contents, Kind, parse_contents};
-use crate::item_types::{categories, category, creatable, label, metas, primary, summary, symbol, template, template_field_view, types};
+use crate::item_types::{
+    categories, category, creatable, label, metas, primary, summary, symbol, template, template_field_view, types, wifi, wifi_qr,
+};
 use crate::listing::{Showing, list};
 use crate::onepux::CATEGORIES;
 use crate::store::Store;
@@ -771,4 +773,41 @@ fn older_imported_software_licenses_passports_driver_licenses_and_memberships_ge
     let member = older("Membership", &[("group", "Climbing Club", false), ("member ID", "M-42", false), ("PIN", "1234", true)]);
     assert_eq!(kinds(&member), pairs(&[("org_name", ""), ("membership_no", ""), ("pin", "pin")]));
     assert_eq!((summary(&member).as_deref(), primary(&member, &metas(&member))), (Some("Climbing Club"), Some((0, 1))));
+}
+
+#[test]
+fn a_wi_fi_names_its_network_security_and_concealed_password_for_the_qr_code_and_others_have_none() {
+    let mut office = older(
+        "Wireless Router",
+        &[
+            ("base station name", "Router", false),
+            ("network name", "Walker Office", false),
+            ("wireless security", "WPA3 Personal", false),
+            ("wireless network password", "w1f1-pass", true),
+        ],
+    );
+    let found = wifi(&office, &metas(&office)).unwrap();
+    assert_eq!((found.network.as_str(), found.security.as_str()), ("Walker Office", "WPA3 Personal"));
+    assert_eq!(found.password, Some(Shown::Concealed { section: 0, field: 3 }));
+
+    office.sections[0].fields[2].value = "WPA2 Enterprise".into();
+    assert!(wifi(&office, &metas(&office)).is_none());
+    office.sections[0].fields[1].value = String::new();
+    office.sections[0].fields[2].value = "WPA2 Personal".into();
+    assert!(wifi(&office, &metas(&office)).is_none());
+
+    let open = older("Wireless Router", &[("network name", "Cafe", false)]);
+    assert_eq!(wifi(&open, &metas(&open)).unwrap().password, None);
+    let card = imported(&[("network name", "Cafe", false)]);
+    assert!(wifi(&card, &metas(&card)).is_none());
+}
+
+#[test]
+fn the_wi_fi_qr_code_follows_the_wifi_uri_format_with_escaping_and_no_password_for_open_networks() {
+    assert_eq!(wifi_qr("Walker Office", "WPA3 Personal", "w1f1-pass"), "WIFI:T:WPA;S:Walker Office;P:w1f1-pass;;");
+    assert_eq!(wifi_qr("Old", "WEP", "abc"), "WIFI:T:WEP;S:Old;P:abc;;");
+    assert_eq!(wifi_qr("Home", "", "pa;ss"), "WIFI:T:WPA;S:Home;P:pa\\;ss;;");
+    assert_eq!(wifi_qr(r#"a\b;c,d:e"f"#, "WPA2 Personal", "x"), r#"WIFI:T:WPA;S:a\\b\;c\,d\:e\"f;P:x;;"#);
+    assert_eq!(wifi_qr("Cafe", "None", "ignored"), "WIFI:T:nopass;S:Cafe;;");
+    assert_eq!(wifi_qr("Cafe", "WPA2 Personal", ""), "WIFI:T:nopass;S:Cafe;;");
 }

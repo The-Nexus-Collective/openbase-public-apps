@@ -8,7 +8,7 @@ use zeroize::Zeroizing;
 
 use crate::admin::{self, Act};
 use crate::bulk::BulkAct;
-use crate::core::{self, Command, Input, Recover, Shared};
+use crate::core::{self, Command, Input, Recover, Shared, WindowAct};
 use crate::generator::{self, Recipe};
 use crate::importer::ImportAct;
 use crate::sealing::{VAULT_COLORS, VAULT_ICONS};
@@ -226,6 +226,13 @@ pub struct PasskeyView {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WifiView {
+    pub network: String,
+    pub security: String,
+    pub password: Option<Field>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ItemView {
     pub vault: String,
     pub id: String,
@@ -245,6 +252,7 @@ pub struct ItemView {
     pub links: Vec<LinkView>,
     pub sections: Vec<SectionView>,
     pub primary: Option<Field>,
+    pub wifi: Option<WifiView>,
     pub notes: String,
     pub tags: Vec<String>,
     pub favorite: bool,
@@ -725,6 +733,26 @@ impl Engine {
         self.send(Command::Reveal(field, shown));
     }
 
+    pub fn open_link(&self, vault: String, item: String) {
+        self.send(Command::OpenLink(vault, item));
+    }
+
+    pub fn windows(&self) -> Vec<QuickItem> {
+        self.shared.views().windows.clone()
+    }
+
+    pub fn open_window(&self, workspace: String, vault: String, item: String) {
+        self.send(Command::Window(WindowAct::Open(workspace, vault, item)));
+    }
+
+    pub fn close_window(&self, workspace: String, vault: String, item: String) {
+        self.send(Command::Window(WindowAct::Close(workspace, vault, item)));
+    }
+
+    pub fn reveal_in_window(&self, workspace: String, vault: String, item: String, field: Field, shown: bool) {
+        self.send(Command::Window(WindowAct::Reveal(workspace, vault, item, field, shown)));
+    }
+
     pub fn copy(&self, vault: String, item: String, field: Field) {
         self.send(Command::Copy(None, vault, item, field));
     }
@@ -970,6 +998,11 @@ pub fn new_item_types() -> Vec<ItemTypeView> {
 #[uniffi::export]
 pub fn template_field(item_type: String, id: String) -> Option<TemplateFieldView> {
     item_types::template_field_view(&item_type, &id)
+}
+
+#[uniffi::export]
+pub fn wifi_qr(network: String, security: String, password: String) -> String {
+    item_types::wifi_qr(&network, &security, &password)
 }
 
 #[uniffi::export]

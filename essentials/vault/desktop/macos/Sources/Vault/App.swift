@@ -51,6 +51,16 @@ struct VaultApp: App {
                 Button(tr("menu.largeType")) { model.largeType() }
                     .disabled(item?.hasPassword != true)
                 Divider()
+                Button(tr("menu.openWindow")) {
+                    if let item { model.openItemWindow(vault: item.vault, item: item.id) }
+                }
+                .keyboardShortcut("o", modifiers: .command)
+                .disabled(item == nil)
+                Button(tr("menu.copyLink")) {
+                    if let item { model.copyLink(vault: item.vault, item: item.id) }
+                }
+                .disabled(item == nil)
+                Divider()
                 Button(tr("scopes.deleteEllipsis")) { model.deleteShortcut(in: NSApp.keyWindow) }
                     .keyboardShortcut(.delete, modifiers: .command)
                     .disabled(item?.editable != true)
@@ -101,6 +111,13 @@ struct VaultApp: App {
                 }
             }
         }
+        WindowGroup(id: ItemWindowKey.scene, for: ItemWindowKey.self) { $key in
+            if let key {
+                ItemWindowView(key: key).environment(model)
+            }
+        }
+        .defaultSize(width: 480, height: 620)
+        .handlesExternalEvents(matching: [])
         MenuBarExtra("Vault", systemImage: "lock.shield") {
             MenuBarMenu().environment(model)
         }

@@ -68,6 +68,8 @@ pub enum Command {
     DiscardUnsynced(String),
     Search(String),
     OpenItem(String, String),
+    OpenLink(String, String),
+    Window(WindowAct),
     Reveal(Field, bool),
     Copy(Option<String>, String, String, Field),
     Confirm(String),
@@ -103,6 +105,19 @@ pub enum Recover {
     CopyOld(u32),
 }
 
+pub enum WindowAct {
+    Open(String, String, String),
+    Close(String, String, String),
+    Reveal(String, String, String, Field, bool),
+}
+
+struct ItemWindow {
+    tenant: String,
+    vault: String,
+    item: String,
+    shown: Vec<Field>,
+}
+
 pub enum Input {
     Cmd(Command),
     SignedIn(Result<(), String>),
@@ -120,6 +135,7 @@ pub struct Views {
     pub importing: Option<ImportView>,
     pub trash: Option<TrashView>,
     pub history: Option<HistoryView>,
+    pub windows: Vec<QuickItem>,
     pub notice: Option<String>,
     pub identities: Vec<IdentitySet>,
 }
@@ -135,6 +151,7 @@ impl Default for Views {
             importing: None,
             trash: None,
             history: None,
+            windows: Vec::new(),
             notice: None,
             identities: Vec::new(),
         }
@@ -342,6 +359,7 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
         links: Vec::new(),
         sections: Vec::new(),
         primary: None,
+        wifi: None,
         notes: String::new(),
         tags: Vec::new(),
         favorite: false,
@@ -391,6 +409,7 @@ pub(crate) fn item_view(listed: Listed, contents: Option<&Contents>, shown: &[Fi
         .filter(|section| !section.fields.is_empty())
         .collect();
     view.primary = item_types::primary(c, &metas).map(|(s, f)| Field::Concealed { section: s as u32, field: f as u32 });
+    view.wifi = item_types::wifi(c, &metas);
     view.notes = c.notes.clone();
     view.tags = c.tags.clone();
     view.favorite = c.favorite;
@@ -423,6 +442,22 @@ pub(crate) fn codes(contents: &Contents) -> Vec<(Option<(u32, u32)>, Totp)> {
             .filter_map(move |((field, _), f)| totp::parse(&field.value).map(|t| (Some((s, f)), t)))
     });
     totp::parse(&contents.totp).map(|t| (None, t)).into_iter().chain(fields).collect()
+}
+
+pub(crate) fn stamp_codes(item: &mut ItemView, totp: &[(Option<(u32, u32)>, Totp)]) {
+    let code = |key: Option<(u32, u32)>| {
+        totp.iter()
+            .find(|(at, _)| *at == key)
+            .and_then(|(_, t)| t.code(now()).map(|(code, remaining)| OneTimeCode { code, remaining, period: t.period }))
+    };
+    item.one_time = code(None);
+    for section in &mut item.sections {
+        for field in &mut section.fields {
+            if field.kind == "otp" {
+                field.one_time = code(Some((section.index, field.index)));
+            }
+        }
+    }
 }
 
 fn quick_row(listed: Listed, workspace: &WorkspaceView, names: &BTreeMap<String, String>) -> QuickRow {
@@ -1086,6 +1121,31 @@ impl Space {
         Some(quick_row(listed, workspace, &names))
     }
 
+    fn window_item(&mut self, vault: &str, item: &str, shown: &[Field]) -> Option<ItemView> {
+        let session = self.session.as_mut()?;
+        if session.locked() {
+            return None;
+        }
+        let (listed, contents) = self.vaults.item(session, vault, item)?;
+        let access = self.vaults.vaults(session).into_iter().find(|v| v.id == vault);
+        let mut view = item_view(listed, contents.as_ref(), shown, access.as_ref());
+        stamp_codes(&mut view, &contents.as_ref().map(codes).unwrap_or_default());
+        Some(view)
+    }
+
+    fn open_link(&mut self, vault: String, item: String) -> Result<(), String> {
+        let session = self.session.as_mut().ok_or_else(|| crypto_message(Error::Locked))?;
+        if self.vaults.item(session, &vault, &item).is_none() {
+            return Err(msg("linkNotFound"));
+        }
+        self.selected = Some(vault.clone());
+        self.collection = None;
+        self.trash = None;
+        self.shown.clear();
+        self.open_item(vault, item);
+        Ok(())
+    }
+
     fn quick_item(&mut self, vault: &str, item: &str) -> Option<ItemView> {
         let session = self.session.as_mut()?;
         let (listed, contents) = self.vaults.item(session, vault, item)?;
@@ -1299,20 +1359,7 @@ impl Space {
         view.scope = self.collection.clone();
         view.selected = if self.collection.is_some() { None } else { self.selected.clone() };
         view.item = self.item.clone().map(|mut item| {
-            let code = |key: Option<(u32, u32)>| {
-                self.totp
-                    .iter()
-                    .find(|(at, _)| *at == key)
-                    .and_then(|(_, t)| t.code(now()).map(|(code, remaining)| OneTimeCode { code, remaining, period: t.period }))
-            };
-            item.one_time = code(None);
-            for section in &mut item.sections {
-                for field in &mut section.fields {
-                    if field.kind == "otp" {
-                        field.one_time = code(Some((section.index, field.index)));
-                    }
-                }
-            }
+            stamp_codes(&mut item, &self.totp);
             item
         });
         view.editor = self.editor.clone();
@@ -1347,6 +1394,7 @@ struct Core {
     spaces: BTreeMap<String, Space>,
     quick: Option<String>,
     quick_selected: Option<(String, String, String)>,
+    windows: Vec<ItemWindow>,
     recent: Vec<(String, String, String)>,
     notify: bool,
     watch: Watchtower,
@@ -1427,6 +1475,7 @@ impl Core {
             spaces: BTreeMap::new(),
             quick: None,
             quick_selected: None,
+            windows: Vec::new(),
             recent,
             notify: false,
             watch: Watchtower::new(ranges, done),
@@ -1672,6 +1721,8 @@ impl Core {
                     space.open_item(vault, item);
                 }
             }
+            Command::OpenLink(vault, item) => self.open_link(vault, item),
+            Command::Window(act) => self.window(act),
             Command::Reveal(field, shown) => {
                 if let Some(space) = self.space() {
                     space.touch();
@@ -1958,6 +2009,50 @@ impl Core {
         }
     }
 
+    fn open_link(&mut self, vault: String, item: String) {
+        if let Some(Err(e)) = self.space().map(|space| {
+            space.touch();
+            space.open_link(vault, item)
+        }) {
+            self.say(e);
+        }
+    }
+
+    fn window(&mut self, act: WindowAct) {
+        match act {
+            WindowAct::Open(tenant, vault, item) => {
+                if !self.windows.iter().any(|w| w.tenant == tenant && w.vault == vault && w.item == item) {
+                    self.windows.push(ItemWindow { tenant, vault, item, shown: Vec::new() });
+                }
+            }
+            WindowAct::Close(tenant, vault, item) => self.windows.retain(|w| w.tenant != tenant || w.vault != vault || w.item != item),
+            WindowAct::Reveal(tenant, vault, item, field, shown) => {
+                if let Some(window) = self.windows.iter_mut().find(|w| w.tenant == tenant && w.vault == vault && w.item == item) {
+                    window.shown.retain(|f| *f != field);
+                    if shown {
+                        window.shown.push(field);
+                    }
+                    if let Some(space) = self.spaces.get_mut(&tenant) {
+                        space.touch();
+                    }
+                }
+            }
+        }
+    }
+
+    fn window_views(&mut self) -> Vec<QuickItem> {
+        let mut views = Vec::new();
+        let mut open = Vec::new();
+        for window in std::mem::take(&mut self.windows) {
+            if let Some(item) = self.spaces.get_mut(&window.tenant).and_then(|space| space.window_item(&window.vault, &window.item, &window.shown)) {
+                views.push(QuickItem { workspace: window.tenant.clone(), item });
+                open.push(window);
+            }
+        }
+        self.windows = open;
+        views
+    }
+
     fn space_for(&mut self, workspace: Option<String>) -> Option<&mut Space> {
         match workspace {
             Some(tenant) => self.spaces.get_mut(&tenant),
@@ -2182,6 +2277,7 @@ impl Core {
         let importing = self.space().and_then(Space::import_view);
         let trash = self.space().and_then(Space::trash_view);
         let history = self.space().and_then(Space::history_view);
+        let windows = self.window_views();
         let changed = {
             let mut views = self.shared.views();
             let changed = views.account != account
@@ -2191,7 +2287,8 @@ impl Core {
                 || views.manage != manage
                 || views.importing != importing
                 || views.trash != trash
-                || views.history != history;
+                || views.history != history
+                || views.windows != windows;
             views.account = account;
             views.screen = screen;
             views.quick = quick;
@@ -2200,6 +2297,7 @@ impl Core {
             views.importing = importing;
             views.trash = trash;
             views.history = history;
+            views.windows = windows;
             changed
         };
         if (changed || self.notify)

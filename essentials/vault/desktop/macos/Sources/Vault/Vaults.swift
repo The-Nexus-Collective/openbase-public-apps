@@ -244,6 +244,29 @@ struct ItemList: View {
 struct ItemDetail: View {
     @Environment(AppModel.self) private var model
     let item: ItemView
+    var host: ItemHost = .main
+    @State private var wifiCode: WifiCode?
+
+    private func code(_ otp: OneTimeCode) -> some View {
+        HStack(spacing: 8) {
+            Text(groupedCode(otp.code))
+                .font(.title3.monospacedDigit().weight(.medium))
+                .foregroundStyle(otp.remaining <= 5 ? Color.orange : Color.primary)
+            CountdownRing(remaining: otp.remaining, period: otp.period)
+        }
+    }
+
+    private func copy(_ field: Field) -> () -> Void {
+        { model.copyField(field, of: item, in: host) }
+    }
+
+    private func large(_ field: Field, _ label: String) -> () -> Void {
+        { model.largeType(field, label: label, of: item, in: host) }
+    }
+
+    private func large(text: String, _ label: String) -> () -> Void {
+        { model.largeType(text: text, label: label) }
+    }
 
     var body: some View {
         Form {
@@ -252,7 +275,7 @@ struct ItemDetail: View {
                     HStack {
                         Label(tr("item.archivedBanner"), systemImage: "archivebox").foregroundStyle(.secondary)
                         Spacer()
-                        if item.editable {
+                        if item.editable && host.isMain {
                             Button(tr("scopes.restoreItem")) { model.setArchived(vault: item.vault, item: item.id, false) }
                         }
                     }
@@ -260,27 +283,22 @@ struct ItemDetail: View {
             }
             Section {
                 if let username = item.username {
-                    DetailRow(label: tr("item.username"), copy: { model.engine.copy(vault: item.vault, item: item.id, field: .username) }) {
+                    DetailRow(label: tr("item.username"), copy: copy(.username), largeType: large(text: username, tr("item.username"))) {
                         Text(username).lineLimit(1)
                     }
                 }
                 if item.hasPassword {
-                    SecretRow(label: tr("item.password"), value: item.password, field: .password, item: item, largeType: true, history: true)
+                    SecretRow(label: tr("item.password"), value: item.password, field: .password, item: item, host: host, largeType: true, history: true)
                 }
                 if let otp = item.oneTime {
-                    DetailRow(label: tr("item.oneTimeCode"), copy: { model.engine.copy(vault: item.vault, item: item.id, field: .totp) }) {
-                        HStack(spacing: 8) {
-                            Text(groupedCode(otp.code))
-                                .font(.title3.monospacedDigit().weight(.medium))
-                                .foregroundStyle(otp.remaining <= 5 ? Color.orange : Color.primary)
-                            CountdownRing(remaining: otp.remaining, period: otp.period)
-                        }
+                    DetailRow(label: tr("item.oneTimeCode"), copy: copy(.totp), largeType: large(.totp, tr("item.oneTimeCode"))) {
+                        code(otp)
                     }
                 } else if item.hasTotp {
                     Text(tr("item.otpUnsupported")).foregroundStyle(.secondary)
                 }
                 ForEach(Array(item.links.enumerated()), id: \.offset) { _, link in
-                    DetailRow(label: shown(link.label), copy: { model.copied(link.url) }) {
+                    DetailRow(label: shown(link.label), copy: { model.copied(link.url) }, largeType: large(text: link.url, shown(link.label))) {
                         Text(link.url).lineLimit(1).truncationMode(.middle)
                     } actions: {
                         if let url = URL(string: link.url), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
@@ -304,7 +322,7 @@ struct ItemDetail: View {
                 }
             }
             if let passkey = item.passkey {
-                PasskeySection(item: item, passkey: passkey)
+                PasskeySection(item: item, passkey: passkey, host: host)
             }
             ForEach(item.sections, id: \.index) { section in
                 Section(shown(section.title)) {
@@ -314,25 +332,20 @@ struct ItemDetail: View {
                         let at = Field.concealed(section: section.index, field: field.index)
                         if field.kind == "otp" {
                             if let otp = field.oneTime {
-                                DetailRow(label: label, copy: { model.engine.copy(vault: item.vault, item: item.id, field: at) }) {
-                                    HStack(spacing: 8) {
-                                        Text(groupedCode(otp.code))
-                                            .font(.title3.monospacedDigit().weight(.medium))
-                                            .foregroundStyle(otp.remaining <= 5 ? Color.orange : Color.primary)
-                                        CountdownRing(remaining: otp.remaining, period: otp.period)
-                                    }
+                                DetailRow(label: label, copy: copy(at), largeType: large(at, label)) {
+                                    code(otp)
                                 }
                             } else {
                                 LabeledContent(label) { Text(tr("item.otpNotSupported")).foregroundStyle(.secondary) }
                             }
                         } else if field.concealed {
-                            SecretRow(label: label, value: displayed, field: at, item: item, largeType: field.kind == "password", multiline: field.kind == "multiline", history: field.kind == "password")
+                            SecretRow(label: label, value: displayed, field: at, item: item, host: host, largeType: field.kind == "password", multiline: field.kind == "multiline", history: field.kind == "password")
                         } else if field.kind == "multiline" {
                             DetailRow(label: label, copy: { model.copied(field.value ?? "") }) {
                                 Text(displayed ?? "").font(.body.monospaced()).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                             }
                         } else {
-                            DetailRow(label: label, copy: { model.copied(field.value ?? "") }) {
+                            DetailRow(label: label, copy: { model.copied(field.value ?? "") }, largeType: large(text: displayed ?? "", label)) {
                                 Text(displayed ?? "").lineLimit(field.kind == "url" ? 1 : nil).truncationMode(.middle)
                             } actions: {
                                 if field.kind == "url", let url = URL(string: field.value ?? ""), ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
@@ -346,9 +359,14 @@ struct ItemDetail: View {
                     }
                 }
             }
+            if let wifi = item.wifi {
+                Section {
+                    Button { showWifiCode(wifi) } label: { Label(tr("wifi.showCode"), systemImage: "qrcode") }
+                }
+            }
             if !item.notes.isEmpty {
                 Section {
-                    Text(item.notes).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    NotesText(text: item.notes)
                 } header: {
                     HStack {
                         Text(tr("item.notes"))
@@ -376,26 +394,54 @@ struct ItemDetail: View {
             }
         }
         .formStyle(.grouped)
-        .toolbar {
-            ToolbarItem {
-                Button { model.engine.openHistory(vault: item.vault, item: item.id) } label: { Label(tr("item.history"), systemImage: "clock.arrow.circlepath") }
-                    .help(tr("item.history"))
-            }
-            if item.editable {
-                ToolbarItemGroup {
-                    Button { model.engine.editItem(vault: item.vault, item: item.id) } label: { Label(tr("edit"), systemImage: "pencil") }
-                        .help(tr("item.editHelp"))
-                        .keyboardShortcut("e", modifiers: .command)
-                    Button { model.setArchived(vault: item.vault, item: item.id, !item.archived) } label: {
-                        Label(item.archived ? tr("scopes.restoreItem") : tr("scopes.archiveItem"), systemImage: item.archived ? "arrow.uturn.backward" : "archivebox")
-                    }
-                    Button(role: .destructive) { model.deletingItem = true } label: { Label(tr("delete"), systemImage: "trash") }
-                        .help(tr("delete"))
-                }
-            }
+        .sheet(item: $wifiCode) { code in WifiCodeSheet(code: code) }
+        .modifier(MainDetailChrome(item: item, active: host.isMain))
+    }
+
+    private func showWifiCode(_ wifi: WifiView) {
+        let network = wifi.network
+        let security = wifi.security
+        guard let field = wifi.password else {
+            wifiCode = WifiCode(network: network, payload: wifiQr(network: network, security: security, password: ""))
+            return
         }
-        .deleteConfirmation(isPresented: Bindable(model).deletingItem) { model.engine.deleteItem(vault: item.vault, item: item.id) }
-        .passkeyDeleteConfirmation(model)
+        model.withSecret(field, of: item, in: host) { password in
+            wifiCode = WifiCode(network: network, payload: wifiQr(network: network, security: security, password: password))
+        }
+    }
+}
+
+struct MainDetailChrome: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let item: ItemView
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        if active {
+            content
+                .toolbar {
+                    ToolbarItem {
+                        Button { model.engine.openHistory(vault: item.vault, item: item.id) } label: { Label(tr("item.history"), systemImage: "clock.arrow.circlepath") }
+                            .help(tr("item.history"))
+                    }
+                    if item.editable {
+                        ToolbarItemGroup {
+                            Button { model.engine.editItem(vault: item.vault, item: item.id) } label: { Label(tr("edit"), systemImage: "pencil") }
+                                .help(tr("item.editHelp"))
+                                .keyboardShortcut("e", modifiers: .command)
+                            Button { model.setArchived(vault: item.vault, item: item.id, !item.archived) } label: {
+                                Label(item.archived ? tr("scopes.restoreItem") : tr("scopes.archiveItem"), systemImage: item.archived ? "arrow.uturn.backward" : "archivebox")
+                            }
+                            Button(role: .destructive) { model.deletingItem = true } label: { Label(tr("delete"), systemImage: "trash") }
+                                .help(tr("delete"))
+                        }
+                    }
+                }
+                .deleteConfirmation(isPresented: Bindable(model).deletingItem) { model.engine.deleteItem(vault: item.vault, item: item.id) }
+                .passkeyDeleteConfirmation(model)
+        } else {
+            content
+        }
     }
 }
 
@@ -403,6 +449,7 @@ struct PasskeySection: View {
     @Environment(AppModel.self) private var model
     let item: ItemView
     let passkey: PasskeyView
+    var host: ItemHost = .main
 
     var body: some View {
         Section {
@@ -415,7 +462,7 @@ struct PasskeySection: View {
             HStack {
                 Label(tr("item.passkey"), systemImage: "person.badge.key")
                 Spacer()
-                if item.editable {
+                if item.editable && host.isMain {
                     Button(tr("passkey.deleteEllipsis"), role: .destructive) { model.deletingPasskey = item }
                         .buttonStyle(.borderless)
                         .textCase(nil)
@@ -449,12 +496,17 @@ struct SecretRow: View {
     let value: String?
     let field: Field
     let item: ItemView
+    var host: ItemHost = .main
     var largeType = false
     var multiline = false
     var history = false
 
     var body: some View {
-        DetailRow(label: label, copy: { model.engine.copy(vault: item.vault, item: item.id, field: field) }) {
+        DetailRow(
+            label: label,
+            copy: { model.copyField(field, of: item, in: host) },
+            largeType: multiline ? nil : { model.largeType(field, label: label, of: item, in: host) }
+        ) {
             if let value {
                 Text(multiline ? AttributedString(value) : PasswordText.coloured(value))
                     .font(.body.monospaced())
@@ -464,14 +516,12 @@ struct SecretRow: View {
             }
         } actions: {
             IconButton(symbol: value == nil ? "eye" : "eye.slash", label: value == nil ? tr("item.showLabel", ["label": label]) : tr("item.hideLabel", ["label": label])) {
-                model.engine.reveal(field: field, shown: value == nil)
+                model.reveal(field, value == nil, of: item, in: host)
             }
-            if largeType, field == .password {
-                IconButton(symbol: "textformat.size", label: tr("item.showLargeType")) { model.largeType() }
-            } else if largeType, let value {
-                IconButton(symbol: "textformat.size", label: tr("item.showLargeType")) { model.largeType(text: value) }
+            if largeType {
+                IconButton(symbol: "textformat.size", label: tr("item.showLargeType")) { model.largeType(field, label: label, of: item, in: host) }
             }
-            if history {
+            if history, host.isMain {
                 IconButton(symbol: "clock.arrow.circlepath", label: tr("item.passwordHistory")) {
                     model.engine.openPasswordHistory(vault: item.vault, item: item.id, field: field)
                 }

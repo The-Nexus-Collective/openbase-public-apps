@@ -237,6 +237,9 @@ struct ItemMenu: View {
             Button(tr("scopes.openWebsite")) { NSWorkspace.shared.open(url) }
         }
         ItemCopyMenu(model: model, vault: row.vault, item: row.id, title: shown(row.title))
+        Divider()
+        Button(tr("menu.openWindow")) { model.openItemWindow(vault: row.vault, item: row.id) }
+        Button(tr("menu.copyLink")) { model.copyLink(vault: row.vault, item: row.id) }
         if row.editable {
             Divider()
             Button(tr("edit")) { model.engine.editItem(vault: row.vault, item: row.id) }

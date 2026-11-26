@@ -14,6 +14,9 @@ enum Preferences {
     static let fillPasswords = "fillPasswords"
     static let autoFillHint = "autoFillHintShown"
     static let websiteIcons = "showWebsiteIcons"
+    static let markdownNotes = "markdownNotes"
+    static let holdOption = "holdOptionToReveal"
+    static let alwaysShow = "alwaysShowSecrets"
 
     static let autoLockOptions: [Int] = [60, 5 * 60, 10 * 60, 30 * 60, 60 * 60, 4 * 60 * 60]
     static let clipboardOptions: [Int] = [30, 90, 3 * 60, 0]
@@ -26,7 +29,7 @@ enum Preferences {
     }
 
     static func register() {
-        UserDefaults.standard.register(defaults: [autoLock: 5 * 60, lockOnSleep: true, clipboard: 90, fillPasswords: true, websiteIcons: true])
+        UserDefaults.standard.register(defaults: [autoLock: 5 * 60, lockOnSleep: true, clipboard: 90, fillPasswords: true, websiteIcons: true, markdownNotes: true, holdOption: false, alwaysShow: false])
     }
 
     static var autoLockSeconds: Int {
@@ -41,6 +44,10 @@ enum Preferences {
     static var fillsPasswords: Bool { UserDefaults.standard.bool(forKey: fillPasswords) }
 
     static var showsWebsiteIcons: Bool { UserDefaults.standard.bool(forKey: websiteIcons) }
+
+    static var holdsOptionToReveal: Bool { UserDefaults.standard.bool(forKey: holdOption) }
+
+    static var alwaysShowsSecrets: Bool { UserDefaults.standard.bool(forKey: alwaysShow) }
 }
 
 struct Shortcut: Codable, Equatable {
@@ -110,6 +117,9 @@ struct SettingsView: View {
     @AppStorage(Preferences.clipboard) private var clipboard = 90
     @AppStorage(Preferences.fillPasswords) private var fillPasswords = true
     @AppStorage(Preferences.websiteIcons) private var websiteIcons = true
+    @AppStorage(Preferences.markdownNotes) private var markdownNotes = true
+    @AppStorage(Preferences.holdOption) private var holdOption = false
+    @AppStorage(Preferences.alwaysShow) private var alwaysShow = false
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginProblem: String?
 
@@ -124,6 +134,8 @@ struct SettingsView: View {
                     ForEach(Preferences.clipboardOptions, id: \.self) { Text(Preferences.label(seconds: $0)).tag($0) }
                 }
                 touchId
+                Toggle(tr("settings.holdOption"), isOn: $holdOption)
+                Toggle(tr("settings.alwaysShow"), isOn: $alwaysShow)
             }
             if AutoFillSetup.available {
                 Section(tr("settings.autoFill")) {
@@ -143,6 +155,7 @@ struct SettingsView: View {
             }
             Section(tr("settings.general")) {
                 Toggle(tr("settings.openAtLogin"), isOn: Binding(get: { launchAtLogin }, set: setLaunchAtLogin))
+                Toggle(tr("settings.markdownNotes"), isOn: $markdownNotes)
                 if let loginProblem {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(loginProblem).font(.callout).foregroundStyle(.secondary)
@@ -166,6 +179,7 @@ struct SettingsView: View {
         .onChange(of: autoLock) { _, seconds in model.engine.setIdle(seconds: UInt64(seconds)) }
         .onChange(of: fillPasswords) { _, on in model.fillPasswordsChanged(on) }
         .onChange(of: websiteIcons) { _, on in model.setWebsiteIcons(on) }
+        .onChange(of: alwaysShow) { _, on in model.alwaysShowChanged(on) }
         .onAppear { refreshLaunchAtLogin() }
     }
 

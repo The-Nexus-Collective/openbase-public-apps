@@ -359,7 +359,8 @@
 "keychainNotSigned" = "This copy of Vault is not signed for the keychain";
 "keychainRefused" = "The keychain refused the request";
 "keychainRefusedStatus" = "The keychain refused the request ({status})";
-"largeType.label" = "Password in large type. Press Escape to close.";
+"largeType.fieldLabel" = "{label} in Large Type. Press Escape to close.";
+"linkNotFound" = "Vault can't find the linked item. It may have been deleted, or you may not have access to its vault.";
 "lock" = "Lock";
 "lock.masterPassword" = "Master password";
 "lock.prompt" = "Enter your master password to unlock your vaults.";
@@ -441,6 +442,7 @@
 "membersChanged" = "The members changed. Check their fingerprints again.";
 "menu.allItems" = "All Items";
 "menu.copyCode" = "Copy One-Time Code";
+"menu.copyLink" = "Copy Private Link";
 "menu.copyPassword" = "Copy Password";
 "menu.copyUsername" = "Copy Username";
 "menu.cut" = "Cut";
@@ -453,6 +455,7 @@
 "menu.newItem" = "New Item";
 "menu.newVault" = "New Vault …";
 "menu.openVault" = "Open Vault";
+"menu.openWindow" = "Open in New Window";
 "menu.paste" = "Paste";
 "menu.quickAccess" = "Quick Access";
 "menu.quit" = "Quit Vault";
@@ -490,9 +493,11 @@
 "notice.copiedClears" = "Copied. Vault clears the clipboard in {time}.";
 "notice.hotKeyRefused" = "macOS refused {shortcut}. Another app may use it; choose a different one.";
 "notice.iconsCleared" = "Vault removed the website icons it saved.";
+"notice.linkCopied" = "Private link copied. It opens the item only for people who can see it in Vault.";
 "notice.noWritableVault" = "None of your vaults in {workspace} lets you add items.";
 "notice.thisAccount" = "this account";
 "notice.unlockForCode" = "Unlock Vault to add the one-time code for {account}.";
+"notice.unlockToOpenLink" = "Unlock Vault to open the linked item.";
 "offline" = "No connection to the server.";
 "oneOwner" = "A vault has one owner";
 "otpAlgorithm" = "The {algorithm} algorithm is not supported. Vault supports SHA1, SHA256 and SHA512.";
@@ -645,6 +650,7 @@
 "serverKeysMismatch" = "The server sent vault keys that don't match what this Mac saw before, so Vault refused them";
 "serverStatus" = "The server answered with error {status}.";
 "setUpInBrowser" = "Set up Vault in the browser first";
+"settings.alwaysShow" = "Always show passwords and full credit card numbers";
 "settings.autoFill" = "AutoFill";
 "settings.clear" = "Clear";
 "settings.clearClipboard" = "Clear the clipboard after copying";
@@ -652,6 +658,7 @@
 "settings.fillPasswords" = "Fill passwords in Safari and apps";
 "settings.fillPasswordsDetail" = "macOS learns the websites and usernames of your logins, never their passwords or codes.";
 "settings.general" = "General";
+"settings.holdOption" = "Hold Option to toggle revealed fields";
 "settings.hours.one" = "{n} hour";
 "settings.hours.other" = "{n} hours";
 "settings.lockAfterIdle" = "Lock after the Mac is idle for";
@@ -660,6 +667,7 @@
 "settings.loginAddFailed" = "macOS did not let Vault open at login: {reason}";
 "settings.loginNeedsApproval" = "Allow Vault in System Settings › General › Login Items to finish.";
 "settings.loginRemoveFailed" = "macOS did not remove Vault from login items: {reason}";
+"settings.markdownNotes" = "Format secure notes using Markdown";
 "settings.minutes.one" = "{n} minute";
 "settings.minutes.other" = "{n} minutes";
 "settings.never" = "Never";
@@ -696,13 +704,14 @@
 "shortcuts.duplicate" = "Duplicate the item";
 "shortcuts.edit" = "Edit the item";
 "shortcuts.generator" = "Password generator";
+"shortcuts.holdOption" = "Hold to reveal or conceal secure fields";
 "shortcuts.items" = "Items";
 "shortcuts.keyboard" = "Keyboard shortcuts";
 "shortcuts.lockAnywhere" = "Lock Vault, from any app";
 "shortcuts.navigation" = "Navigation";
 "shortcuts.newLogin" = "New login";
 "shortcuts.newVault" = "New vault";
-"shortcuts.openItem" = "Open the item in Vault";
+"shortcuts.openWindow" = "Open in a new window";
 "shortcuts.quickAccess" = "Show or hide Quick Access, from any app";
 "shortcuts.quickAccessGroup" = "Quick Access";
 "shortcuts.reveal" = "Reveal or conceal secure fields";
@@ -848,6 +857,12 @@
 "watch.unsecured" = "Unsecured websites";
 "watch.weak" = "Weak passwords";
 "watch.weakBesidePasskey" = "Weak passwords next to passkeys";
+"wifi.codeLabel" = "QR code to join {network}";
+"wifi.print" = "Print…";
+"wifi.save" = "Save Image…";
+"wifi.scan" = "Scan the code with a phone or tablet camera to join the network.";
+"wifi.showCode" = "Show Wi-Fi QR Code";
+"wifi.title" = "Wi-Fi QR Code";
 "workspace.notNow" = "Not Now";
 "workspace.offerAutoFill" = "Fill passwords with Vault?";
 "workspace.offerAutoFillDetail" = "Turn on Vault in System Settings › General › AutoFill & Passwords to fill your logins and one-time codes in Safari and apps. You can find this later in Vault's Settings.";

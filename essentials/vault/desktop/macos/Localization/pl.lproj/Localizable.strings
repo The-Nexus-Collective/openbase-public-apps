@@ -393,7 +393,8 @@
 "keychainNotSigned" = "Ta kopia Vault nie jest podpisana do korzystania z pęku kluczy";
 "keychainRefused" = "Pęk kluczy odrzucił żądanie";
 "keychainRefusedStatus" = "Pęk kluczy odrzucił żądanie ({status})";
-"largeType.label" = "Hasło dużą czcionką. Naciśnij Escape, aby zamknąć.";
+"largeType.fieldLabel" = "{label} dużą czcionką. Naciśnij Escape, aby zamknąć.";
+"linkNotFound" = "Vault nie może znaleźć elementu z linku. Mógł zostać usunięty albo nie masz dostępu do jego sejfu.";
 "lock" = "Zablokuj";
 "lock.masterPassword" = "Hasło główne";
 "lock.prompt" = "Wpisz hasło główne, aby odblokować swoje sejfy.";
@@ -475,6 +476,7 @@
 "membersChanged" = "Członkowie się zmienili. Sprawdź ponownie ich odciski kluczy.";
 "menu.allItems" = "Wszystkie elementy";
 "menu.copyCode" = "Kopiuj kod jednorazowy";
+"menu.copyLink" = "Kopiuj prywatny link";
 "menu.copyPassword" = "Kopiuj hasło";
 "menu.copyUsername" = "Kopiuj nazwę użytkownika";
 "menu.cut" = "Wytnij";
@@ -487,6 +489,7 @@
 "menu.newItem" = "Nowy element";
 "menu.newVault" = "Nowy sejf …";
 "menu.openVault" = "Otwórz Vault";
+"menu.openWindow" = "Otwórz w nowym oknie";
 "menu.paste" = "Wklej";
 "menu.quickAccess" = "Szybki dostęp";
 "menu.quit" = "Zakończ Vault";
@@ -524,9 +527,11 @@
 "notice.copiedClears" = "Skopiowano. Vault wyczyści schowek po upływie: {time}.";
 "notice.hotKeyRefused" = "macOS odrzucił skrót {shortcut}. Może używa go inna aplikacja; wybierz inny.";
 "notice.iconsCleared" = "Vault usunął zapisane ikony stron.";
+"notice.linkCopied" = "Skopiowano prywatny link. Otwiera element tylko osobom, które widzą go w Vault.";
 "notice.noWritableVault" = "Żaden z twoich sejfów w obszarze roboczym {workspace} nie pozwala dodawać elementów.";
 "notice.thisAccount" = "tego konta";
 "notice.unlockForCode" = "Odblokuj Vault, aby dodać kod jednorazowy dla {account}.";
+"notice.unlockToOpenLink" = "Odblokuj Vault, aby otworzyć element z linku.";
 "offline" = "Brak połączenia z serwerem.";
 "oneOwner" = "Sejf ma jednego właściciela";
 "otpAlgorithm" = "Algorytm {algorithm} nie jest obsługiwany. Vault obsługuje SHA1, SHA256 i SHA512.";
@@ -683,6 +688,7 @@
 "serverKeysMismatch" = "Serwer wysłał klucze sejfów niezgodne z tymi, które ten Mac widział wcześniej, więc Vault je odrzucił";
 "serverStatus" = "Serwer odpowiedział błędem {status}.";
 "setUpInBrowser" = "Najpierw skonfiguruj Vault w przeglądarce";
+"settings.alwaysShow" = "Zawsze pokazuj hasła i pełne numery kart";
 "settings.autoFill" = "Autouzupełnianie";
 "settings.clear" = "Wyczyść";
 "settings.clearClipboard" = "Czyść schowek po skopiowaniu";
@@ -690,6 +696,7 @@
 "settings.fillPasswords" = "Wypełniaj hasła w Safari i aplikacjach";
 "settings.fillPasswordsDetail" = "macOS poznaje strony internetowe i nazwy użytkowników twoich loginów, nigdy ich hasła ani kody.";
 "settings.general" = "Ogólne";
+"settings.holdOption" = "Przytrzymaj Option, aby przełączyć widoczność pól chronionych";
 "settings.hours.few" = "{n} godziny";
 "settings.hours.many" = "{n} godzin";
 "settings.hours.one" = "{n} godzina";
@@ -700,6 +707,7 @@
 "settings.loginAddFailed" = "macOS nie pozwolił otwierać Vault po zalogowaniu: {reason}";
 "settings.loginNeedsApproval" = "Aby dokończyć, zezwól na Vault w Ustawieniach systemowych › Ogólne › Rzeczy otwierane podczas logowania.";
 "settings.loginRemoveFailed" = "macOS nie usunął Vault z rzeczy otwieranych podczas logowania: {reason}";
+"settings.markdownNotes" = "Formatuj notatki za pomocą Markdown";
 "settings.minutes.few" = "{n} minuty";
 "settings.minutes.many" = "{n} minut";
 "settings.minutes.one" = "{n} minuta";
@@ -740,13 +748,14 @@
 "shortcuts.duplicate" = "Duplikuj element";
 "shortcuts.edit" = "Edytuj element";
 "shortcuts.generator" = "Generator haseł";
+"shortcuts.holdOption" = "Przytrzymaj, aby pokazać lub ukryć pola chronione";
 "shortcuts.items" = "Elementy";
 "shortcuts.keyboard" = "Skróty klawiszowe";
 "shortcuts.lockAnywhere" = "Zablokuj Vault z dowolnej aplikacji";
 "shortcuts.navigation" = "Nawigacja";
 "shortcuts.newLogin" = "Nowy login";
 "shortcuts.newVault" = "Nowy sejf";
-"shortcuts.openItem" = "Otwórz element w Vault";
+"shortcuts.openWindow" = "Otwórz w nowym oknie";
 "shortcuts.quickAccess" = "Pokaż lub ukryj szybki dostęp z dowolnej aplikacji";
 "shortcuts.quickAccessGroup" = "Szybki dostęp";
 "shortcuts.reveal" = "Pokaż lub ukryj pola chronione";
@@ -900,6 +909,12 @@
 "watch.unsecured" = "Niezabezpieczone strony";
 "watch.weak" = "Słabe hasła";
 "watch.weakBesidePasskey" = "Słabe hasła obok kluczy dostępu";
+"wifi.codeLabel" = "Kod QR do połączenia z {network}";
+"wifi.print" = "Drukuj…";
+"wifi.save" = "Zapisz obraz…";
+"wifi.scan" = "Zeskanuj kod aparatem telefonu lub tabletu, aby połączyć się z siecią.";
+"wifi.showCode" = "Pokaż kod QR Wi-Fi";
+"wifi.title" = "Kod QR Wi-Fi";
 "workspace.notNow" = "Nie teraz";
 "workspace.offerAutoFill" = "Wypełniać hasła za pomocą Vault?";
 "workspace.offerAutoFillDetail" = "Włącz Vault w Ustawieniach systemowych › Ogólne › Autouzupełnianie i hasła, aby wypełniać loginy i kody jednorazowe w Safari i aplikacjach. Później znajdziesz to także w ustawieniach Vault.";

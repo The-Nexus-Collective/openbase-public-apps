@@ -52,6 +52,14 @@
         <string>otpauth</string>
       </array>
     </dict>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>@BUNDLE@.item</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>vault</string>
+      </array>
+    </dict>
   </array>
   <key>NSHumanReadableCopyright</key>
   <string>Copyright (c) OpenBase.one. MIT OR Apache-2.0.</string>

@@ -86,6 +86,10 @@ struct ShortcutsSheet: View {
         return rows
     }
 
+    private var holdOption: [(String, String)] {
+        Preferences.holdsOptionToReveal ? [("⌥", tr("shortcuts.holdOption"))] : []
+    }
+
     private var groups: [(String, [(String, String)])] {
         [
             (tr("vault"), global + [
@@ -110,8 +114,9 @@ struct ShortcutsSheet: View {
                 ("⇧⌘C", tr("shortcuts.copyPassword")),
                 ("⌥⌘C", tr("shortcuts.copyCode")),
                 ("⌘R", tr("shortcuts.reveal")),
+                ("⌘O", tr("shortcuts.openWindow")),
                 ("⌘⌫", tr("shortcuts.delete")),
-            ]),
+            ] + holdOption),
             (tr("shortcuts.quickAccessGroup"), [
                 ("↑ ↓", tr("shortcuts.choose")),
                 (tr("shortcuts.tabOrRight"), tr("shortcuts.showFields")),
@@ -119,7 +124,7 @@ struct ShortcutsSheet: View {
                 ("⌘C", tr("shortcuts.copyUsername")),
                 ("⇧⌘C", tr("shortcuts.copyPassword")),
                 ("⌥⌘C", tr("shortcuts.copyCode")),
-                ("⌘O", tr("shortcuts.openItem")),
+                ("⌘O", tr("shortcuts.openWindow")),
                 ("esc", tr("shortcuts.back")),
             ]),
         ]

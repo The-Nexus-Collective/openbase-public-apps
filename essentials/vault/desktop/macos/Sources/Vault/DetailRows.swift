@@ -4,15 +4,17 @@ import VaultText
 struct DetailRow<Value: View, Actions: View>: View {
     let label: String
     let copy: () -> Void
+    let largeType: (() -> Void)?
     let value: Value
     let actions: Actions
     @State private var hovering = false
     @State private var copied = false
     @State private var serial = 0
 
-    init(label: String, copy: @escaping () -> Void, @ViewBuilder value: () -> Value, @ViewBuilder actions: () -> Actions) {
+    init(label: String, copy: @escaping () -> Void, largeType: (() -> Void)? = nil, @ViewBuilder value: () -> Value, @ViewBuilder actions: () -> Actions) {
         self.label = label
         self.copy = copy
+        self.largeType = largeType
         self.value = value()
         self.actions = actions()
     }
@@ -39,6 +41,12 @@ struct DetailRow<Value: View, Actions: View>: View {
             }
         }
         .onHover { hovering = $0 }
+        .contextMenu {
+            Button(tr("copy"), action: copyValue)
+            if let largeType {
+                Button(tr("item.showLargeType"), action: largeType)
+            }
+        }
     }
 
     private func copyValue() {
@@ -54,8 +62,8 @@ struct DetailRow<Value: View, Actions: View>: View {
 }
 
 extension DetailRow where Actions == EmptyView {
-    init(label: String, copy: @escaping () -> Void, @ViewBuilder value: () -> Value) {
-        self.init(label: label, copy: copy, value: value) { EmptyView() }
+    init(label: String, copy: @escaping () -> Void, largeType: (() -> Void)? = nil, @ViewBuilder value: () -> Value) {
+        self.init(label: label, copy: copy, largeType: largeType, value: value) { EmptyView() }
     }
 }
 

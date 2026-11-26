@@ -202,10 +202,7 @@ final class QuickAccess: NSObject, NSWindowDelegate {
     func open() {
         guard let row = selected else { return }
         hide()
-        if model.account.current != row.workspace { model.engine.selectWorkspace(id: row.workspace) }
-        model.engine.selectVault(id: row.vault)
-        model.engine.openItem(vault: row.vault, item: row.id)
-        model.showMain()
+        model.openItemWindow(vault: row.vault, item: row.id, workspace: row.workspace)
     }
 
     func unlock(_ workspace: WorkspaceView) {

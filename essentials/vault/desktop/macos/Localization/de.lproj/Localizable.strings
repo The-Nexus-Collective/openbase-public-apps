@@ -359,7 +359,8 @@
 "keychainNotSigned" = "Diese Kopie von Vault ist nicht für den Schlüsselbund signiert";
 "keychainRefused" = "Der Schlüsselbund hat die Anfrage abgelehnt";
 "keychainRefusedStatus" = "Der Schlüsselbund hat die Anfrage abgelehnt ({status})";
-"largeType.label" = "Passwort in großer Schrift. Drücke Esc zum Schließen.";
+"largeType.fieldLabel" = "{label} in großer Schrift. Drücke Esc zum Schließen.";
+"linkNotFound" = "Vault findet den verlinkten Eintrag nicht. Er wurde vielleicht gelöscht, oder du hast keinen Zugriff auf seinen Tresor.";
 "lock" = "Sperren";
 "lock.masterPassword" = "Master-Passwort";
 "lock.prompt" = "Gib dein Master-Passwort ein, um deine Tresore zu entsperren.";
@@ -441,6 +442,7 @@
 "membersChanged" = "Die Mitglieder haben sich geändert. Prüfe ihre Fingerabdrücke noch einmal.";
 "menu.allItems" = "Alle Einträge";
 "menu.copyCode" = "Einmalcode kopieren";
+"menu.copyLink" = "Privaten Link kopieren";
 "menu.copyPassword" = "Passwort kopieren";
 "menu.copyUsername" = "Benutzernamen kopieren";
 "menu.cut" = "Ausschneiden";
@@ -453,6 +455,7 @@
 "menu.newItem" = "Neuer Eintrag";
 "menu.newVault" = "Neuer Tresor …";
 "menu.openVault" = "Vault öffnen";
+"menu.openWindow" = "In neuem Fenster öffnen";
 "menu.paste" = "Einsetzen";
 "menu.quickAccess" = "Schnellzugriff";
 "menu.quit" = "Vault beenden";
@@ -490,9 +493,11 @@
 "notice.copiedClears" = "Kopiert. Vault leert die Zwischenablage in {time}.";
 "notice.hotKeyRefused" = "macOS hat {shortcut} abgelehnt. Vielleicht nutzt ihn eine andere App; wähle einen anderen.";
 "notice.iconsCleared" = "Vault hat die gespeicherten Website-Symbole entfernt.";
+"notice.linkCopied" = "Privater Link kopiert. Er öffnet den Eintrag nur für Personen, die ihn in Vault sehen können.";
 "notice.noWritableVault" = "In keinem deiner Tresore in {workspace} kannst du Einträge hinzufügen.";
 "notice.thisAccount" = "dieses Konto";
 "notice.unlockForCode" = "Entsperre Vault, um den Einmalcode für {account} hinzuzufügen.";
+"notice.unlockToOpenLink" = "Entsperre Vault, um den verlinkten Eintrag zu öffnen.";
 "offline" = "Keine Verbindung zum Server.";
 "oneOwner" = "Ein Tresor hat genau einen Eigentümer";
 "otpAlgorithm" = "Der Algorithmus {algorithm} wird nicht unterstützt. Vault unterstützt SHA1, SHA256 und SHA512.";
@@ -645,6 +650,7 @@
 "serverKeysMismatch" = "Der Server hat Tresorschlüssel gesendet, die nicht zu dem passen, was dieser Mac vorher gesehen hat, deshalb hat Vault sie abgelehnt";
 "serverStatus" = "Der Server hat mit Fehler {status} geantwortet.";
 "setUpInBrowser" = "Richte Vault zuerst im Browser ein";
+"settings.alwaysShow" = "Passwörter und vollständige Kreditkartennummern immer anzeigen";
 "settings.autoFill" = "Automatisch ausfüllen";
 "settings.clear" = "Entfernen";
 "settings.clearClipboard" = "Zwischenablage nach dem Kopieren leeren";
@@ -652,6 +658,7 @@
 "settings.fillPasswords" = "Passwörter in Safari und Apps ausfüllen";
 "settings.fillPasswordsDetail" = "macOS erfährt die Websites und Benutzernamen deiner Logins, nie ihre Passwörter oder Codes.";
 "settings.general" = "Allgemein";
+"settings.holdOption" = "Wahltaste gedrückt halten, um geschützte Felder umzuschalten";
 "settings.hours.one" = "{n} Stunde";
 "settings.hours.other" = "{n} Stunden";
 "settings.lockAfterIdle" = "Sperren, wenn der Mac inaktiv ist seit";
@@ -660,6 +667,7 @@
 "settings.loginAddFailed" = "macOS hat nicht erlaubt, Vault beim Anmelden zu öffnen: {reason}";
 "settings.loginNeedsApproval" = "Erlaube Vault unter Systemeinstellungen › Allgemein › Anmeldeobjekte, um den Vorgang abzuschließen.";
 "settings.loginRemoveFailed" = "macOS hat Vault nicht aus den Anmeldeobjekten entfernt: {reason}";
+"settings.markdownNotes" = "Notizen mit Markdown formatieren";
 "settings.minutes.one" = "{n} Minute";
 "settings.minutes.other" = "{n} Minuten";
 "settings.never" = "Nie";
@@ -696,13 +704,14 @@
 "shortcuts.duplicate" = "Eintrag duplizieren";
 "shortcuts.edit" = "Eintrag bearbeiten";
 "shortcuts.generator" = "Passwortgenerator";
+"shortcuts.holdOption" = "Gedrückt halten, um geschützte Felder anzuzeigen oder zu verbergen";
 "shortcuts.items" = "Einträge";
 "shortcuts.keyboard" = "Tastaturkurzbefehle";
 "shortcuts.lockAnywhere" = "Vault sperren, aus jeder App";
 "shortcuts.navigation" = "Navigation";
 "shortcuts.newLogin" = "Neuer Login";
 "shortcuts.newVault" = "Neuer Tresor";
-"shortcuts.openItem" = "Eintrag in Vault öffnen";
+"shortcuts.openWindow" = "In neuem Fenster öffnen";
 "shortcuts.quickAccess" = "Schnellzugriff ein- oder ausblenden, aus jeder App";
 "shortcuts.quickAccessGroup" = "Schnellzugriff";
 "shortcuts.reveal" = "Geschützte Felder anzeigen oder verbergen";
@@ -848,6 +857,12 @@
 "watch.unsecured" = "Unsichere Websites";
 "watch.weak" = "Schwache Passwörter";
 "watch.weakBesidePasskey" = "Schwache Passwörter neben Passkeys";
+"wifi.codeLabel" = "QR-Code zum Verbinden mit {network}";
+"wifi.print" = "Drucken …";
+"wifi.save" = "Bild sichern …";
+"wifi.scan" = "Scanne den Code mit der Kamera eines Telefons oder Tablets, um dich mit dem Netzwerk zu verbinden.";
+"wifi.showCode" = "WLAN-QR-Code anzeigen";
+"wifi.title" = "WLAN-QR-Code";
 "workspace.notNow" = "Nicht jetzt";
 "workspace.offerAutoFill" = "Passwörter mit Vault ausfüllen?";
 "workspace.offerAutoFillDetail" = "Schalte Vault unter Systemeinstellungen › Allgemein › Automatisch ausfüllen & Passwörter ein, um deine Logins und Einmalcodes in Safari und Apps auszufüllen. Du findest das später auch in den Einstellungen von Vault.";
