@@ -33,6 +33,8 @@ final class AppModel {
     var picked: Set<ItemRef> = []
     var pendingBulk: PendingBulk?
     var tagging: [ItemRow]?
+    var renamingTag: String?
+    var deletingTag: String?
     @ObservationIgnored var dragged: (token: String, rows: [ItemRow])?
     @ObservationIgnored var reportedBulk: UInt32?
     var deletingPasskey: ItemView?

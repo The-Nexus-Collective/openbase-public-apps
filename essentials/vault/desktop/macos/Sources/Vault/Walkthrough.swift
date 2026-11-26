@@ -415,6 +415,7 @@ enum Walkthrough {
         await step(model, "close settings", until: { opened().isEmpty }) { opened().forEach { $0.close() } }
 
         await bulk(model)
+        await tagsAndSearch(model)
         let linked = await detailPolish(model)
 
         await step(model, "item window for the lock", until: { model.windows.count == 1 && !itemWindows().isEmpty }) {
@@ -687,6 +688,50 @@ enum Walkthrough {
             model.confirmBulk()
         }
         await step(model, "clear the selection", until: { model.pickedRows.isEmpty }) { model.picked = [] }
+    }
+
+    private static func tagsAndSearch(_ model: AppModel) async {
+        let titles = { model.screen.items.map(\.title) }
+        let finished = { model.screen.bulk == nil && !model.bulkRunning }
+        let tag = { (name: String) in model.screen.tags.first { $0.name == name } }
+        await step(model, "search: =tag:work =favorite", until: { model.screen.query == "=tag:work =favorite" && titles() == ["GitHub"] }) {
+            model.engine.search(query: "=tag:work =favorite")
+        }
+        await step(model, "search: a quoted phrase in one vault", until: { titles() == ["Streaming"] }) {
+            model.engine.search(query: "=vault:fam \"family@example\"")
+        }
+        await step(model, "clear search", until: { model.screen.query.isEmpty }) { model.engine.search(query: "") }
+        await step(model, "Rename Tag: sheet", until: { model.renamingTag == "work" }) { model.renamingTag = "work" }
+        await step(model, "Rename Tag work to Office/Work", until: {
+            finished() && tag("Office")?.count == 3 && tag("Office/Work")?.parent == "Office" && tag("work") == nil && model.notice?.hasPrefix("Tag renamed") == true
+        }) {
+            model.renamingTag = nil
+            model.renameTag("work", to: "Office/Work")
+        }
+        let office = ItemScope.tag(name: "Office")
+        await step(model, "parent tag Office lists the nested items", until: { model.screen.scope == office && titles().count == 3 }) {
+            model.selectSidebar(office.sidebarTag)
+        }
+        await step(model, "Rename Tag back to work", until: { finished() && tag("work")?.count == 3 && tag("Office") == nil }) {
+            model.renameTag("Office/Work", to: "work")
+        }
+        guard let personal = model.screen.vaults.first(where: { $0.name == "Personal" }) else { fail(model, "no Personal vault") }
+        await step(model, "vault Personal", until: { model.screen.selected == personal.id && !model.screen.items.isEmpty }) { model.selectSidebar(personal.id) }
+        guard let scratch = model.screen.items.first(where: { $0.editable && !$0.hasPasskey }) else { fail(model, "Personal lacks an item") }
+        await step(model, "bulk: add a nested tag", until: { finished() && tag("Scratch/Temp")?.count == 1 }) { model.runBulk([scratch], .addTag(tag: "Scratch/Temp")) }
+        await step(model, "Delete Tag: confirmation", until: { model.deletingTag == "Scratch" }) { model.deletingTag = "Scratch" }
+        await step(model, "Delete Tag Scratch and its nested tag", until: { finished() && tag("Scratch") == nil && tag("Scratch/Temp") == nil && model.notice?.hasPrefix("Tag “Scratch” removed") == true }) {
+            model.deleteTag("Scratch")
+            model.deletingTag = nil
+        }
+        await step(model, "open an item", until: { model.screen.item?.id == scratch.id && model.screen.recent.first?.id == scratch.id }) {
+            model.engine.openItem(vault: scratch.vault, item: scratch.id)
+        }
+        await step(model, "All Items", until: { model.screen.scope == .all }) { model.selectSidebar(ItemScope.all.sidebarTag) }
+        let recent = ItemSort(by: .recent, ascending: false)
+        await step(model, "sort by Recently Opened", until: { model.sort == recent && titles().first == scratch.title }) { model.setSort(recent) }
+        let title = ItemSort(by: .title, ascending: true)
+        await step(model, "sort by Title again", until: { model.sort == title }) { model.setSort(title) }
     }
 
     private static func unsynced(_ model: AppModel) async {

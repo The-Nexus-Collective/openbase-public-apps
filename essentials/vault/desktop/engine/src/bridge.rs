@@ -105,6 +105,8 @@ pub enum BulkAction {
     Favorite { favorite: bool },
     AddTag { tag: String },
     RemoveTag { tag: String },
+    RenameTag { from: String, to: String },
+    DeleteTag { tag: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -137,6 +139,8 @@ pub enum ItemScope {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TagRow {
     pub name: String,
+    pub label: String,
+    pub parent: String,
     pub count: u32,
 }
 
@@ -167,6 +171,7 @@ pub enum SortBy {
     Title,
     Modified,
     Created,
+    Recent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
@@ -361,6 +366,7 @@ pub struct ScreenView {
     pub adds_to: Option<String>,
     pub query: String,
     pub items: Vec<ItemRow>,
+    pub recent: Vec<ItemRow>,
     pub item: Option<ItemView>,
     pub editor: Option<EditorView>,
     pub unsynced: Vec<UnsyncedPasskey>,
@@ -804,6 +810,14 @@ impl Engine {
 
     pub fn bulk(&self, items: Vec<ItemRef>, action: BulkAction) {
         self.send(Command::Bulk(BulkAct::Start(items, action)));
+    }
+
+    pub fn rename_tag(&self, from: String, to: String) {
+        self.send(Command::Retag(BulkAction::RenameTag { from, to }));
+    }
+
+    pub fn delete_tag(&self, tag: String) {
+        self.send(Command::Retag(BulkAction::DeleteTag { tag }));
     }
 
     pub fn close_bulk(&self) {

@@ -26,6 +26,8 @@ extension BulkAction {
         case .favorite: return "favorite"
         case .addTag: return "addTag"
         case .removeTag: return "removeTag"
+        case .renameTag: return "renameTag"
+        case .deleteTag: return "deleteTag"
         }
     }
 }
@@ -85,6 +87,8 @@ extension AppModel {
         case .favorite(let on): return on ? tr("bulk.favorited", count: n) : tr("bulk.unfavorited", count: n)
         case .addTag(let tag): return tr("bulk.tagged", count: n, ["tag": tag])
         case .removeTag(let tag): return tr("bulk.untagged", count: n, ["tag": tag])
+        case .renameTag(_, let to): return tr("tags.renamed", count: n, ["tag": to])
+        case .deleteTag(let tag): return tr("tags.deleted", count: n, ["tag": tag])
         }
     }
 

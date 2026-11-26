@@ -7,6 +7,7 @@ use crate::item::read_contents;
 use crate::listing::{Showing, archived, list};
 use crate::matching;
 use crate::onepux::parse_onepux;
+use crate::search::parse;
 use crate::store::Store;
 use crate::vaults_tests::world;
 
@@ -27,7 +28,7 @@ fn archived_items_show_only_in_the_archive_and_its_search() {
     let mut vaults = world.vaults(Store::memory());
     vaults.load(&mut session, &vault).unwrap();
     let titles = |showing: &Showing, vaults: &mut crate::vaults::Vaults<_>, session: &mut _| -> Vec<String> {
-        list(vaults.entries(session), &BTreeMap::new(), showing, ItemSort::default()).into_iter().map(|row| row.title).collect()
+        list(vaults.entries(session), &BTreeMap::new(), showing, ItemSort::default(), &[]).into_iter().map(|row| row.title).collect()
     };
     let tag = ItemScope::Tag { name: "mail".into() };
     let category = ItemScope::Category { name: "Login".into() };
@@ -37,13 +38,13 @@ fn archived_items_show_only_in_the_archive_and_its_search() {
         Showing::Scope(&tag),
         Showing::Scope(&category),
         Showing::Vault(Some(&vault)),
-        Showing::Search("mail".into(), false),
+        Showing::Search(parse("mail", &[]), false),
     ] {
         assert_eq!(titles(&showing, &mut vaults, &mut session), ["Mail"]);
     }
     assert_eq!(titles(&Showing::Scope(&ItemScope::Archive), &mut vaults, &mut session), ["Old mail"]);
-    assert_eq!(titles(&Showing::Search("old".into(), true), &mut vaults, &mut session), ["Old mail"]);
-    assert!(titles(&Showing::Search("old".into(), false), &mut vaults, &mut session).is_empty());
+    assert_eq!(titles(&Showing::Search(parse("old", &[]), true), &mut vaults, &mut session), ["Old mail"]);
+    assert!(titles(&Showing::Search(parse("old", &[]), false), &mut vaults, &mut session).is_empty());
     assert_eq!(archived(vaults.entries(&mut session).iter().filter_map(|(_, c)| *c)), 1);
 }
 

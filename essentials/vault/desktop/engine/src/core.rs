@@ -13,10 +13,10 @@ use crate::admin::{self, Act, Admin, Context};
 use crate::alerts;
 use crate::backend::{Actions, SLUG, Server, VaultBackend};
 use crate::bridge::{
-    AccountView, Config, CredentialIdentity, DeletedRow, Draft, EditorView, Field, FieldDraft, FieldView, HistoryView, IdentitySet, ImportView,
-    ItemKind, ItemScope, ItemSort, ItemView, LinkDraft, LinkView, Listener, LockState, ManageView, OldPassword, OneTimeCode, PasskeyView,
-    PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, TrashView, UnsyncedPasskey, VaultRow,
-    VaultStatus, VersionRow, WorkspaceView,
+    AccountView, BulkAction, Config, CredentialIdentity, DeletedRow, Draft, EditorView, Field, FieldDraft, FieldView, HistoryView, IdentitySet,
+    ImportView, ItemKind, ItemRef, ItemScope, ItemSort, ItemView, LinkDraft, LinkView, Listener, LockState, ManageView, OldPassword, OneTimeCode,
+    PasskeyView, PasswordHistoryView, Phase, QuickItem, QuickRow, QuickView, ScreenView, SectionDraft, SectionView, TrashView, UnsyncedPasskey,
+    VaultRow, VaultStatus, VersionRow, WorkspaceView,
 };
 use crate::bulk::{Bulk, BulkAct};
 use crate::crypto::{Error, Identity, LockedProfile};
@@ -31,11 +31,12 @@ use crate::local::Local;
 use crate::matching;
 use crate::outbox::Outbox;
 use crate::passkeys::{self, Unsynced};
+use crate::search;
 use crate::session::{Clock, DEFAULT_IDLE, MonotonicClock, Session};
 use crate::store::Store;
 use crate::text::{api_code, msg, msg_with, render};
 use crate::totp::{self, Totp};
-use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults, titled};
+use crate::vaults::{Listed, Report, Secret, VaultError, VaultView, Vaults};
 use crate::watchtower::{Assessed, Pwned, Ranges, WatchRow, Watchtower, WatchtowerView};
 
 #[cfg(feature = "walkthrough")]
@@ -45,6 +46,7 @@ pub(crate) mod walkthrough;
 pub(crate) const CANCELLED: i32 = -128;
 const QUICK_ROWS: usize = 100;
 const RECENT_ROWS: usize = 10;
+const OPENED_ROWS: usize = 500;
 
 pub enum Command {
     Listen(Box<dyn Listener>),
@@ -84,6 +86,7 @@ pub enum Command {
     Duplicate(String, String),
     Transfer(String, String, String, bool),
     Bulk(BulkAct),
+    Retag(BulkAction),
     Quick(Option<String>),
     QuickSelect(String, String, String),
     BreachCheck(bool),
@@ -190,6 +193,7 @@ fn screen(state: LockState) -> ScreenView {
         adds_to: None,
         query: String::new(),
         items: Vec::new(),
+        recent: Vec::new(),
         item: None,
         editor: None,
         unsynced: Vec::new(),
@@ -485,9 +489,13 @@ fn quick_row(listed: Listed, workspace: &WorkspaceView, names: &BTreeMap<String,
 }
 
 pub(crate) fn remember<T: PartialEq>(recent: &mut Vec<T>, used: T) {
+    remember_up_to(recent, used, RECENT_ROWS);
+}
+
+pub(crate) fn remember_up_to<T: PartialEq>(recent: &mut Vec<T>, used: T, limit: usize) {
     recent.retain(|r| *r != used);
     recent.insert(0, used);
-    recent.truncate(RECENT_ROWS);
+    recent.truncate(limit);
 }
 
 pub fn keychain_message(code: i32) -> String {
@@ -1350,7 +1358,11 @@ impl Space {
         self.upload_outbox();
     }
 
-    fn view(&mut self, touch_id: bool, sort: ItemSort) -> ScreenView {
+    fn tagged(&self, action: &BulkAction) -> Vec<ItemRef> {
+        self.vaults.tagged(action)
+    }
+
+    fn view(&mut self, touch_id: bool, sort: ItemSort, opened: &[ItemRef]) -> ScreenView {
         let mut view = screen(self.state.clone());
         view.touch_id = touch_id;
         view.quick_unlock = self.quick;
@@ -1366,7 +1378,7 @@ impl Space {
         }
         view.adds_to = self.adds_to(&rows);
         let names: BTreeMap<String, String> = rows.iter().map(|row| (row.id.clone(), row.name.clone())).collect();
-        let query = self.query.trim().to_lowercase();
+        let query = search::parse(&self.query, &search::local_keywords());
         let showing = match &self.collection {
             _ if !query.is_empty() => Showing::Search(query, self.collection == Some(ItemScope::Archive)),
             Some(scope) => Showing::Scope(scope),
@@ -1375,13 +1387,14 @@ impl Space {
         if let Some(session) = self.session.as_mut() {
             let entries = self.vaults.entries(session);
             let live = || entries.iter().filter_map(|(_, contents)| *contents).filter(|c| !c.archived);
-            view.tags = listing::tags(live());
+            view.tags = crate::tags::tree(live());
             view.categories = item_types::categories(live());
             view.all_count = entries.iter().filter(|(_, contents)| !contents.is_some_and(|c| c.archived)).count().try_into().unwrap_or(u32::MAX);
             view.favorite_count = listing::favorites(live());
             view.passkey_count = listing::passkeys(live());
             view.archive_count = listing::archived(entries.iter().filter_map(|(_, contents)| *contents));
-            view.items = listing::list(entries, &names, &showing, sort);
+            view.recent = listing::recent(entries.clone(), &names, opened, RECENT_ROWS);
+            view.items = listing::list(entries, &names, &showing, sort, opened);
         }
         rows.extend(self.outcomes.iter().map(|(id, outcome)| self.row(id, outcome)));
         view.vaults = rows;
@@ -1425,6 +1438,7 @@ struct Core {
     quick_selected: Option<(String, String, String)>,
     windows: Vec<ItemWindow>,
     recent: Vec<(String, String, String)>,
+    opened: Vec<(String, String, String)>,
     notify: bool,
     watch: Watchtower,
     watchtower: WatchtowerView,
@@ -1445,10 +1459,18 @@ fn recent_path(store: &std::path::Path) -> PathBuf {
     store.with_extension("recent.json")
 }
 
+fn opened_path(store: &std::path::Path) -> PathBuf {
+    store.with_extension("opened.json")
+}
+
 pub(crate) fn load_recent(path: &std::path::Path) -> Vec<(String, String, String)> {
+    load_list(path, RECENT_ROWS)
+}
+
+pub(crate) fn load_list(path: &std::path::Path, limit: usize) -> Vec<(String, String, String)> {
     let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
     let mut recent: Vec<(String, String, String)> = serde_json::from_str(&text).unwrap_or_default();
-    recent.truncate(RECENT_ROWS);
+    recent.truncate(limit);
     recent
 }
 
@@ -1485,6 +1507,7 @@ impl Core {
     fn with(config: Config, desktop: Arc<Desktop>, ranges: Arc<dyn Ranges>, inbox: Sender<Input>, shared: Arc<Shared>) -> Core {
         let store = store_path(&config.data_dir, desktop.api().origin());
         let recent = store.as_deref().map(|path| load_recent(&recent_path(path))).unwrap_or_default();
+        let opened = store.as_deref().map(|path| load_list(&opened_path(path), OPENED_ROWS)).unwrap_or_default();
         let answers = inbox.clone();
         let done = Arc::new(move |prefix, body| {
             let _ = answers.send(Input::Range(prefix, body));
@@ -1506,6 +1529,7 @@ impl Core {
             quick_selected: None,
             windows: Vec::new(),
             recent,
+            opened,
             notify: false,
             watch: Watchtower::new(ranges, done),
             watchtower: WatchtowerView::default(),
@@ -1749,15 +1773,7 @@ impl Core {
                     space.query = query;
                 }
             }
-            Command::OpenItem(vault, item) => {
-                if let Some(space) = self.space() {
-                    space.touch();
-                    if space.item.as_ref().is_none_or(|open| open.vault != vault || open.id != item) {
-                        space.shown.clear();
-                    }
-                    space.open_item(vault, item);
-                }
-            }
+            Command::OpenItem(vault, item) => self.open_item(vault, item),
             Command::OpenLink(vault, item) => self.open_link(vault, item),
             Command::Window(act) => self.window(act),
             Command::Reveal(field, shown) => {
@@ -1811,6 +1827,10 @@ impl Core {
             Command::Duplicate(vault, item) => self.duplicate(&vault, &item),
             Command::Transfer(from, item, to, keep) => self.transfer(&from, &item, &to, keep),
             Command::Bulk(act) => self.bulk(act),
+            Command::Retag(action) => {
+                let items = self.space().map(|space| space.tagged(&action)).unwrap_or_default();
+                self.bulk(BulkAct::Start(items, action));
+            }
             Command::Manage(act) => self.manage(act),
             Command::Import(act) => self.import(act),
             Command::Recover(act) => self.recover(act),
@@ -2137,8 +2157,8 @@ impl Core {
                 None => view.locked.push(workspace.clone()),
             }
         }
-        let query = view.query.trim().to_lowercase();
-        view.items.sort_by_key(|row| (!titled(&row.title, &query), row.title.to_lowercase()));
+        let query = search::parse(&view.query, &search::local_keywords());
+        view.items.sort_by_key(|row| (!search::titled(&row.title, &query), row.title.to_lowercase()));
         view.items.truncate(QUICK_ROWS);
         if view.query.trim().is_empty() {
             for (tenant, vault, item) in &self.recent {
@@ -2172,14 +2192,36 @@ impl Core {
         }
     }
 
+    fn open_item(&mut self, vault: String, item: String) {
+        let Some(space) = self.space() else { return };
+        space.touch();
+        if space.item.as_ref().is_none_or(|open| open.vault != vault || open.id != item) {
+            space.shown.clear();
+        }
+        space.open_item(vault.clone(), item.clone());
+        let opened = space.item.is_some();
+        if let Some(tenant) = self.current.clone().filter(|_| opened) {
+            remember_up_to(&mut self.opened, (tenant, vault, item), OPENED_ROWS);
+            self.keep_opened();
+        }
+    }
+
+    fn keep_opened(&self) {
+        if let Some(path) = &self.store {
+            let _ = save_recent(&opened_path(path), &self.opened);
+        }
+    }
+
     fn forget_all(&mut self) {
         for space in self.spaces.values_mut() {
             space.forget();
         }
         self.spaces.clear();
         self.recent.clear();
+        self.opened.clear();
         if let Some(path) = &self.store {
             let _ = std::fs::remove_file(recent_path(path));
+            let _ = std::fs::remove_file(opened_path(path));
         }
         self.quick_selected = None;
         self.current = None;
@@ -2301,8 +2343,11 @@ impl Core {
             return screen(LockState::Unavailable { reason: reason.clone() });
         }
         let sort = self.sort;
+        let tenant = self.current.clone().unwrap_or_default();
+        let opened: Vec<ItemRef> =
+            self.opened.iter().filter(|(t, ..)| *t == tenant).map(|(_, vault, id)| ItemRef { vault: vault.clone(), id: id.clone() }).collect();
         match self.space() {
-            Some(space) => space.view(touch_id, sort),
+            Some(space) => space.view(touch_id, sort, &opened),
             None => screen(LockState::Loading),
         }
     }

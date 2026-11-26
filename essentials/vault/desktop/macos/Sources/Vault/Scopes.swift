@@ -60,13 +60,14 @@ extension ItemScope {
 }
 
 extension SortBy {
-    static let all: [SortBy] = [.title, .modified, .created]
+    static let all: [SortBy] = [.title, .modified, .created, .recent]
 
     var title: String {
         switch self {
         case .title: return tr("scopes.sortTitle")
         case .modified: return tr("scopes.sortModified")
         case .created: return tr("scopes.sortCreated")
+        case .recent: return tr("scopes.sortRecent")
         }
     }
 
@@ -75,6 +76,7 @@ extension SortBy {
         case .title: return "title"
         case .modified: return "modified"
         case .created: return "created"
+        case .recent: return "recent"
         }
     }
 }
@@ -145,20 +147,120 @@ struct ArchiveSidebar: View {
     }
 }
 
+struct TagNode: Identifiable {
+    let row: TagRow
+    let children: [TagNode]?
+    var id: String { row.name }
+
+    static func tree(_ rows: [TagRow], under parent: String = "") -> [TagNode] {
+        rows.filter { $0.parent == parent }
+            .sorted { $0.label.localizedStandardCompare($1.label) == .orderedAscending }
+            .map { row in
+                let children = tree(rows, under: row.name)
+                return TagNode(row: row, children: children.isEmpty ? nil : children)
+            }
+    }
+}
+
 struct TagSidebar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         if !model.screen.tags.isEmpty {
             Section(tr("scopes.tags")) {
-                ForEach(model.screen.tags, id: \.name) { tag in
-                    Label(tag.name, systemImage: "tag")
+                OutlineGroup(TagNode.tree(model.screen.tags), children: \.children) { node in
+                    let tag = node.row
+                    Label(tag.label, systemImage: "tag")
                         .lineLimit(1)
                         .badge(Int(tag.count))
                         .tag(ItemScope.tag(name: tag.name).sidebarTag)
                         .dropDestination(for: String.self) { payload, _ in model.dropped(payload, on: .tag(tag.name)) }
+                        .contextMenu {
+                            Button(tr("tags.renameMenu")) { model.renamingTag = tag.name }
+                                .disabled(model.bulkRunning)
+                            Button(tr("tags.deleteMenu"), role: .destructive) { model.deletingTag = tag.name }
+                                .disabled(model.bulkRunning)
+                        }
                 }
             }
+        }
+    }
+}
+
+extension AppModel {
+    func renameTag(_ from: String, to: String) {
+        guard !bulkRunning else { return }
+        Log.info("tag rename")
+        engine.renameTag(from: from, to: to)
+        if case .tag(let name) = screen.scope, name.lowercased() == from.lowercased() {
+            engine.selectItems(scope: .tag(name: to.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: "/")))
+        }
+    }
+
+    func deleteTag(_ tag: String) {
+        guard !bulkRunning else { return }
+        Log.info("tag delete")
+        engine.deleteTag(tag: tag)
+        if case .tag(let name) = screen.scope, name.lowercased() == tag.lowercased() || name.lowercased().hasPrefix(tag.lowercased() + "/") {
+            engine.selectItems(scope: .all)
+        }
+    }
+}
+
+struct RenameTagSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let tag: String
+    @State private var name = ""
+
+    private var cleaned: String {
+        name.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: "/")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(tr("tags.renameTitle", ["tag": tag])).font(.title3.weight(.semibold))
+            Text(tr("tags.renameText")).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            TextField(tr("tags.newName"), text: $name)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(rename)
+            HStack {
+                Spacer()
+                Button(tr("cancel")) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(tr("tags.rename"), action: rename)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(cleaned.isEmpty || cleaned == tag)
+            }
+        }
+        .padding(24)
+        .frame(width: 400)
+        .onAppear { name = tag }
+    }
+
+    private func rename() {
+        guard !cleaned.isEmpty, cleaned != tag else { return }
+        model.renameTag(tag, to: cleaned)
+        dismiss()
+    }
+}
+
+extension View {
+    func tagActions(_ model: AppModel) -> some View {
+        sheet(isPresented: Binding(get: { model.renamingTag != nil }, set: { if !$0 { model.renamingTag = nil } })) {
+            if let tag = model.renamingTag { RenameTagSheet(tag: tag) }
+        }
+        .confirmationDialog(
+            tr("tags.deleteTitle", ["tag": model.deletingTag ?? ""]),
+            isPresented: Binding(get: { model.deletingTag != nil }, set: { if !$0 { model.deletingTag = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button(tr("tags.delete"), role: .destructive) {
+                if let tag = model.deletingTag { model.deleteTag(tag) }
+                model.deletingTag = nil
+            }
+        } message: {
+            Text(tr("tags.deleteText"))
         }
     }
 }
@@ -201,7 +303,9 @@ struct SortMenu: View {
 
     var body: some View {
         Menu {
-            Picker(tr("scopes.sortBy"), selection: Binding(get: { model.sort.by }, set: { model.setSort(ItemSort(by: $0, ascending: model.sort.ascending)) })) {
+            Picker(tr("scopes.sortBy"), selection: Binding(get: { model.sort.by }, set: { by in
+                model.setSort(ItemSort(by: by, ascending: by == .recent && model.sort.by != .recent ? false : model.sort.ascending))
+            })) {
                 ForEach(SortBy.all, id: \.self) { by in
                     Text(by.title).tag(by)
                 }

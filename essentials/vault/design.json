@@ -324,6 +324,10 @@
       "effect": "write",
       "description": "Owner or editor stores a versioned encrypted envelope in an accessible vault after revision and current key-version checks. No per-vault item limit. Refuse writes during pending rotation."
     },
+    "updateItems": {
+      "effect": "write",
+      "description": "Owner or editor replaces up to 90 items of one vault in one atomic batch, each a versioned encrypted envelope for the item's next revision, after vault revision, item revision and current key-version checks; for changes to many items at once such as renaming or deleting a tag. Refuse writes during pending rotation; a rejected batch changes nothing."
+    },
     "listItems": {
       "effect": "read",
       "description": "Return one cursor page of encrypted item envelopes plus the caller's encrypted key grants for the current and, during a rotation, pending key version. Local client must unlock and decrypt; assistant never receives plaintext."
@@ -437,6 +441,7 @@
         "createVault",
         "saveItem",
         "importItems",
+        "updateItems",
         "grantAccess",
         "startRotation",
         "rotateItems",
@@ -803,6 +808,17 @@
       "given": "Alice saved her sort and idle lock time",
       "when": "Bob or a workspace admin reads her preferences record, or Alice saves a lock time Vault does not offer",
       "then": "The record is inaccessible to them and the unoffered time is refused; Alice reads back what she saved, a second save updates her one record, and Bob reads his own"
+    },
+    {
+      "id": "S23",
+      "rule": "R3",
+      "covers": [
+        "updateItems",
+        "listItems"
+      ],
+      "given": "An editor and a viewer of a shared vault that holds items",
+      "when": "The editor re-encrypts several items in one batch, and anyone sends a stale, foreign, oversize, duplicate, plaintext or viewer batch",
+      "then": "The good batch commits atomically, advances the vault revision once and each item's revision by one; every refused batch changes nothing"
     }
   ],
   "answers": {
@@ -816,7 +832,7 @@
     "access": "Items and key grants inherit member rights from the vault. The schema requires nonempty base grants, so the only base principal is app; no app-identity triggers or public actions are planned. No unconditional creator/recipient grant may survive vault revocation.",
     "implementation": "User authorized extending OpenBase.one for the full native vault. Local extension adds secureInput/foreground shell capabilities, masked native inputs, and server-only db.atomic with version checks. Cipher context uses immutable client-generated keyId identifiers because record IDs are assigned by the platform. Vaults have no item limit (target 5,000); items up to 7 KiB, including optional TOTP secrets, extra URLs, tags and labelled custom fields; up to 20 members.",
     "nativeVersions": "Use OpenBase.one’s built-in record.version for concurrency and item authenticated context. Every item write atomically advances the parent vault version with an empty patch; item live events refresh clients. No duplicated revision counters are stored.",
-    "batches": "User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption.",
+    "batches": "User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption. Changes to many items at once, such as renaming or deleting a tag, use the same batches through updateItems; each batch commits atomically, so an interrupted change leaves every item either changed or untouched and running it again finishes it.",
     "deletion": "Deleting an item moves it to Recently Deleted, where the vault's owner and editors restore it. The platform keeps deleted records and their history; there is no permanent deletion and no automatic purge. Restores and earlier versions work only under the vault's current key: a rotation does not re-encrypt deleted items or old versions, so the key a removed member held protects nothing that can come back. Archiving an item is a flag sealed inside its contents, so the server cannot tell an archived item from any other: it stays in its vault, readable by every member, and the clients leave it out of search, All Items, Quick Access, filling and Watchtower until an owner or editor restores it."
   },
   "confirmed": true

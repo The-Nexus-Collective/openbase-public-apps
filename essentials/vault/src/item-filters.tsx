@@ -18,6 +18,8 @@ export function sorted(sort: ItemSort, id: string): ItemSort {
   return id.startsWith('by:') && SORT_BY.includes(by) ? { ...sort, by } : sort
 }
 
+const depth = (name: string) => name.split('/').length - 1
+
 type Props = {
   filter: Filter
   onFilter: (next: Filter) => void
@@ -32,9 +34,9 @@ type Props = {
 export function ItemFilters({ filter, onFilter, categories, tags, sort, onSort, placeholder, t }: Props) {
   const set = <K extends keyof Filter>(key: K, value: Filter[K]) => onFilter({ ...filter, [key]: value })
   return <Stack direction="horizontal" wrap align="end">
-    <Stack grow><TextField label={t('search')} placeholder={placeholder} value={filter.query} onChange={(value) => set('query', value)} /></Stack>
+    <Stack grow><TextField label={t('search')} placeholder={placeholder} description={t('searchFilters')} value={filter.query} onChange={(value) => set('query', value)} /></Stack>
     <Select label={t('category')} value={filter.category} onChange={(value) => set('category', value)} options={[{ value: '', label: t('allCategories'), icon: 'grid' }, ...categories.map((c) => ({ value: c.name, label: `${typeName(c.name, t)} (${c.count})`, icon: typeIcon(c.name) }))]} />
-    {tags.length > 0 && <Select label={t('tag')} value={filter.tag} onChange={(value) => set('tag', value)} options={[{ value: '', label: t('allTags'), icon: 'tag' }, ...tags.map((tag) => ({ value: tag.name, label: `${tag.name} (${tag.count})`, icon: 'tag' }))]} />}
+    {tags.length > 0 && <Select label={t('tag')} value={filter.tag} onChange={(value) => set('tag', value)} options={[{ value: '', label: t('allTags'), icon: 'tag' }, ...tags.map((tag) => ({ value: tag.name, label: `${'\u2003'.repeat(depth(tag.name))}${tag.label} (${tag.count})`, icon: 'tag' as const }))]} />}
     <Checkbox label={t('favoritesOnly')} checked={filter.favorites} onChange={(value) => set('favorites', value)} />
     <Checkbox label={t('passkeysOnly')} checked={filter.passkeys} onChange={(value) => set('passkeys', value)} />
     <Checkbox label={t('archiveView')} checked={filter.archive} onChange={(value) => set('archive', value)} />

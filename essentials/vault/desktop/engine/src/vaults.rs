@@ -14,7 +14,7 @@ use crate::sealing::{VaultAvatar, name_context, read_label, seal};
 use crate::session::Session;
 use crate::store::Store;
 use crate::text::{api_code, msg, msg_with, render};
-use crate::{item_types, listing};
+use crate::{item_types, listing, search};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum VaultError {
@@ -163,10 +163,6 @@ fn found_in_fields(contents: &Contents, query: &str) -> bool {
         .chain(&contents.tags)
         .chain(sections)
         .any(|text| text.to_lowercase().contains(query))
-}
-
-pub(crate) fn titled(title: &str, query: &str) -> bool {
-    title.to_lowercase().contains(query)
 }
 
 fn vault_access(held: &VaultGrants) -> Result<VaultAccess, Error> {
@@ -447,21 +443,22 @@ impl<S: DeviceStore> Vaults<S> {
         if !self.unlocked(session) {
             return Vec::new();
         }
-        let query = query.to_lowercase();
+        let query = search::parse(query, &search::local_keywords());
         let me = &self.scope.person;
         let mut shown: Vec<Listed> = self
             .open
             .iter()
             .flat_map(|(vault, opened)| {
                 let can = editable(&opened.held.vault, me);
+                let query = &query;
                 opened
                     .entries
                     .iter()
-                    .filter(|(_, entry)| matches!(entry, Entry::Item(_, c) if !c.archived && found(c, &query)))
+                    .filter(move |(_, entry)| matches!(entry, Entry::Item(_, c) if !c.archived && search::matches(c, &opened.name, query)))
                     .map(move |(id, entry)| listed(vault, id, entry, can))
             })
             .collect();
-        shown.sort_by_key(|listed| !titled(&listed.title, &query));
+        shown.sort_by_key(|listed| !search::titled(&listed.title, &query));
         shown
     }
 

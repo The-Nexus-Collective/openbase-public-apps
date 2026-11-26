@@ -1,0 +1,1173 @@
+{
+  "format": "vault-search-v1",
+  "keywords": {
+    "en": [
+      "favorite",
+      "untagged",
+      "passkey",
+      "tag",
+      "category",
+      "vault"
+    ],
+    "de": [
+      "favoriten",
+      "unmarkiert",
+      "passkey",
+      "tag",
+      "kategorie",
+      "tresor"
+    ],
+    "pl": [
+      "ulubione",
+      "bez-tagu",
+      "passkey",
+      "tag",
+      "kategoria",
+      "sejf"
+    ],
+    "nb": [
+      "favoritt",
+      "uten-stikkord",
+      "passkey",
+      "stikkord",
+      "kategori",
+      "hvelv"
+    ]
+  },
+  "items": [
+    {
+      "id": "github",
+      "vault": "Personal",
+      "payload": {
+        "title": "GitHub",
+        "kind": "login",
+        "username": "octo@example.test",
+        "password": "secret-pw",
+        "url": "https://github.com",
+        "notes": "",
+        "tags": [
+          "Work/Code",
+          "dev"
+        ],
+        "favorite": true
+      }
+    },
+    {
+      "id": "bank",
+      "vault": "Personal",
+      "payload": {
+        "title": "My Bank",
+        "kind": "login",
+        "username": "ana",
+        "password": "secret-pw",
+        "url": "",
+        "notes": "Branch in the old town",
+        "tags": [
+          "Money"
+        ]
+      }
+    },
+    {
+      "id": "wifi",
+      "vault": "Team Ops",
+      "payload": {
+        "title": "Office Wi-Fi",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "",
+        "type": "Wireless Router",
+        "tags": [
+          "work"
+        ]
+      }
+    },
+    {
+      "id": "server",
+      "vault": "Team Ops",
+      "payload": {
+        "title": "Build server",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "my bank account is not here",
+        "type": "Server",
+        "tags": [
+          "Work/Infra/CI"
+        ]
+      }
+    },
+    {
+      "id": "passkey",
+      "vault": "Personal",
+      "payload": {
+        "title": "Shop",
+        "kind": "login",
+        "username": "ana@example.test",
+        "password": "secret-pw",
+        "url": "",
+        "notes": "",
+        "tags": [],
+        "passkey": {
+          "v": 1,
+          "rpId": "shop.example.test",
+          "credentialId": "q83vEjRWeJCrze8SNFZ4kA",
+          "userHandle": "bWUtYXQtZXhhbXBsZQ",
+          "userName": "ana@example.test",
+          "userDisplayName": "Ana",
+          "algorithm": -7,
+          "privateKey": "ZmFrZS1wa2NzOC1ub3QtYS1yZWFsLWtleQ",
+          "created": 1764000000000
+        }
+      }
+    },
+    {
+      "id": "recipe",
+      "vault": "Personal",
+      "payload": {
+        "title": "Recipe",
+        "kind": "note",
+        "username": "",
+        "password": "",
+        "url": "",
+        "notes": "Grandma's \"secret\" sauce",
+        "tags": [
+          "  ",
+          ""
+        ]
+      }
+    }
+  ],
+  "queries": [
+    {
+      "language": "en",
+      "query": "github",
+      "parsed": {
+        "terms": [
+          "github"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "github"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "  GitHub  ",
+      "parsed": {
+        "terms": [
+          "github"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "github"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "my bank",
+      "parsed": {
+        "terms": [
+          "my",
+          "bank"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "bank",
+        "server"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "town old",
+      "parsed": {
+        "terms": [
+          "town",
+          "old"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "bank"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "\"town old\"",
+      "parsed": {
+        "terms": [
+          "town old"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": []
+    },
+    {
+      "language": "en",
+      "query": "\"old town\"",
+      "parsed": {
+        "terms": [
+          "old town"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "bank"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "\"old town",
+      "parsed": {
+        "terms": [
+          "old town"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "bank"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "\"secret\"",
+      "parsed": {
+        "terms": [
+          "secret"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "recipe"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "secret-pw",
+      "parsed": {
+        "terms": [
+          "secret-pw"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": []
+    },
+    {
+      "language": "en",
+      "query": "=favorite",
+      "parsed": {
+        "terms": [],
+        "favorite": true,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "github"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=FAVORITE",
+      "parsed": {
+        "terms": [],
+        "favorite": true,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "github"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=untagged",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": true,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "passkey",
+        "recipe"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=passkey",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": true,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "passkey"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=tag:work",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [
+          "work"
+        ],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "github",
+        "server",
+        "wifi"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=tag:Work/Infra",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [
+          "work/infra"
+        ],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "server"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=tag:wor",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [
+          "wor"
+        ],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": []
+    },
+    {
+      "language": "en",
+      "query": "=tag:\"work / code\"",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [
+          "work/code"
+        ],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "github"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=tag:",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "bank",
+        "github",
+        "passkey",
+        "recipe",
+        "server",
+        "wifi"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=tag: github",
+      "parsed": {
+        "terms": [
+          "github"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "github"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=vault:team",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": [
+          "team"
+        ]
+      },
+      "matches": [
+        "server",
+        "wifi"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=vault:\"team ops\" build",
+      "parsed": {
+        "terms": [
+          "build"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": [
+          "team ops"
+        ]
+      },
+      "matches": [
+        "server"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=category:server",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [
+          "server"
+        ],
+        "vaults": []
+      },
+      "matches": [
+        "server"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=category:securenote",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [
+          "securenote"
+        ],
+        "vaults": []
+      },
+      "matches": [
+        "recipe"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=category:\"wireless router\"",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [
+          "wireless router"
+        ],
+        "vaults": []
+      },
+      "matches": [
+        "wifi"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=favorite =tag:dev",
+      "parsed": {
+        "terms": [],
+        "favorite": true,
+        "untagged": false,
+        "passkey": false,
+        "tags": [
+          "dev"
+        ],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "github"
+      ]
+    },
+    {
+      "language": "en",
+      "query": "=untagged =favorite",
+      "parsed": {
+        "terms": [],
+        "favorite": true,
+        "untagged": true,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": []
+    },
+    {
+      "language": "en",
+      "query": "=tag:work =tag:money",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [
+          "work",
+          "money"
+        ],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": []
+    },
+    {
+      "language": "en",
+      "query": "=fav",
+      "parsed": {
+        "terms": [
+          "=fav"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": []
+    },
+    {
+      "language": "en",
+      "query": "=favorite:yes",
+      "parsed": {
+        "terms": [
+          "=favorite:yes"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": []
+    },
+    {
+      "language": "en",
+      "query": "\"=favorite\"",
+      "parsed": {
+        "terms": [
+          "=favorite"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": []
+    },
+    {
+      "language": "en",
+      "query": "=favoriten",
+      "parsed": {
+        "terms": [
+          "=favoriten"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": []
+    },
+    {
+      "language": "en",
+      "query": "",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "bank",
+        "github",
+        "passkey",
+        "recipe",
+        "server",
+        "wifi"
+      ]
+    },
+    {
+      "language": "de",
+      "query": "=favoriten",
+      "parsed": {
+        "terms": [],
+        "favorite": true,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "github"
+      ]
+    },
+    {
+      "language": "de",
+      "query": "=favorite",
+      "parsed": {
+        "terms": [],
+        "favorite": true,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "github"
+      ]
+    },
+    {
+      "language": "de",
+      "query": "=tresor:personal =unmarkiert",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": true,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": [
+          "personal"
+        ]
+      },
+      "matches": [
+        "passkey",
+        "recipe"
+      ]
+    },
+    {
+      "language": "de",
+      "query": "=kategorie:server",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [
+          "server"
+        ],
+        "vaults": []
+      },
+      "matches": [
+        "server"
+      ]
+    },
+    {
+      "language": "de",
+      "query": "=tag:work bank",
+      "parsed": {
+        "terms": [
+          "bank"
+        ],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [
+          "work"
+        ],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "server"
+      ]
+    },
+    {
+      "language": "pl",
+      "query": "=ulubione",
+      "parsed": {
+        "terms": [],
+        "favorite": true,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "github"
+      ]
+    },
+    {
+      "language": "pl",
+      "query": "=sejf:team =tag:work",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [
+          "work"
+        ],
+        "categories": [],
+        "vaults": [
+          "team"
+        ]
+      },
+      "matches": [
+        "server",
+        "wifi"
+      ]
+    },
+    {
+      "language": "pl",
+      "query": "=bez-tagu",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": true,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "passkey",
+        "recipe"
+      ]
+    },
+    {
+      "language": "pl",
+      "query": "=kategoria:server",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [
+          "server"
+        ],
+        "vaults": []
+      },
+      "matches": [
+        "server"
+      ]
+    },
+    {
+      "language": "nb",
+      "query": "=favoritt",
+      "parsed": {
+        "terms": [],
+        "favorite": true,
+        "untagged": false,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "github"
+      ]
+    },
+    {
+      "language": "nb",
+      "query": "=hvelv:personal =stikkord:money",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": false,
+        "tags": [
+          "money"
+        ],
+        "categories": [],
+        "vaults": [
+          "personal"
+        ]
+      },
+      "matches": [
+        "bank"
+      ]
+    },
+    {
+      "language": "nb",
+      "query": "=uten-stikkord",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": true,
+        "passkey": false,
+        "tags": [],
+        "categories": [],
+        "vaults": []
+      },
+      "matches": [
+        "passkey",
+        "recipe"
+      ]
+    },
+    {
+      "language": "nb",
+      "query": "=passkey =kategori:login",
+      "parsed": {
+        "terms": [],
+        "favorite": false,
+        "untagged": false,
+        "passkey": true,
+        "tags": [],
+        "categories": [
+          "login"
+        ],
+        "vaults": []
+      },
+      "matches": [
+        "passkey"
+      ]
+    }
+  ],
+  "trees": [
+    {
+      "tags": [
+        [
+          "Work/Code",
+          "dev"
+        ],
+        [
+          "Money"
+        ],
+        [
+          "work"
+        ],
+        [
+          "Work/Infra/CI"
+        ],
+        [],
+        [
+          "  ",
+          ""
+        ]
+      ],
+      "rows": [
+        {
+          "name": "dev",
+          "label": "dev",
+          "parent": "",
+          "count": 1
+        },
+        {
+          "name": "Money",
+          "label": "Money",
+          "parent": "",
+          "count": 1
+        },
+        {
+          "name": "Work",
+          "label": "Work",
+          "parent": "",
+          "count": 3
+        },
+        {
+          "name": "Work/Code",
+          "label": "Code",
+          "parent": "Work",
+          "count": 1
+        },
+        {
+          "name": "Work/Infra",
+          "label": "Infra",
+          "parent": "Work",
+          "count": 1
+        },
+        {
+          "name": "Work/Infra/CI",
+          "label": "CI",
+          "parent": "Work/Infra",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "tags": [
+        [
+          "Home",
+          "home"
+        ],
+        [
+          "HOME/Garden"
+        ],
+        [
+          " a / b ",
+          "A/B"
+        ]
+      ],
+      "rows": [
+        {
+          "name": "A",
+          "label": "A",
+          "parent": "",
+          "count": 1
+        },
+        {
+          "name": "A/B",
+          "label": "B",
+          "parent": "A",
+          "count": 1
+        },
+        {
+          "name": "HOME",
+          "label": "HOME",
+          "parent": "",
+          "count": 2
+        },
+        {
+          "name": "HOME/Garden",
+          "label": "Garden",
+          "parent": "HOME",
+          "count": 1
+        }
+      ]
+    }
+  ],
+  "renames": [
+    {
+      "tags": [
+        "Work/Code",
+        "dev"
+      ],
+      "from": "work",
+      "to": "Job",
+      "result": [
+        "Job/Code",
+        "dev"
+      ]
+    },
+    {
+      "tags": [
+        "work",
+        "Work/Infra/CI"
+      ],
+      "from": "Work",
+      "to": "Office",
+      "result": [
+        "Office",
+        "Office/Infra/CI"
+      ]
+    },
+    {
+      "tags": [
+        "Money",
+        "money/tax"
+      ],
+      "from": "money",
+      "to": "Finance/Money",
+      "result": [
+        "Finance/Money",
+        "Finance/Money/tax"
+      ]
+    },
+    {
+      "tags": [
+        "Old",
+        "new"
+      ],
+      "from": "old",
+      "to": "New",
+      "result": [
+        "New"
+      ]
+    },
+    {
+      "tags": [
+        "work"
+      ],
+      "from": "work",
+      "to": "Work",
+      "result": [
+        "Work"
+      ]
+    },
+    {
+      "tags": [
+        "Workshop"
+      ],
+      "from": "work",
+      "to": "Job",
+      "result": [
+        "Workshop"
+      ]
+    },
+    {
+      "tags": [
+        " Work / Code "
+      ],
+      "from": "work",
+      "to": " Job ",
+      "result": [
+        "Job/Code"
+      ]
+    },
+    {
+      "tags": [
+        "a/b"
+      ],
+      "from": "a",
+      "to": "a/x",
+      "result": [
+        "a/x/b"
+      ]
+    }
+  ],
+  "deletes": [
+    {
+      "tags": [
+        "Work/Code",
+        "dev",
+        "work"
+      ],
+      "tag": "work",
+      "result": [
+        "dev"
+      ]
+    },
+    {
+      "tags": [
+        "Workshop",
+        "Work"
+      ],
+      "tag": "work",
+      "result": [
+        "Workshop"
+      ]
+    },
+    {
+      "tags": [
+        "a/b/c",
+        "a/b"
+      ],
+      "tag": "a/b/c",
+      "result": [
+        "a/b"
+      ]
+    },
+    {
+      "tags": [
+        "Home"
+      ],
+      "tag": "HOME",
+      "result": []
+    }
+  ]
+}

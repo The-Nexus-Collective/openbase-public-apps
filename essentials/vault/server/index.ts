@@ -154,6 +154,22 @@ const importItems = defineAction(app, {
   ] })
   return { results: slim(results as Row[]) }
 })
+const updateItems = defineAction(app, {
+  description: 'Replace up to 90 items of one vault in one atomic batch, each re-encrypted locally for its next revision, for changes to many items at once such as renaming a tag. Owners and editors only; refuses stale versions and pending key rotation. Requires the unlocked Vault screen to encrypt locally; assistants must guide users there, never request secrets or invent encrypted inputs.', effect: 'write',
+  input: { vault: required(), expectedVersion: versionField(), keyVersion: versionField(), items: f.json({ required: true, description: 'Array of { id: item record UUID, keyId: its client UUID, expectedItemVersion: its current version, payload: serialized authenticated ciphertext envelope for the next revision }, 1 to 90 rows. Requires an unlocked local client.' }) },
+}, async (input, ctx) => {
+  const vault = await vaultFor(ctx, input.vault, input.expectedVersion)
+  editor(ctx, vault)
+  if (input.keyVersion !== vault.keyVersion) conflict()
+  const rows = batch(input.items, ['id', 'keyId', 'expectedItemVersion', 'payload'], 'id', (row) => { if (typeof row.id !== 'string' || !Number.isSafeInteger(row.expectedItemVersion)) invalid(); uuid(row.keyId as string) })
+  const records = await Promise.all(rows.map((row) => ctx.db.collection('items').get(row.id as string)))
+  records.forEach((item, i) => { if (!item || item.vault !== vault.id || item.keyId !== rows[i]!.keyId || item.keyVersion !== vault.keyVersion || item.version !== rows[i]!.expectedItemVersion) conflict() })
+  const { results } = await ctx.db.atomic({ operations: [
+    { op: 'update', collection: 'vaults', id: vault.id, expectedVersion: vault.version, patch: {} },
+    ...records.map((item, i): Operation => ({ op: 'update', collection: 'items', id: item!.id, expectedVersion: item!.version, patch: { payload: rows[i]!.payload } })),
+  ] })
+  return { results: slim(results as Row[]) }
+})
 const deleteItem = defineAction(app, {
   description: 'Delete an encrypted item as its vault owner or editor, with concurrency checks. Editors cannot delete while a key rotation is required; the owner can, so an item that cannot be re-encrypted never blocks the rotation.', effect: 'write',
   input: { vault: required(), expectedVersion: versionField(), item: required(), expectedItemVersion: versionField() },
@@ -351,5 +367,5 @@ const rotationStatus = defineAction(app, { description: 'Progress of a running k
   return { keyVersion: vault.keyVersion, pendingKeyVersion: pending, total, remaining: pending ? total - await ctx.db.collection('items').count({ vault: vault.id, keyVersion: pending }) : 0 }
 })
 
-export const actions = { setupProfile, getProfile, getPreferences, savePreferences, getPublicKey, createVault, listVaults, listItems, saveItem, importItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus }
+export const actions = { setupProfile, getProfile, getPreferences, savePreferences, getPublicKey, createVault, listVaults, listItems, saveItem, importItems, updateItems, deleteItem, listDeletedItems, restoreItem, itemHistory, grantAccess, revokeAccess, changeRole, startRotation, rotateItems, finishRotation, relabelVault, abortRotation, rotationStatus }
 export default createWorker(app, { actions })

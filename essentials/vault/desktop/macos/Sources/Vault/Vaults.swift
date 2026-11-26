@@ -69,7 +69,9 @@ struct VaultsPane: View {
         .vaultImport()
         .moveConfirmation(model)
         .bulkActions(model)
+        .tagActions(model)
         .searchable(text: $query, placement: .toolbar, prompt: tr("vaults.searchAll"))
+        .searchSuggestions { FilterSuggestions(query: query) }
         .onChange(of: query) { _, text in model.engine.search(query: text) }
         .onAppear { query = model.screen.query }
         .toolbar {
@@ -131,8 +133,62 @@ struct VaultLabel: View {
     }
 }
 
+struct FilterSuggestions: View {
+    let query: String
+
+    private var filters: [(word: String, valued: Bool)] {
+        [
+            (tr("search.keyword.favorite"), false), (tr("search.keyword.untagged"), false), (tr("search.keyword.passkey"), false),
+            (tr("search.keyword.tag"), true), (tr("search.keyword.category"), true), (tr("search.keyword.vault"), true),
+        ]
+    }
+
+    var body: some View {
+        let last = query.split(separator: " ", omittingEmptySubsequences: false).last.map(String.init) ?? ""
+        if last.hasPrefix("="), !last.contains(":") {
+            let head = String(query.dropLast(last.count))
+            ForEach(filters, id: \.word) { filter in
+                let word = "=" + filter.word + (filter.valued ? ":" : "")
+                if word.lowercased().hasPrefix(last.lowercased()) {
+                    Text(word).searchCompletion(head + word + (filter.valued ? "" : " "))
+                }
+            }
+        }
+    }
+}
+
+struct RecentList: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let selection = Binding<ItemRef?>(
+            get: { model.screen.item.map { ItemRef(vault: $0.vault, id: $0.id) } },
+            set: { ref in if let ref { model.engine.openItem(vault: ref.vault, item: ref.id) } }
+        )
+        List(selection: selection) {
+            Section(tr("vaults.recentlyOpened")) {
+                ForEach(model.screen.recent, id: \.ref) { row in
+                    HStack(spacing: 10) {
+                        ItemIcon(title: row.title, website: row.website, symbol: typeSymbol(category: row.category, symbol: row.symbol))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(shown(row.title)).lineLimit(1)
+                            let caption = ([shown(row.detail), shown(row.vaultName)] as [String]).filter { !$0.isEmpty }.joined(separator: " · ")
+                            if !caption.isEmpty {
+                                Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .tag(row.ref)
+                }
+            }
+        }
+    }
+}
+
 struct VaultContent: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.isSearching) private var isSearching
     let searching: Bool
 
     private var selected: VaultRow? {
@@ -140,7 +196,9 @@ struct VaultContent: View {
     }
 
     var body: some View {
-        if !searching, let trash = model.trash {
+        if isSearching, !searching, !model.screen.recent.isEmpty {
+            RecentList()
+        } else if !searching, let trash = model.trash {
             DeletedList(trash: trash)
         } else if !searching, let watch = model.watch {
             WatchtowerList(filter: watch)

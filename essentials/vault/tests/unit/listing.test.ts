@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { EMPTY, type Contents } from '../../src/item'
-import { DEFAULT_SORT, NO_FILTER, facets, found, monogram, shownRows, sortRows, tagList, within, type Listable, type SortBy } from '../../src/listing'
+import { found } from '../../src/search'
+import { DEFAULT_SORT, NO_FILTER, facets, monogram, shownRows, sortRows, tagList, within, type Listable, type SortBy } from '../../src/listing'
 import { applyPreferences, DEFAULT_IDLE, idleMinutes, idleText, keepIdle, keepSort, savedPreferences, savedSort } from '../../src/preferences'
 import { sorted, sortMenu } from '../../src/item-filters'
 import { textFor } from '../../src/i18n'
@@ -42,12 +43,12 @@ it('lists items whose title matches before those that match elsewhere, and keeps
 
 it('groups tags across case under the most used spelling, counts each item once and filters by any spelling', () => {
   const rows = [item('1', { title: 'A', tags: ['Work', 'work '] }), item('2', { title: 'B', tags: ['work'] }), item('3', { title: 'C', tags: ['work', 'Ärger'] }), item('4', { title: 'D', tags: ['Bank'], archived: true })]
-  expect(tagList(rows.filter((r) => !r.content.archived).map((r) => r.content), 'de')).toEqual([{ name: 'Ärger', count: 1 }, { name: 'work', count: 3 }])
+  expect(tagList(rows.filter((r) => !r.content.archived).map((r) => r.content), 'de')).toEqual([{ name: 'Ärger', label: 'Ärger', parent: '', count: 1 }, { name: 'work', label: 'work', parent: '', count: 3 }])
   const shown = facets(rows, false, 'de')
   expect(shown.tags.map((tag) => tag.name)).toEqual(['Ärger', 'work'])
   expect(titles(shownRows(rows, within({ ...NO_FILTER, tag: 'WORK' }, shown), DEFAULT_SORT, 'en', t))).toEqual(['A', 'B', 'C'])
   expect(within({ ...NO_FILTER, tag: 'Bank', category: 'Server' }, shown)).toEqual(NO_FILTER)
-  expect(facets(rows, true, 'de').tags).toEqual([{ name: 'Bank', count: 1 }])
+  expect(facets(rows, true, 'de').tags).toEqual([{ name: 'Bank', label: 'Bank', parent: '', count: 1 }])
 })
 
 it('shows a login as a letter, as Vault for Mac does without a website icon', () => {

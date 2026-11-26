@@ -68,6 +68,7 @@ mod passkeys;
 #[cfg(test)]
 mod quick_tests;
 mod sealing;
+mod search;
 #[cfg(test)]
 mod search_tests;
 mod session;
@@ -75,6 +76,9 @@ mod session;
 mod session_tests;
 mod store;
 mod strength;
+mod tags;
+#[cfg(test)]
+mod tags_tests;
 #[cfg(test)]
 mod tests;
 mod text;

@@ -1,6 +1,6 @@
 # Domain
 
-Design version 16, status: confirmed.
+Design version 17, status: confirmed.
 
 Client-encrypted personal and shared team vaults for logins, secure notes and other typed items such as cards, servers and Wi-Fi. Each person unlocks locally with their own master password. Shared vaults have an owner, editors and viewers, explicit invitations and recipient-specific encrypted key grants. The server stores encrypted names, item contents and private keys; membership, public keys, timestamps and identifiers remain visible metadata. No plaintext secret actions for the assistant. Implementation depends on the local OpenBase.one extension for secure native entry, foreground lifecycle signals and atomic record writes. Hosted validation and real-device verification remain release requirements.
 
@@ -13,7 +13,7 @@ Client-encrypted personal and shared team vaults for logins, secure notes and ot
 - **R3** Writes check current revisions and key versions, including races with membership changes; rejected writes change nothing.
   - Enforced by: saveItem, importItems, deleteItem, grantAccess, changeRole, revokeAccess, startRotation, rotateItems, finishRotation, restoreItem
 - **R4** Actions accept only strictly versioned encrypted envelopes, never plaintext credential fields, master passwords or unencrypted private keys. Envelope validation alone cannot prove encryption.
-  - Enforced by: setupProfile, createVault, saveItem, importItems, grantAccess, startRotation, rotateItems, finishRotation, restoreItem
+  - Enforced by: setupProfile, createVault, saveItem, importItems, updateItems, grantAccess, startRotation, rotateItems, finishRotation, restoreItem
 - **R5** Revocation removes server access immediately and freezes item writes, imports, grants and further revocations until the owner completes a rotation. While frozen only the owner may delete an item, so an item that cannot be re-encrypted never blocks the rotation. Rotation grants the next key to exactly the remaining members, re-encrypts items in resumable batches, and finishes atomically only after every item uses the new key, then deletes old-version grants. Previously copied secrets cannot be recalled.
   - Enforced by: revokeAccess, startRotation, rotateItems, finishRotation, abortRotation, saveItem, importItems, grantAccess, deleteItem, vaults.access
 - **R6** There is one profile/public key per person and one encrypted key grant per vault/recipient/key version; a member holds two only while a rotation is pending. Setup derives identity from the caller; existing public keys cannot be silently replaced.
@@ -39,7 +39,7 @@ Client-encrypted personal and shared team vaults for logins, secure notes and ot
 - **access**: Items and key grants inherit member rights from the vault. The schema requires nonempty base grants, so the only base principal is app; no app-identity triggers or public actions are planned. No unconditional creator/recipient grant may survive vault revocation.
 - **implementation**: User authorized extending OpenBase.one for the full native vault. Local extension adds secureInput/foreground shell capabilities, masked native inputs, and server-only db.atomic with version checks. Cipher context uses immutable client-generated keyId identifiers because record IDs are assigned by the platform. Vaults have no item limit (target 5,000); items up to 7 KiB, including optional TOTP secrets, extra URLs, tags and labelled custom fields; up to 20 members.
 - **nativeVersions**: Use OpenBase.one’s built-in record.version for concurrency and item authenticated context. Every item write atomically advances the parent vault version with an empty patch; item live events refresh clients. No duplicated revision counters are stored.
-- **batches**: User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption.
+- **batches**: User requires no per-vault item limit, for 1Password migration. Atomic writes allow 100 operations and 1 MiB, so imports and rotations run in batches of at most 90 items and 800k characters. Rotation state (pending key version and pending grants) lives on the server so the owner can resume after interruption. Changes to many items at once, such as renaming or deleting a tag, use the same batches through updateItems; each batch commits atomically, so an interrupted change leaves every item either changed or untouched and running it again finishes it.
 - **deletion**: Deleting an item moves it to Recently Deleted, where the vault's owner and editors restore it. The platform keeps deleted records and their history; there is no permanent deletion and no automatic purge. Restores and earlier versions work only under the vault's current key: a rotation does not re-encrypt deleted items or old versions, so the key a removed member held protects nothing that can come back. Archiving an item is a flag sealed inside its contents, so the server cannot tell an archived item from any other: it stays in its vault, readable by every member, and the clients leave it out of search, All Items, Quick Access, filling and Watchtower until an owner or editor restores it.
 
 ## Scenarios
@@ -199,3 +199,10 @@ Tests name the scenario they prove, e.g. `it('[S1] …')`.
 - When Bob or a workspace admin reads her preferences record, or Alice saves a lock time Vault does not offer
 - Then The record is inaccessible to them and the unoffered time is refused; Alice reads back what she saved, a second save updates her one record, and Bob reads his own
 - Covers: getPreferences, savePreferences
+
+### S23 (R3)
+
+- Given An editor and a viewer of a shared vault that holds items
+- When The editor re-encrypts several items in one batch, and anyone sends a stale, foreign, oversize, duplicate, plaintext or viewer batch
+- Then The good batch commits atomically, advances the vault revision once and each item's revision by one; every refused batch changes nothing
+- Covers: updateItems, listItems

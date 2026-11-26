@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::backend::{
     CreateVault, DeletedRecord, GrantAccess, GrantRecord, ImportRow, ItemRecord, ItemsPage, NextGrant, RestoreItem, Result, RotateItem, SaveItem,
-    VaultBackend, VaultGrants, VaultRecord, VersionRecord, Written,
+    UpdateRow, VaultBackend, VaultGrants, VaultRecord, VersionRecord, Written,
 };
 use crate::crypto::{CIPHERTEXT_FORMAT, GRANT_FORMAT, LockedProfile};
 use crate::sealing::{MAX_BATCH, MAX_BATCH_CHARS};
@@ -579,6 +579,52 @@ impl VaultBackend for Fake {
             state.saved(&item);
             state.items.insert(id.clone(), item);
             written.push(Written { id, version: 1 });
+        }
+        Ok(written)
+    }
+
+    fn update_items(&self, vault: &str, expected_version: u64, key_version: u64, items: &[UpdateRow]) -> Result<Vec<Written>> {
+        let mut state = self.state();
+        state.calls.push(format!("updateItems {}", items.len()));
+        let vault = state.vault_for(vault, Some(expected_version))?;
+        state.editor(&vault)?;
+        if key_version != vault.key_version {
+            return Err(conflict());
+        }
+        let mut ids: Vec<&str> = items.iter().map(|i| i.id.as_str()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        if items.is_empty() || items.len() > MAX_BATCH || ids.len() != items.len() {
+            return Err(invalid(&format!("Send 1 to {MAX_BATCH} items per batch")));
+        }
+        let mut chars = 0;
+        for row in items {
+            item_envelope(&row.payload)?;
+            chars += row.payload.encode_utf16().count();
+            match state.items.get(&row.id) {
+                Some(item)
+                    if item.vault == vault.id
+                        && item.key_id == row.key_id
+                        && item.key_version == vault.key_version
+                        && item.version == row.expected_item_version => {}
+                _ => return Err(conflict()),
+            }
+        }
+        if chars > MAX_BATCH_CHARS {
+            return Err(invalid("This batch is too large"));
+        }
+        let touched = state.touch(&vault);
+        let mut written = vec![Written { id: touched.id, version: touched.version }];
+        for row in items {
+            let at = Some(state.stamp());
+            if let Some(item) = state.items.get_mut(&row.id) {
+                item.version += 1;
+                item.payload = row.payload.clone();
+                item.updated_at = at;
+                written.push(Written { id: item.id.clone(), version: item.version });
+                let item = item.clone();
+                state.saved(&item);
+            }
         }
         Ok(written)
     }

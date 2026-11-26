@@ -1,12 +1,20 @@
 use std::collections::{HashSet, VecDeque};
 
+use crate::backend::{ItemRecord, UpdateRow};
 use crate::bridge::{BulkAction, BulkFailure, BulkView, ItemRef};
 use crate::core::message;
+use crate::crypto::{Ciphertext, Error, ItemContext};
 use crate::device::DeviceStore;
 use crate::item::Contents;
+use crate::sealing::{MAX_BATCH, MAX_BATCH_CHARS, seal};
 use crate::session::Session;
+use crate::tags::{removed, renamed, under};
 use crate::text::msg_with;
 use crate::vaults::{Entry, VaultError, Vaults};
+
+const RETRIES: u32 = 3;
+
+type Rewritten = (ItemRecord, Contents, Ciphertext);
 
 pub enum BulkAct {
     Start(Vec<ItemRef>, BulkAction),
@@ -23,6 +31,15 @@ pub struct Bulk {
     done: u32,
     changed: u32,
     failures: Vec<BulkFailure>,
+    retries: u32,
+}
+
+fn retagged(tags: &[String], action: &BulkAction) -> Option<Vec<String>> {
+    match action {
+        BulkAction::RenameTag { from, to } => Some(renamed(tags, from, to)),
+        BulkAction::DeleteTag { tag } => Some(removed(tags, tag)),
+        _ => None,
+    }
 }
 
 fn same_tag(a: &str, b: &str) -> bool {
@@ -42,7 +59,8 @@ impl Bulk {
         match act {
             BulkAct::Start(items, action) => {
                 let tagged = match &action {
-                    BulkAction::AddTag { tag } | BulkAction::RemoveTag { tag } => !tag.trim().is_empty(),
+                    BulkAction::AddTag { tag } | BulkAction::RemoveTag { tag } | BulkAction::DeleteTag { tag } => !tag.trim().is_empty(),
+                    BulkAction::RenameTag { from, to } => !crate::search::tag_path(from).is_empty() && !crate::search::tag_path(to).is_empty(),
                     _ => true,
                 };
                 if self.running() || items.is_empty() || !tagged {
@@ -71,6 +89,9 @@ impl Bulk {
 
     fn step<S: DeviceStore>(&mut self, vaults: &mut Vaults<S>, session: &mut Session) -> bool {
         let Some(action) = self.action.clone() else { return false };
+        if retagged(&[], &action).is_some() {
+            return self.step_tags(&action, vaults, session);
+        }
         let Some(item) = self.queue.pop_front() else { return false };
         let title = vaults.title(&item.vault, &item.id);
         match vaults.change(session, &item.vault, &item.id, &action) {
@@ -79,6 +100,28 @@ impl Bulk {
             Err(e) => self.failures.push(BulkFailure { title, reason: message(&e) }),
         }
         self.done += 1;
+        !self.queue.is_empty()
+    }
+
+    fn step_tags<S: DeviceStore>(&mut self, action: &BulkAction, vaults: &mut Vaults<S>, session: &mut Session) -> bool {
+        let Some(vault) = self.queue.front().map(|item| item.vault.clone()) else { return false };
+        let ids: Vec<String> = self.queue.iter().take_while(|item| item.vault == vault).take(MAX_BATCH).map(|item| item.id.clone()).collect();
+        match vaults.retag(session, &vault, &ids, action) {
+            Ok((changed, used)) => {
+                self.queue.drain(..used);
+                self.changed += changed;
+                self.done += u32::try_from(used).unwrap_or(u32::MAX);
+            }
+            Err(VaultError::Conflict) if self.retries < RETRIES => self.retries += 1,
+            Err(e) => {
+                let reason = message(&e);
+                for id in &ids {
+                    self.failures.push(BulkFailure { title: vaults.title(&vault, id), reason: reason.clone() });
+                }
+                self.queue.drain(..ids.len());
+                self.done += u32::try_from(ids.len()).unwrap_or(u32::MAX);
+            }
+        }
         !self.queue.is_empty()
     }
 
@@ -143,7 +186,86 @@ impl<S: DeviceStore> Vaults<S> {
                 contents.tags.retain(|t| !same_tag(t, tag));
                 contents.tags.len() != before
             }),
+            BulkAction::RenameTag { .. } | BulkAction::DeleteTag { .. } => {
+                self.retag(session, vault, &[item.to_string()], action).map(|(changed, _)| changed > 0)
+            }
         }
+    }
+
+    pub(crate) fn tagged(&self, action: &BulkAction) -> Vec<ItemRef> {
+        let name = match action {
+            BulkAction::RenameTag { from, .. } => from,
+            BulkAction::DeleteTag { tag } => tag,
+            _ => return Vec::new(),
+        };
+        self.open
+            .iter()
+            .flat_map(|(vault, opened)| {
+                opened.entries.iter().filter_map(move |(id, entry)| match entry {
+                    Entry::Item(_, contents) if contents.tags.iter().any(|tag| under(tag, name)) => {
+                        Some(ItemRef { vault: vault.clone(), id: id.clone() })
+                    }
+                    _ => None,
+                })
+            })
+            .collect()
+    }
+
+    pub(crate) fn retag(&mut self, session: &mut Session, vault: &str, items: &[String], action: &BulkAction) -> Result<(u32, usize), VaultError> {
+        session.touch()?;
+        self.writable(vault)?;
+        let opened = self.open.get(vault).ok_or(VaultError::NotFound)?;
+        let record = opened.held.vault.clone();
+        let key = session.vault(&record.key_id, record.key_version)?;
+        let (mut rows, mut changes, mut chars, mut used): (Vec<UpdateRow>, Vec<Rewritten>, usize, usize) = (Vec::new(), Vec::new(), 0, 0);
+        for id in items {
+            let Some(Entry::Item(old, contents)) = opened.entries.get(id) else {
+                used += 1;
+                continue;
+            };
+            let Some(tags) = retagged(&contents.tags, action).filter(|tags| *tags != contents.tags) else {
+                used += 1;
+                continue;
+            };
+            let next = Contents { tags, ..contents.as_ref().clone() };
+            let context = ItemContext {
+                vault_id: record.key_id.clone(),
+                item_id: old.key_id.clone(),
+                key_version: record.key_version,
+                revision: old.version + 1,
+            };
+            let envelope = seal(key, &next, &context)?;
+            let payload = serde_json::to_string(&envelope).map_err(|_| Error::Crypto)?;
+            let length = payload.encode_utf16().count();
+            if !rows.is_empty() && (rows.len() == MAX_BATCH || chars + length > MAX_BATCH_CHARS) {
+                break;
+            }
+            chars += length;
+            used += 1;
+            rows.push(UpdateRow { id: old.id.clone(), key_id: old.key_id.clone(), expected_item_version: old.version, payload: payload.clone() });
+            changes.push((ItemRecord { version: old.version + 1, payload, ..old.clone() }, next, envelope));
+        }
+        if rows.is_empty() {
+            return Ok((0, used));
+        }
+        let written = match self.backend.update_items(vault, record.version, record.key_version, &rows) {
+            Ok(written) => written,
+            Err(e) => return Err(self.refused(session, vault, e)),
+        };
+        let touched = written.first().filter(|w| w.id == vault).ok_or(Error::Inconsistent)?.version;
+        for (saved, _, envelope) in &changes {
+            if !written.iter().any(|w| w.id == saved.id && w.version == saved.version) {
+                return Err(Error::Inconsistent.into());
+            }
+            self.remember(&record.key_id, &saved.key_id, saved.version, envelope)?;
+        }
+        let opened = self.open.get_mut(vault).ok_or(VaultError::NotFound)?;
+        opened.held.vault.version = touched;
+        for (saved, next, _) in changes {
+            self.store.change(&self.scope, &opened.held, &saved.id, Some(&saved))?;
+            opened.entries.insert(saved.id.clone(), Entry::Item(saved, Box::new(next)));
+        }
+        Ok((u32::try_from(rows.len()).unwrap_or(u32::MAX), used))
     }
 
     fn revise(&mut self, session: &mut Session, vault: &str, item: &str, change: impl FnOnce(&mut Contents) -> bool) -> Result<bool, VaultError> {

@@ -1,10 +1,14 @@
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
 use crate::bridge::ItemSort;
+use crate::item::{Contents, parse_contents};
 use crate::listing::{Showing, list};
+use crate::search::{KEYWORDS, matches, parse};
 use crate::store::Store;
+use crate::tags::{removed, renamed, tree};
 use crate::vaults_tests::world;
 
 fn everything() -> Value {
@@ -66,6 +70,109 @@ fn search_ranks_title_matches_first_in_the_list_and_in_quick_access() {
     let quick: Vec<String> = vaults.search(&mut session, "MAIL").into_iter().map(|l| l.title).collect();
     assert_eq!(quick, ["Webmail", "Archive", "Backup"]);
 
-    let rows = list(vaults.entries(&mut session), &BTreeMap::new(), &Showing::Search("mail".into(), false), ItemSort::default());
+    let rows = list(vaults.entries(&mut session), &BTreeMap::new(), &Showing::Search(parse("mail", &[]), false), ItemSort::default(), &[]);
     assert_eq!(rows.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Webmail", "Archive", "Backup"]);
+}
+
+#[derive(serde::Deserialize)]
+struct Vectors {
+    format: String,
+    keywords: BTreeMap<String, Vec<String>>,
+    items: Vec<VectorItem>,
+    queries: Vec<VectorQuery>,
+    trees: Vec<VectorTree>,
+    renames: Vec<VectorRename>,
+    deletes: Vec<VectorDelete>,
+}
+
+#[derive(serde::Deserialize)]
+struct VectorItem {
+    id: String,
+    vault: String,
+    payload: Value,
+}
+
+#[derive(serde::Deserialize)]
+struct VectorQuery {
+    language: String,
+    query: String,
+    parsed: Value,
+    matches: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct VectorTree {
+    tags: Vec<Vec<String>>,
+    rows: Value,
+}
+
+#[derive(serde::Deserialize)]
+struct VectorRename {
+    tags: Vec<String>,
+    from: String,
+    to: String,
+    result: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct VectorDelete {
+    tags: Vec<String>,
+    tag: String,
+    result: Vec<String>,
+}
+
+fn vectors() -> Vectors {
+    let table: Vectors = serde_json::from_str(include_str!("../../vectors/search.json")).unwrap();
+    assert_eq!(table.format, "vault-search-v1");
+    table
+}
+
+#[test]
+fn search_parses_and_matches_the_shared_vectors_as_the_web_vault_does() {
+    let table = vectors();
+    let items: Vec<(String, String, Contents)> =
+        table.items.iter().map(|item| (item.id.clone(), item.vault.clone(), parse_contents(item.payload.clone()).unwrap())).collect();
+    for case in &table.queries {
+        let parsed = parse(&case.query, &table.keywords[&case.language]);
+        assert_eq!(serde_json::to_value(&parsed).unwrap(), case.parsed, "{} {:?}", case.language, case.query);
+        let mut found: Vec<String> = items.iter().filter(|(_, vault, c)| matches(c, vault, &parsed)).map(|(id, ..)| id.clone()).collect();
+        found.sort();
+        assert_eq!(found, case.matches, "{} {:?}", case.language, case.query);
+    }
+}
+
+#[test]
+fn nested_tags_rename_and_delete_follow_the_shared_vectors() {
+    let table = vectors();
+    for case in &table.trees {
+        let contents: Vec<Contents> = case
+            .tags
+            .iter()
+            .map(|tags| {
+                parse_contents(json!({ "title": "x", "kind": "login", "username": "", "password": "", "url": "", "notes": "", "tags": tags }))
+                    .unwrap()
+            })
+            .collect();
+        let rows: Vec<Value> =
+            tree(&contents).into_iter().map(|r| json!({ "name": r.name, "label": r.label, "parent": r.parent, "count": r.count })).collect();
+        assert_eq!(Value::Array(rows), case.rows, "{:?}", case.tags);
+    }
+    for case in &table.renames {
+        assert_eq!(renamed(&case.tags, &case.from, &case.to), case.result, "{:?} {} {}", case.tags, case.from, case.to);
+    }
+    for case in &table.deletes {
+        assert_eq!(removed(&case.tags, &case.tag), case.result, "{:?} {}", case.tags, case.tag);
+    }
+}
+
+#[test]
+fn the_mac_strings_carry_the_filter_keywords_of_the_shared_vectors() {
+    let table = vectors();
+    for (language, words) in &table.keywords {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../macos/Localization/{language}.lproj/Localizable.strings"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        for (name, word) in KEYWORDS.iter().zip(words) {
+            assert!(text.contains(&format!("\"search.keyword.{name}\" = \"{word}\";")), "{language} {name}");
+        }
+    }
 }

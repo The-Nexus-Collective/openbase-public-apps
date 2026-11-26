@@ -699,4 +699,47 @@ mod tests {
         core.publish();
         assert_eq!(shared.views().screen.bulk, None);
     }
+
+    #[test]
+    fn walkthrough_filters_search_renames_and_deletes_a_tag_and_remembers_opened_items() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tx, rx) = channel();
+        let shared = Arc::new(Shared::default());
+        let mut core = start(dir.path().to_string_lossy().into_owned(), tx, Arc::clone(&shared));
+        let titles = |screen: &crate::bridge::ScreenView| screen.items.iter().map(|r| r.title.clone()).collect::<Vec<_>>();
+        let run = |core: &mut super::Core, command| {
+            core.handle(Input::Cmd(command));
+            core.publish();
+            while shared.views().screen.bulk.as_ref().is_some_and(|b| b.running) {
+                core.handle(rx.recv_timeout(Duration::from_secs(10)).unwrap());
+                core.publish();
+            }
+            shared.views().screen.clone()
+        };
+
+        assert_eq!(titles(&run(&mut core, Command::Search("=tag:work =favorite".into()))), ["GitHub"]);
+        assert_eq!(titles(&run(&mut core, Command::Search("=vault:fam \"family@example\"".into()))), ["Streaming"]);
+        let all = run(&mut core, Command::Search(String::new()));
+        assert!(all.recent.is_empty());
+
+        let renamed = run(&mut core, Command::Retag(BulkAction::RenameTag { from: "work".into(), to: "Office/Work".into() }));
+        assert_eq!(renamed.bulk.as_ref().map(|b| (b.changed, b.failures.len())), Some((3, 0)));
+        let rows: Vec<(String, String, u32)> = renamed.tags.iter().map(|t| (t.name.clone(), t.parent.clone(), t.count)).collect();
+        assert!(rows.contains(&("Office".into(), String::new(), 3)) && rows.contains(&("Office/Work".into(), "Office".into(), 3)));
+        assert_eq!(titles(&run(&mut core, Command::SelectScope(ItemScope::Tag { name: "office".into() }))), ["Cloud Console", "GitHub", "Intranet"]);
+        run(&mut core, Command::Bulk(BulkAct::Close));
+
+        let deleted = run(&mut core, Command::Retag(BulkAction::DeleteTag { tag: "Office".into() }));
+        assert_eq!(deleted.bulk.as_ref().map(|b| b.changed), Some(3));
+        assert!(!deleted.tags.iter().any(|t| t.name.starts_with("Office")));
+        run(&mut core, Command::Bulk(BulkAct::Close));
+
+        let listed = run(&mut core, Command::SelectScope(ItemScope::All));
+        let open = |title: &str| listed.items.iter().find(|r| r.title == title).map(|r| Command::OpenItem(r.vault.clone(), r.id.clone())).unwrap();
+        run(&mut core, open("Bank"));
+        let opened = run(&mut core, open("Streaming"));
+        assert_eq!(opened.recent.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Streaming", "Bank"]);
+        let sorted = run(&mut core, Command::Sort(ItemSort { by: SortBy::Recent, ascending: false }));
+        assert_eq!(titles(&sorted)[..2], ["Streaming", "Bank"]);
+    }
 }

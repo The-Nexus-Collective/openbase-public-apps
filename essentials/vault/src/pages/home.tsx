@@ -253,7 +253,7 @@ function VaultScreen({ generation, vaultId, itemId }: { generation: number; vaul
   const canDelete = canEdit || isOwner
   const present = facets(rows.values(), filter.archive, locale)
   const shownFilter = within(filter, present)
-  const filtered = shownRows(rows.values(), shownFilter, sort, locale, t)
+  const filtered = shownRows(rows.values(), shownFilter, sort, locale, t, () => (v ? vaultTitle(v, labels, directory.name, t) : ''))
   async function persist(old: Item | null, content: Contents): Promise<Item | null> {
     if (!session || !v || !canEdit) return null
     const keyId = old?.keyId ?? crypto.randomUUID()

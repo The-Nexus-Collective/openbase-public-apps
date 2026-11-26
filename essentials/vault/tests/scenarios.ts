@@ -216,6 +216,41 @@ export function vaultScenarios(makeClient: (as: 'employee' | 'colleague' | 'memb
     expect(await count()).toBe(total)
     await refresh(); expect(shared.version).toBe(before + 2)
   })
+  it('[S23] re-encrypts several items in one atomic batch and refuses bad batches whole', { timeout: 30_000 }, async () => {
+    await refresh()
+    const before = shared.version
+    const records = (await allItems(alice, shared.id, 500)).items.filter((record) => record.keyVersion === 1).slice(0, 3)
+    const next = (record: Item, extra = '') => {
+      const plain = key.decrypt(JSON.parse(record.payload), { vaultId: key.vaultId, itemId: record.keyId, keyVersion: 1, revision: record.version })
+      try {
+        const value = { ...JSON.parse(new TextDecoder().decode(plain)), tags: ['renamed'], notes: extra }
+        return { id: record.id, keyId: record.keyId, expectedItemVersion: record.version, payload: envelope(key, value, record.keyId, record.version + 1) }
+      } finally { plain.fill(0) }
+    }
+    const rows = records.map((record) => next(record))
+    for (const [api, items, expectedVersion, keyVersion] of [
+      [bob, rows, shared.version - 1, 1],
+      [bob, rows, shared.version, 2],
+      [bob, [rows[0]!, { ...rows[1]!, expectedItemVersion: rows[1]!.expectedItemVersion + 1 }], shared.version, 1],
+      [bob, [rows[0]!, { ...rows[1]!, keyId: crypto.randomUUID() }], shared.version, 1],
+      [bob, [rows[0]!, rows[0]!], shared.version, 1],
+      [bob, [rows[0]!, { ...rows[1]!, payload: 'plaintext-password' }], shared.version, 1],
+      [bob, [rows[0]!, { ...rows[1]!, id: crypto.randomUUID() }], shared.version, 1],
+      [bob, Array.from({ length: 91 }, () => rows[0]!), shared.version, 1],
+      [viewer, rows, shared.version, 1],
+    ] as const) await expect(api.action('updateItems', { vault: shared.id, expectedVersion, keyVersion, items })).rejects.toThrow()
+    await refresh(); expect(shared.version).toBe(before)
+    const { results } = await bob.action<{ results: Array<{ id: string; version: number }> }>('updateItems', { vault: shared.id, expectedVersion: shared.version, keyVersion: 1, items: rows })
+    expect(JSON.stringify(results)).not.toContain('payload')
+    await refresh(); expect(shared.version).toBe(before + 1)
+    const after = new Map((await allItems(viewer, shared.id, 500)).items.map((record) => [record.id, record]))
+    for (const record of records) {
+      const saved = after.get(record.id)!
+      expect(saved.version).toBe(record.version + 1)
+      const plain = key.decrypt(JSON.parse(saved.payload), { vaultId: key.vaultId, itemId: saved.keyId, keyVersion: 1, revision: saved.version })
+      try { expect(JSON.parse(new TextDecoder().decode(plain)).tags).toEqual(['renamed']) } finally { plain.fill(0) }
+    }
+  })
   it('[S4] rejects plaintext fields and malformed envelopes', async () => {
     const profile = await alice.action<LockedProfile>('getProfile')
     await expect(admin.action('setupProfile', { format: profile.format, publicKey: profile.publicKey, salt: profile.salt, encryptedPrivateKey: 'plaintext' })).rejects.toThrow()
